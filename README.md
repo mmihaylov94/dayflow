@@ -2,7 +2,7 @@
 
 Dayflow is a personal weekly task planner. The first release is a small, offline Android app: choose a week, organize tasks by category, and mark them complete.
 
-**Status:** foundation stage. A minimal Android app in [apps/mobile](apps/mobile) builds, installs and shows a placeholder Dayflow screen ([implementation plan](docs/IMPLEMENTATION_PLAN.md) step 1). No planner features, backend or automated tests exist yet. The specifications describe intended behavior, not shipped functionality.
+**Status:** foundation stage. A minimal Android app in [apps/mobile](apps/mobile) builds, installs and shows a placeholder Dayflow screen ([implementation plan](docs/IMPLEMENTATION_PLAN.md) step 1). The shared category catalog and task-input validation now exist, with host tests. There are still no planner screens, storage or backend. The specifications describe intended behavior, not shipped functionality.
 
 ## First release
 
@@ -54,9 +54,11 @@ Run these from `apps/mobile`. PowerShell is shown; in Git Bash, use `./gradlew`.
 .\gradlew.bat :androidApp:assembleDebug     # APK: androidApp/build/outputs/apk/debug/androidApp-debug.apk
 .\gradlew.bat :androidApp:installDebug      # installs on the connected device or emulator
 adb shell am start -n app.dayflow/.MainActivity
-.\gradlew.bat build                         # lint, release assemble, shared-code check and host tests (none yet)
+.\gradlew.bat build                         # lint, release assemble, shared-code check and host tests
 .\gradlew.bat :composeApp:checkSharedSources  # shared-code check on its own
 ```
+
+`./gradlew :composeApp:testAndroidHostTest` runs the shared `commonTest` tests on the JVM host; results are written to `composeApp/build/test-results/testAndroidHostTest/`. This command was verified on 2026-12-02 on Linux Mint 21.3 with OpenJDK 21.
 
 If more than one device is connected, add `-s <serial>` to `adb`. For Gradle, set the `ANDROID_SERIAL` environment variable.
 

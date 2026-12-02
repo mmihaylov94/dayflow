@@ -16,6 +16,8 @@ Updated 2026-12-02. Confirmed decisions come from the project discussion. Propos
 | D-08 | Use Kotlin Multiplatform / Compose Multiplatform, initially Android only. | Retain a path to future iPhone delivery. |
 | D-09 | Retain NestJS/TypeScript, PostgreSQL, MCP and React for later releases. | Support connected and AI-assisted workflows later. |
 | D-10 | Treat Worca development orchestration separately from app integration. | The development experiment must not expand the v1 product. |
+| D-11 | Title maximum 200 and notes maximum 10,000 Unicode code points, inclusive (was P-04). The title is counted after trimming outer whitespace; nonblank notes are counted as stored; blank notes are absent. Validation lives in shared code. | Simple, consistent limits enforced in one place. A visible symbol can be several code points (a family emoji counts 7), so a future UI counter must reuse the shared count. |
+| D-12 | Titles keep internal whitespace, including line breaks and tabs; only outer whitespace is trimmed. | Pasted titles stay as entered; no hidden rewriting. |
 
 ## Proposed defaults for review
 
@@ -24,7 +26,6 @@ Updated 2026-12-02. Confirmed decisions come from the project discussion. Propos
 | P-01 | Monday–Sunday weeks, based on the device's local date. | Determines weekly boundaries and labels. |
 | P-02 | Display all six categories in their specified order. | Predictable grouping even when a category is empty. |
 | P-03 | Incomplete tasks first; oldest-created first within completion groups. | Stable order without manual sorting controls. |
-| P-04 | Title maximum 200 characters; notes maximum 10,000. | Simple validation limits, adjustable before implementation. |
 | P-05 | Confirm deletion; physically delete locally. | Simple v1 behavior without a trash screen. |
 | P-06 | Prompt before discarding unsaved editor changes. | Avoid losing input accidentally. |
 | P-07 | General Add requires category selection; category-specific Add preselects it. | Prevent unintended categorization. |

@@ -23,7 +23,9 @@ This specification makes the [product requirements](PRODUCT_SPEC.md) implementab
 | Notes | Optional plain text, including multiple lines. No formatting, attachments or checklist parsing. |
 | Week | Required. Default to the week currently being viewed; allow moving to another week. |
 
-**Proposed defaults:** title limit 200 characters; notes limit 10,000 characters, measured consistently in shared validation. Preserve internal title whitespace and notes line breaks. Blank notes are stored as absent. Starting from a category preselects it; the general Add action requires an explicit category selection.
+Confirmed limits (D-11, D-12): title at most 200 and notes at most 10,000 Unicode code points, inclusive, measured by shared validation. The title is counted after trimming; notes are counted as stored. Internal title whitespace, including line breaks, is preserved, and so are notes line breaks. Blank notes are stored as absent. Validation reports all field errors together. A visible symbol can be several code points (a flag counts 2, a family emoji 7).
+
+**Proposed default:** starting from a category preselects it; the general Add action requires an explicit category selection.
 
 Save validates and persists the whole task before closing. Repeated taps must not create duplicates. On failure, retain entered values and show a retryable error. Cancel does not save. **Proposed default:** prompt before discarding unsaved changes.
 
