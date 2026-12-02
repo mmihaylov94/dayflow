@@ -1,0 +1,6 @@
+# IDE project files contain machine-specific paths and caches.
+.idea/
+*.iml
+
+# Claude Code per-user settings.
+.claude/settings.local.json
