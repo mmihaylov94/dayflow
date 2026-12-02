@@ -7,9 +7,9 @@ Status: proposed local model supporting the agreed v1 requirements. This is not 
 | Field | Type | Rule |
 | --- | --- | --- |
 | id | UUID | Generated once on creation; immutable |
-| title | String | Required; trimmed; proposed maximum 200 characters |
+| title | String | Required; trimmed; maximum 200 Unicode code points (D-11) |
 | categoryId | Stable string ID | Exactly one supported category |
-| notes | Nullable string | Plain text; proposed maximum 10,000 characters; blank stored as null |
+| notes | Nullable string | Plain text; maximum 10,000 Unicode code points (D-11); blank stored as null |
 | weekStart | Local calendar date | Monday of assigned week under the proposed week convention; required in v1 |
 | createdAt | UTC instant | Recorded once on creation |
 | updatedAt | UTC instant | Updated on every persisted user change |
@@ -27,6 +27,8 @@ Use `completedAt` as the completion source of truth rather than a second mutable
 | shopping | Shopping |
 | random | Random |
 | fitness | Fitness |
+
+The catalog is implemented as `app.dayflow.task.Category` in shared code, with `id` as the persisted key.
 
 The catalog is hardcoded in v1. Persist IDs rather than display names or enum ordinal positions. This allows future category management to preserve existing task associations. A category-management table and UI are deferred to v3.
 

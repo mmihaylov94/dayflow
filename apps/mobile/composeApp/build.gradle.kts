@@ -16,7 +16,7 @@ kotlin {
             }
         }
         minSdk = libs.versions.android.minSdk.get().toInt()
-        // Compiles commonTest for the JVM host; no tests exist yet.
+        // Compiles and runs commonTest on the JVM host (testAndroidHostTest).
         withHostTest {}
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
@@ -29,6 +29,9 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)
             implementation(libs.compose.material3)
+        }
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
         }
     }
 }

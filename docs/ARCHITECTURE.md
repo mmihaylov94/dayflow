@@ -1,6 +1,6 @@
 # Architecture
 
-Status: proposed implementation architecture following the agreed technology direction. Only the Android build foundation exists so far: a placeholder screen with no repository, storage or planner logic. The verified toolchain versions are listed in the README.
+Status: proposed implementation architecture following the agreed technology direction. The Android build foundation exists: a placeholder screen, plus the shared category catalog and task-input validation. There is no repository, storage or planner screen yet. The verified toolchain versions are listed in the README.
 
 ## v1
 
@@ -26,7 +26,7 @@ There is no network data source, server, account, sync queue or MCP service in v
 
 ## Source layout
 
-AGP 9 does not allow the Kotlin Multiplatform plugin and the Android application plugin in the same module. The Android entry point therefore lives in its own module. Of the paths below, only `commonMain` in `composeApp` and `src/main` in `androidApp` exist so far. Create the other paths as implementation needs them.
+AGP 9 does not allow the Kotlin Multiplatform plugin and the Android application plugin in the same module. The Android entry point therefore lives in its own module. Of the paths below, only `commonMain` and `commonTest` in `composeApp` and `src/main` in `androidApp` exist so far. Create the other paths as implementation needs them.
 
 ```text
 apps/mobile/

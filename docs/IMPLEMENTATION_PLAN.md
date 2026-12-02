@@ -1,6 +1,6 @@
 # v1 implementation plan
 
-Status: step 1 is implemented and was verified on 2026-12-02. Steps 2–4 have not started. Product decisions are in the [v1 specification](V1_SPEC.md), with proposed defaults collected in the [decision log](DECISIONS.md).
+Status: step 1 is implemented and was verified on 2026-12-02. Step 2 is in progress (category catalog and input validation done). Steps 3–4 have not started. Product decisions are in the [v1 specification](V1_SPEC.md), with proposed defaults collected in the [decision log](DECISIONS.md).
 
 ## 1. Establish the Android foundation
 
@@ -21,6 +21,11 @@ Result (2026-12-02):
 Add the fixed category catalog, week calculations, task validation, local repository and persistent storage. Use stable IDs and an injectable clock. Provide the initial database schema and establish a non-destructive migration policy.
 
 Done when: tasks can be created, read, edited, moved, completed, reopened and deleted through the repository, with persistence across reopening the store.
+
+Progress (2026-12-02):
+
+- **Done.** The fixed category catalog (`app.dayflow.task.Category`) and shared task-input validation (`validateTaskInput`, limits per D-11/D-12) are implemented in `commonMain` and covered by `commonTest` host tests (`:composeApp:testAndroidHostTest`).
+- **Not started.** Week calculations, the repository, persistent storage and the injectable clock.
 
 ## 3. Deliver the weekly workflow
 
