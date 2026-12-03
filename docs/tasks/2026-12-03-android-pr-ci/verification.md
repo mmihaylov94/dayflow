@@ -54,3 +54,20 @@ not a claim that hosted CI has run. The workflow is ready for publication and it
 still matches the reviewed content. Reuse the local checks above; only task audit files changed.
 The user now authorized publication; the earlier local-only limit describes the initial phase.
 Hosted execution remains pending until the PR is opened and its checks finish.
+
+## First GitHub-hosted run
+
+2026-12-03: [Run 47190560899](https://github.com/mmihaylov94/dayflow/actions/runs/47190560899)
+completed successfully at 20:01:02 UTC for source commit
+9b7ff02a247e51f7f7f73bf145c5fb6b4244b62c on PR #6. Started at 19:56:50 UTC.
+Ubuntu 24.04 setup, Java/Android SDK setup, Gradle wrapper validation, the full build,
+Room schema consistency and report upload all passed.
+Downloaded android-reports-pr-6-1 and parsed the hosted JUnit XML: 8 suites, 98 tests,
+zero failures, errors or skips. The Android lint HTML report is present.
+
+The ruleset has no required-status-check rule; legacy branch protection returns 404.
+The workflow inventory contains Dayflow CI only, and the commit has Android checks only,
+with no external status contexts. These settings were inspected, not changed.
+
+One audit-only closure commit follows. Its own hosted checks must pass before readiness;
+the final SHA and run result belong in the PR/final report, avoiding recursive audit commits.
