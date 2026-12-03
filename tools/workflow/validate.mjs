@@ -7,9 +7,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export function validate(root = resolve(fileURLToPath(new URL('../..', import.meta.url)))) {
   const errors = [];
-  const agents = ['planner', 'plan-critic', 'implementer', 'test-writer', 'code-reviewer', 'docs-updater']
-    .map(name => 'dayflow-' + name);
-  const skills = ['task', 'test', 'commit', 'ci', 'ui-review'].map(name => 'dayflow-' + name);
+  const profiles = {
+    planner: ['opus', 'high'], 'plan-critic': ['opus', 'xhigh'],
+    implementer: ['opus', 'high'], 'test-writer': ['sonnet', 'high'],
+    'code-reviewer': ['opus', 'xhigh'], 'docs-updater': ['sonnet', 'medium'],
+    'bug-investigator': ['opus', 'xhigh'],
+  };
+  const agents = Object.keys(profiles).map(name => 'dayflow-' + name);
+  const skills = ['task', 'bug', 'audit', 'test', 'commit', 'ci', 'ui-review'].map(name => 'dayflow-' + name);
   const parse = path => {
     const body = readFileSync(join(root, path), 'utf8');
     const match = body.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
@@ -28,10 +33,12 @@ export function validate(root = resolve(fileURLToPath(new URL('../..', import.me
     if (!existsSync(join(root, path))) { errors.push('Missing ' + path); continue; }
     const fields = parse(path);
     for (const key of Object.keys(fields)) {
-      if (!['name', 'description', 'tools', 'model', 'maxTurns'].includes(key)) errors.push(path + ': unexpected ' + key);
+      if (!['name', 'description', 'tools', 'model', 'effort', 'maxTurns'].includes(key)) errors.push(path + ': unexpected ' + key);
     }
     if (fields.name !== name || !fields.description) errors.push(path + ': name/description invalid');
-    if (fields.model !== 'inherit' || !/^[1-9]\d*$/.test(fields.maxTurns ?? '')) errors.push(path + ': model/turn bound invalid');
+    const [model, effort] = profiles[name.slice('dayflow-'.length)];
+    if (fields.model !== model || fields.effort !== effort) errors.push(path + ': model/effort profile invalid');
+    if (!/^[1-9]\d*$/.test(fields.maxTurns ?? '')) errors.push(path + ': turn bound invalid');
     if (!fields.tools) errors.push(path + ': tools missing');
     if (['dayflow-planner', 'dayflow-plan-critic', 'dayflow-code-reviewer'].includes(name) &&
       fields.tools !== 'Read, Glob, Grep') errors.push(path + ': reviewer tools must be read-only');
@@ -50,11 +57,28 @@ export function validate(root = resolve(fileURLToPath(new URL('../..', import.me
   const actualSkills = readdirSync(join(root, '.claude/skills'));
   if (actualSkills.length !== skills.length) errors.push('Update the validator for added/removed skills.');
   const settings = JSON.parse(readFileSync(join(root, '.claude/settings.json'), 'utf8'));
-  if (settings.autoMemoryEnabled !== false || Object.keys(settings).length !== 1) {
-    errors.push('Project settings must only disable auto-memory; review any permission expansion explicitly.');
+  const auditHook = {
+    type: 'command', command: 'node',
+    args: ['${CLAUDE_PROJECT_DIR}/tools/workflow/agent-audit.mjs', 'hook'],
+    timeout: 5, onFailure: 'continue',
+  };
+  const expectedHooks = Object.fromEntries(
+    ['SessionStart', 'SessionEnd', 'SubagentStart', 'SubagentStop', 'PostToolUse', 'PostToolUseFailure']
+      .map(event => [event, [{
+        ...(event.startsWith('PostTool') ? { matcher: '^(Agent|Task)$' } : {}), hooks: [auditHook],
+      }]]));
+  const canonical = value => JSON.stringify(value, function (_key, item) {
+    return item && !Array.isArray(item) && typeof item === 'object'
+      ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item;
+  });
+  if (settings.autoMemoryEnabled !== false ||
+      Object.keys(settings).some(key => !['autoMemoryEnabled', 'hooks'].includes(key)) ||
+      canonical(settings.hooks) !== canonical(expectedHooks)) {
+    errors.push('Settings must only disable auto-memory and install the reviewed local audit hooks; permission expansion or hook changes need review.');
   }
-  for (const path of ['AGENTS.md', 'CLAUDE.md', 'docs/CLAUDE_WORKFLOW.md', 'docs/WORKFLOW_SOURCES.md',
-    'tools/workflow/start-task.mjs', 'tools/workflow/fingerprint.mjs', 'tools/workflow/workflow.test.mjs']) {
+  for (const path of ['AGENTS.md', 'CLAUDE.md', 'docs/CLAUDE_WORKFLOW.md', 'docs/WORKFLOW_EXECUTION.md', 'docs/WORKFLOW_SOURCES.md',
+    'tools/workflow/start-task.mjs', 'tools/workflow/fingerprint.mjs', 'tools/workflow/workflow.test.mjs',
+    'tools/workflow/agent-audit.mjs', 'tools/workflow/audit-report.mjs', 'tools/workflow/agent-audit.test.mjs', 'docs/AGENT_AUDIT.md']) {
     if (!existsSync(join(root, path))) errors.push('Missing ' + path);
   }
   return errors;

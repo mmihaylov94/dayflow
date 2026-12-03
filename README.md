@@ -27,6 +27,8 @@ Day-specific tasks can use title prefixes such as `[Mon]`. v1 has no separate da
 | [Decision log](docs/DECISIONS.md) | Confirmed choices and proposed defaults |
 | [Agent guidance](AGENTS.md) | Scope and development conventions |
 | [Claude workflow](docs/CLAUDE_WORKFLOW.md) | Fresh tasks, agents, audit records, checks and PR delivery |
+| [Workflow execution](docs/WORKFLOW_EXECUTION.md) | Agent reuse, parallel work, compact handoffs and complete history |
+| [Agent execution audit](docs/AGENT_AUDIT.md) | Agent calls, models, effort, duration and token analysis |
 | [Workflow source review](docs/WORKFLOW_SOURCES.md) | Existing skills reviewed and adapted from the other repositories |
 
 ## Technology direction
@@ -37,7 +39,13 @@ iOS support is a future delivery target, not a current compatibility claim.
 
 ## Development workflow
 
-For the audited Claude workflow, follow the [setup and task launcher](docs/CLAUDE_WORKFLOW.md). It plans, clarifies, critiques, implements, tests, reviews and updates documentation before feature-branch delivery. Every task has a readable record under `docs/tasks/`. Node.js 22+ is required only for this development tooling, not for the Android build.
+Follow the [Claude workflows](docs/CLAUDE_WORKFLOW.md) for fresh tasks in the VS Code extension or terminal. `/dayflow-task` plans, clarifies, critiques, implements, tests, reviews and updates docs. `/dayflow-bug` first confirms reproduction and root cause, preferably with a failing regression, then plans a focused fix. Supply `--branch <name>` to reuse a branch; otherwise a new feature or bug branch is created. Agents use role-specific models and effort, and every task has a readable audit under `docs/tasks/`. Node.js 22+ is required only for this development tooling, not the Android build.
+
+Within a task, role agents resume with compact handoffs. Independent implementation/test preparation
+and stable checks/review/doc drafting can overlap under explicit ownership; the full history remains
+in the task audit. See the [execution protocol](docs/WORKFLOW_EXECUTION.md).
+
+The [agent audit](docs/AGENT_AUDIT.md) records execution metadata and observed tokens without dollar or credit estimates. Enable local token capture before starting Claude. Use `/dayflow-audit --all` for local sessions or `--saved` to analyze saved task snapshots pulled from another machine; reports show their coverage limits.
 
 ## Mobile app setup
 
