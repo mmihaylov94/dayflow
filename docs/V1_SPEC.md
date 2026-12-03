@@ -9,8 +9,8 @@ This specification makes the [product requirements](PRODUCT_SPEC.md) implementab
 - Provide previous-week, next-week and return-to-current-week controls.
 - **Confirmed (D-13, D-14):** weeks run Monday through Sunday. Determine the current week from the device's local date. A task's assigned week is a calendar date (its Monday), not a timezone-dependent timestamp; changing the timezone or clock never moves a task.
 - Group tasks in this order: Work Tasks, Personal Development, Events, Shopping, Random, Fitness.
-- **Proposed default (P-02):** show all six category headings, with a small empty-state message where necessary.
-- **Confirmed (D-15):** within each category, show incomplete tasks first, then completed tasks, oldest-created first within each group. Use ID as a stable tie-breaker. The shared ordering is implemented; the screen that shows it is future UI.
+- **Proposed default (P-02):** show all six category headings, with a small empty-state message where necessary. Implemented as proposed; awaiting review.
+- **Confirmed (D-15):** within each category, show incomplete tasks first, then completed tasks, oldest-created first within each group. Use ID as a stable tie-breaker. The shared ordering is implemented, and the weekly planner screen shows it.
 - Each task displays its title and completion control. Distinguish completion with a checked control and text styling, not color alone. Notes are available in the editor; a small indicator can show that notes exist.
 - Provide an Add task action. Tapping the task body opens its editor; tapping the completion control changes completion only.
 - A week with no tasks remains usable and offers a clear Add task action.
@@ -26,9 +26,9 @@ This specification makes the [product requirements](PRODUCT_SPEC.md) implementab
 
 Confirmed limits (D-11, D-12): title at most 200 and notes at most 10,000 Unicode code points, inclusive, measured by shared validation. The title is counted after trimming; notes are counted as stored. Internal title whitespace, including line breaks, is preserved, and so are notes line breaks. Blank notes are stored as absent. Validation reports all field errors together. A visible symbol can be several code points (a flag counts 2, a family emoji 7).
 
-**Proposed default:** starting from a category preselects it; the general Add action requires an explicit category selection.
+**Confirmed (D-24):** starting from a category preselects it; the general Add action requires an explicit category selection.
 
-Save validates and persists the whole task before closing. Repeated taps must not create duplicates: the repository creates one new task per create call, so the future UI must prevent duplicate submissions (D-21). On failure, retain entered values and show a retryable error. Cancel does not save. **Proposed default:** prompt before discarding unsaved changes.
+Save validates and persists the whole task before closing. Repeated taps must not create duplicates: the repository creates one new task per create call, so the planner UI prevents duplicate submissions (D-21). On failure, retain entered values and show a retryable error. Cancel does not save. **Confirmed (D-23):** prompt before discarding unsaved changes.
 
 Editing a task retains its ID, creation time and completion state unless the user explicitly changes completion. Moving it to another week removes it from the old week's view and places it in the new one.
 

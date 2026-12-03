@@ -13,6 +13,8 @@ kotlinxCoroutines = "1.9.0"
 kotlinxDatetime = "0.8.0"
 robolectric = "4.18.1"
 androidxTestCore = "1.7.0"
+# Must match the JetBrains lifecycle line Compose Multiplatform 1.13.0 uses.
+jetbrainsLifecycle = "2.9.6"
 
 # Compose 1.13 libraries require compileSdk 37.1. Installed test device: Android 16 (API 36).
 android-compileSdk = "37"
@@ -35,6 +37,7 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinxDatetime" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }
+jetbrains-lifecycle-viewmodel-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "jetbrainsLifecycle" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }

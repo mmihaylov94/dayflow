@@ -39,6 +39,7 @@ kotlin {
             implementation(libs.androidx.room.runtime)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.datetime)
+            implementation(libs.jetbrains.lifecycle.viewmodel.compose)
         }
         androidMain.dependencies {
             implementation(libs.androidx.sqlite.framework)

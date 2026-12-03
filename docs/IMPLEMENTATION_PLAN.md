@@ -1,6 +1,6 @@
 # v1 implementation plan
 
-Status: step 1 is implemented and was verified on 2026-12-02. Step 2 is implemented and was verified on the JVM host on 2026-12-03 (no device check yet). Steps 3–4 have not started. Product decisions are in the [v1 specification](V1_SPEC.md), with proposed defaults collected in the [decision log](DECISIONS.md).
+Status: step 1 is implemented and was verified on 2026-12-02. Step 2 is implemented and was verified on the JVM host on 2026-12-03 (no device check yet). Step 3 is in progress: the weekly planner UI is implemented and verified on the JVM host on 2026-12-03, but task deletion UI and a device walkthrough remain. Step 4 has not started. Product decisions are in the [v1 specification](V1_SPEC.md), with proposed defaults collected in the [decision log](DECISIONS.md).
 
 ## 1. Establish the Android foundation
 
@@ -35,6 +35,15 @@ Result (2026-12-03):
 Build the week selector, grouped task list, task editor and completion controls. Include empty states, validation messages, deletion confirmation and storage failure behavior.
 
 Done when: the user can execute the full v1 workflow on Android without network access.
+
+Status: **in progress** (2026-12-03).
+
+- **Done.** The weekly screen opens on the current local week, with previous, next and "This week" controls, all six categories in catalog order (P-02, as proposed), tasks in the shared display order, and empty, loading and load-failure states with retry.
+- **Done.** The full-screen task editor for creating and editing tasks: title, category (explicit, or preselected from a category's Add, D-24), multiline notes and week (moved one week per press). Shared validation errors appear beside their fields; repeated Save taps create one task; a failed save keeps the content and offers Retry; Cancel and Back ask before discarding unsaved changes (D-23).
+- **Done.** Completing and reopening from the list, never shown before storage confirms; failures are reported with Retry. Saving into another week shows "Saved to …" with a Show action.
+- **Done.** Screen state in a shared ViewModel (D-25) behind the `TaskOperations` seam (D-26), with host tests for the ViewModel, the pure helpers, and one Robolectric test against the real repository.
+- **Verified.** On 2026-12-03 on Linux Mint 21.3 (VM, OpenJDK 21, no emulator or device): `./gradlew :composeApp:checkSharedSources`, `./gradlew :composeApp:testAndroidHostTest` (168 tests, 0 failures, including 40 Robolectric tests) and `./gradlew build` (lint included) passed. The planner was not verified on a device or emulator, and Windows was not re-verified.
+- **Remaining.** Deletion confirmation UI (AC-09, and the delete part of AC-10). A device or emulator walkthrough. Automated UI and accessibility tests (none exist; rendering, labels, large text and dark theme need a manual check).
 
 ## 4. Verify and try it with real tasks
 

@@ -1,46 +1,84 @@
 package app.dayflow
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.dayflow.data.TaskOperations
+import app.dayflow.planner.PlannerText
+import app.dayflow.planner.TaskEditorScreen
+import app.dayflow.planner.WeeklyPlannerScreen
+import app.dayflow.planner.WeeklyPlannerViewModel
+import kotlin.time.Clock
+import kotlinx.datetime.TimeZone
 
-/** Shared root composable. Platform hosts call this; it must not depend on platform APIs. */
+/** Delivers system Back to shared code; each platform host supplies its own (Android: `BackHandler`). */
+typealias PlatformBackHandler = @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit
+
+/** Shared root composable. Platform hosts call this with the task store and a back handler; no platform APIs here. */
 @Composable
-fun App() {
+fun App(tasks: TaskOperations, backHandler: PlatformBackHandler) {
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-        Scaffold { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = "Dayflow",
-                    style = MaterialTheme.typography.headlineLarge,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    text = "Weekly planner",
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+        val viewModel = viewModel { WeeklyPlannerViewModel(tasks, Clock.System, TimeZone::currentSystemDefault) }
+        val state = viewModel.uiState
+        // Hoisted so the scroll position and messages survive opening and closing the editor.
+        val listState = rememberLazyListState()
+        val snackbarHostState = remember { SnackbarHostState() }
+
+        val message = state.message
+        LaunchedEffect(message?.id) {
+            if (message == null) return@LaunchedEffect
+            val action = PlannerText.messageAction(message)
+            val result = snackbarHostState.showSnackbar(
+                message = PlannerText.messageText(message),
+                actionLabel = action,
+                withDismissAction = action != null,
+                duration = if (action != null) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.onMessageAction(message)
+            } else {
+                viewModel.onMessageShown(message)
             }
+        }
+
+        val editor = state.editor
+        if (editor != null) {
+            TaskEditorScreen(
+                editor = editor,
+                snackbarHostState = snackbarHostState,
+                backHandler = backHandler,
+                onTitleChange = viewModel::updateTitle,
+                onCategorySelect = viewModel::selectCategory,
+                onNotesChange = viewModel::updateNotes,
+                onPreviousWeek = viewModel::moveEditorToPreviousWeek,
+                onNextWeek = viewModel::moveEditorToNextWeek,
+                onSave = viewModel::save,
+                onRequestClose = viewModel::requestCloseEditor,
+                onConfirmDiscard = viewModel::confirmDiscard,
+                onDismissDiscard = viewModel::dismissDiscardPrompt,
+            )
+        } else {
+            WeeklyPlannerScreen(
+                state = state,
+                listState = listState,
+                snackbarHostState = snackbarHostState,
+                onPreviousWeek = viewModel::showPreviousWeek,
+                onNextWeek = viewModel::showNextWeek,
+                onCurrentWeek = viewModel::showCurrentWeek,
+                onRetryLoading = viewModel::retryLoading,
+                onAddTask = viewModel::startNewTask,
+                onOpenTask = viewModel::startEditing,
+                onSetCompleted = viewModel::setCompleted,
+            )
         }
     }
 }

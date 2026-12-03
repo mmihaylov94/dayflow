@@ -28,14 +28,16 @@ Updated 2026-12-03. Confirmed decisions come from the project discussion. Propos
 | D-20 | Editing saves title, category, notes and week atomically. Moving a task is a separate focused operation. | One editor save is one update; focused operations cannot overwrite unrelated fields. |
 | D-21 | The repository creates a new task and ID on every create call. The future UI prevents duplicate submissions (AC-11). | Keeps the repository simple; duplicate-tap protection belongs where the taps happen. |
 | D-22 | Real-database tests run on the JVM host under Robolectric, test-only, pinned to SDK 36. | Room 2.8.5's Android builder needs a `Context`; Robolectric is the smallest supported way to run the production database code without adding a JVM target. |
+| D-23 | Prompt before discarding unsaved editor changes; no prompt when nothing changed (was P-06). | Avoid losing input accidentally; confirmed by the user in this run. |
+| D-24 | The general Add requires an explicit category; a category's Add preselects it (was P-07). | Prevent unintended categorization; confirmed by the user in this run. |
+| D-25 | Screen state lives in a shared ViewModel from JetBrains `lifecycle-viewmodel-compose` 2.9.6; it survives configuration changes, not process death. | The editor and the selected week must survive rotation; confirmed by the user in this run. |
+| D-26 | The UI depends on a `TaskOperations` interface (observe, create, edit, complete, reopen) that `TaskRepository` implements; tests use fakes. | Save-failure and duplicate-save behaviour must be testable without a database; confirmed by the user in this run. |
 
 ## Proposed defaults for review
 
 | ID | Default | Impact |
 | --- | --- | --- |
 | P-02 | Display all six categories in their specified order. | Predictable grouping even when a category is empty. |
-| P-06 | Prompt before discarding unsaved editor changes. | Avoid losing input accidentally. |
-| P-07 | General Add requires category selection; category-specific Add preselects it. | Prevent unintended categorization. |
 | P-09 | Android application ID and namespace `app.dayflow`. | Changing the application ID later installs a separate app and leaves existing local data behind. Settle it before real use (implementation plan step 4). |
 | P-10 | minSdk 26, targetSdk 36, compileSdk 37.1. | minSdk 26 provides `java.time` without desugaring. targetSdk matches the tested Android 16 device; raise it after testing on Android 17. Compose 1.13 requires compileSdk 37.1. |
 

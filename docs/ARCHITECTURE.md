@@ -1,6 +1,6 @@
 # Architecture
 
-Status: the Android build foundation, the shared task model and the local task repository with Room/SQLite storage are implemented (updated 2026-12-03). There are no planner screens yet; the app still shows a placeholder screen. The verified toolchain versions are listed in the README.
+Status: the Android build foundation, the shared task model, the local task repository with Room/SQLite storage and the first weekly planner UI (week navigation, grouped list, task editor, completion) are implemented (updated 2026-12-03). Task deletion UI is not implemented yet, and the planner has not been verified on a device. The verified toolchain versions are listed in the README.
 
 ## v1
 
@@ -20,7 +20,7 @@ Weekly screen / Task editor (Compose)
 
 The repository isolates persistence from the UI. Screen code observes task state and submits actions; it does not query database tables directly. Keep separate storage entities and application models where their responsibilities differ. Add use-case classes only when they clarify logic; do not create empty abstraction layers.
 
-The local store is Room Multiplatform 2.8.5 on SQLite (D-18). Repository operations are `suspend` functions, and weeks are observed through Kotlin coroutines `Flow`; screen state (for example `StateFlow`) is future UI work. kotlinx-datetime provides calendar calculations, and the current week comes from an injected `kotlin.time.Clock` and `TimeZone`.
+The local store is Room Multiplatform 2.8.5 on SQLite (D-18). Repository operations are `suspend` functions, and weeks are observed through Kotlin coroutines `Flow`; the planner's screen state is described under [Screen state](#screen-state). kotlinx-datetime provides calendar calculations, and the current week comes from an injected `kotlin.time.Clock` and a `TimeZone` provider.
 
 ### Task repository
 
@@ -39,9 +39,18 @@ The local store is Room Multiplatform 2.8.5 on SQLite (D-18). Repository operati
 
 ### Android construction
 
-`composeApp/src/androidMain` builds the database in the app-private `databases/` directory (`dayflow.db`) with `AndroidSQLiteDriver`, the platform SQLite. That driver adds no native libraries to the APK, and Robolectric supports it, so host tests run the production database builder unchanged. A future iOS target chooses its own driver. `DayflowApplication` in `androidApp` holds one lazily created repository per process, so no database is opened at launch. No DI framework is used.
+`composeApp/src/androidMain` builds the database in the app-private `databases/` directory (`dayflow.db`) with `AndroidSQLiteDriver`, the platform SQLite. That driver adds no native libraries to the APK, and Robolectric supports it, so host tests run the production database builder unchanged. A future iOS target chooses its own driver. `DayflowApplication` in `androidApp` holds one lazily created repository per process; the planner's first week observation at launch opens the database. `MainActivity` passes the repository to the shared `App`. No DI framework is used.
 
 There is no network data source, server, account, sync queue or MCP service in v1. Database operations must be atomic, and schema upgrades must preserve data rather than silently recreate the database.
+
+### Screen state
+
+- **ViewModel.** `app.dayflow.planner.WeeklyPlannerViewModel` is shared code built on JetBrains `lifecycle-viewmodel-compose` (D-25). `App()` obtains it with `viewModel { … }`, so the selected week, an open editor and an in-flight save survive configuration changes such as rotation. Its `androidx.lifecycle.*` imports come from that multiplatform artifact, not from an Android-only library. Process death is not covered: a fresh process opens on the current week.
+- **Snapshot state.** The ViewModel exposes one immutable `WeeklyPlannerUiState` as Compose snapshot state, written synchronously on the main dispatcher, so text fields round-trip without lag or cursor jumps. The only internal Flow is the week observation: each request carries a new generation, the previous subscription is cancelled, and emissions from superseded requests are dropped.
+- **`TaskOperations`.** The UI depends on `app.dayflow.data.TaskOperations` (observe, create, edit, complete, reopen), a test seam that `TaskRepository` implements (D-26). `TaskRepository` stays the only entry point to stored tasks; there is no new storage layer. Shared tests use an in-memory fake.
+- **Editor.** The task editor is a full-screen state of the same screen (`uiState.editor != null`); there is no navigation library. Saving is guarded synchronously, so repeated taps create one task. While a save is in flight, inputs are read-only and Cancel and Back do nothing, so the editor never closes with a pending write (a planner choice, separate from the discard prompt of D-23). Completion is never shown optimistically.
+- **Back.** System Back reaches shared code through the `PlatformBackHandler` composable slot of `App()`; `MainActivity` supplies `androidx.activity.compose.BackHandler`.
+- **Android wiring.** `MainActivity` takes the repository from `DayflowApplication` and calls `App(tasks, backHandler)`. The manifest sets `adjustResize`, and `Theme.Dayflow` gives a dark launch window in dark mode.
 
 ## Source layout
 
@@ -53,6 +62,7 @@ apps/mobile/
     schemas/           # Exported Room schema JSON, committed
     src/
       commonMain/      # Shared UI, models, validation, week math, repository, Room entity/DAO/database
+                       #   app/dayflow/planner: weekly screen, task editor, ViewModel, labels and texts
       commonTest/      # Shared behavior tests (compiled as Android host tests)
       androidMain/     # Android database factory (driver, app-private file) and createTaskRepository
       androidHostTest/ # Robolectric tests against real Room/SQLite; robolectric.properties pins SDK 36
