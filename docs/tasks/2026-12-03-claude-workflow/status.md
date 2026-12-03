@@ -1,9 +1,10 @@
 # Task status
 
-Implementation, independent tests, code review/fixes and documentation update are complete.
-Latest plan: plans/002-final.md. Critique and review findings are resolved.
-Next: final current-content verification, feature commit/push, PR to main and remote check inspection.
+Setup implementation, independent tests, critique, review/fixes and documentation are complete.
+Latest plan: plans/002-final.md. No unresolved implementation findings or clarification questions.
+[PR #4](https://github.com/mmihaylov94/dayflow/pull/4) contains the setup; publication evidence is in
+delivery.md. Its final head/check observation and readiness state are maintained in the PR body.
 
-This setup was bootstrapped in Codex, with independent critique/test/review subagents. The six new
-Claude role definitions have not yet been exercised in a full live Claude task. The original UI
-checkout remains on feat/weekly-planner-ui and is outside this change.
+This was a Codex bootstrap with independent critique/test/review subagents. The six new Claude agents
+still need their first real task for operational acceptance. The original UI branch is separate.
+Next user action: review the setup PR, then merge when satisfied and use the fresh-task launcher.

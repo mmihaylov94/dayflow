@@ -6,5 +6,5 @@
   "base_commit": "312bd11285de6df52f95e31a7390f50bd76e41d5",
   "execution": "Codex bootstrap; existing conversation, not a fresh Claude workflow run",
   "delivery": "pull-request",
-  "status": "planning"
+  "initial_state": "planning"
 }
