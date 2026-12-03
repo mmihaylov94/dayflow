@@ -1,0 +1,277 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import {
+  mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, cpSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startTask, launchSpec, main } from './start-task.mjs';
+import { fingerprint } from './fingerprint.mjs';
+import { validate } from './validate.mjs';
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const date = new Date('2026-12-03T10:20:30.000Z');
+const entrypoints = [
+  '.claude/skills/dayflow-task/SKILL.md',
+  '.claude/agents/dayflow-planner.md',
+  'tools/workflow/start-task.mjs',
+  'docs/CLAUDE_WORKFLOW.md',
+];
+const taskPath = 'docs/tasks/2026-12-03-example';
+
+function runGit(root, ...args) {
+  return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+function put(root, path, text) {
+  const full = join(root, path);
+  mkdirSync(dirname(full), { recursive: true });
+  writeFileSync(full, text);
+}
+
+function fixture(t, { workflow = true } = {}) {
+  const container = mkdtempSync(join(tmpdir(), 'dayflow-workflow-test-'));
+  const root = join(container, 'repo');
+  mkdirSync(root);
+  t.after(() => {
+    const target = resolve(container);
+    const parent = resolve(tmpdir());
+    const rel = relative(parent, target);
+    assert.ok(rel.startsWith('dayflow-workflow-test-') && !rel.includes(sep) && !rel.includes('..'),
+      'Cleanup must remain inside this test-owned temporary directory');
+    rmSync(target, { recursive: true, force: true });
+  });
+  runGit(root, 'init', '--initial-branch=main');
+  runGit(root, 'config', 'user.name', 'Workflow Test');
+  runGit(root, 'config', 'user.email', 'workflow-test@example.invalid');
+  runGit(root, 'config', 'commit.gpgsign', 'false');
+  runGit(root, 'config', 'core.autocrlf', 'false');
+  const hooks = join(container, 'empty-hooks');
+  mkdirSync(hooks);
+  runGit(root, 'config', 'core.hooksPath', hooks);
+  const paths = ['source.txt', '.gitignore'];
+  put(root, 'source.txt', 'original\n');
+  put(root, '.gitignore', '.dayflow/\n');
+  if (workflow) {
+    for (const path of entrypoints) put(root, path, 'fixture entrypoint\n');
+    paths.push(...entrypoints);
+  }
+  runGit(root, 'add', '--', ...paths);
+  runGit(root, 'commit', '-m', 'Create test fixture');
+  runGit(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const start = overrides => startTask({
+    cwd: root, slug: 'example', prompt: 'Build the requested change.',
+    launch: false, fetch: false, now: date, ...overrides,
+  });
+  return { root, container, start };
+}
+
+test('launch specification starts a fresh interactive session without bypass or resume flags', () => {
+  for (const platform of ['win32', 'linux', 'darwin']) {
+    const spec = launchSpec(taskPath, 'new-session-id', platform, { KEEP_ME: 'yes' });
+    assert.equal(spec.command, platform === 'win32' ? 'claude.exe' : 'claude');
+    assert.deepEqual(spec.args, ['--session-id', 'new-session-id', '/dayflow-task ' + taskPath]);
+    assert.deepEqual(spec.env, { KEEP_ME: 'yes', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' });
+    assert.ok(!spec.args.some(arg => /resume|continue|fork|skip-permissions|--print/.test(arg)));
+  }
+});
+
+test('new task preserves the exact prompt and binds its branch and fresh session to the selected base', t => {
+  const { root, start } = fixture(t);
+  const originalBranch = runGit(root, 'branch', '--show-current');
+  const originalHead = runGit(root, 'rev-parse', 'HEAD');
+  const prompt = '  Keep my whitespace.\r\nБългарски 😀\n$(literal) and \x60literal\x60\n\n';
+  const calls = [];
+  const result = start({
+    prompt, launch: true,
+    runClaude(command, args, options) {
+      calls.push({ command, args, options });
+      return { status: 0 };
+    },
+  });
+  assert.equal(readFileSync(join(root, taskPath, 'prompts/001.md'), 'utf8'), prompt);
+  const record = JSON.parse(readFileSync(join(root, taskPath, 'task.json'), 'utf8'));
+  assert.equal(record.base_commit, originalHead);
+  assert.equal(record.base_ref, 'origin/main');
+  assert.equal(record.created_at, date.toISOString());
+  assert.equal(record.branch, 'feat/2026-12-03-example');
+  assert.equal(record.initial_state, 'initialized');
+  assert.equal(record.delivery, 'pull-request');
+  assert.match(record.session_id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(record.session_id, result.sessionId);
+  assert.equal(runGit(root, 'branch', '--show-current'), record.branch);
+  assert.equal(runGit(root, 'rev-parse', originalBranch), originalHead);
+  assert.throws(() => runGit(root, 'rev-parse', '--abbrev-ref', '@{upstream}'));
+  assert.deepEqual(calls[0].args, ['--version']);
+  assert.deepEqual(calls[1].args, ['--session-id', result.sessionId, '/dayflow-task ' + taskPath]);
+  assert.equal(calls[1].options.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY, '1');
+  assert.equal(calls[1].options.stdio, 'inherit');
+  assert.ok(existsSync(join(root, taskPath, 'status.md')));
+});
+
+test('an explicit feature base is pinned without moving main or adding an upstream', t => {
+  const { root, start } = fixture(t);
+  const mainHead = runGit(root, 'rev-parse', 'main');
+  runGit(root, 'switch', '-c', 'feat/existing-base');
+  put(root, 'source.txt', 'feature base\n');
+  runGit(root, 'add', '--', 'source.txt');
+  runGit(root, 'commit', '-m', 'Prepare feature base');
+  const baseHead = runGit(root, 'rev-parse', 'HEAD');
+  start({ base: 'feat/existing-base' });
+  assert.equal(runGit(root, 'rev-parse', 'HEAD'), baseHead);
+  assert.equal(runGit(root, 'rev-parse', 'main'), mainHead);
+  assert.equal(JSON.parse(readFileSync(join(root, taskPath, 'task.json'))).base_commit, baseHead);
+});
+
+for (const stage of [false, true]) {
+  test('dirty ' + (stage ? 'index' : 'working tree') + ' is preserved and blocks task startup', t => {
+    const { root, start } = fixture(t);
+    put(root, 'source.txt', 'unfinished user work\n');
+    if (stage) runGit(root, 'add', '--', 'source.txt');
+    const before = runGit(root, 'status', '--porcelain=v1', '-uall');
+    assert.throws(() => start(), /not clean/);
+    assert.equal(runGit(root, 'status', '--porcelain=v1', '-uall'), before);
+    assert.equal(runGit(root, 'branch', '--show-current'), 'main');
+    assert.equal(readFileSync(join(root, 'source.txt'), 'utf8'), 'unfinished user work\n');
+    assert.ok(!existsSync(join(root, taskPath)));
+  });
+}
+
+test('untracked files also block startup', t => {
+  const { root, start } = fixture(t);
+  put(root, 'new-user-work.txt', 'do not touch\n');
+  assert.throws(() => start(), /not clean/);
+  assert.equal(readFileSync(join(root, 'new-user-work.txt'), 'utf8'), 'do not touch\n');
+});
+
+test('invalid slug, empty prompt and unsafe base fail before Git mutation', t => {
+  const { root, start } = fixture(t);
+  for (const slug of ['../escape', 'Uppercase', '--bad', 'two words', 'a'.repeat(61)]) {
+    assert.throws(() => start({ slug }), /slug/);
+  }
+  for (const base of ['--help', '../outside', 'main..HEAD', 'main;echo injected']) {
+    assert.throws(() => start({ base }), /--base/);
+  }
+  assert.throws(() => start({ prompt: ' \n\t' }), /prompt/);
+  assert.equal(runGit(root, 'branch', '--show-current'), 'main');
+  assert.equal(runGit(root, 'status', '--porcelain=v1', '-uall'), '');
+});
+
+test('existing task branch is not reused or overwritten', t => {
+  const { root, start } = fixture(t);
+  runGit(root, 'branch', 'feat/2026-12-03-example');
+  assert.throws(() => start(), /already exists/);
+  assert.equal(runGit(root, 'branch', '--show-current'), 'main');
+  assert.ok(!existsSync(join(root, taskPath)));
+});
+
+test('a base missing workflow files is refused before switching branches', t => {
+  const { root, start } = fixture(t, { workflow: false });
+  assert.throws(() => start(), /base lacks the workflow/);
+  assert.equal(runGit(root, 'branch', '--show-current'), 'main');
+  assert.equal(runGit(root, 'status', '--porcelain=v1', '-uall'), '');
+  assert.equal(runGit(root, 'branch', '--list', 'feat/2026-12-03-example'), '');
+});
+
+test('a task record present only on the chosen base is not overwritten', t => {
+  const { root, start } = fixture(t);
+  runGit(root, 'switch', '-c', 'base-with-record');
+  put(root, taskPath + '/prompts/001.md', 'existing record\n');
+  runGit(root, 'add', '--', taskPath + '/prompts/001.md');
+  runGit(root, 'commit', '-m', 'Existing task record');
+  runGit(root, 'switch', 'main');
+  assert.throws(() => start({ base: 'base-with-record' }), /record already exists/);
+  assert.equal(runGit(root, 'branch', '--show-current'), 'main');
+  assert.equal(runGit(root, 'show', 'base-with-record:' + taskPath + '/prompts/001.md'), 'existing record');
+});
+
+test('missing Claude fails before creating a branch', t => {
+  const { root, start } = fixture(t);
+  assert.throws(() => start({ launch: true, runClaude: () => ({ status: null, error: new Error('not found') }) }),
+    /Claude Code is unavailable/);
+  assert.equal(runGit(root, 'branch', '--show-current'), 'main');
+  assert.ok(!existsSync(join(root, taskPath)));
+});
+
+test('interrupted Claude launch preserves the new branch and task for recovery', t => {
+  const { root, start } = fixture(t);
+  assert.throws(() => start({
+    launch: true,
+    runClaude: (_command, args) => ({ status: args[0] === '--version' ? 0 : 130 }),
+  }), /Task preserved/);
+  assert.equal(runGit(root, 'branch', '--show-current'), 'feat/2026-12-03-example');
+  assert.equal(readFileSync(join(root, taskPath, 'prompts/001.md'), 'utf8'), 'Build the requested change.');
+  assert.ok(existsSync(join(root, taskPath, 'status.md')));
+});
+
+test('CLI refuses ambiguous or unknown arguments before changing a repository', () => {
+  assert.throws(() => main(['example', '--prompt', 'one', '--prompt-file', 'two']), /exactly one/);
+  assert.throws(() => main(['example']), /exactly one/);
+  assert.throws(() => main(['example', '--prompt', 'one', '--unknown']), /Unknown option/);
+});
+
+test('CLI --prompt-file reads an external file exactly and --no-launch never calls Claude', t => {
+  const { root, container } = fixture(t);
+  const remote = join(container, 'origin.git');
+  runGit(container, 'init', '--bare', remote);
+  runGit(root, 'remote', 'add', 'origin', remote);
+  runGit(root, 'push', 'origin', 'main');
+  const prompt = 'Long prompt with spaces\r\nUnicode: седмица 😀\n';
+  const promptFile = join(container, 'my task prompt.md');
+  writeFileSync(promptFile, prompt);
+  const child = spawnSync(process.execPath, [
+    join(projectRoot, 'tools/workflow/start-task.mjs'), 'cli-task',
+    '--prompt-file', promptFile, '--no-launch',
+  ], { cwd: root, encoding: 'utf8' });
+  assert.equal(child.status, 0, child.stderr);
+  const match = child.stdout.match(/Task: (docs\/tasks\/[^\r\n]+)/);
+  assert.ok(match, child.stdout);
+  assert.equal(readFileSync(join(root, match[1], 'prompts/001.md'), 'utf8'), prompt);
+});
+
+test('fingerprint detects edits, additions and deletions but ignores audit and ignored output', t => {
+  const { root } = fixture(t);
+  const initial = fingerprint(root);
+  put(root, 'source.txt', 'changed\n');
+  const edited = fingerprint(root);
+  assert.notEqual(edited, initial);
+  put(root, 'new-file.txt', 'new content\n');
+  const added = fingerprint(root);
+  assert.notEqual(added, edited);
+  rmSync(join(root, 'source.txt'));
+  const deleted = fingerprint(root);
+  assert.notEqual(deleted, added);
+  put(root, 'docs/tasks/current/verification.md', 'Checks passed, exact evidence.\n');
+  put(root, '.dayflow/build.log', 'generated output\n');
+  assert.equal(fingerprint(root), deleted);
+});
+
+test('staging and committing the same edited, added and deleted content preserves its fingerprint', t => {
+  const { root } = fixture(t);
+  put(root, 'new-file.txt', 'new content\n');
+  put(root, 'docs/CLAUDE_WORKFLOW.md', 'edited guide\n');
+  rmSync(join(root, 'source.txt'));
+  const verified = fingerprint(root);
+  runGit(root, 'add', '--', 'new-file.txt', 'docs/CLAUDE_WORKFLOW.md', 'source.txt');
+  assert.equal(fingerprint(root), verified, 'Staging unchanged working content must not stale evidence');
+  runGit(root, 'commit', '-m', 'Commit tested content');
+  assert.equal(fingerprint(root), verified, 'The same committed content must retain its evidence hash');
+});
+
+test('tooling validator detects writable reviewer tools and permission expansion', t => {
+  const { root } = fixture(t);
+  cpSync(join(projectRoot, '.claude'), join(root, '.claude'), { recursive: true });
+  for (const path of ['AGENTS.md', 'CLAUDE.md', 'docs/WORKFLOW_SOURCES.md',
+    'tools/workflow/fingerprint.mjs', 'tools/workflow/workflow.test.mjs']) put(root, path, 'fixture\n');
+  assert.deepEqual(validate(root), []);
+  const critic = '.claude/agents/dayflow-plan-critic.md';
+  put(root, critic, readFileSync(join(root, critic), 'utf8').replace('Read, Glob, Grep', 'Read, Glob, Grep, Bash'));
+  put(root, '.claude/settings.json', JSON.stringify({
+    autoMemoryEnabled: false, permissions: { allow: ['Bash(*)'] },
+  }));
+  const errors = validate(root);
+  assert.ok(errors.some(message => /read-only/.test(message)), errors.join('\n'));
+  assert.ok(errors.some(message => /permission expansion/.test(message)), errors.join('\n'));
+});
