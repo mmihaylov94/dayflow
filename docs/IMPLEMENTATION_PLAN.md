@@ -54,3 +54,7 @@ Add migration tests when a schema change is introduced. Do not invent backend, s
 ## Worca experiment
 
 After the basic build works, try one small, reviewable implementation task with explicit acceptance criteria. Record what was assigned, what changed, which checks ran and how much correction was needed. Worca availability must not block ordinary development. This plan does not authorize parallel agents or unattended external actions.
+
+## Current development orchestration
+
+New full development tasks use the [Claude workflow](CLAUDE_WORKFLOW.md). Its task record holds the actual prompt, clarified requirements, plan revisions, critique, decisions, checks and review. The mobile delivery steps above remain unchanged; development tooling is not a new product release.

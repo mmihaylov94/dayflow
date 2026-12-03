@@ -4,3 +4,6 @@
 
 # Claude Code per-user settings.
 .claude/settings.local.json
+
+# Local workflow prompts, temporary messages, screenshots and logs.
+.dayflow/
