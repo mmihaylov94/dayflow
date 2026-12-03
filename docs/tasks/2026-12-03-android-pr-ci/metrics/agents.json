@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-03T19:55:50.687Z",
+  "is_provisional": true,
+  "scope": {
+    "task_path": "docs/tasks/2026-12-03-android-pr-ci",
+    "task_paths": [],
+    "mode": "local_capture"
+  },
+  "coverage": {
+    "bound_sessions": 0,
+    "event_records": 0,
+    "unbound_event_records_excluded": 0,
+    "identical_event_records_discarded": 0,
+    "preserved_sessions": 0
+  },
+  "summary": {
+    "agent_rows": 0,
+    "coordinator_rows": 0,
+    "other_rows": 0,
+    "api_request_count": 0,
+    "tokens": {
+      "input_tokens": null,
+      "output_tokens": null,
+      "cache_read_tokens": null,
+      "cache_creation_tokens": null
+    },
+    "token_field_coverage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_tokens": 0,
+      "cache_creation_tokens": 0
+    },
+    "total_tokens": null,
+    "observed_event_span_ms": null,
+    "api_duration_ms": null,
+    "duplicate_requests_discarded": 0,
+    "conflicting_request_duplicates": 0,
+    "requests_without_identity": 0
+  },
+  "notes": [
+    "Provisional snapshot: late, dropped or disabled telemetry may be missing; a stop hook does not prove complete capture.",
+    "Tokens are sums of observed API requests, including cache tokens. Agent-result final-request token counts are not used.",
+    "Request effort is separate from stop-hook effort settings. Configured/requested profiles are not proof of runtime selection.",
+    "Agent active time, observed event span and API-request time are different measures. Parallel durations are not task wall time.",
+    "Stopped means a lifecycle/result event was observed, not that review or task acceptance passed.",
+    "No sessions are explicitly bound to this task; no historical usage was invented.",
+    "No API-request telemetry captured. Enable the local receiver and export environment before starting Claude."
+  ],
+  "agents": [],
+  "report_id": "9820529a-f4db-4db8-9b17-e8e876136382",
+  "provenance": {
+    "sessions": [],
+    "preserved_session_ids": []
+  }
+}

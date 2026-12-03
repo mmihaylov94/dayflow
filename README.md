@@ -30,6 +30,7 @@ Day-specific tasks can use title prefixes such as `[Mon]`. v1 has no separate da
 | [Workflow execution](docs/WORKFLOW_EXECUTION.md) | Agent reuse, parallel work, compact handoffs and complete history |
 | [Agent execution audit](docs/AGENT_AUDIT.md) | Agent calls, models, effort, duration and token analysis |
 | [Workflow source review](docs/WORKFLOW_SOURCES.md) | Existing skills reviewed and adapted from the other repositories |
+| [Pull request CI](docs/CI.md) | Android tests, lint, builds and report artifacts before merge |
 
 ## Technology direction
 
@@ -46,6 +47,14 @@ and stable checks/review/doc drafting can overlap under explicit ownership; the 
 in the task audit. See the [execution protocol](docs/WORKFLOW_EXECUTION.md).
 
 The [agent audit](docs/AGENT_AUDIT.md) records execution metadata and observed tokens without dollar or credit estimates. Enable local token capture before starting Claude. Use `/dayflow-audit --all` for local sessions or `--saved` to analyze saved task snapshots pulled from another machine; reports show their coverage limits.
+
+## Pull request checks
+
+The [Dayflow CI workflow](docs/CI.md) defines an **Android checks** job for PRs targeting `main`,
+including drafts and subsequent pushes. It checks the source branch's exact commit, runs the full
+Gradle build (host tests, shared-source checks, lint and APK assembly), checks exported Room schemas,
+and retains diagnostic reports for seven days. It does not run device UI tests. Requiring its success
+before merging is a separate `main` ruleset setting; activation and verification are documented in the guide.
 
 ## Mobile app setup
 
