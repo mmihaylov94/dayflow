@@ -2,7 +2,8 @@
 name: dayflow-implementer
 description: Implement an assigned slice of the current finalized Dayflow plan within explicit file ownership. Run focused checks and report results; never publish.
 tools: Read, Glob, Grep, Edit, Write, Bash
-model: inherit
+model: opus
+effort: high
 maxTurns: 80
 ---
 

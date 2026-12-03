@@ -1,12 +1,13 @@
 ---
 name: dayflow-task
 description: Coordinate an audited Dayflow development task through planning, clarification, critique, implementation, tests, review, docs and a feature PR. Use for an explicitly requested full workflow or an existing task record.
-argument-hint: "[docs/tasks/<task-id>]"
+argument-hint: "[--branch <name>] [--base <ref>] <task description> | docs/tasks/<task-id>"
 ---
 
 # Audited task coordinator
 
-Read AGENTS.md and docs/CLAUDE_WORKFLOW.md. The task record is $ARGUMENTS.
+Read AGENTS.md and docs/CLAUDE_WORKFLOW.md. Interpret $ARGUMENTS as an existing task directory or
+new task text with optional --branch/--base; do not treat options as shell code.
 You coordinate; the specialized agents perform their assigned work. Use the Agent tool with the
 exact names below. Do not replace independent critique/review with your own verdict.
 
@@ -18,9 +19,19 @@ exact names below. Do not replace independent critique/review with your own verd
 - Existing record: read task.json, status.md, prompts, latest plan, clarifications and decisions.
   Confirm branch/base and working-tree changes match the record. Resume the next unfinished stage,
   not a new task. Unfinished existing work is not automatically disposable.
-- For manual entry after `/clear`, create a unique docs/tasks/date-slug record and a fresh feature branch
-  before edits. Capture the original prompt verbatim; ask only if it is missing. Do not use a previous
-  task's branch or reconstruct the prompt from memory. Default base origin/main; honor a named base.
+- For a new task in a fresh extension conversation (or after `/clear`), save the exact new request
+  in a UTF-8 prompt file under ignored .dayflow/. Run the launcher with a unique slug, --prompt-file,
+  --no-launch and supplied --branch/--base options. Pass arguments safely; never interpolate prompt
+  text as shell commands. This uses the same branch checks as terminal entry without nesting Claude.
+  A skill cannot prove or clear its own context: if freshness is uncertain, preserve the request and
+  ask for a new conversation first. Do not fabricate a session ID for the extension.
+- No --branch creates a new feat/YYYY-MM-DD-slug from origin/main (or --base). --branch explicitly
+  reuses that local/origin branch, or creates it if missing. Never infer reuse from the current branch.
+  Existing branches cannot also take --base. Fetch/fast-forward only, no reset, stash or forced switch.
+  Use a separate worktree for concurrent work; do not override an occupied branch check.
+- Resume by record path without new branch/base options. Verify workflow matches this entrypoint;
+  legacy feature records without workflow remain valid. The recorded branch is immutable.
+  A new task on a reused branch still gets a fresh conversation and separate audit.
 - Append every later user instruction to the next prompts/NNN.md before acting on it. Store verbatim
   questions and actual user answers in clarifications.md, with pending/answered status and timestamps.
   Never turn silence, a recommendation or an agent assumption into an answer.
@@ -64,7 +75,10 @@ Use the record layout in docs/CLAUDE_WORKFLOW.md. Before every handoff save stag
 changed files, pending questions/findings, verification and next action in status.md.
 Preserve numbered plans, prompts, agent briefs/reports and reviews once written; corrections are new
 entries. Timestamp decisions and identify user decisions versus agent choices.
-Record outcomes and concise reasons, not hidden chain-of-thought, secrets or raw credential logs.
+Record each assigned role's configured model/effort and any observed runtime override; do not claim
+an effective model you could not verify. Do not override named agent profiles with the coordinator's
+model/effort by default. Record outcomes and concise reasons, not hidden chain-of-thought, secrets or
+raw credential logs.
 If a record is redacted, mark the redaction and reason without repeating the secret.
 A subagent hitting maxTurns has a partial result, not a pass. Do not automatically resume it endlessly.
 No nested agent trees, background memory mining or automatic tooling retrospectives after each task.

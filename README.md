@@ -37,7 +37,7 @@ iOS support is a future delivery target, not a current compatibility claim.
 
 ## Development workflow
 
-For the audited Claude workflow, follow the [setup and task launcher](docs/CLAUDE_WORKFLOW.md). It plans, clarifies, critiques, implements, tests, reviews and updates documentation before feature-branch delivery. Every task has a readable record under `docs/tasks/`. Node.js 22+ is required only for this development tooling, not for the Android build.
+Follow the [Claude workflows](docs/CLAUDE_WORKFLOW.md) for fresh tasks in the VS Code extension or terminal. `/dayflow-task` plans, clarifies, critiques, implements, tests, reviews and updates docs. `/dayflow-bug` first confirms reproduction and root cause, preferably with a failing regression, then plans a focused fix. Supply `--branch <name>` to reuse a branch; otherwise a new feature or bug branch is created. Agents use role-specific models and effort, and every task has a readable audit under `docs/tasks/`. Node.js 22+ is required only for this development tooling, not the Android build.
 
 ## Mobile app setup
 

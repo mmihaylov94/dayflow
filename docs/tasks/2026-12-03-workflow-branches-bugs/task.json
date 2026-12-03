@@ -1,0 +1,10 @@
+{
+  "id": "2026-12-03-workflow-branches-bugs",
+  "created_at": "2026-12-03",
+  "branch": "feat/workflow-branches-bugs",
+  "base_ref": "origin/main",
+  "base_commit": "469d217",
+  "workflow": "feature",
+  "delivery": "pull-request",
+  "coordinator": "Codex; isolated checkout; existing UI task untouched"
+}

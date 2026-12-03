@@ -7,9 +7,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export function validate(root = resolve(fileURLToPath(new URL('../..', import.meta.url)))) {
   const errors = [];
-  const agents = ['planner', 'plan-critic', 'implementer', 'test-writer', 'code-reviewer', 'docs-updater']
-    .map(name => 'dayflow-' + name);
-  const skills = ['task', 'test', 'commit', 'ci', 'ui-review'].map(name => 'dayflow-' + name);
+  const profiles = {
+    planner: ['opus', 'high'], 'plan-critic': ['opus', 'xhigh'],
+    implementer: ['opus', 'high'], 'test-writer': ['sonnet', 'high'],
+    'code-reviewer': ['opus', 'xhigh'], 'docs-updater': ['sonnet', 'medium'],
+    'bug-investigator': ['opus', 'xhigh'],
+  };
+  const agents = Object.keys(profiles).map(name => 'dayflow-' + name);
+  const skills = ['task', 'bug', 'test', 'commit', 'ci', 'ui-review'].map(name => 'dayflow-' + name);
   const parse = path => {
     const body = readFileSync(join(root, path), 'utf8');
     const match = body.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
@@ -28,10 +33,12 @@ export function validate(root = resolve(fileURLToPath(new URL('../..', import.me
     if (!existsSync(join(root, path))) { errors.push('Missing ' + path); continue; }
     const fields = parse(path);
     for (const key of Object.keys(fields)) {
-      if (!['name', 'description', 'tools', 'model', 'maxTurns'].includes(key)) errors.push(path + ': unexpected ' + key);
+      if (!['name', 'description', 'tools', 'model', 'effort', 'maxTurns'].includes(key)) errors.push(path + ': unexpected ' + key);
     }
     if (fields.name !== name || !fields.description) errors.push(path + ': name/description invalid');
-    if (fields.model !== 'inherit' || !/^[1-9]\d*$/.test(fields.maxTurns ?? '')) errors.push(path + ': model/turn bound invalid');
+    const [model, effort] = profiles[name.slice('dayflow-'.length)];
+    if (fields.model !== model || fields.effort !== effort) errors.push(path + ': model/effort profile invalid');
+    if (!/^[1-9]\d*$/.test(fields.maxTurns ?? '')) errors.push(path + ': turn bound invalid');
     if (!fields.tools) errors.push(path + ': tools missing');
     if (['dayflow-planner', 'dayflow-plan-critic', 'dayflow-code-reviewer'].includes(name) &&
       fields.tools !== 'Read, Glob, Grep') errors.push(path + ': reviewer tools must be read-only');

@@ -2,7 +2,8 @@
 name: dayflow-plan-critic
 description: Independently critique a finalized Dayflow plan for requirement gaps, overengineering, data risks and missing verification. Read-only; return actionable findings.
 tools: Read, Glob, Grep
-model: inherit
+model: opus
+effort: xhigh
 maxTurns: 25
 ---
 

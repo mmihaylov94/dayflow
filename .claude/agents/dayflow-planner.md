@@ -2,7 +2,8 @@
 name: dayflow-planner
 description: Draft or finalize a small, testable Dayflow task plan from the task record and current repository. Return a plan and material clarification questions; do not implement.
 tools: Read, Glob, Grep
-model: inherit
+model: opus
+effort: high
 maxTurns: 30
 ---
 

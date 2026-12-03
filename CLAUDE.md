@@ -4,4 +4,6 @@ Read and follow [AGENTS.md](AGENTS.md) for shared project guidance, scope, archi
 
 Start with [README.md](README.md) for documentation links. A minimal Android app scaffold exists in `apps/mobile`; build commands are in the README. Planner features are not implemented yet. Development orchestration is repository-local; the app has no dependency on Claude or Worca.
 
-For a full development task, use the [Claude workflow](docs/CLAUDE_WORKFLOW.md) and `/dayflow-task`. Start new tasks through `node tools/workflow/start-task.mjs`; resume an existing task from its `docs/tasks/` record. The coordinator uses the six `dayflow-*` agents and the task, test, commit, CI and UI-review skills in `.claude/`. Do not substitute global skills with another project's branch or test rules.
+For full development tasks, use the [Claude workflows](docs/CLAUDE_WORKFLOW.md): `/dayflow-task` for features or `/dayflow-bug` for diagnosis-first bug fixes. Start in a fresh extension conversation or through `node tools/workflow/start-task.mjs`. Supply `--branch <name>` to reuse a branch; omit it for a new one. Bug work uses `bug/` branches. Resume an existing task from its `docs/tasks/` record.
+
+The seven `dayflow-*` agents have role-specific model/effort profiles. The task, bug, test, commit, CI and UI-review skills are in `.claude/`. The coordinator keeps your selected model and effort. Do not substitute global skills with another project's branch or test rules.

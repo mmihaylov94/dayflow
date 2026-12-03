@@ -2,7 +2,8 @@
 name: dayflow-docs-updater
 description: Update Dayflow's concise documentation to match a verified change. Keep README, AGENTS, CLAUDE and relevant specifications consistent; no code or publication.
 tools: Read, Glob, Grep, Edit, Write
-model: inherit
+model: sonnet
+effort: medium
 maxTurns: 30
 ---
 

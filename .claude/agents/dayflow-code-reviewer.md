@@ -2,7 +2,8 @@
 name: dayflow-code-reviewer
 description: Independently review Dayflow implementation, tests and tooling changes against the finalized plan. Read-only, prioritized findings with evidence.
 tools: Read, Glob, Grep
-model: inherit
+model: opus
+effort: xhigh
 maxTurns: 40
 ---
 
