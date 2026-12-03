@@ -270,7 +270,9 @@ test('tooling validator detects writable reviewer tools and permission expansion
   const { root } = fixture(t);
   cpSync(join(projectRoot, '.claude'), join(root, '.claude'), { recursive: true });
   for (const path of ['AGENTS.md', 'CLAUDE.md', 'docs/WORKFLOW_SOURCES.md',
-    'tools/workflow/fingerprint.mjs', 'tools/workflow/workflow.test.mjs']) put(root, path, 'fixture\n');
+    'tools/workflow/fingerprint.mjs', 'tools/workflow/workflow.test.mjs',
+    'tools/workflow/agent-audit.mjs', 'tools/workflow/audit-report.mjs',
+    'tools/workflow/agent-audit.test.mjs', 'docs/AGENT_AUDIT.md']) put(root, path, 'fixture\n');
   assert.deepEqual(validate(root), []);
   const critic = '.claude/agents/dayflow-plan-critic.md';
   put(root, critic, readFileSync(join(root, critic), 'utf8').replace('Read, Glob, Grep', 'Read, Glob, Grep, Bash'));
@@ -530,7 +532,9 @@ test('validator enforces the intended model and effort profiles for all seven ro
   const { root } = fixture(t);
   cpSync(join(projectRoot, '.claude'), join(root, '.claude'), { recursive: true });
   for (const path of ['AGENTS.md', 'CLAUDE.md', 'docs/WORKFLOW_SOURCES.md',
-    'tools/workflow/fingerprint.mjs', 'tools/workflow/workflow.test.mjs']) put(root, path, 'fixture\n');
+    'tools/workflow/fingerprint.mjs', 'tools/workflow/workflow.test.mjs',
+    'tools/workflow/agent-audit.mjs', 'tools/workflow/audit-report.mjs',
+    'tools/workflow/agent-audit.test.mjs', 'docs/AGENT_AUDIT.md']) put(root, path, 'fixture\n');
   assert.deepEqual(validate(root), []);
   const profiles = {
     planner: ['opus', 'high'], 'plan-critic': ['opus', 'xhigh'],

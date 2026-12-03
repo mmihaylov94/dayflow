@@ -12,6 +12,11 @@ Use the same launcher with --workflow bug --no-launch for fresh extension sessio
 when supplied. No branch means a new bug/YYYY-MM-DD-slug. Never silently reuse the current branch.
 An existing record must be workflow bug (legacy records need an explicit recorded classification).
 You coordinate; independent agents execute their assigned roles. No product fixes before step 4.
+After initialization, bind the actual session before delegation:
+`node tools/workflow/agent-audit.mjs bind <task-dir> --session "${CLAUDE_SESSION_ID}"`.
+Do the same when resuming in a new session. Do not invent an unavailable session ID or rebind one to
+another task. Follow docs/AGENT_AUDIT.md and export the token/lifecycle snapshot before delivery;
+missing telemetry stays unavailable. No dollars/credits or guessed totals.
 
 1. **Triage:** save the exact report. Clarify only missing inputs needed to reproduce or determine
    intended behavior. Log actual questions/answers. Do not ask for a fix design yet.

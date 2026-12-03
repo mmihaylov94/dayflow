@@ -173,6 +173,17 @@ Default to one implementer. At most two may work concurrently with disjoint file
 dependencies. Serialize integration and Gradle checks within a checkout. No nested agent trees.
 A turn-limited partial result is never a completed gate.
 
+## Execution and token measurements
+
+The [agent audit guide](AGENT_AUDIT.md) explains automatic lifecycle hooks, local token capture,
+JSON/CSV exports and cross-task comparisons. It separates requested profiles from observed models
+and effort, and marks missing capture explicitly. No dollars or credits are collected. Use
+`/dayflow-audit <task-dir>` to export or inspect a task, `/dayflow-audit --all` for locally captured
+sessions, or `/dayflow-audit --saved` for saved task snapshots, including those pulled from the VM.
+Enable token capture before launching Claude; missing measurements remain unavailable, and a stopped
+agent is not proof of completed work or lossless capture. Per-task re-exports preserve absent earlier
+sessions and their cutoffs; incompatible overlapping capture is refused without replacing the snapshot.
+
 ## The audit record
 
 Each task lives in `docs/tasks/YYYY-MM-DD-slug/`. Read only relevant records.
@@ -188,6 +199,7 @@ Each task lives in `docs/tasks/YYYY-MM-DD-slug/`. Read only relevant records.
 | reviews/NNN-plan.md or -code.md | Original critique/review findings |
 | decisions.md | Material choices and finding dispositions, with reasons and evidence |
 | verification.md | Commands, scope, environment, outcomes, freshness hashes and limitations |
+| metrics/agents.json, agents.csv, summary.md | Exported execution/token snapshot with sources, coverage and cutoff |
 | delivery.md | Publication attempts, commit/check observations and PR link |
 | status.md | Current stage, latest plan, open items and exact next action |
 
@@ -240,7 +252,7 @@ A real subsequent fix gets new evidence and a new commit. Do not claim an older 
 Run from the repository root:
 
 ~~~text
-node --test tools/workflow/workflow.test.mjs
+node --test tools/workflow/workflow.test.mjs tools/workflow/agent-audit.test.mjs
 node tools/workflow/validate.mjs
 ~~~
 

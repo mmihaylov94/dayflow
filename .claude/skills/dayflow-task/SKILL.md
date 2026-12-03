@@ -38,6 +38,20 @@ exact names below. Do not replace independent critique/review with your own verd
 - Read only the records relevant to this task. Auto-memory is disabled; repository guidance and
   explicit records supply continuity. Global/managed instructions still apply.
 
+## Execution measurements
+
+After task initialization and before the first delegation, bind this actual session with:
+`node tools/workflow/agent-audit.mjs bind <task-dir> --session "${CLAUDE_SESSION_ID}"`.
+Use the supported substituted session ID; if it is unavailable, record the gap rather than invent one.
+Repeat binding on same-task recovery in a new session. Never rebind a session to a different task.
+See docs/AGENT_AUDIT.md for token capture setup. Hooks record lifecycle metadata automatically;
+cumulative tokens need the local telemetry receiver and a correctly launched Claude session.
+Do not start a second receiver or change global settings from inside a task.
+Before delivery export `node tools/workflow/audit-report.mjs <task-dir>`. Preserve missing/partial
+capture warnings; do not substitute Agent-result final-request tokens for cumulative usage.
+After capture stops, a later final export can include buffered/final requests; in-session exports
+are provisional. Metrics supplement exact briefs/reports and never replace them.
+
 ## Sequence
 
 1. **Draft:** delegate to dayflow-planner with the original prompt, current code and product docs.

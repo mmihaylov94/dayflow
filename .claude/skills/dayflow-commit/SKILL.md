@@ -25,6 +25,9 @@ unless push/PR was also requested. Respect plan-only, local-only and wait-for-re
    in the audit; it never replaces the final GREEN gate.
    No unresolved correctness/data/requirement blockers. Preserve pending manual acceptance explicitly.
    Check the audit includes every task prompt, Q/A, plan revision and material decision.
+   Export the current agent audit with node tools/workflow/audit-report.mjs <task-dir>; review its
+   metrics/ snapshot and coverage warnings. An in-session export is provisional. Missing metrics
+   must be stated, never fabricated or used to claim zero usage; they do not erase test/review gates.
    Read new files, not just git diff. Exclude credentials, device data, scratch/build output.
 3. Run dayflow-test or reuse its evidence only if it covers the current content. Compare fingerprints;
    record and justify any docs-only delta. Check staged content matches the tested working-tree content.

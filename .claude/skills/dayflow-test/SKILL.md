@@ -36,7 +36,7 @@ composeApp/build/test-results/testAndroidHostTest/. The full suite is
 From repository root, workflow tooling checks:
 
 ~~~text
-node --test tools/workflow/workflow.test.mjs
+node --test tools/workflow/workflow.test.mjs tools/workflow/agent-audit.test.mjs
 node tools/workflow/validate.mjs
 node tools/workflow/fingerprint.mjs
 ~~~
