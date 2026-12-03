@@ -90,3 +90,7 @@ Add `apps/backend`, `apps/web`, `apps/mcp` and shared TypeScript API contracts w
 ## Worca
 
 Worca is an optional development orchestration experiment. Begin with a bounded task and inspect its changes and validation results. Its supported integration mechanism has not been verified here. Dayflow must build and run independently of Worca, and no Worca SDK or runtime belongs in the v1 app.
+
+## Claude development workflow
+
+The current development workflow uses repository-local agents and skills under `.claude/`, small Node helpers under `tools/workflow/`, and audited task records under `docs/tasks/`. These are development tools only; they introduce no mobile runtime dependency. See [CLAUDE_WORKFLOW.md](CLAUDE_WORKFLOW.md) for role boundaries, fresh sessions and verification gates.

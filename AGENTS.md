@@ -25,4 +25,6 @@ Update scope, model and architecture documents alongside changes that affect the
 
 ## Development orchestration
 
-Keep Worca experiments bounded and reviewable. Do not assume unverified Worca capabilities. This file does not require subagents or parallel agent work. Do not commit, publish, deploy or send external messages unless the user authorizes the action.
+Use the repository-local Claude workflow for an explicitly requested full development task; see [docs/CLAUDE_WORKFLOW.md](docs/CLAUDE_WORKFLOW.md). It requires independent planning, critique, implementation, test writing, code review and documentation roles, with a bounded coordinator and a task audit under `docs/tasks/`. Start each new task with a fresh conversation; preserve the original prompt, follow-up instructions, actual clarification answers, plan revisions and material decisions.
+
+An explicit full workflow invocation authorizes its verified feature-branch commit, push and PR to `main`, unless the task sets a narrower boundary. Ordinary coding or review requests do not grant publication permission by themselves. Never merge automatically. Keep required checks tied to current content and the current PR head; report missing verification honestly. Worca remains historical development tooling, not an app dependency. Do not deploy or send unrelated external messages.

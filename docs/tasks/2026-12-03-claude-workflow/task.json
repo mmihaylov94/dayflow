@@ -1,0 +1,10 @@
+{
+  "id": "2026-12-03-claude-workflow",
+  "created_at": "2026-12-03",
+  "branch": "feat/claude-workflow",
+  "base_ref": "origin/main",
+  "base_commit": "312bd11285de6df52f95e31a7390f50bd76e41d5",
+  "execution": "Codex bootstrap; existing conversation, not a fresh Claude workflow run",
+  "delivery": "pull-request",
+  "initial_state": "planning"
+}

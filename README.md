@@ -26,12 +26,18 @@ Day-specific tasks can use title prefixes such as `[Mon]`. v1 has no separate da
 | [Implementation plan](docs/IMPLEMENTATION_PLAN.md) | Small delivery steps and verification |
 | [Decision log](docs/DECISIONS.md) | Confirmed choices and proposed defaults |
 | [Agent guidance](AGENTS.md) | Scope and development conventions |
+| [Claude workflow](docs/CLAUDE_WORKFLOW.md) | Fresh tasks, agents, audit records, checks and PR delivery |
+| [Workflow source review](docs/WORKFLOW_SOURCES.md) | Existing skills reviewed and adapted from the other repositories |
 
 ## Technology direction
 
-Kotlin Multiplatform and Compose Multiplatform, initially targeting Android. Later releases introduce a TypeScript/NestJS backend, PostgreSQL, MCP integration and a React web client. Worca is a development orchestration experiment; the app must not depend on it to run.
+Kotlin Multiplatform and Compose Multiplatform, initially targeting Android. Later releases introduce a TypeScript/NestJS backend, PostgreSQL, MCP integration and a React web client. Repository-local Claude agents and skills coordinate development; the app has no dependency on Claude or the earlier Worca experiment.
 
 iOS support is a future delivery target, not a current compatibility claim.
+
+## Development workflow
+
+For the audited Claude workflow, follow the [setup and task launcher](docs/CLAUDE_WORKFLOW.md). It plans, clarifies, critiques, implements, tests, reviews and updates documentation before feature-branch delivery. Every task has a readable record under `docs/tasks/`. Node.js 22+ is required only for this development tooling, not for the Android build.
 
 ## Mobile app setup
 
