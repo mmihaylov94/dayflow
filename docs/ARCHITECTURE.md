@@ -1,6 +1,6 @@
 # Architecture
 
-Status: proposed implementation architecture following the agreed technology direction. The Android build foundation exists: a placeholder screen, plus the shared category catalog and task-input validation. There is no repository, storage or planner screen yet. The verified toolchain versions are listed in the README.
+Status: the Android build foundation, the shared task model and the local task repository with Room/SQLite storage are implemented (updated 2026-12-03). There are no planner screens yet; the app still shows a placeholder screen. The verified toolchain versions are listed in the README.
 
 ## v1
 
@@ -20,22 +20,43 @@ Weekly screen / Task editor (Compose)
 
 The repository isolates persistence from the UI. Screen code observes task state and submits actions; it does not query database tables directly. Keep separate storage entities and application models where their responsibilities differ. Add use-case classes only when they clarify logic; do not create empty abstraction layers.
 
-Room Multiplatform is the proposed local store. Kotlin coroutines and StateFlow are proposed for asynchronous operations and observable screen state. Kotlin date/time utilities provide calendar calculations through a controllable clock. Exact dependency versions, platform requirements and compatibility must be verified during scaffolding.
+The local store is Room Multiplatform 2.8.5 on SQLite (D-18). Repository operations are `suspend` functions, and weeks are observed through Kotlin coroutines `Flow`; screen state (for example `StateFlow`) is future UI work. kotlinx-datetime provides calendar calculations, and the current week comes from an injected `kotlin.time.Clock` and `TimeZone`.
+
+### Task repository
+
+`app.dayflow.data.TaskRepository` is the only entry point to stored tasks. It takes IDs and drafts (`TaskDraft`), never `Task` snapshots, so a stale snapshot cannot overwrite newer fields. Input is validated with the shared `validateTaskInput` before any storage access.
+
+| Operation | Outcomes |
+| --- | --- |
+| `observeWeek(weekStart)` | `Flow<List<Task>>` in display order; emits after every committed change to that week |
+| `getTask(id)` | `Task` or null |
+| `createTask(draft)` | `TaskCreated`, `TaskInputRejected` |
+| `editTask(id, draft)` (title, category, notes and week together) | `TaskUpdated`, `TaskUnchanged`, `TaskInputRejected`, `TaskNotFound` |
+| `moveTask`, `completeTask`, `reopenTask` | `TaskUpdated`, `TaskUnchanged`, `TaskNotFound` |
+| `deleteTask(id)` | `TaskDeleted`, `TaskNotFound` |
+
+`TaskUnchanged` means nothing was written. Missing tasks are never recreated. Storage exceptions propagate unchanged and are never reported as a success outcome. Each change is one SQL statement, run with its read-back in one immediate write transaction. Schema and storage rules are in the [data model](DATA_MODEL.md).
+
+### Android construction
+
+`composeApp/src/androidMain` builds the database in the app-private `databases/` directory (`dayflow.db`) with `AndroidSQLiteDriver`, the platform SQLite. That driver adds no native libraries to the APK, and Robolectric supports it, so host tests run the production database builder unchanged. A future iOS target chooses its own driver. `DayflowApplication` in `androidApp` holds one lazily created repository per process, so no database is opened at launch. No DI framework is used.
 
 There is no network data source, server, account, sync queue or MCP service in v1. Database operations must be atomic, and schema upgrades must preserve data rather than silently recreate the database.
 
 ## Source layout
 
-AGP 9 does not allow the Kotlin Multiplatform plugin and the Android application plugin in the same module. The Android entry point therefore lives in its own module. Of the paths below, only `commonMain` and `commonTest` in `composeApp` and `src/main` in `androidApp` exist so far. Create the other paths as implementation needs them.
+AGP 9 does not allow the Kotlin Multiplatform plugin and the Android application plugin in the same module. The Android entry point therefore lives in its own module.
 
 ```text
 apps/mobile/
-  composeApp/      # KMP library (com.android.kotlin.multiplatform.library)
+  composeApp/          # KMP library (com.android.kotlin.multiplatform.library)
+    schemas/           # Exported Room schema JSON, committed
     src/
-      commonMain/  # Shared UI, models, validation, repositories
-      commonTest/  # Shared behavior tests (compiled as Android host tests)
-      androidMain/ # Android implementations of shared expectations, e.g. database setup
-  androidApp/      # Android application: MainActivity, manifest, app resources
+      commonMain/      # Shared UI, models, validation, week math, repository, Room entity/DAO/database
+      commonTest/      # Shared behavior tests (compiled as Android host tests)
+      androidMain/     # Android database factory (driver, app-private file) and createTaskRepository
+      androidHostTest/ # Robolectric tests against real Room/SQLite; robolectric.properties pins SDK 36
+  androidApp/          # Android application: DayflowApplication, MainActivity, manifest, app resources
     src/main/
 docs/
 ```

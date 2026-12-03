@@ -1,0 +1,111 @@
+package app.dayflow.task
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
+
+class TaskOrderingTest {
+
+    private val week = WeekStart.containing(LocalDate.parse("2026-12-07"))
+    private val base = Instant.parse("2026-12-07T09:00:00Z")
+
+    private fun at(minutes: Int): Instant = Instant.fromEpochMilliseconds(base.toEpochMilliseconds() + minutes * 60_000L)
+
+    private fun task(
+        id: String,
+        category: Category = Category.WORK_TASKS,
+        createdMinute: Int = 0,
+        completedMinute: Int? = null,
+    ) = Task(
+        id = TaskId(id),
+        title = "Task $id",
+        category = category,
+        notes = null,
+        weekStart = week,
+        createdAt = at(createdMinute),
+        updatedAt = at(createdMinute),
+        completedAt = completedMinute?.let(::at),
+    )
+
+    private fun List<Task>.ids() = sortedWith(TaskDisplayOrder).map { it.id.value }
+
+    @Test
+    fun ordersByCategoryCatalogOrder() {
+        val tasks = Category.entries.reversed().mapIndexed { index, category ->
+            task(id = "id-${category.id}", category = category, createdMinute = index)
+        }
+        assertEquals(
+            Category.entries.map { it },
+            tasks.sortedWith(TaskDisplayOrder).map { it.category },
+        )
+    }
+
+    @Test
+    fun ordersIncompleteBeforeCompleteWithinCategory() {
+        val tasks = listOf(
+            task("a", createdMinute = 0, completedMinute = 5),
+            task("b", createdMinute = 10),
+            task("c", category = Category.EVENTS, createdMinute = 1),
+        )
+        assertEquals(listOf("b", "a", "c"), tasks.ids())
+    }
+
+    @Test
+    fun ordersByCreatedAtWithinCompletionGroup() {
+        val tasks = listOf(
+            task("late", createdMinute = 30),
+            task("early", createdMinute = 1),
+            task("middle", createdMinute = 15),
+            task("doneLate", createdMinute = 20, completedMinute = 40),
+            task("doneEarly", createdMinute = 2, completedMinute = 50),
+        )
+        assertEquals(listOf("early", "middle", "late", "doneEarly", "doneLate"), tasks.ids())
+    }
+
+    @Test
+    fun completedTasksAreOrderedByCreatedAtNotCompletedAt() {
+        val tasks = listOf(
+            task("createdFirstCompletedLast", createdMinute = 1, completedMinute = 100),
+            task("createdLastCompletedFirst", createdMinute = 2, completedMinute = 3),
+        )
+        assertEquals(listOf("createdFirstCompletedLast", "createdLastCompletedFirst"), tasks.ids())
+    }
+
+    @Test
+    fun breaksCreatedAtTiesById() {
+        val tasks = listOf(
+            task("c0000000-0000-4000-8000-000000000000"),
+            task("a0000000-0000-4000-8000-000000000000"),
+            task("b0000000-0000-4000-8000-000000000000"),
+        )
+        assertEquals(
+            listOf(
+                "a0000000-0000-4000-8000-000000000000",
+                "b0000000-0000-4000-8000-000000000000",
+                "c0000000-0000-4000-8000-000000000000",
+            ),
+            tasks.ids(),
+        )
+    }
+
+    @Test
+    fun orderIsIndependentOfInputOrder() {
+        val tasks = listOf(
+            task("1", Category.FITNESS, createdMinute = 3),
+            task("2", Category.WORK_TASKS, createdMinute = 5, completedMinute = 6),
+            task("3", Category.WORK_TASKS, createdMinute = 5),
+            task("4", Category.WORK_TASKS, createdMinute = 5),
+            task("5", Category.SHOPPING, createdMinute = 0, completedMinute = 1),
+            task("6", Category.SHOPPING, createdMinute = 9),
+        )
+        val expected = listOf("3", "4", "2", "6", "5", "1")
+        val permutations = listOf(
+            tasks,
+            tasks.reversed(),
+            listOf(tasks[3], tasks[0], tasks[5], tasks[1], tasks[4], tasks[2]),
+            listOf(tasks[2], tasks[4], tasks[1], tasks[5], tasks[0], tasks[3]),
+        )
+        permutations.forEach { permutation -> assertEquals(expected, permutation.ids()) }
+    }
+}
