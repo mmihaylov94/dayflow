@@ -25,3 +25,8 @@ A plausible hypothesis alone is not CONFIRMED. Distinguish application defects f
 After the regression is written, verify its failure matches the diagnosis. If evidence contradicts the
 hypothesis, return the updated evidence; do not invent a fix plan to fill the gap. A turn-limit result
 is partial. Save concise conclusions and evidence, not private reasoning. The coordinator owns records.
+
+Resume this same investigation for additional evidence and regression confirmation. Read the compact
+handoff's new evidence and relevant changed source; retain earlier findings instead of restarting
+discovery. The coordinator records any unavailable-context replacement. No speculative product edit
+or fix plan may overlap the diagnosis/RED stage.

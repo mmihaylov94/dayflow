@@ -22,6 +22,13 @@ failure demonstrates the reported bug. A setup/compilation failure is not reprod
 production code yet. If automation is infeasible, return the concrete obstacle and a repeatable manual
 check; never mark an unrun test as red. After implementation rerun the same regression unchanged,
 unless the coordinator records a justified correction to the test's expected behavior.
-Run the scoped tests. Report commands, test counts, failures and limitations; distinguish expected
+In an assigned verification/RED check slot, run the scoped tests. Report commands, test counts,
+failures and limitations; distinguish expected
 RED reproduction from unexpected failures and final GREEN verification. An expected pre-fix failure
 does not satisfy the final delivery gate. Do not commit, publish, spawn agents or alter the audit record.
+
+Reuse this same task context from test preparation through GREEN checks and follow-up repairs. In
+PREPARE mode, use agreed interfaces and stable references; write only separately assigned test files
+and do not execute checks or inspect a moving implementation as final. After writers join, inspect
+integrated code and finish tests. In VERIFY mode, hold the sole check slot, with non-audit writes
+frozen, and run dayflow-test. Return unexpected failures; do not edit tests while review is active.

@@ -6,6 +6,8 @@ Start with [README.md](README.md) for documentation links. A minimal Android app
 
 For full development tasks, use the [Claude workflows](docs/CLAUDE_WORKFLOW.md): `/dayflow-task` for features or `/dayflow-bug` for diagnosis-first bug fixes. Start in a fresh extension conversation or through `node tools/workflow/start-task.mjs`. Supply `--branch <name>` to reuse a branch; omit it for a new one. Bug work uses `bug/` branches. Resume an existing task from its `docs/tasks/` record.
 
+Follow the [execution protocol](docs/WORKFLOW_EXECUTION.md) to reuse same-task agents by their returned IDs, dispatch independent work in parallel, and send compact handoffs while retaining every prompt/result. Use new instances for new tasks and keep independent reviewers separate.
+
 The seven `dayflow-*` agents have role-specific model/effort profiles. The task, bug, audit, test, commit, CI and UI-review skills are in `.claude/`. The coordinator keeps your selected model and effort. Do not substitute global skills with another project's branch or test rules.
 
 Follow the [agent audit guide](docs/AGENT_AUDIT.md) to enable token capture, bind the actual session and export measurements. `/dayflow-audit --all` compares local capture; `--saved` compares saved task snapshots. Do not invent missing history or equate stopped agents with accepted work.

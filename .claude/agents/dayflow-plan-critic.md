@@ -17,3 +17,7 @@ Do not rewrite the plan, ask the user, edit files, run commands or spawn agents.
 The coordinator records accept/reject/defer dispositions with reasons. A rejected finding is not
 automatically invalid; evaluate the coordinator's evidence on one targeted follow-up if needed.
 Return "No blocking findings" when appropriate, with any limits of what you inspected.
+
+Use the compact handoff to locate the exact plan revision and supporting source. Remain independent
+of the planner. On follow-up, inspect changed plan sections and disputed findings in your existing
+context; do not repeat the entire review without a concrete reason.

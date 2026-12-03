@@ -18,6 +18,7 @@ const entrypoints = [
   '.claude/agents/dayflow-planner.md',
   'tools/workflow/start-task.mjs',
   'docs/CLAUDE_WORKFLOW.md',
+  'docs/WORKFLOW_EXECUTION.md',
 ];
 const taskPath = 'docs/tasks/2026-12-03-example';
 
@@ -554,4 +555,19 @@ test('validator enforces the intended model and effort profiles for all seven ro
     put(root, path, original);
   }
   assert.deepEqual(validate(root), []);
+});
+
+
+test('missing execution protocol blocks startup before changing branch or creating a task', t => {
+  const { root, start } = fixture(t);
+  rmSync(join(root, 'docs/WORKFLOW_EXECUTION.md'));
+  runGit(root, 'add', '--', 'docs/WORKFLOW_EXECUTION.md');
+  runGit(root, 'commit', '-m', 'Fixture without execution protocol');
+  runGit(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const before = runGit(root, 'rev-parse', 'HEAD');
+  assert.throws(() => start(), /base lacks the workflow/);
+  assert.equal(runGit(root, 'branch', '--show-current'), 'main');
+  assert.equal(runGit(root, 'rev-parse', 'HEAD'), before);
+  assert.equal(runGit(root, 'status', '--porcelain'), '');
+  assert.ok(!existsSync(join(root, taskPath)));
 });

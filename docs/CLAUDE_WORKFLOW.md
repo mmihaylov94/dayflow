@@ -86,7 +86,9 @@ claude "/dayflow-bug docs/tasks/YYYY-MM-DD-task-week"
 ~~~
 
 The same slash commands work in a fresh extension conversation. Alternatively, resume an actually
-started session with `claude --resume <session-id>`. Reusing context within the same task is allowed.
+started session with `claude --resume <session-id>`. Within one task, resume existing role agents by
+their actual returned IDs by default. Repeating a role name creates a new instance. Follow the
+[execution protocol](WORKFLOW_EXECUTION.md) for handles, recovery and compact delta handoffs.
 
 The coordinator checks the record's workflow, branch and diff, then resumes the unfinished stage.
 Do not pass new branch/base options when resuming, or rerun the new-task launcher on the dirty tree.
@@ -95,22 +97,25 @@ explicitly reuses the same branch. Legacy feature records without a workflow fie
 
 ## Feature workflow
 
-| Stage | Owner | Saved result |
+The coordinator follows the [execution protocol](WORKFLOW_EXECUTION.md): retain role instances,
+dispatch independent work before waiting, and pass compact assignments linked to complete records.
+The sequence has explicit dependencies; it is not one new agent for every row.
+
+| Stage | Owner/execution | Saved result |
 | --- | --- | --- |
-| Draft | dayflow-planner | Plan, questions and acceptance criteria |
-| Clarify | Coordinator and user | Exact questions/options and actual answers |
-| Finalize | dayflow-planner | New plan revision incorporating answers |
-| Critique | dayflow-plan-critic | Independent numbered findings |
-| Resolve critique | Coordinator | Accept/reject/defer with evidence; revised plan if needed |
-| Implement | dayflow-implementer | Changed paths and focused checks |
-| Write tests | dayflow-test-writer | Behavior tests or justified no-new-test result |
-| Review and fix | dayflow-code-reviewer, then implementer | Findings, dispositions, fixes and rechecks |
-| Update docs | dayflow-docs-updater | Concise docs aligned with delivered behavior |
+| Draft and clarify | Planner, then coordinator/user | Draft and exact questions/answers |
+| Finalize | Resume the planner | New numbered plan revision |
+| Critique and resolve | Independent critic; resume planner for corrections | Findings and every disposition; revised plan |
+| Implement and prepare tests | Implementer(s) and test writer in parallel when interfaces/ownership allow | Code/test changes, ownership and join result |
+| Verify and review | Test runner, independent reviewer and read-only docs updater in parallel on stable files | Current checks, review findings and proposed docs |
+| Repair | Resume original owners, then reviewer on affected changes | Dispositions, fixes and fresh checks/review |
+| Apply docs | Resume docs updater after the wave joins | Final doc diff and evidence reconciliation |
 | Deliver | Coordinator using dayflow-commit and dayflow-ci | Verified commit, push and PR to main |
 
 Ask only material questions; record routine choices as agent decisions. One critique pass is the
 default, followed only by targeted review of a disputed blocker. Allow at most two repair rounds after
 test/review findings; if blockers remain, save a checkpoint with the exact problem and needed decision.
+Resuming or replacing an agent does not reset those limits. No stage is skipped to achieve parallelism.
 These bounds prevent open-ended loops, not guarantee a completion time.
 
 ## Bug workflow
@@ -120,11 +125,14 @@ Use `/dayflow-bug` for a reported defect. It follows a shorter sequence:
 1. Clarify only what is needed to reproduce the symptom and establish expected behavior.
 2. The bug investigator reproduces the problem and traces its root cause with concrete evidence.
 3. The test writer preferably adds and runs a failing regression on unfixed production code.
-   The investigator confirms that the failure matches the diagnosis, rather than a setup error.
+   Resume the same investigator to confirm that the failure matches the diagnosis, not a setup error.
 4. Only after confirmation, the coordinator writes a short fix plan: cause, affected files, smallest
    change, checks and risks.
-5. The implementer fixes it; the same regression must pass, alongside relevant scoped checks.
-6. Independent code review, focused repairs and relevant documentation follow.
+5. The implementer fixes it. The same test writer can prepare additional tests alongside the fix
+   with settled interfaces and disjoint ownership, after the diagnosis/RED/plan barriers.
+6. Once files are stable, run scoped checks (including the original regression GREEN), independent
+   code review and read-only doc drafting in parallel. Join results before repairs/doc edits, resume
+   original workers for follow-ups, and refresh affected evidence.
 7. Verified delivery uses the recorded `bug/` branch and the normal PR/check gates.
 
 No confirmed reproduction and root cause means no fix plan or speculative implementation. After at
@@ -169,9 +177,11 @@ Planning, critique and code review have only Read/Glob/Grep tools. The investiga
 commands, so its no-product-edit rule is an instruction, not read-only execution isolation. Normal
 Claude permissions remain in effect; no broad allow list or permission bypass is installed.
 
-Default to one implementer. At most two may work concurrently with disjoint files and independent
-dependencies. Serialize integration and Gradle checks within a checkout. No nested agent trees.
-A turn-limited partial result is never a completed gate.
+Default to one implementer; at most two with disjoint ownership and independent dependencies. Limit
+active subagents to three, including test/review/docs workers. Follow the [execution protocol](WORKFLOW_EXECUTION.md):
+settle interfaces before overlapping writes; freeze non-audit writes for checks/review; use one check
+runner and serialize Gradle within a checkout. Documentation is read-only during that wave and applied
+after it joins. No nested agent trees. A turn-limited partial result is never a completed gate.
 
 ## Execution and token measurements
 
@@ -195,16 +205,21 @@ Each task lives in `docs/tasks/YYYY-MM-DD-slug/`. Read only relevant records.
 | clarifications.md | Timestamped questions/options, actual answers and pending status |
 | diagnosis.md | Bug reproduction, root-cause evidence, red regression or automation obstacle |
 | plans/001-draft.md, 002-final.md, ... | Immutable numbered plans, authors and revision reasons |
-| agents/NNN-role-prompt.md and -result.md | Exact briefs, actual reports, requested profiles and observed overrides |
+| agents/NNN-role-prompt.md and -result.md | Exact compact handoffs and actual reports for every initial call and resume |
+| agents/execution.md | Append-only dispatch/finish entries: worker/runtime identity, new/resume/replacement, profiles, phase/group, dependencies, ownership, snapshot and prompt/result links |
 | reviews/NNN-plan.md or -code.md | Original critique/review findings |
 | decisions.md | Material choices and finding dispositions, with reasons and evidence |
 | verification.md | Commands, scope, environment, outcomes, freshness hashes and limitations |
 | metrics/agents.json, agents.csv, summary.md | Exported execution/token snapshot with sources, coverage and cutoff |
 | delivery.md | Publication attempts, commit/check observations and PR link |
-| status.md | Current stage, latest plan, open items and exact next action |
+| status.md | Current stage, latest plan, worker IDs/state and ownership, open items and exact next action |
 
 For a reused branch, the recorded starting SHA is its selected tip after any fast-forward, not
 necessarily the PR's merge base. Distinguish this task's changes from the complete PR diff.
+
+The coordinator alone writes shared task records. Compact handoffs reduce repeated context, not the
+retained history: every resume gets a new exact prompt/result pair and dispatch entry. Save planned
+parallel groups before starting them and observed outcomes afterward. See the [handoff format](WORKFLOW_EXECUTION.md#compact-assignment-complete-history).
 
 Create records as stages happen; no fake approvals or empty passed templates. Preserve old prompts,
 plans and reports; append corrections instead of rewriting history. Distinguish user answers from

@@ -141,6 +141,26 @@ Existing historical runs cannot be reconstructed from their prose audits. This i
 tested with synthetic payloads, temporary repositories and a real local receiver, not an actual
 Claude model call. No measurements are invented for earlier Codex-assisted work.
 
+## Reuse and parallel execution
+
+The [execution protocol](WORKFLOW_EXECUTION.md) adds coordinator-recorded `agents/execution.md` entries
+and exact prompt/result files for every initial assignment and resumed message. This records the
+logical worker, actual known runtime handle, phase/group, dependencies, ownership, snapshot, requested
+profile and result, including replacement reasons. The ledger is not automatically imported into
+metrics and is not proof of runtime usage.
+
+Current Claude can resume a worker through `SendMessage` without a new `Agent` call. The existing
+Agent/Task result hook does not capture those message bodies or dispatches; the coordinator records
+them in the textual audit. Lifecycle/request events still contribute when emitted. Lifecycle counts
+are observed `SubagentStart` events, not a guaranteed count of assignments/resumes. Missing start/stop
+pairs remain incomplete, and messages never supply invented durations or tokens. Resumed context and
+prompt cache reuse are different things; report new input, cache-read/cache-write and output separately.
+
+Use the dispatch ledger to distinguish workers from assignments and planned overlap from actual
+execution. Compare elapsed timestamps and review/rework outcomes alongside measured tokens. Do not
+sum worker durations into task wall time, infer shared cache between separate agents, or claim savings
+without a comparable live run. Full task history remains stored even when only a compact delta is sent.
+
 ## Maintenance
 
 ~~~text

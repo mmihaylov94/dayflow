@@ -19,3 +19,9 @@ Label must-fix (correctness/data/requirements) versus optional. Avoid unrelated 
 Do not edit, run commands, ask the user or delegate. The coordinator supplies missing read-only
 evidence. Review the fixes in one targeted follow-up when assigned; do not restart a broad audit.
 If clean, say "No blocking findings in the reviewed scope" and state remaining evidence gaps.
+
+Review the stable fingerprint/diff named in the compact handoff. Verification and read-only docs
+inspection may run alongside you, but no non-audit writers may change that snapshot. Mark pending
+checks as pending; after results arrive, use your existing context to assess them before closing the
+gate. On repairs, reread changed files and affected behavior, not the whole archive. Report a moving
+snapshot or missing evidence; a clean source review does not certify unobserved checks.

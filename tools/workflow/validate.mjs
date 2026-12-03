@@ -76,7 +76,7 @@ export function validate(root = resolve(fileURLToPath(new URL('../..', import.me
       canonical(settings.hooks) !== canonical(expectedHooks)) {
     errors.push('Settings must only disable auto-memory and install the reviewed local audit hooks; permission expansion or hook changes need review.');
   }
-  for (const path of ['AGENTS.md', 'CLAUDE.md', 'docs/CLAUDE_WORKFLOW.md', 'docs/WORKFLOW_SOURCES.md',
+  for (const path of ['AGENTS.md', 'CLAUDE.md', 'docs/CLAUDE_WORKFLOW.md', 'docs/WORKFLOW_EXECUTION.md', 'docs/WORKFLOW_SOURCES.md',
     'tools/workflow/start-task.mjs', 'tools/workflow/fingerprint.mjs', 'tools/workflow/workflow.test.mjs',
     'tools/workflow/agent-audit.mjs', 'tools/workflow/audit-report.mjs', 'tools/workflow/agent-audit.test.mjs', 'docs/AGENT_AUDIT.md']) {
     if (!existsSync(join(root, path))) errors.push('Missing ' + path);

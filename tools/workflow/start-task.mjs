@@ -124,6 +124,7 @@ export function startTask({
     '.claude/agents/dayflow-' + (workflow === 'bug' ? 'bug-investigator' : 'planner') + '.md',
     'tools/workflow/start-task.mjs',
     'docs/CLAUDE_WORKFLOW.md',
+    'docs/WORKFLOW_EXECUTION.md',
   ];
   if (entrypoints.some(path => !basePaths.has(path))) {
     throw new Error('Selected base lacks the workflow. Merge its setup PR first, or select a base that contains it.');

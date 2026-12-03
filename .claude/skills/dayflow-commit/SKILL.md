@@ -10,7 +10,8 @@ Read the recorded task scope and delivery instructions. An explicit full dayflow
 workflow authorizes its recorded branch commit/push/PR. A standalone commit request authorizes only a local commit
 unless push/PR was also requested. Respect plan-only, local-only and wait-for-review instructions.
 
-1. Inspect git status --short -uall, git diff, git diff --staged, recent log, current branch and remote.
+1. Join all active workers before delivery; no background writer may still change this checkout.
+   Inspect git status --short -uall, git diff, git diff --staged, recent log, current branch and remote.
    Confirm the task's recorded branch (never main, master, origin's default branch or detached HEAD),
    starting ref/SHA and expected origin. Bug records require bug/. An explicitly selected branch can
    be reused; otherwise it was created at entry, before edits. Do not create another branch at delivery.
@@ -24,7 +25,9 @@ unless push/PR was also requested. Respect plan-only, local-only and wait-for-re
    A risky bug plan that needed critique also requires its dispositions. Expected RED evidence belongs
    in the audit; it never replaces the final GREEN gate.
    No unresolved correctness/data/requirement blockers. Preserve pending manual acceptance explicitly.
-   Check the audit includes every task prompt, Q/A, plan revision and material decision.
+   Check the audit includes every task prompt, Q/A, plan revision and material decision, plus exact
+   initial/resumed handoffs and reports, dispatch outcomes and replacement reasons in agents/execution.md.
+   Do not backfill unknown legacy runtime history; record the gap. A message dispatch is not a passed gate.
    Export the current agent audit with node tools/workflow/audit-report.mjs <task-dir>; review its
    metrics/ snapshot and coverage warnings. An in-session export is provisional. Missing metrics
    must be stated, never fabricated or used to claim zero usage; they do not erase test/review gates.

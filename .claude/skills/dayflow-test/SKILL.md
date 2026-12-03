@@ -5,6 +5,11 @@ description: Select and run the smallest meaningful Dayflow checks and record wh
 
 # Verify current changes
 
+The coordinator assigns one check runner for a stable snapshot. Stop non-audit writers before
+recording the starting fingerprint. Read-only code review and doc drafting may run alongside checks;
+doc application, test edits and product fixes wait until all readers/checks join. Follow
+docs/WORKFLOW_EXECUTION.md. Preliminary checks on moving files are not delivery evidence.
+
 Read the task's acceptance criteria and diff. Choose checks based on behavior and risk; never run the
 entire suite repeatedly without a reason. Do not invent coverage thresholds or install a framework
 just for a trivial change.
