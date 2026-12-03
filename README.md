@@ -2,7 +2,7 @@
 
 Dayflow is a personal weekly task planner. The first release is a small, offline Android app: choose a week, organize tasks by category, and mark them complete.
 
-**Status:** foundation stage. A minimal Android app in [apps/mobile](apps/mobile) builds, installs and shows a placeholder Dayflow screen ([implementation plan](docs/IMPLEMENTATION_PLAN.md) step 1). The shared category catalog and task-input validation now exist, with host tests. There are still no planner screens, storage or backend. The specifications describe intended behavior, not shipped functionality.
+**Status:** foundation stage. A minimal Android app in [apps/mobile](apps/mobile) builds, installs and shows a placeholder Dayflow screen ([implementation plan](docs/IMPLEMENTATION_PLAN.md) step 1). The shared category catalog, task-input validation, week calculations and an offline task repository with Room/SQLite storage now exist, with host tests. There are still no planner screens or backend. The specifications describe intended behavior, not shipped functionality.
 
 ## First release
 
@@ -22,7 +22,7 @@ Day-specific tasks can use title prefixes such as `[Mon]`. v1 has no separate da
 | [v1 specification](docs/V1_SPEC.md) | Screen behavior, validation and acceptance criteria |
 | [Roadmap](docs/ROADMAP.md) | Priorities and version allocation |
 | [Architecture](docs/ARCHITECTURE.md) | Mobile foundation and later connected architecture |
-| [Data model](docs/DATA_MODEL.md) | Proposed local entities and storage rules |
+| [Data model](docs/DATA_MODEL.md) | Implemented local schema v1 and storage rules |
 | [Implementation plan](docs/IMPLEMENTATION_PLAN.md) | Small delivery steps and verification |
 | [Decision log](docs/DECISIONS.md) | Confirmed choices and proposed defaults |
 | [Agent guidance](AGENTS.md) | Scope and development conventions |
@@ -58,7 +58,7 @@ adb shell am start -n app.dayflow/.MainActivity
 .\gradlew.bat :composeApp:checkSharedSources  # shared-code check on its own
 ```
 
-`./gradlew :composeApp:testAndroidHostTest` runs the shared `commonTest` tests on the JVM host; results are written to `composeApp/build/test-results/testAndroidHostTest/`. This command was verified on 2026-12-02 on Linux Mint 21.3 with OpenJDK 21.
+`./gradlew :composeApp:testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric database tests on the JVM host; results are written to `composeApp/build/test-results/testAndroidHostTest/`. See [Running the database tests](#running-the-database-tests). This command and `build` were last verified on 2026-12-03 on Linux Mint 21.3 with OpenJDK 21; the database changes have not been re-verified on Windows or on a device.
 
 If more than one device is connected, add `-s <serial>` to `adb`. For Gradle, set the `ANDROID_SERIAL` environment variable.
 
@@ -87,6 +87,13 @@ Versions are pinned in `gradle/libs.versions.toml`, plus the wrapper, which carr
 | Compose Multiplatform (runtime, foundation, ui, material3) | 1.13.0 | Requires compileSdk 37.1 and minSdk 24 or higher |
 | androidx.activity:activity-compose | 1.13.0 | Requires compileSdk 36 or higher |
 | foojay-resolver-convention | 1.0.0 | Provisions the daemon JDK when it is missing |
+| Room (runtime, compiler, Gradle plugin) | 2.8.5 | Latest stable 2.x; needs compileSdk 34+ and AGP 8.4+. Room 3 was deferred (decision D-18) |
+| KSP | 2.3.14 | Runs the Room compiler (`kspAndroid`). KSP2 is decoupled from the Kotlin version and needs Kotlin Gradle plugin 2.2.10+ |
+| androidx.sqlite:sqlite-framework | 2.7.1 | Provides `AndroidSQLiteDriver` (platform SQLite, no native libraries); released with Room 2.8.5 |
+| kotlinx-coroutines (core, test) | 1.9.0 | The version Compose and activity already resolve for the app; Room 2.8.5 needs 1.8.1+ |
+| kotlinx-datetime | 0.8.0 | Pinned exactly; works with the standard library's `kotlin.time.Instant`/`Clock` (Kotlin 2.1.20+) |
+| Robolectric (test only) | 4.18.1 | Runs the real Room/SQLite tests on the JVM host; supports SDK 24–37 |
+| androidx.test:core (test only) | 1.7.0 | Provides `ApplicationProvider` for the Robolectric tests |
 | compileSdk / targetSdk / minSdk | 37.1 / 36 / 26 | targetSdk matches the tested Android 16 device; minSdk 26 provides `java.time`, so date libraries need no desugaring |
 
 Gradle 9.9.x and AGP 9.5.x were newer than these versions but outside Kotlin 2.5.0's fully supported range.
@@ -94,9 +101,28 @@ Gradle 9.9.x and AGP 9.5.x were newer than these versions but outside Kotlin 2.5
 ### Project layout
 
 - `composeApp`: a Kotlin Multiplatform library (`com.android.kotlin.multiplatform.library`) that contains the shared Compose UI in `src/commonMain`.
-- `androidApp`: the Android application module. It holds `MainActivity` and uses AGP 9's built-in Kotlin.
+- `androidApp`: the Android application module. It holds `MainActivity` and `DayflowApplication`, and uses AGP 9's built-in Kotlin.
+- `composeApp/schemas`: the exported Room schema JSON, committed. The build regenerates it, so a schema change shows up in `git status`.
 
 AGP 9 doesn't allow the Kotlin Multiplatform plugin and the Android application plugin in the same module. That is why the app is split into these two modules.
+
+### Local database
+
+Tasks are stored in a Room database. On a device it is `/data/data/app.dayflow/databases/dayflow.db`: app-private and removed on uninstall. `DayflowApplication` creates the repository lazily, so launching the app opens no database. Database files (`*.db`, `*.db-journal`, `*.db-shm`, `*.db-wal`) are ignored by Git.
+
+### Running the database tests
+
+```powershell
+.\gradlew.bat :composeApp:testAndroidHostTest                           # common tests and Robolectric Room/SQLite tests
+.\gradlew.bat :composeApp:testAndroidHostTest --tests 'app.dayflow.data.*'  # data-layer tests only
+```
+
+- **What runs.** `testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric tests in `androidHostTest`, which use a real file-backed SQLite database. The `app.dayflow.data.*` filter selects the Robolectric classes plus the pure `TaskMappingTest`.
+- **JDK.** The Robolectric tests need a Java 21 test JVM, which the pinned daemon toolchain already provides. Lowering that pin would break them.
+- **First run.** Robolectric downloads its Android 16 runtime jar (about 220 MB) from Maven Central into `~/.m2/repository` (`%USERPROFILE%\.m2` on Windows), so the first run needs network access.
+- **SDK.** `composeApp/src/androidHostTest/resources/robolectric.properties` pins SDK 36.
+- **Results.** They are written to `composeApp/build/test-results/testAndroidHostTest/`.
+- **Limits.** Robolectric's SQLite is not the device's SQLite. Device verification of storage is still pending.
 
 ### Shared-code check
 

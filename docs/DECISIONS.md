@@ -1,6 +1,6 @@
 # Decision log
 
-Updated 2026-12-02. Confirmed decisions come from the project discussion. Proposed defaults are documentation recommendations and have not been separately approved.
+Updated 2026-12-03. Confirmed decisions come from the project discussion. Proposed defaults are documentation recommendations and have not been separately approved.
 
 ## Confirmed
 
@@ -18,18 +18,24 @@ Updated 2026-12-02. Confirmed decisions come from the project discussion. Propos
 | D-10 | Treat Worca development orchestration separately from app integration. | The development experiment must not expand the v1 product. |
 | D-11 | Title maximum 200 and notes maximum 10,000 Unicode code points, inclusive (was P-04). The title is counted after trimming outer whitespace; nonblank notes are counted as stored; blank notes are absent. Validation lives in shared code. | Simple, consistent limits enforced in one place. A visible symbol can be several code points (a family emoji counts 7), so a future UI counter must reuse the shared count. |
 | D-12 | Titles keep internal whitespace, including line breaks and tabs; only outer whitespace is trimmed. | Pasted titles stay as entered; no hidden rewriting. |
+| D-13 | Weeks run Monday–Sunday. The current week comes from the device's local date, through an injected clock and timezone (was P-01). | Predictable week boundaries and deterministic tests. |
+| D-14 | The assigned week is a calendar date: its Monday, stored as ISO-8601 text (`yyyy-MM-dd`). Changing the timezone or clock never moves a task. Every v1 task has a week; unscheduled tasks are outside v1. There is no automatic rollover. | A task stays where the user put it, regardless of travel or clock changes. |
+| D-15 | Task order within a week: catalog category order, then incomplete before complete, then `createdAt` ascending, then task ID (was P-03). Showing all six category headings (P-02) stays proposed, because it is UI. | Stable order without manual sorting controls, defined once in shared code (`TaskDisplayOrder`). |
+| D-16 | Deletion physically removes the local row. The confirmation dialog belongs to the future UI (was P-05). | Simple v1 behavior without a trash screen. |
+| D-17 | Timestamps are UTC instants stored as epoch milliseconds. `completedAt` is the completion source of truth. Completing a completed task, reopening an incomplete task and saving an unchanged edit are no-ops that do not touch `updatedAt`. | `updatedAt` reflects real changes only; a returned task equals the same task read later. |
+| D-18 | Local storage uses Room Multiplatform 2.8.5 with SQLite through `AndroidSQLiteDriver`; Android initialization lives in Android code. Task IDs are stable UUIDs (was P-08). Room 3 was considered and deferred. | Room 2.8.5 is the mature 2.x line and builds on the pinned toolchain. The design uses only APIs Room 3 also has, so a later switch is mostly renaming. The framework driver adds no native libraries. |
+| D-19 | `WeekStart` can only be built through Monday normalization. | A non-Monday week start cannot exist, so storage needs no runtime week validation. |
+| D-20 | Editing saves title, category, notes and week atomically. Moving a task is a separate focused operation. | One editor save is one update; focused operations cannot overwrite unrelated fields. |
+| D-21 | The repository creates a new task and ID on every create call. The future UI prevents duplicate submissions (AC-11). | Keeps the repository simple; duplicate-tap protection belongs where the taps happen. |
+| D-22 | Real-database tests run on the JVM host under Robolectric, test-only, pinned to SDK 36. | Room 2.8.5's Android builder needs a `Context`; Robolectric is the smallest supported way to run the production database code without adding a JVM target. |
 
 ## Proposed defaults for review
 
 | ID | Default | Impact |
 | --- | --- | --- |
-| P-01 | Monday–Sunday weeks, based on the device's local date. | Determines weekly boundaries and labels. |
 | P-02 | Display all six categories in their specified order. | Predictable grouping even when a category is empty. |
-| P-03 | Incomplete tasks first; oldest-created first within completion groups. | Stable order without manual sorting controls. |
-| P-05 | Confirm deletion; physically delete locally. | Simple v1 behavior without a trash screen. |
 | P-06 | Prompt before discarding unsaved editor changes. | Avoid losing input accidentally. |
 | P-07 | General Add requires category selection; category-specific Add preselects it. | Prevent unintended categorization. |
-| P-08 | Use Room/SQLite and stable UUID task IDs. | Local persistence with a clear path to later migrations. |
 | P-09 | Android application ID and namespace `app.dayflow`. | Changing the application ID later installs a separate app and leaves existing local data behind. Settle it before real use (implementation plan step 4). |
 | P-10 | minSdk 26, targetSdk 36, compileSdk 37.1. | minSdk 26 provides `java.time` without desugaring. targetSdk matches the tested Android 16 device; raise it after testing on Android 17. Compose 1.13 requires compileSdk 37.1. |
 

@@ -1,6 +1,6 @@
 # v1 implementation plan
 
-Status: step 1 is implemented and was verified on 2026-12-02. Step 2 is in progress (category catalog and input validation done). Steps 3–4 have not started. Product decisions are in the [v1 specification](V1_SPEC.md), with proposed defaults collected in the [decision log](DECISIONS.md).
+Status: step 1 is implemented and was verified on 2026-12-02. Step 2 is implemented and was verified on the JVM host on 2026-12-03 (no device check yet). Steps 3–4 have not started. Product decisions are in the [v1 specification](V1_SPEC.md), with proposed defaults collected in the [decision log](DECISIONS.md).
 
 ## 1. Establish the Android foundation
 
@@ -22,10 +22,13 @@ Add the fixed category catalog, week calculations, task validation, local reposi
 
 Done when: tasks can be created, read, edited, moved, completed, reopened and deleted through the repository, with persistence across reopening the store.
 
-Progress (2026-12-02):
+Result (2026-12-03):
 
-- **Done.** The fixed category catalog (`app.dayflow.task.Category`) and shared task-input validation (`validateTaskInput`, limits per D-11/D-12) are implemented in `commonMain` and covered by `commonTest` host tests (`:composeApp:testAndroidHostTest`).
-- **Not started.** Week calculations, the repository, persistent storage and the injectable clock.
+- **Done.** The fixed category catalog (`app.dayflow.task.Category`) and shared task-input validation (`validateTaskInput`, limits per D-11/D-12).
+- **Done.** Week calculations (`WeekStart`, Monday-normalized, with adjacent-week navigation and a current-week helper that takes an injected clock and timezone), the task model and outcome types, and the shared display order.
+- **Done.** Room schema v1 (`tasks` table, exported to `composeApp/schemas/`), the DAO and the `TaskRepository` with observe, get, create, edit, move, complete, reopen and delete. The Android database factory uses the app-private `databases/dayflow.db`; `DayflowApplication` holds the repository. The non-destructive migration policy is in the [data model](DATA_MODEL.md).
+- **Verified.** On Linux Mint 21.3 (VM, OpenJDK 21, no emulator): `./gradlew :composeApp:checkSharedSources`, `./gradlew :composeApp:testAndroidHostTest` (98 tests, 0 failures, including 38 Robolectric tests against a real file-backed SQLite database that is closed and reopened), `./gradlew :androidApp:assembleDebug` and `./gradlew build` (lint included) all passed.
+- **Not verified.** No emulator or device run: the app's launch with the new `Application` class and persistence on real device SQLite are still to be checked. Windows was not re-verified.
 
 ## 3. Deliver the weekly workflow
 
