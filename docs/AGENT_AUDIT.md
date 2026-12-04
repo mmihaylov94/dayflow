@@ -244,6 +244,15 @@ Neither comparison command changes the per-task snapshots. Results go under igno
 `--saved` writes `saved-agents.json`, `saved-agents.csv` and `saved-summary.md`.
 Raw local observations and saved snapshots are not silently mixed in comparison reports.
 
+Saved snapshots keep the attribution they were exported with; the coordinator-attribution fix did not
+refresh historical snapshots. A per-task re-export recomputes attribution for sessions with local
+observations and includes their later local requests, so totals can change for other reasons too
+(subject to the refusal rules above). Sessions retained without local observations keep their old scope, so a refreshed snapshot can mix
+pre-fix and post-fix rows. Snapshots exported with older code elsewhere (for example on the Linux VM)
+also keep their scopes. A saved `unattributed | sdk` row comes only from a pre-fix export. Do not
+aggregate a pre-fix and a post-fix snapshot of the same task: the same requests would count twice
+(`--saved` reads one snapshot per task).
+
 The same actions are available with `/dayflow-audit <task-dir>`, `/dayflow-audit --all` and
 `/dayflow-audit --saved`. Analysis should compare similar tasks/roles and review outcomes alongside
 tokens; fewer tokens alone do not establish a better workflow. It does not automatically change models.
@@ -257,8 +266,25 @@ Avoid an endless commit loop: later closure observations can live in the PR/repo
 
 Do not add parallel agent durations together and call that task wall time. Resumed agents retain their
 identity and activation history; idle gaps, active intervals and request durations have different meanings.
-Requests without an agent ID or recognized coordinator/compaction source stay unattributed. Only
-documented request IDs (or client IDs) are deduplicated; requests with neither remain separate
+An `agent_id` attributes a request to that agent, and `query_source` `compact` is compaction. A
+request is coordinator usage only if its session is explicitly bound to the task, it has no
+`agent_id`, and its `query_source` is one of these main-thread labels:
+
+| Label | Meaning | Evidence |
+| --- | --- | --- |
+| `sdk` | Main thread in SDK/headless mode (VS Code extension, `claude -p`, SDK apps) | VS Code: observed in captured sessions; `claude -p`/SDK apps: Claude Code source only |
+| `repl_main_thread` | Main thread in the terminal | Claude Code source and existing tests; not observed in captured data |
+| `repl_main_thread:<variant>` | Terminal output-style variants | Claude Code source only; not observed |
+
+Every other or missing label (for example `generate_session_title`, `prompt_suggestion`, `hook_agent`
+without an `agent_id`, or an unknown one) stays unattributed under its own label. Model, timing, cwd
+or a missing `agent_id` alone never attribute a request. Coordinator rows are one per session and
+source label. The official docs give only example `query_source` values (such as
+`repl_main_thread` and `compact`); `sdk`, the output-style variants and the side labels are
+undocumented internals. They were checked against Claude Code 2.1.334 (CLI) and 2.1.336 (VS Code
+bundled binary) on 2026-12-04; unknown or future labels stay unattributed.
+
+Only documented request IDs (or client IDs) are deduplicated; requests with neither remain separate
 observations with duplicate uncertainty.
 
 Existing historical runs cannot be reconstructed from their prose audits. This implementation was
