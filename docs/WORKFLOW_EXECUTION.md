@@ -10,7 +10,7 @@ not a Node scheduler or a guarantee of runtime enforcement.
 Create one instance per needed role/implementation slice and keep its returned runtime ID. Resume
 that same instance for follow-ups: planner for finalization and plan corrections, investigator for
 regression confirmation, implementer for repairs, test writer for verification, reviewer for fix
-checks, and docs updater for applying its draft. Keep each role's configured model/effort.
+checks, and docs updater for substantive documentation corrections. An exact reviewed prose patch may be applied by the coordinator after the readers join. Keep each role's configured model/effort.
 
 Use the runtime's supported resume mechanism with the actual returned ID. Current Claude Code uses
 `SendMessage` with that ID as `to`; repeating an `Agent` call with the same `subagent_type` creates a
@@ -41,11 +41,10 @@ The coordinator alone assigns ownership, integrates results and writes task reco
 | Plan or diagnose | Unrelated read-only discovery when it has a concrete purpose | Feature answers, final plan and critique dispositions; for bugs, confirmed reproduction/cause and RED evidence before the fix plan |
 | Implement | Implementer(s) plus test writer preparing cases from agreed interfaces; disjoint test files may be written when ownership is explicit | All writers finish, contracts agree and test writer checks integrated code |
 | Verify and review | One check runner, independent code reviewer, and docs updater inspecting/drafting read-only | All results collected for the same stable content; missing check results are delivered to the reviewer |
-| Repair and document | Resume the owners for affected fixes; apply the documentation draft after the read-only wave | Relevant checks and review cover the final integrated changes |
+| Repair and document | Resume owners for affected fixes; apply the exact reviewed prose patch after the read-only wave | Relevant checks and review cover the final integrated changes |
 | Deliver | No outstanding worker may still change files | Existing audit, local verification, PR and CI gates |
 
-Before each parallel group, record its dependencies, workers, read/write paths, check runner and join
-condition. Ownership covers build/config files, fixtures and generated tracked files, not just product
+Before each parallel group, use one checkpoint and the dispatch records to record dependencies, workers, read/write paths, check runner and join condition. Do not copy unchanged state into several reports. Ownership covers build/config files, fixtures and generated tracked files, not just product
 source. Two writers cannot own the same file. A worker needing an unassigned file returns a request;
 the coordinator waits for its current owner, then explicitly reassigns it. Never revert someone else's
 edits to make a task easier. If work cannot be separated, serialize it and record a short reason.
@@ -59,7 +58,7 @@ and production edits. There is no speculative fix/test race in the bug workflow.
 ## Stable verification and review
 
 After implementation and test-writing finish, stop **all non-audit writers**, capture the current
-fingerprint, base/current SHA, changed-file list and full diff (including untracked additions).
+fingerprint plus one content manifest, base/current SHA, changed-file list and full diff (including untracked additions). Keep the manifest on disk; hand off its path rather than its complete contents.
 Assign one check runner via `dayflow-test`. Run code review and read-only documentation inspection
 alongside it; reviewers may initially record checks as pending. The docs updater returns proposed
 edits in its report during this phase, not working-tree edits. Do not run competing Gradle jobs or
@@ -73,14 +72,14 @@ or re-review it. A reviewer that inspected moving files cannot claim a stable re
 Resume the original implementer/test writer for affected repairs. If a repair changes an interface,
 notify dependent workers and update the plan/decision before continuing. Resume the reviewer on the
 actual changed diff and evidence. Apply the docs updater's draft only after the wave has joined;
-confirm it still describes the final code. Pure prose deltas may retain earlier behavior-check evidence
+confirm it still describes the final code. Consolidate all documentation feedback into one apply step. The coordinator may mechanically apply an exact independently reviewed prose patch; resume the docs worker for substantive corrections, not another unchanged review. Pure prose deltas may retain earlier behavior-check evidence
 with an explicitly reviewed delta; executable workflow/config/instruction changes need their relevant
-checks. Follow `dayflow-test` and `dayflow-commit` freshness rules. Existing repair limits still apply.
+checks. Use the manifest comparison to enumerate the actual delta; retain original check hashes and record a reviewer/reason for reuse. Never mark failed, missing or moving-snapshot checks reusable. Do not rerun an unchanged suite for a stage transition, audit update or reviewed unrelated prose delta. Environment changes still matter. Follow `dayflow-test` and `dayflow-commit` freshness rules. Existing repair limits still apply.
 
 ## Compact assignment, complete history
 
 Use `agents/NNN-role-prompt.md` as the **exact handoff sent**, for new calls and resumed messages alike.
-Aim for roughly 200-400 words of task-specific context; include more when correctness requires it.
+Aim for roughly 200-400 words for an initial handoff; resumed deltas are usually shorter (50-200 words). Include more when correctness requires it.
 Do not duplicate whole files, prior reports or transcripts. Supply precise paths/sections and include
 only required facts; a link alone is not enough for a binding constraint. The worker must inspect the
 source relevant to its verdict rather than treating a summary as proof.
@@ -105,29 +104,28 @@ current code and permissions; retained context is not authority to ignore new in
 
 ## Audit every dispatch, including resumes
 
-The coordinator appends `agents/execution.md` entries, with a unique dispatch ID and logical worker
-ID. Before dispatch record timestamp, phase/parallel-group ID, dependencies, new/resume/replacement,
-role, actual known session/agent ID, requested profile, ownership, snapshot and exact prompt path.
-For first calls the runtime ID is initially pending; append it when returned. Never fabricate IDs.
-Record completion/partial/failure/cancellation, finish time, exact result path, observed profile if
-available, findings and the next action. Append corrections; keep original entries. `status.md` is the
-small current index of active/idle workers, open findings and next actions, not a second history.
+Use the [task recorder](WORKFLOW_AUDIT_RECORDS.md) for each dispatch and result. It supplies the
+recording timestamp, hashes the exact prompt/result references, and generates agents/execution.md
+and status.md from immutable records. Recording time is not runtime start/finish time. Never estimate
+or backdate a timestamp; retain unavailable identity/timing explicitly. Captured lifecycle/request
+telemetry remains the source for observed runtime/model/effort/tokens.
 
-Every follow-up gets a new immutable prompt/result pair; reuse must not overwrite earlier reports.
-Preserve numbered plans, verbatim user prompts and clarification answers, critique/review findings,
-dispositions and verification. Only the coordinator writes shared audit files, so parallel workers
-return reports for it to save. Keep interrupted/failed dispatches visible, even without a result.
-On recovery reconcile active entries with actual runtime state before replacing or reassigning workers.
+Record the worker, mode, role/profile, ownership, snapshot and exact handoff path before dispatch;
+record its actual returned ID and outcome/result afterward. On a resume, send only the delta and
+still-binding constraints. One exact prompt/result pair is canonical; reviews, verification and
+decisions link to it rather than duplicate its text. Checkpoint once at phase/wave transitions,
+interruptions and delivery, not for each unchanged worker state. Each failed/partial call stays visible.
 
-This ledger is coordinator-recorded evidence, separate from [automatic measurements](AGENT_AUDIT.md).
-A `SendMessage` continuation may have no new `Agent` result. Lifecycle hooks and request telemetry
-remain the source of observed timing/tokens; a dispatch entry does not prove execution or supply
-missing measurements. Do not count summed parallel durations as wall time. Compare elapsed time,
-new input/cache/output tokens and rework on similar tasks before claiming improvement.
+Only the coordinator writes shared records. Adoption of handwritten ledgers is explicit and preserves
+legacy files; it never reconstructs old calls. Rebuild interrupted generated views from authoritative
+records. Missing/changed referenced evidence must be investigated, not overwritten to make a check
+pass. On recovery reconcile active entries with the runtime before replacing or reassigning workers.
 
-For older task records, create the execution ledger at the next actual dispatch and label previous
-handles/history unavailable where appropriate. Do not reconstruct calls or usage from guesses.
+Keep numbered plans, verbatim user prompts and clarification answers, findings/dispositions and
+verification evidence. Save immutable check reports before referencing them from a machine record;
+verification.md and delivery.md may be small indexes. A dispatch/stop/generated status does not prove
+acceptance. Do not count summed parallel durations as task wall time or unknown lifecycle-only rows
+as extra workers. Report source coverage and compare similar tasks before claiming savings.
 
 Source checked 2026-12-03: [Claude subagent resume and parallel execution](https://code.claude.com/docs/en/sub-agents).
-Live Claude acceptance still needs a task demonstrating a planner resume, overlapping independent
-workers, stable verification/review, repair follow-up and complete matching audit records.
+The coordinator-attribution bug task demonstrated worker reuse and overlapping verification; see its audit. The recording helper and evidence-reuse changes still need a future live Claude task to establish actual overhead savings.

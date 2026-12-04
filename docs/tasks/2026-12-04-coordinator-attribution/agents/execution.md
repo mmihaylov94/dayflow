@@ -150,3 +150,32 @@ READ ONLY), D013 W-review (READ ONLY gate closure with D007 results + docs delta
   (Linux, Windows) all success (observed 15:08:21Z). See delivery.md.
 - 15:08:38Z metrics re-exported (provisional) for the closure commit. No agents dispatched
   after D014; all workers idle.
+
+## Observed timing correction after review
+
+Recorded 2026-12-04T15:36:09.577Z. Earlier estimated times are preserved above. The following are
+SubagentStart/SubagentStop **hook receipt times**, recovered read-only from the exact raw event IDs
+listed in metrics/agents.json provenance for report a25efba7-5c64-48e8-8163-acd7975e9c4b.
+Assignments are matched by the already-recorded runtime ID and activation order, not by model or
+proximity. These are not ledger recording times or proof of exact runtime duration.
+
+| Dispatch | Start receipt (UTC) | Stop receipt (UTC) |
+| --- | --- | --- |
+| D001 | 2026-12-04T14:30:01.700Z | 2026-12-04T14:42:26.587Z |
+| D002 | 2026-12-04T14:30:05.550Z | 2026-12-04T14:30:55.617Z |
+| D003 | 2026-12-04T14:44:15.228Z | 2026-12-04T14:45:55.120Z |
+| D004 | 2026-12-04T14:46:26.559Z | 2026-12-04T14:50:41.110Z |
+| D005 | 2026-12-04T14:51:46.180Z | 2026-12-04T14:52:49.237Z |
+| D006 | 2026-12-04T14:51:51.753Z | 2026-12-04T14:52:28.604Z |
+| D007 | 2026-12-04T14:54:12.959Z | 2026-12-04T14:56:18.912Z |
+| D008 | 2026-12-04T14:54:19.375Z | 2026-12-04T14:58:00.827Z |
+| D009 | 2026-12-04T14:54:25.145Z | 2026-12-04T14:54:39.908Z |
+| D010 | 2026-12-04T14:58:56.670Z | 2026-12-04T14:59:08.787Z |
+| D011 | 2026-12-04T14:59:32.238Z | 2026-12-04T14:59:37.242Z |
+| D012 | 2026-12-04T15:00:14.133Z | 2026-12-04T15:01:53.548Z |
+| D013 | 2026-12-04T15:00:20.293Z | 2026-12-04T15:01:37.190Z |
+| D014 | 2026-12-04T15:02:23.865Z | 2026-12-04T15:02:32.746Z |
+
+Four additional stop-only IDs remain unidentified; they are not added as dispatched workers.
+No raw events, saved measurements, prompts or original reports were rewritten. PR #8 is merged;
+its GitHub record holds the final delivery observation.

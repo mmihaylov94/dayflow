@@ -8,6 +8,8 @@ For full development tasks, use the [Claude workflows](docs/CLAUDE_WORKFLOW.md):
 
 Follow the [execution protocol](docs/WORKFLOW_EXECUTION.md) to reuse same-task agents by their returned IDs, dispatch independent work in parallel, and send compact handoffs while retaining every prompt/result. Use new instances for new tasks and keep independent reviewers separate.
 
+Use the [audit recorder](docs/WORKFLOW_AUDIT_RECORDS.md) for timestamped records and generated status. Keep exact handoffs/results once, checkpoint at meaningful transitions, and compare content manifests before reusing prior checks. Workflow instructions and environment changes still need appropriate verification.
+
 The seven `dayflow-*` agents have role-specific model/effort profiles. The task, bug, audit, test, commit, CI and UI-review skills are in `.claude/`. The coordinator keeps your selected model and effort. Do not substitute global skills with another project's branch or test rules.
 
 The [app CI guide](docs/CI.md) describes the `Android checks` PR job and report artifacts. Follow AGENTS.md for CI verification and manual acceptance boundaries.

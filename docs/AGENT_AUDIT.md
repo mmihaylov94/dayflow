@@ -284,6 +284,16 @@ source label. The official docs give only example `query_source` values (such as
 undocumented internals. They were checked against Claude Code 2.1.334 (CLI) and 2.1.336 (VS Code
 bundled binary) on 2026-12-04; unknown or future labels stay unattributed.
 
+Unidentified stop-only agent observations are shown separately in Markdown. The derived
+observation_kind is unidentified_lifecycle only for a stopped agent row with no role, start,
+completed-call evidence or captured API requests. JSON/CSV preserve the original scope, rows and
+measurements and add the derived classification; summary.unidentified_lifecycle_rows is additive.
+Older saved rows are classified from their evidence when read, without rewriting their source files.
+agent_rows still counts raw agent observations, not dispatched workers. Unknown tokens/time remain
+unavailable. Failed observations without stop evidence, identified unmeasured workers and agents with
+requests remain in the main table. Source labels distinguish auxiliary requests. Do not infer identity
+from timing, model or nearby requests.
+
 Only documented request IDs (or client IDs) are deduplicated; requests with neither remain separate
 observations with duplicate uncertainty.
 

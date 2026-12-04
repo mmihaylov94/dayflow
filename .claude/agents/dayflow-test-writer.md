@@ -31,4 +31,4 @@ Reuse this same task context from test preparation through GREEN checks and foll
 PREPARE mode, use agreed interfaces and stable references; write only separately assigned test files
 and do not execute checks or inspect a moving implementation as final. After writers join, inspect
 integrated code and finish tests. In VERIFY mode, hold the sole check slot, with non-audit writes
-frozen, and run dayflow-test. Return unexpected failures; do not edit tests while review is active.
+frozen, and run dayflow-test. Preserve its content manifest and original hashes; for later deltas identify affected checks rather than automatically repeating the full suite. Reviewed unrelated prose can retain passing behavior evidence; instruction/environment changes need assessment. Return unexpected failures; do not edit tests while review is active.

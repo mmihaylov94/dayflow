@@ -66,6 +66,13 @@ function deduplicateRequests(events) {
   return { requests, duplicates, conflicts, withoutIdentity };
 }
 
+// Derived display evidence only. Raw identities, scopes and token measurements are never reassigned.
+export function observationKind(row) {
+  return row.scope === 'agent' && row.status === 'stopped' && row.agent_types.length === 0 &&
+    row.api_request_count === 0 && row.activations === 0 && row.reported_completed_calls === 0
+    ? 'unidentified_lifecycle' : row.scope;
+}
+
 function rowFor(taskPath, sessionId, agentId, scope, querySource, events) {
   const ordered = [...events].sort((a, b) =>
     (millis(a.timestamp) ?? millis(a.recorded_at) ?? 0) - (millis(b.timestamp) ?? millis(b.recorded_at) ?? 0));
@@ -108,7 +115,7 @@ function rowFor(taskPath, sessionId, agentId, scope, querySource, events) {
   const status = scope !== 'agent' ? 'request_observations'
     : open !== null ? 'incomplete'
       : stopped ? 'stopped' : 'lifecycle_missing';
-  return {
+  const row = {
     task_path: taskPath, session_id: sessionId, agent_id: agentId, scope, query_source: querySource,
     agent_types: unique(events.map(event => text(event.agent_type))),
     configured_models: unique(hooks.map(event => text(event.configured_model))),
@@ -139,6 +146,7 @@ function rowFor(taskPath, sessionId, agentId, scope, querySource, events) {
     coverage: api.length ? 'observed_requests_only' : 'unavailable',
     warnings,
   };
+  return { ...row, observation_kind: observationKind(row) };
 }
 
 // Claude Code main-thread labels: 'sdk' (SDK/VS Code stream-json) and 'repl_main_thread[:<variant>]' (terminal).
@@ -214,6 +222,7 @@ export function aggregate(events, bindings, { taskPath, now = new Date() } = {})
       unbound_event_records_excluded: unboundEvents, identical_event_records_discarded: duplicateEvents },
     summary: {
       agent_rows: agents.filter(row => row.scope === 'agent').length,
+      unidentified_lifecycle_rows: agents.filter(row => observationKind(row) === 'unidentified_lifecycle').length,
       coordinator_rows: agents.filter(row => row.scope === 'coordinator').length,
       other_rows: agents.filter(row => !['agent', 'coordinator'].includes(row.scope)).length,
       api_request_count: totalRequests, tokens: totals, token_field_coverage: fieldCoverage,
@@ -244,9 +253,9 @@ export function toCsv(report) {
     'first_observed_at', 'last_observed_at', 'observed_span_ms', 'active_duration_ms', 'observed_closed_interval_ms',
     'reported_completed_calls', 'reported_run_duration_ms', 'reported_tool_count', 'api_request_count',
     'api_duration_ms', ...TOKEN_FIELDS, 'total_tokens', ...TOKEN_FIELDS.map(field => field + '_covered_requests'),
-    'duplicate_requests_discarded', 'conflicting_request_duplicates', 'requests_without_identity', 'coverage', 'warnings'];
+    'duplicate_requests_discarded', 'conflicting_request_duplicates', 'requests_without_identity', 'coverage', 'warnings', 'observation_kind'];
   const rows = report.agents.map(row => {
-    const flat = { ...row, report_id: report.report_id, ...row.tokens };
+    const flat = { ...row, report_id: report.report_id, ...row.tokens, observation_kind: observationKind(row) };
     for (const field of TOKEN_FIELDS) flat[field + '_covered_requests'] = row.token_field_coverage[field];
     return columns.map(column => csvCell(flat[column])).join(',');
   });
@@ -257,6 +266,8 @@ const md = value => String(value ?? 'unavailable').replaceAll('&', '&amp;').repl
   .replaceAll('>', '&gt;').replaceAll('|', '\\|').replaceAll('\n', ' ').replaceAll('\r', ' ').replaceAll('`', "'");
 const number = value => value === null ? 'unavailable' : String(value);
 export function toMarkdown(report) {
+  const unidentified = report.agents.filter(row => observationKind(row) === 'unidentified_lifecycle');
+  const ordinary = report.agents.filter(row => observationKind(row) !== 'unidentified_lifecycle');
   const lines = [
     '# Agent execution and token snapshot', '',
     'Generated: ' + report.generated_at + '. Report: ' + report.report_id + '. **Provisional.**', '',
@@ -264,16 +275,26 @@ export function toMarkdown(report) {
       '. Total tokens with all fields present: ' + number(report.summary.total_tokens) + '.', '',
     'Observed event span: ' + number(report.summary.observed_event_span_ms) +
       ' ms. API-request time: ' + number(report.summary.api_duration_ms) + ' ms. These are not summed agent/task wall time.', '',
-    '| Task / role | Runtime models | Request effort | Active ms | Requests | Input | Output | Cache read | Cache write | State |',
-    '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
+    '| Task / role | Runtime models | Request effort | Active ms | Requests | Input | Output | Cache read | Cache write | State | Source |',
+    '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |',
   ];
-  for (const row of report.agents) {
+  for (const row of ordinary) {
     lines.push('| ' + [row.task_path + ' / ' + (row.agent_types.join(', ') || row.scope),
       row.observed_models.join(', ') || null, row.observed_request_efforts.join(', ') || null,
       row.active_duration_ms, row.api_request_count, ...TOKEN_FIELDS.map(field => row.tokens[field]),
-      row.status].map(md).join(' | ') + ' |');
+      row.status, row.query_source].map(md).join(' | ') + ' |');
   }
   if (!report.agents.length) lines.push('', 'No bound agent/request observations are available.');
+  if (unidentified.length) {
+    lines.push('', '## Unidentified lifecycle observations', '',
+      unidentified.length + ' stop-only rows have no role, start, completed-call evidence or captured API requests. ' +
+      'They do not establish additional dispatched workers. Token usage and active duration are unavailable, not zero. ' +
+      'The original agent rows remain in JSON/CSV; agent_rows is an observation count, not a workflow worker count.', '',
+      '| Task | Session | Observed agent ID | Last observed | Tokens / active duration |',
+      '| --- | --- | --- | --- | --- |');
+    for (const row of unidentified) lines.push('| ' + [row.task_path, row.session_id, row.agent_id,
+      row.last_observed_at, 'unavailable'].map(md).join(' | ') + ' |');
+  }
   lines.push('', 'Missing token fields remain unavailable; known fields can be partial subtotals. See JSON/CSV for per-field coverage and configured/requested profiles.', '');
   for (const note of report.notes) lines.push('- ' + md(note));
   for (const row of report.agents) {
@@ -527,6 +548,7 @@ function savedRow(row, taskPath) {
       result[field] = row[field];
     }
   }
+  result.observation_kind = observationKind(result);
   return result;
 }
 
@@ -569,6 +591,7 @@ export function aggregateSaved(snapshots, { now = new Date() } = {}) {
     coverage: { source_snapshots: snapshots.length, duplicate_rows_discarded: duplicates },
     summary: {
       agent_rows: agents.filter(row => row.scope === 'agent').length,
+      unidentified_lifecycle_rows: agents.filter(row => observationKind(row) === 'unidentified_lifecycle').length,
       coordinator_rows: agents.filter(row => row.scope === 'coordinator').length,
       other_rows: agents.filter(row => !['agent', 'coordinator'].includes(row.scope)).length,
       api_request_count: totalRequests, tokens, token_field_coverage: fieldCoverage,

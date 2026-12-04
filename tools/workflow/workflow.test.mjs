@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
-  mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, cpSync,
+  mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, cpSync, chmodSync, symlinkSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startTask, launchSpec, main } from './start-task.mjs';
-import { fingerprint } from './fingerprint.mjs';
+import { fingerprint, manifest, compareManifests, validateManifest } from './fingerprint.mjs';
+import { recordTask, renderTask, readTaskRecords } from './task-record.mjs';
 import { validate } from './validate.mjs';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -270,8 +271,8 @@ test('staging and committing the same edited, added and deleted content preserve
 test('tooling validator detects writable reviewer tools and permission expansion', t => {
   const { root } = fixture(t);
   cpSync(join(projectRoot, '.claude'), join(root, '.claude'), { recursive: true });
-  for (const path of ['AGENTS.md', 'CLAUDE.md', 'docs/WORKFLOW_SOURCES.md',
-    'tools/workflow/fingerprint.mjs', 'tools/workflow/workflow.test.mjs',
+  for (const path of ['AGENTS.md', 'CLAUDE.md', 'docs/WORKFLOW_SOURCES.md', 'docs/WORKFLOW_AUDIT_RECORDS.md',
+    'tools/workflow/fingerprint.mjs', 'tools/workflow/task-record.mjs', 'tools/workflow/workflow.test.mjs',
     'tools/workflow/agent-audit.mjs', 'tools/workflow/audit-report.mjs',
     'tools/workflow/agent-audit.test.mjs', 'docs/AGENT_AUDIT.md',
     'tools/workflow/audit-store.mjs', 'tools/workflow/claude-settings.mjs', 'tools/workflow/collector.mjs',
@@ -535,8 +536,8 @@ test('CLI --branch and --workflow bug select the existing branch and preserve th
 test('validator enforces the intended model and effort profiles for all seven roles', t => {
   const { root } = fixture(t);
   cpSync(join(projectRoot, '.claude'), join(root, '.claude'), { recursive: true });
-  for (const path of ['AGENTS.md', 'CLAUDE.md', 'docs/WORKFLOW_SOURCES.md',
-    'tools/workflow/fingerprint.mjs', 'tools/workflow/workflow.test.mjs',
+  for (const path of ['AGENTS.md', 'CLAUDE.md', 'docs/WORKFLOW_SOURCES.md', 'docs/WORKFLOW_AUDIT_RECORDS.md',
+    'tools/workflow/fingerprint.mjs', 'tools/workflow/task-record.mjs', 'tools/workflow/workflow.test.mjs',
     'tools/workflow/agent-audit.mjs', 'tools/workflow/audit-report.mjs',
     'tools/workflow/agent-audit.test.mjs', 'docs/AGENT_AUDIT.md',
     'tools/workflow/audit-store.mjs', 'tools/workflow/claude-settings.mjs', 'tools/workflow/collector.mjs',
@@ -576,4 +577,328 @@ test('missing execution protocol blocks startup before changing branch or creati
   assert.equal(runGit(root, 'rev-parse', 'HEAD'), before);
   assert.equal(runGit(root, 'status', '--porcelain'), '');
   assert.ok(!existsSync(join(root, taskPath)));
+});
+
+
+function recordingFixture(t) {
+  const state = fixture(t);
+  state.start();
+  put(state.root, taskPath + '/agents/001-prompt.md', 'Exact first assignment.\n');
+  put(state.root, taskPath + '/agents/001-result.md', 'Exact completed result.\n');
+  put(state.root, taskPath + '/agents/002-prompt.md', 'Exact follow-up assignment.\n');
+  put(state.root, taskPath + '/agents/002-result.md', 'Exact follow-up result.\n');
+  put(state.root, taskPath + '/verification.md', 'Checks and their limitations.\n');
+  return state;
+}
+const dispatchInput = (fields = {}) => ({
+  type: 'dispatch', dispatch_id: 'D001', worker_id: 'worker-one', mode: 'new',
+  role: 'dayflow-test-writer', prompt_path: 'agents/001-prompt.md', runtime_id: null, ...fields,
+});
+const resultInput = (fields = {}) => ({
+  type: 'result', dispatch_id: 'D001', outcome: 'completed', result_path: 'agents/001-result.md',
+  runtime_id: 'runtime-one', ...fields,
+});
+
+test('[efficiency] audit recording timestamps itself and preserves linked dispatch/resume evidence immutably', t => {
+  const { root } = recordingFixture(t);
+  const before = Date.now();
+  const first = recordTask(root, taskPath, dispatchInput(), { adoptLegacy: true });
+  const after = Date.now();
+  assert.ok(Date.parse(first.record.recorded_at) >= before && Date.parse(first.record.recorded_at) <= after);
+  assert.equal(first.record.sequence, 1);
+  assert.equal(first.record.event.runtime_id, null, 'unobserved runtime identity stays unavailable');
+  assert.match(first.record.evidence.sha256, /^[a-f0-9]{64}$/);
+  assert.equal(first.record.evidence.algorithm, 'sha256-utf8-lf-v1');
+  const firstPath = join(root, taskPath, 'records/000001.json');
+  const original = readFileSync(firstPath, 'utf8');
+  recordTask(root, taskPath, resultInput());
+  recordTask(root, taskPath, dispatchInput({
+    dispatch_id: 'D002', mode: 'resume', runtime_id: 'runtime-one', prompt_path: 'agents/002-prompt.md',
+  }));
+  recordTask(root, taskPath, resultInput({ dispatch_id: 'D002', result_path: 'agents/002-result.md' }));
+  const checkpoint = recordTask(root, taskPath, {
+    type: 'checkpoint', stage: 'verified', next_action: 'Prepare local delivery', open_items: [],
+    summary: 'Checks completed; no publication is authorized.',
+  });
+  assert.equal(readFileSync(firstPath, 'utf8'), original, 'later transitions must not rewrite earlier records');
+  const records = readTaskRecords(root, taskPath);
+  assert.equal(records.length, 5);
+  assert.deepEqual(records.map(record => record.sequence), [1, 2, 3, 4, 5]);
+  assert.match(checkpoint.ledger, /D001/);
+  assert.match(checkpoint.ledger, /D002/);
+  assert.match(checkpoint.ledger, /001-prompt\.md/);
+  assert.match(checkpoint.ledger, /002-result\.md/);
+  assert.match(checkpoint.status, /Prepare local delivery/);
+  assert.equal(readFileSync(join(root, taskPath, 'status.md'), 'utf8'), checkpoint.status);
+});
+
+test('[efficiency] audit rejects invented timestamps, duplicate calls and invalid resume/result linkage', t => {
+  const { root } = recordingFixture(t);
+  assert.throws(() => recordTask(root, taskPath, { ...dispatchInput(), recorded_at: '2000-01-01T00:00:00Z' }, { adoptLegacy: true }));
+  assert.throws(() => recordTask(root, taskPath, resultInput(), { adoptLegacy: true }), /dispatch|unknown|existing/i);
+  recordTask(root, taskPath, dispatchInput(), { adoptLegacy: true });
+  assert.throws(() => recordTask(root, taskPath, dispatchInput()), /duplicate|already|dispatch/i);
+  const activeRecords = JSON.stringify(readTaskRecords(root, taskPath));
+  const activeStatus = readFileSync(join(root, taskPath, 'status.md'), 'utf8');
+  assert.throws(() => recordTask(root, taskPath, dispatchInput({ dispatch_id: 'D002', mode: 'resume' })));
+  assert.equal(JSON.stringify(readTaskRecords(root, taskPath)), activeRecords, 'a rejected resume cannot append records');
+  assert.equal(readFileSync(join(root, taskPath, 'status.md'), 'utf8'), activeStatus, 'a rejected resume cannot change worker state');
+  recordTask(root, taskPath, resultInput());
+  assert.throws(() => recordTask(root, taskPath, resultInput()), /duplicate|already|result/i);
+  assert.throws(() => recordTask(root, taskPath, dispatchInput({
+    dispatch_id: 'D002', mode: 'resume', runtime_id: 'different-runtime', prompt_path: 'agents/002-prompt.md',
+  })), /runtime|identity|same|resume/i);
+  assert.equal(readTaskRecords(root, taskPath).length, 2, 'invalid inputs must not append partial events');
+});
+
+test('[efficiency] audit refuses silent legacy overwrite and can rebuild missing views after explicit adoption', t => {
+  const { root } = recordingFixture(t);
+  const oldStatus = readFileSync(join(root, taskPath, 'status.md'), 'utf8');
+  const oldLedger = '# Earlier handwritten audit\n\nEvidence kept verbatim.\n';
+  put(root, taskPath + '/agents/execution.md', oldLedger);
+  assert.throws(() => recordTask(root, taskPath, dispatchInput()), /legacy|adopt|handwritten|overwrite/i);
+  assert.equal(readFileSync(join(root, taskPath, 'status.md'), 'utf8'), oldStatus);
+  assert.equal(readFileSync(join(root, taskPath, 'agents/execution.md'), 'utf8'), oldLedger);
+  const recorded = recordTask(root, taskPath, dispatchInput(), { adoptLegacy: true });
+  assert.equal(readFileSync(join(root, taskPath, 'records/legacy/status.md'), 'utf8'), oldStatus);
+  assert.equal(readFileSync(join(root, taskPath, 'records/legacy/execution.md'), 'utf8'), oldLedger);
+  rmSync(join(root, taskPath, 'status.md'));
+  rmSync(join(root, taskPath, 'agents/execution.md'));
+  const rebuilt = renderTask(root, taskPath);
+  assert.equal(rebuilt.status, recorded.status);
+  assert.equal(rebuilt.ledger, recorded.ledger);
+  assert.ok((rebuilt.status + rebuilt.ledger).includes('legacy/status.md'));
+  assert.ok((rebuilt.status + rebuilt.ledger).includes('legacy/execution.md'));
+  assert.equal(readTaskRecords(root, taskPath).length, 1, 're-rendering is recovery, not another event');
+  assert.equal(readFileSync(join(root, taskPath, 'records/legacy/status.md'), 'utf8'), oldStatus);
+});
+
+test('[efficiency] audit detects modified and missing evidence instead of presenting it as the original report', t => {
+  const { root } = recordingFixture(t);
+  recordTask(root, taskPath, dispatchInput(), { adoptLegacy: true });
+  const recorded = recordTask(root, taskPath, resultInput());
+  const originalResult = readFileSync(join(root, taskPath, 'agents/001-result.md'), 'utf8');
+  put(root, taskPath + '/agents/001-result.md', 'A different result that must not replace the first.\n');
+  assert.throws(() => readTaskRecords(root, taskPath), /hash|evidence|changed|modified/i);
+  assert.throws(() => renderTask(root, taskPath), /hash|evidence|changed|modified/i);
+  assert.equal(readFileSync(join(root, taskPath, 'status.md'), 'utf8'), recorded.status);
+  put(root, taskPath + '/agents/001-result.md', originalResult);
+  rmSync(join(root, taskPath, 'agents/001-prompt.md'));
+  assert.throws(() => renderTask(root, taskPath), /evidence|missing|ENOENT|file/i);
+});
+
+test('[efficiency] audit reference and output paths cannot escape or overwrite non-file targets', t => {
+  const { root, container } = recordingFixture(t);
+  put(root, 'outside.md', 'Outside evidence must not be used.\n');
+  const originalStatus = readFileSync(join(root, taskPath, 'status.md'), 'utf8');
+  for (const prompt_path of ['../outside.md', '/outside.md', 'agents/../../outside.md', 'agents\\001-prompt.md']) {
+    assert.throws(() => recordTask(root, taskPath, dispatchInput({ prompt_path }), { adoptLegacy: true }));
+    assert.equal(readTaskRecords(root, taskPath).length, 0, 'unsafe evidence cannot append a record');
+    assert.equal(readFileSync(join(root, taskPath, 'status.md'), 'utf8'), originalStatus, 'unsafe evidence cannot replace the existing view');
+  }
+  assert.throws(() => recordTask(root, 'docs/tasks/../outside', dispatchInput(), { adoptLegacy: true }), /task|path/i);
+  const external = join(container, 'outside-records');
+  mkdirSync(external);
+  const recordDirectory = join(root, taskPath, 'records');
+  if (existsSync(recordDirectory)) rmSync(recordDirectory, { recursive: true });
+  symlinkSync(external, recordDirectory, process.platform === 'win32' ? 'junction' : 'dir');
+  assert.throws(() => recordTask(root, taskPath, dispatchInput(), { adoptLegacy: true }), /link|path|directory|real|symbolic/i);
+  assert.ok(!existsSync(join(external, '000001.json')));
+});
+
+test('[efficiency] local completion remains distinct from observed remote delivery and requires evidence', t => {
+  const { root } = recordingFixture(t);
+  const local = recordTask(root, taskPath, {
+    type: 'delivery', state: 'local-complete', evidence_path: 'verification.md',
+  }, { adoptLegacy: true });
+  assert.equal(local.record.event.state, 'local-complete');
+  assert.match(local.status, /not published/i);
+  assert.ok(!/https:\/\/github\.com/.test(local.status), 'local completion must not fabricate a PR');
+  assert.throws(() => recordTask(root, taskPath, {
+    type: 'delivery', state: 'ready', evidence_path: 'verification.md',
+  }), /head|sha|PR|pr_url|remote|evidence/i);
+  const remote = { head_sha: 'a'.repeat(40), pr_url: 'https://github.com/example/dayflow/pull/9', evidence_path: 'verification.md' };
+  const published = recordTask(root, taskPath, { type: 'delivery', state: 'published', ...remote });
+  assert.match(published.status, /published|pending/i);
+  const ready = recordTask(root, taskPath, { type: 'delivery', state: 'ready', ...remote });
+  assert.match(ready.status, /ready/i);
+  assert.match(ready.status, /https:\/\/github\.com\/example\/dayflow\/pull\/9/);
+  assert.match(ready.status, new RegExp(remote.head_sha));
+  assert.match(ready.status, /observ|record|report/i, 'readiness is an evidence-backed observation, not an automatic approval');
+});
+
+test('[efficiency] manifests identify actual changed paths without exempting executable instructions', t => {
+  const { root } = fixture(t);
+  const before = manifest(root);
+  assert.equal(before.fingerprint, fingerprint(root));
+  validateManifest(before);
+  put(root, 'source.txt', 'Changed behavior\n');
+  put(root, '.claude/skills/dayflow-task/SKILL.md', 'Changed executable instructions\n');
+  put(root, 'new-note.md', 'New prose still appears in the reviewed delta.\n');
+  rmSync(join(root, 'docs/CLAUDE_WORKFLOW.md'));
+  const after = manifest(root);
+  const delta = compareManifests(before, after);
+  assert.equal(delta.unchanged, false);
+  assert.equal(delta.before_fingerprint, before.fingerprint);
+  assert.equal(delta.after_fingerprint, after.fingerprint);
+  assert.deepEqual(delta.added, ['new-note.md']);
+  assert.deepEqual(delta.removed, ['docs/CLAUDE_WORKFLOW.md']);
+  assert.deepEqual(delta.changed, ['.claude/skills/dayflow-task/SKILL.md', 'source.txt']);
+  put(root, 'docs/tasks/example/verification.md', 'Later audit-only observations\n');
+  assert.deepEqual(compareManifests(after, manifest(root)), {
+    before_fingerprint: after.fingerprint, after_fingerprint: after.fingerprint,
+    unchanged: true, added: [], removed: [], changed: [],
+  });
+});
+
+test('[efficiency] manifest validation rejects tampering, duplicate paths and unsupported versions', t => {
+  const { root } = fixture(t);
+  const original = manifest(root);
+  const tampered = structuredClone(original);
+  tampered.files.find(file => file.path === 'source.txt').sha256 = 'f'.repeat(64);
+  assert.throws(() => validateManifest(tampered), /hash|fingerprint|manifest/i);
+  assert.throws(() => compareManifests(tampered, original), /hash|fingerprint|manifest/i);
+  const duplicate = structuredClone(original);
+  duplicate.files.push({ ...duplicate.files[0] });
+  assert.throws(() => validateManifest(duplicate), /duplicate|order|path|manifest/i);
+  assert.throws(() => validateManifest({ ...original, schema_version: 99 }), /version|manifest/i);
+  const escaped = structuredClone(original);
+  escaped.files[0].path = '../outside';
+  assert.throws(() => validateManifest(escaped), /path|manifest|fingerprint/i);
+});
+
+test('[efficiency] manifests detect executable-mode changes where the filesystem supports them', t => {
+  if (process.platform === 'win32') { t.skip('Windows filesystem executable bits do not model Unix modes'); return; }
+  const { root } = fixture(t);
+  const before = manifest(root);
+  chmodSync(join(root, 'source.txt'), 0o755);
+  const after = manifest(root);
+  assert.deepEqual(compareManifests(before, after).changed, ['source.txt']);
+  assert.notEqual(after.fingerprint, before.fingerprint);
+});
+
+test('[efficiency] manifests retain symlink target/type and detect target changes without following them', t => {
+  const { root } = fixture(t);
+  const link = join(root, 'reference-link');
+  try { symlinkSync('source.txt', link, 'file'); }
+  catch (error) {
+    if (process.platform === 'win32' && ['EPERM', 'EACCES'].includes(error.code)) {
+      t.skip('Creating a file symlink is unavailable for this Windows account'); return;
+    }
+    throw error;
+  }
+  const before = manifest(root);
+  assert.deepEqual(before.files.find(file => file.path === 'reference-link'), { path: 'reference-link', type: 'link', target: 'source.txt' });
+  rmSync(link);
+  symlinkSync('missing-target', link, 'file');
+  const after = manifest(root);
+  assert.deepEqual(compareManifests(before, after).changed, ['reference-link']);
+  assert.notEqual(after.fingerprint, before.fingerprint);
+});
+
+
+test('[efficiency] manifest CLI keeps default hash output and distinguishes changed from invalid evidence', t => {
+  const { root } = fixture(t);
+  const script = join(projectRoot, 'tools/workflow/fingerprint.mjs');
+  const run = args => spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: 'utf8', windowsHide: true });
+  const plain = run([]);
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.match(plain.stdout.trim(), /^[a-f0-9]{64}$/);
+  const snapshot = run(['--manifest']);
+  assert.equal(snapshot.status, 0, snapshot.stderr);
+  assert.equal(JSON.parse(snapshot.stdout).fingerprint, plain.stdout.trim());
+  put(root, '.dayflow/before.json', snapshot.stdout);
+  const same = run(['--compare', '.dayflow/before.json']);
+  assert.equal(same.status, 0, same.stderr);
+  assert.equal(JSON.parse(same.stdout).unchanged, true);
+  put(root, 'source.txt', 'Changed behavior\n');
+  const changed = run(['--compare', '.dayflow/before.json']);
+  assert.equal(changed.status, 1, changed.stderr);
+  assert.deepEqual(JSON.parse(changed.stdout).changed, ['source.txt']);
+  put(root, '.dayflow/before.json', '{"schema_version":99}');
+  const invalid = run(['--compare', '.dayflow/before.json']);
+  assert.equal(invalid.status, 2, invalid.stderr);
+});
+
+test('[efficiency] record CLI writes structured input and render recovery without creating a second event', t => {
+  const { root, container } = recordingFixture(t);
+  const script = join(projectRoot, 'tools/workflow/task-record.mjs');
+  const input = join(container, 'dispatch.json');
+  writeFileSync(input, JSON.stringify(dispatchInput()));
+  const run = args => spawnSync(process.execPath, [script, taskPath, ...args], { cwd: root, encoding: 'utf8', windowsHide: true });
+  const added = run(['--input', input, '--adopt-legacy']);
+  assert.equal(added.status, 0, added.stderr);
+  assert.equal(readTaskRecords(root, taskPath).length, 1);
+  rmSync(join(root, taskPath, 'status.md'));
+  const recovered = run(['--render']);
+  assert.equal(recovered.status, 0, recovered.stderr);
+  assert.equal(readTaskRecords(root, taskPath).length, 1);
+  assert.ok(existsSync(join(root, taskPath, 'status.md')));
+});
+
+
+test('[efficiency] generated audit views and record files cannot become self-invalidating evidence', t => {
+  const { root } = recordingFixture(t);
+  for (const prompt_path of ['status.md', 'agents/execution.md', 'records/000001.json']) {
+    assert.throws(() => recordTask(root, taskPath, dispatchInput({ prompt_path }), { adoptLegacy: true }),
+      /generated|record|evidence|reference/i);
+  }
+});
+
+test('[efficiency] portable evidence survives checkout line endings but detects substantive edits and BOM changes', t => {
+  const { root } = recordingFixture(t);
+  const prompt = join(root, taskPath, 'agents/001-prompt.md');
+  const result = join(root, taskPath, 'agents/001-result.md');
+  writeFileSync(prompt, 'First line\nSecond line\n');
+  writeFileSync(result, '\uFEFFResult line\nSecond line\n');
+  recordTask(root, taskPath, dispatchInput(), { adoptLegacy: true });
+  const finished = recordTask(root, taskPath, resultInput());
+  assert.equal(finished.record.evidence.algorithm, 'sha256-utf8-lf-v1');
+  const hashes = readTaskRecords(root, taskPath).map(record => record.evidence.sha256);
+  for (const name of ['agents/001-prompt.md', 'agents/001-result.md', 'status.md', 'agents/execution.md']) {
+    const path = join(root, taskPath, name);
+    writeFileSync(path, readFileSync(path, 'utf8').replace(/\r?\n/g, '\r\n'));
+  }
+  assert.deepEqual(readTaskRecords(root, taskPath).map(record => record.evidence.sha256), hashes);
+  renderTask(root, taskPath);
+  for (const name of ['status.md', 'agents/execution.md']) {
+    const path = join(root, taskPath, name);
+    writeFileSync(path, readFileSync(path, 'utf8').replace(/\r?\n/g, '\r\n'));
+  }
+  recordTask(root, taskPath, { type: 'checkpoint', stage: 'verified', next_action: 'Prepare delivery' });
+  writeFileSync(prompt, 'First line\nChanged second line\n');
+  assert.throws(() => renderTask(root, taskPath), /hash|evidence|changed|modified/i);
+  writeFileSync(prompt, 'First line\nSecond line\n');
+  writeFileSync(result, 'Result line\nSecond line\n');
+  assert.throws(() => readTaskRecords(root, taskPath), /hash|evidence|changed|modified/i,
+    'the portable hash must preserve the UTF-8 BOM rather than silently discarding it');
+});
+
+test('[efficiency] evidence rejects invalid UTF-8 and unrecognized hash modes', t => {
+  const { root } = recordingFixture(t);
+  const prompt = join(root, taskPath, 'agents/001-prompt.md');
+  writeFileSync(prompt, Buffer.from([0xc3, 0x28]));
+  assert.throws(() => recordTask(root, taskPath, dispatchInput(), { adoptLegacy: true }), /utf|encoding|decode|valid/i);
+  writeFileSync(prompt, 'Valid evidence again.\n');
+  recordTask(root, taskPath, dispatchInput(), { adoptLegacy: true });
+  const recordPath = join(root, taskPath, 'records/000001.json');
+  const saved = JSON.parse(readFileSync(recordPath, 'utf8'));
+  saved.evidence.algorithm = 'unknown-mode';
+  writeFileSync(recordPath, JSON.stringify(saved));
+  assert.throws(() => readTaskRecords(root, taskPath), /algorithm|evidence|hash|mode/i);
+});
+
+
+test('[efficiency] Windows aliases of generated evidence are rejected before records or views change', t => {
+  if (process.platform !== 'win32') { t.skip('Windows case-insensitive filesystem alias behavior'); return; }
+  const { root } = recordingFixture(t);
+  put(root, taskPath + '/agents/execution.md', '# Handwritten history\nKeep this original.\n');
+  recordTask(root, taskPath, { type: 'checkpoint', stage: 'prepared', next_action: 'Dispatch the first worker' }, { adoptLegacy: true });
+  const paths = ['status.md', 'agents/execution.md', 'records/000001.json', 'records/legacy/status.md', 'records/legacy/execution.md'];
+  const saved = paths.map(path => readFileSync(join(root, taskPath, path)));
+  for (const prompt_path of ['Status.md', 'agents/Execution.md', 'Records/000001.json']) {
+    assert.throws(() => recordTask(root, taskPath, dispatchInput({ prompt_path })));
+    assert.equal(readTaskRecords(root, taskPath).length, 1, prompt_path + ' cannot append a record');
+    paths.forEach((path, index) => assert.deepEqual(readFileSync(join(root, taskPath, path)), saved[index], prompt_path + ' cannot alter ' + path));
+  }
 });

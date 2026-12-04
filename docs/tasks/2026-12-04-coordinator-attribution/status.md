@@ -1,5 +1,16 @@
 # Task status
 
+Closed: PR #8 merged into main as 8f77f7a32ed9dbc78954955a062333ab35f1750d.
+Closure correction recorded 2026-12-04T15:36:09.577Z; the prior checkpoint below is historical.
+The final source head was cea8fe9d8e2d85fd7c6b61a4c43fc53c72c5fa45. Android checks and
+Windows/Linux tooling checks passed before the authorized merge.
+PR: https://github.com/mmihaylov94/dayflow/pull/8
+No remaining delivery action for this task. Historical metrics remain unchanged/provisional.
+
+## Preserved pre-closure checkpoint
+
+# Task status
+
 Initialized 2026-12-04T14:28:50Z. Session e8bfb1b4-70c1-4396-9c57-7ae86b818355 bound 14:28:55Z.
 
 Stage: 7 Deliver — implementation commit 62e9a68 pushed, draft PR #8, CI green on 62e9a68; audit closure commit in progress.

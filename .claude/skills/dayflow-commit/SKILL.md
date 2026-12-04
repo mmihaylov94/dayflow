@@ -26,14 +26,13 @@ unless push/PR was also requested. Respect plan-only, local-only and wait-for-re
    in the audit; it never replaces the final GREEN gate.
    No unresolved correctness/data/requirement blockers. Preserve pending manual acceptance explicitly.
    Check the audit includes every task prompt, Q/A, plan revision and material decision, plus exact
-   initial/resumed handoffs and reports, dispatch outcomes and replacement reasons in agents/execution.md.
+   initial/resumed handoffs and reports, dispatch outcomes and replacement reasons in the machine records/generated agents/execution.md. Keep exact reports once and link them from review/decision indexes.
    Do not backfill unknown legacy runtime history; record the gap. A message dispatch is not a passed gate.
    Export the current agent audit with node tools/workflow/audit-report.mjs <task-dir>; review its
    metrics/ snapshot and coverage warnings. An in-session export is provisional. Missing metrics
    must be stated, never fabricated or used to claim zero usage; they do not erase test/review gates.
    Read new files, not just git diff. Exclude credentials, device data, scratch/build output.
-3. Run dayflow-test or reuse its evidence only if it covers the current content. Compare fingerprints;
-   record and justify any docs-only delta. Check staged content matches the tested working-tree content.
+3. Run dayflow-test or reuse its evidence only if it covers the current content and environment. Compare the saved/current manifests and inspect the actual delta; retain original evidence with reviewer and rationale for unrelated prose. Do not repeat the successful suite merely because delivery started. Instruction/configuration/test changes still need relevant checks. Check staged content matches the tested working-tree content.
    Stale, missing or failed required automated local checks block a commit. Pending manual/device
    acceptance may accompany a draft PR, clearly marked NOT RUN; it blocks readiness. A confirmed
    failure blocks delivery until fixed. No blanket full-suite run for tiny changes.
@@ -57,7 +56,7 @@ unless push/PR was also requested. Respect plan-only, local-only and wait-for-re
    current head satisfies applicable checks and required local/manual acceptance for the entire PR,
    including outstanding gates from earlier tasks on a reused branch. Do not merge.
    Failures return through focused fix/test/review/docs and a new commit; recheck that new head.
-7. Record publication and observed check evidence in delivery.md and the PR body. Do not claim a
+7. Record publication/observed checks once in immutable evidence and a task-record delivery entry; link that evidence from delivery.md and the PR body. Before an audit closure commit, the generated published status must direct readers to the PR for later final-head CI/readiness, not leave obsolete push/check instructions. Do not claim a
    commit contains its own hash or its future CI outcome. See the audit closure rule in the workflow
    guide: one audit closure commit is allowed, and its own remote checks must also be verified.
 

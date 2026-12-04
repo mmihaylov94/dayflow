@@ -14,7 +14,7 @@ when supplied. No branch means a new bug/YYYY-MM-DD-slug. Never silently reuse t
 An existing record must be workflow bug (legacy records need an explicit recorded classification).
 You coordinate; independent agents execute their assigned roles. No product fixes before the
 confirmed diagnosis, RED evidence (or justified alternative) and fix plan in step 4. Record every
-call/resume in agents/execution.md; reuse actual IDs, not just the same role name.
+call/resume using task-record.mjs (docs/WORKFLOW_AUDIT_RECORDS.md); reuse actual IDs, not just the same role name. Recording timestamps come from the tool, not estimates.
 After initialization, bind the actual session before delegation:
 `node tools/workflow/agent-audit.mjs bind <task-dir> --session "${CLAUDE_SESSION_ID}"`.
 Do the same when resuming in a new session. Do not invent an unavailable session ID or rebind one to
@@ -44,13 +44,12 @@ missing telemetry stays unavailable. No dollars/credits or guessed totals.
    useful, resume the test writer alongside it to prepare additional cases against settled interfaces
    in separately owned files. No tests run on changing code; no overlap with the original RED proof.
    Join writers and finish integrated tests before the verification wave.
-6. **Verify, review and docs:** freeze non-audit writes and capture the fingerprint/full diff/new files.
+6. **Verify, review and docs:** freeze non-audit writes and capture the fingerprint/content manifest/full diff/new files.
    In parallel resume the test writer to run the original regression GREEN plus scoped dayflow-test
    checks, start independent dayflow-code-reviewer, and start dayflow-docs-updater in READ ONLY draft
    mode. Use at most three active agents and one check runner. Join all results, then give actual
    checks to the same reviewer. Resume original owners for repairs and rerun affected checks/review,
-   with at most two repair rounds. Resume the docs updater to apply its draft after the stable wave;
-   a reasoned no-doc-change result is valid. Review the final doc delta and refresh affected evidence.
+   with at most two repair rounds. Consolidate doc feedback after the stable wave; the coordinator may apply an exact independently reviewed prose patch, otherwise resume the docs owner for substantive corrections. A reasoned no-doc-change result is valid. Review the manifest delta and retain prior passing behavior evidence for unrelated prose with a recorded reason; rerun only affected checks.
    A failed pre-fix test is useful evidence, never permission to deliver a still-failing change.
 
 7. **Deliver:** invoke dayflow-commit and dayflow-ci on the recorded bug/ branch. A full workflow
@@ -59,6 +58,6 @@ missing telemetry stays unavailable. No dollars/credits or guessed totals.
 
 Keep diagnosis.md (append dated evidence, do not erase rejected hypotheses), numbered plans, exact
 prompts/Q&A, agent briefs/results, decisions, verification, delivery and status in the task directory.
-Checkpoint worker IDs/state, ownership and next action before handoffs. Save a new exact prompt/result
+Checkpoint at phase/wave transitions, interruptions and delivery; each dispatch/result automatically updates the generated worker index. Save a new exact prompt/result
 pair for each resumed message; the coordinator alone writes shared records. Record role model/effort requested and any known runtime
 override; do not claim a resolved model or executed test that was not observed.

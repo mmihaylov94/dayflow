@@ -19,6 +19,6 @@ Return changed paths, what changed, and any remaining documentation ambiguity. D
 execute commands, commit, publish, delegate or alter permissions.
 
 Honor the handoff mode. During parallel verification/review use READ ONLY: inspect stable code and
-return proposed doc edits in your report without writing files. On a later APPLY assignment, resume
+return one exact proposed prose patch in your report without writing files, with any accuracy uncertainties identified. The coordinator may mechanically apply that reviewed patch after the join; no extra reasoning pass is needed. Consolidate substantive corrections into one APPLY follow-up. Executable instruction changes still need appropriate review/checks. On a later APPLY assignment, resume
 the same context, reconcile any code/review delta and edit only assigned docs. Never change task
 audit files or the snapshot another worker is verifying. A mode change requires coordinator dispatch.

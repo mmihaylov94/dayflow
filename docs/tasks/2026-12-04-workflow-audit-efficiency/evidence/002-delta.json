@@ -1,0 +1,13 @@
+{
+  "before_fingerprint": "3b65064a80f931c4119ca8d34f96b8810b64a59420f45f4c33c8b629e80fe314",
+  "after_fingerprint": "d959edb1bdd447acec431e9e6650a156b5799f65154d1f37d47a48bf0a2e057a",
+  "unchanged": false,
+  "added": [],
+  "removed": [],
+  "changed": [
+    "docs/WORKFLOW_AUDIT_RECORDS.md",
+    "tools/workflow/audit-report.mjs",
+    "tools/workflow/task-record.mjs",
+    "tools/workflow/workflow.test.mjs"
+  ]
+}
