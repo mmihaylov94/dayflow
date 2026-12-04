@@ -58,7 +58,7 @@ are provisional. Metrics supplement exact briefs/reports and never replace them.
 
 ## Sequence and parallel waves
 
-Use compact assignments and the dispatch ledger in docs/WORKFLOW_EXECUTION.md throughout. Preserve
+Use compact assignments and the recorder in docs/WORKFLOW_AUDIT_RECORDS.md throughout. Preserve one exact prompt/result pair per dispatch and link it from other records; do not copy the report into multiple files. Preserve
 role profiles. At most three active agents, at most two implementers; dispatch independent work
 before waiting. If parallel execution/resume is unavailable, record the fallback and retain all gates.
 
@@ -80,7 +80,7 @@ before waiting. If parallel execution/resume is unavailable, record the fallback
    the settled contract; it does not run checks while files are changing. Otherwise serialize with a
    reason. Once writers finish, resume the test writer to inspect integrated code and finish tests.
    An implementer fixes product bugs. No new tests warranted requires a reason, not a skipped gate.
-6. **Verify and review:** freeze non-audit writes and record a fingerprint/full diff/new-file list.
+6. **Verify and review:** freeze non-audit writes and record a fingerprint/content manifest/full diff/new-file list.
    In parallel, have the test writer run dayflow-test, start an independent dayflow-code-reviewer,
    and have dayflow-docs-updater inspect/draft READ ONLY. Assign only one check runner; serialize Gradle.
    Join all results before edits. Send actual check results to the same reviewer before closing its
@@ -89,8 +89,7 @@ before waiting. If parallel execution/resume is unavailable, record the fallback
    Record every disposition. Rerun affected checks on stable content and resume the same reviewer for
    targeted verification. At most two repair rounds; unresolved blockers leave a checkpoint and a
    precise question/blocker. Do not reset the limit by replacing an agent. Optional nits need not block.
-8. **Document:** resume the docs updater to apply its draft to assigned docs after the read-only wave.
-   Review its actual diff against final behavior. Record a pure-prose delta when retaining earlier
+8. **Document:** consolidate feedback once after the read-only wave. The coordinator may apply an exact independently reviewed prose patch to assigned docs; resume the docs updater for substantive corrections. Review the actual diff against final behavior. Record a pure-prose delta when retaining earlier
    check evidence; workflow/config/behavior changes return through affected checks and review.
 9. **Deliver:** wait for all workers and verify the complete audit, then use dayflow-commit and dayflow-ci.
    Explicit full workflow invocation authorizes verified task-branch commit/push/PR to main unless
@@ -98,9 +97,7 @@ before waiting. If parallel execution/resume is unavailable, record the fallback
 
 ## Audit and checkpoints
 
-Use the record layout in docs/CLAUDE_WORKFLOW.md and append each dispatch/resume to agents/execution.md.
-Before every handoff update status.md with stage, latest plan, worker IDs/state and ownership, changed
-files, pending questions/findings, verification and next action. Preserve exact prompt/result pairs
+Use the record layout and task-record.mjs: machine-timestamp every dispatch/result and preserve its evidence hash. Checkpoint once per phase/wave transition, interruption and delivery; generated status derives worker states from records. Do not manually rewrite unchanged status at each handoff or estimate recording/runtime times. Preserve exact prompt/result pairs
 for resumed messages as well as initial calls. Worker reports never edit these shared records directly.
 Preserve numbered plans, prompts, agent briefs/reports and reviews once written; corrections are new
 entries. Timestamp decisions and identify user decisions versus agent choices.

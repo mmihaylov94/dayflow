@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   normalizeHook, normalizeOtlp, writeEvent, bindTask, readEvents, readBindings, startServer, telemetryEnv,
 } from './agent-audit.mjs';
-import { aggregate, exportReport, aggregateSaved, exportSaved, toCsv, toMarkdown } from './audit-report.mjs';
+import { aggregate, exportReport, aggregateSaved, exportSaved, toCsv, toMarkdown, observationKind } from './audit-report.mjs';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const collectorUrl = pathToFileURL(join(projectRoot, 'tools/workflow/agent-audit.mjs')).href;
@@ -775,4 +775,86 @@ test('incompatible same-session capture on another machine cannot replace a save
   const before = metricFiles(local.root);
   assert.throws(() => exportReport(local.root, taskPath, { now: at(20) }));
   assert.deepEqual(metricFiles(local.root), before);
+});
+
+
+test('[efficiency] only unidentified stopped rows without execution evidence become lifecycle observations', () => {
+  const stopIds = ['stop-1', 'stop-2', 'stop-3', 'stop-4'];
+  const events = [
+    ...stopIds.map((agent_id, i) => hook('SubagentStop', i + 1, { agent_id })),
+    hook('PostToolUseFailure', 5, { agent_id: 'failed-without-stop', result_status: 'failed' }),
+    hook('SubagentStop', 6, { agent_id: 'identified-unmeasured', agent_type: 'dayflow-test-writer' }),
+    hook('SubagentStop', 7, { agent_id: 'unknown-with-tokens' }),
+    api(8, { agent_id: 'unknown-with-tokens' }),
+    hook('SubagentStart', 9, { agent_id: 'unknown-started' }),
+    hook('SubagentStop', 10, { agent_id: 'unknown-started' }),
+    hook('PostToolUse', 11, { agent_id: 'completed-call', result_status: 'completed', tool_use_id: 'call-1' }),
+  ];
+  const report = aggregate(events, bindings, { taskPath });
+  assert.equal(report.summary.agent_rows, 9, 'the compatibility count still includes every agent row');
+  assert.equal(report.summary.unidentified_lifecycle_rows, 4);
+  assert.equal(report.summary.api_request_count, 1);
+  assert.equal(report.summary.total_tokens, 15);
+  for (const row of report.agents) {
+    assert.equal(row.scope, 'agent', 'derived display classification does not rewrite measured identity');
+    assert.equal(row.observation_kind, stopIds.includes(row.agent_id) ? 'unidentified_lifecycle' : 'agent');
+    assert.equal(observationKind(row), row.observation_kind);
+    if (stopIds.includes(row.agent_id)) {
+      assert.equal(row.total_tokens, null, 'absence of request capture is unavailable, not zero usage');
+      assert.equal(row.active_duration_ms, null);
+      assert.equal(row.api_request_count, 0);
+    }
+  }
+  assert.equal(report.agents.find(row => row.agent_id === 'failed-without-stop').status, 'lifecycle_missing');
+  assert.equal(report.agents.find(row => row.agent_id === 'unknown-started').active_duration_ms, 1000);
+});
+
+test('[efficiency] reports separate stop-only records and expose auxiliary request source labels', () => {
+  const report = aggregate([
+    hook('SubagentStop', 1, { agent_id: 'unidentified-stop' }),
+    api(2, { agent_id: null, query_source: 'sdk' }),
+    api(3, { agent_id: null, query_source: 'generate_session_title' }),
+    api(4, { agent_id: null, query_source: 'prompt_suggestion' }),
+  ], bindings, { taskPath });
+  const markdown = toMarkdown(report);
+  const heading = markdown.search(/^#+ .*unidentified.*lifecycle/im);
+  assert.ok(heading >= 0, 'unidentified lifecycle records have their own section');
+  assert.ok(!markdown.slice(0, heading).includes(taskPath + ' / agent |'), 'stop-only rows are not ordinary workers');
+  assert.match(markdown.slice(heading), /unidentified-stop/);
+  assert.match(markdown.slice(heading), /unavailable/);
+  for (const source of ['sdk', 'generate_session_title', 'prompt_suggestion']) {
+    assert.ok(markdown.slice(0, heading).includes(source), source + ' is visible in the request table');
+  }
+  assert.match(markdown, /\| Source \|/);
+  const csv = toCsv(report).trimEnd().split('\n');
+  assert.ok(csv[0].endsWith('"observation_kind"'));
+  assert.ok(csv.find(line => line.includes('"unidentified-stop"')).endsWith('"unidentified_lifecycle"'));
+  assert.equal(report.summary.api_request_count, 3);
+  assert.equal(report.summary.total_tokens, 45);
+});
+
+test('[efficiency] old saved rows gain derived lifecycle labels without changing measurements or trusting stale labels', () => {
+  const original = aggregate([
+    hook('SubagentStop', 1, { agent_id: 'stop-only' }),
+    api(2, { agent_id: 'measured-worker' }),
+    hook('SubagentStop', 3, { agent_id: 'named-worker', agent_type: 'dayflow-implementer' }),
+  ], bindings, { taskPath, now: at(10) });
+  const legacy = structuredClone(original);
+  for (const row of legacy.agents) delete row.observation_kind;
+  delete legacy.summary.unidentified_lifecycle_rows;
+  const oldText = JSON.stringify(legacy);
+  const saved = aggregateSaved([{ taskPath, report: legacy }], { now: at(20) });
+  assert.equal(JSON.stringify(legacy), oldText, 'reading a saved snapshot must not mutate it');
+  assert.equal(saved.summary.unidentified_lifecycle_rows, 1);
+  assert.equal(saved.summary.agent_rows, original.summary.agent_rows);
+  assert.deepEqual(saved.summary.tokens, original.summary.tokens);
+  assert.deepEqual(saved.summary.token_field_coverage, original.summary.token_field_coverage);
+  assert.equal(saved.summary.api_request_count, original.summary.api_request_count);
+  assert.equal(saved.summary.total_tokens, original.summary.total_tokens);
+  assert.equal(saved.agents.find(row => row.agent_id === 'named-worker').observation_kind, 'agent');
+  assert.equal(saved.agents.find(row => row.agent_id === 'stop-only').observation_kind, 'unidentified_lifecycle');
+  for (const row of legacy.agents) row.observation_kind = 'unidentified_lifecycle';
+  const stale = aggregateSaved([{ taskPath, report: legacy }], { now: at(30) });
+  assert.equal(stale.summary.unidentified_lifecycle_rows, 1, 'derived classification is recomputed from evidence');
+  assert.equal(stale.agents.find(row => row.agent_id === 'measured-worker').observation_kind, 'agent');
 });

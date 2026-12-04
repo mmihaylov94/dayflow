@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "sequence": 3,
+  "recorded_at": "2026-12-04T16:47:25.022Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "publication authorized",
+    "next_action": "Commit the reviewed changes, push this feature branch and create a draft PR.",
+    "open_items": [
+      "Publish task branch and verify all current-head CI checks"
+    ],
+    "summary": "User authorized commit, push and PR; existing local verification remains valid because the source manifest is unchanged."
+  },
+  "evidence": null
+}

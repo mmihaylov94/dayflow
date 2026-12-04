@@ -25,3 +25,8 @@ inspection may run alongside you, but no non-audit writers may change that snaps
 checks as pending; after results arrive, use your existing context to assess them before closing the
 gate. On repairs, reread changed files and affected behavior, not the whole archive. Report a moving
 snapshot or missing evidence; a clean source review does not certify unobserved checks.
+
+When assessing retained verification, inspect the manifest delta and recorded environment. A reviewed
+unrelated prose change can retain prior passing behavior evidence; instruction/configuration or
+test-consumed documentation changes require affected checks. Do not demand a second unchanged full
+suite merely because a stage changed. Record the reason and any actual remaining gap.

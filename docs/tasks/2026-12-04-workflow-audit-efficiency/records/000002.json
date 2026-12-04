@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 2,
+  "recorded_at": "2026-12-04T15:54:19.141Z",
+  "event": {
+    "type": "delivery",
+    "state": "local-complete",
+    "evidence_path": "evidence/003-local-acceptance.md",
+    "head_sha": null,
+    "pr_url": null
+  },
+  "evidence": {
+    "path": "evidence/003-local-acceptance.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "14293479f6874643e86e662731e73ba04265fe3a40234daa29d3bfeacc9f57ad"
+  }
+}

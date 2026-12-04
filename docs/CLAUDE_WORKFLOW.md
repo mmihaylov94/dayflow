@@ -109,7 +109,7 @@ The sequence has explicit dependencies; it is not one new agent for every row.
 | Implement and prepare tests | Implementer(s) and test writer in parallel when interfaces/ownership allow | Code/test changes, ownership and join result |
 | Verify and review | Test runner, independent reviewer and read-only docs updater in parallel on stable files | Current checks, review findings and proposed docs |
 | Repair | Resume original owners, then reviewer on affected changes | Dispositions, fixes and fresh checks/review |
-| Apply docs | Resume docs updater after the wave joins | Final doc diff and evidence reconciliation |
+| Apply docs | Coordinator applies exact reviewed prose patch after join; resume docs updater for substantive corrections | Final doc diff and evidence reconciliation |
 | Deliver | Coordinator using dayflow-commit and dayflow-ci | Verified commit, push and PR to main |
 
 Ask only material questions; record routine choices as agent decisions. One critique pass is the
@@ -206,18 +206,19 @@ Each task lives in `docs/tasks/YYYY-MM-DD-slug/`. Read only relevant records.
 | diagnosis.md | Bug reproduction, root-cause evidence, red regression or automation obstacle |
 | plans/001-draft.md, 002-final.md, ... | Immutable numbered plans, authors and revision reasons |
 | agents/NNN-role-prompt.md and -result.md | Exact compact handoffs and actual reports for every initial call and resume |
-| agents/execution.md | Append-only dispatch/finish entries: worker/runtime identity, new/resume/replacement, profiles, phase/group, dependencies, ownership, snapshot and prompt/result links |
+| records/NNNNNN.json | Immutable machine-timestamped dispatch/result/checkpoint/delivery records, with hashed evidence references |
+| agents/execution.md | Generated readable index of records and preserved legacy history |
 | reviews/NNN-plan.md or -code.md | Original critique/review findings |
 | decisions.md | Material choices and finding dispositions, with reasons and evidence |
 | verification.md | Commands, scope, environment, outcomes, freshness hashes and limitations |
 | metrics/agents.json, agents.csv, summary.md | Exported execution/token snapshot with sources, coverage and cutoff |
 | delivery.md | Publication attempts, commit/check observations and PR link |
-| status.md | Current stage, latest plan, worker IDs/state and ownership, open items and exact next action |
+| status.md | Generated current checkpoint, worker states and delivery observations |
 
 For a reused branch, the recorded starting SHA is its selected tip after any fast-forward, not
 necessarily the PR's merge base. Distinguish this task's changes from the complete PR diff.
 
-The coordinator alone writes shared task records. Compact handoffs reduce repeated context, not the
+Use the [task recorder](WORKFLOW_AUDIT_RECORDS.md) rather than estimating times or manually rewriting status. The coordinator alone writes shared task records. Compact handoffs reduce repeated context, not the
 retained history: every resume gets a new exact prompt/result pair and dispatch entry. Save planned
 parallel groups before starting them and observed outcomes afterward. See the [handoff format](WORKFLOW_EXECUTION.md#compact-assignment-complete-history).
 
@@ -257,8 +258,7 @@ required device check leaves a draft with a precise remaining check. Never merge
 ### Closing the audit
 
 The implementation commit contains plans, answers, decisions, reviews and local verification.
-After pushing, record its SHA/PR/observed CI outcome in delivery.md and make one audit-only closure
-commit if needed. Recheck that closure commit's remote CI too. Its own final SHA/check observation
+After pushing, record its SHA/PR/observed CI evidence once and link it from delivery.md and the generated publication status. Make at most one audit-only closure commit if needed. That snapshot must point to the PR for later final-head CI/readiness, not retain an obsolete next step such as "push closure". Recheck that closure commit's remote CI too. Its own final SHA/check observation
 belongs in the PR body and final report, linked to the committed audit; it cannot be inside itself.
 A real subsequent fix gets new evidence and a new commit. Do not claim an older head's CI passed for a new one.
 

@@ -39,6 +39,6 @@ dayflow-test; this skill verifies remote results after a push.
    with evidence, or remain open. When all applicable PR checks and acceptance are satisfied, re-fetch headRefOid,
    then gh pr ready <pr>. If it changed, re-evaluate. Never enable auto-merge or merge the PR.
 
-Record each observed SHA, check result, link and time in delivery.md. Subsequent audit-only commits
+Save each observed SHA/check result/link in immutable evidence and record its machine timestamp with task-record.mjs; delivery.md links to the evidence. Recording time is not the job runtime. Subsequent audit-only commits
 also need their checks verified; the final SHA observation lives in the PR body/final report, avoiding
 an endless "commit the result of the commit" loop.
