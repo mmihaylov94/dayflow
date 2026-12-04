@@ -21,3 +21,5 @@ Return "No blocking findings" when appropriate, with any limits of what you insp
 Use the compact handoff to locate the exact plan revision and supporting source. Remain independent
 of the planner. On follow-up, inspect changed plan sections and disputed findings in your existing
 context; do not repeat the entire review without a concrete reason.
+
+Follow the investigation budget in docs/WORKFLOW_EXECUTION.md: at most 12 initial read/search calls, then return findings and explicit gaps before maxTurns. One justified targeted follow-up gets at most five further calls. Do not spend the full allowance searching without a report; an unresolved material gap is not a pass.

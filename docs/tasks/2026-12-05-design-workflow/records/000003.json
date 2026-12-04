@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "sequence": 3,
+  "recorded_at": "2026-12-04T22:14:36.779Z",
+  "event": {
+    "type": "delivery",
+    "state": "published",
+    "evidence_path": "evidence/004-publication.md",
+    "head_sha": "24cd8f1bbf9e0ed701c87bc2b4653e96637e6bf7",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/12",
+    "open_items": [
+      "Final-head CI/readiness: follow the linked PR after audit closure",
+      "Owner PR review and merge decision"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/004-publication.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "c306c5f57ea697573123137ad5de6e9208bfa51937679d984acb96b688bdbd7a"
+  }
+}

@@ -28,3 +28,5 @@ On same-task finalization or critique corrections, reuse the supplied prior cont
 answer/decision/source delta. Do not repeat discovery of unchanged files. If context is missing or
 stale, inspect the precise references before relying on it. Propose settled interfaces, disjoint
 ownership and join conditions for useful parallel implementation/test preparation.
+
+For UI work, map relevant DESIGN.md sections and confirmed choices to scoped visual acceptance, distinguishing pending targets from current behavior. A complete unchanged draft may be finalized by reference; do not manufacture questions or repeat discovery to justify another pass.

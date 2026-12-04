@@ -6,7 +6,7 @@ This specification makes the [product requirements](PRODUCT_SPEC.md) implementab
 
 - Open on the current week on a fresh app launch. Keep the selected week during ordinary navigation to and from the task editor.
 - Display an explicit date range including enough year information to distinguish weeks across New Year. At large text sizes the range may wrap only between its two dates, so no date is split. Below it, a relative label names the current, next or last week.
-- Provide previous-week and next-week arrow buttons, labelled "Previous week" and "Next week" for screen readers, and a "This week" button that returns to the current week. **Proposed default (P-13):** the arrow row sits above the range, so it stays in place from week to week.
+- Provide previous-week and next-week arrow buttons, labelled "Previous week" and "Next week" for screen readers, and a "This week" button that returns to the current week. **Confirmed design target (D-31):** the centered control row sits above the range; see [DESIGN.md](DESIGN.md#weekly-planner). The redesign is pending implementation.
 - **Confirmed (D-13, D-14):** weeks run Monday through Sunday. Determine the current week from the device's local date. A task's assigned week is a calendar date (its Monday), not a timezone-dependent timestamp; changing the timezone or clock never moves a task.
 - Group tasks in this order: Work Tasks, Personal Development, Events, Shopping, Random, Fitness.
 - **Confirmed (D-28, was P-02):** always show all six category headers. Each shows the category name and a completed/total count for the week ("3/6" means three of six completed), also while collapsed; counts come from stored tasks. Tapping a header collapses or expands it. Without a manual choice, an empty category is collapsed and a category with tasks is expanded, and this follows the contents as they change. Manual choices are kept per week for the app session, through the editor and rotation, and reset on a fresh launch; they are never stored.
@@ -27,7 +27,7 @@ This specification makes the [product requirements](PRODUCT_SPEC.md) implementab
 | Notes | Optional plain text, including multiple lines. No formatting, attachments or checklist parsing. |
 | Week | Required. Default to the week currently being viewed. Shown compactly as the date range with a "Change" button; Change reveals previous-week and next-week arrows that move the task one week per tap. |
 
-Fields appear in the table's order: title, category, notes, week. Save and Cancel stay in the top bar, reachable while the keyboard is open.
+Fields appear in the table's order: title, category, notes, week. The compact top bar contains only Back and the screen title (New task or Edit task). Cancel and Save share a pinned full-width bottom row and stay reachable above the open keyboard. Back, system Back and Cancel use the same unsaved-changes prompt (D-23, D-31). See the [design guide](DESIGN.md#task-editor).
 
 Confirmed limits (D-11, D-12): title at most 200 and notes at most 10,000 Unicode code points, inclusive, measured by shared validation. The title is counted after trimming; notes are counted as stored. Internal title whitespace, including line breaks, is preserved, and so are notes line breaks. Blank notes are stored as absent. Validation reports all field errors together. A visible symbol can be several code points (a flag counts 2, a family emoji 7).
 
@@ -75,6 +75,7 @@ Use standard Material controls and system theme behavior. Label navigation and c
 | AC-14 | Every week shows six headers with correct completed/total counts, also when collapsed. Empty categories start collapsed and populated ones expanded; manual choices hold per week through the editor, rotation and week changes, and a fresh launch restores the defaults. |
 | AC-15 | "Add task" opens the category sheet; choosing a category opens the editor with it in the viewed week, and dismissing creates nothing. A header's plus opens the editor with that category without toggling it. After a save into the viewed week, or Show after saving to another week, the task's category is expanded and the task is fully visible. |
 | AC-16 | Releasing a row dragged right to left past 40% of its width opens the delete dialog, the row returns to rest and the task stays listed until deleting succeeds. Dragging left to right past 40% toggles completion with no dialog, by the task's latest shown state: an incomplete task is completed and a completed task is reopened. Its checkbox, position within its category and the header count update once storage confirms. During that drag a checkmark (incomplete) or a reopen icon (completed) shows at the left. A failed swipe completion or reopen keeps the task unchanged and offers Retry. A shorter drag, even a fast flick, does nothing. Vertical scrolling, tapping a row and tapping the checkbox still work. |
+| AC-17 | In both editor modes the compact header contains only Back and the screen title. Cancel and Save share the full bottom action row and remain reachable with the keyboard open. Verify the form scrolls clear of the row and all three exit paths protect unsaved changes. |
 
 ## Release boundary
 

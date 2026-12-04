@@ -61,3 +61,5 @@ prompts/Q&A, agent briefs/results, decisions, verification, delivery and status 
 Checkpoint at phase/wave transitions, interruptions and delivery; each dispatch/result automatically updates the generated worker index. Save a new exact prompt/result
 pair for each resumed message; the coordinator alone writes shared records. Record role model/effort requested and any known runtime
 override; do not claim a resolved model or executed test that was not observed.
+
+Apply WORKFLOW_EXECUTION.md design routing only for UI reports. Use its bounded critique if the risk exception requires one, select one scoped/full verification route per stable snapshot, and supply explicit remaining open_items in delivery. Preserve RED evidence and independent review while reducing repeated discovery and checks.

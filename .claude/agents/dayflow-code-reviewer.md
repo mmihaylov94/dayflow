@@ -30,3 +30,5 @@ When assessing retained verification, inspect the manifest delta and recorded en
 unrelated prose change can retain prior passing behavior evidence; instruction/configuration or
 test-consumed documentation changes require affected checks. Do not demand a second unchanged full
 suite merely because a stage changed. Record the reason and any actual remaining gap.
+
+For UI work, compare the affected implementation with the assigned DESIGN.md requirements and scoped device evidence. A pending redesign outside the task is not a new regression. Keep findings concise and reference evidence; do not repeat resolved history or demand an unchanged full suite at every review pass.

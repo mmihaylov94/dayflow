@@ -30,6 +30,47 @@ limits or make a partial result a pass. Across tasks, use fresh instances and co
 enable persistent memory, forks or model overrides as part of this protocol. Context reuse can avoid
 rediscovery; cache hits and token savings must be measured, not assumed.
 
+## Bound investigation and coordinator context
+
+The coordinator routes decisions and joins evidence; it does not repeat each worker's discovery.
+Read the current plan, concise findings and specific evidence needed for a decision. Hand off paths
+and changed sections, not full manifests, logs, old task archives or repeated reports. Preserve the
+exact complete brief/result in the audit even when the working handoff is shorter. Do not copy a
+worker's report into plans, reviews and verification; use an index with its path and disposition.
+
+For initial critique, budget at most 12 read/search tool calls and reserve turns for a findings
+report. Prioritize requirement/data risks and the proposed verification; stop broad discovery once
+there is enough evidence. Report unverified claims as gaps, not invented findings or a clean gate.
+A disputed blocker or incomplete material finding may get one targeted continuation, at most five
+further read/search calls, on the same agent. If it is still unresolved, checkpoint the blocker;
+neither replacement nor a larger maxTurns resets this budget. These are instructions, not runtime
+enforcement. Record budget exhaustion and any explicit user-authorized extension.
+
+A complete draft can be the final plan when there are no material questions, changed facts or
+missing acceptance criteria. Record that decision and reference that revision; do not dispatch an
+unchanged finalization pass. Independent critique still applies. Resume the planner only for actual
+answer/requirement changes or accepted critique that changes the plan.
+
+Worker returns start with outcome, changed paths, check results, numbered findings/gaps and the next
+needed action. Aim for about 250 words for routine progress or repair reports; evidence, a full plan,
+substantive findings and exact proposed patches may need more. Never truncate the saved actual
+result or hide a failure to meet a word target. Keep current decisions in the task index so the
+coordinator need not reread every historical report at each phase.
+
+## Design requirements for UI work
+
+For an Android UI feature or UI bug, read only the applicable sections of docs/DESIGN.md and the
+functional specification. The plan/handoff names those sections and binding decisions, the affected
+states, and scoped design acceptance checks. Distinguish the approved target, implementation defaults
+and current implementation; a pending redesign is not automatically a regression to fix in a bug task.
+The existing planner, implementer, reviewer and dayflow-ui-review handle this; no extra role or stage.
+
+Review actual screenshots and interactions for affected visual behavior, recording device/theme/text
+size and evidence paths. Source review and unit tests cannot certify the appearance. Preserve approved
+requirements when implementation disagrees; do not rewrite the guide merely to excuse a defect.
+Update it for authorized design changes and record the decision. Tooling/backend-only tasks do not
+load DESIGN.md unless the task specifically concerns it.
+
 ## Schedule by dependencies
 
 Default to one implementer. Allow at most **three active subagents**, at most two of them implementers.
@@ -59,7 +100,7 @@ and production edits. There is no speculative fix/test race in the bug workflow.
 
 After implementation and test-writing finish, stop **all non-audit writers**, capture the current
 fingerprint plus one content manifest, base/current SHA, changed-file list and full diff (including untracked additions). Keep the manifest on disk; hand off its path rather than its complete contents.
-Assign one check runner via `dayflow-test`. Run code review and read-only documentation inspection
+Assign one check runner via `dayflow-test`. Choose one verification route for this snapshot: scoped checks or a justified full build. Do not run scoped tests, then the full host suite, then a build that executes those same tests by habit. An integration check may serve as verification when its recorded before/after fingerprint and manifest show stable source, the environment is unchanged and its scope satisfies the gate; retain its original evidence. Run code review and read-only documentation inspection
 alongside it; reviewers may initially record checks as pending. The docs updater returns proposed
 edits in its report during this phase, not working-tree edits. Do not run competing Gradle jobs or
 let implementers run checks independently while another worker owns the check slot.
@@ -128,4 +169,19 @@ acceptance. Do not count summed parallel durations as task wall time or unknown 
 as extra workers. Report source coverage and compare similar tasks before claiming savings.
 
 Source checked 2026-12-03: [Claude subagent resume and parallel execution](https://code.claude.com/docs/en/sub-agents).
-The coordinator-attribution bug task demonstrated worker reuse and overlapping verification; see its audit. The recording helper and evidence-reuse changes still need a future live Claude task to establish actual overhead savings.
+The coordinator-attribution bug task demonstrated worker reuse and overlapping verification; see its audit. The deletion and swipe-toggle tasks subsequently demonstrated reuse and parallel work, but coordinator overhead remained high. The newer critique, handoff and closure changes still need a live Claude task to establish actual savings.
+
+## Close the task without rebuilding its history
+
+Every new delivery record supplies an explicit open_items list, including [] when none remain.
+Reconcile each completed gate against evidence; retain user review and missing CI/manual checks as
+open. Delivery does not infer that a stage or green build satisfied unrelated gates. The recorder
+keeps the original checkpoint in history while rendering the latest explicitly reconciled items.
+Legacy delivery records without this list remain readable and are labelled unreconciled.
+
+Export the in-session token snapshot after the last worker result and as late as practical before
+commit. Record its cutoff and any remaining publication/CI work; it remains provisional. A later
+post-session export may capture late events without another audit-only commit (retain it locally or
+attach it to the PR). Never claim a SessionStart-to-last-event span is task duration: report the
+chosen dispatch/result or publication boundaries and distinguish user waits and CI. Token reports
+must separate input, output and cache reads/writes; unchanged role counts do not prove savings.

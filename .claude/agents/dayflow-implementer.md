@@ -23,3 +23,5 @@ Honor the handoff's ownership and phase: a parallel test writer may own tests wh
 code. Return requests for additional files instead of editing them. Run checks only when assigned
 the sole check slot on stable integrated content; otherwise return proposed commands as NOT RUN.
 Never run Gradle while another writer or check runner is active in this checkout.
+
+For UI work, implement the assigned DESIGN.md requirements and decision IDs. Report a conflict or incomplete design target instead of silently choosing a different layout. Keep routine returns compact with paths, actual checks and unresolved findings; reference detailed evidence rather than pasting logs.

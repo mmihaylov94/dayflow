@@ -34,7 +34,7 @@ Commands from apps/mobile (PowerShell; Linux/Git Bash replace .\gradlew.bat with
 ~~~
 
 Discover actual test class names; these filters are examples, not proof they cover every task.
-A no-tests-found result is not a pass. Host results live under
+Choose the commands needed, not every example above. For one stable snapshot use either scoped checks or a justified full build; build already runs the host suite and produces the debug APK. Do not append a full host run or assembleDebug merely to repeat those outputs. Record extra checks only for a concrete missing scope or new failure/change. A successful integration check with unchanged source/environment can satisfy the verification wave. A no-tests-found result is not a pass. Host results live under
 composeApp/build/test-results/testAndroidHostTest/. The full suite is
 :composeApp:testAndroidHostTest. Do not run Gradle concurrently in the same checkout.
 

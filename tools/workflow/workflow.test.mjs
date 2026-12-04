@@ -709,7 +709,7 @@ test('[efficiency] audit reference and output paths cannot escape or overwrite n
 test('[efficiency] local completion remains distinct from observed remote delivery and requires evidence', t => {
   const { root } = recordingFixture(t);
   const local = recordTask(root, taskPath, {
-    type: 'delivery', state: 'local-complete', evidence_path: 'verification.md',
+    type: 'delivery', state: 'local-complete', evidence_path: 'verification.md', open_items: [],
   }, { adoptLegacy: true });
   assert.equal(local.record.event.state, 'local-complete');
   assert.match(local.status, /not published/i);
@@ -717,7 +717,7 @@ test('[efficiency] local completion remains distinct from observed remote delive
   assert.throws(() => recordTask(root, taskPath, {
     type: 'delivery', state: 'ready', evidence_path: 'verification.md',
   }), /head|sha|PR|pr_url|remote|evidence/i);
-  const remote = { head_sha: 'a'.repeat(40), pr_url: 'https://github.com/example/dayflow/pull/9', evidence_path: 'verification.md' };
+  const remote = { head_sha: 'a'.repeat(40), pr_url: 'https://github.com/example/dayflow/pull/9', evidence_path: 'verification.md', open_items: [] };
   const published = recordTask(root, taskPath, { type: 'delivery', state: 'published', ...remote });
   assert.match(published.status, /published|pending/i);
   const ready = recordTask(root, taskPath, { type: 'delivery', state: 'ready', ...remote });
@@ -901,4 +901,64 @@ test('[efficiency] Windows aliases of generated evidence are rejected before rec
     assert.equal(readTaskRecords(root, taskPath).length, 1, prompt_path + ' cannot append a record');
     paths.forEach((path, index) => assert.deepEqual(readFileSync(join(root, taskPath, path)), saved[index], prompt_path + ' cannot alter ' + path));
   }
+});
+
+
+test('[closure] new delivery requires explicit valid remaining items and does not append on rejection', t => {
+  const { root } = recordingFixture(t);
+  const base = { type: 'delivery', state: 'local-complete', evidence_path: 'verification.md' };
+  for (const fields of [{}, { open_items: null }, { open_items: 'none' }, { open_items: [null] }]) {
+    assert.throws(() => recordTask(root, taskPath, { ...base, ...fields }, { adoptLegacy: true }), /open.items|delivery/i);
+    assert.equal(readTaskRecords(root, taskPath).length, 0);
+  }
+  const result = recordTask(root, taskPath, { ...base, open_items: [] }, { adoptLegacy: true });
+  assert.match(result.status, /Recorded open items: none/);
+});
+
+test('[closure] publication reconciles open items without rewriting earlier evidence', t => {
+  const { root } = recordingFixture(t);
+  recordTask(root, taskPath, { type: 'checkpoint', stage: 'deliver', next_action: 'Publish', open_items: ['Commit and push', 'Run CI'] }, { adoptLegacy: true });
+  const historical = readFileSync(join(root, taskPath, 'records/000001.json'), 'utf8');
+  const remote = { head_sha: 'b'.repeat(40), pr_url: 'https://github.com/example/dayflow/pull/10', evidence_path: 'verification.md' };
+  const published = recordTask(root, taskPath, { type: 'delivery', state: 'published', ...remote, open_items: ['Run CI', 'Owner review'] });
+  assert.match(published.status, /Run CI/);
+  assert.match(published.status, /Owner review/);
+  assert.doesNotMatch(published.status, /Commit and push/);
+  assert.equal(readFileSync(join(root, taskPath, 'records/000001.json'), 'utf8'), historical);
+  const ready = recordTask(root, taskPath, { type: 'delivery', state: 'ready', ...remote, open_items: ['Owner review'] });
+  assert.doesNotMatch(ready.status, /Run CI/);
+  assert.match(ready.status, /Owner review/);
+  const merged = recordTask(root, taskPath, { type: 'delivery', state: 'merged', ...remote, open_items: [] });
+  assert.match(merged.status, /Recorded open items: none/);
+  assert.doesNotMatch(merged.status, /Owner review/);
+  assert.equal(renderTask(root, taskPath).status, merged.status);
+});
+
+test('[closure] legacy delivery keeps unreconciled items visible without changing stored history', t => {
+  const { root } = recordingFixture(t);
+  recordTask(root, taskPath, { type: 'checkpoint', stage: 'deliver', next_action: 'Publish', open_items: ['Pending device acceptance'] }, { adoptLegacy: true });
+  recordTask(root, taskPath, { type: 'delivery', state: 'published', head_sha: 'c'.repeat(40), pr_url: 'https://github.com/example/dayflow/pull/11', evidence_path: 'verification.md', open_items: [] });
+  const path = join(root, taskPath, 'records/000002.json');
+  const old = JSON.parse(readFileSync(path, 'utf8'));
+  delete old.event.open_items; // Historical schema-1 representation, before explicit reconciliation.
+  const bytes = JSON.stringify(old, null, 2) + '\n';
+  writeFileSync(path, bytes);
+  const restored = renderTask(root, taskPath);
+  assert.match(restored.status, /not reconciled at delivery/);
+  assert.match(restored.status, /Pending device acceptance/);
+  assert.equal(readFileSync(path, 'utf8'), bytes);
+  assert.equal(readTaskRecords(root, taskPath).length, 2);
+  const later = recordTask(root, taskPath, { type: 'checkpoint', stage: 'published', next_action: 'See PR', open_items: [] });
+  assert.match(later.status, /Recorded open items: none/);
+  assert.doesNotMatch(later.status, /not reconciled/);
+});
+
+test('[closure] reconciliation never bypasses worker joins or matching-head readiness', t => {
+  const { root } = recordingFixture(t);
+  recordTask(root, taskPath, dispatchInput(), { adoptLegacy: true });
+  const remote = { head_sha: 'd'.repeat(40), pr_url: 'https://github.com/example/dayflow/pull/12', evidence_path: 'verification.md', open_items: [] };
+  assert.throws(() => recordTask(root, taskPath, { type: 'delivery', state: 'published', ...remote }), /Join active/);
+  recordTask(root, taskPath, resultInput());
+  recordTask(root, taskPath, { type: 'delivery', state: 'published', ...remote });
+  assert.throws(() => recordTask(root, taskPath, { type: 'delivery', state: 'ready', ...remote, head_sha: 'e'.repeat(40) }), /matching prior/);
 });

@@ -67,10 +67,10 @@ before waiting. If parallel execution/resume is unavailable, record the fallback
 2. **Clarify:** ask one compact batch of material questions via AskUserQuestion (chat if unavailable).
    Record exact questions/options and actual answers. Work independently where possible; wait on
    decisions affecting scope/data/UX. If no questions are needed, record that explicitly.
-3. **Finalize:** resume the same planner with answers and changed facts, not a full repeated brief.
-   Save a new numbered plan. Record bounded implementation choices in decisions.md. Honor requested
+3. **Finalize:** when the draft is already complete and no material answers/facts changed, record it as final by reference. Otherwise resume the same planner with answers and changed facts, not a full repeated brief.
+   Save a new numbered revision only when the plan changes; otherwise record its final reference. Record bounded implementation choices in decisions.md. Honor requested
    plan approval; do not ask for approval simply to repeat already authorized work.
-4. **Critique:** start an independent dayflow-plan-critic on the finalized revision. Save its findings
+4. **Critique:** start an independent dayflow-plan-critic on the finalized revision with the bounded investigation/report budget in WORKFLOW_EXECUTION.md. Save its findings
    and give each an accept/reject/defer disposition with evidence. Resume the planner for needed plan
    corrections, preserving revisions; explain rejected findings. One critique pass by default, with
    a targeted follow-up to the same critic only for disputed blockers. Resolve before implementation.
@@ -79,7 +79,7 @@ before waiting. If parallel execution/resume is unavailable, record the fallback
    in parallel when useful. The test writer designs cases and may write separately owned tests against
    the settled contract; it does not run checks while files are changing. Otherwise serialize with a
    reason. Once writers finish, resume the test writer to inspect integrated code and finish tests.
-   An implementer fixes product bugs. No new tests warranted requires a reason, not a skipped gate.
+   Reuse an adequate stable integration check in the verification wave instead of automatically rerunning it. An implementer fixes product bugs. No new tests warranted requires a reason, not a skipped gate.
 6. **Verify and review:** freeze non-audit writes and record a fingerprint/content manifest/full diff/new-file list.
    In parallel, have the test writer run dayflow-test, start an independent dayflow-code-reviewer,
    and have dayflow-docs-updater inspect/draft READ ONLY. Assign only one check runner; serialize Gradle.
