@@ -55,3 +55,21 @@ Changed in this commit: tools/workflow/claude-settings.mjs, tools/workflow/colle
 (one paragraph), task records. No app, Android workflow, scheduler or process code changed.
 Manual acceptance M1 remains NOT RUN (user); PR stays draft. Exact-head CI for this commit is observed after push and
 reported in the final report (no self-referential commit).
+
+## X1 repair publication — 2026-12-04T11:06Z
+
+- Commit e1aa8d01ce45bb422c4711fca74f5a73c06586eb: Keep telemetry setup recoverable after a failed settings update.
+- Pushed only feat/2026-12-04-background-token-collector (6111ccd..e1aa8d0). PR #7 body updated once at 11:07Z; PR
+  remains draft, base main; origin/main still 1a5ed50.
+
+Observed checks at head e1aa8d0 (PR head verified equal to local HEAD; observed 11:10:00Z):
+
+| Check | Run | Trigger | Result |
+| --- | --- | --- | --- |
+| Workflow tooling checks (Linux) | https://github.com/mmihaylov94/dayflow/actions/runs/47322275444 | pull_request (PR edit, 11:07:19Z) | success (11:08:21Z) |
+| Workflow tooling checks (Windows) | https://github.com/mmihaylov94/dayflow/actions/runs/47322275444 | pull_request (PR edit) | success (11:09:02Z) |
+| Android checks | https://github.com/mmihaylov94/dayflow/actions/runs/47322275464 | pull_request (PR edit) | success (11:09:53Z), attempt 1 |
+| Workflow tooling CI / Dayflow CI from the push (runs 47322198698, 47322198804, 11:06:51Z) | — | pull_request (synchronize) | cancelled by the newer runs (per-PR concurrency); superseded, not failures |
+
+mergeStateStatus CLEAN. The new X1 tests ran on hosted Linux and Windows in these runs. PR stays draft: manual acceptance
+M1 is NOT RUN. This closure commit's own checks are reported in the final report, not here.

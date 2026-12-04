@@ -1,6 +1,6 @@
 # Task status
 
-Stage: Deliver (repair round 2, external finding X1, prompts/002.md) — committing and pushing to PR #7 (draft), then exact-head CI.
+Stage: Delivered (repair round 2, X1) — PR #7 draft; X1 commit e1aa8d0 green on hosted CI; audit closure commit follows.
 Previous delivery: PR #7 draft at 6111ccd with all hosted checks green (delivery.md); superseded by the X1 commit.
 Latest plan: plans/002-final.md amended by plans/003-critique-corrections.md; decisions.md (J0, R-series, X1 entries).
 Session: 964dc76f-79aa-42d2-ab6c-a6798619fa8c bound 2026-12-04T05:59:39Z (same session resumed after compaction).
@@ -16,4 +16,4 @@ Open findings: none blocking. X1 fixed (reviews/006–008). O2 deferred (status 
 Earlier deferred RR2/RR3/RR4/nits unchanged.
 Verification: verification.md "Repair round 2" — simulated only; real lifecycle/Claude checks not rerun for X1.
 Manual M1 pending (user). PR stays draft. Product repair rounds used: 2 of 2.
-Next: commit + push; verify exact-head CI on the new commit; final report.
+Next: verify the audit closure commit's checks; final report. M1 manual acceptance remains with the user.

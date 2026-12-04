@@ -290,3 +290,17 @@ All three sent in one message. Join: all three done → W-tests single full chec
 | D040 | 11:05Z | W-reviewer | RESUME into D039 gate (agent had stopped) | dayflow-code-reviewer / opus, xhigh | a7603ba44a020ef65 | agents/040-relay-reviewer-prompt.md | reviews/008-x1-followup-review.md | completed ~11:06Z: gate CLOSED, APPROVED (runtime 14691 ms, 2 tools) |
 - 11:06Z Safety baseline re-checked (settings 38690bb2114bd92e; 0 Dayflow tasks; no %LOCALAPPDATA%\Dayflow; 4319 health 200).
   All G11/G12 workers idle. Repair round 2 closed (no third round). Next: audit export, commit, push, CI.
+
+## G13 — X1 delivery
+
+- 11:06Z Commit e1aa8d01ce45bb422c4711fca74f5a73c06586eb (X1 repair + records) on feat/2026-12-04-background-token-collector;
+  staged code/docs content equal to the D038-tested content (CR-insensitive sha256 compared). First push attempt (compound
+  shell command) was denied by the permission system; a plain `git push origin HEAD:refs/heads/<branch>` succeeded
+  (6111ccd..e1aa8d0).
+- 11:07Z PR #7 body updated once (X1 summary, validation, limitations; CI status pointer to delivery.md, no per-run
+  results in the body). PR still draft, base main, head e1aa8d0. The edit triggered a newer pair of runs (11:07:19Z:
+  Dayflow CI 47322275464, Workflow tooling CI 47322275444) after the push runs (11:06:51Z: 47322198804, 47322198698);
+  the newest runs are the ones evaluated.
+- 11:10Z Newest runs on e1aa8d0 all SUCCESS (Workflow tooling Linux + Windows run 47322275444; Android checks run
+  47322275464, attempt 1); push-triggered runs cancelled by concurrency. mergeStateStatus CLEAN. See delivery.md.
+- 11:11Z Audit closure commit (delivery/status/ledger only) prepared; its own checks are verified after push.
