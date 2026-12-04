@@ -6,7 +6,9 @@ and how many tokens were observed. It collects no dollar or credit amounts.
 ## What is captured
 
 Repository hooks automatically record session/agent lifecycle and Agent-result metadata in ignored
-`.dayflow/agent-audit/`. A local receiver adds per-request token measurements; reports sum the observed requests. Nothing is
+`.dayflow/agent-audit/`. A local receiver adds per-request token measurements; reports sum the observed requests. The receiver is
+either the [background collector](#background-collector-windows) (Windows) or the
+[manual receiver](#manual-receiver-alternative). Nothing is
 sent to an external analytics service by these helpers. Only allowlisted metadata is saved; prompts,
 responses, tool arguments, transcript contents, account identity and financial fields are discarded.
 
@@ -28,7 +30,129 @@ all four fields are present for every observed request; otherwise known fields r
 The report's `stopped` state means a stop/result was observed. It does not mean the task passed review,
 acceptance checks, or complete telemetry capture.
 
-## Enable token capture
+## Background collector (Windows)
+
+The collector is a hidden per-user receiver: a scheduled task runs a supervisor that restarts the
+receiver process. One install covers every registered repository and worktree, and no terminal has to
+stay open. It is implemented; real-account behavior is listed under "Open checks" below.
+
+### Set up
+
+From a Dayflow checkout with Node.js 22+:
+
+~~~text
+node tools/workflow/collector.mjs install
+node tools/workflow/collector.mjs register <repository-path>
+node tools/workflow/collector.mjs telemetry setup
+node tools/workflow/collector.mjs status
+~~~
+
+Then fully close and restart Claude and every VS Code window; telemetry settings are read only at
+startup. `register` defaults to the current directory; repeat it per repository. `install` supports
+Windows only; elsewhere run `collector.mjs run` in the foreground or under your own service manager.
+
+| Command | Effect |
+| --- | --- |
+| `install [--port 4320] [--task-name N] [--install-dir D] [--data-dir D] [--settings F]` | Copies the collector to the install directory, creates a per-user scheduled task, starts it and waits for health. Rerun after updating the checkout; an unchanged install only re-enables and starts the task. |
+| `start` / `stop` | `start` enables and runs the task. `stop` disables the task and stops the process until `start`. |
+| `status [--json]` | Install, version, Node, task, health, counters, registered repositories and worktrees, telemetry state. Exit 0 healthy, 2 not installed, 3 stopped or unhealthy, 1 error, 4 unsupported data layout. |
+| `register [path]`, `unregister [path]`, `projects [--json]` | Manage repositories by git common directory, so all worktrees are covered. |
+| `telemetry setup [--port] [--settings]`, `telemetry revert [--settings]`, `telemetry status` | Write, remove or inspect the user-level Claude telemetry keys. |
+| `uninstall [--delete-data --yes]` | Removes the task and install directory and reverts unchanged telemetry keys. Collected data is kept unless `--delete-data --yes` is given. |
+| `run [--config install.json] [--data-dir D] [--port P]` | Portable foreground supervisor (what the task runs). |
+
+### Locations
+
+| What | Windows default |
+| --- | --- |
+| Install (collector copy, `install.json`) | `%LOCALAPPDATA%\Dayflow\collector` |
+| Data (`layout.json`, `sessions\`, `projects\`, `collector\` lock/token/log/setup record) | `%LOCALAPPDATA%\Dayflow\agent-audit` |
+| Claude settings changed by `telemetry setup` | `~/.claude/settings.json` (user level) |
+| Scheduled task | `Dayflow\TokenCollector` is tried first, then root-level `DayflowTokenCollector`; `status` shows the actual name |
+
+The default port is 4320, chosen to coexist with the manual receiver on 4319; the receiver listens on
+127.0.0.1 only. Overrides are `--port`, `--install-dir`, `--data-dir`, `--settings` and the
+`DAYFLOW_COLLECTOR_HOME` / `DAYFLOW_AUDIT_HOME` variables.
+
+Hooks and exports find the data directory from `DAYFLOW_AUDIT_HOME` (if an absolute path), else the
+default. `install` therefore refuses a `--data-dir` that differs from that directory, and `status`
+notes a mismatch. For a non-default data directory, set a **user-level** (persistent) `DAYFLOW_AUDIT_HOME`
+to it before starting Claude and VS Code; an install-shell-only variable is not enough.
+
+### What is collected, retained and discarded
+
+The collector stores the same allowlisted metadata as the hooks; prompts, responses, tool arguments,
+account identity, e-mail and cost fields are discarded.
+
+| Session | Handling |
+| --- | --- |
+| In a registered repository whose checked-in `.claude/settings.json` runs the Dayflow audit hooks | Attributed and retained. |
+| Anything else (other projects, unregistered repositories, worktrees without collector-aware hook code) | Unknown: kept at most 24 hours and capped at 20,000 events or 50 MB (oldest deleted first); only counts are reported. |
+
+Only projects with checked-in Dayflow hooks are attributed; no user-level hook is installed. Telemetry
+requests carry no project path, so attribution comes from the hook event. A worktree whose checkout
+lacks the collector-aware hook code (`tools/workflow/audit-store.mjs` with its layout marker) cannot
+be routed: its sessions stay unknown and are deleted. `register` and `status` list each worktree as
+`routing` or `no routing` and warn about the latter. The legacy per-checkout store
+`.dayflow/agent-audit` is still read and not migrated; reports deduplicate across stores by event ID
+and request/client ID. `bind` with an unreadable user store binds in the checkout and warns; the
+session is registered when capture can read the store.
+
+### Telemetry settings and the opt-out
+
+`telemetry setup` merges `CLAUDE_CODE_ENABLE_TELEMETRY` and the `OTEL_*` exporter keys into the `env`
+block of the user settings and leaves other settings unchanged. It refuses, naming keys but never
+values, when different telemetry values, an `otelHeadersHelper` or a managed telemetry configuration
+conflict. It also refuses when the settings folder does not exist (start Claude once or pass
+`--settings`), or when a setup record names another settings file (run `telemetry revert --settings
+<that path>` first). It warns when `CLAUDE_CONFIG_DIR` is set: setup edits the given or default path,
+and whether Claude then reads it is not verified.
+
+Settings `env` values win over the same process variables, so setup **overrides the manual 4319
+`serve`/`env`/`run` method** and applies to all Claude CLI and VS Code sessions of the account.
+Sessions outside registered, hooked repositories are deleted as unknown within 24 hours. To exclude a
+repository, set `OTEL_LOGS_EXPORTER=none` in its local settings and restart Claude. Opt-out and
+capture resumption were verified on the owner's Windows setup on 2026-12-04; see the acceptance record below.
+
+No byte backup of `settings.json` is made. Setup keeps a record of the keys it added and the values it
+wrote. During an update the record is written first and also keeps the values being replaced, so a
+failed or interrupted setup can be rerun or reverted safely; rerunning setup completes it.
+`telemetry revert` and `uninstall` remove only keys that still hold a value setup wrote and report
+changed keys by name. While an update is pending, `telemetry status` and `status --json` report
+`record_pending` with a warning; the plain `status` summary line does not show it. Managed settings
+are checked only at a known path, so `status` may show `effective=unknown`.
+
+### Limits
+
+- Fully restart Claude and VS Code after setup; settings are read only at startup.
+- Running does not mean events are arriving. `status` counters (`received_batches`, `stored_events`)
+  are in-memory since the worker started, not persisted. Unknown-session counts refresh at startup and
+  every 60 s sweep and may lag. Export a report after a real request to confirm capture.
+- Events sent while the collector is down may be lost; exporter retry behavior is not documented.
+- After a whole-process kill the scheduler relaunches at its next 5-minute trigger, so up to about
+  5 minutes of events may be lost. A worker crash alone is restarted by the supervisor with backoff.
+- Known gaps: a transient file-system error while the supervisor publishes its lock at startup can
+  make it exit, and rare simultaneous starts are resolved by the next trigger. After a failed tombstone
+  restore a session can look unregistered for up to one sweep (60 s).
+- A different process on the port prevents a healthy install; reinstall with `--port <free port>`.
+- `stop` leaves telemetry configured; Claude then exports to a closed port until `start` or
+  `telemetry revert`.
+
+### Manual validation and remaining coverage
+
+Verified on the owner's Windows setup on 2026-12-04: installation and telemetry setup, normal VS Code
+capture, startup after reboot/sign-in, retained measurements, sleep/wake, per-project opt-out and capture
+resumption. See the [acceptance record](tasks/2026-12-04-background-token-collector/verification.md#manual-acceptance-2026-12-04)
+for user-reported and directly inspected evidence.
+
+- Battery testing is not applicable on the owner's laptop, which has no battery; behavior on battery is unverified.
+- A standard (non-administrator) account remains unverified; earlier tests used a non-elevated administrator-group account.
+- No separate real-account console-visibility observation was reported; the isolated no-window test passed.
+
+## Manual receiver (alternative)
+
+Use this where the collector is not installed (non-Windows or a one-off session). Do not combine it
+with `telemetry setup`: after setup, user settings override these process variables.
 
 The helpers require Node.js 22+ and use its built-in modules; no package installation is needed.
 Lifecycle hooks work without a receiver. Per-request token capture needs telemetry enabled **before Claude
@@ -71,7 +195,7 @@ user/global settings. Keep the receiver open throughout the session and allow bu
 before stopping it.
 For Linux, the same native-process wrapper can launch `code --new-window --wait .` after closing
 existing VS Code processes. Alternatively use `env` output to configure the launching shell.
-Do not start a second receiver on the same port. Different concurrent worktrees need distinct receivers
+Do not start a second receiver on the same port (including the collector's). Different concurrent worktrees need distinct receivers
 and ports, with each editor launched from its matching checkout.
 
 Managed settings can override exporters. Hooks or telemetry can also be disabled by the runtime.
@@ -139,7 +263,10 @@ observations with duplicate uncertainty.
 
 Existing historical runs cannot be reconstructed from their prose audits. This implementation was
 tested with synthetic payloads, temporary repositories and a real local receiver, not an actual
-Claude model call. No measurements are invented for earlier Codex-assisted work.
+Claude model call. The background collector was additionally tested with synthetic payloads in
+temporary stores, real isolated scheduled tasks (`DayflowTest-*`, non-elevated Windows) and one real
+Claude CLI request exported to a temporary collector; the real-account install, sign-in, reboot and
+VS Code behavior remain the open checks above. No measurements are invented for earlier Codex-assisted work.
 
 ## Reuse and parallel execution
 
@@ -164,9 +291,14 @@ without a comparable live run. Full task history remains stored even when only a
 ## Maintenance
 
 ~~~text
-node --test tools/workflow/workflow.test.mjs tools/workflow/agent-audit.test.mjs
+node --test tools/workflow/workflow.test.mjs tools/workflow/agent-audit.test.mjs tools/workflow/collector.test.mjs
 node tools/workflow/validate.mjs
 ~~~
+
+Real scheduled-task and real-Claude collector checks are in `tools/workflow/collector-lifecycle.test.mjs`.
+They are opt-in (`DAYFLOW_REAL_LIFECYCLE=1`, Windows only; `DAYFLOW_REAL_LIFECYCLE_SLOW=1` and
+`DAYFLOW_REAL_CLAUDE=1` extend them) and never run in CI. Their outcomes are recorded in the task's
+verification.md.
 
 Sources checked 2026-12-03: [hook fields](https://code.claude.com/docs/en/hooks#common-input-fields),
 [Agent result semantics](https://code.claude.com/docs/en/hooks#agent),

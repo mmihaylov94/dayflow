@@ -46,7 +46,7 @@ Within a task, role agents resume with compact handoffs. Independent implementat
 and stable checks/review/doc drafting can overlap under explicit ownership; the full history remains
 in the task audit. See the [execution protocol](docs/WORKFLOW_EXECUTION.md).
 
-The [agent audit](docs/AGENT_AUDIT.md) records execution metadata and observed tokens without dollar or credit estimates. Enable local token capture before starting Claude. Use `/dayflow-audit --all` for local sessions or `--saved` to analyze saved task snapshots pulled from another machine; reports show their coverage limits.
+The [agent audit](docs/AGENT_AUDIT.md) records execution metadata and observed tokens without dollar or credit estimates. Enable token capture (Windows background collector or manual receiver) before starting Claude. Use `/dayflow-audit --all` for local sessions or `--saved` to analyze saved task snapshots pulled from another machine; reports show their coverage limits.
 
 ## Pull request checks
 

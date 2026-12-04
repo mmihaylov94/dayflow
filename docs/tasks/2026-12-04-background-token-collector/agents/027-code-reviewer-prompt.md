@@ -1,0 +1,6 @@
+Assignment: D027, dayflow-code-reviewer, logical worker W-reviewer, RESUME (fourth assignment), phase Targeted review of the CI test fix
+Goal and done condition: Confirm the test-only fix for the hosted Linux failure is correct and does not weaken a requirement check. Done when you approve or name a must-fix.
+State: PR #7 head cddb1af (your approved code). Uncommitted change: tools/workflow/collector.test.mjs only (+7/−2), diff at .dayflow/review/collector-ci-fix.patch (ignore the execution.md hunk — audit record). Product code unchanged.
+Delta: hosted Workflow tooling checks (Linux) failed on `[A16][R10] … the casing may differ` (expected true, actual false): the test asserted the upper-cased install path counts as ours on every host, but mentionsPath compares case-insensitively on win32 only (D015 contract), so Linux correctly keeps the task. Fix: platform branch on process.platform (win32 → ours/removed; else → kept). W-tests reports no other unguarded platform assumptions; local Windows collector.test 123/123, validate OK (agents/026-test-writer-result.md). Windows hosted job passed on cddb1af; Android checks passed on rerun (first attempt hit HTTP 429 downloading a dependency).
+Ownership: READ ONLY.
+Return: approve / must-fix, one paragraph.

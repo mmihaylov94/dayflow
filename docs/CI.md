@@ -36,6 +36,26 @@ cache provider; same-repository PRs can save PR-scoped caches, and forks restore
 enable Gradle's configuration cache or publish Build Scans. Update the SDK package pins alongside
 `libs.versions.toml`/AGP changes, and review action release notes when updating their pins.
 
+## Workflow tooling CI
+
+[Workflow tooling CI](../.github/workflows/workflow-tools.yml) checks the repository's Node workflow
+tooling on pull requests targeting `main`. It uses the same triggers as Android checks (drafts
+included), checks out the exact `pull_request.head.sha` and runs Node 22 without installing packages.
+Two matrix jobs, **Workflow tooling checks (Linux)** (ubuntu-24.04) and **Workflow tooling checks
+(Windows)** (windows-2025), each run:
+
+~~~bash
+node --test tools/workflow/workflow.test.mjs tools/workflow/agent-audit.test.mjs tools/workflow/collector.test.mjs
+node tools/workflow/validate.mjs
+~~~
+
+It has its own concurrency group, so it never cancels Android checks, which are unchanged. The opt-in
+real scheduled-task and real-Claude tests do not run there. These checks are not required by any
+repository rule; making them required is a separate GitHub setting, to be chosen after a hosted run
+using the exact check names above.
+
+Hosted results are recorded per pull request in the task's delivery record, not in this guide.
+
 ## Merge requirement and activation
 
 The file must be committed to a branch and included in a PR targeting `main` for its first hosted run.

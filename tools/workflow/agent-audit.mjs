@@ -4,7 +4,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, linkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { join, relative, resolve, sep, isAbsolute } from 'node:path';
+import { homedir } from 'node:os';
+import { join, posix, relative, resolve, sep, isAbsolute, win32 } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
@@ -170,7 +171,8 @@ export function normalizeOtlp(payload, nowISO = new Date().toISOString()) {
   return events;
 }
 
-export function writeEvent(root, event) {
+/** Validated v1 record with only allowlisted keys; shared by the checkout and user stores. */
+export function sanitizeEvent(event) {
   if (!['hook', 'api_request'].includes(event?.kind) || !identifier(event.session_id) || !iso(event.timestamp)) {
     throw new Error('Invalid normalized audit event.');
   }
@@ -181,7 +183,11 @@ export function writeEvent(root, event) {
     'tool_count', 'result_status', 'request_id', 'client_request_id', 'query_source', 'input_tokens',
     'output_tokens', 'cache_read_tokens', 'cache_creation_tokens', 'duration_ms'];
   const selected = Object.fromEntries(allowed.filter(key => Object.hasOwn(event, key)).map(key => [key, event[key]]));
-  const saved = { schema_version: 1, event_id: randomUUID(), recorded_at: new Date().toISOString(), ...selected };
+  return { schema_version: 1, event_id: randomUUID(), recorded_at: new Date().toISOString(), ...selected };
+}
+
+export function writeEvent(root, event) {
+  const saved = sanitizeEvent(event);
   const folder = directory(root, STORE + '/events');
   const temporary = join(folder, saved.event_id + '.tmp');
   writeFileSync(temporary, JSON.stringify(saved) + '\n', { flag: 'wx', mode: 0o600 });
@@ -242,9 +248,15 @@ export function telemetryEnv(port) {
   };
 }
 
-export async function startServer({ root, port = 0 }) {
+// With `sink`, sanitized storage is the caller's job and `root` is unused. `health()` adds fields to /health.
+// Optional `control({ method, url, headers })` answers /control/* requests with { status, body } or null (404).
+export async function startServer({ root, port = 0, sink, health, control }) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid receiver port.');
-  directory(root, STORE + '/events');
+  for (const [name, value] of Object.entries({ sink, health, control })) {
+    if (value !== undefined && typeof value !== 'function') throw new Error('Invalid receiver option: ' + name);
+  }
+  if (!sink) directory(root, STORE + '/events');
+  const store = sink ?? (event => { writeEvent(root, event); });
   const server = createServer((request, response) => {
     const reply = (status, data) => {
       if (!response.writableEnded) {
@@ -253,7 +265,20 @@ export async function startServer({ root, port = 0 }) {
       }
     };
     if (request.headers.origin) { request.resume(); reply(403, { error: 'Browser requests are not accepted.' }); return; }
-    if (request.method === 'GET' && request.url === '/health') { reply(200, { service: 'dayflow-agent-audit', schema_version: 1 }); return; }
+    if (request.method === 'GET' && request.url === '/health') {
+      let extra = {};
+      try { extra = health ? health() ?? {} : {}; } catch { reply(500, { error: 'Health is unavailable.' }); return; }
+      reply(200, { service: 'dayflow-agent-audit', schema_version: 1, ...extra });
+      return;
+    }
+    if (control && request.url?.startsWith('/control/')) {
+      request.resume();
+      Promise.resolve()
+        .then(() => control({ method: request.method, url: request.url, headers: request.headers }))
+        .then(result => result ? reply(result.status ?? 200, result.body ?? {}) : reply(404, { error: 'Unknown endpoint.' }),
+          () => reply(500, { error: 'Control request failed.' }));
+      return;
+    }
     if (request.method !== 'POST' || request.url !== '/v1/logs') { request.resume(); reply(404, { error: 'Unknown endpoint.' }); return; }
     if (!/^application\/json(?:;|$)/i.test(request.headers['content-type'] ?? '') ||
         !['', 'identity'].includes(request.headers['content-encoding'] ?? '')) {
@@ -266,13 +291,13 @@ export async function startServer({ root, port = 0 }) {
       if (size > MAX_BODY) { chunks.length = 0; reply(413, { error: 'Telemetry batch too large.' }); }
       else if (!response.writableEnded) chunks.push(chunk);
     });
-    request.on('end', () => {
+    request.on('end', async () => {
       if (response.writableEnded) return;
       let events;
       try { events = normalizeOtlp(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
       catch { reply(400, { error: 'Invalid OTLP JSON.' }); return; }
       try {
-        for (const event of events) writeEvent(root, event);
+        for (const event of events) await store(event);
         reply(200, {});
       } catch { reply(500, { error: 'Could not save audit metadata.' }); }
     });
@@ -293,6 +318,38 @@ export async function startServer({ root, port = 0 }) {
   };
 }
 
+// User store location: DAYFLOW_AUDIT_HOME, else the default from audit-store.mjs defaultDataDir (kept in
+// sync by hand, because the hook must decide without importing that module). Under the test guard the
+// real default is never consulted.
+function userStoreDir(env = process.env) {
+  if (env.DAYFLOW_AUDIT_HOME) return isAbsolute(env.DAYFLOW_AUDIT_HOME) ? env.DAYFLOW_AUDIT_HOME : null;
+  if (env.DAYFLOW_REQUIRE_OVERRIDES === '1') return null;
+  if (process.platform === 'win32') {
+    const local = env.LOCALAPPDATA && win32.isAbsolute(env.LOCALAPPDATA) ? env.LOCALAPPDATA : win32.join(homedir(), 'AppData', 'Local');
+    return win32.join(local, 'Dayflow', 'agent-audit');
+  }
+  const data = env.XDG_DATA_HOME && posix.isAbsolute(env.XDG_DATA_HOME) ? env.XDG_DATA_HOME : posix.join(homedir(), '.local', 'share');
+  return posix.join(data, 'dayflow', 'agent-audit');
+}
+
+// Loaded only when a user store directory exists, so the legacy path never imports the new module.
+async function openUserStore() {
+  const dir = userStoreDir();
+  if (!dir || !existsSync(dir)) return null;
+  const api = await import('./audit-store.mjs');
+  const store = api.openStore(dir, { create: false });
+  return store ? { store, api } : null;
+}
+
+// Returns true only after the event is stored in the user store; the caller writes legacy otherwise.
+async function writeUserStore(event) {
+  const opened = await openUserStore();
+  if (!opened || !opened.store.projectFor(ROOT)) return false;
+  opened.store.registerSession({ sessionId: event.session_id, worktreeRoot: ROOT, source: 'hook' });
+  opened.store.writeEvent(event);
+  return true;
+}
+
 async function stdinJson() {
   const chunks = [];
   let size = 0;
@@ -309,14 +366,44 @@ export async function main(argv = process.argv.slice(2)) {
   if (command === 'hook') {
     try {
       const event = normalizeHook(ROOT, await stdinJson());
-      if (event) writeEvent(ROOT, event);
+      if (event) {
+        // Exactly one destination: the user store for a registered repository, otherwise (or on any
+        // failure before that write completes) the legacy checkout store, as before.
+        let written = false;
+        try { written = await writeUserStore(event); } catch { written = false; }
+        if (!written) writeEvent(ROOT, event);
+      }
     } catch { process.stderr.write('Dayflow audit: metadata was not captured; inspect audit coverage.\n'); }
     return; // Observational hooks never change permissions or block the task.
   }
   if (command === 'bind') {
     const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { session: { type: 'string' } } });
     if (positionals.length !== 1) throw new Error('Usage: bind docs/tasks/<id> --session <actual-id>');
-    console.log(JSON.stringify(bindTask(ROOT, positionals[0], values.session)));
+    // The user store is optional for binding; an unusable store keeps the legacy-only behaviour.
+    let opened = null, registered = false, previous = null;
+    try {
+      opened = await openUserStore();
+      registered = Boolean(opened?.store.projectFor(ROOT));
+      if (registered) previous = opened.store.sessionRecord(values.session);
+    } catch { process.stderr.write('Dayflow audit: user audit store unavailable; binding in this checkout only.\n'); }
+    if (previous && opened.api.pathKey(previous.worktree_root) !== opened.api.pathKey(ROOT)) {
+      process.stderr.write('Dayflow audit: this session is registered to a different worktree; nothing was bound.\n');
+      throw new Error('Session is registered to a different worktree.');
+    }
+    const binding = bindTask(ROOT, positionals[0], values.session);
+    // Covers a missed hook; the session root is this checkout, never derived from the branch.
+    if (registered) {
+      try { opened.store.registerSession({ sessionId: values.session, worktreeRoot: ROOT, source: 'bind' }); }
+      catch (error) {
+        if (error.code === 'SESSION_CONFLICT') {
+          process.stderr.write('Dayflow audit: the binding was saved, but another worktree registered this session meanwhile; its user-store events are excluded from export.\n');
+          throw error;
+        }
+        // The binding is persisted; a later hook or a rerun of bind registers the session.
+        process.stderr.write('Dayflow audit: binding saved, but the session was not registered in the user audit store; rerun bind to retry.\n');
+      }
+    }
+    console.log(JSON.stringify(binding));
     return;
   }
   if (command === 'serve' || command === 'env') {

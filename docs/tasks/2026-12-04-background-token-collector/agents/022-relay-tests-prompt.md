@@ -1,0 +1,5 @@
+Coordinator relay (D021 reviewer, test-only items within your D020 test-bug authority; product stays frozen):
+1. collector.test.mjs:2568-2569 asserts sameRoot(agreeingJson.hook_data_dir, w.dataDir) in the agreeing case, but the product sets hook_data_dir only on a mismatch (collector.mjs:753-755, per the D015 contract) → pathKey(undefined) TypeError. Fix: in the agreeing case assert hook_data_dir is undefined and no DAYFLOW_AUDIT_HOME note appears.
+2. The R8 test "the account's real default locations are refused" computes the real default from the parent's environment variables; if CI sets XDG_DATA_HOME (or a non-standard LOCALAPPDATA) the expectation can diverge from the product's computation. Make it robust (e.g. derive expectations the same way the product does, or skip with a stated reason when such variables are set) — read-only commands only, as now.
+3. Nit: `const WF =dirname(` missing space in collector.test.mjs.
+If you already started the final run, apply these and redo the final run on the fixed content (fingerprints before/after). No reply needed; include in your D020 report.

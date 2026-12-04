@@ -1,0 +1,12 @@
+{
+  "id": "2026-12-04-background-token-collector",
+  "created_at": "2026-12-04T05:59:32.544Z",
+  "workflow": "feature",
+  "branch": "feat/2026-12-04-background-token-collector",
+  "branch_mode": "new",
+  "base_ref": "origin/main",
+  "base_commit": "1a5ed50e6bba5507eee2bbf42aa39b907e81e680",
+  "session_id": null,
+  "delivery": "pull-request",
+  "initial_state": "initialized"
+}
