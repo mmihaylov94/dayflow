@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "sequence": 6,
+  "recorded_at": "2026-12-04T22:40:49.880Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D003",
+    "worker_id": "W-investigator",
+    "mode": "resume",
+    "role": "dayflow-bug-investigator",
+    "runtime_id": "ae87b7c60b9c8bda8",
+    "profile": {
+      "model": "opus",
+      "effort": "xhigh"
+    },
+    "phase": "prove",
+    "group": "G3",
+    "dependencies": [
+      "D002"
+    ],
+    "ownership": [
+      "READ ONLY"
+    ],
+    "snapshot": "cd9bbd2450e02173f6f0aed32c73f39e4b5dd5369b27f6af01da67ac81902dca",
+    "prompt_path": "agents/003-investigator-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/003-investigator-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "8e1137d569f89e2afee68d842d01e8df64f4df9f404aa38e9858fb8c32095d9f"
+  }
+}

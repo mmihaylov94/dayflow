@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "sequence": 8,
+  "recorded_at": "2026-12-04T22:44:05.828Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "fix",
+    "next_action": "Dispatch D004 and D005 in parallel.",
+    "open_items": [
+      "Implement fix",
+      "Harden regression",
+      "Verify/review/docs wave",
+      "Deliver PR and CI"
+    ],
+    "summary": "Diagnosis and RED CONFIRMED (diagnosis.md); routine fix plan plans/001-fix.md (no critique needed: no migration, destructive action or architecture change). Group G4: W-implementer owns collector.mjs + claude-settings.mjs; W-test-writer (resume) owns collector.test.mjs for precondition hardening. No test runs while writing. Join: both finish, then freeze and run the verification wave."
+  },
+  "evidence": null
+}

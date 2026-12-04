@@ -2847,6 +2847,48 @@ test('[A6][R6] telemetry setup with no settings directory fails with a clear mes
   assert.equal(status.configured, false);
 });
 
+test('[A10][X1] plain status shows the pending-update warning exactly once while a telemetry setup update is pending, and not after setup is rerun', { timeout: 120000 }, async t => {
+  const PENDING = 'A previous telemetry setup update did not complete; rerun telemetry setup or telemetry revert.';
+  const count = text => text.split(PENDING).length - 1;
+  // Plain status reads process.env; keep the run independent of inherited telemetry variables.
+  const saved = { ...process.env };
+  for (const key of Object.keys(process.env)) if (key === 'CLAUDE_CODE_ENABLE_TELEMETRY' || key === 'CLAUDE_CONFIG_DIR' || key.startsWith('OTEL_')) delete process.env[key];
+  t.after(() => { for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key]; Object.assign(process.env, saved); });
+  const w = await fakeWorld(t);
+  assert.equal((await w.install()).code, 0);
+  w.writeSettings(original());
+  const recordPath = join(w.dataDir, 'collector', 'telemetry-setup.json');
+  const setup = port => w.run(['telemetry', 'setup', '--port', String(port)]);
+  let portA = await freePort();
+  while (portA === w.port) portA = await freePort();
+  const first = await setup(portA);
+  assert.equal(first.code, 0, first.text);
+  const clean = await w.run(['status']);
+  assert.equal(count(clean.out), 0, 'no pending update yet:\n' + clean.out);
+  // Interrupt the update to the installed port after the settings were replaced but before the record was finalized.
+  const injection = failNextRenameTo(t, recordPath, { skip: 1 });
+  const outcome = await attempt(() => setup(w.port));
+  injection.restore();
+  assert.equal(injection.state.failures, 1, 'the injected EPERM fired on the final record write');
+  assert.equal(outcome.error?.code, 'RECORD_NOT_FINALIZED', String(outcome.error?.message ?? JSON.stringify(outcome.result)));
+  // Guard the state itself: the JSON report must show the pending record, with the warning once (a fix must not
+  // also copy it into report.notes, which are part of the JSON).
+  const pendingJson = await w.run(['status', '--json']);
+  assert.equal(JSON.parse(pendingJson.out).telemetry?.record_pending, true, 'precondition: the update is pending:\n' + pendingJson.out);
+  assert.equal(count(pendingJson.out), 1, 'the JSON report carries the warning exactly once:\n' + pendingJson.out);
+  const pending = await w.run(['status']);
+  assert.equal(count(pending.out), 1, 'plain status must show the pending-update warning exactly once:\n' + pending.out);
+  assert.equal(count(pending.err), 0, 'the warning is part of the status output, not an extra error line');
+  assert.equal(pending.code, clean.code, 'a pending update does not change the status exit code');
+  assert.ok(!pending.text.includes('secret-marker'), 'no settings value is printed');
+  const rerun = await setup(w.port);
+  assert.equal(rerun.code, 0, rerun.text);
+  const done = await w.run(['status']);
+  assert.equal(count(done.out), 0, 'the warning is gone once setup was rerun:\n' + done.out);
+  assert.equal(done.code, clean.code, 'the exit code is the same as without a pending update');
+  assert.ok(!done.text.includes('secret-marker'));
+});
+
 test('[A16][R10] only a task that runs this install directory is ours: a sibling path prefix is not, and casing counts on POSIX hosts only', { timeout: 120000 }, async t => {
   const sibling = await fakeWorld(t);
   const siblingScript = join(sibling.sb.dir, 'install2', 'app', 'collector.mjs');

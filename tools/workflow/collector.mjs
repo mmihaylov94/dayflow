@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { startServer } from './agent-audit.mjs';
 import { LAYOUT_VERSION, defaultDataDir, listWorktrees, openStore, pathKey } from './audit-store.mjs';
-import { applyRevert, applySetup, telemetryStatus } from './claude-settings.mjs';
+import { applyRevert, applySetup, PENDING_UPDATE_WARNING, telemetryStatus } from './claude-settings.mjs';
 import {
   NORMAL_LAST_RESULTS, TEST_PREFIX, candidateTaskNames, createScheduler, hiddenLauncher, taskXml,
 } from './collector-windows.mjs';
@@ -835,6 +835,7 @@ function printStatus({ code, report }, out = console.log) {
     const t = report.telemetry;
     out(`  Telemetry: settings ${t.settings}, configured=${t.configured}, effective=${t.effective === null ? 'unknown (managed settings unchecked)' : t.effective}` +
       (t.conflicts.length ? `, conflicts: ${t.conflicts.join(', ')}` : ''));
+    if (t.record_pending === true) out('  Warning: ' + PENDING_UPDATE_WARNING);
   }
   for (const note of report.notes) out('  Note: ' + note);
   out(`  Exit: ${code}`);

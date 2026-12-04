@@ -1,7 +1,7 @@
 # Workflow platform roadmap
 
 Updated: 2026-12-05.
-Status: feature validation completed; item 2 improvements in progress. Next: validate the updated bug workflow on the collector display issue. Item 1 remains partial until that bug run is reviewed.
+Status: feature validation completed; item 2 improvements in progress. Next: review the collector display bug run ([task record](tasks/2026-12-04-plain-status-pending/diagnosis.md)). Item 1 remains partial until that bug run is reviewed.
 
 This roadmap covers the development workflows, their distribution across projects, and centralized audit logging. It does not change the Dayflow app's release scope. The current foundation is merged through [PR #9](https://github.com/mmihaylov94/dayflow/pull/9): feature and bug workflows, role-specific agents, token capture, coordinator attribution, and the task audit recorder.
 
@@ -17,11 +17,11 @@ Items below retain their original order; progress is noted inline. Preserve the 
 
 1. **Validate the latest workflow on real Claude work.**
 
-   Run one bounded feature and one confirmed bug using the merged workflow. Check agent reuse, parallel work, compact handoffs, machine-recorded audit entries and reuse of valid test results. Measure coordinator tokens, repeated verification, elapsed time and repair rounds. The deletion and swipe-toggle feature runs in [PR #11](https://github.com/mmihaylov94/dayflow/pull/11) demonstrated role reuse and parallel work; their saved metrics remain provisional and do not establish controlled token savings. A real bug run on the latest workflow is still pending.
+   Run one bounded feature and one confirmed bug using the merged workflow. Check agent reuse, parallel work, compact handoffs, machine-recorded audit entries and reuse of valid test results. Measure coordinator tokens, repeated verification, elapsed time and repair rounds. The deletion and swipe-toggle feature runs in [PR #11](https://github.com/mmihaylov94/dayflow/pull/11) demonstrated role reuse and parallel work; their saved metrics remain provisional and do not establish controlled token savings. The plain-status bug run ([task record](tasks/2026-12-04-plain-status-pending/diagnosis.md)) used the latest workflow; its review and metrics comparison are pending.
 
 2. **Close the remaining workflow and collector gaps.**
 
-   [This change](tasks/2026-12-05-design-workflow/plans/001.md) bounds critique, reduces repeated coordinator discovery/finalization/checks, adds conditional design acceptance, and reconciles delivery open items while preserving historical records. Live Claude acceptance remains pending. The collector recovery and stale-warning bugs are already fixed; the remaining collector display issue is the omitted pending-configuration warning in plain status output. Resolve or explicitly document startup recovery, settings-location and standard-user support gaps. Make the workflow tooling CI checks required where appropriate; as of 2026-12-04, Dayflow requires only the Android check. Reduce unnecessary CI reruns caused by PR description/readiness changes while preserving checks on every new head.
+   [This change](tasks/2026-12-05-design-workflow/plans/001.md) bounds critique, reduces repeated coordinator discovery/finalization/checks, adds conditional design acceptance, and reconciles delivery open items while preserving historical records. Live Claude acceptance remains pending. The collector recovery, stale-warning and plain-status pending-configuration warning bugs are fixed in the repository. Resolve or explicitly document startup recovery, settings-location and standard-user support gaps. Make the workflow tooling CI checks required where appropriate; as of 2026-12-04, Dayflow requires only the Android check. Reduce unnecessary CI reruns caused by PR description/readiness changes while preserving checks on every new head.
 
 3. **Define the reusable configuration contract.**
 

@@ -8,6 +8,7 @@ import { telemetryEnv } from './agent-audit.mjs';
 import { pathKey } from './audit-store.mjs';
 
 export const MANAGED_KEYS = Object.freeze(Object.keys(telemetryEnv(1)));
+export const PENDING_UPDATE_WARNING = 'A previous telemetry setup update did not complete; rerun telemetry setup or telemetry revert.';
 const MAX_SETTINGS = 1024 * 1024;
 const telemetryKey = key => key === 'CLAUDE_CODE_ENABLE_TELEMETRY' || key.startsWith('OTEL_');
 const plainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -254,7 +255,7 @@ export function telemetryStatus(settingsPath, { port, recordPath, environment = 
     managed: managed.status, conflicts: [], warnings: [configDirWarning(environment)].filter(Boolean),
   };
   if (result.record_pending) {
-    result.warnings.push('A previous telemetry setup update did not complete; rerun telemetry setup or telemetry revert.');
+    result.warnings.push(PENDING_UPDATE_WARNING);
   }
   let settings = null;
   try { settings = readSettings(path).settings; result.settings = settings ? 'ok' : 'absent'; }
