@@ -19,6 +19,9 @@ internal object PlannerIcons {
     /** `add`, v21. */
     val Add: ImageVector by lazy { materialIcon("Add", "M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z") }
 
+    /** `check`, v18: the swipe-to-complete reveal. */
+    val Check: ImageVector by lazy { materialIcon("Check", "M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z") }
+
     /** `chevron_left`, v16. Mirrored in right-to-left layouts. */
     val ChevronLeft: ImageVector by lazy {
         materialIcon("ChevronLeft", "M15.41,7.41L14,6l-6,6 6,6 1.41,-1.41L10.83,12z", autoMirror = true)
@@ -27,6 +30,11 @@ internal object PlannerIcons {
     /** `chevron_right`, v16. Mirrored in right-to-left layouts. */
     val ChevronRight: ImageVector by lazy {
         materialIcon("ChevronRight", "M10,6L8.59,7.41 13.17,12l-4.58,4.59L10,18l6,-6z", autoMirror = true)
+    }
+
+    /** `delete`, v17: the editor's delete button and the swipe-to-delete reveal. */
+    val Delete: ImageVector by lazy {
+        materialIcon("Delete", "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z")
     }
 
     /** `expand_more`, v14. Rotated half a turn while a category is expanded. */

@@ -1,0 +1,12 @@
+{
+  "id": "2026-12-04-task-deletion-swipe",
+  "created_at": "2026-12-04T17:47:58.087Z",
+  "workflow": "feature",
+  "branch": "feat/2026-12-04-task-deletion-swipe",
+  "branch_mode": "new",
+  "base_ref": "origin/main",
+  "base_commit": "a9b1cb2503663042b3256564749350abc0522449",
+  "session_id": null,
+  "delivery": "pull-request",
+  "initial_state": "initialized"
+}

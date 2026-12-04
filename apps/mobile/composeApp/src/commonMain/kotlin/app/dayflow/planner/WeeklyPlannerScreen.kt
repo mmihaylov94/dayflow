@@ -62,8 +62,8 @@ private val ListBottomPadding = 96.dp
 private val FabClearance = 80.dp
 
 /**
- * The weekly screen: the week header with arrow navigation, the six collapsible category groups, the plus-only Add task
- * button and its category chooser. Stateless.
+ * The weekly screen: the week header with arrow navigation, the six collapsible category groups whose task rows swipe to
+ * delete (with confirmation) or complete, the plus-only Add task button and its category chooser. Stateless.
  */
 @Composable
 fun WeeklyPlannerScreen(
@@ -82,6 +82,10 @@ fun WeeklyPlannerScreen(
     onRevealHandled: (Long) -> Unit,
     onOpenTask: (Task) -> Unit,
     onSetCompleted: (Task, Boolean) -> Unit,
+    onRequestDelete: (Task) -> Unit,
+    onDismissDelete: () -> Unit,
+    onConfirmDelete: () -> Unit,
+    onCompleteBySwipe: (Task) -> Unit,
 ) {
     Scaffold(
         topBar = { WeekHeader(state, onPreviousWeek, onCurrentWeek, onNextWeek) },
@@ -98,7 +102,7 @@ fun WeeklyPlannerScreen(
                 is WeekContent.Failed -> FailedBody(onRetryLoading)
                 is WeekContent.Loaded -> LoadedBody(
                     rows = state.plannerRows(),
-                    pendingCompletion = state.pendingCompletion,
+                    isTaskPending = state::isTaskPending,
                     pendingReveal = state.pendingReveal,
                     listState = listState,
                     onAddTaskToCategory = onAddTaskToCategory,
@@ -106,6 +110,8 @@ fun WeeklyPlannerScreen(
                     onRevealHandled = onRevealHandled,
                     onOpenTask = onOpenTask,
                     onSetCompleted = onSetCompleted,
+                    onRequestDelete = onRequestDelete,
+                    onCompleteBySwipe = onCompleteBySwipe,
                 )
             }
         }
@@ -113,6 +119,10 @@ fun WeeklyPlannerScreen(
 
     if (state.isCategoryChooserOpen) {
         CategoryChooserSheet(onChoose = onChooseCategory, onDismiss = onDismissCategoryChooser)
+    }
+
+    if (state.deleteConfirmation != null) {
+        DeleteConfirmationDialog(onConfirm = onConfirmDelete, onDismiss = onDismissDelete)
     }
 }
 
@@ -201,7 +211,7 @@ private fun FailedBody(onRetryLoading: () -> Unit) {
 @Composable
 private fun LoadedBody(
     rows: List<PlannerRow>,
-    pendingCompletion: Set<TaskId>,
+    isTaskPending: (TaskId) -> Boolean,
     pendingReveal: RevealRequest?,
     listState: LazyListState,
     onAddTaskToCategory: (Category) -> Unit,
@@ -209,6 +219,8 @@ private fun LoadedBody(
     onRevealHandled: (Long) -> Unit,
     onOpenTask: (Task) -> Unit,
     onSetCompleted: (Task, Boolean) -> Unit,
+    onRequestDelete: (Task) -> Unit,
+    onCompleteBySwipe: (Task) -> Unit,
 ) {
     RevealEffect(rows, pendingReveal, listState, onRevealHandled)
     LazyColumn(
@@ -228,8 +240,19 @@ private fun LoadedBody(
                     onToggle = { onToggleCategory(row.category) },
                     onAdd = { onAddTaskToCategory(row.category) },
                 )
-                is PlannerRow.TaskItem ->
-                    TaskRow(row.task, isPending = row.task.id in pendingCompletion, onOpenTask, onSetCompleted)
+                is PlannerRow.TaskItem -> {
+                    val task = row.task
+                    val isPending = isTaskPending(task.id)
+                    // Right to left asks to delete; left to right completes. Off while the task has a write pending.
+                    SwipeActionRow(
+                        enabled = !isPending,
+                        onSwipeLeft = { onRequestDelete(task) },
+                        onSwipeRight = { onCompleteBySwipe(task) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        TaskRow(task, isPending = isPending, onOpenTask, onSetCompleted)
+                    }
+                }
             }
         }
     }

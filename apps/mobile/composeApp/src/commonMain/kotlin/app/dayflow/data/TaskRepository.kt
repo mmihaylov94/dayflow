@@ -115,7 +115,7 @@ class TaskRepository internal constructor(
         updateAndReadBack(id) { dao.markIncomplete(id.value, clock.nowForStorage().toStorage()) }
 
     /** Physically removes the task. Confirmation belongs to the UI. */
-    suspend fun deleteTask(id: TaskId): DeleteTaskResult =
+    override suspend fun deleteTask(id: TaskId): DeleteTaskResult =
         if (dao.deleteById(id.value) > 0) TaskDeleted(id) else TaskNotFound(id)
 
     /** Closes the database. Only tests call this; the process-wide repository stays open. */

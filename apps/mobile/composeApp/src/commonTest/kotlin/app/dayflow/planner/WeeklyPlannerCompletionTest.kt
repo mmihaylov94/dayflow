@@ -183,4 +183,144 @@ class WeeklyPlannerCompletionTest {
         vm.onMessageShown(second)
         assertNull(vm.uiState.message)
     }
+
+    // Swipe to complete
+
+    @Test
+    fun swipingAnIncompleteTaskCompletesIt() = runTest {
+        val vm = loadedViewModel()
+
+        vm.completeBySwipe(vm.shownTask())
+        runCurrent()
+
+        assertEquals(1, tasks.completeCalls)
+        assertEquals(0, tasks.reopenCalls)
+        assertTrue(vm.shownTask().isCompleted)
+        assertTrue(vm.uiState.pendingCompletion.isEmpty())
+        assertNull(vm.uiState.message)
+    }
+
+    @Test
+    fun swipingACompletedTaskChangesNothing() = runTest {
+        val done = testTask("done", title = "Call bank", weekStart = thisWeek, completedAt = Instant.parse("2026-12-08T09:00:00Z"))
+        tasks.seed(done)
+        val vm = loadedViewModel()
+        val shownDone = vm.shownTasks().single { it.id == done.id }
+        assertTrue(shownDone.isCompleted)
+
+        vm.completeBySwipe(shownDone)
+        runCurrent()
+
+        assertEquals(0, tasks.completeCalls)
+        assertEquals(0, tasks.reopenCalls)
+        assertTrue(vm.shownTasks().single { it.id == done.id }.isCompleted)
+        assertNull(vm.uiState.message)
+        assertTrue(vm.uiState.pendingCompletion.isEmpty())
+    }
+
+    @Test
+    fun swipingWithAStaleIncompleteSnapshotOfACompletedTaskChangesNothing() = runTest {
+        val vm = loadedViewModel()
+        val staleSnapshot = vm.shownTask()
+        vm.setCompleted(staleSnapshot, true)
+        runCurrent()
+        assertEquals(1, tasks.completeCalls)
+
+        vm.completeBySwipe(staleSnapshot)
+        runCurrent()
+
+        assertEquals(1, tasks.completeCalls)
+        assertEquals(0, tasks.reopenCalls)
+        assertTrue(vm.shownTask().isCompleted)
+        assertNull(vm.uiState.message)
+    }
+
+    @Test
+    fun swipingATaskThatIsNotShownMakesNoCall() = runTest {
+        val vm = loadedViewModel()
+        val ghost = testTask("ghost", title = "Old task", weekStart = thisWeek)
+
+        vm.completeBySwipe(ghost)
+        runCurrent()
+
+        assertEquals(0, tasks.completeCalls)
+        assertEquals(0, tasks.reopenCalls)
+        assertNull(vm.uiState.message)
+        assertTrue(vm.uiState.pendingCompletion.isEmpty())
+    }
+
+    @Test
+    fun repeatedSwipesWhilePendingSendOneRequest() = runTest {
+        val vm = loadedViewModel()
+        val gate = CompletableDeferred<Unit>().also { tasks.changeGate = it }
+
+        vm.completeBySwipe(vm.shownTask())
+        vm.completeBySwipe(vm.shownTask())
+        runCurrent()
+        vm.completeBySwipe(vm.shownTask())
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, tasks.completeCalls)
+        assertEquals(0, tasks.reopenCalls)
+        assertTrue(vm.shownTask().isCompleted)
+    }
+
+    @Test
+    fun checkboxReopensATaskCompletedBySwipe() = runTest {
+        val vm = loadedViewModel()
+        vm.completeBySwipe(vm.shownTask())
+        runCurrent()
+
+        vm.setCompleted(vm.shownTask(), false)
+        runCurrent()
+
+        assertEquals(1, tasks.completeCalls)
+        assertEquals(1, tasks.reopenCalls)
+        assertFalse(vm.shownTask().isCompleted)
+    }
+
+    @Test
+    fun swipeCompletionFailureShowsRetryableMessageAndKeepsState() = runTest {
+        val vm = loadedViewModel()
+        tasks.changeFailures += IllegalStateException("disk full")
+
+        vm.completeBySwipe(vm.shownTask())
+        runCurrent()
+
+        val message = assertIs<PlannerMessage.CompletionFailed>(vm.uiState.message)
+        assertEquals(task.id, message.taskId)
+        assertEquals("Buy milk", message.title)
+        assertTrue(message.completed)
+        assertEquals("Retry", PlannerText.messageAction(message))
+        assertFalse(vm.shownTask().isCompleted)
+        assertTrue(vm.uiState.pendingCompletion.isEmpty())
+
+        vm.onMessageAction(message)
+        runCurrent()
+
+        assertEquals(2, tasks.completeCalls)
+        assertTrue(vm.shownTask().isCompleted)
+        assertNull(vm.uiState.message)
+    }
+
+    @Test
+    fun taskIsPendingWhileItsCompletionIsPending() = runTest {
+        val other = testTask("b", title = "Call venue", weekStart = thisWeek)
+        tasks.seed(other)
+        val vm = loadedViewModel()
+        assertFalse(vm.uiState.isTaskPending(task.id))
+        val gate = CompletableDeferred<Unit>().also { tasks.changeGate = it }
+
+        vm.setCompleted(vm.shownTask(), true)
+        runCurrent()
+
+        assertTrue(vm.uiState.isTaskPending(task.id))
+        assertFalse(vm.uiState.isTaskPending(other.id))
+
+        gate.complete(Unit)
+        runCurrent()
+
+        assertFalse(vm.uiState.isTaskPending(task.id))
+    }
 }

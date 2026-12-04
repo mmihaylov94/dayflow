@@ -3,10 +3,12 @@ package app.dayflow.testing
 import app.dayflow.data.TaskOperations
 import app.dayflow.task.Category
 import app.dayflow.task.CreateTaskResult
+import app.dayflow.task.DeleteTaskResult
 import app.dayflow.task.EditTaskResult
 import app.dayflow.task.Task
 import app.dayflow.task.TaskChangeResult
 import app.dayflow.task.TaskCreated
+import app.dayflow.task.TaskDeleted
 import app.dayflow.task.TaskDisplayOrder
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
@@ -33,10 +35,23 @@ import kotlinx.coroutines.flow.map
  */
 class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("2026-12-07T09:00:00Z"))) : TaskOperations {
     private val store = MutableStateFlow<List<Task>>(emptyList())
+
+    /** What [observeWeek] collections see: [store], except while [holdEmissions] withholds changes. */
+    private val published = MutableStateFlow<List<Task>>(emptyList())
     private var nextId = 0
 
     /** Every stored task, in insertion order. */
     val tasks: List<Task> get() = store.value
+
+    /**
+     * While true, writes still change [tasks] and what the calls return, but running [observeWeek] collections keep
+     * seeing the list from before. Setting it back to false emits the current list. Off by default.
+     */
+    var holdEmissions = false
+        set(value) {
+            field = value
+            if (!value) published.value = store.value
+        }
 
     /** Weeks passed to [observeWeek] collections, in subscription order. */
     val observedWeeks = mutableListOf<WeekStart>()
@@ -58,6 +73,11 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         private set
     var reopenCalls = 0
         private set
+    var deleteCalls = 0
+        private set
+
+    /** Ids passed to [deleteTask], in call order. */
+    val deletedIds = mutableListOf<TaskId>()
 
     /** Drafts passed to [createTask] and [editTask], in call order. */
     val savedDrafts = mutableListOf<TaskDraft>()
@@ -67,6 +87,12 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
 
     /** When set, [completeTask] and [reopenTask] wait for it before doing anything else. */
     var changeGate: CompletableDeferred<Unit>? = null
+
+    /** When set, [deleteTask] waits for it before doing anything else. */
+    var deleteGate: CompletableDeferred<Unit>? = null
+
+    /** Thrown, one per call, by [deleteTask]. */
+    val deleteFailures = ArrayDeque<Throwable>()
 
     /** Thrown, one per call, by [createTask] and [editTask]. */
     val saveFailures = ArrayDeque<Throwable>()
@@ -78,7 +104,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
     val scriptedRejections = ArrayDeque<TaskInputRejected>()
 
     fun seed(vararg tasks: Task) {
-        store.value += tasks
+        write(store.value + tasks)
     }
 
     /** Makes new collections of [week] wait before their first emission until the returned gate completes. */
@@ -91,7 +117,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             failObserve?.let { throw it }
             weekGates[weekStart]?.await()
             emitAll(
-                store.map { all -> all.filter { it.weekStart == weekStart }.sortedWith(TaskDisplayOrder) }
+                published.map { all -> all.filter { it.weekStart == weekStart }.sortedWith(TaskDisplayOrder) }
                     .distinctUntilChanged(),
             )
         } finally {
@@ -120,7 +146,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             updatedAt = now,
             completedAt = null,
         )
-        store.value += task
+        write(store.value + task)
         return TaskCreated(task)
     }
 
@@ -159,6 +185,16 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         }
     }
 
+    override suspend fun deleteTask(id: TaskId): DeleteTaskResult {
+        deleteCalls++
+        deletedIds += id
+        deleteGate?.await()
+        deleteFailures.removeFirstOrNull()?.let { throw it }
+        find(id) ?: return TaskNotFound(id)
+        write(store.value.filterNot { it.id == id })
+        return TaskDeleted(id)
+    }
+
     /** Applies [update] (null means no-op) after the gate and queued failure, with D-17 no-op semantics. */
     private suspend fun change(id: TaskId, update: (Task) -> Task?): TaskChangeResult {
         changeGate?.await()
@@ -168,10 +204,15 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         return TaskUpdated(replace(changed))
     }
 
+    private fun write(list: List<Task>) {
+        store.value = list
+        if (!holdEmissions) published.value = list
+    }
+
     private fun find(id: TaskId): Task? = store.value.firstOrNull { it.id == id }
 
     private fun replace(task: Task): Task {
-        store.value = store.value.map { if (it.id == task.id) task else it }
+        write(store.value.map { if (it.id == task.id) task else it })
         return task
     }
 }

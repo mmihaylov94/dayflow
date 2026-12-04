@@ -22,6 +22,7 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -71,7 +72,8 @@ private class FieldTarget(val focus: FocusRequester, val view: BringIntoViewRequ
 
 /**
  * The full-screen task editor for creating and editing a task. Fields in order: title, category dropdown, notes,
- * assigned week. Save and Cancel sit in the top bar, which stays above the keyboard (A-11). Stateless.
+ * assigned week, then the delete button when editing a stored task. Save and Cancel sit in the top bar, which stays
+ * above the keyboard (A-11). Stateless.
  */
 @Composable
 fun TaskEditorScreen(
@@ -89,10 +91,14 @@ fun TaskEditorScreen(
     onRequestClose: () -> Unit,
     onConfirmDiscard: () -> Unit,
     onDismissDiscard: () -> Unit,
+    onRequestDelete: () -> Unit,
+    onDismissDelete: () -> Unit,
+    onConfirmDelete: () -> Unit,
+    onRetryDelete: () -> Unit,
 ) {
     backHandler(true, onRequestClose)
     val fields = editor.fields
-    val editable = !editor.isSaving
+    val editable = !(editor.isSaving || editor.isDeleting)
 
     val title = remember { FieldTarget(FocusRequester(), BringIntoViewRequester()) }
     val category = remember { FieldTarget(FocusRequester(), BringIntoViewRequester()) }
@@ -148,7 +154,13 @@ fun TaskEditorScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            editor.failure?.let { FailureBanner(it, onRetry = onSave) }
+            editor.failure?.let { failure ->
+                when (failure) {
+                    SaveFailure.STORAGE_ERROR -> FailureBanner(PlannerText.SAVE_FAILED, onRetry = onSave)
+                    SaveFailure.TASK_MISSING -> FailureBanner(PlannerText.SAVE_TASK_MISSING, onRetry = null)
+                }
+            }
+            if (editor.deleteFailed) FailureBanner(PlannerText.DELETE_FAILED, onRetry = onRetryDelete)
 
             val titleError = editor.errorFor(TaskInputField.TITLE)?.let(PlannerText::inputErrorMessage)
             OutlinedTextField(
@@ -214,7 +226,22 @@ fun TaskEditorScreen(
                 onPreviousWeek = onPreviousWeek,
                 onNextWeek = onNextWeek,
             )
+
+            if (editor.canDelete) {
+                // No tint of its own: the button's content colour is the error colour and dims while disabled.
+                IconButton(
+                    onClick = onRequestDelete,
+                    enabled = editable,
+                    colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Icon(PlannerIcons.Delete, contentDescription = PlannerText.DELETE_TASK_LABEL)
+                }
+            }
         }
+    }
+
+    if (editor.isConfirmingDelete) {
+        DeleteConfirmationDialog(onConfirm = onConfirmDelete, onDismiss = onDismissDelete)
     }
 
     if (editor.isConfirmingDiscard) {
@@ -228,8 +255,9 @@ fun TaskEditorScreen(
     }
 }
 
+/** A save or delete failure, announced politely; Retry shows only when [onRetry] is given. */
 @Composable
-private fun FailureBanner(failure: SaveFailure, onRetry: () -> Unit) {
+private fun FailureBanner(text: String, onRetry: (() -> Unit)?) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -237,13 +265,8 @@ private fun FailureBanner(failure: SaveFailure, onRetry: () -> Unit) {
         modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text(
-                when (failure) {
-                    SaveFailure.STORAGE_ERROR -> PlannerText.SAVE_FAILED
-                    SaveFailure.TASK_MISSING -> PlannerText.SAVE_TASK_MISSING
-                },
-            )
-            if (failure == SaveFailure.STORAGE_ERROR) {
+            Text(text)
+            if (onRetry != null) {
                 TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.End)) { Text(PlannerText.RETRY) }
             }
         }

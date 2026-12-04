@@ -113,6 +113,48 @@ class WeeklyPlannerRepositoryIntegrationTest {
     }
 
     @Test
+    fun listAndEditorDeletesRemoveTasksForGoodAndLeaveTheRestUntouched() = runTest {
+        val name = databases.newName()
+        val database = databases.open(name)
+        val repository = TaskRepository(database, clock)
+        val listDeleted = createTask(repository, "Buy milk", Category.SHOPPING)
+        val editorDeleted = createTask(repository, "Call venue", Category.EVENTS)
+        val kept = createTask(repository, "Run 5k", Category.FITNESS)
+        val (vm, scope) = newViewModel(repository)
+        vm.awaitState {
+            it.tasksIn(Category.SHOPPING)?.size == 1 && it.tasksIn(Category.EVENTS)?.size == 1 &&
+                it.tasksIn(Category.FITNESS)?.size == 1
+        }
+
+        vm.onMain {
+            requestDelete(listDeleted)
+            confirmDelete()
+        }
+        val afterList = vm.awaitState { it.tasksIn(Category.SHOPPING)?.isEmpty() == true && it.pendingDeletion.isEmpty() }
+        assertNull(afterList.message)
+        assertEquals(listOf(editorDeleted), afterList.tasksIn(Category.EVENTS))
+
+        vm.onMain {
+            startEditing(editorDeleted)
+            requestDeleteFromEditor()
+            confirmEditorDelete()
+        }
+        val afterEditor = vm.awaitState { it.editor == null && it.tasksIn(Category.EVENTS)?.isEmpty() == true }
+        assertNull(afterEditor.message)
+        assertEquals(thisWeek, afterEditor.selectedWeek)
+        assertEquals(listOf(kept), afterEditor.tasksIn(Category.FITNESS))
+
+        scope.cancel()
+        databases.close(database)
+        val reopened = TaskRepository(databases.open(name), clock)
+
+        assertEquals(listOf(kept), awaitMatching(reopened.observeWeek(thisWeek)) { true })
+    }
+
+    private suspend fun createTask(repository: TaskRepository, title: String, category: Category) =
+        assertIs<TaskCreated>(repository.createTask(TaskDraft(title, category.id, null, thisWeek))).task
+
+    @Test
     fun editMovingWeekUpdatesBothWeeksWithoutDuplicate() = runTest {
         val repository = TaskRepository(databases.open(databases.newName()), clock)
         val task = assertIs<TaskCreated>(
