@@ -190,7 +190,7 @@ JSON/CSV exports and cross-task comparisons. It separates requested profiles fro
 and effort, and marks missing capture explicitly. No dollars or credits are collected. Use
 `/dayflow-audit <task-dir>` to export or inspect a task, `/dayflow-audit --all` for locally captured
 sessions, or `/dayflow-audit --saved` for saved task snapshots, including those pulled from the VM.
-Enable token capture before launching Claude; missing measurements remain unavailable, and a stopped
+Enable token capture (the [background collector](AGENT_AUDIT.md#background-collector-windows) or the manual receiver) before launching Claude; missing measurements remain unavailable, and a stopped
 agent is not proof of completed work or lossless capture. Per-task re-exports preserve absent earlier
 sessions and their cutoffs; incompatible overlapping capture is refused without replacing the snapshot.
 
@@ -267,9 +267,12 @@ A real subsequent fix gets new evidence and a new commit. Do not claim an older 
 Run from the repository root:
 
 ~~~text
-node --test tools/workflow/workflow.test.mjs tools/workflow/agent-audit.test.mjs
+node --test tools/workflow/workflow.test.mjs tools/workflow/agent-audit.test.mjs tools/workflow/collector.test.mjs
 node tools/workflow/validate.mjs
 ~~~
+
+The same command runs in the [Workflow tooling CI](CI.md#workflow-tooling-ci) on Linux and Windows.
+Real scheduled-task and real-Claude collector checks are opt-in; see the [audit guide](AGENT_AUDIT.md#maintenance).
 
 Tests use temporary Git repositories and a fake Claude launcher. They do not consume model calls or
 publish. The validator checks this project's frontmatter, files and role profiles, not every Claude

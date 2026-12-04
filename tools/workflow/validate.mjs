@@ -78,7 +78,10 @@ export function validate(root = resolve(fileURLToPath(new URL('../..', import.me
   }
   for (const path of ['AGENTS.md', 'CLAUDE.md', 'docs/CLAUDE_WORKFLOW.md', 'docs/WORKFLOW_EXECUTION.md', 'docs/WORKFLOW_SOURCES.md',
     'tools/workflow/start-task.mjs', 'tools/workflow/fingerprint.mjs', 'tools/workflow/workflow.test.mjs',
-    'tools/workflow/agent-audit.mjs', 'tools/workflow/audit-report.mjs', 'tools/workflow/agent-audit.test.mjs', 'docs/AGENT_AUDIT.md']) {
+    'tools/workflow/agent-audit.mjs', 'tools/workflow/audit-report.mjs', 'tools/workflow/agent-audit.test.mjs', 'docs/AGENT_AUDIT.md',
+    'tools/workflow/audit-store.mjs', 'tools/workflow/claude-settings.mjs', 'tools/workflow/collector.mjs',
+    'tools/workflow/collector-windows.mjs', 'tools/workflow/collector.test.mjs', 'tools/workflow/collector-lifecycle.test.mjs',
+    '.github/workflows/workflow-tools.yml']) {
     if (!existsSync(join(root, path))) errors.push('Missing ' + path);
   }
   return errors;

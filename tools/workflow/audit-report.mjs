@@ -2,10 +2,11 @@
 // Export observed Claude agent activity. This is a provisional accounting snapshot, not proof of complete capture.
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { readEvents, readBindings } from './agent-audit.mjs';
+import { defaultDataDir, openStore, pathKey } from './audit-store.mjs';
 
 const TOKEN_FIELDS = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens'];
 const finiteCount = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -415,7 +416,29 @@ function snapshotWithHistory(current, previous, local) {
   return report;
 }
 
-export function exportReport(root, taskPath, { all = false, now } = {}) {
+/**
+ * Checkout bindings plus legacy checkout events, plus user-store events of each bound session whose
+ * registered worktree root is this checkout. Bound sessions registered to another root contribute only
+ * their legacy events and are listed in `excluded.foreign_root_sessions`. No dataDir => legacy only.
+ */
+export function collectSources(root, { dataDir } = {}) {
+  const bindings = readBindings(root);
+  const events = readEvents(root);
+  const excluded = { foreign_root_sessions: [] };
+  const store = dataDir ? openStore(dataDir, { create: false }) : null;
+  if (!store) return { events, bindings, excluded };
+  const checkout = pathKey(root);
+  for (const sessionId of unique(bindings.map(binding => text(binding.session_id)))) {
+    const record = store.sessionRecord(sessionId);
+    if (!record) continue;
+    if (typeof record.worktree_root === 'string' && pathKey(record.worktree_root) === checkout) {
+      events.push(...store.readSessionEvents(sessionId));
+    } else excluded.foreign_root_sessions.push(sessionId);
+  }
+  return { events, bindings, excluded };
+}
+
+export function exportReport(root, taskPath, { all = false, now, dataDir } = {}) {
   if (all && taskPath) throw new Error('Choose a task path or --all, not both.');
   if (!all) {
     if (!safeTask(taskPath)) throw new Error('Use a repository-relative docs/tasks/<task-id> path.');
@@ -426,8 +449,17 @@ export function exportReport(root, taskPath, { all = false, now } = {}) {
     }
     JSON.parse(readFileSync(taskFile, 'utf8'));
   }
-  const events = readEvents(root), bindings = readBindings(root);
+  const { events, bindings, excluded } = collectSources(root, { dataDir });
   let report = aggregate(events, bindings, { taskPath: all ? undefined : taskPath, now });
+  const foreign = excluded.foreign_root_sessions.filter(sessionId =>
+    all || bindings.some(binding => binding.session_id === sessionId && binding.task_path === taskPath));
+  if (foreign.length) {
+    // Added only when it applies, so legacy-only exports keep their exact previous shape.
+    report.coverage.foreign_root_sessions_excluded = foreign.length;
+    report.notes.push(foreign.length + ' bound sessions are registered to another worktree in the user audit store; their user-store events are excluded.');
+    delete report.report_id;
+    report.report_id = createHash('sha256').update(JSON.stringify(report)).digest('hex').slice(0, 20);
+  }
   const output = directoryWithin(root, all ? '.dayflow/agent-audit/reports' : taskPath + '/metrics', true);
   if (!all) {
     const priorFile = join(output, 'agents.json');
@@ -596,7 +628,12 @@ export function main(argv = process.argv.slice(2)) {
     throw new Error('Supply one task directory, --all or --saved. See --help.');
   }
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-  const { report, output, preserved } = values.saved ? exportSaved(root) : exportReport(root, positionals[0], { all: Boolean(values.all) });
+  // User store: DAYFLOW_AUDIT_HOME, else the default location; under the test guard only an explicit override.
+  const env = process.env;
+  const dataDir = env.DAYFLOW_AUDIT_HOME ? (isAbsolute(env.DAYFLOW_AUDIT_HOME) ? env.DAYFLOW_AUDIT_HOME : undefined)
+    : env.DAYFLOW_REQUIRE_OVERRIDES === '1' ? undefined : defaultDataDir({ env });
+  const { report, output, preserved } = values.saved ? exportSaved(root)
+    : exportReport(root, positionals[0], { all: Boolean(values.all), dataDir });
   if (preserved) console.log('No local observations: existing task snapshot preserved unchanged.');
   console.log('Audit snapshot: ' + output + '\nObserved API requests: ' + report.summary.api_request_count +
     '\nCapture: provisional; inspect coverage and warnings.');

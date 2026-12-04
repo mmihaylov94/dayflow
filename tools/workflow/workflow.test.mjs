@@ -273,7 +273,10 @@ test('tooling validator detects writable reviewer tools and permission expansion
   for (const path of ['AGENTS.md', 'CLAUDE.md', 'docs/WORKFLOW_SOURCES.md',
     'tools/workflow/fingerprint.mjs', 'tools/workflow/workflow.test.mjs',
     'tools/workflow/agent-audit.mjs', 'tools/workflow/audit-report.mjs',
-    'tools/workflow/agent-audit.test.mjs', 'docs/AGENT_AUDIT.md']) put(root, path, 'fixture\n');
+    'tools/workflow/agent-audit.test.mjs', 'docs/AGENT_AUDIT.md',
+    'tools/workflow/audit-store.mjs', 'tools/workflow/claude-settings.mjs', 'tools/workflow/collector.mjs',
+    'tools/workflow/collector-windows.mjs', 'tools/workflow/collector.test.mjs', 'tools/workflow/collector-lifecycle.test.mjs',
+    '.github/workflows/workflow-tools.yml']) put(root, path, 'fixture\n');
   assert.deepEqual(validate(root), []);
   const critic = '.claude/agents/dayflow-plan-critic.md';
   put(root, critic, readFileSync(join(root, critic), 'utf8').replace('Read, Glob, Grep', 'Read, Glob, Grep, Bash'));
@@ -535,7 +538,10 @@ test('validator enforces the intended model and effort profiles for all seven ro
   for (const path of ['AGENTS.md', 'CLAUDE.md', 'docs/WORKFLOW_SOURCES.md',
     'tools/workflow/fingerprint.mjs', 'tools/workflow/workflow.test.mjs',
     'tools/workflow/agent-audit.mjs', 'tools/workflow/audit-report.mjs',
-    'tools/workflow/agent-audit.test.mjs', 'docs/AGENT_AUDIT.md']) put(root, path, 'fixture\n');
+    'tools/workflow/agent-audit.test.mjs', 'docs/AGENT_AUDIT.md',
+    'tools/workflow/audit-store.mjs', 'tools/workflow/claude-settings.mjs', 'tools/workflow/collector.mjs',
+    'tools/workflow/collector-windows.mjs', 'tools/workflow/collector.test.mjs', 'tools/workflow/collector-lifecycle.test.mjs',
+    '.github/workflows/workflow-tools.yml']) put(root, path, 'fixture\n');
   assert.deepEqual(validate(root), []);
   const profiles = {
     planner: ['opus', 'high'], 'plan-critic': ['opus', 'xhigh'],
