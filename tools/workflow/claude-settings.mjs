@@ -20,10 +20,17 @@ function configDirWarning(environment) {
     : null;
 }
 
-function previousWrite(record, key) {
+// Values setup itself wrote for a key it added: `written`, plus `previous` while a settings replacement is
+// pending (an update that failed or was interrupted after the record was written). Only setup's own values.
+function ownedValues(record, key) {
   const entry = plainObject(record?.keys) ? record.keys[key] : undefined;
-  return entry?.before === 'absent' && typeof entry.written === 'string' ? entry.written : undefined;
+  if (entry?.before !== 'absent') return [];
+  const values = [entry.written, ...(Array.isArray(entry.previous) ? entry.previous : [])];
+  return [...new Set(values.filter(value => typeof value === 'string'))];
 }
+
+const pendingUpdate = record => plainObject(record?.keys) &&
+  Object.values(record.keys).some(entry => Array.isArray(entry?.previous) && entry.previous.length > 0);
 
 /**
  * Pure plan. `settings` is the parsed user settings object (or null when the file is absent), `record` the
@@ -40,7 +47,7 @@ export function planSetup(settings, { port, record = null, environment = {}, man
   const existing = plainObject(env) ? env : {};
   for (const key of Object.keys(existing).filter(telemetryKey)) {
     if (existing[key] === desired[key]) continue;
-    if (previousWrite(record, key) !== undefined && existing[key] === previousWrite(record, key)) continue;
+    if (ownedValues(record, key).includes(existing[key])) continue;
     conflicts.push(key);
   }
   if (Object.hasOwn(current, 'otelHeadersHelper')) conflicts.push('otelHeadersHelper');
@@ -50,7 +57,7 @@ export function planSetup(settings, { port, record = null, environment = {}, man
   const keys = {};
   for (const [key, value] of Object.entries(desired)) {
     const before = !Object.hasOwn(existing, key) ? 'absent'
-      : existing[key] === value && previousWrite(record, key) === undefined ? 'same' : 'absent';
+      : existing[key] === value && !ownedValues(record, key).length ? 'same' : 'absent';
     keys[key] = { before, written: value };
     if (existing[key] !== value) changes.push({ key, action: Object.hasOwn(existing, key) ? 'update' : 'add', value });
   }
@@ -70,17 +77,21 @@ export function planSetup(settings, { port, record = null, environment = {}, man
   };
 }
 
-/** Pure plan. Removes keys setup added that still hold setup's value; drifted keys are reported and kept. */
+/**
+ * Pure plan. Removes keys setup added that still hold one of setup's values (the recorded value, or an
+ * earlier one while an update is pending); drifted keys are reported and kept.
+ */
 export function planRevert(settings, record) {
   const remove = [], drifted = [];
   const env = plainObject(settings?.env) ? settings.env : {};
   for (const [key, entry] of Object.entries(plainObject(record?.keys) ? record.keys : {})) {
     if (entry?.before !== 'absent' || !Object.hasOwn(env, key)) continue;
-    if (env[key] === entry.written) remove.push(key);
+    if (ownedValues(record, key).includes(env[key])) remove.push(key);
     else drifted.push(key);
   }
   const nextRecord = drifted.length
-    ? { ...record, keys: Object.fromEntries(drifted.map(key => [key, record.keys[key]])) }
+    // Drifted entries keep only { before, written }: a kept `previous` would show as an un-clearable pending update.
+    ? { ...record, keys: Object.fromEntries(drifted.map(key => [key, { before: record.keys[key].before, written: record.keys[key].written }])) }
     : null;
   return { remove, drifted, nextRecord };
 }
@@ -150,7 +161,10 @@ function writeRecord(recordPath, record) {
   const parent = dirname(recordPath);
   if (!existsSync(parent)) mkdirSync(parent); // Only the immediate parent; the data directory must exist.
   const temporary = atomicText(recordPath, JSON.stringify(record, null, 2) + '\n');
-  renameSync(temporary, recordPath);
+  try { renameSync(temporary, recordPath); } catch (error) {
+    if (existsSync(temporary)) unlinkSync(temporary);
+    throw error;
+  }
 }
 
 function samePath(a, b) { return typeof a === 'string' && typeof b === 'string' && pathKey(a) === pathKey(b); }
@@ -158,8 +172,11 @@ function samePath(a, b) { return typeof a === 'string' && typeof b === 'string' 
 /**
  * Merges telemetryEnv(port) into user `env`, keeping unrelated keys and order. Returns
  * { applied, changed, changes, conflicts, warnings, record }. Conflicts refuse without writing.
- * Throws code SETTINGS_DIR_MISSING, RECORD_MISMATCH, INVALID_SETTINGS, INVALID_RECORD or SETTINGS_CHANGED;
- * none of them writes anything.
+ * Throws code SETTINGS_DIR_MISSING, RECORD_MISMATCH, INVALID_SETTINGS or INVALID_RECORD before writing
+ * anything. A failure while replacing the settings (SETTINGS_CHANGED or a file-system error) leaves the
+ * settings unchanged and may leave a pending record. RECORD_NOT_FINALIZED means the settings were updated
+ * but the pending record could not be cleaned up. Pending records are recognised by setup, revert and
+ * status, and a rerun of setup finalizes them.
  */
 export function applySetup(settingsPath, { port, recordPath, environment = {}, managedPath } = {}) {
   if (!recordPath) throw new Error('A telemetry setup record path is required.');
@@ -183,8 +200,21 @@ export function applySetup(settingsPath, { port, recordPath, environment = {}, m
     const next = { ...(settings ?? {}) };
     next.env = { ...(plainObject(next.env) ? next.env : {}) };
     for (const { key, value } of plan.changes) next.env[key] = value;
-    // The record is written before the settings rename so a crash cannot leave unrecorded writes.
-    replaceIfUnchanged(path, raw, render(next, raw), () => writeRecord(recordPath, nextRecord));
+    // Two phases. A pending record, written before the settings rename, also keeps setup's earlier values
+    // of updated keys, so a failed or interrupted rename leaves both the old and the new values owned
+    // (retry and revert still work). After the rename the clean record replaces it.
+    const pending = { ...nextRecord, keys: { ...nextRecord.keys } };
+    for (const { key, action } of plan.changes) {
+      const previous = action === 'update' ? ownedValues(record, key).filter(value => value !== nextRecord.keys[key].written) : [];
+      if (previous.length) pending.keys[key] = { ...nextRecord.keys[key], previous };
+    }
+    replaceIfUnchanged(path, raw, render(next, raw), () => writeRecord(recordPath, pending));
+    if (pendingUpdate(pending)) {
+      try { writeRecord(recordPath, nextRecord); } catch (error) {
+        throw fail('Claude settings were updated, but the setup record could not be finalized; rerun telemetry setup.',
+          'RECORD_NOT_FINALIZED', { cause: error });
+      }
+    }
   } else if (JSON.stringify(record) !== JSON.stringify(nextRecord)) writeRecord(recordPath, nextRecord);
   return { applied: true, changed, changes: plan.changes, conflicts: [], warnings: plan.warnings, record: nextRecord };
 }
@@ -220,8 +250,12 @@ export function telemetryStatus(settingsPath, { port, recordPath, environment = 
   const result = {
     settings_path: path, settings: 'absent', record: recordState, record_port: record?.port ?? null,
     port: port ?? record?.port ?? null, keys: {}, configured: false, effective: false,
+    record_pending: Boolean(pendingUpdate(record)),
     managed: managed.status, conflicts: [], warnings: [configDirWarning(environment)].filter(Boolean),
   };
+  if (result.record_pending) {
+    result.warnings.push('A previous telemetry setup update did not complete; rerun telemetry setup or telemetry revert.');
+  }
   let settings = null;
   try { settings = readSettings(path).settings; result.settings = settings ? 'ok' : 'absent'; }
   catch { result.settings = 'invalid'; return result; }

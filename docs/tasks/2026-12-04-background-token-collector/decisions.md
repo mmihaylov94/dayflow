@@ -163,3 +163,20 @@ Repair round 1 of max 2. Starts after D011 joins.
 - Accepted deviations confirmed by the reviewer. R4 window (session.json briefly in a tombstone after a failed
   restore, ≤60 s) and the user-level DAYFLOW_AUDIT_HOME requirement go to docs.
 - Repair round 2 not opened for product code; product snapshot 87dc5108 stays frozen.
+
+## X1 repair (prompts/002.md)
+
+- 2026-12-04T10:54Z — Coordinator choice (agent design D029 accepted for implementation, subject to independent review):
+  key entries may carry an optional `previous` list of setup's own earlier values while an update is pending; the
+  record is written pending before the settings rename and clean after it; setup and revert treat `written` and
+  `previous` values as setup-owned. Schema stays 1; existing records unchanged. Reason: covers both a failed rename
+  and an interruption between the two renames; a catch-only restore would not cover interruption. Not a user decision.
+- 2026-12-04T11:01Z — Coordinator dispositions for review 007 optional findings (gate already APPROVED):
+  O1 drifted revert keeps `previous` → ACCEPT (small; avoids a stale pending warning this fix introduced) → W-impl-A.
+  O3 writeRecord temp file left on a failed rename → ACCEPT (two-line cleanup; the fix adds a call site) → W-impl-A.
+  O4 no test for repeated failures at different ports → ACCEPT → W-tests (plus tests for O1/O3).
+  O2 human-readable `status` line lacks the pending state → DEFER: cosmetic, collector.mjs outside the X1 file scope;
+     `status --json` and `telemetry status` report record_pending and the warning; docs say so.
+  O5 docs wording → ACCEPT → W-docs applies the D031 draft with that correction.
+  Evidence note accepted: the two-phase record write is verified in simulation only; the real A6 setup/revert check ran on
+  pre-X1 code.

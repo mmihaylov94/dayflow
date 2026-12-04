@@ -17,7 +17,9 @@ import {
   existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync,
   unlinkSync, utimesSync, writeFileSync,
 } from 'node:fs';
+import fs from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
+import { syncBuiltinESMExports } from 'node:module';
 import { createServer as createTcpServer } from 'node:net';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep, win32 } from 'node:path';
@@ -1206,6 +1208,255 @@ test('[A10] running setup again is a no-op, and a new port updates only values s
   assert.equal(f.record().port, SETTINGS_PORT + 1);
   assert.equal(f.record().keys.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT.written, settings.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT);
   assert.equal(f.record().keys.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT.before, 'absent');
+});
+
+// X1 fault injection: make the NEXT rename whose destination is `targetPath` fail with EPERM, once. Other renames
+// (the key record's, temporary files') are untouched. claude-settings.mjs imports renameSync as a named binding of
+// node:fs, so the patch is applied to the CommonJS object and re-synced into the ESM named exports; it works the same
+// on Windows and Linux and is always undone (t.after, plus the returned restore for early cleanup).
+// `skip` lets that many renames to the target succeed first (e.g. 1 = fail the second write of the record).
+function failNextRenameTo(t, targetPath, { skip = 0 } = {}) {
+  const real = fs.renameSync;
+  const state = { armed: true, failures: 0, seen: 0 };
+  fs.renameSync = function patchedRename(from, to, ...rest) {
+    if (state.armed && pathKey(String(to)) === pathKey(targetPath) && state.seen++ >= skip) {
+      state.armed = false;
+      state.failures += 1;
+      throw Object.assign(new Error("EPERM: operation not permitted, rename '" + from + "' -> '" + to + "'"), {
+        code: 'EPERM', errno: -4048, syscall: 'rename', path: String(from), dest: String(to),
+      });
+    }
+    return real.call(this, from, to, ...rest);
+  };
+  syncBuiltinESMExports();
+  const restore = () => { fs.renameSync = real; syncBuiltinESMExports(); };
+  t.after(restore);
+  return { state, restore };
+}
+
+const leftoversIn = dir => readdirSync(dir).filter(name => name.endsWith('.tmp'));
+const PORT_A = SETTINGS_PORT, PORT_B = SETTINGS_PORT + 1;
+
+// The failed call below is also the "crash between the record rename and the settings rename" case: the injection
+// fails the settings rename, which on the current implementation happens after the record was already replaced.
+// (A fix may order the writes differently; the assertions only describe behaviour, never the order of the writes.)
+async function configureThenFailUpdate(t, f) {
+  assert.equal((await applySetup(f.settingsPath, f.options({ port: PORT_A }))).applied, true);
+  const before = f.raw();
+  const injection = failNextRenameTo(t, f.settingsPath);
+  const outcome = await attempt(() => applySetup(f.settingsPath, f.options({ port: PORT_B })));
+  injection.restore();
+  assert.equal(injection.state.failures, 1, 'the injected EPERM fired on the settings rename');
+  assert.equal(outcome.error?.code, 'EPERM', 'the failure is surfaced, not swallowed: ' + JSON.stringify(outcome.result ?? outcome.error?.message));
+  assert.equal(f.raw(), before, 'a failed replacement leaves the settings bytes unchanged (still the first port)');
+  assert.equal(JSON.parse(before).env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT, 'http://127.0.0.1:' + PORT_A + '/v1/logs');
+  assert.deepEqual(leftoversIn(dirname(f.settingsPath)), [], 'no temporary file left next to the settings');
+  assert.deepEqual(leftoversIn(dirname(f.recordPath)), [], 'no temporary file left next to the record');
+  return before;
+}
+
+test('[A10][X1] after an EPERM on the settings replacement (also the crash-after-record-write state) a retry of the update succeeds and revert restores the original', async t => {
+  const f = settingsFixture(t, original());
+  await configureThenFailUpdate(t, f);
+  const retry = await applySetup(f.settingsPath, f.options({ port: PORT_B }));
+  assert.equal(retry.applied, true, 'the retry is not blocked by a conflict: ' + JSON.stringify(retry.conflicts));
+  assert.deepEqual(retry.conflicts, []);
+  const configured = f.read();
+  for (const key of MANAGED_KEYS) assert.equal(configured.env[key], telemetryEnv(PORT_B)[key], key);
+  assert.equal(configured.env.ZZ_UNRELATED, '1');
+  assert.equal(configured.env.ANTHROPIC_AUTH_TOKEN, 'secret-marker', 'unrelated values are preserved exactly');
+  assert.deepEqual(Object.keys(configured).slice(0, Object.keys(original()).length), Object.keys(original()), 'top-level key order is preserved');
+  assert.deepEqual(Object.keys(configured.env).slice(0, 2), Object.keys(original().env), 'unrelated env keys keep their order');
+  assert.equal(configured.theme, 'dark');
+  assert.equal(telemetryStatus(f.settingsPath, { port: PORT_B, recordPath: f.recordPath, environment: {} }).configured, true);
+  const reverted = applyRevert(f.settingsPath, { recordPath: f.recordPath });
+  assert.deepEqual(reverted.drifted, [], 'every setup-owned value is recognised as setup\'s own');
+  assert.deepEqual([...reverted.removed].sort(), [...MANAGED_KEYS].sort(), 'all managed keys are removed');
+  assert.deepEqual(f.read(), original(), 'the original settings are restored exactly');
+  assert.equal(existsSync(f.recordPath), false, 'the record is gone after a complete revert');
+});
+
+test('[A10][X1] reverting right after a failed settings replacement removes the values that are in the file and keeps unrelated settings', async t => {
+  const f = settingsFixture(t, original());
+  await configureThenFailUpdate(t, f);
+  const reverted = applyRevert(f.settingsPath, { recordPath: f.recordPath });
+  assert.deepEqual(reverted.drifted, [], 'the first port\'s values still in the file are not reported as drift');
+  assert.deepEqual([...reverted.removed].sort(), [...MANAGED_KEYS].sort(), 'all managed keys are removed');
+  const after = f.read();
+  assert.deepEqual(after, original(), 'only setup-owned values were removed; everything else is as it was');
+  assert.equal(after.env.ANTHROPIC_AUTH_TOKEN, 'secret-marker');
+  for (const key of MANAGED_KEYS) assert.ok(!Object.hasOwn(after.env, key), key + ' was removed');
+  assert.equal(existsSync(f.recordPath), false, 'nothing is left recorded');
+  assert.equal(applyRevert(f.settingsPath, { recordPath: f.recordPath }).removed.length, 0, 'a second revert is a no-op');
+});
+
+test('[A10][X1] a successful update of the port keeps working: 51234 to 51235 to 51236, then revert restores the original', async t => {
+  const f = settingsFixture(t, original());
+  for (const port of [PORT_A, PORT_B, PORT_B + 1]) {
+    const result = await applySetup(f.settingsPath, f.options({ port }));
+    assert.equal(result.applied, true, 'port ' + port + ': ' + JSON.stringify(result.conflicts));
+    assert.deepEqual(result.conflicts, []);
+    for (const key of MANAGED_KEYS) assert.equal(f.read().env[key], telemetryEnv(port)[key], port + ' ' + key);
+    assert.equal(f.read().env.ANTHROPIC_AUTH_TOKEN, 'secret-marker');
+    assert.deepEqual(leftoversIn(dirname(f.settingsPath)), []);
+  }
+  const reverted = applyRevert(f.settingsPath, { recordPath: f.recordPath });
+  assert.deepEqual(reverted.drifted, []);
+  assert.deepEqual([...reverted.removed].sort(), [...MANAGED_KEYS].sort());
+  assert.deepEqual(f.read(), original());
+  assert.equal(existsSync(f.recordPath), false);
+});
+
+test('[A10][X1] status reports a pending record after a failed settings replacement, and not once the retry has finished', async t => {
+  const f = settingsFixture(t, original());
+  const status = () => telemetryStatus(f.settingsPath, { port: PORT_B, recordPath: f.recordPath, environment: {} });
+  assert.equal((await applySetup(f.settingsPath, f.options({ port: PORT_A }))).applied, true);
+  assert.equal(telemetryStatus(f.settingsPath, { port: PORT_A, recordPath: f.recordPath, environment: {} }).record_pending, false, 'a plain setup leaves a clean record');
+  await configureThenFailUpdate(t, f);
+  const pending = status();
+  assert.equal(pending.record_pending, true);
+  assert.ok(pending.warnings.some(warning => /did not complete/i.test(warning)), JSON.stringify(pending.warnings));
+  assert.equal(pending.configured, false, 'the file still holds the first port, so the new port is not configured');
+  assert.equal((await applySetup(f.settingsPath, f.options({ port: PORT_B }))).applied, true);
+  const done = status();
+  assert.equal(done.record_pending, false);
+  assert.equal(done.configured, true);
+  assert.ok(!done.warnings.some(warning => /did not complete/i.test(warning)));
+});
+
+test('[A10][X1] an interruption after the settings replacement (record not finalized) is reported, rerunning setup finalizes it, and revert restores the original', async t => {
+  const f = settingsFixture(t, original());
+  assert.equal((await applySetup(f.settingsPath, f.options({ port: PORT_A }))).applied, true);
+  // The update writes the record twice (before and after the settings rename); fail the second write.
+  const injection = failNextRenameTo(t, f.recordPath, { skip: 1 });
+  const outcome = await attempt(() => applySetup(f.settingsPath, f.options({ port: PORT_B })));
+  injection.restore();
+  assert.equal(injection.state.failures, 1, 'the injected EPERM fired on the final record write');
+  assert.deepEqual(leftoversIn(dirname(f.recordPath)), [], 'O3: the failed record write leaves no temporary file next to the record');
+  assert.deepEqual(leftoversIn(dirname(f.settingsPath)), [], 'O3: and none next to the settings');
+  assert.equal(outcome.error?.code, 'RECORD_NOT_FINALIZED', String(outcome.error?.message ?? JSON.stringify(outcome.result)));
+  assert.doesNotMatch(outcome.error.message, /nothing was changed/i, 'the settings WERE changed, and the message must not claim otherwise');
+  assert.match(outcome.error.message, /rerun/i, 'the message tells the user what to do');
+  for (const key of MANAGED_KEYS) assert.equal(f.read().env[key], telemetryEnv(PORT_B)[key], 'the settings hold the new values: ' + key);
+  assert.equal(f.read().env.ANTHROPIC_AUTH_TOKEN, 'secret-marker');
+  const status = () => telemetryStatus(f.settingsPath, { port: PORT_B, recordPath: f.recordPath, environment: {} });
+  const pending = status();
+  assert.equal(pending.record_pending, true);
+  assert.ok(pending.warnings.some(warning => /did not complete/i.test(warning)), JSON.stringify(pending.warnings));
+  assert.equal(pending.configured, true, 'the new port is in effect');
+  // Rerunning setup finalizes the record without touching the settings content.
+  const settingsBefore = f.raw();
+  const rerun = await applySetup(f.settingsPath, f.options({ port: PORT_B }));
+  assert.equal(rerun.applied, true, JSON.stringify(rerun.conflicts));
+  assert.equal(f.raw(), settingsBefore, 'the settings bytes are unchanged by the finalizing rerun');
+  const done = status();
+  assert.equal(done.record_pending, false);
+  assert.equal(done.configured, true);
+  assert.ok(!done.warnings.some(warning => /did not complete/i.test(warning)));
+  // A further rerun writes nothing at all.
+  const recordBytes = readFileSync(f.recordPath, 'utf8');
+  const again = await applySetup(f.settingsPath, f.options({ port: PORT_B }));
+  assert.equal(again.applied, true);
+  assert.equal(again.changed, false);
+  assert.equal(readFileSync(f.recordPath, 'utf8'), recordBytes, 'the record is not rewritten');
+  assert.equal(f.raw(), settingsBefore, 'the settings are not rewritten');
+  const reverted = applyRevert(f.settingsPath, { recordPath: f.recordPath });
+  assert.deepEqual(reverted.drifted, []);
+  assert.deepEqual([...reverted.removed].sort(), [...MANAGED_KEYS].sort());
+  assert.deepEqual(f.read(), original());
+  assert.equal(existsSync(f.recordPath), false);
+});
+
+test('[A10][X1] reverting while the record is still not finalized removes the new values and restores the original', async t => {
+  const f = settingsFixture(t, original());
+  assert.equal((await applySetup(f.settingsPath, f.options({ port: PORT_A }))).applied, true);
+  const injection = failNextRenameTo(t, f.recordPath, { skip: 1 });
+  const outcome = await attempt(() => applySetup(f.settingsPath, f.options({ port: PORT_B })));
+  injection.restore();
+  assert.equal(outcome.error?.code, 'RECORD_NOT_FINALIZED');
+  const reverted = applyRevert(f.settingsPath, { recordPath: f.recordPath });
+  assert.deepEqual(reverted.drifted, []);
+  assert.deepEqual([...reverted.removed].sort(), [...MANAGED_KEYS].sort());
+  assert.deepEqual(f.read(), original());
+  assert.equal(existsSync(f.recordPath), false);
+});
+
+async function failUpdateTo(t, f, port) {
+  const before = f.raw();
+  const injection = failNextRenameTo(t, f.settingsPath);
+  const outcome = await attempt(() => applySetup(f.settingsPath, f.options({ port })));
+  injection.restore();
+  assert.equal(injection.state.failures, 1, 'the injected EPERM fired on the settings rename (port ' + port + ')');
+  assert.equal(outcome.error?.code, 'EPERM', 'the failure is surfaced (port ' + port + '): ' + JSON.stringify(outcome.result ?? outcome.error?.message));
+  assert.equal(f.raw(), before, 'a failed replacement leaves the settings bytes unchanged (port ' + port + ')');
+  assert.deepEqual(leftoversIn(dirname(f.settingsPath)), [], 'no temporary file next to the settings');
+  assert.deepEqual(leftoversIn(dirname(f.recordPath)), [], 'no temporary file next to the record');
+}
+
+test('[A10][X1][O1] a drifted key after a failed update is kept and reported, and the leftover record no longer claims a pending update', async t => {
+  const f = settingsFixture(t, original());
+  await configureThenFailUpdate(t, f); // 51234 configured, 51235 failed: the record is pending
+  const driftKey = 'OTEL_EXPORTER_OTLP_LOGS_ENDPOINT'; // a key whose value carries the port, so it is the one with a previous value
+  const edited = f.read();
+  edited.env[driftKey] = 'http://foreign.invalid/v1/logs';
+  writeFileSync(f.settingsPath, JSON.stringify(edited, null, 2) + '\n');
+  const reverted = applyRevert(f.settingsPath, { recordPath: f.recordPath });
+  assert.deepEqual(reverted.drifted, [driftKey], 'the key the user changed is reported');
+  assert.deepEqual([...reverted.removed].sort(), MANAGED_KEYS.filter(key => key !== driftKey).sort(), 'every other setup-owned key is removed');
+  const after = f.read();
+  assert.equal(after.env[driftKey], 'http://foreign.invalid/v1/logs', 'the user\'s value is kept');
+  assert.equal(after.env.ZZ_UNRELATED, '1');
+  assert.equal(after.env.ANTHROPIC_AUTH_TOKEN, 'secret-marker');
+  assert.equal(after.theme, 'dark');
+  for (const key of MANAGED_KEYS.filter(key => key !== driftKey)) assert.ok(!Object.hasOwn(after.env, key), key + ' was removed');
+  const record = f.record();
+  assert.deepEqual(Object.keys(record.keys), [driftKey], 'only the drifted key stays recorded, so a later revert can retry');
+  assert.ok(!('previous' in record.keys[driftKey]), 'the remaining entry carries no previous values');
+  const status = telemetryStatus(f.settingsPath, { port: PORT_B, recordPath: f.recordPath, environment: {} });
+  assert.equal(status.record_pending, false, 'a record that only tracks a drifted key is not a pending update');
+  assert.ok(!status.warnings.some(warning => /did not complete/i.test(warning)), JSON.stringify(status.warnings));
+});
+
+test('[A10][X1][O4] repeated failures to different ports: the retry of the last port succeeds and revert restores the original', async t => {
+  const f = settingsFixture(t, original());
+  const [first, second, third] = [PORT_A, PORT_B, PORT_B + 1];
+  assert.equal((await applySetup(f.settingsPath, f.options({ port: first }))).applied, true);
+  await failUpdateTo(t, f, second);
+  await failUpdateTo(t, f, third);
+  for (const key of MANAGED_KEYS) assert.equal(f.read().env[key], telemetryEnv(first)[key], 'the file still holds the first port: ' + key);
+  const retry = await applySetup(f.settingsPath, f.options({ port: third }));
+  assert.equal(retry.applied, true, 'the retry is not blocked by a conflict: ' + JSON.stringify(retry.conflicts));
+  assert.deepEqual(retry.conflicts, []);
+  const configured = f.read();
+  for (const key of MANAGED_KEYS) assert.equal(configured.env[key], telemetryEnv(third)[key], key);
+  assert.equal(configured.env.ZZ_UNRELATED, '1');
+  assert.equal(configured.env.ANTHROPIC_AUTH_TOKEN, 'secret-marker');
+  assert.deepEqual(Object.keys(configured).slice(0, Object.keys(original()).length), Object.keys(original()), 'top-level key order is preserved');
+  const status = telemetryStatus(f.settingsPath, { port: third, recordPath: f.recordPath, environment: {} });
+  assert.equal(status.record_pending, false);
+  assert.equal(status.configured, true);
+  const reverted = applyRevert(f.settingsPath, { recordPath: f.recordPath });
+  assert.deepEqual(reverted.drifted, []);
+  assert.deepEqual([...reverted.removed].sort(), [...MANAGED_KEYS].sort());
+  assert.deepEqual(f.read(), original());
+  assert.equal(existsSync(f.recordPath), false);
+});
+
+test('[A10][X1][O4] after two failed updates to different ports, revert removes the first port\'s values with no drift and keeps unrelated settings', async t => {
+  const f = settingsFixture(t, original());
+  assert.equal((await applySetup(f.settingsPath, f.options({ port: PORT_A }))).applied, true);
+  await failUpdateTo(t, f, PORT_B);
+  await failUpdateTo(t, f, PORT_B + 1);
+  const status = telemetryStatus(f.settingsPath, { port: PORT_B + 1, recordPath: f.recordPath, environment: {} });
+  assert.equal(status.record_pending, true, 'the update did not complete');
+  const reverted = applyRevert(f.settingsPath, { recordPath: f.recordPath });
+  assert.deepEqual(reverted.drifted, [], 'the first port\'s values are still recognised as setup\'s own');
+  assert.deepEqual([...reverted.removed].sort(), [...MANAGED_KEYS].sort());
+  const after = f.read();
+  assert.deepEqual(after, original(), 'only setup-owned values were removed');
+  assert.equal(after.env.ANTHROPIC_AUTH_TOKEN, 'secret-marker');
+  assert.equal(existsSync(f.recordPath), false, 'nothing is left recorded');
+  assert.equal(applyRevert(f.settingsPath, { recordPath: f.recordPath }).removed.length, 0, 'a second revert is a no-op');
 });
 
 test('[A10][F2] setup refuses conflicting settings without printing their values and leaves the file untouched', async t => {

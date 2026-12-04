@@ -31,3 +31,27 @@ Observed checks at head cddb1af (PR head verified equal to local HEAD):
 CI repair: W-tests made the casing assertion platform-aware (D026, test-only); reviewed by W-reviewer (D027).
 The next commit carries that fix plus these records; its own exact-head checks are recorded in the PR body and the
 final report (no self-referential commit loop). PR stays draft: manual acceptance M1 is NOT RUN.
+
+## Observed checks at head 6111ccd (recorded after the fact from the 08:38Z observation)
+
+Commit 6111ccd9352681c50040a024b4fa7fd99b6b2828 (CI test fix + records), PR head verified equal to local HEAD.
+
+| Check | Run | Attempt | Result |
+| --- | --- | --- | --- |
+| Workflow tooling checks (Linux) | https://github.com/mmihaylov94/dayflow/actions/runs/47299020231 | 1 | success (08:37:19Z) |
+| Workflow tooling checks (Windows) | https://github.com/mmihaylov94/dayflow/actions/runs/47299020231 | 1 | success (08:37:57Z) |
+| Android checks | https://github.com/mmihaylov94/dayflow/actions/runs/47299020250 | 1 | failure (08:38:07Z) — HTTP 429 from Maven Central (infrastructure) |
+| Android checks | https://github.com/mmihaylov94/dayflow/actions/runs/47299020250 | 3 (rerun failed jobs; attempt 2 also 429) | success |
+
+These results apply only to 6111ccd and are superseded by the X1 repair commit below.
+
+## X1 repair publication (prompts/002.md) — prepared 2026-12-04T11:08Z
+
+Authority: prompts/002.md asks to commit and push the verified changes and update PR #7; keep draft; do not merge.
+Gates: external finding X1 accepted (reviews/006); regression failed before the fix (verification.md, D028); fix and
+optional follow-ups reviewed and APPROVED (reviews/007, reviews/008); final frozen content passed the CI test set
+195/195 and the validator (D038); docs paragraph applied and reviewed; audit snapshot refreshed 11:05:50Z (provisional).
+Changed in this commit: tools/workflow/claude-settings.mjs, tools/workflow/collector.test.mjs, docs/AGENT_AUDIT.md
+(one paragraph), task records. No app, Android workflow, scheduler or process code changed.
+Manual acceptance M1 remains NOT RUN (user); PR stays draft. Exact-head CI for this commit is observed after push and
+reported in the final report (no self-referential commit).

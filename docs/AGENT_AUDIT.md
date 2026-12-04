@@ -114,10 +114,13 @@ Sessions outside registered, hooked repositories are deleted as unknown within 2
 repository, set `OTEL_LOGS_EXPORTER=none` in its local settings and restart Claude. This opt-out is
 **not verified**.
 
-No byte backup of `settings.json` is made. Setup keeps a record of the keys it added and their values;
-`telemetry revert` and `uninstall` remove only keys that still hold the recorded value and report
-changed keys by name. Managed settings are checked only at a known path, so `status` may show
-`effective=unknown`.
+No byte backup of `settings.json` is made. Setup keeps a record of the keys it added and the values it
+wrote. During an update the record is written first and also keeps the values being replaced, so a
+failed or interrupted setup can be rerun or reverted safely; rerunning setup completes it.
+`telemetry revert` and `uninstall` remove only keys that still hold a value setup wrote and report
+changed keys by name. While an update is pending, `telemetry status` and `status --json` report
+`record_pending` with a warning; the plain `status` summary line does not show it. Managed settings
+are checked only at a known path, so `status` may show `effective=unknown`.
 
 ### Limits
 

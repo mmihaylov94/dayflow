@@ -222,3 +222,71 @@ D023 sent text expands reviews/decisions paths with the task directory; otherwis
 - 08:33Z Android checks rerun (attempt 2) on cddb1af: SUCCESS (first attempt's HTTP 429 was transient).
 | D027 | 08:34Z | W-reviewer | RESUME (4th assignment) | dayflow-code-reviewer / opus, xhigh | a7603ba44a020ef65 | agents/027-code-reviewer-prompt.md | pending | dispatched (CI test fix review) |
 - ~08:35Z D027 finished: completed. APPROVED (test-only fix; no must-fix). Result agents/027-code-reviewer-result.md (= reviews/005-ci-test-fix.md).
+- 08:38Z Final head 6111ccd: Workflow tooling (Linux, Windows) SUCCESS run 47299020231; Android checks attempt 1 FAILURE
+  (HTTP 429), attempt 3 SUCCESS run 47299020250 (see delivery.md). Final report delivered; task paused at Deliver.
+
+## G11 — Repair round for external finding X1 (prompts/002.md)
+
+Resumed in the same coordinator session 964dc76f-79aa-42d2-ab6c-a6798619fa8c after context compaction (no rebind needed:
+same session, same task). Finding recorded in reviews/006-external-settings-update.md. Product repair rounds used before:
+1 (G8) of 2; this is round 2. Agent handles: W-tests, W-impl-A resumed successfully by runtime ID (SendMessage returned
+"Resuming agent"). W-reviewer not yet contacted.
+Plan: D028 (regression, test file only) and D029 (READ-ONLY fix design) in parallel; D029's implementation step waits
+until D028 shows the regression failing on unchanged production code. Check runner: W-tests only.
+
+| Dispatch | Time | Worker | Mode | Role / requested profile | Runtime ID | Prompt | Result | Outcome |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| D028 | 10:50Z | W-tests | RESUME (7th assignment) | dayflow-test-writer / sonnet, high | aed3dde0f00325966 | agents/028-test-writer-prompt.md | pending | dispatched (failing regression first) |
+| D029 | 10:51Z | W-impl-A | RESUME (3rd assignment) | dayflow-implementer / opus, high | a9828225c609fca36 | agents/029-implementer-a-prompt.md | pending | dispatched (READ ONLY design) |
+D028/D029 sent text is a pointer to the saved prompt file (full path); the saved file is the exact brief.
+- ~10:53Z D029 finished: completed (READ ONLY design; no edits). Result agents/029-implementer-a-result.md (from the
+  notification; output file empty). Runtime 45724 ms, 2 tools. D028 still running (overlap observed).
+- ~10:55Z D028 finished: completed. Result agents/028-test-writer-result.md. Regression FAILS on unchanged production
+  code for the reported reason (retry conflict on OTEL_EXPORTER_OTLP_LOGS_ENDPOINT; revert reports it drifted); control
+  test passes; full file 126/124 pass/2 fail. collector.test.mjs sha256 3bbc64a0…c3ac verified by coordinator.
+  Runtime 158289 ms, 7 tools.
+
+| Dispatch | Time | Worker | Mode | Role / requested profile | Runtime ID | Prompt | Result | Outcome |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| D030 | 10:55Z | W-impl-A | RESUME (4th assignment) | dayflow-implementer / opus, high | a9828225c609fca36 | agents/030-implementer-a-prompt.md | pending | dispatched (implement X1 fix) |
+| D031 | 10:55Z | W-docs | RESUME (3rd assignment) | dayflow-docs-updater / sonnet, medium | a052bf2cfc13c579d | agents/031-docs-updater-prompt.md | pending | dispatched (READ ONLY draft, parallel) |
+Both sent in one message; sent text is a pointer to the saved prompt file. Active agents: 2.
+- ~10:56Z D031 finished: completed (READ ONLY draft, one AGENT_AUDIT.md paragraph). Result agents/031-docs-updater-result.md. Runtime 11572 ms, 4 tools. D030 still running.
+- ~10:57Z D030 finished: completed. Result agents/030-implementer-a-result.md. claude-settings.mjs only (+40/-10);
+  focused settings tests 24/24 incl. the 3 X1 tests; sha256 597d4523…63af verified by coordinator. Runtime 93352 ms, 14 tools.
+  Production file frozen from here. Delta .dayflow/review/x1-delta-d030.patch (230 lines, vs 6111ccd).
+
+| Dispatch | Time | Worker | Mode | Role / requested profile | Runtime ID | Prompt | Result | Outcome |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| D032 | 10:57Z | W-tests | RESUME (8th assignment) | dayflow-test-writer / sonnet, high | aed3dde0f00325966 | agents/032-test-writer-prompt.md | pending | dispatched (extra X1 tests, then single check runner) |
+| D033 | 10:57Z | W-reviewer | RESUME (5th assignment) | dayflow-code-reviewer / opus, xhigh | a7603ba44a020ef65 | agents/033-code-reviewer-prompt.md | pending | dispatched (READ ONLY review, parallel) |
+Both sent in one message. Reviewer started on frozen production content while W-tests adds test-only coverage; the test
+delta and check results go to the reviewer before its gate closes. W-reviewer handle resumed successfully. Active agents: 2.
+- ~11:00Z D032 finished: completed. Result agents/032-test-writer-result.md. CI test set 192/192 pass, validator OK, no
+  product defects; hashes before/after identical (claude-settings 597d4523…63af, collector.test 9d3410b5…7e95), verified
+  by coordinator. Runtime 147249 ms, 4 tools. Content frozen.
+| D034 | 11:00Z | W-reviewer | RELAY into running D033 | — | a7603ba44a020ef65 | agents/034-relay-reviewer-prompt.md | in D033 result | relay (check results + test delta) |
+- ~11:03Z D033 first notification: approve, no must-fix; 5 optional findings (O1 drifted revert keeps previous → stale pending warning; O2 human status line lacks pending; O3 writeRecord temp leftover; O4 no clean-record assertion after port update; O5 docs wording). Gate held open pending D034 relay; runtime auto-resumed the agent with D034. Runtime 182721 ms, 16 tools. Result agents/033-code-reviewer-result.md.
+- ~11:01Z D033 gate-closing notification: APPROVED, no must-fix (includes D034 relay). Saved as reviews/007-x1-repair-review.md.
+  Runtime 209814 ms, 18 tools. Dispositions in decisions.md 11:01Z (O1, O3, O4, O5 accept; O2 defer).
+
+G12 — optional-finding follow-up (parallel; 3 active agents; disjoint files)
+| Dispatch | Time | Worker | Mode | Role / requested profile | Runtime ID | Prompt | Result | Outcome |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| D035 | 11:02Z | W-impl-A | RESUME (5th assignment) | dayflow-implementer / opus, high | a9828225c609fca36 | agents/035-implementer-a-prompt.md | pending | dispatched (O1, O3; claude-settings.mjs) |
+| D036 | 11:02Z | W-tests | RESUME (9th assignment) | dayflow-test-writer / sonnet, high | aed3dde0f00325966 | agents/036-test-writer-prompt.md | pending | dispatched (tests for O1/O3/O4; no runs yet) |
+| D037 | 11:02Z | W-docs | RESUME (4th assignment) | dayflow-docs-updater / sonnet, medium | a052bf2cfc13c579d | agents/037-docs-updater-prompt.md | pending | dispatched (apply AGENT_AUDIT.md paragraph) |
+All three sent in one message. Join: all three done → W-tests single full check run → W-reviewer targeted verification.
+- ~11:02Z D037 finished: completed. AGENT_AUDIT.md paragraph only (+7/-4). Coordinator review: matches reviewed behavior; status --json nests telemetryStatus (collector.mjs ~L801-804, when the data dir exists and a port is known), so record_pending appears there. Accepted. Runtime 7534 ms, 2 tools. Result agents/037-docs-updater-result.md.
+- ~11:02Z D035 finished: completed (O1, O3). claude-settings.mjs sha256 72e8f26b…2024; focused 32/32. Runtime 33093 ms, 4 tools. Result agents/035-implementer-a-result.md. Production frozen again.
+- ~11:02Z D036 finished: completed (tests for O1, O3, O4 written; not run as instructed). collector.test.mjs ba91d2ad…7b7f.
+  Runtime 38333 ms, 3 tools. Result agents/036-test-writer-result.md. G12 writers joined.
+  Frozen 11:02Z: claude-settings.mjs 72e8f26b…2024, collector.test.mjs ba91d2ad…7b7f, docs/AGENT_AUDIT.md 2bbe6a2b…abdc;
+  full delta .dayflow/review/x1-delta-final.patch (423 lines); G12 delta .dayflow/review/x1-g12-delta.diff.
+| D038 | 11:03Z | W-tests | RESUME (10th assignment) | dayflow-test-writer / sonnet, high | aed3dde0f00325966 | agents/038-test-writer-prompt.md | pending | dispatched (single check runner, frozen content) |
+| D039 | 11:03Z | W-reviewer | RESUME (6th assignment) | dayflow-code-reviewer / opus, xhigh | a7603ba44a020ef65 | agents/039-code-reviewer-prompt.md | pending | dispatched (READ ONLY targeted verification, parallel) |
+- ~11:04Z D039 first notification: approve, no must-fix, no new optional; gate held open pending D038. Runtime 51334 ms, 6 tools. Result agents/039-code-reviewer-result.md.
+- ~11:05Z D038 finished: completed. 195/195 pass, validator OK, hashes unchanged (coordinator-verified). Runtime 182330 ms, 5 tools. Result agents/038-test-writer-result.md.
+| D040 | 11:05Z | W-reviewer | RESUME into D039 gate (agent had stopped) | dayflow-code-reviewer / opus, xhigh | a7603ba44a020ef65 | agents/040-relay-reviewer-prompt.md | reviews/008-x1-followup-review.md | completed ~11:06Z: gate CLOSED, APPROVED (runtime 14691 ms, 2 tools) |
+- 11:06Z Safety baseline re-checked (settings 38690bb2114bd92e; 0 Dayflow tasks; no %LOCALAPPDATA%\Dayflow; 4319 health 200).
+  All G11/G12 workers idle. Repair round 2 closed (no third round). Next: audit export, commit, push, CI.

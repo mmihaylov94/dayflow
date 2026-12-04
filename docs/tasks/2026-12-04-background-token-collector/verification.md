@@ -82,3 +82,28 @@ Hosted Linux failure on cddb1af ([A16][R10] casing assertion) fixed test-only by
 (D027, reviews/005-ci-test-fix.md). Local Windows: collector.test.mjs 123/123 (W-tests and coordinator rerun 08:34Z);
 validate PASS. collector.test.mjs sha256 fe272243…3715; product code unchanged. Linux evidence = the hosted Linux job on
 the next head (recorded in the PR body / final report).
+
+## Repair round 2 — external finding X1 (prompts/002.md)
+
+All runs local Windows (Node from PATH), isolated temporary sandboxes only (DAYFLOW_REQUIRE_OVERRIDES=1 guard in the test
+file). Simulated tests; the settings rename failure is injected (fs.renameSync patched + syncBuiltinESMExports()).
+
+| Step | Content | Command | Result | Runner |
+| --- | --- | --- | --- | --- |
+| Regression before fix (D028) | claude-settings.mjs unchanged from 6111ccd; collector.test.mjs 3bbc64a0…c3ac | `node --test tools/workflow/collector.test.mjs` | 126 tests: 124 pass, **2 fail** (the X1 tests: retry conflict on OTEL_EXPORTER_OTLP_LOGS_ENDPOINT; revert reports it drifted); successful-update control passes | W-tests |
+| Fix, focused (D030) | claude-settings.mjs 597d4523…63af | `node --test --test-name-pattern "X1\|A10\|telemetry\|settings" …collector.test.mjs` | 24/24 pass | W-impl-A |
+| Full set (D032) | claude-settings 597d4523…63af; collector.test 9d3410b5…7e95 | `node --test tools/workflow/workflow.test.mjs tools/workflow/agent-audit.test.mjs tools/workflow/collector.test.mjs`; `node tools/workflow/validate.mjs` | 192/192 pass; validator OK | W-tests |
+| **Final frozen content (D038)** | claude-settings 72e8f26b…2024; collector.test ba91d2ad…7b7f; docs/AGENT_AUDIT.md 2bbe6a2b…abdc | same CI test set + validator, 11:03:02–11:04:47Z | **195/195 pass, 0 skipped; validator OK**; hashes identical before/after (coordinator-verified) | W-tests |
+
+Covered by tests: failed settings replacement (EPERM) then retry and revert; revert straight after the failure; status
+pending → cleared; interruption after the settings rename (RECORD_NOT_FINALIZED, rerun finalizes, further rerun writes
+nothing, revert restores original); revert while not finalized; drifted revert drops `previous` (no stale pending
+warning); no temp file left after a failed record write; two consecutive failed updates to different ports, then retry or
+revert; successful updates 51234 → 51235 → 51236 → revert.
+
+Not rerun for X1: the opt-in real lifecycle and real Claude checks (no scheduler/process code changed). The two-phase
+record write is verified **in simulation only**; the real A6 setup/revert check (snapshot 2) ran on the pre-X1 settings
+code. Linux execution of the new tests: pending hosted CI on the new head.
+
+Safety baseline re-checked 11:06Z: real settings sha256 prefix 38690bb2114bd92e (unchanged); 0 Dayflow scheduled tasks;
+%LOCALAPPDATA%\Dayflow absent; 127.0.0.1:4319/health 200.

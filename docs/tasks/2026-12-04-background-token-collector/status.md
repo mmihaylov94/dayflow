@@ -1,20 +1,19 @@
 # Task status
 
-Stage: Deliver — PR #7 draft; CI repair commit (test-only fix + records) being published.
-Latest plan: plans/002-final.md amended by plans/003-critique-corrections.md; J0 decisions and R-series dispositions in decisions.md.
-Session: 964dc76f-79aa-42d2-ab6c-a6798619fa8c bound 2026-12-04T05:59:39Z.
+Stage: Deliver (repair round 2, external finding X1, prompts/002.md) — committing and pushing to PR #7 (draft), then exact-head CI.
+Previous delivery: PR #7 draft at 6111ccd with all hosted checks green (delivery.md); superseded by the X1 commit.
+Latest plan: plans/002-final.md amended by plans/003-critique-corrections.md; decisions.md (J0, R-series, X1 entries).
+Session: 964dc76f-79aa-42d2-ab6c-a6798619fa8c bound 2026-12-04T05:59:39Z (same session resumed after compaction).
 
-Workers:
-- W-impl-A (a9828225c609fca36): idle; D014 done (agent-audit write 07:52:25Z; J2 live hook PASS).
-- W-impl-B (a8ae73b3c78319f62): idle; D015 done (collector.mjs only).
-- W-tests (aed3dde0f00325966): idle; D020 done (all checks PASS).
-- W-reviewer (a7603ba44a020ef65): idle; D025 APPROVED (reviews/004-code-gate.md).
-- W-docs (a052bf2cfc13c579d): idle; D023 applied docs.
-- W-planner, W-critic, W-research: idle.
+Workers (all idle; handles resumed successfully by runtime ID in G11/G12):
+- W-tests (aed3dde0f00325966): D028 regression, D032/D036 tests, D038 final checks 195/195 + validator.
+- W-impl-A (a9828225c609fca36): D029 design, D030 fix, D035 O1/O3 (claude-settings.mjs 72e8f26b…2024).
+- W-reviewer (a7603ba44a020ef65): D033 APPROVED (reviews/007), D039 APPROVED (reviews/008).
+- W-docs (a052bf2cfc13c579d): D031 draft, D037 applied AGENT_AUDIT.md paragraph.
+- W-impl-B, W-planner, W-critic, W-research: not used in this round.
 
-Changed files: tools/workflow/{agent-audit,audit-report,validate,workflow.test}.mjs (modified);
-tools/workflow/{audit-store,claude-settings,collector,collector-windows,collector.test,collector-lifecycle.test}.mjs and
-.github/workflows/workflow-tools.yml (new); task record.
-Open findings: none blocking; deferred RR2/RR3/RR4-product/nits recorded as limitations (decisions.md).
-Verification: verification.md snapshot 2 — simulated 187/189 (2 opt-in skipped), validator, REAL lifecycle 14/0/1, REAL Claude PASS. Manual M1 pending (user).
-Next: push the CI-repair/audit commit; verify all checks on that exact head (recorded in PR body and final report); keep draft for M1; final report.
+Open findings: none blocking. X1 fixed (reviews/006–008). O2 deferred (status summary line lacks record_pending).
+Earlier deferred RR2/RR3/RR4/nits unchanged.
+Verification: verification.md "Repair round 2" — simulated only; real lifecycle/Claude checks not rerun for X1.
+Manual M1 pending (user). PR stays draft. Product repair rounds used: 2 of 2.
+Next: commit + push; verify exact-head CI on the new commit; final report.
