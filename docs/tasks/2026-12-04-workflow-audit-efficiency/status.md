@@ -1,16 +1,16 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-04T16:47:25.022Z.
+Recorded through: 2026-12-04T16:50:28.473Z.
 
-Stage: Local work complete; not published
+Stage: Delivery observed: published
 
-Next: Await owner review or explicit publication instructions.
+Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
 
-Evidence: [evidence/003-local-acceptance.md](evidence/003-local-acceptance.md)
+Evidence: [evidence/004-publication.md](evidence/004-publication.md)
 
-Recorded open items (not automatically cleared by delivery):
-- Publish task branch and verify all current-head CI checks
+PR: https://github.com/mmihaylov94/dayflow/pull/9
+Observed head: f7fdeb95cd2b719741d24d49a03ca3723d48682b
 
 | Worker | Role | Runtime ID | Reported state |
 | --- | --- | --- | --- |
