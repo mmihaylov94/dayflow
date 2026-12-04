@@ -31,7 +31,12 @@ dayflow-test; this skill verifies remote results after a push.
 5. Poll in bounded intervals and keep the user informed. After 15 minutes without completion,
    checkpoint the pending run links and leave draft; do not spin or launch more agents. Continuing this
    same task later rechecks the head. Any new commit invalidates the previous remote result.
-6. When checks and the task's required local/manual acceptance are satisfied, re-fetch headRefOid,
+6. Readiness covers the entire PR, not only the newest task. On a reused branch, read the relevant
+   earlier task records and PR review: carry forward any still-applicable pending manual acceptance
+   and unresolved blockers. Reuse earlier checks only when their evidence is still valid for the
+   current content; rerun affected checks after changes, not every unrelated check. A new task's
+   green checks do not clear older outstanding gates. Record which gates were satisfied, superseded
+   with evidence, or remain open. When all applicable PR checks and acceptance are satisfied, re-fetch headRefOid,
    then gh pr ready <pr>. If it changed, re-evaluate. Never enable auto-merge or merge the PR.
 
 Record each observed SHA, check result, link and time in delivery.md. Subsequent audit-only commits

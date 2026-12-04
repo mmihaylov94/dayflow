@@ -1,23 +1,36 @@
 ---
 name: dayflow-commit
-description: Verify task evidence, stage only reviewed Dayflow changes, commit on a new feature branch, push it and open a draft PR to main when the task authorizes delivery.
+description: Verify current task evidence, commit reviewed Dayflow changes on its recorded feature or bug branch, push and create or update a PR to main when authorized.
 ---
 
-# Verified feature delivery
+# Verified task delivery
 
 This skill is available to the task coordinator; it does not itself grant publication authority.
-Read the recorded task scope and delivery instructions. An explicit full dayflow-task workflow
-authorizes its feature commit/push/PR. A standalone commit request authorizes only a local commit
+Read the recorded task scope and delivery instructions. An explicit full dayflow-task or dayflow-bug
+workflow authorizes its recorded branch commit/push/PR. A standalone commit request authorizes only a local commit
 unless push/PR was also requested. Respect plan-only, local-only and wait-for-review instructions.
 
-1. Inspect git status --short -uall, git diff, git diff --staged, recent log, current branch and remote.
-   Confirm the task's feature branch (never main or detached HEAD), base and expected origin.
-   The branch is created before implementation, not by moving completed work onto main.
+1. Join all active workers before delivery; no background writer may still change this checkout.
+   Inspect git status --short -uall, git diff, git diff --staged, recent log, current branch and remote.
+   Confirm the task's recorded branch (never main, master, origin's default branch or detached HEAD),
+   starting ref/SHA and expected origin. Bug records require bug/. An explicitly selected branch can
+   be reused; otherwise it was created at entry, before edits. Do not create another branch at delivery.
+   On reused branches inspect the complete PR diff against main as well as this task's change; retain
+   earlier evidence, identify inherited work and do not claim this task verified unrelated changes.
    Preserve unrelated staged/unstaged changes. If ownership is mixed within a file, isolate safely or
    ask; never include unrelated hunks just because the filename belongs to the task.
-2. Check the latest plan, critique dispositions, implementation review and documentation report.
+2. Check the latest plan, implementation review and documentation report. Feature tasks require
+   critique dispositions. Ordinary bug tasks instead require confirmed diagnosis, reproduction
+   evidence (preferably the original failing regression), short fix plan and final passing checks.
+   A risky bug plan that needed critique also requires its dispositions. Expected RED evidence belongs
+   in the audit; it never replaces the final GREEN gate.
    No unresolved correctness/data/requirement blockers. Preserve pending manual acceptance explicitly.
-   Check the audit includes every task prompt, Q/A, plan revision and material decision.
+   Check the audit includes every task prompt, Q/A, plan revision and material decision, plus exact
+   initial/resumed handoffs and reports, dispatch outcomes and replacement reasons in agents/execution.md.
+   Do not backfill unknown legacy runtime history; record the gap. A message dispatch is not a passed gate.
+   Export the current agent audit with node tools/workflow/audit-report.mjs <task-dir>; review its
+   metrics/ snapshot and coverage warnings. An in-session export is provisional. Missing metrics
+   must be stated, never fabricated or used to claim zero usage; they do not erase test/review gates.
    Read new files, not just git diff. Exclude credentials, device data, scratch/build output.
 3. Run dayflow-test or reuse its evidence only if it covers the current content. Compare fingerprints;
    record and justify any docs-only delta. Check staged content matches the tested working-tree content.
@@ -29,13 +42,20 @@ unless push/PR was also requested. Respect plan-only, local-only and wait-for-re
    task records. Match the repository's commit style with a short imperative subject and useful why.
    Write multiline commit text to a temporary file and use git commit -F. Never amend, force, bypass
    hooks or change Git identity. Separate unrelated concerns; do not split the audit from its feature.
-5. Verify the commit/tree and working status. For authorized PR delivery, push only this branch with
-   an explicit refspec (git push -u origin HEAD:refs/heads/<feature-branch>). Never push to main.
-   Create one draft PR to main using gh pr create --draft --base main --head <feature-branch>
-   --title <title> --body-file <temporary-file>. First check for an existing PR so recovery is idempotent.
-   Include problem/result, validation, limitations and a repository link to the task record.
+5. Verify the commit/tree and working status. Query PRs for the exact head branch and main base.
+   Before pushing updates to an open ready PR, convert it to draft (gh pr ready <number> --undo).
+   If that fails, stop publication and report why; do not leave unverified updates marked ready.
+   Push only this branch with an explicit refspec (git push -u origin HEAD:refs/heads/<task-branch>).
+   Never push to main. Update the existing open PR rather than creating a duplicate. For a closed,
+   unmerged PR, reopen it when the task calls for continuing/reopening it, then keep it draft for checks;
+   otherwise ask whether to reopen or create a replacement. A merged PR is not reopened: create a new PR
+   only if a real diff remains against main. Record any inherited/dependent work.
+   If no applicable PR exists, create a draft with gh pr create --draft --base main --head <task-branch>
+   --title <title> --body-file <temporary-file>. Use a file for multiline body updates too.
+   Include problem/result, validation, limitations and links to this and relevant earlier task records.
 6. Invoke dayflow-ci. Remote CI cannot precede this first commit/push. Keep the PR draft until its
-   current head satisfies applicable checks and required local/manual acceptance. Do not merge.
+   current head satisfies applicable checks and required local/manual acceptance for the entire PR,
+   including outstanding gates from earlier tasks on a reused branch. Do not merge.
    Failures return through focused fix/test/review/docs and a new commit; recheck that new head.
 7. Record publication and observed check evidence in delivery.md and the PR body. Do not claim a
    commit contains its own hash or its future CI outcome. See the audit closure rule in the workflow
