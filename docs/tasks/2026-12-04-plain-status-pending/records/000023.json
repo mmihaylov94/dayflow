@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "sequence": 23,
+  "recorded_at": "2026-12-04T22:57:19.429Z",
+  "event": {
+    "type": "delivery",
+    "state": "published",
+    "evidence_path": "evidence/004-publication.md",
+    "head_sha": "b4bda8285c3e671c2a79409d11c48672d4f71ef0",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/13",
+    "open_items": [
+      "Closure-head CI and readiness: see PR #13 (not recorded here)",
+      "Owner review of the bug run and merge decision"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/004-publication.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "0e025a982385e48f562ac062a48d655b671eae8b4b6b308779b845b5fdc2c1d0"
+  }
+}

@@ -27,5 +27,6 @@ Generated from immutable records. Recording times are not runtime start/finish t
 | 2026-12-04T22:49:30.365Z | dispatch | D009 / W-reviewer | resume / dayflow-code-reviewer / runtime acbfc88b279777ef5 [records/000020.json](../records/000020.json) · [agents/009-reviewer-prompt.md](../agents/009-reviewer-prompt.md) |
 | 2026-12-04T22:50:34.986Z | result | D009 | completed [records/000021.json](../records/000021.json) · [agents/009-reviewer-result.md](../agents/009-reviewer-result.md) |
 | 2026-12-04T22:51:31.675Z | checkpoint | — | deliver [records/000022.json](../records/000022.json) |
+| 2026-12-04T22:57:19.429Z | delivery | — | published [records/000023.json](../records/000023.json) · [evidence/004-publication.md](../evidence/004-publication.md) |
 
 Preserved handwritten history (not reconstructed as measured events): [records/legacy/status.md](../records/legacy/status.md).
