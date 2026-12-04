@@ -107,3 +107,41 @@ code. Linux execution of the new tests: pending hosted CI on the new head.
 
 Safety baseline re-checked 11:06Z: real settings sha256 prefix 38690bb2114bd92e (unchanged); 0 Dayflow scheduled tasks;
 %LOCALAPPDATA%\Dayflow absent; 127.0.0.1:4319/health 200.
+
+## Manual acceptance 2026-12-04
+
+Owner's Windows installation: source `81c660921a74ffc97b606b023d9f33ded7f6f2f3`, collector
+`1.0.0+e951374e3331`, Node 26.13.1, port 4320. The user performed the VS Code, reboot and sleep
+steps; Codex inspected status and saved request metadata. This section supplements the earlier
+historical pending statements; it does not claim another isolated lifecycle-suite run.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Real-account install, registration and telemetry setup | PASS | Installed and checkout versions match; task enabled, health exit 0, Dayflow routing enabled, telemetry configured, no pending settings record. |
+| Normal VS Code capture | PASS | Two saved API requests inspected directly: Opus 5.5/high (`sdk`) and Haiku 5.5/medium (session title), with token fields and the correct registered Dayflow root. |
+| Reboot and sign-in startup | PASS | User checked health before opening VS Code: new start time `2026-12-04T13:53:53.985Z`, counters 0; a normal post-reboot Claude request then produced 2 stored events, with no rejected batches. |
+| Saved measurements survive reboot | PASS | Both pre-reboot request records remained on disk with the same model and token measurements as the earlier inspection. |
+| Sleep/wake capture | PASS | User's follow-up status showed stored events increasing from 2 to 3, with the same collector start time and no rejected batches. |
+| Per-project token opt-out | PASS, user-run test | During the requested `OTEL_LOGS_EXPORTER=none` test, the supplied before/after status stayed at 9 batches and 3 stored events; collector remained healthy with the same start time. The temporary override was already absent when Codex inspected it afterward. |
+| Capture resumes after removing opt-out | PASS | User confirmed removing the override and testing resumption. Codex then observed 16 batches, 5 stored events, 0 rejections, 0 unknown sessions, and `record_pending=false`; last event `2026-12-04T14:03:39.543Z`. |
+| Battery operation | NOT APPLICABLE on this laptop | User reports the laptop has no battery and explicitly waived this check. Battery behavior is not claimed as tested. |
+
+User confirmations, verbatim:
+
+- "I can't do that. This laptop has no battery. Just assume it is fine"
+- "I've removed the string and restored and tested that capture resumes."
+
+Remaining coverage limits: a standard non-administrator account was not tested; real-account console
+visibility was not separately reported (the earlier isolated no-window test passed). Managed settings
+remain unchecked (`effective=unknown`); actual requests establish capture on this setup. Existing
+rollback, startup-race and CLAUDE_CONFIG_DIR limitations remain unchanged. The coordinator-attribution
+bug is still a separate task: capturing an `sdk` request does not fix its report classification.
+
+Acceptance notes are documentation only. The independently rerun CI test set on `81c6609` passed
+195/195 with no skips, and the workflow validator passed. Product code is unchanged by these notes.
+
+Publication authorization (2026-12-04), verbatim:
+
+> Okay, commit and push the acceptance notes, update PR #7 and merge it once all CI checks pass.
+
+Final CI and merge outcomes are tracked in [PR #7](https://github.com/mmihaylov94/dayflow/pull/7).

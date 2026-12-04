@@ -111,8 +111,8 @@ and whether Claude then reads it is not verified.
 Settings `env` values win over the same process variables, so setup **overrides the manual 4319
 `serve`/`env`/`run` method** and applies to all Claude CLI and VS Code sessions of the account.
 Sessions outside registered, hooked repositories are deleted as unknown within 24 hours. To exclude a
-repository, set `OTEL_LOGS_EXPORTER=none` in its local settings and restart Claude. This opt-out is
-**not verified**.
+repository, set `OTEL_LOGS_EXPORTER=none` in its local settings and restart Claude. Opt-out and
+capture resumption were verified on the owner's Windows setup on 2026-12-04; see the acceptance record below.
 
 No byte backup of `settings.json` is made. Setup keeps a record of the keys it added and the values it
 wrote. During an update the record is written first and also keeps the values being replaced, so a
@@ -138,13 +138,16 @@ are checked only at a known path, so `status` may show `effective=unknown`.
 - `stop` leaves telemetry configured; Claude then exports to a closed port until `start` or
   `telemetry revert`.
 
-### Open checks (manual, not yet verified)
+### Manual validation and remaining coverage
 
-- Real-account install and `telemetry setup`.
-- Behavior at sign-in, after reboot, and across sleep or battery changes.
-- A normal VS Code conversation arriving at the collector.
-- The per-repository opt-out with `OTEL_LOGS_EXPORTER=none`.
-- A standard (non-administrator) Windows account; tests ran non-elevated on an administrator-group account.
+Verified on the owner's Windows setup on 2026-12-04: installation and telemetry setup, normal VS Code
+capture, startup after reboot/sign-in, retained measurements, sleep/wake, per-project opt-out and capture
+resumption. See the [acceptance record](tasks/2026-12-04-background-token-collector/verification.md#manual-acceptance-2026-12-04)
+for user-reported and directly inspected evidence.
+
+- Battery testing is not applicable on the owner's laptop, which has no battery; behavior on battery is unverified.
+- A standard (non-administrator) account remains unverified; earlier tests used a non-elevated administrator-group account.
+- No separate real-account console-visibility observation was reported; the isolated no-window test passed.
 
 ## Manual receiver (alternative)
 

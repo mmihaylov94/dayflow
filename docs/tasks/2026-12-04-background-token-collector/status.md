@@ -1,6 +1,6 @@
 # Task status
 
-Stage: Delivered (repair round 2, X1) — PR #7 draft; X1 commit e1aa8d0 green on hosted CI; audit closure commit follows.
+Stage: Implementation and applicable manual capture checks completed for the owner's Windows setup. Final publication, CI and merge state are tracked in PR #7.
 Previous delivery: PR #7 draft at 6111ccd with all hosted checks green (delivery.md); superseded by the X1 commit.
 Latest plan: plans/002-final.md amended by plans/003-critique-corrections.md; decisions.md (J0, R-series, X1 entries).
 Session: 964dc76f-79aa-42d2-ab6c-a6798619fa8c bound 2026-12-04T05:59:39Z (same session resumed after compaction).
@@ -14,6 +14,6 @@ Workers (all idle; handles resumed successfully by runtime ID in G11/G12):
 
 Open findings: none blocking. X1 fixed (reviews/006–008). O2 deferred (status summary line lacks record_pending).
 Earlier deferred RR2/RR3/RR4/nits unchanged.
-Verification: verification.md "Repair round 2" — simulated only; real lifecycle/Claude checks not rerun for X1.
-Manual M1 pending (user). PR stays draft. Product repair rounds used: 2 of 2.
-Next: verify the audit closure commit's checks; final report. M1 manual acceptance remains with the user.
+Verification: verification.md "Repair round 2" and "Manual acceptance 2026-12-04". Local CI test set 195/195 and validator pass; owner tested normal capture, reboot/sign-in, persistence, sleep/wake, opt-out and resumption. Battery testing is not applicable on this laptop (user waiver).
+Coverage limits: standard-user account and separate real-account console-visibility observation remain unverified; earlier isolated no-window test passed. Existing documented limitations remain. Product repair rounds used: 2 of 2.
+Delivery authorized by the user on 2026-12-04: commit/push the acceptance notes, update PR #7 and merge only after all checks pass for the final head. See [PR #7](https://github.com/mmihaylov94/dayflow/pull/7) for final CI and merge evidence. Coordinator-attribution bug and packaging remain separate tasks.
