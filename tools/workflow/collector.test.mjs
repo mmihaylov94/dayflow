@@ -2596,7 +2596,7 @@ test('[A6][R6] telemetry setup with no settings directory fails with a clear mes
   assert.equal(status.configured, false);
 });
 
-test('[A16][R10] only a task that runs this install directory is ours: a sibling path prefix is not, the casing may differ', { timeout: 120000 }, async t => {
+test('[A16][R10] only a task that runs this install directory is ours: a sibling path prefix is not, and casing counts on POSIX hosts only', { timeout: 120000 }, async t => {
   const sibling = await fakeWorld(t);
   const siblingScript = join(sibling.sb.dir, 'install2', 'app', 'collector.mjs');
   sibling.scheduler.create(sibling.base + '-a', testTaskXml(sibling, sibling.base + '-a', siblingScript));
@@ -2614,7 +2614,10 @@ test('[A16][R10] only a task that runs this install directory is ours: a sibling
   const upper = join(cased.installDir, 'app', 'collector.mjs').toUpperCase();
   cased.scheduler.create(cased.base + '-a', testTaskXml(cased, cased.base + '-a', upper));
   assert.equal((await cased.install()).code, 0);
-  assert.ok(!cased.tasks.has(cased.base + '-a'), 'Windows paths compare case-insensitively: this task is ours');
+  // Ownership compares paths the way the host does: case-insensitively on Windows only. Elsewhere an
+  // upper-cased path is a different path, so the task is not ours and must be left alone.
+  if (process.platform === 'win32') assert.ok(!cased.tasks.has(cased.base + '-a'), 'Windows paths compare case-insensitively: this task is ours');
+  else assert.ok(cased.tasks.has(cased.base + '-a'), 'POSIX paths are case-sensitive: an upper-cased path is not this install');
 });
 
 test('[A16][M8] install keeps exactly one task and removes the other candidate only when it is ours', { timeout: 120000 }, async t => {

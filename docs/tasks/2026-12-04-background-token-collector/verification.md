@@ -75,3 +75,10 @@ Additional limitation (reviewer item 10): real runs were non-elevated on an admi
 standard account is unverified (added to docs Open checks).
 setup-node pin re-verified 08:26Z: tag v7.2.0 → commit 8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce (gh api). actionlint: not
 installed, not run.
+
+## CI test fix (after first push)
+
+Hosted Linux failure on cddb1af ([A16][R10] casing assertion) fixed test-only by W-tests (D026); approved by W-reviewer
+(D027, reviews/005-ci-test-fix.md). Local Windows: collector.test.mjs 123/123 (W-tests and coordinator rerun 08:34Z);
+validate PASS. collector.test.mjs sha256 fe272243…3715; product code unchanged. Linux evidence = the hosted Linux job on
+the next head (recorded in the PR body / final report).

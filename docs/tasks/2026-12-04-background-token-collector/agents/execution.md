@@ -207,3 +207,18 @@ D023 sent text expands reviews/decisions paths with the task directory; otherwis
 - ~08:25Z D025 finished: completed. Verdict APPROVED (no must-fix). Result reviews/004-code-gate.md (= agents/025 result). Runtime 106435 ms, 5 tools. Review gate CLOSED.
 - 08:26Z Coordinator: added one Open-checks line (standard account) to docs/AGENT_AUDIT.md (pure prose); validate PASS;
   code sha256 unchanged; setup-node pin re-verified. G9 joined; all workers idle.
+
+## G10 — Delivery and CI repair
+
+- 08:27Z Commit cddb1af (feature + audit) pushed to origin/feat/2026-12-04-background-token-collector; draft PR #7 created.
+- 08:30Z Hosted CI on cddb1af: Workflow tooling checks (Windows) SUCCESS; Workflow tooling checks (Linux) FAILURE (test
+  [A16][R10] casing assertion assumes win32 case-insensitivity — test bug); Android checks FAILURE (HTTP 429 Too Many
+  Requests downloading a Gradle dependency — infrastructure; no app change in this PR). Android job rerun requested 08:31Z.
+
+| Dispatch | Time | Worker | Mode | Role / requested profile | Runtime ID | Prompt | Result | Outcome |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| D026 | 08:31Z | W-tests | RESUME (6th assignment) | dayflow-test-writer / sonnet, high | aed3dde0f00325966 | agents/026-test-writer-prompt.md | pending | dispatched (CI test-bug repair) |
+- ~08:33Z D026 finished: completed. Result agents/026-test-writer-result.md (platform-aware casing assertion; 123/123 local; validate OK).
+- 08:33Z Android checks rerun (attempt 2) on cddb1af: SUCCESS (first attempt's HTTP 429 was transient).
+| D027 | 08:34Z | W-reviewer | RESUME (4th assignment) | dayflow-code-reviewer / opus, xhigh | a7603ba44a020ef65 | agents/027-code-reviewer-prompt.md | pending | dispatched (CI test fix review) |
+- ~08:35Z D027 finished: completed. APPROVED (test-only fix; no must-fix). Result agents/027-code-reviewer-result.md (= reviews/005-ci-test-fix.md).

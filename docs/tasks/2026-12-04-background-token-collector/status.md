@@ -1,6 +1,6 @@
 # Task status
 
-Stage: Deliver — commit, push, draft PR, CI (review gate closed 08:25Z; checks PASS on reviewed code).
+Stage: Deliver — PR #7 draft; CI repair commit (test-only fix + records) being published.
 Latest plan: plans/002-final.md amended by plans/003-critique-corrections.md; J0 decisions and R-series dispositions in decisions.md.
 Session: 964dc76f-79aa-42d2-ab6c-a6798619fa8c bound 2026-12-04T05:59:39Z.
 
@@ -17,4 +17,4 @@ tools/workflow/{audit-store,claude-settings,collector,collector-windows,collecto
 .github/workflows/workflow-tools.yml (new); task record.
 Open findings: none blocking; deferred RR2/RR3/RR4-product/nits recorded as limitations (decisions.md).
 Verification: verification.md snapshot 2 — simulated 187/189 (2 opt-in skipped), validator, REAL lifecycle 14/0/1, REAL Claude PASS. Manual M1 pending (user).
-Next: commit + push + draft PR; dayflow-ci on the exact head; audit closure commit with CI evidence; final report.
+Next: push the CI-repair/audit commit; verify all checks on that exact head (recorded in PR body and final report); keep draft for M1; final report.
