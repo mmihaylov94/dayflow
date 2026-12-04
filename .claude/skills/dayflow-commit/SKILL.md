@@ -56,7 +56,7 @@ unless push/PR was also requested. Respect plan-only, local-only and wait-for-re
    current head satisfies applicable checks and required local/manual acceptance for the entire PR,
    including outstanding gates from earlier tasks on a reused branch. Do not merge.
    Failures return through focused fix/test/review/docs and a new commit; recheck that new head.
-7. Record publication/observed checks once in immutable evidence and a task-record delivery entry; link that evidence from delivery.md and the PR body. Before an audit closure commit, the generated published status must direct readers to the PR for later final-head CI/readiness, not leave obsolete push/check instructions. Do not claim a
+7. Reconcile remaining gates and supply explicit open_items (or []) in each delivery record. Preserve historical checkpoints; do not leave completed push/check items in current status. Record publication/observed checks once in immutable evidence and a task-record delivery entry; link that evidence from delivery.md and the PR body. Before an audit closure commit, the generated published status must direct readers to the PR for later final-head CI/readiness, not leave obsolete push/check instructions. Do not claim a
    commit contains its own hash or its future CI outcome. See the audit closure rule in the workflow
    guide: one audit closure commit is allowed, and its own remote checks must also be verified.
 

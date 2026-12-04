@@ -340,3 +340,5 @@ Sources checked 2026-12-03: [hook fields](https://code.claude.com/docs/en/hooks#
 [Agent result semantics](https://code.claude.com/docs/en/hooks#agent),
 [request telemetry](https://code.claude.com/docs/en/monitoring-usage#api-request-event) and
 [skill session substitution](https://code.claude.com/docs/en/skills).
+
+For task closure, use the cutoff and post-session export rules in [WORKFLOW_EXECUTION.md](WORKFLOW_EXECUTION.md#close-the-task-without-rebuilding-its-history). A final in-session snapshot still excludes later requests and buffered events; label its boundaries rather than presenting it as complete task usage.

@@ -94,8 +94,13 @@ function normalize(input) {
     event = { type, stage: input.stage, next_action: input.next_action, open_items: strings(input.open_items), summary: optionalText(input.summary) };
     if (!text(event.stage, 200) || !text(event.next_action) || !validStrings(event.open_items) || (event.summary !== null && !text(event.summary))) throw new Error('Invalid checkpoint.');
   } else if (type === 'delivery') {
-    keys(input, ['type', 'state', 'evidence_path', 'head_sha', 'pr_url'], ['type', 'state', 'evidence_path']);
+    keys(input, ['type', 'state', 'evidence_path', 'head_sha', 'pr_url', 'open_items'], ['type', 'state', 'evidence_path']);
     event = { type, state: input.state, evidence_path: input.evidence_path, head_sha: input.head_sha ?? null, pr_url: input.pr_url ?? null };
+    // Old immutable records omitted this field; retain that distinction when reading history.
+    if (Object.hasOwn(input, 'open_items')) {
+      if (!validStrings(input.open_items)) throw new Error('Delivery open_items must be an explicit list.');
+      event.open_items = input.open_items;
+    }
     if (!['local-complete', 'published', 'ready', 'merged'].includes(event.state) || !pathOK(event.evidence_path)) throw new Error('Invalid delivery.');
     if (event.state !== 'local-complete') {
       if (!sha(event.head_sha) || typeof event.pr_url !== 'string' || !/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[1-9]\d*$/.test(event.pr_url)) throw new Error('Remote delivery needs the observed head SHA and GitHub PR URL.');
@@ -135,7 +140,7 @@ function evidence(task, event) {
   return { path, algorithm: EVIDENCE_ALGORITHM, sha256: digest(content.replaceAll('\r\n', '\n')) };
 }
 function stateFor(records) {
-  const state = { workers: new Map(), dispatches: new Map(), checkpoint: null, delivery: null };
+  const state = { workers: new Map(), dispatches: new Map(), checkpoint: null, delivery: null, open_items: [], reconciled: true };
   for (const record of records) {
     const event = record.event;
     if (event.type === 'dispatch') {
@@ -158,8 +163,11 @@ function stateFor(records) {
       worker.runtime_id = event.runtime_id ?? worker.runtime_id;
       worker.active = false; worker.outcome = event.outcome;
       dispatch.result = event;
-    } else if (event.type === 'checkpoint') state.checkpoint = event;
-    else {
+    } else if (event.type === 'checkpoint') {
+      state.checkpoint = event;
+      state.open_items = event.open_items;
+      state.reconciled = true;
+    } else {
       if ([...state.workers.values()].some(worker => worker.active)) throw new Error('Join active dispatches before recording delivery.');
       if (event.state === 'ready' || event.state === 'merged') {
         const allowed = event.state === 'ready' ? ['published', 'ready'] : ['ready', 'merged'];
@@ -169,6 +177,8 @@ function stateFor(records) {
       } else if (state.delivery?.state === 'merged') throw new Error('A merged task cannot reopen delivery.');
       if (event.state === 'local-complete' && state.delivery && state.delivery.state !== 'local-complete') throw new Error('Published work cannot be described as unpublished local completion.');
       state.delivery = event;
+      state.reconciled = Object.hasOwn(event, 'open_items');
+      if (state.reconciled) state.open_items = event.open_items;
     }
   }
   return state;
@@ -236,7 +246,9 @@ function views(records) {
     'Stage: ' + md(stage), '', 'Next: ' + md(next)];
   if (delivery) status.push('', 'Evidence: ' + link(delivery.evidence_path), ...(delivery.pr_url ? ['', 'PR: ' + delivery.pr_url, 'Observed head: ' + delivery.head_sha] : []));
   else if (state.checkpoint?.summary) status.push('', md(state.checkpoint.summary));
-  if (state.checkpoint?.open_items.length) status.push('', 'Recorded open items (not automatically cleared by delivery):', ...state.checkpoint.open_items.map(item => '- ' + md(item)));
+  if (!state.reconciled) status.push('', 'Historical open items (not reconciled at delivery); inspect the evidence and PR:');
+  else status.push('', state.open_items.length ? 'Recorded open items:' : 'Recorded open items: none.');
+  status.push(...state.open_items.map(item => '- ' + md(item)));
   status.push('', '| Worker | Role | Runtime ID | Reported state |', '| --- | --- | --- | --- |');
   for (const worker of state.workers.values()) status.push('| ' + [worker.worker_id, worker.role, worker.runtime_id, worker.active ? 'active / awaiting result' : worker.outcome].map(md).join(' | ') + ' |');
   status.push('', 'Full history: [execution ledger](agents/execution.md). Token/runtime measurements are separate; missing telemetry is unavailable.', '');
@@ -269,6 +281,9 @@ export function renderTask(root, taskPath, { adoptLegacy = false } = {}) {
 }
 export function recordTask(root, taskPath, input, { adoptLegacy = false } = {}) {
   const task = taskDirectory(root, taskPath), records = readRecords(task), event = normalize(input);
+  if (event.type === 'delivery' && !Object.hasOwn(event, 'open_items')) {
+    throw new Error('New delivery records require explicit open_items; use [] only when no gates remain.');
+  }
   const record = { schema_version: 1, sequence: records.length + 1, recorded_at: new Date().toISOString(), event, evidence: evidence(task, event) };
   stateFor([...records, record]);
   const targets = viewTargets(task, adoptLegacy);

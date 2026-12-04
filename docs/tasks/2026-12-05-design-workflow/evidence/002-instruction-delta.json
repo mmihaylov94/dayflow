@@ -1,0 +1,11 @@
+{
+  "before_fingerprint": "4050bc570498ba9eca2a7ada23615c35026e7409c3b314328f14069ea158bc82",
+  "after_fingerprint": "eb96a12703a4f9b6f2af460393fefbdbec0601edecdba86bfd44327616924556",
+  "unchanged": false,
+  "added": [],
+  "removed": [],
+  "changed": [
+    ".claude/skills/dayflow-task/SKILL.md",
+    "docs/WORKFLOW_EXECUTION.md"
+  ]
+}

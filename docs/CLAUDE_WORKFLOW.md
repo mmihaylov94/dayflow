@@ -255,10 +255,12 @@ it and rely on local checks. Mark ready only after applicable checks and require
 CI triggered only by readiness needs an explicit recorded decision about that dependency. An unavailable
 required device check leaves a draft with a precise remaining check. Never merge automatically.
 
+For UI work, follow the conditional DESIGN.md routing in [the execution protocol](WORKFLOW_EXECUTION.md#design-requirements-for-ui-work). That protocol also bounds critique, skips unchanged plan finalization, and selects one verification route per stable snapshot. Full audit evidence and independent acceptance gates remain required.
+
 ### Closing the audit
 
 The implementation commit contains plans, answers, decisions, reviews and local verification.
-After pushing, record its SHA/PR/observed CI evidence once and link it from delivery.md and the generated publication status. Make at most one audit-only closure commit if needed. That snapshot must point to the PR for later final-head CI/readiness, not retain an obsolete next step such as "push closure". Recheck that closure commit's remote CI too. Its own final SHA/check observation
+After pushing, reconcile remaining gates with an explicit open_items list in each delivery record (use [] only when none remain). After the last worker result, export provisional metrics as late as practical before commit and identify work after their cutoff. Record its SHA/PR/observed CI evidence once and link it from delivery.md and the generated publication status. Make at most one audit-only closure commit if needed. That snapshot must point to the PR for later final-head CI/readiness, not retain an obsolete next step such as "push closure". Recheck that closure commit's remote CI too. Its own final SHA/check observation
 belongs in the PR body and final report, linked to the committed audit; it cannot be inside itself.
 A real subsequent fix gets new evidence and a new commit. Do not claim an older head's CI passed for a new one.
 

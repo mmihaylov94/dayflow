@@ -5,7 +5,7 @@ description: Exercise the changed Dayflow Android flow on an available emulator 
 
 # Android UI verification
 
-Read the task's UX acceptance criteria. This is native Android; do not use Playwright as if the app
+Read the task's UX acceptance criteria and applicable DESIGN.md sections/decision IDs. Compare the selected approved target, not an exploratory alternative, and scope checks to the affected UI states. This is native Android; do not use Playwright as if the app
 were a web page. Use available Android UI tools or adb, and distinguish inspection from automation.
 
 - List devices; select a specific emulator serial. Use a personal phone only when the user authorized

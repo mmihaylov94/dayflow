@@ -8,7 +8,7 @@ For Android UI/UX work, use the [design guide](docs/DESIGN.md) alongside the fun
 
 For full development tasks, use the [Claude workflows](docs/CLAUDE_WORKFLOW.md): `/dayflow-task` for features or `/dayflow-bug` for diagnosis-first bug fixes. Start in a fresh extension conversation or through `node tools/workflow/start-task.mjs`. Supply `--branch <name>` to reuse a branch; omit it for a new one. Bug work uses `bug/` branches. Resume an existing task from its `docs/tasks/` record.
 
-Follow the [execution protocol](docs/WORKFLOW_EXECUTION.md) to reuse same-task agents by their returned IDs, dispatch independent work in parallel, and send compact handoffs while retaining every prompt/result. Use new instances for new tasks and keep independent reviewers separate.
+Follow the [execution protocol](docs/WORKFLOW_EXECUTION.md) to reuse same-task agents by their returned IDs, dispatch independent work in parallel, and send compact handoffs while retaining every prompt/result. Use new instances for new tasks and keep independent reviewers separate. The protocol bounds critique, avoids unchanged finalization and duplicate verification, routes UI tasks through the design guide, and reconciles open items at delivery.
 
 Use the [audit recorder](docs/WORKFLOW_AUDIT_RECORDS.md) for timestamped records and generated status. Keep exact handoffs/results once, checkpoint at meaningful transitions, and compare content manifests before reusing prior checks. Workflow instructions and environment changes still need appropriate verification.
 

@@ -30,3 +30,5 @@ Resume this same investigation for additional evidence and regression confirmati
 handoff's new evidence and relevant changed source; retain earlier findings instead of restarting
 discovery. The coordinator records any unavailable-context replacement. No speculative product edit
 or fix plan may overlap the diagnosis/RED stage.
+
+For a UI report, consult relevant DESIGN.md sections and its implementation status. Distinguish a regression or violated implemented requirement from a pending redesign; record a feature gap rather than silently implementing the whole target as a bug fix.

@@ -82,6 +82,7 @@ repeated prose bookkeeping, not those records.
     {
       "type": "delivery",
       "state": "local-complete",
+      "open_items": ["Owner review and authorized publication"],
       "evidence_path": "evidence/002-local-verification.md"
     }
 
@@ -92,7 +93,13 @@ authorization and an observed merge. The helper itself grants neither permission
 
 Join all recorded workers before delivery. Record published before ready, and ready before merged,
 using the same PR URL and source-head SHA. head_sha is the PR source head, not the merge commit.
-Update the checkpoint's open items to reflect actual remaining gates; delivery does not clear them.
+Every new delivery input requires open_items: an explicit list of the actual remaining gates,
+including [] when none remain. It replaces the latest checkpoint's displayed list while preserving
+that checkpoint in immutable history. Remove an item only after inspecting its evidence; published
+does not imply CI passed or user review finished. A later checkpoint may reconcile the list again.
+Older records without open_items remain valid and render their earlier items as not reconciled at
+delivery. They are never silently cleared or rewritten. Use the updated recorder to read new records;
+older recorder versions do not recognize this additive field.
 
 A closure commit cannot contain its own final hash or future CI. Before that commit, record the
 already-observed publication and point to the PR as the authoritative place for final-head checks.
