@@ -378,6 +378,195 @@ test('coordinator, compaction, unattributed and unbound usage are not silently a
   assert.ok(report.agents.find(row => row.scope === 'unattributed').warnings.some(warning => /not assigned by timing/.test(warning)));
 });
 
+const sdkMain = (seconds, fields = {}) => api(seconds, { agent_id: null, query_source: 'sdk', ...fields });
+const rowWhere = (report, scope, querySource) =>
+  report.agents.find(row => row.scope === scope && row.query_source === querySource);
+
+test('an unattributed-agent main-thread request labelled sdk (VS Code) is reported as coordinator usage', () => {
+  const report = aggregate([sdkMain(1)], bindings, { taskPath });
+  assert.equal(report.agents.length, 1);
+  assert.equal(report.agents[0].scope, 'coordinator');
+  assert.equal(report.agents[0].query_source, 'sdk');
+  assert.equal(report.summary.coordinator_rows, 1);
+  assert.equal(report.summary.other_rows, 0);
+  assert.ok(!report.agents[0].warnings.some(warning => /No agent ID or recognized coordinator source/.test(warning)));
+});
+
+test('only main-thread labels are coordinator; side labels, compaction and agent_id keep their own rows and every total is preserved', () => {
+  const events = [
+    sdkMain(1, { input_tokens: 11, output_tokens: 1, cache_read_tokens: 100, cache_creation_tokens: 5 }),
+    sdkMain(2, { input_tokens: 13, output_tokens: 2, cache_read_tokens: 200, cache_creation_tokens: 6 }),
+    api(3, { agent_id: null, query_source: 'generate_session_title', observed_model: 'claude-haiku-4-5',
+      observed_effort: 'low', input_tokens: 17, output_tokens: 3, cache_read_tokens: 0, cache_creation_tokens: 7 }),
+    // Same model and effort as the coordinator: only query_source can tell this fork apart.
+    api(4, { agent_id: null, query_source: 'prompt_suggestion', input_tokens: 19, output_tokens: 4,
+      cache_read_tokens: 300, cache_creation_tokens: 8 }),
+    api(5, { agent_id: null, query_source: 'unknown-background', input_tokens: 23, output_tokens: 5,
+      cache_read_tokens: 1, cache_creation_tokens: 9 }),
+    api(6, { agent_id: null, query_source: null, input_tokens: 29, output_tokens: 6,
+      cache_read_tokens: 2, cache_creation_tokens: 10 }),
+    api(7, { agent_id: null, query_source: 'compact', input_tokens: 31, output_tokens: 7,
+      cache_read_tokens: 3, cache_creation_tokens: 11 }),
+    api(8, { agent_id: null, query_source: 'repl_main_thread:outputStyle:Explanatory', input_tokens: 37,
+      output_tokens: 8, cache_read_tokens: 4, cache_creation_tokens: 12 }),
+    // agent_id always wins over a main-thread-looking label.
+    api(9, { agent_id: 'agent-with-sdk-label', query_source: 'sdk', input_tokens: 41, output_tokens: 9,
+      cache_read_tokens: 5, cache_creation_tokens: 13 }),
+  ];
+  const report = aggregate(events, bindings, { taskPath });
+  const coordinatorRows = report.agents.filter(row => row.scope === 'coordinator');
+  assert.deepEqual(coordinatorRows.map(row => row.query_source).sort(),
+    ['repl_main_thread:outputStyle:Explanatory', 'sdk'], 'one coordinator row per source label');
+  assert.equal(rowWhere(report, 'coordinator', 'sdk').api_request_count, 2);
+  assert.deepEqual(rowWhere(report, 'coordinator', 'sdk').observed_request_efforts, ['high']);
+  assert.equal(rowWhere(report, 'coordinator', 'repl_main_thread:outputStyle:Explanatory').api_request_count, 1);
+  assert.equal(rowWhere(report, 'compaction', 'compact').api_request_count, 1);
+  for (const label of ['generate_session_title', 'prompt_suggestion', 'unknown-background']) {
+    assert.equal(rowWhere(report, 'unattributed', label)?.api_request_count, 1, label + ' stays unattributed');
+  }
+  assert.equal(rowWhere(report, 'unattributed', null)?.api_request_count, 1, 'missing label stays unattributed');
+  assert.deepEqual(rowWhere(report, 'unattributed', 'generate_session_title').observed_models, ['claude-haiku-4-5']);
+  const agentRow = report.agents.find(row => row.scope === 'agent');
+  assert.equal(agentRow.agent_id, 'agent-with-sdk-label');
+  assert.equal(agentRow.api_request_count, 1);
+  assert.equal(report.summary.agent_rows, 1);
+  assert.equal(report.summary.coordinator_rows, 2);
+  assert.equal(report.summary.other_rows, 5);
+  // Classification only moves requests between rows; it must not add, drop or re-weight any of them.
+  assert.equal(report.summary.api_request_count, events.length);
+  for (const field of ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens']) {
+    assert.equal(report.summary.tokens[field], events.reduce((total, event) => total + event[field], 0), field);
+    assert.equal(report.summary.token_field_coverage[field], events.length, field + ' coverage');
+  }
+});
+
+test('sdk coordinator rows stay per bound session and sessions bound to another task are excluded', () => {
+  const otherPath = 'docs/tasks/other-audit';
+  const report = aggregate([
+    sdkMain(1),
+    sdkMain(2, { session_id: 'session-2' }),
+    sdkMain(3, { session_id: 'session-other' }),
+  ], [
+    ...bindings,
+    { session_id: 'session-2', task_path: taskPath },
+    { session_id: 'session-other', task_path: otherPath },
+  ], { taskPath });
+  const coordinators = report.agents.filter(row => row.scope === 'coordinator');
+  assert.deepEqual(coordinators.map(row => row.session_id).sort(), ['session-1', 'session-2']);
+  assert.ok(coordinators.every(row => row.task_path === taskPath && row.api_request_count === 1));
+  assert.ok(report.agents.every(row => row.session_id !== 'session-other'));
+  assert.equal(report.summary.api_request_count, 2);
+  assert.equal(report.summary.coordinator_rows, 2);
+});
+
+test('guard: one request ID delivered as sdk and as prompt_suggestion is counted once with uncertainty', () => {
+  const report = aggregate([
+    sdkMain(1, { request_id: 'same-request' }),
+    api(2, { agent_id: null, request_id: 'same-request', query_source: 'prompt_suggestion' }),
+  ], bindings, { taskPath });
+  assert.equal(report.agents.length, 1);
+  assert.equal(report.summary.api_request_count, 1);
+  assert.equal(report.summary.tokens.input_tokens, 10);
+  assert.equal(report.summary.duplicate_requests_discarded, 1);
+  assert.equal(report.summary.conflicting_request_duplicates, 1);
+});
+
+test('coordinator classification of sdk requests is consistent across CSV, Markdown and saved aggregation', () => {
+  const report = aggregate([sdkMain(1)], bindings, { taskPath, now: at(10) });
+  // Columns are agent_id, scope, query_source.
+  assert.ok(toCsv(report).includes(',"","coordinator","sdk",'), toCsv(report));
+  assert.ok(toMarkdown(report).includes(taskPath + ' / coordinator |'), toMarkdown(report));
+  const saved = aggregateSaved([{ taskPath, report }], { now: at(20) });
+  assert.equal(saved.summary.coordinator_rows, 1);
+  assert.equal(saved.summary.other_rows, 0);
+  assert.equal(saved.summary.api_request_count, report.summary.api_request_count);
+  assert.deepEqual(saved.summary.tokens, report.summary.tokens);
+  assert.equal(saved.summary.total_tokens, report.summary.total_tokens);
+  assert.equal(saved.agents[0].scope, 'coordinator');
+  assert.equal(saved.agents[0].query_source, 'sdk');
+});
+
+test('guard: a previously saved unattributed sdk row still validates and is reported unchanged, not reclassified', () => {
+  const snapshot = structuredClone(aggregate([sdkMain(1)], bindings, { taskPath, now: at(10) }));
+  snapshot.agents[0].scope = 'unattributed';
+  snapshot.summary.coordinator_rows = 0;
+  snapshot.summary.other_rows = 1;
+  const saved = aggregateSaved([{ taskPath, report: snapshot }], { now: at(20) });
+  assert.equal(saved.agents.length, 1);
+  assert.equal(saved.agents[0].scope, 'unattributed');
+  assert.equal(saved.agents[0].query_source, 'sdk');
+  assert.equal(saved.summary.coordinator_rows, 0);
+  assert.equal(saved.summary.other_rows, 1);
+  assert.equal(saved.summary.api_request_count, 1);
+  assert.equal(saved.summary.tokens.input_tokens, 10);
+});
+
+test('near-miss labels are not coordinator: they stay unattributed under their own label', () => {
+  const labels = ['repl_main_threadX', 'sdk-helper', 'sdk:x'];
+  const report = aggregate(labels.map((label, index) => api(index + 1, { agent_id: null, query_source: label })),
+    bindings, { taskPath });
+  assert.equal(report.summary.coordinator_rows, 0);
+  assert.deepEqual(report.agents.map(row => row.scope), ['unattributed', 'unattributed', 'unattributed']);
+  assert.deepEqual(report.agents.map(row => row.query_source).sort(), [...labels].sort());
+  assert.ok(report.agents.every(row => row.api_request_count === 1));
+  assert.equal(report.summary.api_request_count, labels.length);
+});
+
+test('hook_agent without an agent ID stays unattributed rather than becoming coordinator or an agent', () => {
+  const report = aggregate([api(1, { agent_id: null, query_source: 'hook_agent' })], bindings, { taskPath });
+  assert.equal(report.agents.length, 1);
+  assert.equal(report.agents[0].scope, 'unattributed');
+  assert.equal(report.agents[0].query_source, 'hook_agent');
+  assert.equal(report.agents[0].agent_id, null);
+  assert.equal(report.summary.coordinator_rows, 0);
+});
+
+test('exact repl_main_thread and sdk in one session are two coordinator rows, one per source label', () => {
+  const report = aggregate([
+    api(1, { agent_id: null, query_source: 'repl_main_thread', input_tokens: 10 }),
+    sdkMain(2, { input_tokens: 20 }),
+    api(3, { agent_id: null, query_source: 'repl_main_thread', input_tokens: 30 }),
+  ], bindings, { taskPath });
+  const coordinators = report.agents.filter(row => row.scope === 'coordinator');
+  assert.deepEqual(coordinators.map(row => row.query_source).sort(), ['repl_main_thread', 'sdk']);
+  assert.equal(report.agents.length, 2);
+  assert.equal(rowWhere(report, 'coordinator', 'repl_main_thread').api_request_count, 2);
+  assert.equal(rowWhere(report, 'coordinator', 'repl_main_thread').tokens.input_tokens, 40);
+  assert.equal(rowWhere(report, 'coordinator', 'sdk').api_request_count, 1);
+  assert.equal(rowWhere(report, 'coordinator', 'sdk').tokens.input_tokens, 20);
+  assert.equal(report.summary.coordinator_rows, 2);
+  assert.equal(report.summary.api_request_count, 3);
+  assert.equal(report.summary.tokens.input_tokens, 60);
+});
+
+test('re-exporting a task over a saved unattributed sdk row replaces it with the coordinator row and preserves every total', t => {
+  const { root } = fixture(t);
+  bindTask(root, taskPath, 'session-1');
+  writeEvent(root, sdkMain(1, { input_tokens: 11, output_tokens: 1, cache_read_tokens: 5, cache_creation_tokens: 2 }));
+  writeEvent(root, sdkMain(2, { input_tokens: 13, output_tokens: 2, cache_read_tokens: 6, cache_creation_tokens: 3 }));
+  const first = exportReport(root, taskPath, { now: at(10) });
+  // Rewrite the saved snapshot into its pre-fix shape: the same requests under unattributed | sdk.
+  const legacy = structuredClone(first.report);
+  for (const row of legacy.agents) row.scope = 'unattributed';
+  legacy.summary.coordinator_rows = 0;
+  legacy.summary.other_rows = legacy.agents.length;
+  put(root, taskPath + '/metrics/agents.json', JSON.stringify(legacy, null, 2) + '\n');
+  assert.deepEqual(legacy.agents.map(row => [row.scope, row.query_source]), [['unattributed', 'sdk']]);
+  const refreshed = exportReport(root, taskPath, { now: at(20) });
+  assert.equal(refreshed.preserved, false);
+  assert.deepEqual(refreshed.report.agents.map(row => [row.session_id, row.scope, row.query_source]),
+    [['session-1', 'coordinator', 'sdk']]);
+  assert.equal(refreshed.report.summary.coordinator_rows, 1);
+  assert.equal(refreshed.report.summary.other_rows, 0);
+  assert.equal(refreshed.report.summary.api_request_count, legacy.summary.api_request_count);
+  assert.deepEqual(refreshed.report.summary.tokens, legacy.summary.tokens);
+  assert.deepEqual(refreshed.report.summary.token_field_coverage, legacy.summary.token_field_coverage);
+  assert.equal(refreshed.report.summary.total_tokens, legacy.summary.total_tokens);
+  const onDisk = JSON.parse(readFileSync(join(root, taskPath, 'metrics', 'agents.json'), 'utf8'));
+  assert.deepEqual(onDisk.agents.map(row => row.scope), ['coordinator']);
+  assert.equal(onDisk.summary.api_request_count, 2);
+});
+
 test('replayed completed results do not inflate duration and their final-request token fields never enter totals', () => {
   const completed = hook('PostToolUse', 5, {
     result_status: 'completed', tool_use_id: 'tool-1', runtime_duration_ms: 4500, tool_count: 3,

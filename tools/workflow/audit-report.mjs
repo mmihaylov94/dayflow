@@ -141,6 +141,9 @@ function rowFor(taskPath, sessionId, agentId, scope, querySource, events) {
   };
 }
 
+// Claude Code main-thread labels: 'sdk' (SDK/VS Code stream-json) and 'repl_main_thread[:<variant>]' (terminal).
+const isCoordinatorSource = source => source === 'sdk' || source === 'repl_main_thread' || source?.startsWith('repl_main_thread:') === true;
+
 /** Pure aggregation. Binding is explicit; never infer task or agent ownership by time. */
 export function aggregate(events, bindings, { taskPath, now = new Date() } = {}) {
   if (taskPath !== undefined && !safeTask(taskPath)) throw new Error('Use a repository-relative docs/tasks/<task-id> path.');
@@ -169,7 +172,7 @@ export function aggregate(events, bindings, { taskPath, now = new Date() } = {})
     if (!event.agent_id && ['SessionStart', 'SessionEnd'].includes(event.event)) continue;
     let scope, groupName, source = text(event.query_source);
     if (text(event.agent_id)) { scope = 'agent'; groupName = 'agent:' + event.agent_id; }
-    else if (source === 'repl_main_thread') { scope = 'coordinator'; groupName = 'coordinator'; }
+    else if (isCoordinatorSource(source)) { scope = 'coordinator'; groupName = 'coordinator:' + source; }
     else if (source === 'compact') { scope = 'compaction'; groupName = 'compaction'; }
     else { scope = 'unattributed'; groupName = 'unattributed:' + (source ?? 'unknown'); }
     let key = JSON.stringify([event.session_id, groupName]);
