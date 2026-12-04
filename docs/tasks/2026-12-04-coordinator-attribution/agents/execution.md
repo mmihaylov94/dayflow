@@ -143,3 +143,10 @@ READ ONLY), D013 W-review (READ ONLY gate closure with D007 results + docs delta
   Coordinator reviewed the applied text (accurate; one unwrapped long line in the saved-snapshot
   paragraph, cosmetic, accepted). W-docs idle (done). Repair rounds used: 1 of 2.
 - 15:03:35Z Coordinator exported metrics (report 0c5e8dc8); verification/status updated; delivery starting.
+
+## Delivery
+
+- 62e9a68 committed and pushed; draft PR #8 created. CI on 62e9a68: Android checks, Workflow tooling
+  (Linux, Windows) all success (observed 15:08:21Z). See delivery.md.
+- 15:08:38Z metrics re-exported (provisional) for the closure commit. No agents dispatched
+  after D014; all workers idle.

@@ -109,3 +109,11 @@ Not refreshed (DEC-3). The committed 2026-12-04-background-token-collector snaps
 to `coordinator | sdk`; for that task it would also add requests its session logged after the
 snapshot (697 → 725 observed by the investigator), so it is left to an explicit user decision.
 `--saved` comparisons keep each snapshot's exported scopes.
+
+## Closure re-export (supersedes the committed metrics files of 62e9a68)
+
+2026-12-04T15:09Z: re-export for the audit closure commit → report a25efba7-5c64-48e8-8163-acd7975e9c4b,
+200 observed requests, 21,493,163 tokens (all fields present). `coordinator | sdk` 80 requests /
+13,229,434; `unattributed | prompt_suggestion` 4 / 768,906; `unattributed | generate_session_title`
+2 / 5,375. The growth over report 0c5e8dc8 is delivery/CI work in this session. Still provisional;
+later requests from this live session are not included.

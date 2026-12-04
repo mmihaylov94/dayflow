@@ -1,10 +1,10 @@
 # Agent execution and token snapshot
 
-Generated: 2026-12-04T15:03:00.143Z. Report: 0c5e8dc8-8174-4c68-be56-3c57ae67eef3. **Provisional.**
+Generated: 2026-12-04T15:08:38.431Z. Report: a25efba7-5c64-48e8-8163-acd7975e9c4b. **Provisional.**
 
-Observed API requests: 189. Total tokens with all fields present: 18826444.
+Observed API requests: 200. Total tokens with all fields present: 21493163.
 
-Observed event span: 2582886 ms. API-request time: 1889030 ms. These are not summed agent/task wall time.
+Observed event span: 2907804 ms. API-request time: 1969650 ms. These are not summed agent/task wall time.
 
 | Task / role | Runtime models | Request effort | Active ms | Requests | Input | Output | Cache read | Cache write | State |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -17,9 +17,10 @@ Observed event span: 2582886 ms. API-request time: 1889030 ms. These are not sum
 | docs/tasks/2026-12-04-coordinator-attribution / agent | unavailable | unavailable | unavailable | 0 | unavailable | unavailable | unavailable | unavailable | stopped |
 | docs/tasks/2026-12-04-coordinator-attribution / dayflow-bug-investigator | claude-opus-5-5 | xhigh | 999438 | 43 | 88 | 51001 | 3729788 | 265004 | stopped |
 | docs/tasks/2026-12-04-coordinator-attribution / agent | unavailable | unavailable | unavailable | 0 | unavailable | unavailable | unavailable | unavailable | stopped |
-| docs/tasks/2026-12-04-coordinator-attribution / coordinator | claude-opus-5-5 | high | unavailable | 70 | 170 | 86030 | 10529590 | 195855 | request_observations |
+| docs/tasks/2026-12-04-coordinator-attribution / agent | unavailable | unavailable | unavailable | 0 | unavailable | unavailable | unavailable | unavailable | stopped |
+| docs/tasks/2026-12-04-coordinator-attribution / coordinator | claude-opus-5-5 | high | unavailable | 80 | 192 | 92247 | 12917064 | 219931 | request_observations |
 | docs/tasks/2026-12-04-coordinator-attribution / unattributed | claude-haiku-5-5 | medium | unavailable | 2 | 5122 | 253 | 0 | 0 | request_observations |
-| docs/tasks/2026-12-04-coordinator-attribution / unattributed | claude-opus-5-5 | high | unavailable | 3 | 1518 | 90 | 518177 | 191 | request_observations |
+| docs/tasks/2026-12-04-coordinator-attribution / unattributed | claude-opus-5-5 | high | unavailable | 4 | 2024 | 101 | 766525 | 256 | request_observations |
 
 Missing token fields remain unavailable; known fields can be partial subtotals. See JSON/CSV for per-field coverage and configured/requested profiles.
 
@@ -35,6 +36,8 @@ Missing token fields remain unavailable; known fields can be partial subtotals. 
 - aaa90d2c232d36a72: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - abfd93c5d36f27850: No per-request token telemetry captured; token values are unavailable.
 - abfd93c5d36f27850: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
+- adbb89bf7e975960a: No per-request token telemetry captured; token values are unavailable.
+- adbb89bf7e975960a: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - unattributed: No agent ID or recognized coordinator source; usage is not assigned by timing.
 - unattributed: No agent ID or recognized coordinator source; usage is not assigned by timing.
 
