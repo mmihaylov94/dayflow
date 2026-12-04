@@ -1,12 +1,12 @@
 # Task status
 
-Stage: deliver (dayflow-commit). Latest plan: plans/003-revised.md (amends 002-final), plus review
-dispositions and A-15..A-18 in decisions.md. No pending questions or unresolved blockers.
-Branch feat/weekly-planner-ui, base 4a2ddac (= origin and PR #3 head before this commit).
-Done: plan (001–003), critique, implementer (004), test writer (005), walkthrough 1 (V-02), V-03, code
-review (reviews/002), repair round 1 (007), V-04, walkthrough 2 on the final APK (V-05), docs (008), A-18
-comment edits, V-06 final checks (fingerprint 639581554bd2…38fe).
-Pending manual acceptance: the user's hands-on UI review on draft PR #3; TalkBack speech NOT VERIFIED.
-Repository has no .github/workflows (no remote CI).
-Next: commit and push to feat/weekly-planner-ui; dayflow-ci (no CI configured; no ready transition);
-update PR #3 body; delivery.md and audit-closure commit.
+Stage: delivered as draft (audit closure). PR #3 open, draft, for the user's hands-on UI review.
+Feature commit 34203cc (pushed by the user after the coordinator's push was denied); Dayflow CI
+"Android checks" run 47270914672 succeeded on it (delivery.md).
+Corrections recorded: the repository does have PR CI (android-ci.yml on main via PR #6, after this
+branch's base), and main is protected by the active ruleset "Protect main" (required "Android checks",
+strict up-to-date, PR required, no force-push/deletion), not unprotected (prompts/006).
+PR #3 is BEHIND main: it must be updated with main and re-checked before it could merge; not done.
+Pending: user's hands-on UI review; TalkBack speech NOT VERIFIED. No ready transition, no merge.
+Latest plan plans/003-revised.md; decisions A-01..A-18; verification V-00..V-06; reviews 001–002.
+Next (only on the user's request): update the branch with main, act on review feedback, mark ready.
