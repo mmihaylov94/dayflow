@@ -25,7 +25,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /**
- * The only entry point to stored tasks. Screens use this class and never query database tables.
+ * The only entry point to stored tasks. Screens use it through [TaskOperations] and never query database tables.
  *
  * - The API takes IDs and drafts, never [Task] snapshots, and every write is one focused SQL statement, so a
  *   stale snapshot cannot overwrite newer fields.
@@ -37,14 +37,14 @@ class TaskRepository internal constructor(
     private val database: DayflowDatabase,
     private val clock: Clock,
     private val newTaskId: () -> TaskId = { TaskId.random() },
-) {
+) : TaskOperations {
     private val dao = database.taskDao()
 
     /**
      * The week's tasks in [TaskDisplayOrder]: emitted on collection, then after every committed change that alters
      * the list. Collecting never writes. Storage and mapping errors are delivered through the Flow.
      */
-    fun observeWeek(weekStart: WeekStart): Flow<List<Task>> =
+    override fun observeWeek(weekStart: WeekStart): Flow<List<Task>> =
         dao.observeByWeek(weekStart.toStorage())
             .map { rows -> rows.map { it.toTask() }.sortedWith(TaskDisplayOrder) }
             .distinctUntilChanged()
@@ -56,7 +56,7 @@ class TaskRepository internal constructor(
      * Validates [draft] and stores it as a new incomplete task with a new ID. Every call creates a new task;
      * preventing duplicate submissions is the UI's job. Invalid input generates no ID and stores nothing.
      */
-    suspend fun createTask(draft: TaskDraft): CreateTaskResult {
+    override suspend fun createTask(draft: TaskDraft): CreateTaskResult {
         val input = when (val result = validateTaskInput(draft.title, draft.categoryId, draft.notes)) {
             is TaskInputValidationResult.Invalid -> return TaskInputRejected(result.errors)
             is TaskInputValidationResult.Valid -> result
@@ -80,7 +80,7 @@ class TaskRepository internal constructor(
      * Saves title, category, notes and week together in one statement. Keeps the ID, creation time and completion.
      * Invalid input is rejected before storage is touched, even when no task has [id].
      */
-    suspend fun editTask(id: TaskId, draft: TaskDraft): EditTaskResult {
+    override suspend fun editTask(id: TaskId, draft: TaskDraft): EditTaskResult {
         val input = when (val result = validateTaskInput(draft.title, draft.categoryId, draft.notes)) {
             is TaskInputValidationResult.Invalid -> return TaskInputRejected(result.errors)
             is TaskInputValidationResult.Valid -> result
@@ -107,11 +107,11 @@ class TaskRepository internal constructor(
         updateAndReadBack(id) { dao.updateWeek(id.value, weekStart.toStorage(), clock.nowForStorage().toStorage()) }
 
     /** Records the current instant as the completion time. An already completed task is left untouched. */
-    suspend fun completeTask(id: TaskId): TaskChangeResult =
+    override suspend fun completeTask(id: TaskId): TaskChangeResult =
         updateAndReadBack(id) { dao.markCompleted(id.value, clock.nowForStorage().toStorage()) }
 
     /** Clears the completion time. An incomplete task is left untouched. */
-    suspend fun reopenTask(id: TaskId): TaskChangeResult =
+    override suspend fun reopenTask(id: TaskId): TaskChangeResult =
         updateAndReadBack(id) { dao.markIncomplete(id.value, clock.nowForStorage().toStorage()) }
 
     /** Physically removes the task. Confirmation belongs to the UI. */

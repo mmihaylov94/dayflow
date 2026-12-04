@@ -1,0 +1,11 @@
+{
+  "id": "2026-12-03-weekly-planner-ui-refinements",
+  "created_at": "2026-12-03T14:42:10Z",
+  "branch": "feat/weekly-planner-ui",
+  "base_ref": "feat/weekly-planner-ui (reused; equal to origin/feat/weekly-planner-ui)",
+  "base_commit": "4a2ddac4aa4c994fdd3873d0534ef638db5e3f4c",
+  "session_id": "8af6bfeb-fe15-4576-98ef-7567a49abe61",
+  "execution": "Manual entry as the first message of a fresh Claude Code (VS Code extension) conversation. The launcher was not used because it always creates a new feat/<date>-<slug> branch, and prompts/001.md explicitly authorizes reusing feat/weekly-planner-ui.",
+  "delivery": "update-existing-pull-request #3 (keep draft; no new PR, no ready transition, no merge)",
+  "initial_state": "initialized"
+}

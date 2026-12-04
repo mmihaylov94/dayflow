@@ -2,7 +2,7 @@
 
 Dayflow is a personal weekly task planner. The first release is a small, offline Android app: choose a week, organize tasks by category, and mark them complete.
 
-**Status:** foundation stage. A minimal Android app in [apps/mobile](apps/mobile) builds, installs and shows a placeholder Dayflow screen ([implementation plan](docs/IMPLEMENTATION_PLAN.md) step 1). The shared category catalog, task-input validation, week calculations and an offline task repository with Room/SQLite storage now exist, with host tests. There are still no planner screens or backend. The specifications describe intended behavior, not shipped functionality.
+**Status:** foundation stage. A minimal Android app in [apps/mobile](apps/mobile) builds and installs ([implementation plan](docs/IMPLEMENTATION_PLAN.md) step 1) and opens on the weekly planner (step 3, in progress). The shared category catalog, task-input validation, week calculations and an offline task repository with Room/SQLite storage exist, with host tests. The weekly planner UI is implemented (week navigation, collapsible category groups, category-first task creation, a task editor and completion); task deletion UI is not. The planner's refined flows were exercised on an Android 16 emulator on 2026-12-03, but a full acceptance-criteria walkthrough and screen-reader checks are still pending. There is no backend. The specifications describe intended behavior, not shipped functionality.
 
 ## First release
 
@@ -81,7 +81,7 @@ adb shell am start -n app.dayflow/.MainActivity
 .\gradlew.bat :composeApp:checkSharedSources  # shared-code check on its own
 ```
 
-`./gradlew :composeApp:testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric database tests on the JVM host; results are written to `composeApp/build/test-results/testAndroidHostTest/`. See [Running the database tests](#running-the-database-tests). This command and `build` were last verified on 2026-12-03 on Linux Mint 21.3 with OpenJDK 21; the database changes have not been re-verified on Windows or on a device.
+`./gradlew :composeApp:testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric database tests on the JVM host; results are written to `composeApp/build/test-results/testAndroidHostTest/`. See [Running the database tests](#running-the-database-tests). `build`, which runs this command, was last verified on 2026-12-03 on Windows 11 with the JDK 21 daemon toolchain (239 host tests, 0 failures; lint passed with the two expected warnings).
 
 If more than one device is connected, add `-s <serial>` to `adb`. For Gradle, set the `ANDROID_SERIAL` environment variable.
 
@@ -117,6 +117,7 @@ Versions are pinned in `gradle/libs.versions.toml`, plus the wrapper, which carr
 | kotlinx-datetime | 0.8.0 | Pinned exactly; works with the standard library's `kotlin.time.Instant`/`Clock` (Kotlin 2.1.20+) |
 | Robolectric (test only) | 4.18.1 | Runs the real Room/SQLite tests on the JVM host; supports SDK 24–37 |
 | androidx.test:core (test only) | 1.7.0 | Provides `ApplicationProvider` for the Robolectric tests |
+| org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose | 2.9.6 | JetBrains lifecycle line Compose Multiplatform 1.13.0 uses; shared ViewModel. On Android it resolves to Google `androidx.lifecycle:lifecycle-viewmodel-compose` 2.10.0, the lifecycle version the app already used |
 | compileSdk / targetSdk / minSdk | 37.1 / 36 / 26 | targetSdk matches the tested Android 16 device; minSdk 26 provides `java.time`, so date libraries need no desugaring |
 
 Gradle 9.9.x and AGP 9.5.x were newer than these versions but outside Kotlin 2.5.0's fully supported range.
@@ -129,18 +130,23 @@ Gradle 9.9.x and AGP 9.5.x were newer than these versions but outside Kotlin 2.5
 
 AGP 9 doesn't allow the Kotlin Multiplatform plugin and the Android application plugin in the same module. That is why the app is split into these two modules.
 
+### Using the planner
+
+The app opens on the current week. Use the arrow buttons to change weeks and "This week" to return. Tasks are grouped under the six category headers, each showing completed/total; tap a header to collapse or expand it. Empty categories start collapsed, and your choices last until the app restarts. To add a task, tap the plus button ("Add task") and choose a category, or tap a header's own plus button. Tap a task to edit its title, category, notes or week (tap "Change", then the arrows), and tap its checkbox to complete or reopen it. Cancel or Back asks before discarding unsaved changes. Deleting tasks is not available yet.
+
 ### Local database
 
-Tasks are stored in a Room database. On a device it is `/data/data/app.dayflow/databases/dayflow.db`: app-private and removed on uninstall. `DayflowApplication` creates the repository lazily, so launching the app opens no database. Database files (`*.db`, `*.db-journal`, `*.db-shm`, `*.db-wal`) are ignored by Git.
+Tasks are stored in a Room database. On a device it is `/data/data/app.dayflow/databases/dayflow.db`: app-private and removed on uninstall. `DayflowApplication` still creates the repository lazily, but the planner's first week observation at launch opens the database. Database files (`*.db`, `*.db-journal`, `*.db-shm`, `*.db-wal`) are ignored by Git.
 
 ### Running the database tests
 
 ```powershell
 .\gradlew.bat :composeApp:testAndroidHostTest                           # common tests and Robolectric Room/SQLite tests
 .\gradlew.bat :composeApp:testAndroidHostTest --tests 'app.dayflow.data.*'  # data-layer tests only
+.\gradlew.bat :composeApp:testAndroidHostTest --tests 'app.dayflow.planner.*'  # planner tests only
 ```
 
-- **What runs.** `testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric tests in `androidHostTest`, which use a real file-backed SQLite database. The `app.dayflow.data.*` filter selects the Robolectric classes plus the pure `TaskMappingTest`.
+- **What runs.** `testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric tests in `androidHostTest`, which use a real file-backed SQLite database. The `app.dayflow.data.*` filter selects the Robolectric storage classes plus the pure `TaskMappingTest`. The `app.dayflow.planner.*` filter selects the shared planner tests (ViewModel and pure helpers, run without Robolectric) plus one Robolectric test of the ViewModel against the real repository.
 - **JDK.** The Robolectric tests need a Java 21 test JVM, which the pinned daemon toolchain already provides. Lowering that pin would break them.
 - **First run.** Robolectric downloads its Android 16 runtime jar (about 220 MB) from Maven Central into `~/.m2/repository` (`%USERPROFILE%\.m2` on Windows), so the first run needs network access.
 - **SDK.** `composeApp/src/androidHostTest/resources/robolectric.properties` pins SDK 36.

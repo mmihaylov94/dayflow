@@ -1,0 +1,4 @@
+<resources>
+    <!-- Launch window and activity theme; Compose draws the content. values-night supplies the dark variant. -->
+    <style name="Theme.Dayflow" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
