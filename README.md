@@ -27,6 +27,7 @@ Day-specific tasks can use title prefixes such as `[Mon]`. v1 has no separate da
 | [Decision log](docs/DECISIONS.md) | Confirmed choices and proposed defaults |
 | [Agent guidance](AGENTS.md) | Scope and development conventions |
 | [Claude workflow](docs/CLAUDE_WORKFLOW.md) | Fresh tasks, agents, audit records, checks and PR delivery |
+| [Workflow platform roadmap](docs/WORKFLOW_PLATFORM_ROADMAP.md) | Ordered plan for validation, generalization, packaging and central PostgreSQL audit logging |
 | [Workflow execution](docs/WORKFLOW_EXECUTION.md) | Agent reuse, parallel work, compact handoffs and complete history |
 | [Task recording and verification reuse](docs/WORKFLOW_AUDIT_RECORDS.md) | Timestamped records, generated status and content-delta evidence |
 | [Agent execution audit](docs/AGENT_AUDIT.md) | Agent calls, models, effort, duration and token analysis |
