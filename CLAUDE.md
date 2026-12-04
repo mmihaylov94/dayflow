@@ -4,6 +4,8 @@ Read and follow [AGENTS.md](AGENTS.md) for shared project guidance, scope, archi
 
 Start with [README.md](README.md) for documentation links. A minimal Android app scaffold exists in `apps/mobile`; build commands are in the README. The first weekly planner UI (week navigation, grouped list, task editor, completion, task deletion and swipe actions) is implemented. Development orchestration is repository-local; the app has no dependency on Claude or Worca.
 
+For Android UI/UX work, use the [design guide](docs/DESIGN.md) alongside the functional specification, following AGENTS.md. The approved redesign remains pending implementation; the exploratory comparison is not the final layout.
+
 For full development tasks, use the [Claude workflows](docs/CLAUDE_WORKFLOW.md): `/dayflow-task` for features or `/dayflow-bug` for diagnosis-first bug fixes. Start in a fresh extension conversation or through `node tools/workflow/start-task.mjs`. Supply `--branch <name>` to reuse a branch; omit it for a new one. Bug work uses `bug/` branches. Resume an existing task from its `docs/tasks/` record.
 
 Follow the [execution protocol](docs/WORKFLOW_EXECUTION.md) to reuse same-task agents by their returned IDs, dispatch independent work in parallel, and send compact handoffs while retaining every prompt/result. Use new instances for new tasks and keep independent reviewers separate.

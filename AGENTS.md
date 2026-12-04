@@ -4,6 +4,8 @@
 
 Read README.md, docs/PRODUCT_SPEC.md and docs/V1_SPEC.md before implementation. Consult docs/DECISIONS.md to distinguish confirmed scope from proposed defaults. The user's latest explicit direction takes precedence; update affected documentation when scope changes.
 
+For Android UI/UX work, also read the relevant sections of [docs/DESIGN.md](docs/DESIGN.md). It defines the approved visual target, with implementation defaults identified separately. Check its implementation status: a planned redesign is not delivered behavior. Historical comparison previews are exploratory; the written guide and confirmed decisions govern the selected design.
+
 ## Scope
 
 Build only the active release. v1 is an offline Android weekly planner with fixed categories. Do not add daily planning, account screens, networking, MCP, web, category management or agent execution to v1. Worca is development tooling, not an app runtime dependency.

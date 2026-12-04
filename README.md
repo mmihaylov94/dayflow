@@ -2,7 +2,7 @@
 
 Dayflow is a personal weekly task planner. The first release is a small, offline Android app: choose a week, organize tasks by category, and mark them complete.
 
-**Status:** foundation stage. A minimal Android app in [apps/mobile](apps/mobile) builds and installs ([implementation plan](docs/IMPLEMENTATION_PLAN.md) step 1) and opens on the weekly planner (step 3, in progress). The shared category catalog, task-input validation, week calculations and an offline task repository with Room/SQLite storage exist, with host tests. The weekly planner UI is implemented (week navigation, collapsible category groups, category-first task creation, a task editor, completion, deletion and swipe actions). The planner's refined flows were exercised on an Android 16 emulator on 2026-12-03, and the deletion and swipe flows on 2026-12-04, but a full acceptance-criteria walkthrough and screen-reader checks are still pending. There is no backend. The specifications describe intended behavior, not shipped functionality.
+**Status:** foundation stage. A minimal Android app in [apps/mobile](apps/mobile) builds and installs ([implementation plan](docs/IMPLEMENTATION_PLAN.md) step 1) and opens on the weekly planner (step 3, in progress). The shared category catalog, task-input validation, week calculations and an offline task repository with Room/SQLite storage exist, with host tests. The weekly planner UI is implemented (week navigation, collapsible category groups, category-first task creation, a task editor, completion, deletion and swipe actions). The planner's refined flows were exercised on an Android 16 emulator on 2026-12-03, and the deletion and swipe flows on 2026-12-04, but a full acceptance-criteria walkthrough and screen-reader checks are still pending. There is no backend. The specifications describe intended behavior, not shipped functionality. The approved Damson/Iris redesign and bottom editor actions in [the design guide](docs/DESIGN.md) are not implemented yet.
 
 ## First release
 
@@ -20,6 +20,7 @@ Day-specific tasks can use title prefixes such as `[Mon]`. v1 has no separate da
 | --- | --- |
 | [Product specification](docs/PRODUCT_SPEC.md) | Product goal, boundaries and confirmed requirements |
 | [v1 specification](docs/V1_SPEC.md) | Screen behavior, validation and acceptance criteria |
+| [Android design and UX](docs/DESIGN.md) | Approved visual target and design acceptance; redesign implementation is pending |
 | [Roadmap](docs/ROADMAP.md) | Priorities and version allocation |
 | [Architecture](docs/ARCHITECTURE.md) | Mobile foundation and later connected architecture |
 | [Data model](docs/DATA_MODEL.md) | Implemented local schema v1 and storage rules |
