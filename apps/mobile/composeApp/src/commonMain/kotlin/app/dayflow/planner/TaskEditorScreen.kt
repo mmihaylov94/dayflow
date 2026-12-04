@@ -2,23 +2,28 @@ package app.dayflow.planner
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -27,26 +32,47 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
 import app.dayflow.task.Category
 import app.dayflow.task.TASK_NOTES_MAX_CODE_POINTS
 import app.dayflow.task.TASK_TITLE_MAX_CODE_POINTS
 import app.dayflow.task.TaskInputField
+import app.dayflow.task.WeekStart
 import app.dayflow.task.countCodePoints
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 
 /** Notes show a length counter only once they get close to the limit. */
 private const val NOTES_COUNTER_THRESHOLD = 9_000
 
-/** The full-screen task editor for creating and editing a task. Stateless. */
+/** Where a focus request lands: the field's focus target and the area (field plus supporting text) to show. */
+private class FieldTarget(val focus: FocusRequester, val view: BringIntoViewRequester)
+
+/**
+ * The full-screen task editor for creating and editing a task. Fields in order: title, category dropdown, notes,
+ * assigned week. Save and Cancel sit in the top bar, which stays above the keyboard (A-11). Stateless.
+ */
 @Composable
 fun TaskEditorScreen(
     editor: TaskEditorState,
@@ -55,9 +81,11 @@ fun TaskEditorScreen(
     onTitleChange: (String) -> Unit,
     onCategorySelect: (Category) -> Unit,
     onNotesChange: (String) -> Unit,
+    onShowWeekControls: () -> Unit,
     onPreviousWeek: () -> Unit,
     onNextWeek: () -> Unit,
     onSave: () -> Unit,
+    onFocusRequestHandled: (Long) -> Unit,
     onRequestClose: () -> Unit,
     onConfirmDiscard: () -> Unit,
     onDismissDiscard: () -> Unit,
@@ -65,6 +93,32 @@ fun TaskEditorScreen(
     backHandler(true, onRequestClose)
     val fields = editor.fields
     val editable = !editor.isSaving
+
+    val title = remember { FieldTarget(FocusRequester(), BringIntoViewRequester()) }
+    val category = remember { FieldTarget(FocusRequester(), BringIntoViewRequester()) }
+    val notes = remember { FieldTarget(FocusRequester(), BringIntoViewRequester()) }
+    val focusRequest = editor.focusRequest
+    LaunchedEffect(focusRequest) {
+        if (focusRequest == null) return@LaunchedEffect
+        val target = when (focusRequest.field) {
+            TaskInputField.TITLE -> title
+            TaskInputField.CATEGORY -> category
+            TaskInputField.NOTES -> notes
+        }
+        // Focusing the read-only category field does not open its menu.
+        target.focus.requestFocus()
+        withFrameNanos { } // Let focus and keyboard padding settle before scrolling.
+        try {
+            target.view.bringIntoView()
+        } catch (e: CancellationException) {
+            // Leaving the editor cancels this effect; keep the request so it runs when the editor shows again.
+            ensureActive()
+            // Otherwise only the scroll was cancelled, by the user scrolling or another field asking to be shown. The
+            // request is still done, so a later recomposition does not take focus back.
+        }
+        // Acknowledged only once the scroll has ended: clearing the request restarts this effect, which would cancel it.
+        onFocusRequestHandled(focusRequest.id)
+    }
 
     Scaffold(
         topBar = {
@@ -96,7 +150,7 @@ fun TaskEditorScreen(
         ) {
             editor.failure?.let { FailureBanner(it, onRetry = onSave) }
 
-            val titleError = editor.errorFor(TaskInputField.TITLE)
+            val titleError = editor.errorFor(TaskInputField.TITLE)?.let(PlannerText::inputErrorMessage)
             OutlinedTextField(
                 value = fields.title,
                 onValueChange = onTitleChange,
@@ -104,25 +158,25 @@ fun TaskEditorScreen(
                 label = { Text(PlannerText.TITLE) },
                 isError = titleError != null,
                 supportingText = {
-                    Text(
-                        titleError?.let(PlannerText::inputErrorMessage)
-                            ?: "${countCodePoints(fields.title.trim())} / $TASK_TITLE_MAX_CODE_POINTS",
-                    )
+                    Text(titleError ?: "${countCodePoints(fields.title.trim())} / $TASK_TITLE_MAX_CODE_POINTS")
                 },
                 maxLines = 4,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(title.focus)
+                    .bringIntoViewRequester(title.view)
+                    .semantics { if (titleError != null) error(titleError) },
             )
 
-            CategoryPicker(
+            CategoryDropdown(
                 selected = fields.category,
                 errorText = editor.errorFor(TaskInputField.CATEGORY)?.let(PlannerText::inputErrorMessage),
                 enabled = editable,
+                target = category,
                 onSelect = onCategorySelect,
             )
 
-            WeekPicker(editor, enabled = editable, onPreviousWeek = onPreviousWeek, onNextWeek = onNextWeek)
-
-            val notesError = editor.errorFor(TaskInputField.NOTES)
+            val notesError = editor.errorFor(TaskInputField.NOTES)?.let(PlannerText::inputErrorMessage)
             val notesCount = countCodePoints(fields.notes)
             OutlinedTextField(
                 value = fields.notes,
@@ -132,7 +186,7 @@ fun TaskEditorScreen(
                 isError = notesError != null,
                 supportingText = when {
                     notesError != null -> {
-                        { Text(PlannerText.inputErrorMessage(notesError)) }
+                        { Text(notesError) }
                     }
                     notesCount > NOTES_COUNTER_THRESHOLD -> {
                         {
@@ -145,7 +199,20 @@ fun TaskEditorScreen(
                     else -> null
                 },
                 minLines = 4,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(notes.focus)
+                    .bringIntoViewRequester(notes.view)
+                    .semantics { if (notesError != null) error(notesError) },
+            )
+
+            WeekField(
+                week = fields.week,
+                controlsOpen = editor.isWeekControlsOpen,
+                enabled = editable,
+                onChange = onShowWeekControls,
+                onPreviousWeek = onPreviousWeek,
+                onNextWeek = onNextWeek,
             )
         }
     }
@@ -183,61 +250,108 @@ private fun FailureBanner(failure: SaveFailure, onRetry: () -> Unit) {
     }
 }
 
+/**
+ * A read-only exposed dropdown labelled "Category" that shows the current value; its menu lists all six categories in
+ * catalog order and marks the current one. An unpredicted repository rejection of the category shows as the field's
+ * error.
+ */
 @Composable
-private fun CategoryPicker(selected: Category?, errorText: String?, enabled: Boolean, onSelect: (Category) -> Unit) {
-    Column {
-        Text(PlannerText.CATEGORY, style = MaterialTheme.typography.titleSmall)
-        Column(Modifier.selectableGroup()) {
+private fun CategoryDropdown(
+    selected: Category,
+    errorText: String?,
+    enabled: Boolean,
+    target: FieldTarget,
+    onSelect: (Category) -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val menuShown = expanded && enabled
+    ExposedDropdownMenuBox(expanded = menuShown, onExpandedChange = { if (enabled) expanded = it }) {
+        OutlinedTextField(
+            value = selected.displayName,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            label = { Text(PlannerText.CATEGORY) },
+            leadingIcon = { Icon(PlannerIcons.forCategory(selected), contentDescription = null) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuShown) },
+            isError = errorText != null,
+            supportingText = errorText?.let { { Text(it) } },
+            modifier = Modifier
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled)
+                .fillMaxWidth()
+                .focusRequester(target.focus)
+                .bringIntoViewRequester(target.view)
+                .semantics { if (errorText != null) error(errorText) },
+        )
+        ExposedDropdownMenu(expanded = menuShown, onDismissRequest = { expanded = false }) {
             Category.entries.forEach { category ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .selectable(
-                            selected = category == selected,
-                            enabled = enabled,
-                            role = Role.RadioButton,
-                            onClick = { onSelect(category) },
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = category == selected, onClick = null, enabled = enabled)
-                    Text(category.displayName, modifier = Modifier.padding(start = 12.dp))
-                }
+                // The current category is marked in bold primary text and spoken as selected.
+                val isCurrent = category == selected
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = category.displayName,
+                            color = if (isCurrent) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                            fontWeight = if (isCurrent) FontWeight.Bold else null,
+                        )
+                    },
+                    leadingIcon = { Icon(PlannerIcons.forCategory(category), contentDescription = null) },
+                    onClick = {
+                        onSelect(category)
+                        expanded = false
+                    },
+                    modifier = Modifier.semantics { this.selected = isCurrent },
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                )
             }
-        }
-        if (errorText != null) {
-            Text(
-                text = errorText,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.semantics { error(errorText) },
-            )
         }
     }
 }
 
+/**
+ * The assigned week, compact: the "Week" label, the range and a "Change" button that wraps onto its own line when the
+ * range needs the width. Change shows inline previous/next week buttons, one week per tap (U-03).
+ */
 @Composable
-private fun WeekPicker(editor: TaskEditorState, enabled: Boolean, onPreviousWeek: () -> Unit, onNextWeek: () -> Unit) {
-    val week = editor.fields.week
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun WeekField(
+    week: WeekStart,
+    controlsOpen: Boolean,
+    enabled: Boolean,
+    onChange: () -> Unit,
+    onPreviousWeek: () -> Unit,
+    onNextWeek: () -> Unit,
+) {
+    val range = formatWeekRangeForDisplay(week)
+    val rangeModifier = Modifier.semantics { contentDescription = describeWeekRange(week) }
+    Column {
         Text(PlannerText.WEEK, style = MaterialTheme.typography.titleSmall)
-        Text(
-            text = formatWeekRange(week),
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.semantics { contentDescription = describeWeekRange(week) },
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = onPreviousWeek,
-                enabled = enabled,
-                modifier = Modifier.weight(1f).semantics { contentDescription = PlannerText.MOVE_EARLIER_LABEL },
-            ) { Text(PlannerText.EARLIER) }
-            OutlinedButton(
-                onClick = onNextWeek,
-                enabled = enabled,
-                modifier = Modifier.weight(1f).semantics { contentDescription = PlannerText.MOVE_LATER_LABEL },
-            ) { Text(PlannerText.LATER) }
+        if (controlsOpen) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onPreviousWeek, enabled = enabled) {
+                    Icon(PlannerIcons.ChevronLeft, contentDescription = PlannerText.MOVE_EARLIER_LABEL)
+                }
+                Text(
+                    text = range,
+                    style = MaterialTheme.typography.bodyLarge,
+                    textAlign = TextAlign.Center,
+                    modifier = rangeModifier.weight(1f),
+                )
+                IconButton(onClick = onNextWeek, enabled = enabled) {
+                    Icon(PlannerIcons.ChevronRight, contentDescription = PlannerText.MOVE_LATER_LABEL)
+                }
+            }
+        } else {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text = range, style = MaterialTheme.typography.bodyLarge, modifier = rangeModifier)
+                TextButton(
+                    onClick = onChange,
+                    enabled = enabled,
+                    modifier = Modifier.semantics { contentDescription = PlannerText.CHANGE_WEEK_LABEL },
+                ) { Text(PlannerText.CHANGE) }
+            }
         }
     }
 }

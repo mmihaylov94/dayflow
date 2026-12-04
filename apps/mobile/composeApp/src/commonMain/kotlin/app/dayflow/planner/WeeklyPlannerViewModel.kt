@@ -51,6 +51,9 @@ class WeeklyPlannerViewModel(
     private val weekRequests = MutableStateFlow(WeekRequest(uiState.selectedWeek, generation))
     private var lastMessageId = 0L
 
+    /** Ids of reveal and focus requests, unique per request, so a repeat is never mistaken for a handled one. */
+    private var lastRequestId = 0L
+
     init {
         viewModelScope.launch { weekRequests.collectLatest(::observe) }
     }
@@ -73,8 +76,42 @@ class WeeklyPlannerViewModel(
     /** Asks storage to complete or reopen [task]. The list changes only when storage confirms. */
     fun setCompleted(task: Task, completed: Boolean) = changeCompletion(task.id, task.title, completed)
 
-    /** Opens a new-task editor in the viewed week, with [category] preselected (P-07). Ignored while one is open. */
-    fun startNewTask(category: Category? = null) {
+    /** Opens the Add task button's category chooser. Ignored while an editor is open. */
+    fun openCategoryChooser() {
+        if (uiState.editor != null) return
+        uiState = uiState.copy(isCategoryChooserOpen = true)
+    }
+
+    /** Closes the category chooser without opening an editor (scrim, swipe or Back). */
+    fun dismissCategoryChooser() {
+        if (uiState.isCategoryChooserOpen) uiState = uiState.copy(isCategoryChooserOpen = false)
+    }
+
+    /** Closes the category chooser and opens a new-task editor for [category] in the viewed week. */
+    fun chooseCategory(category: Category) {
+        dismissCategoryChooser()
+        startNewTask(category)
+    }
+
+    /**
+     * Collapses or expands [category] in the selected week by recording the opposite of what is shown now. Also drops a
+     * pending reveal: the user has taken over the list, so it must not jump to the task later.
+     */
+    fun toggleCategory(category: Category) {
+        setRecordedExpansion(uiState.selectedWeek, category, !uiState.isExpanded(category))
+        if (uiState.pendingReveal != null) uiState = uiState.copy(pendingReveal = null)
+    }
+
+    /** Clears the pending reveal if [id] is still the current one; a stale id is ignored. */
+    fun acknowledgeReveal(id: Long) {
+        if (uiState.pendingReveal?.id == id) uiState = uiState.copy(pendingReveal = null)
+    }
+
+    /**
+     * Opens a new-task editor for [category] in the viewed week (category-first creation). Ignored while an editor is
+     * open. Leaves the category's expansion unchanged.
+     */
+    fun startNewTask(category: Category) {
         if (uiState.editor != null) return
         openEditor(EditorTarget.New, EditorFields("", category, "", uiState.selectedWeek))
     }
@@ -95,32 +132,61 @@ class WeeklyPlannerViewModel(
 
     fun moveEditorToNextWeek() = updateFields { it.copy(week = it.week.next()) }
 
+    /** Shows the editor's inline previous/next week buttons (the "Change" action). Ignored while saving. */
+    fun showWeekControls() {
+        val editor = uiState.editor ?: return
+        if (editor.isSaving) return
+        uiState = uiState.copy(editor = editor.copy(isWeekControlsOpen = true))
+    }
+
+    /** Clears the editor's focus request if [id] is still the current one; a stale id is ignored. */
+    fun acknowledgeFocusRequest(id: Long) {
+        val editor = uiState.editor ?: return
+        if (editor.focusRequest?.id == id) uiState = uiState.copy(editor = editor.copy(focusRequest = null))
+    }
+
     /**
      * Validates the fields and, when valid, stores them. A no-op while a save is in flight, which is the duplicate-tap
-     * guard; it runs synchronously before any coroutine starts. Also the Retry action of a failed save.
+     * guard; it runs synchronously before any coroutine starts. Also the Retry action of a failed save. An invalid
+     * attempt asks the screen to focus the first invalid field.
      */
     fun save() {
         val editor = uiState.editor ?: return
         if (editor.isSaving) return
         val fields = editor.fields
-        val category = fields.category
-        val valid = validateTaskInput(fields.title, category?.id, fields.notes) is TaskInputValidationResult.Valid
-        if (!valid || category == null) {
-            updateEditor { it.copy(showValidation = true, failure = null, rejectedErrors = emptyList()) }
+        val validation = validateTaskInput(fields.title, fields.category.id, fields.notes)
+        if (validation is TaskInputValidationResult.Invalid) {
+            updateEditor {
+                it.copy(
+                    showValidation = true,
+                    failure = null,
+                    rejectedErrors = emptyList(),
+                    focusRequest = focusRequestFor(validation.errors),
+                )
+            }
             return
         }
-        updateEditor { it.copy(isSaving = true, failure = null, rejectedErrors = emptyList(), showValidation = true) }
-        val draft = TaskDraft(fields.title, category.id, fields.notes, fields.week)
+        updateEditor {
+            it.copy(
+                isSaving = true,
+                failure = null,
+                rejectedErrors = emptyList(),
+                showValidation = true,
+                focusRequest = null,
+            )
+        }
+        val draft = TaskDraft(fields.title, fields.category.id, fields.notes, fields.week)
         val target = editor.target
         viewModelScope.launch {
             try {
                 when (target) {
                     EditorTarget.New -> when (val result = tasks.createTask(draft)) {
-                        is TaskCreated -> onSaved(draft.weekStart)
+                        is TaskCreated -> onSaved(result.task)
                         is TaskInputRejected -> onRejected(result.errors)
                     }
                     is EditorTarget.Existing -> when (val result = tasks.editTask(target.id, draft)) {
-                        is TaskUpdated, is TaskUnchanged -> onSaved(draft.weekStart)
+                        is TaskUpdated -> onSaved(result.task)
+                        is TaskUnchanged -> onSaved(result.task)
                         is TaskInputRejected -> onRejected(result.errors)
                         is TaskNotFound -> onSaveFailed(SaveFailure.TASK_MISSING)
                     }
@@ -160,7 +226,10 @@ class WeeklyPlannerViewModel(
         when (message) {
             is PlannerMessage.CompletionFailed -> changeCompletion(message.taskId, message.title, message.completed)
             is PlannerMessage.TaskMissing -> Unit
-            is PlannerMessage.SavedToWeek -> showWeek(message.week)
+            is PlannerMessage.SavedToWeek -> {
+                showWeek(message.week)
+                expandAndReveal(message.week, message.category, message.taskId)
+            }
         }
     }
 
@@ -178,10 +247,16 @@ class WeeklyPlannerViewModel(
             pendingCompletion = emptySet(),
             editor = null,
             message = null,
+            isCategoryChooserOpen = false,
+            expansionChoices = emptyMap(),
+            pendingReveal = null,
         )
     }
 
-    /** Refreshes the current week, then selects [target]'s result unless it is already selected. */
+    /**
+     * Refreshes the current week, then selects [target]'s result unless it is already selected. Selecting another week
+     * drops a pending reveal; recorded expansion choices stay with their week.
+     */
     private inline fun selectWeek(target: (current: WeekStart) -> WeekStart) {
         val current = WeekStart.current(clock, timeZone())
         val week = target(current)
@@ -189,7 +264,12 @@ class WeeklyPlannerViewModel(
             uiState = uiState.copy(currentWeek = current)
             return
         }
-        uiState = uiState.copy(selectedWeek = week, currentWeek = current, content = WeekContent.Loading(week))
+        uiState = uiState.copy(
+            selectedWeek = week,
+            currentWeek = current,
+            content = WeekContent.Loading(week),
+            pendingReveal = null,
+        )
         publish(week)
     }
 
@@ -234,6 +314,7 @@ class WeeklyPlannerViewModel(
 
     private fun openEditor(target: EditorTarget, fields: EditorFields) {
         uiState = uiState.copy(
+            isCategoryChooserOpen = false,
             editor = TaskEditorState(
                 target = target,
                 initial = fields,
@@ -243,6 +324,8 @@ class WeeklyPlannerViewModel(
                 failure = null,
                 isConfirmingDiscard = false,
                 rejectedErrors = emptyList(),
+                isWeekControlsOpen = false,
+                focusRequest = null,
             ),
         )
     }
@@ -259,17 +342,56 @@ class WeeklyPlannerViewModel(
         uiState = uiState.copy(editor = editor.copy(fields = change(editor.fields)))
     }
 
-    private fun onSaved(week: WeekStart) {
-        val message = if (week != uiState.selectedWeek) PlannerMessage.SavedToWeek(nextMessageId(), week) else uiState.message
-        uiState = uiState.copy(editor = null, message = message)
+    /**
+     * Closes the editor after storage confirmed [saved]. Into the viewed week: expands its category and reveals it.
+     * Into another week: offers "Saved to…" with Show and leaves the viewed week's expansion alone.
+     */
+    private fun onSaved(saved: Task) {
+        val week = saved.weekStart
+        if (week != uiState.selectedWeek) {
+            val message = PlannerMessage.SavedToWeek(nextMessageId(), week, saved.id, saved.category)
+            uiState = uiState.copy(editor = null, message = message)
+        } else {
+            uiState = uiState.copy(editor = null)
+            expandAndReveal(week, saved.category, saved.id)
+        }
     }
 
-    private fun onRejected(errors: List<TaskInputError>) =
-        updateEditor { it.copy(isSaving = false, showValidation = true, rejectedErrors = errors) }
+    /**
+     * Removes [week]'s recorded choice for [category] (A-13), so the default rule expands it because it holds the task,
+     * and asks the list to reveal [taskId]. The reveal waits until a repository emission contains the task.
+     */
+    private fun expandAndReveal(week: WeekStart, category: Category, taskId: TaskId) {
+        setRecordedExpansion(week, category, null)
+        uiState = uiState.copy(pendingReveal = RevealRequest(nextRequestId(), taskId))
+    }
+
+    /** Records [expanded] for [week]'s [category]; null removes the choice so the default rule applies again. */
+    private fun setRecordedExpansion(week: WeekStart, category: Category, expanded: Boolean?) {
+        val all = uiState.expansionChoices
+        val weekChoices = all[week].orEmpty()
+        val updated = if (expanded == null) weekChoices - category else weekChoices + (category to expanded)
+        uiState = uiState.copy(expansionChoices = if (updated.isEmpty()) all - week else all + (week to updated))
+    }
+
+    private fun onRejected(errors: List<TaskInputError>) = updateEditor {
+        it.copy(
+            isSaving = false,
+            showValidation = true,
+            rejectedErrors = errors,
+            focusRequest = focusRequestFor(errors),
+        )
+    }
 
     private fun onSaveFailed(failure: SaveFailure) = updateEditor { it.copy(isSaving = false, failure = failure) }
 
+    /** Targets the first field with an error, in the order title, category, notes; null when there is none. */
+    private fun focusRequestFor(errors: List<TaskInputError>): FieldFocusRequest? =
+        errors.minByOrNull { it.field.ordinal }?.let { FieldFocusRequest(nextRequestId(), it.field) }
+
     private fun nextMessageId(): Long = ++lastMessageId
+
+    private fun nextRequestId(): Long = ++lastRequestId
 }
 
 private data class WeekRequest(val week: WeekStart, val generation: Long)

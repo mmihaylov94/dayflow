@@ -12,6 +12,9 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -80,16 +83,25 @@ class WeeklyPlannerRepositoryIntegrationTest {
         vm.awaitState { it.content is WeekContent.Loaded }
 
         vm.onMain {
-            startNewTask()
+            // Started in another category, so choosing Personal Development in the editor really changes it.
+            startNewTask(Category.WORK_TASKS)
             updateTitle("Plan sprint")
             selectCategory(Category.PERSONAL_DEVELOPMENT)
             updateNotes("Goals:\n- ship")
             save()
         }
+        // The reveal is requested when the save completes, which may be before Room's emission contains the task.
+        val reveal = assertNotNull(vm.awaitState { it.editor == null }.pendingReveal)
         val saved = vm.awaitState { it.editor == null && it.tasksIn(Category.PERSONAL_DEVELOPMENT)?.size == 1 }
         val created = saved.tasksIn(Category.PERSONAL_DEVELOPMENT)!!.single()
+        assertEquals(Category.PERSONAL_DEVELOPMENT, created.category)
+        assertEquals(emptyList(), saved.tasksIn(Category.WORK_TASKS), "nothing was stored in the starting category")
         assertEquals("Plan sprint", created.title)
         assertEquals(thisWeek, created.weekStart)
+        assertEquals(created.id, reveal.taskId)
+        assertEquals(reveal, saved.pendingReveal, "the reveal outlives the wait for the emission")
+        assertTrue(saved.isExpanded(Category.PERSONAL_DEVELOPMENT))
+        assertNotNull(saved.plannerRows().rowIndexOf(created.id))
 
         scope.cancel()
         databases.close(database)
@@ -119,9 +131,20 @@ class WeeklyPlannerRepositoryIntegrationTest {
             it.editor == null && it.message is PlannerMessage.SavedToWeek && it.tasksIn(Category.SHOPPING)?.isEmpty() == true
         }
         assertEquals(thisWeek, moved.selectedWeek)
+        assertNull(moved.pendingReveal)
+        val message = assertIs<PlannerMessage.SavedToWeek>(moved.message)
+        assertEquals(task.id, message.taskId)
+        assertEquals(Category.SHOPPING, message.category)
         assertEquals(emptyList(), awaitMatching(repository.observeWeek(thisWeek)) { true })
 
-        vm.onMain { onMessageAction(moved.message!!) }
+        // Show is handled on the main stand-in, so the new week cannot have loaded before this block returns.
+        val afterShow = vm.onMain {
+            onMessageAction(message)
+            uiState
+        }
+        val reveal = assertNotNull(afterShow.pendingReveal)
+        assertEquals(task.id, reveal.taskId)
+        assertNull(afterShow.plannerRows().rowIndexOf(task.id), "no row before the week loads")
         val shown = vm.awaitState { it.selectedWeek == thisWeek.next() && it.tasksIn(Category.SHOPPING)?.size == 1 }
 
         val stored = shown.tasksIn(Category.SHOPPING)!!.single()
@@ -129,5 +152,9 @@ class WeeklyPlannerRepositoryIntegrationTest {
         assertEquals("Buy oat milk", stored.title)
         assertEquals(thisWeek.next(), stored.weekStart)
         assertEquals(listOf(stored), awaitMatching(repository.observeWeek(thisWeek.next())) { true })
+        assertEquals(reveal, shown.pendingReveal, "the reveal outlives the wait for the emission")
+        assertTrue(shown.isExpanded(Category.SHOPPING))
+        assertNull(shown.recordedExpansion(Category.SHOPPING))
+        assertNotNull(shown.plannerRows().rowIndexOf(task.id))
     }
 }

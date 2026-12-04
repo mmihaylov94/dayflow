@@ -260,7 +260,7 @@ class WeeklyPlannerWeekNavigationTest {
         runCurrent()
         val content = vm.uiState.content
 
-        vm.startNewTask()
+        vm.startNewTask(Category.WORK_TASKS)
         vm.requestCloseEditor()
         assertEquals(thisWeek.next(), vm.uiState.selectedWeek)
         assertSame(content, vm.uiState.content)

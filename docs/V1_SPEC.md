@@ -5,14 +5,16 @@ This specification makes the [product requirements](PRODUCT_SPEC.md) implementab
 ## Weekly screen
 
 - Open on the current week on a fresh app launch. Keep the selected week during ordinary navigation to and from the task editor.
-- Display an explicit date range including enough year information to distinguish weeks across New Year.
-- Provide previous-week, next-week and return-to-current-week controls.
+- Display an explicit date range including enough year information to distinguish weeks across New Year. At large text sizes the range may wrap only between its two dates, so no date is split. Below it, a relative label names the current, next or last week.
+- Provide previous-week and next-week arrow buttons, labelled "Previous week" and "Next week" for screen readers, and a "This week" button that returns to the current week. **Proposed default (P-13):** the arrow row sits above the range, so it stays in place from week to week.
 - **Confirmed (D-13, D-14):** weeks run Monday through Sunday. Determine the current week from the device's local date. A task's assigned week is a calendar date (its Monday), not a timezone-dependent timestamp; changing the timezone or clock never moves a task.
 - Group tasks in this order: Work Tasks, Personal Development, Events, Shopping, Random, Fitness.
-- **Proposed default (P-02):** show all six category headings, with a small empty-state message where necessary. Implemented as proposed; awaiting review.
+- **Confirmed (D-28, was P-02):** always show all six category headers. Each shows the category name and a completed/total count for the week ("3/6" means three of six completed), also while collapsed; counts come from stored tasks. Tapping a header collapses or expands it. Without a manual choice, an empty category is collapsed and a category with tasks is expanded, and this follows the contents as they change. Manual choices are kept per week for the app session, through the editor and rotation, and reset on a fresh launch; they are never stored.
+- **Proposed default (P-14):** a week without tasks shows one "Nothing planned for this week yet." line; categories have no empty-state rows of their own.
 - **Confirmed (D-15):** within each category, show incomplete tasks first, then completed tasks, oldest-created first within each group. Use ID as a stable tie-breaker. The shared ordering is implemented, and the weekly planner screen shows it.
 - Each task displays its title and completion control. Distinguish completion with a checked control and text styling, not color alone. Notes are available in the editor; a small indicator can show that notes exist.
-- Provide an Add task action. Tapping the task body opens its editor; tapping the completion control changes completion only.
+- **Confirmed (D-27, supersedes the general Add of D-24):** a plus-only floating button, labelled "Add task" for screen readers, opens a sheet with the six categories in catalog order, each with an icon and name. Choosing one opens the editor with that category in the viewed week; dismissing the sheet (scrim, swipe or Back) creates nothing. Each header also has a plus button, labelled "Add task to {category}", that opens the editor with that category and does not change the header's expansion. Tapping the task body opens its editor; tapping the completion control changes completion only.
+- **Confirmed (D-28):** after a save into the viewed week, the task's category expands and the list scrolls so the task is fully visible above the floating button. Saving into another week shows "Saved to {week}." with a Show action, which opens that week, expands the category and reveals the task the same way. The reveal only scrolls: it adds no highlight and does not move screen-reader focus. Collapsing or expanding a header before it happens cancels it.
 - A week with no tasks remains usable and offers a clear Add task action.
 
 ## Task editor
@@ -20,13 +22,17 @@ This specification makes the [product requirements](PRODUCT_SPEC.md) implementab
 | Field | Behavior |
 | --- | --- |
 | Title | Required. Trim outer whitespace; reject an empty or whitespace-only title. |
-| Category | Required. Select exactly one of the six fixed categories. |
+| Category | Required. Exactly one of the six fixed categories. A new task starts with the category it was created from; a dropdown labelled "Category" lists all six and marks the current one. |
 | Notes | Optional plain text, including multiple lines. No formatting, attachments or checklist parsing. |
-| Week | Required. Default to the week currently being viewed; allow moving to another week. |
+| Week | Required. Default to the week currently being viewed. Shown compactly as the date range with a "Change" button; Change reveals previous-week and next-week arrows that move the task one week per tap. |
+
+Fields appear in the table's order: title, category, notes, week. Save and Cancel stay in the top bar, reachable while the keyboard is open.
 
 Confirmed limits (D-11, D-12): title at most 200 and notes at most 10,000 Unicode code points, inclusive, measured by shared validation. The title is counted after trimming; notes are counted as stored. Internal title whitespace, including line breaks, is preserved, and so are notes line breaks. Blank notes are stored as absent. Validation reports all field errors together. A visible symbol can be several code points (a flag counts 2, a family emoji 7).
 
-**Confirmed (D-24):** starting from a category preselects it; the general Add action requires an explicit category selection.
+**Confirmed (D-29):** a failed save brings the first invalid field into view and focuses it, in the order title, category, notes, and keeps everything entered. Each invalid field shows its own error, exposed to screen readers.
+
+**Confirmed (D-27):** every new task starts from a category, through the Add task sheet or a header's plus button, so the editor never opens without one. This supersedes D-24, where the general Add opened the editor with no category and required an explicit selection.
 
 Save validates and persists the whole task before closing. Repeated taps must not create duplicates: the repository creates one new task per create call, so the planner UI prevents duplicate submissions (D-21). On failure, retain entered values and show a retryable error. Cancel does not save. **Confirmed (D-23):** prompt before discarding unsaved changes.
 
@@ -43,7 +49,7 @@ Editing a task retains its ID, creation time and completion state unless the use
 
 ## Accessibility and presentation
 
-Use standard Material controls and system theme behavior. Label navigation and completion actions for screen readers. Support large text, readable contrast and long titles without obscuring task controls. The week range and task category must be understandable without color cues. These are quality requirements, not additional product features.
+Use standard Material controls and system theme behavior. Label navigation and completion actions for screen readers. Support large text, readable contrast and long titles without obscuring task controls. The week range and task category must be understandable without color cues. Category headers expose their expanded or collapsed state and speak the count in words, for example "Work Tasks, 3 of 6 completed" or "Fitness, no tasks", without a live region. The week heading speaks the range together with its relative label. These are quality requirements, not additional product features.
 
 ## Acceptance criteria
 
@@ -52,16 +58,18 @@ Use standard Material controls and system theme behavior. Label navigation and c
 | AC-01 | Fresh launch selects the current local week and shows all six categories. |
 | AC-02 | Previous/next controls select adjacent weeks, including year boundaries; current-week control returns correctly. |
 | AC-03 | Saving a valid task places it in the selected week and category; restarting retains it. |
-| AC-04 | Empty titles, missing categories and over-limit text cannot be saved; entered content remains available to correct. |
+| AC-04 | Empty titles, missing categories and over-limit text cannot be saved; entered content remains available to correct. A failed save brings the first invalid field into view and focuses it (D-29). Since D-27 the editor cannot open without a category, so a missing category can only come from a storage rejection. |
 | AC-05 | Notes can be absent or multiline and retain their content after editing and reopening. |
 | AC-06 | Editing title, category or week updates the same task without creating a duplicate. |
-| AC-07 | Completing and reopening persist correctly; completed tasks remain visible in their week. |
+| AC-07 | Completing and reopening persist correctly; completed tasks remain in their week and are visible while their category is expanded. |
 | AC-08 | Unfinished tasks remain in an old week after the current week changes. |
 | AC-09 | Canceling deletion preserves the task; confirming deletion removes it after restart as well. |
 | AC-10 | Create, edit, move, complete, reopen, delete and navigation all work without network access. |
 | AC-11 | A failed save keeps the editor contents and provides an error; rapid Save taps produce one task. |
 | AC-12 | `[Mon]` in a title remains plain text and does not change task placement or trigger a reminder. |
 | AC-13 | Large text and screen-reader labels allow navigating weeks and completing a task. |
+| AC-14 | Every week shows six headers with correct completed/total counts, also when collapsed. Empty categories start collapsed and populated ones expanded; manual choices hold per week through the editor, rotation and week changes, and a fresh launch restores the defaults. |
+| AC-15 | "Add task" opens the category sheet; choosing a category opens the editor with it in the viewed week, and dismissing creates nothing. A header's plus opens the editor with that category without toggling it. After a save into the viewed week, or Show after saving to another week, the task's category is expanded and the task is fully visible. |
 
 ## Release boundary
 

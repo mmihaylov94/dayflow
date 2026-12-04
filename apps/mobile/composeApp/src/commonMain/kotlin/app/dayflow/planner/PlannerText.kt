@@ -9,19 +9,18 @@ import kotlin.math.absoluteValue
 object PlannerText {
     // Week screen
     const val ADD_TASK = "Add task"
-    const val ADD = "Add"
-    const val NO_TASKS = "No tasks"
     const val EMPTY_WEEK = "Nothing planned for this week yet."
     const val LOADING = "Loading tasks…"
     const val LOAD_FAILED = "Couldn't load tasks for this week."
     const val TRY_AGAIN = "Try again"
-    const val PREVIOUS = "‹ Previous"
     const val THIS_WEEK = "This week"
-    const val NEXT = "Next ›"
     const val NOTES_INDICATOR = "Notes"
     const val CURRENT_WEEK = "Current week"
     const val NEXT_WEEK = "Next week"
     const val LAST_WEEK = "Last week"
+
+    // Category chooser
+    const val CHOOSE_CATEGORY = "Choose a category"
 
     // Editor
     const val NEW_TASK = "New task"
@@ -33,8 +32,7 @@ object PlannerText {
     const val CATEGORY = "Category"
     const val NOTES_OPTIONAL = "Notes (optional)"
     const val WEEK = "Week"
-    const val EARLIER = "‹ Earlier"
-    const val LATER = "Later ›"
+    const val CHANGE = "Change"
 
     // Save failures
     const val SAVE_FAILED = "Couldn't save the task. Your changes are still here."
@@ -57,8 +55,26 @@ object PlannerText {
     const val EDIT_LABEL = "Edit"
     const val MOVE_EARLIER_LABEL = "Move to previous week"
     const val MOVE_LATER_LABEL = "Move to next week"
+    const val CHANGE_WEEK_LABEL = "Change week"
+    const val EXPANDED = "Expanded"
+    const val COLLAPSED = "Collapsed"
+    const val EXPAND = "Expand"
+    const val COLLAPSE = "Collapse"
 
     fun addToCategoryLabel(category: Category): String = "Add task to ${category.displayName}"
+
+    /** The visible header count: "3/6" means three of six tasks completed. */
+    fun countText(completed: Int, total: Int): String = "$completed/$total"
+
+    /** The spoken header text, for example "Work Tasks, 3 of 6 completed" or "Fitness, no tasks" (A-10). */
+    fun categoryHeaderLabel(category: Category, completed: Int, total: Int): String =
+        if (total == 0) "${category.displayName}, no tasks" else "${category.displayName}, $completed of $total completed"
+
+    /** The header's spoken state. */
+    fun expansionState(isExpanded: Boolean): String = if (isExpanded) EXPANDED else COLLAPSED
+
+    /** The header's spoken action: what a tap does. */
+    fun expansionAction(isExpanded: Boolean): String = if (isExpanded) COLLAPSE else EXPAND
 
     fun completionLabel(title: String, isCompleted: Boolean): String =
         if (isCompleted) "Reopen “$title”" else "Mark “$title” complete"

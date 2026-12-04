@@ -2,7 +2,7 @@
 
 Dayflow is a personal weekly task planner. The first release is a small, offline Android app: choose a week, organize tasks by category, and mark them complete.
 
-**Status:** foundation stage. A minimal Android app in [apps/mobile](apps/mobile) builds and installs ([implementation plan](docs/IMPLEMENTATION_PLAN.md) step 1) and opens on the weekly planner (step 3, in progress). The shared category catalog, task-input validation, week calculations and an offline task repository with Room/SQLite storage exist, with host tests. The weekly planner UI is implemented (week navigation, tasks grouped by category, a task editor and completion); task deletion UI is not, and the planner has not been verified on a device yet. There is no backend. The specifications describe intended behavior, not shipped functionality.
+**Status:** foundation stage. A minimal Android app in [apps/mobile](apps/mobile) builds and installs ([implementation plan](docs/IMPLEMENTATION_PLAN.md) step 1) and opens on the weekly planner (step 3, in progress). The shared category catalog, task-input validation, week calculations and an offline task repository with Room/SQLite storage exist, with host tests. The weekly planner UI is implemented (week navigation, collapsible category groups, category-first task creation, a task editor and completion); task deletion UI is not. The planner's refined flows were exercised on an Android 16 emulator on 2026-12-03, but a full acceptance-criteria walkthrough and screen-reader checks are still pending. There is no backend. The specifications describe intended behavior, not shipped functionality.
 
 ## First release
 
@@ -64,7 +64,7 @@ adb shell am start -n app.dayflow/.MainActivity
 .\gradlew.bat :composeApp:checkSharedSources  # shared-code check on its own
 ```
 
-`./gradlew :composeApp:testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric database tests on the JVM host; results are written to `composeApp/build/test-results/testAndroidHostTest/`. See [Running the database tests](#running-the-database-tests). This command and `build` were last verified on 2026-12-03 on Linux Mint 21.3 with OpenJDK 21 (168 host tests, 0 failures; `build` including lint passed). The planner UI and the database changes have not been verified on Windows or on a device.
+`./gradlew :composeApp:testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric database tests on the JVM host; results are written to `composeApp/build/test-results/testAndroidHostTest/`. See [Running the database tests](#running-the-database-tests). `build`, which runs this command, was last verified on 2026-12-03 on Windows 11 with the JDK 21 daemon toolchain (239 host tests, 0 failures; lint passed with the two expected warnings).
 
 If more than one device is connected, add `-s <serial>` to `adb`. For Gradle, set the `ANDROID_SERIAL` environment variable.
 
@@ -115,7 +115,7 @@ AGP 9 doesn't allow the Kotlin Multiplatform plugin and the Android application 
 
 ### Using the planner
 
-The app opens on the current week. Use "‹ Previous", "Next ›" and "This week" to change weeks. Tasks are grouped under the six category headings. "Add task" opens the editor without a category; a heading's "Add" preselects that category. Tap a task to edit its title, category, notes or week ("‹ Earlier" / "Later ›"), and tap its checkbox to complete or reopen it. Cancel or Back asks before discarding unsaved changes. Deleting tasks is not available yet.
+The app opens on the current week. Use the arrow buttons to change weeks and "This week" to return. Tasks are grouped under the six category headers, each showing completed/total; tap a header to collapse or expand it. Empty categories start collapsed, and your choices last until the app restarts. To add a task, tap the plus button ("Add task") and choose a category, or tap a header's own plus button. Tap a task to edit its title, category, notes or week (tap "Change", then the arrows), and tap its checkbox to complete or reopen it. Cancel or Back asks before discarding unsaved changes. Deleting tasks is not available yet.
 
 ### Local database
 

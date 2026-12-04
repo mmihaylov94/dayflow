@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.task.Category
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputError
 import app.dayflow.task.WeekStart
@@ -53,7 +54,7 @@ class PlannerTextTest {
         val complete = PlannerMessage.CompletionFailed(1, id, "Buy milk", completed = true)
         val reopen = PlannerMessage.CompletionFailed(2, id, "Buy milk", completed = false)
         val missing = PlannerMessage.TaskMissing(3, "Buy milk")
-        val saved = PlannerMessage.SavedToWeek(4, WeekStart.containing(LocalDate.parse("2026-12-14")))
+        val saved = PlannerMessage.SavedToWeek(4, WeekStart.containing(LocalDate.parse("2026-12-14")), id, Category.SHOPPING)
 
         assertEquals("Couldn't mark “Buy milk” complete.", PlannerText.messageText(complete))
         assertEquals("Retry", PlannerText.messageAction(complete))
@@ -70,5 +71,41 @@ class PlannerTextTest {
         val long = "x".repeat(50)
 
         assertEquals("“${"x".repeat(40)}…” no longer exists.", PlannerText.messageText(PlannerMessage.TaskMissing(1, long)))
+    }
+
+    // Category headers (plan 002 criteria 1.5 and 3.7)
+
+    @Test
+    fun headerCountShowsCompletedOverTotal() {
+        assertEquals("3/6", PlannerText.countText(3, 6))
+        assertEquals("0/0", PlannerText.countText(0, 0))
+        assertEquals("0/2", PlannerText.countText(0, 2))
+        assertEquals("12/12", PlannerText.countText(12, 12))
+    }
+
+    @Test
+    fun headerLabelSpeaksCategoryAndCountInWords() {
+        assertEquals("Work Tasks, 3 of 6 completed", PlannerText.categoryHeaderLabel(Category.WORK_TASKS, 3, 6))
+        assertEquals("Personal Development, 0 of 1 completed", PlannerText.categoryHeaderLabel(Category.PERSONAL_DEVELOPMENT, 0, 1))
+        assertEquals("Shopping, 2 of 2 completed", PlannerText.categoryHeaderLabel(Category.SHOPPING, 2, 2))
+        assertEquals("Fitness, no tasks", PlannerText.categoryHeaderLabel(Category.FITNESS, 0, 0))
+        Category.entries.forEach {
+            assertEquals("${it.displayName}, no tasks", PlannerText.categoryHeaderLabel(it, 0, 0))
+        }
+    }
+
+    @Test
+    fun headerExpansionStateAndActionDescribeTheCurrentStateAndWhatATapDoes() {
+        assertEquals("Expanded", PlannerText.expansionState(isExpanded = true))
+        assertEquals("Collapsed", PlannerText.expansionState(isExpanded = false))
+        assertEquals("Collapse", PlannerText.expansionAction(isExpanded = true))
+        assertEquals("Expand", PlannerText.expansionAction(isExpanded = false))
+    }
+
+    @Test
+    fun headerAddButtonNamesItsCategory() {
+        assertEquals("Add task to Work Tasks", PlannerText.addToCategoryLabel(Category.WORK_TASKS))
+        assertEquals("Add task to Personal Development", PlannerText.addToCategoryLabel(Category.PERSONAL_DEVELOPMENT))
+        assertEquals(Category.entries.size, Category.entries.map(PlannerText::addToCategoryLabel).toSet().size)
     }
 }

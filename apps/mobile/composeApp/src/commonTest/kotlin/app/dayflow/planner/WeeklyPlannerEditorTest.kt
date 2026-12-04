@@ -36,7 +36,7 @@ class WeeklyPlannerEditorTest {
 
     /** Opens a new-task editor with valid input. */
     private fun WeeklyPlannerViewModel.startValidTask(title: String = "Plan sprint", category: Category = Category.WORK_TASKS) {
-        startNewTask()
+        startNewTask(category)
         updateTitle(title)
         selectCategory(category)
     }
@@ -44,22 +44,24 @@ class WeeklyPlannerEditorTest {
     // Opening the editor
 
     @Test
-    fun generalAddStartsWithoutCategoryInViewedWeek() = runTest {
+    fun categoryAddStartsWithCategoryInViewedWeek() = runTest {
         val vm = loadedViewModel()
         vm.showNextWeek()
         runCurrent()
 
-        vm.startNewTask()
+        vm.startNewTask(Category.SHOPPING)
 
         val editor = vm.editor
         assertEquals(EditorTarget.New, editor.target)
-        assertEquals(EditorFields("", null, "", thisWeek.next()), editor.fields)
+        assertEquals(EditorFields("", Category.SHOPPING, "", thisWeek.next()), editor.fields)
         assertEquals(editor.fields, editor.initial)
         assertFalse(editor.showValidation)
         assertFalse(editor.isSaving)
         assertNull(editor.failure)
         assertFalse(editor.isConfirmingDiscard)
         assertTrue(editor.rejectedErrors.isEmpty())
+        assertFalse(editor.isWeekControlsOpen)
+        assertNull(editor.focusRequest)
     }
 
     @Test
@@ -91,7 +93,7 @@ class WeeklyPlannerEditorTest {
     @Test
     fun startingEditorWhileOneIsOpenKeepsExistingEditor() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask()
+        vm.startNewTask(Category.WORK_TASKS)
         vm.updateTitle("Unsaved")
         val open = vm.editor
 
@@ -106,7 +108,7 @@ class WeeklyPlannerEditorTest {
     @Test
     fun noErrorsBeforeFirstSave() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask()
+        vm.startNewTask(Category.WORK_TASKS)
         vm.updateTitle("   ")
         vm.updateNotes("x".repeat(10_001))
 
@@ -115,9 +117,9 @@ class WeeklyPlannerEditorTest {
     }
 
     @Test
-    fun emptyTitleAndMissingCategoryShowBothErrorsAndKeepContent() = runTest {
+    fun emptyTitleShowsTitleErrorAndKeepsContent() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask()
+        vm.startNewTask(Category.WORK_TASKS)
         vm.updateNotes("Keep me")
 
         vm.save()
@@ -126,7 +128,7 @@ class WeeklyPlannerEditorTest {
         assertTrue(editor.showValidation)
         assertFalse(editor.isSaving)
         assertEquals(TaskInputError.TitleBlank, editor.errorFor(TaskInputField.TITLE))
-        assertEquals(TaskInputError.CategoryMissing, editor.errorFor(TaskInputField.CATEGORY))
+        assertNull(editor.errorFor(TaskInputField.CATEGORY))
         assertNull(editor.errorFor(TaskInputField.NOTES))
         assertEquals("Keep me", editor.fields.notes)
     }
@@ -151,14 +153,11 @@ class WeeklyPlannerEditorTest {
     @Test
     fun errorsFollowFieldChangesAfterFailedSave() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask()
+        vm.startNewTask(Category.SHOPPING)
         vm.save()
-        assertEquals(2, vm.editor.errors.size)
+        assertEquals(1, vm.editor.errors.size)
 
         vm.updateTitle("Buy milk")
-        assertEquals(listOf<TaskInputError>(TaskInputError.CategoryMissing), vm.editor.errors)
-
-        vm.selectCategory(Category.SHOPPING)
         assertTrue(vm.editor.errors.isEmpty())
 
         vm.updateTitle("")
@@ -513,7 +512,7 @@ class WeeklyPlannerEditorTest {
         vm.requestCloseEditor()
         assertNull(vm.uiState.editor)
 
-        vm.startNewTask()
+        vm.startNewTask(Category.EVENTS)
         vm.updateTitle("Typed")
         vm.updateTitle("")
         vm.requestCloseEditor()
@@ -523,7 +522,7 @@ class WeeklyPlannerEditorTest {
     @Test
     fun cancelWithChangesAsksBeforeDiscarding() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask()
+        vm.startNewTask(Category.WORK_TASKS)
         vm.updateTitle("Typed")
 
         vm.requestCloseEditor()
@@ -535,7 +534,7 @@ class WeeklyPlannerEditorTest {
     @Test
     fun keepEditingKeepsContent() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask()
+        vm.startNewTask(Category.WORK_TASKS)
         vm.updateTitle("Typed")
         vm.requestCloseEditor()
 

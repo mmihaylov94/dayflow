@@ -1,6 +1,6 @@
 # Architecture
 
-Status: the Android build foundation, the shared task model, the local task repository with Room/SQLite storage and the first weekly planner UI (week navigation, grouped list, task editor, completion) are implemented (updated 2026-12-03). Task deletion UI is not implemented yet, and the planner has not been verified on a device. The verified toolchain versions are listed in the README.
+Status: the Android build foundation, the shared task model, the local task repository with Room/SQLite storage and the first weekly planner UI (week navigation, collapsible category groups with counts, category-first creation, task editor, completion) are implemented (updated 2026-12-03). Task deletion UI is not implemented yet. The planner flows changed by the 2026-12-03 refinements were exercised on an Android 16 emulator; a full acceptance-criteria walkthrough and screen-reader checks are still pending. The verified toolchain versions are listed in the README.
 
 ## v1
 
@@ -48,6 +48,9 @@ There is no network data source, server, account, sync queue or MCP service in v
 - **ViewModel.** `app.dayflow.planner.WeeklyPlannerViewModel` is shared code built on JetBrains `lifecycle-viewmodel-compose` (D-25). `App()` obtains it with `viewModel { … }`, so the selected week, an open editor and an in-flight save survive configuration changes such as rotation. Its `androidx.lifecycle.*` imports come from that multiplatform artifact, not from an Android-only library. Process death is not covered: a fresh process opens on the current week.
 - **Snapshot state.** The ViewModel exposes one immutable `WeeklyPlannerUiState` as Compose snapshot state, written synchronously on the main dispatcher, so text fields round-trip without lag or cursor jumps. The only internal Flow is the week observation: each request carries a new generation, the previous subscription is cancelled, and emissions from superseded requests are dropped.
 - **`TaskOperations`.** The UI depends on `app.dayflow.data.TaskOperations` (observe, create, edit, complete, reopen), a test seam that `TaskRepository` implements (D-26). `TaskRepository` stays the only entry point to stored tasks; there is no new storage layer. Shared tests use an in-memory fake.
+- **Rows.** `plannerRows` (`PlannerRows.kt`) turns a loaded week and that week's recorded expansion choices into a list of `PlannerRow`: an optional `EmptyWeek` line, a `Header` for each of the six categories (completed and total counts from the latest emission, expanded or not) and a `TaskItem` for each task of an expanded category. The screen renders the rows in order, so `rowIndexOf(taskId)` is the task's list index. Host tests use the same function.
+- **Expansion and one-shot requests.** `expansionChoices` holds manual header choices per week (`Map<WeekStart, Map<Category, Boolean>>`) for the ViewModel's lifetime (P-11); a category without a choice follows the default of D-28. A save or Show removes the destination's choice and sets `pendingReveal`. `pendingReveal` and the editor's `focusRequest` are one-shot requests, each with a unique id. The screen handles them in a `LaunchedEffect` and acknowledges by id (`acknowledgeReveal`, `acknowledgeFocusRequest`); a stale id is ignored. A reveal waits until an emission contains the task, and is also dropped when another week is selected, a newer reveal replaces it or a header is toggled.
+- **Category chooser.** `isCategoryChooserOpen` is part of the UI state, so the sheet survives rotation. `CategoryChooserSheet` is a Material 3 `ModalBottomSheet` in shared code; choosing calls `startNewTask(category)`, which requires a `Category`, and `EditorFields.category` is non-null (D-27). The editor's `isWeekControlsOpen` flag is UI state and does not count as an unsaved change. Icons come from `PlannerIcons` (P-12).
 - **Editor.** The task editor is a full-screen state of the same screen (`uiState.editor != null`); there is no navigation library. Saving is guarded synchronously, so repeated taps create one task. While a save is in flight, inputs are read-only and Cancel and Back do nothing, so the editor never closes with a pending write (a planner choice, separate from the discard prompt of D-23). Completion is never shown optimistically.
 - **Back.** System Back reaches shared code through the `PlatformBackHandler` composable slot of `App()`; `MainActivity` supplies `androidx.activity.compose.BackHandler`.
 - **Android wiring.** `MainActivity` takes the repository from `DayflowApplication` and calls `App(tasks, backHandler)`. The manifest sets `adjustResize`, and `Theme.Dayflow` gives a dark launch window in dark mode.
@@ -62,7 +65,8 @@ apps/mobile/
     schemas/           # Exported Room schema JSON, committed
     src/
       commonMain/      # Shared UI, models, validation, week math, repository, Room entity/DAO/database
-                       #   app/dayflow/planner: weekly screen, task editor, ViewModel, labels and texts
+                       #   app/dayflow/planner: weekly screen, row model, category sheet, task editor,
+                       #   ViewModel, icons, labels and texts
       commonTest/      # Shared behavior tests (compiled as Android host tests)
       androidMain/     # Android database factory (driver, app-private file) and createTaskRepository
       androidHostTest/ # Robolectric tests against real Room/SQLite; robolectric.properties pins SDK 36
