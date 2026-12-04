@@ -9,6 +9,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -689,6 +690,255 @@ class WeeklyPlannerDeletionTest {
     }
 
     @Test
+    fun deletionRetryDuringAPendingCompletionDeletesNothingAndIsOfferedAgainWhenItFinishes() = runTest {
+        tasks.deleteFailures += IllegalStateException("disk full")
+        val vm = loadedViewModel()
+        vm.deleteFromList()
+        runCurrent()
+        val first = assertIs<PlannerMessage.DeletionFailed>(vm.uiState.message)
+        assertEquals(1, tasks.deleteCalls)
+        val gate = CompletableDeferred<Unit>().also { tasks.changeGate = it }
+        vm.setCompleted(vm.shown(), true)
+        runCurrent()
+        assertTrue(vm.uiState.isTaskPending(task.id))
+
+        vm.onMessageAction(first)
+        runCurrent()
+
+        assertEquals(1, tasks.deleteCalls)
+        assertNull(vm.uiState.message)
+        assertTrue(vm.isListed())
+        assertFalse(vm.shown().isCompleted)
+
+        gate.complete(Unit)
+        runCurrent()
+
+        assertTrue(vm.shown().isCompleted)
+        assertEquals(1, tasks.completeCalls)
+        assertEquals(1, tasks.deleteCalls)
+        assertTrue(vm.uiState.pendingCompletion.isEmpty())
+        val again = assertIs<PlannerMessage.DeletionFailed>(vm.uiState.message)
+        assertEquals(task.id, again.taskId)
+        assertEquals("Buy milk", again.title)
+        assertNotEquals(first.id, again.id)
+        assertEquals("Retry", PlannerText.messageAction(again))
+
+        vm.onMessageAction(again)
+        runCurrent()
+
+        assertEquals(2, tasks.deleteCalls)
+        assertFalse(vm.isListed())
+        assertNull(vm.uiState.message)
+        assertTrue(vm.uiState.pendingDeletion.isEmpty())
+    }
+
+    @Test
+    fun deferredDeletionRetryIsOfferedOnlyOnce() = runTest {
+        tasks.deleteFailures += IllegalStateException("disk full")
+        val vm = loadedViewModel()
+        vm.deleteFromList()
+        runCurrent()
+        val first = assertIs<PlannerMessage.DeletionFailed>(vm.uiState.message)
+        val gate = CompletableDeferred<Unit>().also { tasks.changeGate = it }
+        vm.setCompleted(vm.shown(), true)
+        runCurrent()
+        vm.onMessageAction(first)
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+        val again = assertIs<PlannerMessage.DeletionFailed>(vm.uiState.message)
+        vm.onMessageShown(again)
+        assertNull(vm.uiState.message)
+
+        vm.setCompleted(vm.shown(), false)
+        runCurrent()
+
+        assertEquals(1, tasks.reopenCalls)
+        assertEquals(1, tasks.completeCalls)
+        assertEquals(1, tasks.deleteCalls)
+        assertFalse(vm.shown().isCompleted)
+        assertNull(vm.uiState.message, "a later completion does not offer the old Retry again")
+        assertTrue(vm.uiState.pendingCompletion.isEmpty())
+    }
+
+    @Test
+    fun deferredDeletionRetryIsNotOfferedAgainWhenTheTasksDeleteStartedMeanwhile() = runTest {
+        tasks.deleteFailures += IllegalStateException("disk full")
+        val vm = loadedViewModel()
+        vm.deleteFromList()
+        runCurrent()
+        val first = assertIs<PlannerMessage.DeletionFailed>(vm.uiState.message)
+        assertEquals(1, tasks.deleteCalls)
+        val completionGate = CompletableDeferred<Unit>().also { tasks.changeGate = it }
+        vm.setCompleted(vm.shown(), true)
+        runCurrent()
+        vm.onMessageAction(first)
+        runCurrent()
+        assertNull(vm.uiState.message)
+        // The list's own delete is refused while the completion runs, so the editor is the only way to delete now.
+        val deleteGate = gatedDelete()
+        vm.startEditingTask()
+        vm.deleteFromEditor()
+        runCurrent()
+        assertTrue(vm.editor.isDeleting)
+        assertEquals(2, tasks.deleteCalls)
+
+        completionGate.complete(Unit)
+        runCurrent()
+
+        assertTrue(vm.uiState.pendingCompletion.isEmpty())
+        assertEquals(1, tasks.completeCalls)
+        assertNull(vm.uiState.message, "no Retry is offered for a task whose delete is running")
+        assertEquals(2, tasks.deleteCalls)
+        assertTrue(vm.isListed(), "the delete has not finished")
+
+        deleteGate.complete(Unit)
+        runCurrent()
+
+        assertNull(vm.uiState.editor)
+        assertFalse(vm.isListed())
+        assertNull(vm.uiState.message)
+        assertEquals(2, tasks.deleteCalls)
+        assertTrue(vm.uiState.pendingDeletion.isEmpty())
+    }
+
+    @Test
+    fun deferredDeletionRetryIsNotOfferedAgainOnceTheTasksDeleteIsPendingUntilTheListDropsIt() = runTest {
+        tasks.deleteFailures += IllegalStateException("disk full")
+        val vm = loadedViewModel()
+        vm.deleteFromList()
+        runCurrent()
+        val first = assertIs<PlannerMessage.DeletionFailed>(vm.uiState.message)
+        assertEquals(1, tasks.deleteCalls)
+        val completionGate = CompletableDeferred<Unit>().also { tasks.changeGate = it }
+        // The failure is thrown before storage looks the task up, so it is not hidden by a TaskNotFound.
+        tasks.changeFailures += IllegalStateException("disk full")
+        vm.setCompleted(vm.shown(), true)
+        runCurrent()
+        vm.onMessageAction(first)
+        runCurrent()
+        assertNull(vm.uiState.message)
+        val deleteGate = gatedDelete()
+        vm.startEditingTask()
+        vm.deleteFromEditor()
+        runCurrent()
+        assertEquals(2, tasks.deleteCalls)
+        tasks.holdEmissions = true
+
+        // The editor delete finishes first: the editor closes and the task stays pending until the list drops it.
+        deleteGate.complete(Unit)
+        runCurrent()
+        assertNull(vm.uiState.editor)
+        assertTrue(vm.isListed(), "the list has not heard about the delete yet")
+        assertEquals(setOf(task.id), vm.uiState.pendingDeletion)
+        assertNull(vm.uiState.message)
+
+        completionGate.complete(Unit)
+        runCurrent()
+
+        assertTrue(vm.uiState.pendingCompletion.isEmpty())
+        val message = assertIs<PlannerMessage.CompletionFailed>(vm.uiState.message)
+        assertEquals(task.id, message.taskId)
+        assertTrue(message.completed)
+        assertEquals(1, tasks.completeCalls)
+        assertEquals(2, tasks.deleteCalls)
+
+        tasks.holdEmissions = false
+        runCurrent()
+
+        assertFalse(vm.isListed())
+        assertTrue(vm.uiState.pendingDeletion.isEmpty())
+        assertEquals(message, vm.uiState.message)
+        assertEquals(2, tasks.deleteCalls)
+    }
+
+    @Test
+    fun deferredDeletionRetryIsOfferedAgainAfterAFailedCompletion() = runTest {
+        tasks.deleteFailures += IllegalStateException("disk full")
+        val vm = loadedViewModel()
+        vm.deleteFromList()
+        runCurrent()
+        val first = assertIs<PlannerMessage.DeletionFailed>(vm.uiState.message)
+        val gate = CompletableDeferred<Unit>().also { tasks.changeGate = it }
+        tasks.changeFailures += IllegalStateException("disk full")
+        vm.setCompleted(vm.shown(), true)
+        runCurrent()
+        vm.onMessageAction(first)
+        runCurrent()
+        assertNull(vm.uiState.message)
+
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, tasks.completeCalls)
+        assertEquals(1, tasks.deleteCalls)
+        assertFalse(vm.shown().isCompleted, "the failed completion changed nothing")
+        assertTrue(vm.uiState.pendingCompletion.isEmpty())
+        val again = assertIs<PlannerMessage.DeletionFailed>(vm.uiState.message)
+        assertEquals(task.id, again.taskId)
+        assertEquals("Buy milk", again.title)
+        assertNotEquals(first.id, again.id)
+
+        vm.onMessageAction(again)
+        runCurrent()
+
+        assertEquals(2, tasks.deleteCalls)
+        assertFalse(vm.isListed())
+        assertNull(vm.uiState.message)
+    }
+
+    @Test
+    fun deferredDeletionRetryIsDroppedWhenTheCompletionFindsTheTaskGone() = runTest {
+        tasks.deleteFailures += IllegalStateException("disk full")
+        val vm = loadedViewModel()
+        vm.deleteFromList()
+        runCurrent()
+        val first = assertIs<PlannerMessage.DeletionFailed>(vm.uiState.message)
+        assertEquals(1, tasks.deleteCalls)
+        val gate = CompletableDeferred<Unit>().also { tasks.changeGate = it }
+        vm.setCompleted(vm.shown(), true)
+        runCurrent()
+        vm.onMessageAction(first)
+        runCurrent()
+        tasks.deleteTask(task.id) // another writer removes it while the completion waits
+        assertEquals(2, tasks.deleteCalls)
+
+        gate.complete(Unit)
+        runCurrent()
+
+        val message = assertIs<PlannerMessage.TaskMissing>(vm.uiState.message)
+        assertEquals("Buy milk", message.title)
+        assertEquals(2, tasks.deleteCalls, "only the other writer's direct delete reached storage")
+        assertFalse(vm.isListed())
+        assertTrue(vm.uiState.pendingCompletion.isEmpty())
+    }
+
+    @Test
+    fun deletionRetryIsNotDeferredByAnotherTasksPendingCompletion() = runTest {
+        tasks.deleteFailures += IllegalStateException("disk full")
+        val vm = loadedViewModel(other)
+        vm.deleteFromList()
+        runCurrent()
+        val message = assertIs<PlannerMessage.DeletionFailed>(vm.uiState.message)
+        val gate = CompletableDeferred<Unit>().also { tasks.changeGate = it }
+        vm.setCompleted(vm.shown(other.id.value), true)
+        runCurrent()
+
+        vm.onMessageAction(message)
+        runCurrent()
+
+        assertEquals(2, tasks.deleteCalls)
+        assertFalse(vm.isListed())
+
+        gate.complete(Unit)
+        runCurrent()
+
+        assertTrue(vm.shown(other.id.value).isCompleted)
+        assertNull(vm.uiState.message)
+        assertEquals(2, tasks.deleteCalls)
+    }
+
+    @Test
     fun pendingDeleteBlocksCompletionFromEveryEntryPoint() = runTest {
         val gate = gatedDelete()
         val vm = loadedViewModel()
@@ -697,7 +947,7 @@ class WeeklyPlannerDeletionTest {
         assertTrue(vm.uiState.isTaskPending(task.id))
 
         vm.setCompleted(vm.shown(), true)
-        vm.completeBySwipe(vm.shown())
+        vm.toggleCompletionBySwipe(vm.shown())
         runCurrent()
 
         assertEquals(0, tasks.completeCalls)
@@ -754,7 +1004,7 @@ class WeeklyPlannerDeletionTest {
         vm.startEditing(listed)
         assertNull(vm.uiState.editor, "the row cannot be opened in the gap")
         vm.setCompleted(listed, true)
-        vm.completeBySwipe(listed)
+        vm.toggleCompletionBySwipe(listed)
         vm.requestDelete(listed)
         runCurrent()
         assertEquals(0, tasks.completeCalls)
@@ -826,7 +1076,7 @@ class WeeklyPlannerDeletionTest {
         vm.startEditing(vm.shown())
         assertNull(vm.uiState.editor, "the stale row cannot be reopened")
         vm.setCompleted(vm.shown(), true)
-        vm.completeBySwipe(vm.shown())
+        vm.toggleCompletionBySwipe(vm.shown())
         runCurrent()
         assertEquals(0, tasks.completeCalls)
         assertNull(vm.uiState.message)

@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "sequence": 39,
+  "recorded_at": "2026-12-04T20:04:07.166Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D019",
+    "worker_id": "W-test-writer",
+    "mode": "resume",
+    "role": "dayflow-test-writer",
+    "runtime_id": "a7346ce2ac2891aff",
+    "profile": {
+      "model": "sonnet",
+      "effort": "high"
+    },
+    "phase": "verify-3",
+    "group": "G10",
+    "dependencies": [
+      "D017",
+      "D018"
+    ],
+    "ownership": [
+      "READ ONLY"
+    ],
+    "snapshot": "369593a5aa76d8509b3dbb13325692d1af67a0d76c5bd5c2070d84aeb05722d4",
+    "prompt_path": "agents/019-test-writer-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/019-test-writer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "e1ede00a28d9f23a718ac721ec52cf0bf92c4882ce156bb6a70611674def5a3d"
+  }
+}

@@ -11,11 +11,13 @@ import app.dayflow.testing.TestClock
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
@@ -150,6 +152,48 @@ class WeeklyPlannerRepositoryIntegrationTest {
 
         assertEquals(listOf(kept), awaitMatching(reopened.observeWeek(thisWeek)) { true })
     }
+
+    @Test
+    fun swipingRightTwiceCompletesThenReopensAndSurvivesRestart() = runTest {
+        val name = databases.newName()
+        val database = databases.open(name)
+        val repository = TaskRepository(database, clock)
+        val first = createTask(repository, "Swipe A", Category.WORK_TASKS)
+        clock.advanceBy(1.minutes) // distinct creation times, so the order does not depend on the generated ids
+        val second = createTask(repository, "Swipe B", Category.WORK_TASKS)
+        val (vm, scope) = newViewModel(repository)
+        val initial = vm.awaitState { it.tasksIn(Category.WORK_TASKS)?.size == 2 }
+        assertEquals(listOf(first.id, second.id), initial.workTaskIds())
+        assertEquals(0 to 2, initial.workTasksCounts())
+
+        vm.onMain { toggleCompletionBySwipe(first) }
+        val completed = vm.awaitState { it.workTaskIds() == listOf(second.id, first.id) && it.pendingCompletion.isEmpty() }
+        assertEquals(1 to 2, completed.workTasksCounts())
+        assertTrue(completed.tasksIn(Category.WORK_TASKS)!!.single { it.id == first.id }.isCompleted)
+        assertNull(completed.message)
+
+        // The row the screen now shows is the completed one; swiping it again reopens the task.
+        val shownCompleted = completed.tasksIn(Category.WORK_TASKS)!!.single { it.id == first.id }
+        vm.onMain { toggleCompletionBySwipe(shownCompleted) }
+        val reopened = vm.awaitState { it.workTaskIds() == listOf(first.id, second.id) && it.pendingCompletion.isEmpty() }
+        assertEquals(0 to 2, reopened.workTasksCounts())
+        assertFalse(reopened.tasksIn(Category.WORK_TASKS)!!.single { it.id == first.id }.isCompleted)
+        assertNull(reopened.message)
+
+        scope.cancel()
+        databases.close(database)
+        val afterRestart = awaitMatching(TaskRepository(databases.open(name), clock).observeWeek(thisWeek)) { true }
+
+        assertEquals(listOf(first.id, second.id), afterRestart.map { it.id })
+        assertFalse(afterRestart.first { it.id == first.id }.isCompleted)
+        assertNull(afterRestart.first { it.id == first.id }.completedAt)
+    }
+
+    private fun WeeklyPlannerUiState.workTaskIds() = tasksIn(Category.WORK_TASKS)?.map { it.id }
+
+    private fun WeeklyPlannerUiState.workTasksCounts(): Pair<Int, Int> =
+        plannerRows().filterIsInstance<PlannerRow.Header>().single { it.category == Category.WORK_TASKS }
+            .let { it.completedCount to it.totalCount }
 
     private suspend fun createTask(repository: TaskRepository, title: String, category: Category) =
         assertIs<TaskCreated>(repository.createTask(TaskDraft(title, category.id, null, thisWeek))).task

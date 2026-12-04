@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
@@ -35,7 +36,8 @@ private const val SWIPE_THRESHOLD = 0.4f
  * A row that can be dragged sideways to trigger an action. Only the position at release counts: past 40% of the row
  * width to the left calls [onSwipeLeft], past 40% to the right calls [onSwipeRight], and fling speed is ignored. The
  * action runs at release, then the row always slides back to rest; it never settles off-screen. A cancelled drag only
- * slides back.
+ * slides back. While dragging, a decorative trash icon shows at the end for a left drag and [swipeRightIcon] at the
+ * start for a right drag.
  *
  * Directions are physical in every layout direction. The drag starts only after horizontal touch slop, so taps reach
  * the content and vertical drags reach the enclosing list. While [enabled] is false the drag is off and the row returns
@@ -46,6 +48,7 @@ internal fun SwipeActionRow(
     enabled: Boolean,
     onSwipeLeft: () -> Unit,
     onSwipeRight: () -> Unit,
+    swipeRightIcon: ImageVector,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -59,7 +62,10 @@ internal fun SwipeActionRow(
     val currentOnSwipeRight by rememberUpdatedState(onSwipeRight)
 
     LaunchedEffect(enabled) {
-        if (!enabled) offset.animateTo(0f)
+        // The return runs in [scope], not in this effect: a swipe's action can disable the row (cancelling the
+        // release's own return through the Animatable's mutex) and re-enable it moments later, which restarts the
+        // effect and would cancel a return still running, leaving the row off rest. Only a new drag may cancel it.
+        if (!enabled) scope.launch { offset.animateTo(0f) }
     }
 
     Box(
@@ -111,7 +117,7 @@ internal fun SwipeActionRow(
                     )
                 } else {
                     Icon(
-                        imageVector = PlannerIcons.Check,
+                        imageVector = swipeRightIcon,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.align(Alignment.CenterStart),

@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "sequence": 3,
+  "recorded_at": "2026-12-04T19:36:41.131Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D002",
+    "worker_id": "W-planner",
+    "mode": "resume",
+    "role": "dayflow-planner",
+    "runtime_id": "a1cf56699856c09d6",
+    "profile": {
+      "model": "opus",
+      "effort": "high"
+    },
+    "phase": "finalize",
+    "group": "G2",
+    "dependencies": [
+      "D001"
+    ],
+    "ownership": [
+      "READ ONLY"
+    ],
+    "snapshot": "9680bec clean product tree",
+    "prompt_path": "agents/002-planner-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/002-planner-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "01c1e9d6ac36ffedc33887fa40c2398b5deffcd9c789123055eb3904eabc70b9"
+  }
+}

@@ -92,7 +92,7 @@ fun App(tasks: TaskOperations, backHandler: PlatformBackHandler) {
                 onRequestDelete = viewModel::requestDelete,
                 onDismissDelete = viewModel::dismissDelete,
                 onConfirmDelete = viewModel::confirmDelete,
-                onCompleteBySwipe = viewModel::completeBySwipe,
+                onToggleCompletionBySwipe = viewModel::toggleCompletionBySwipe,
             )
         }
     }

@@ -83,7 +83,7 @@ adb shell am start -n app.dayflow/.MainActivity
 .\gradlew.bat :composeApp:checkSharedSources  # shared-code check on its own
 ```
 
-`./gradlew :composeApp:testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric database tests on the JVM host; results are written to `composeApp/build/test-results/testAndroidHostTest/`. See [Running the database tests](#running-the-database-tests). `build`, which runs this command, was last verified on 2026-12-04 on Windows 11 with the JDK 21 daemon toolchain (292 host tests, 0 failures; lint passed with the two expected warnings).
+`./gradlew :composeApp:testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric database tests on the JVM host; results are written to `composeApp/build/test-results/testAndroidHostTest/`. See [Running the database tests](#running-the-database-tests). `build`, which runs this command, was last verified on 2026-12-04 on Windows 11 with the JDK 21 daemon toolchain (305 host tests, 0 failures; lint passed with the two expected warnings).
 
 If more than one device is connected, add `-s <serial>` to `adb`. For Gradle, set the `ANDROID_SERIAL` environment variable.
 
@@ -134,7 +134,7 @@ AGP 9 doesn't allow the Kotlin Multiplatform plugin and the Android application 
 
 ### Using the planner
 
-The app opens on the current week. Use the arrow buttons to change weeks and "This week" to return. Tasks are grouped under the six category headers, each showing completed/total; tap a header to collapse or expand it. Empty categories start collapsed, and your choices last until the app restarts. To add a task, tap the plus button ("Add task") and choose a category, or tap a header's own plus button. Tap a task to edit its title, category, notes or week (tap "Change", then the arrows), and tap its checkbox to complete or reopen it. Cancel or Back asks before discarding unsaved changes. To delete a task, tap the red trash button under the week in its editor, or swipe its row from right to left; both ask "Are you sure you want to delete?" and deleting cannot be undone. Swipe a row from left to right to complete it. A swipe counts only when dragged past 40% of the row width. With gesture navigation, a drag that starts at the very edge of the screen may go Back instead.
+The app opens on the current week. Use the arrow buttons to change weeks and "This week" to return. Tasks are grouped under the six category headers, each showing completed/total; tap a header to collapse or expand it. Empty categories start collapsed, and your choices last until the app restarts. To add a task, tap the plus button ("Add task") and choose a category, or tap a header's own plus button. Tap a task to edit its title, category, notes or week (tap "Change", then the arrows), and tap its checkbox to complete or reopen it. Cancel or Back asks before discarding unsaved changes. To delete a task, tap the red trash button under the week in its editor, or swipe its row from right to left; both ask "Are you sure you want to delete?" and deleting cannot be undone. Swipe a row from left to right to complete it, or to reopen it if it is already completed. A swipe counts only when dragged past 40% of the row width. With gesture navigation, a drag that starts at the very edge of the screen may go Back instead.
 
 ### Local database
 

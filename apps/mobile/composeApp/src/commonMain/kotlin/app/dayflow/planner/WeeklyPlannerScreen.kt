@@ -63,7 +63,7 @@ private val FabClearance = 80.dp
 
 /**
  * The weekly screen: the week header with arrow navigation, the six collapsible category groups whose task rows swipe to
- * delete (with confirmation) or complete, the plus-only Add task button and its category chooser. Stateless.
+ * delete (with confirmation) or toggle completion, the plus-only Add task button and its category chooser. Stateless.
  */
 @Composable
 fun WeeklyPlannerScreen(
@@ -85,7 +85,7 @@ fun WeeklyPlannerScreen(
     onRequestDelete: (Task) -> Unit,
     onDismissDelete: () -> Unit,
     onConfirmDelete: () -> Unit,
-    onCompleteBySwipe: (Task) -> Unit,
+    onToggleCompletionBySwipe: (Task) -> Unit,
 ) {
     Scaffold(
         topBar = { WeekHeader(state, onPreviousWeek, onCurrentWeek, onNextWeek) },
@@ -111,7 +111,7 @@ fun WeeklyPlannerScreen(
                     onOpenTask = onOpenTask,
                     onSetCompleted = onSetCompleted,
                     onRequestDelete = onRequestDelete,
-                    onCompleteBySwipe = onCompleteBySwipe,
+                    onToggleCompletionBySwipe = onToggleCompletionBySwipe,
                 )
             }
         }
@@ -220,7 +220,7 @@ private fun LoadedBody(
     onOpenTask: (Task) -> Unit,
     onSetCompleted: (Task, Boolean) -> Unit,
     onRequestDelete: (Task) -> Unit,
-    onCompleteBySwipe: (Task) -> Unit,
+    onToggleCompletionBySwipe: (Task) -> Unit,
 ) {
     RevealEffect(rows, pendingReveal, listState, onRevealHandled)
     LazyColumn(
@@ -243,11 +243,13 @@ private fun LoadedBody(
                 is PlannerRow.TaskItem -> {
                     val task = row.task
                     val isPending = isTaskPending(task.id)
-                    // Right to left asks to delete; left to right completes. Off while the task has a write pending.
+                    // Right to left asks to delete; left to right completes or reopens, revealing a checkmark or the
+                    // reopen icon by the shown state. Off while the task has a write pending.
                     SwipeActionRow(
                         enabled = !isPending,
                         onSwipeLeft = { onRequestDelete(task) },
-                        onSwipeRight = { onCompleteBySwipe(task) },
+                        onSwipeRight = { onToggleCompletionBySwipe(task) },
+                        swipeRightIcon = if (task.isCompleted) PlannerIcons.Reopen else PlannerIcons.Check,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         TaskRow(task, isPending = isPending, onOpenTask, onSetCompleted)

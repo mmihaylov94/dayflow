@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "sequence": 18,
+  "recorded_at": "2026-12-04T19:51:06.192Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "verify",
+    "next_action": "Dispatch D009, D010, D011 in parallel.",
+    "open_items": [
+      "G6 checks",
+      "G6 review",
+      "G6 docs draft",
+      "Apply docs",
+      "Emulator acceptance",
+      "Publish PR #11 (draft first) + CI"
+    ],
+    "summary": "Writers joined (planner tests 204/0/0). Non-audit writes frozen at fingerprint a30aea3efc1ed781e716b3c00676759413a42add80d1c4fc0587bd55f2bf17c8, manifest evidence/001-content.json (includes untracked user draft docs/DESIGN.md, which is not part of this task). Parallel group G6: W-test-writer sole check runner (gradlew build + assembleDebug, READ ONLY); W-reviewer independent review (READ ONLY); W-docs read-only draft. Join all three before any edit."
+  },
+  "evidence": null
+}
