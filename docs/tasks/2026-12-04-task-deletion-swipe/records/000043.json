@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 43,
+  "recorded_at": "2026-12-04T18:59:19.578Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "deliver",
+    "next_action": "Commit explicit paths, push the task branch, open a draft PR to main, verify Android checks and Workflow tooling checks on the exact head.",
+    "open_items": [
+      "Commit, push, draft PR",
+      "Android checks and Workflow tooling checks on PR head",
+      "Mark ready only after checks pass; never merge; user hands-on review"
+    ],
+    "summary": "D017 docs-delta review: code approved; finding 1 resolved by option B (evidence/008 repaired-build reveals), optional finding 2 applied verbatim (IMPLEMENTATION_PLAN). Final content eb9a9299 (evidence/009-content.json): delta vs verified snapshot b7341966 is the same 7 Markdown files. validate.mjs passed; local tooling tests 222 pass / 0 fail / 2 skipped. Provisional audit export in metrics/. Disposable emulator tasks removed; pre-existing tasks intact."
+  },
+  "evidence": null
+}

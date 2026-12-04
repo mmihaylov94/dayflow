@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 6,
+  "recorded_at": "2026-12-04T17:59:08.245Z",
+  "event": {
+    "type": "result",
+    "dispatch_id": "D002",
+    "outcome": "completed",
+    "result_path": "agents/002-planner-result.md",
+    "runtime_id": "a390af7ff85685c2e"
+  },
+  "evidence": {
+    "path": "agents/002-planner-result.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "0843d68edf91f170aff7b42e002baddbd226dc0ee9d7b087034bf797b2245ef4"
+  }
+}

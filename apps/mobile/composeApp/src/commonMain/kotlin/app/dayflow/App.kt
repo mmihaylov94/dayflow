@@ -67,6 +67,10 @@ fun App(tasks: TaskOperations, backHandler: PlatformBackHandler) {
                 onRequestClose = viewModel::requestCloseEditor,
                 onConfirmDiscard = viewModel::confirmDiscard,
                 onDismissDiscard = viewModel::dismissDiscardPrompt,
+                onRequestDelete = viewModel::requestDeleteFromEditor,
+                onDismissDelete = viewModel::dismissEditorDelete,
+                onConfirmDelete = viewModel::confirmEditorDelete,
+                onRetryDelete = viewModel::retryEditorDelete,
             )
         } else {
             WeeklyPlannerScreen(
@@ -85,6 +89,10 @@ fun App(tasks: TaskOperations, backHandler: PlatformBackHandler) {
                 onRevealHandled = viewModel::acknowledgeReveal,
                 onOpenTask = viewModel::startEditing,
                 onSetCompleted = viewModel::setCompleted,
+                onRequestDelete = viewModel::requestDelete,
+                onDismissDelete = viewModel::dismissDelete,
+                onConfirmDelete = viewModel::confirmDelete,
+                onToggleCompletionBySwipe = viewModel::toggleCompletionBySwipe,
             )
         }
     }

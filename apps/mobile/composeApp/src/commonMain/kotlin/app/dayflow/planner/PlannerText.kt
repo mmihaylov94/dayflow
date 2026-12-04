@@ -45,6 +45,11 @@ object PlannerText {
     const val KEEP_EDITING = "Keep editing"
     const val DISCARD = "Discard"
 
+    // Delete
+    const val DELETE_CONFIRM_MESSAGE = "Are you sure you want to delete?"
+    const val DELETE = "Delete"
+    const val DELETE_FAILED = "Couldn't delete the task. Your changes are still here."
+
     // Message actions
     const val SHOW = "Show"
 
@@ -56,6 +61,7 @@ object PlannerText {
     const val MOVE_EARLIER_LABEL = "Move to previous week"
     const val MOVE_LATER_LABEL = "Move to next week"
     const val CHANGE_WEEK_LABEL = "Change week"
+    const val DELETE_TASK_LABEL = "Delete task"
     const val EXPANDED = "Expanded"
     const val COLLAPSED = "Collapsed"
     const val EXPAND = "Expand"
@@ -96,12 +102,14 @@ object PlannerText {
                 "Couldn't reopen “${shortTitle(message.title)}”."
             }
         is PlannerMessage.TaskMissing -> "“${shortTitle(message.title)}” no longer exists."
+        is PlannerMessage.DeletionFailed -> "Couldn't delete “${shortTitle(message.title)}”."
         is PlannerMessage.SavedToWeek -> "Saved to ${formatWeekRange(message.week)}."
     }
 
     fun messageAction(message: PlannerMessage): String? = when (message) {
         is PlannerMessage.CompletionFailed -> RETRY
         is PlannerMessage.TaskMissing -> null
+        is PlannerMessage.DeletionFailed -> RETRY
         is PlannerMessage.SavedToWeek -> SHOW
     }
 

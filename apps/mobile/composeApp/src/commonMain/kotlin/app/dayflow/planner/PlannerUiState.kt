@@ -28,7 +28,17 @@ data class WeeklyPlannerUiState(
     val expansionChoices: Map<WeekStart, Map<Category, Boolean>>,
     /** A saved task the weekly list should scroll into view; cleared by its id, by selecting another week or by toggling a category. */
     val pendingReveal: RevealRequest?,
+    /** The weekly list's delete confirmation (swipe right to left); null while hidden. */
+    val deleteConfirmation: DeleteConfirmation? = null,
+    /**
+     * Tasks being deleted: from a list confirmation until storage answers and, after a successful delete from the list
+     * or the editor, until the shown list no longer contains them. They stay listed until storage confirms.
+     */
+    val pendingDeletion: Set<TaskId> = emptySet(),
 ) {
+    /** Whether [id] has a completion or delete in flight; its checkbox and swipes are off meanwhile. */
+    fun isTaskPending(id: TaskId): Boolean = id in pendingCompletion || id in pendingDeletion
+
     /** The choice recorded for [category] in the selected week, or null when it follows the default rule. */
     fun recordedExpansion(category: Category): Boolean? = expansionChoices[selectedWeek]?.get(category)
 
@@ -53,6 +63,9 @@ sealed interface WeekContent {
 }
 
 data class CategoryGroup(val category: Category, val tasks: List<Task>)
+
+/** The task the weekly list's delete dialog asks about. */
+data class DeleteConfirmation(val taskId: TaskId, val title: String)
 
 /** A one-shot request to scroll [taskId]'s row fully into view (U-04). [id] is unique per request. */
 data class RevealRequest(val id: Long, val taskId: TaskId)
@@ -92,8 +105,17 @@ data class TaskEditorState(
     val isWeekControlsOpen: Boolean,
     /** The field to bring into view and focus after a failed save; cleared by its id. */
     val focusRequest: FieldFocusRequest?,
+    /** Whether the delete confirmation dialog is showing. */
+    val isConfirmingDelete: Boolean,
+    /** A confirmed delete is waiting for storage; the editor is read-only meanwhile. */
+    val isDeleting: Boolean,
+    /** The last delete threw; the banner offers Retry. Cleared when a delete or save starts. */
+    val deleteFailed: Boolean,
 ) {
     val hasUnsavedChanges: Boolean get() = fields != initial
+
+    /** Only a stored task can be deleted. */
+    val canDelete: Boolean get() = target is EditorTarget.Existing
 
     /**
      * Empty until [showValidation]; then the shared validation of the current [fields], or [rejectedErrors] when the
@@ -121,6 +143,9 @@ sealed interface PlannerMessage {
         PlannerMessage
 
     data class TaskMissing(override val id: Long, val title: String) : PlannerMessage
+
+    /** Action: Retry, which deletes again without asking again. */
+    data class DeletionFailed(override val id: Long, val taskId: TaskId, val title: String) : PlannerMessage
 
     /** Action: Show, which selects [week], expands [category] there and reveals [taskId]. */
     data class SavedToWeek(override val id: Long, val week: WeekStart, val taskId: TaskId, val category: Category) :

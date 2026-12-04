@@ -67,6 +67,25 @@ class PlannerTextTest {
     }
 
     @Test
+    fun deletionTextIsExact() {
+        assertEquals("Are you sure you want to delete?", PlannerText.DELETE_CONFIRM_MESSAGE)
+        assertEquals("Delete task", PlannerText.DELETE_TASK_LABEL)
+        assertEquals("Cancel", PlannerText.CANCEL)
+        assertEquals("Delete", PlannerText.DELETE)
+        assertEquals("Couldn't delete the task. Your changes are still here.", PlannerText.DELETE_FAILED)
+    }
+
+    @Test
+    fun deletionFailureMessageNamesTheShortenedTitleAndOffersRetry() {
+        val failed = PlannerMessage.DeletionFailed(5, TaskId("t1"), "Buy milk")
+        val long = PlannerMessage.DeletionFailed(6, TaskId("t1"), "x".repeat(50))
+
+        assertEquals("Couldn't delete “Buy milk”.", PlannerText.messageText(failed))
+        assertEquals("Retry", PlannerText.messageAction(failed))
+        assertEquals("Couldn't delete “${"x".repeat(40)}…”.", PlannerText.messageText(long))
+    }
+
+    @Test
     fun messagesQuoteShortenedTitles() {
         val long = "x".repeat(50)
 

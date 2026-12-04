@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "sequence": 26,
+  "recorded_at": "2026-12-04T19:57:43.144Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D013",
+    "worker_id": "W-test-writer",
+    "mode": "resume",
+    "role": "dayflow-test-writer",
+    "runtime_id": "a7346ce2ac2891aff",
+    "profile": {
+      "model": "sonnet",
+      "effort": "high"
+    },
+    "phase": "repair-1",
+    "group": "G7",
+    "dependencies": [
+      "D009",
+      "D010",
+      "D011"
+    ],
+    "ownership": [
+      "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerDeletionTest.kt",
+      "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerCompletionTest.kt"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/013-test-writer-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/013-test-writer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "d064be32f9ade42aeca2ef54772e36b32864c80a51232077443ee2addeb8a0fb"
+  }
+}

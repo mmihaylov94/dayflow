@@ -42,7 +42,7 @@ The catalog is hardcoded in v1. Persist IDs rather than display names or enum or
 - **Ordering (confirmed, D-15).** Catalog category order, then incomplete before complete, then ascending `createdAt`, then ID. It is applied in shared Kotlin (`TaskDisplayOrder`), not in SQL, because the catalog order is not stored.
 - **Focused, atomic updates.** Each repository operation is one SQL statement: an edit updates title, category, notes and week together (D-20); move, complete and reopen write only their own columns. `id` and `created_at` are never updated. Updates and their read-back run in one immediate write transaction.
 - **No-op semantics (D-17).** An edit that matches the stored values, a move to the same week, completing a completed task and reopening an incomplete task write nothing and leave `updatedAt` unchanged.
-- **Deletion (D-16).** Deletion physically removes the row. Confirmation is future UI. Synchronizable deletion markers belong to the v4 migration and sync design.
+- **Deletion (D-16).** Deletion physically removes the row. The UI asks for confirmation first (D-30). Synchronizable deletion markers belong to the v4 migration and sync design.
 - **Validation.** Title, category and notes are validated in shared code (`validateTaskInput`) before any storage access; invalid input is never written. The week is type-safe: `WeekStart` can only hold a Monday (D-19).
 - **Instants.** UTC instants are stored at millisecond precision and truncated before they are returned, so a returned task equals the same task read later.
 - **Clock.** The clock is injected for deterministic tests. Device timestamps do not provide reliable cross-device conflict ordering.

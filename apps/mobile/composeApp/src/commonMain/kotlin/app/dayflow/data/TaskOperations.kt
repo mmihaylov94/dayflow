@@ -1,6 +1,7 @@
 package app.dayflow.data
 
 import app.dayflow.task.CreateTaskResult
+import app.dayflow.task.DeleteTaskResult
 import app.dayflow.task.EditTaskResult
 import app.dayflow.task.Task
 import app.dayflow.task.TaskChangeResult
@@ -27,4 +28,5 @@ interface TaskOperations {
     suspend fun editTask(id: TaskId, draft: TaskDraft): EditTaskResult
     suspend fun completeTask(id: TaskId): TaskChangeResult
     suspend fun reopenTask(id: TaskId): TaskChangeResult
+    suspend fun deleteTask(id: TaskId): DeleteTaskResult
 }

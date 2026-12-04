@@ -11,11 +11,13 @@ import app.dayflow.testing.TestClock
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
@@ -111,6 +113,90 @@ class WeeklyPlannerRepositoryIntegrationTest {
         assertEquals(created, state.tasksIn(Category.PERSONAL_DEVELOPMENT)!!.single())
         assertEquals("Goals:\n- ship", created.notes)
     }
+
+    @Test
+    fun listAndEditorDeletesRemoveTasksForGoodAndLeaveTheRestUntouched() = runTest {
+        val name = databases.newName()
+        val database = databases.open(name)
+        val repository = TaskRepository(database, clock)
+        val listDeleted = createTask(repository, "Buy milk", Category.SHOPPING)
+        val editorDeleted = createTask(repository, "Call venue", Category.EVENTS)
+        val kept = createTask(repository, "Run 5k", Category.FITNESS)
+        val (vm, scope) = newViewModel(repository)
+        vm.awaitState {
+            it.tasksIn(Category.SHOPPING)?.size == 1 && it.tasksIn(Category.EVENTS)?.size == 1 &&
+                it.tasksIn(Category.FITNESS)?.size == 1
+        }
+
+        vm.onMain {
+            requestDelete(listDeleted)
+            confirmDelete()
+        }
+        val afterList = vm.awaitState { it.tasksIn(Category.SHOPPING)?.isEmpty() == true && it.pendingDeletion.isEmpty() }
+        assertNull(afterList.message)
+        assertEquals(listOf(editorDeleted), afterList.tasksIn(Category.EVENTS))
+
+        vm.onMain {
+            startEditing(editorDeleted)
+            requestDeleteFromEditor()
+            confirmEditorDelete()
+        }
+        val afterEditor = vm.awaitState { it.editor == null && it.tasksIn(Category.EVENTS)?.isEmpty() == true }
+        assertNull(afterEditor.message)
+        assertEquals(thisWeek, afterEditor.selectedWeek)
+        assertEquals(listOf(kept), afterEditor.tasksIn(Category.FITNESS))
+
+        scope.cancel()
+        databases.close(database)
+        val reopened = TaskRepository(databases.open(name), clock)
+
+        assertEquals(listOf(kept), awaitMatching(reopened.observeWeek(thisWeek)) { true })
+    }
+
+    @Test
+    fun swipingRightTwiceCompletesThenReopensAndSurvivesRestart() = runTest {
+        val name = databases.newName()
+        val database = databases.open(name)
+        val repository = TaskRepository(database, clock)
+        val first = createTask(repository, "Swipe A", Category.WORK_TASKS)
+        clock.advanceBy(1.minutes) // distinct creation times, so the order does not depend on the generated ids
+        val second = createTask(repository, "Swipe B", Category.WORK_TASKS)
+        val (vm, scope) = newViewModel(repository)
+        val initial = vm.awaitState { it.tasksIn(Category.WORK_TASKS)?.size == 2 }
+        assertEquals(listOf(first.id, second.id), initial.workTaskIds())
+        assertEquals(0 to 2, initial.workTasksCounts())
+
+        vm.onMain { toggleCompletionBySwipe(first) }
+        val completed = vm.awaitState { it.workTaskIds() == listOf(second.id, first.id) && it.pendingCompletion.isEmpty() }
+        assertEquals(1 to 2, completed.workTasksCounts())
+        assertTrue(completed.tasksIn(Category.WORK_TASKS)!!.single { it.id == first.id }.isCompleted)
+        assertNull(completed.message)
+
+        // The row the screen now shows is the completed one; swiping it again reopens the task.
+        val shownCompleted = completed.tasksIn(Category.WORK_TASKS)!!.single { it.id == first.id }
+        vm.onMain { toggleCompletionBySwipe(shownCompleted) }
+        val reopened = vm.awaitState { it.workTaskIds() == listOf(first.id, second.id) && it.pendingCompletion.isEmpty() }
+        assertEquals(0 to 2, reopened.workTasksCounts())
+        assertFalse(reopened.tasksIn(Category.WORK_TASKS)!!.single { it.id == first.id }.isCompleted)
+        assertNull(reopened.message)
+
+        scope.cancel()
+        databases.close(database)
+        val afterRestart = awaitMatching(TaskRepository(databases.open(name), clock).observeWeek(thisWeek)) { true }
+
+        assertEquals(listOf(first.id, second.id), afterRestart.map { it.id })
+        assertFalse(afterRestart.first { it.id == first.id }.isCompleted)
+        assertNull(afterRestart.first { it.id == first.id }.completedAt)
+    }
+
+    private fun WeeklyPlannerUiState.workTaskIds() = tasksIn(Category.WORK_TASKS)?.map { it.id }
+
+    private fun WeeklyPlannerUiState.workTasksCounts(): Pair<Int, Int> =
+        plannerRows().filterIsInstance<PlannerRow.Header>().single { it.category == Category.WORK_TASKS }
+            .let { it.completedCount to it.totalCount }
+
+    private suspend fun createTask(repository: TaskRepository, title: String, category: Category) =
+        assertIs<TaskCreated>(repository.createTask(TaskDraft(title, category.id, null, thisWeek))).task
 
     @Test
     fun editMovingWeekUpdatesBothWeeksWithoutDuplicate() = runTest {

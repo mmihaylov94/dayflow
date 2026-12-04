@@ -54,6 +54,19 @@ class WeeklyPlannerViewModel(
     /** Ids of reveal and focus requests, unique per request, so a repeat is never mistaken for a handled one. */
     private var lastRequestId = 0L
 
+    /**
+     * Ids in `pendingDeletion` whose storage delete has already returned; each leaves both sets when an applied list
+     * emission no longer contains it. Ids still waiting for storage are not in here.
+     */
+    private var deletedAwaitingListUpdate: Set<TaskId> = emptySet()
+
+    /**
+     * Deletion Retries (task id to title) tapped while that task's completion was pending. Each is offered again as a
+     * new message when the completion finishes, unless the task turned out to be gone or is being deleted (see
+     * [isBeingDeleted]); then it is dropped.
+     */
+    private var deferredDeletionRetries: Map<TaskId, String> = emptyMap()
+
     init {
         viewModelScope.launch { weekRequests.collectLatest(::observe) }
     }
@@ -75,6 +88,37 @@ class WeeklyPlannerViewModel(
 
     /** Asks storage to complete or reopen [task]. The list changes only when storage confirms. */
     fun setCompleted(task: Task, completed: Boolean) = changeCompletion(task.id, task.title, completed)
+
+    /**
+     * Swipe left to right: completes or reopens the task with [task]'s id by the opposite of its latest shown state, not
+     * [task]'s snapshot, so a stale row follows the list. A task no longer shown is left alone. Goes through the
+     * checkbox's path, so storage decides the result.
+     */
+    fun toggleCompletionBySwipe(task: Task) {
+        val shown = shownTask(task.id) ?: return
+        changeCompletion(shown.id, shown.title, !shown.isCompleted)
+    }
+
+    /**
+     * Swipe right to left: asks to confirm deleting [task]; the task stays listed. Ignored while an editor is open, while
+     * a confirmation is showing or while [task] has a completion or delete pending.
+     */
+    fun requestDelete(task: Task) {
+        if (uiState.editor != null || uiState.deleteConfirmation != null || uiState.isTaskPending(task.id)) return
+        uiState = uiState.copy(deleteConfirmation = DeleteConfirmation(task.id, task.title))
+    }
+
+    /** Cancel, Back or tapping outside the list's delete dialog: hides it and keeps the task. */
+    fun dismissDelete() {
+        if (uiState.deleteConfirmation != null) uiState = uiState.copy(deleteConfirmation = null)
+    }
+
+    /** Hides the dialog and deletes the confirmed task. The row goes when storage confirms and the list updates. */
+    fun confirmDelete() {
+        val confirmation = uiState.deleteConfirmation ?: return
+        uiState = uiState.copy(deleteConfirmation = null)
+        deleteFromList(confirmation.taskId, confirmation.title)
+    }
 
     /** Opens the Add task button's category chooser. Ignored while an editor is open. */
     fun openCategoryChooser() {
@@ -116,9 +160,9 @@ class WeeklyPlannerViewModel(
         openEditor(EditorTarget.New, EditorFields("", category, "", uiState.selectedWeek))
     }
 
-    /** Opens the editor on [task]'s current values. Ignored while an editor is open. */
+    /** Opens the editor on [task]'s current values. Ignored while an editor is open or while [task]'s delete is pending. */
     fun startEditing(task: Task) {
-        if (uiState.editor != null) return
+        if (uiState.editor != null || task.id in uiState.pendingDeletion) return
         openEditor(EditorTarget.Existing(task.id), EditorFields(task.title, task.category, task.notes ?: "", task.weekStart))
     }
 
@@ -132,10 +176,10 @@ class WeeklyPlannerViewModel(
 
     fun moveEditorToNextWeek() = updateFields { it.copy(week = it.week.next()) }
 
-    /** Shows the editor's inline previous/next week buttons (the "Change" action). Ignored while saving. */
+    /** Shows the editor's inline previous/next week buttons (the "Change" action). Ignored while saving or deleting. */
     fun showWeekControls() {
         val editor = uiState.editor ?: return
-        if (editor.isSaving) return
+        if (editor.isBusy) return
         uiState = uiState.copy(editor = editor.copy(isWeekControlsOpen = true))
     }
 
@@ -148,11 +192,12 @@ class WeeklyPlannerViewModel(
     /**
      * Validates the fields and, when valid, stores them. A no-op while a save is in flight, which is the duplicate-tap
      * guard; it runs synchronously before any coroutine starts. Also the Retry action of a failed save. An invalid
-     * attempt asks the screen to focus the first invalid field.
+     * attempt asks the screen to focus the first invalid field. Ignored while deleting; a save that starts clears a
+     * failed delete's banner, so its Retry cannot run alongside the save.
      */
     fun save() {
         val editor = uiState.editor ?: return
-        if (editor.isSaving) return
+        if (editor.isBusy) return
         val fields = editor.fields
         val validation = validateTaskInput(fields.title, fields.category.id, fields.notes)
         if (validation is TaskInputValidationResult.Invalid) {
@@ -173,6 +218,7 @@ class WeeklyPlannerViewModel(
                 rejectedErrors = emptyList(),
                 showValidation = true,
                 focusRequest = null,
+                deleteFailed = false,
             )
         }
         val draft = TaskDraft(fields.title, fields.category.id, fields.notes, fields.week)
@@ -199,10 +245,13 @@ class WeeklyPlannerViewModel(
         }
     }
 
-    /** Cancel and system Back: closes at once without changes, otherwise asks first (P-06). Ignored while saving. */
+    /**
+     * Cancel and system Back: closes at once without changes, otherwise asks first (P-06). Ignored while saving or
+     * deleting.
+     */
     fun requestCloseEditor() {
         val editor = uiState.editor ?: return
-        if (editor.isSaving) return
+        if (editor.isBusy) return
         if (editor.hasUnsavedChanges) {
             updateEditor { it.copy(isConfirmingDiscard = true) }
         } else {
@@ -210,14 +259,52 @@ class WeeklyPlannerViewModel(
         }
     }
 
-    /** Closes the editor without saving. Ignored while saving, so the editor never closes with a pending write. */
+    /**
+     * Closes the editor without saving. Ignored while saving or deleting, so the editor never closes with a pending
+     * write.
+     */
     fun confirmDiscard() {
         val editor = uiState.editor ?: return
-        if (editor.isSaving) return
+        if (editor.isBusy) return
         uiState = uiState.copy(editor = null)
     }
 
     fun dismissDiscardPrompt() = updateEditor { it.copy(isConfirmingDiscard = false) }
+
+    /**
+     * The editor's trash button: asks to confirm. Ignored for a new task, while saving or deleting, and while the
+     * discard prompt shows.
+     */
+    fun requestDeleteFromEditor() {
+        val editor = uiState.editor ?: return
+        if (!editor.canDelete || editor.isBusy || editor.isConfirmingDiscard) return
+        updateEditor { it.copy(isConfirmingDelete = true) }
+    }
+
+    /** Cancel, Back or tapping outside the editor's delete dialog: keeps the editor and every unsaved edit. */
+    fun dismissEditorDelete() = updateEditor { it.copy(isConfirmingDelete = false) }
+
+    /**
+     * Deletes the edited task by its original id, whatever the fields now hold; nothing is saved. Sets
+     * [TaskEditorState.isDeleting] synchronously, which is the duplicate-tap guard. The editor closes only when storage
+     * confirms.
+     */
+    fun confirmEditorDelete() {
+        val editor = uiState.editor ?: return
+        if (!editor.isConfirmingDelete || editor.isBusy) return
+        val target = editor.target as? EditorTarget.Existing ?: return
+        updateEditor { it.copy(isConfirmingDelete = false, isDeleting = true, deleteFailed = false) }
+        deleteFromEditor(target.id)
+    }
+
+    /** The delete-failure banner's Retry: deletes again without asking again (the user already confirmed). */
+    fun retryEditorDelete() {
+        val editor = uiState.editor ?: return
+        if (!editor.deleteFailed || editor.isBusy) return
+        val target = editor.target as? EditorTarget.Existing ?: return
+        updateEditor { it.copy(isDeleting = true, deleteFailed = false) }
+        deleteFromEditor(target.id)
+    }
 
     /** Clears [message] if it is still the current one, then runs its action. */
     fun onMessageAction(message: PlannerMessage) {
@@ -226,6 +313,15 @@ class WeeklyPlannerViewModel(
         when (message) {
             is PlannerMessage.CompletionFailed -> changeCompletion(message.taskId, message.title, message.completed)
             is PlannerMessage.TaskMissing -> Unit
+            // Skipped while an editor is open (on any task) or while the task's delete is already pending again. While
+            // its completion is pending, nothing is deleted now; the Retry is offered again when the completion ends.
+            is PlannerMessage.DeletionFailed -> when {
+                uiState.editor != null -> Unit
+                message.taskId in uiState.pendingDeletion -> Unit
+                message.taskId in uiState.pendingCompletion ->
+                    deferredDeletionRetries = deferredDeletionRetries + (message.taskId to message.title)
+                else -> deleteFromList(message.taskId, message.title)
+            }
             is PlannerMessage.SavedToWeek -> {
                 showWeek(message.week)
                 expandAndReveal(message.week, message.category, message.taskId)
@@ -250,6 +346,8 @@ class WeeklyPlannerViewModel(
             isCategoryChooserOpen = false,
             expansionChoices = emptyMap(),
             pendingReveal = null,
+            deleteConfirmation = null,
+            pendingDeletion = emptySet(),
         )
     }
 
@@ -278,12 +376,20 @@ class WeeklyPlannerViewModel(
         weekRequests.value = WeekRequest(week, generation)
     }
 
-    /** Applies [request]'s emissions only while it is the latest request. */
+    /**
+     * Applies [request]'s emissions only while it is the latest request. Each applied emission releases the deleted
+     * tasks it no longer contains; a delete still waiting for storage stays pending whatever the list shows.
+     */
     private suspend fun observe(request: WeekRequest) {
         try {
             tasks.observeWeek(request.week).collect { list ->
                 if (request.generation == generation) {
-                    uiState = uiState.copy(content = WeekContent.Loaded(request.week, groupByCategory(list)))
+                    val gone = deletedAwaitingListUpdate.filterTo(mutableSetOf()) { id -> list.none { it.id == id } }
+                    deletedAwaitingListUpdate = deletedAwaitingListUpdate - gone
+                    uiState = uiState.copy(
+                        content = WeekContent.Loaded(request.week, groupByCategory(list)),
+                        pendingDeletion = uiState.pendingDeletion - gone,
+                    )
                 }
             }
         } catch (e: CancellationException) {
@@ -293,14 +399,23 @@ class WeeklyPlannerViewModel(
         }
     }
 
+    /**
+     * Ignored while [id] has a completion or delete pending. When it finishes, a deletion Retry deferred meanwhile is
+     * offered again, replacing a completion failure's message; it is dropped instead if the task was not found or is
+     * being deleted (see [isBeingDeleted]).
+     */
     private fun changeCompletion(id: TaskId, title: String, completed: Boolean) {
-        if (id in uiState.pendingCompletion) return
+        if (id in uiState.pendingCompletion || id in uiState.pendingDeletion) return
         uiState = uiState.copy(pendingCompletion = uiState.pendingCompletion + id)
         viewModelScope.launch {
+            var taskMissing = false
             try {
                 when (if (completed) tasks.completeTask(id) else tasks.reopenTask(id)) {
                     is TaskUpdated, is TaskUnchanged -> Unit
-                    is TaskNotFound -> uiState = uiState.copy(message = PlannerMessage.TaskMissing(nextMessageId(), title))
+                    is TaskNotFound -> {
+                        taskMissing = true
+                        uiState = uiState.copy(message = PlannerMessage.TaskMissing(nextMessageId(), title))
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -308,9 +423,90 @@ class WeeklyPlannerViewModel(
                 uiState = uiState.copy(message = PlannerMessage.CompletionFailed(nextMessageId(), id, title, completed))
             } finally {
                 uiState = uiState.copy(pendingCompletion = uiState.pendingCompletion - id)
+                val deferredTitle = deferredDeletionRetries[id]
+                if (deferredTitle != null) {
+                    deferredDeletionRetries = deferredDeletionRetries - id
+                    // Not offered again if the task is gone or another delete of it started meanwhile (the editor's).
+                    if (!taskMissing && !isBeingDeleted(id)) {
+                        val retry = PlannerMessage.DeletionFailed(nextMessageId(), id, deferredTitle)
+                        uiState = uiState.copy(message = retry)
+                    }
+                }
             }
         }
     }
+
+    /**
+     * Deletes [id] from the weekly list. Ignored while its delete is pending, which is the duplicate guard. The row
+     * goes through the normal list update; [TaskNotFound] means it is already gone. A failure offers Retry.
+     */
+    private fun deleteFromList(id: TaskId, title: String) {
+        if (id in uiState.pendingDeletion) return
+        uiState = uiState.copy(pendingDeletion = uiState.pendingDeletion + id)
+        viewModelScope.launch {
+            try {
+                tasks.deleteTask(id)
+                keepPendingUntilListDrops(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                uiState = uiState.copy(
+                    message = PlannerMessage.DeletionFailed(nextMessageId(), id, title),
+                    pendingDeletion = uiState.pendingDeletion - id,
+                )
+            }
+        }
+    }
+
+    /**
+     * Deletes the edited task [id]. Success or [TaskNotFound] closes the editor and leaves the viewed week, reveal and
+     * message alone; a failure keeps the editor and its fields and shows the Retry banner.
+     */
+    private fun deleteFromEditor(id: TaskId) {
+        viewModelScope.launch {
+            try {
+                tasks.deleteTask(id)
+                if (uiState.editor?.target == EditorTarget.Existing(id)) uiState = uiState.copy(editor = null)
+                keepPendingUntilListDrops(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateEditor {
+                    if (it.target == EditorTarget.Existing(id)) it.copy(isDeleting = false, deleteFailed = true) else it
+                }
+            }
+        }
+    }
+
+    /**
+     * Called once storage has deleted [id] (or found it gone). The shown list may still hold the row until the next
+     * emission, so [id] stays in `pendingDeletion` until an applied emission lacks it; that keeps its checkbox, tap and
+     * swipes off in the gap. When the shown list already lacks it, it is released at once.
+     */
+    private fun keepPendingUntilListDrops(id: TaskId) {
+        if (shownTask(id) != null) {
+            deletedAwaitingListUpdate = deletedAwaitingListUpdate + id
+            uiState = uiState.copy(pendingDeletion = uiState.pendingDeletion + id)
+        } else {
+            deletedAwaitingListUpdate = deletedAwaitingListUpdate - id
+            uiState = uiState.copy(pendingDeletion = uiState.pendingDeletion - id)
+        }
+    }
+
+    /**
+     * Whether a delete of [id] is running or awaiting the list update. An editor delete still waiting for storage shows
+     * only as the editor's `isDeleting`; [id] joins `pendingDeletion` once storage confirms.
+     */
+    private fun isBeingDeleted(id: TaskId): Boolean {
+        val editor = uiState.editor
+        val editorDeleting = editor != null && editor.isDeleting && editor.target == EditorTarget.Existing(id)
+        return id in uiState.pendingDeletion || editorDeleting
+    }
+
+    /** The task with [id] in the shown week's list, or null when the list is not loaded or lacks it. */
+    private fun shownTask(id: TaskId): Task? =
+        (uiState.content as? WeekContent.Loaded)?.groups
+            ?.firstNotNullOfOrNull { group -> group.tasks.firstOrNull { it.id == id } }
 
     private fun openEditor(target: EditorTarget, fields: EditorFields) {
         uiState = uiState.copy(
@@ -326,6 +522,9 @@ class WeeklyPlannerViewModel(
                 rejectedErrors = emptyList(),
                 isWeekControlsOpen = false,
                 focusRequest = null,
+                isConfirmingDelete = false,
+                isDeleting = false,
+                deleteFailed = false,
             ),
         )
     }
@@ -335,10 +534,10 @@ class WeeklyPlannerViewModel(
         uiState = uiState.copy(editor = change(editor))
     }
 
-    /** Field edits are ignored while saving and never clear a failure, so the retry banner stays until Save. */
+    /** Field edits are ignored while saving or deleting and never clear a failure, so the retry banner stays until Save. */
     private inline fun updateFields(change: (EditorFields) -> EditorFields) {
         val editor = uiState.editor ?: return
-        if (editor.isSaving) return
+        if (editor.isBusy) return
         uiState = uiState.copy(editor = editor.copy(fields = change(editor.fields)))
     }
 
@@ -395,3 +594,6 @@ class WeeklyPlannerViewModel(
 }
 
 private data class WeekRequest(val week: WeekStart, val generation: Long)
+
+/** A save or delete is waiting for storage; the editor ignores edits, closing and further writes meanwhile. */
+private val TaskEditorState.isBusy: Boolean get() = isSaving || isDeleting

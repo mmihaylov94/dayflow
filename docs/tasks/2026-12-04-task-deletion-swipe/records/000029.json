@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "sequence": 29,
+  "recorded_at": "2026-12-04T18:34:37.443Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D012",
+    "worker_id": "W-implementer",
+    "mode": "resume",
+    "role": "dayflow-implementer",
+    "runtime_id": "af0d53c37b4ac540d",
+    "profile": {
+      "model": "opus",
+      "effort": "high"
+    },
+    "phase": "repair",
+    "group": "G8",
+    "dependencies": [
+      "D010"
+    ],
+    "ownership": [
+      "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/SwipeActionRow.kt",
+      "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/WeeklyPlannerViewModel.kt",
+      "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/PlannerUiState.kt"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/012-implementer-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/012-implementer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "76e3c15825a2ed35e39de18e7323dd5516330f6ede0b58a2894d8b038b8f397e"
+  }
+}

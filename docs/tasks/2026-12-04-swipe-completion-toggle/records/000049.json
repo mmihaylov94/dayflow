@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 49,
+  "recorded_at": "2026-12-04T20:30:21.200Z",
+  "event": {
+    "type": "delivery",
+    "state": "published",
+    "evidence_path": "evidence/010-publication.md",
+    "head_sha": "2c3c28ddeaac06925bd4b9ece134343c1db3db3b",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/11"
+  },
+  "evidence": {
+    "path": "evidence/010-publication.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "8ab54ecc61117992927aa038bb751d9452e75e5e6d07814bc60474b27c360e23"
+  }
+}
