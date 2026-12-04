@@ -1,10 +1,10 @@
 # Agent execution and token snapshot
 
-Generated: 2026-12-04T20:25:46.670Z. Report: e538170a-ac83-47cf-8041-d142fcdbabaa. **Provisional.**
+Generated: 2026-12-04T20:30:22.070Z. Report: 5609841c-b612-439e-beee-38b1012bd015. **Provisional.**
 
-Observed API requests: 309. Total tokens with all fields present: 40529718.
+Observed API requests: 322. Total tokens with all fields present: 44402079.
 
-Observed event span: 3316760 ms. API-request time: 2914468 ms. These are not summed agent/task wall time.
+Observed event span: 3609947 ms. API-request time: 3023646 ms. These are not summed agent/task wall time.
 
 | Task / role | Runtime models | Request effort | Active ms | Requests | Input | Output | Cache read | Cache write | State | Source |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
@@ -14,7 +14,7 @@ Observed event span: 3316760 ms. API-request time: 2914468 ms. These are not sum
 | docs/tasks/2026-12-04-swipe-completion-toggle / dayflow-plan-critic | claude-opus-5-5 | xhigh | unavailable | 26 | 54 | 25137 | 2192625 | 128699 | stopped | unavailable |
 | docs/tasks/2026-12-04-swipe-completion-toggle / dayflow-implementer | claude-opus-5-5 | high | 303419 | 34 | 76 | 23346 | 2053109 | 250097 | stopped | agent:custom |
 | docs/tasks/2026-12-04-swipe-completion-toggle / dayflow-code-reviewer | claude-opus-5-5 | xhigh | 651266 | 40 | 84 | 61958 | 5303272 | 419277 | stopped | agent:custom |
-| docs/tasks/2026-12-04-swipe-completion-toggle / coordinator | claude-opus-5-5 | high | unavailable | 117 | 276 | 92167 | 20936505 | 256311 | request_observations | sdk |
+| docs/tasks/2026-12-04-swipe-completion-toggle / coordinator | claude-opus-5-5 | high | unavailable | 130 | 302 | 101747 | 24782213 | 273358 | request_observations | sdk |
 | docs/tasks/2026-12-04-swipe-completion-toggle / unattributed | claude-opus-5-5 | high | unavailable | 9 | 4554 | 147 | 1775762 | 919 | request_observations | prompt_suggestion |
 
 ## Unidentified lifecycle observations

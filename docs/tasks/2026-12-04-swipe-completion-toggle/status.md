@@ -1,19 +1,19 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-04T20:26:00.020Z.
+Recorded through: 2026-12-04T20:30:21.473Z.
 
-Stage: deliver
+Stage: Delivery observed: published
 
-Next: Commit via dayflow-commit, then dayflow-ci.
+Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
 
-All workers joined; final review gate closed (D022). Final content ddb9682c (evidence/009-content.json): code identical to snapshot 4 (gradlew build 305/0/0 + assembleDebug, D021; emulator evidence/006 pass incl. 24/24 stuck-row regression); docs are a reviewed prose delta. Audit export provisional (metrics/). Delivering: commit on feat/2026-12-04-task-deletion-swipe, return PR #11 to draft, push, verify CI on the new head, then restore ready (prompt: leave it open for review; never merge).
+Evidence: [evidence/010-publication.md](evidence/010-publication.md)
+
+PR: https://github.com/mmihaylov94/dayflow/pull/11
+Observed head: 2c3c28ddeaac06925bd4b9ece134343c1db3db3b
 
 Recorded open items (not automatically cleared by delivery):
-- Commit and push
-- PR #11 draft → CI on new head → ready
-- Publication evidence + delivery record
-- User review of PR #11
+- User review of PR #11 (left open; never merge)
 
 | Worker | Role | Runtime ID | Reported state |
 | --- | --- | --- | --- |
