@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "sequence": 105,
+  "recorded_at": "2026-12-05T17:27:56.799Z",
+  "event": {
+    "type": "delivery",
+    "state": "published",
+    "evidence_path": "evidence/017-p003-publication.md",
+    "head_sha": "43a456ba411d30ea829549e0deb41dc1c79d910e",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/17",
+    "open_items": [
+      "Spoken TalkBack walkthrough (owner, manual)",
+      "Owner review of known limits P-16 (incl. 200% keyboard-closed Save) and P-13",
+      "Owner: Category keyboard-closed end state is an interpretation, not a keyboard-open pass (P3-5, P3-12, P3-16)",
+      "Owner: editor failure banner can be off screen after a storage failure (P3-10)",
+      "CI for the audit closure commit and later heads (see PR #17)"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/017-p003-publication.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "f66c65d3b01eb0593aa825eb5810ff4d3722645ade08db38c3733a1b7cf03af9"
+  }
+}

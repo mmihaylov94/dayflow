@@ -1,20 +1,23 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-05T17:22:16.596Z.
+Recorded through: 2026-12-05T17:27:56.799Z.
 
-Stage: deliver
+Stage: Delivery observed: published
 
-Next: Commit, push and verify CI with dayflow-ci.
+Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
 
-All workers joined. Review gate closed at c535a9d6 (D042). D040 build and device evidence on 52949338; the docs-only delta was reviewed. Audit export provisional (metrics/). Evidence index: evidence/012-p003-device.md. Committing and pushing to PR #17 (draft), then CI.
+Evidence: [evidence/017-p003-publication.md](evidence/017-p003-publication.md)
+
+PR: https://github.com/mmihaylov94/dayflow/pull/17
+Observed head: 43a456ba411d30ea829549e0deb41dc1c79d910e
 
 Recorded open items:
-- Push to PR #17 and CI on the new head
 - Spoken TalkBack walkthrough (owner, manual)
-- Owner review of known limits P-16 and P-13
-- Owner: failure banner can be off screen (P3-10)
-- Owner: Category keyboard-closed interpretation (P3-5, P3-12, P3-16)
+- Owner review of known limits P-16 (incl. 200% keyboard-closed Save) and P-13
+- Owner: Category keyboard-closed end state is an interpretation, not a keyboard-open pass (P3-5, P3-12, P3-16)
+- Owner: editor failure banner can be off screen after a storage failure (P3-10)
+- CI for the audit closure commit and later heads (see PR #17)
 
 | Worker | Role | Runtime ID | Reported state |
 | --- | --- | --- | --- |
