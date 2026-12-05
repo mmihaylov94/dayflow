@@ -1,5 +1,7 @@
 # Delivery
 
-Published draft [PR #15](https://github.com/mmihaylov94/dayflow/pull/15) with one implementation commit (f7e0c33). [Immutable publication observation](evidence/009-publication.md) records that head and its three passing required checks. The later audit-only closure head, its CI and the readiness transition are reported on the PR; this saved record is not a live check result.
+[PR #15](https://github.com/mmihaylov94/dayflow/pull/15) contains the contract design and subsequent review corrections. The original [publication observation](evidence/009-publication.md) records f7e0c33 and its passing checks; it does not certify the correction head. The PR contains the latest commit, CI and readiness observations.
 
-Remaining owner decisions: review and merge (not automatic); F-01 acceptance ([observations](evidence/008-f01-observations.md)); active configuration filename (deferred to step 4); deferred nits N1/N2 (decisions.md D-08).
+The [review correction/F-01 addendum](evidence/010-review-corrections.md) resolves the CI-contract findings and deferred nits N1/N2, corrects the resume count to seven, and records the premature shortcut and its recovery. The original observations remain historical evidence.
+
+Remaining owner decisions: review and merge (not automatic); F-01 acceptance using the corrected observations; active configuration filename in step 4. Final correction-head CI/readiness is tracked on the PR, not inferred from earlier checks.

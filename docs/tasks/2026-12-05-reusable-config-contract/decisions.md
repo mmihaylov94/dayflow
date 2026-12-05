@@ -53,3 +53,7 @@ After the G8 wave joined, the coordinator mechanically applied the docs updater'
 - N1 nit (drift-warning sentence wording, contract §9): **defer**. Optional; the blocking rules in the same paragraph are unambiguous. Fixing would change the reviewed, checked snapshot and require another check/review pass for a wording-only nit. Recorded as an owner-visible follow-up for step 5 contract maintenance.
 - N2 nit (branch refusal omits `HEAD`, which start-task.mjs:53 refuses): **defer** to the step 5 loader work, for the same reason; the current launcher keeps refusing HEAD, and step 5's acceptance criterion that the resolved Dayflow configuration reproduce today's launcher behaviour (contract §13) would expose the omission. Listed as an open item in delivery.
 - Repair rounds used: 1 of 2.
+
+## D-09 (Codex, 2026-12-05T07:53:23.310Z) PR review follow-up
+
+Accept the follow-up findings on all-applicable CI readiness, required-but-undeclared outcomes, case-insensitive HEAD refusal, and F-01 summary accuracy. Apply [correction evidence 010](evidence/010-review-corrections.md). This supersedes D-08's N1/N2 deferral; both are resolved. Preserve original evidence and append the F-01 correction rather than rewriting the historical report. F-01 owner acceptance and the step 4 filename remain pending. Direct Codex work; no Claude agent dispatches or additional captured metrics are claimed.

@@ -1,7 +1,7 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-05T07:37:09.431Z.
+Recorded through: 2026-12-05T07:55:27.021Z.
 
 Stage: Delivery observed: published
 
@@ -13,11 +13,10 @@ PR: https://github.com/mmihaylov94/dayflow/pull/15
 Observed head: f7e0c33144d00961f6efb593cf098b4ef1a0c75e
 
 Recorded open items:
-- Verify the three required checks on the audit-closure head and mark PR #15 ready (reported on the PR, not in this audit)
-- Owner review; merge is not automatic
-- Owner acceptance of F-01 (evidence/008-f01-observations.md)
-- Active configuration filename decision (step 4)
-- Deferred nits N1/N2 for step 5 (decisions.md D-08)
+- Correction-head publication, all applicable CI and readiness: follow PR #15 for observations after this snapshot
+- Owner review and merge; not automatic
+- Owner acceptance of F-01 using the correction addendum
+- Active configuration filename decision in step 4
 
 | Worker | Role | Runtime ID | Reported state |
 | --- | --- | --- | --- |
