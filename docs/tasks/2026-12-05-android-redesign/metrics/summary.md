@@ -1,10 +1,10 @@
 # Agent execution and token snapshot
 
-Generated: 2026-12-05T13:07:00.328Z. Report: 7860d598-1020-453f-8e47-65a4c2b73972. **Provisional.**
+Generated: 2026-12-05T13:12:57.357Z. Report: 215bbb31-b011-4505-ac2e-4f8c6e0d5f6b. **Provisional.**
 
-Observed API requests: 484. Total tokens with all fields present: 86289634.
+Observed API requests: 499. Total tokens with all fields present: 89874777.
 
-Observed event span: 6331347 ms. API-request time: 5233555 ms. These are not summed agent/task wall time.
+Observed event span: 6702603 ms. API-request time: 5332556 ms. These are not summed agent/task wall time.
 
 | Task / role | Runtime models | Request effort | Active ms | Requests | Input | Output | Cache read | Cache write | State | Source |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
@@ -15,13 +15,13 @@ Observed event span: 6331347 ms. API-request time: 5233555 ms. These are not sum
 | docs/tasks/2026-12-05-android-redesign / dayflow-planner | claude-opus-5-5 | high | 339209 | 20 | 42 | 32896 | 1016830 | 188557 | stopped | agent:custom |
 | docs/tasks/2026-12-05-android-redesign / dayflow-implementer | claude-opus-5-5 | high | unavailable | 129 | 266 | 105121 | 21781750 | 815243 | stopped | agent:custom |
 | docs/tasks/2026-12-05-android-redesign / compaction | claude-opus-5-5 | high | unavailable | 1 | 5369 | 6245 | 363628 | 101 | request_observations | compact |
-| docs/tasks/2026-12-05-android-redesign / coordinator | claude-opus-5-5 | high | unavailable | 230 | 490 | 176978 | 47473154 | 539894 | request_observations | sdk |
+| docs/tasks/2026-12-05-android-redesign / coordinator | claude-opus-5-5 | high | unavailable | 244 | 524 | 183939 | 50792101 | 556459 | request_observations | sdk |
 | docs/tasks/2026-12-05-android-redesign / unattributed | claude-haiku-5-5 | medium | unavailable | 2 | 4059 | 47 | 0 | 0 | request_observations | generate_session_title |
-| docs/tasks/2026-12-05-android-redesign / unattributed | claude-opus-5-5 | high | unavailable | 6 | 3036 | 93 | 969801 | 773 | request_observations | prompt_suggestion |
+| docs/tasks/2026-12-05-android-redesign / unattributed | claude-opus-5-5 | high | unavailable | 7 | 3542 | 109 | 1211833 | 855 | request_observations | prompt_suggestion |
 
 ## Unidentified lifecycle observations
 
-7 stop-only rows have no role, start, completed-call evidence or captured API requests. They do not establish additional dispatched workers. Token usage and active duration are unavailable, not zero. The original agent rows remain in JSON/CSV; agent_rows is an observation count, not a workflow worker count.
+8 stop-only rows have no role, start, completed-call evidence or captured API requests. They do not establish additional dispatched workers. Token usage and active duration are unavailable, not zero. The original agent rows remain in JSON/CSV; agent_rows is an observation count, not a workflow worker count.
 
 | Task | Session | Observed agent ID | Last observed | Tokens / active duration |
 | --- | --- | --- | --- | --- |
@@ -32,6 +32,7 @@ Observed event span: 6331347 ms. API-request time: 5233555 ms. These are not sum
 | docs/tasks/2026-12-05-android-redesign | 2e2a60a0-fed0-422f-8800-c58e913b2557 | a7427c51d717213c4 | 2026-12-05T12:41:04.140Z | unavailable |
 | docs/tasks/2026-12-05-android-redesign | 2e2a60a0-fed0-422f-8800-c58e913b2557 | a7a2e097ae67d4a25 | 2026-12-05T11:42:40.437Z | unavailable |
 | docs/tasks/2026-12-05-android-redesign | 2e2a60a0-fed0-422f-8800-c58e913b2557 | ac7762c140db4a56b | 2026-12-05T11:40:15.896Z | unavailable |
+| docs/tasks/2026-12-05-android-redesign | 2e2a60a0-fed0-422f-8800-c58e913b2557 | ae986e3e79a6142a6 | 2026-12-05T13:08:35.013Z | unavailable |
 
 Missing token fields remain unavailable; known fields can be partial subtotals. See JSON/CSV for per-field coverage and configured/requested profiles.
 
@@ -55,6 +56,8 @@ Missing token fields remain unavailable; known fields can be partial subtotals. 
 - a7a2e097ae67d4a25: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - ac7762c140db4a56b: No per-request token telemetry captured; token values are unavailable.
 - ac7762c140db4a56b: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
+- ae986e3e79a6142a6: No per-request token telemetry captured; token values are unavailable.
+- ae986e3e79a6142a6: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - af363ab9fbfc4140e: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - unattributed: No agent ID or recognized coordinator source; usage is not assigned by timing.
 - unattributed: No agent ID or recognized coordinator source; usage is not assigned by timing.

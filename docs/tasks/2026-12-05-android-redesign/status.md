@@ -1,20 +1,23 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-05T13:06:45.326Z.
+Recorded through: 2026-12-05T13:12:56.163Z.
 
-Stage: deliver
+Stage: Delivery observed: published
 
-Next: Export the audit report, commit, push, open a draft PR and verify CI.
+Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
 
-Reviewer gate closed (D019) on b69ffa70: D016 full build PASS (326 tests, lint 0 errors) on be8c7fc5 plus a prose-only docs delta; device re-checks on be8c7fc5 pass; workflow tooling tests 227 pass / 2 skipped / 0 fail and validate.mjs clean, run locally on this working tree. All workers joined. AVD hw.keyboard restored. Outstanding acceptance keeps the PR in draft.
+Evidence: [evidence/006-publication.md](evidence/006-publication.md)
+
+PR: https://github.com/mmihaylov94/dayflow/pull/17
+Observed head: 88352d0359c20e139f8d4d88be359ef3a0675be4
 
 Recorded open items:
-- Spoken TalkBack walkthrough (manual)
+- Spoken TalkBack walkthrough (manual, on a device)
 - Retry on a device (CR-4)
-- Right-to-left layout not run
-- User review of known limits P-16 and P-13
-- Required CI on PR head
+- Right-to-left layout
+- Owner review of known limits P-16 and P-13
+- CI for the audit closure commit and later heads (see PR #17)
 
 | Worker | Role | Runtime ID | Reported state |
 | --- | --- | --- | --- |
