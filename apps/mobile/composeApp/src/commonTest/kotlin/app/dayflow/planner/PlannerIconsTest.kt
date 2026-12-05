@@ -45,6 +45,7 @@ class PlannerIconsTest {
             PlannerIcons.ExpandMore,
             PlannerIcons.Reopen,
             PlannerIcons.ArrowBack,
+            PlannerIcons.Today,
         ).forEach {
             assertEquals(24.dp, it.defaultWidth, "${it.name} width")
             assertEquals(24.dp, it.defaultHeight, "${it.name} height")

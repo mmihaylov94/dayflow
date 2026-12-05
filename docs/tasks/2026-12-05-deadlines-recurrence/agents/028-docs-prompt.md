@@ -1,0 +1,11 @@
+Assignment: D028, dayflow-docs-updater, W-docs, resume, APPLY your D014 draft with corrections
+Goal and done condition: Apply your D014 patches (agents/014-docs-result.md) to the assigned docs, corrected for what changed after snapshot 001. Facts to read, not re-derive: decisions.md R-1..R-14, C-13 and the D019 choice dispositions; agents/015, 019, 021 and 024 implementer results; the actual code and 2.json.
+Corrections:
+- Data model: task_series gains `chain_id TEXT NOT NULL` (indexed) and `start_date TEXT NOT NULL` (chain position); series pieces form a chain; "This and following" (edit, stop, delete) applies to the occurrence's piece from its position and ends later pieces; the chain end is read from active pieces; completed rows adopted into a new piece only when on its grid, within bounds and not colliding; regeneration after a split or re-enable starts after max(anchor, position − 1 day); the R-6 case (a moved row beside an old row on its new date) is accepted behaviour. 2.json identity hash 00082b7445d88d81d02f0982c07b7168.
+- Migration wording (R-5): Room's generated AutoMigration(1, 2) rebuilds `tasks` inside one transaction and creates `task_series`; destructive fallback stays off.
+- README host test count: 598 host tests across 39 suites, 0 failures, 0 skipped; lint 0 errors with the two expected warnings (OldTargetApi, MissingApplicationIcon) — D026 on snapshot 004. Device test: HeaderSemanticsAcceptanceTest 3/3 on the emulator.
+- Verification status: replace "pending" device/emulator wording with the emulator results in evidence/emulator-acceptance.md (passed scenarios, observations, what remains deferred: spoken TalkBack). Keep the seven UI choices (P-21/C-12) labelled implementation defaults pending owner review. Record R-14 (history relink on re-enable) as a known follow-up only where follow-ups are listed.
+Rules: describe implemented and verified behaviour only; concise prose; preserve confirmed decisions (prompts/001.md, U-1..U-4).
+Ownership: ROADMAP.md, PRODUCT_SPEC.md, V1_SPEC.md, DECISIONS.md, DATA_MODEL.md, ARCHITECTURE.md, DESIGN.md, IMPLEMENTATION_PLAN.md (docs/), AGENTS.md, CLAUDE.md, README.md. No code, no task-record files.
+Checks: NO COMMANDS.
+Return: files changed, summary per file, any fact you could not confirm.

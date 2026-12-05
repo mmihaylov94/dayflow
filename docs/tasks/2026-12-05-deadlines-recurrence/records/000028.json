@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "sequence": 28,
+  "recorded_at": "2026-12-05T19:25:51.754Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "verify",
+    "next_action": "Dispatch D012, D013, D014 in parallel.",
+    "open_items": [
+      "Verification build result",
+      "Independent code review",
+      "Docs draft and application",
+      "Emulator acceptance and screenshots (dayflow-ui-review)",
+      "Delivery PR"
+    ],
+    "summary": "All writers joined and frozen. Snapshot 001 recorded (evidence/001-snapshot.md, fingerprint 8413b4d6...745f, manifest evidence/001-content.json). Wave G10: test writer runs the full build route as sole check runner; independent code reviewer and read-only docs drafter inspect the same snapshot. Join all three before fixes or doc application."
+  },
+  "evidence": null
+}

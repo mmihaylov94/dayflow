@@ -88,7 +88,7 @@ adb shell am start -n app.dayflow/.MainActivity
 .\gradlew.bat :composeApp:checkSharedSources  # shared-code check on its own
 ```
 
-`./gradlew :composeApp:testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric database tests on the JVM host; results are written to `composeApp/build/test-results/testAndroidHostTest/`. See [Running the database tests](#running-the-database-tests). `build`, which runs this command, was last verified on 2026-12-05 on Windows 11 with the JDK 21 daemon toolchain (326 host tests, 0 failures; lint passed with the two expected warnings).
+`./gradlew :composeApp:testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric database tests on the JVM host; results are written to `composeApp/build/test-results/testAndroidHostTest/`. See [Running the database tests](#running-the-database-tests). `build`, which runs this command, was last verified on 2026-12-05 on Windows 11 with the JDK 21 daemon toolchain (598 host tests across 39 suites, 0 failures, 0 skipped; lint 0 errors with the two expected warnings, OldTargetApi and MissingApplicationIcon; verified on the milestone v1.1 snapshot, together with `assembleAndroidDeviceTest`).
 
 If more than one device is connected, add `-s <serial>` to `adb`. For Gradle, set the `ANDROID_SERIAL` environment variable.
 
@@ -174,10 +174,10 @@ adb -s <serial> shell am instrument -w -r -e class app.dayflow.acceptance.<Class
 adb -s <serial> uninstall app.dayflow.composeapp.test
 ```
 
-- **Classes.** `RetryAcceptanceTest` (load, save on create and edit, delete from the editor and the list, completion; run at font scale 1.0 in portrait), `EditorValidationAcceptanceTest` (Notes with 10,001 characters and a scripted Category rejection) and `HarnessSmokeTest`.
+- **Classes.** `RetryAcceptanceTest` (load, save on create and edit, delete from the editor and the list, completion; run at font scale 1.0 in portrait), `EditorValidationAcceptanceTest` (Notes with 10,001 characters and a scripted Category rejection), `HeaderSemanticsAcceptanceTest` (the compact header's semantics) and `HarnessSmokeTest`.
 - **Preconditions for `EditorValidationAcceptanceTest`.** Font scale 2.0, landscape and Gboard as the default keyboard (`adb shell settings put system font_scale 2.0`, `settings put system accelerometer_rotation 0`, `settings put system user_rotation 1`, `ime set com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME`). The test asserts this setup first and fails if it does not hold. Restore the settings afterwards.
 - **Screenshots.** Saved on the device in `/sdcard/Download/dayflow-acceptance/`; pull them with `adb pull`.
-- **Verified.** On 2026-12-05 on a Pixel 8 emulator (Android 16), the six Retry tests and the two validation tests passed. In the Category case Gboard was open when Save was tapped, but it closes when focus moves to the read-only Category field.
+- **Verified.** On 2026-12-05 on a Pixel 8 emulator (Android 16), the six Retry tests and the two validation tests passed; `HeaderSemanticsAcceptanceTest` also passed (3 of 3) on the same emulator on 2026-12-05. In the Category case Gboard was open when Save was tapped, but it closes when focus moves to the read-only Category field.
 
 ### Shared-code check
 

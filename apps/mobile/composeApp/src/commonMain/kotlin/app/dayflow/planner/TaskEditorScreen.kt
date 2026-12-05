@@ -28,11 +28,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -45,6 +48,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -74,6 +78,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
 import app.dayflow.task.Category
+import app.dayflow.task.ChangeScope
+import app.dayflow.task.RepeatRule
 import app.dayflow.task.TASK_NOTES_MAX_CODE_POINTS
 import app.dayflow.task.TASK_TITLE_MAX_CODE_POINTS
 import app.dayflow.task.TaskInputField
@@ -82,6 +88,9 @@ import app.dayflow.task.countCodePoints
 import app.dayflow.theme.LocalDayflowColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 
 /** Notes show a length counter only once they get close to the limit. */
 private const val NOTES_COUNTER_THRESHOLD = 9_000
@@ -113,13 +122,15 @@ private class FieldTarget(
 
 /**
  * The full-screen task editor for creating and editing a task: a compact plum top bar with Back and the screen title,
- * the scrolling form (title, category dropdown, notes, assigned week, then the delete button when editing a stored
- * task) and a pinned Cancel/Save row that stays above the navigation bar or the keyboard (A-11, AC-17). Back, Cancel
- * and system Back all request closing. Stateless.
+ * the scrolling form (title, category dropdown, notes, assigned week, due date, repeat, then the delete button at the
+ * end of the form when editing a stored task, U-3) and a pinned Cancel/Save row that stays above the navigation bar or
+ * the keyboard (A-11, AC-17). Back, Cancel and system Back all request closing. [today] is the planner's local date for
+ * the Today and Tomorrow choices. Stateless.
  */
 @Composable
 fun TaskEditorScreen(
     editor: TaskEditorState,
+    today: LocalDate,
     snackbarHostState: SnackbarHostState,
     backHandler: PlatformBackHandler,
     onTitleChange: (String) -> Unit,
@@ -135,8 +146,17 @@ fun TaskEditorScreen(
     onDismissDiscard: () -> Unit,
     onRequestDelete: () -> Unit,
     onDismissDelete: () -> Unit,
-    onConfirmDelete: () -> Unit,
+    onConfirmDelete: (ChangeScope) -> Unit,
     onRetryDelete: () -> Unit,
+    onSetDueToday: () -> Unit,
+    onSetDueTomorrow: () -> Unit,
+    onOpenDuePicker: () -> Unit,
+    onPickDate: (LocalDate) -> Unit,
+    onDismissDatePicker: () -> Unit,
+    onClearDueDate: () -> Unit,
+    onSelectRepeat: (RepeatRule?) -> Unit,
+    onChooseSaveScope: (ChangeScope) -> Unit,
+    onDismissScopePrompt: () -> Unit,
 ) {
     backHandler(true, onRequestClose)
     val fields = editor.fields
@@ -337,6 +357,24 @@ fun TaskEditorScreen(
                         onNextWeek = onNextWeek,
                     )
 
+                    DueDateField(
+                        dueDate = fields.dueDate,
+                        today = today,
+                        isRepeating = fields.repeat != null,
+                        enabled = editable,
+                        onToday = onSetDueToday,
+                        onTomorrow = onSetDueTomorrow,
+                        onPick = onOpenDuePicker,
+                        onClear = onClearDueDate,
+                    )
+
+                    RepeatField(
+                        repeat = fields.repeat,
+                        ruleDate = repeatRuleDate(editor.occurrence, editor.initial, fields),
+                        enabled = editable,
+                        onSelect = onSelectRepeat,
+                    )
+
                     if (editor.canDelete) {
                         // No tint of its own: the button's content colour is the error colour and dims while disabled.
                         IconButton(
@@ -355,7 +393,31 @@ fun TaskEditorScreen(
     }
 
     if (editor.isConfirmingDelete) {
-        DeleteConfirmationDialog(onConfirm = onConfirmDelete, onDismiss = onDismissDelete)
+        DeleteConfirmationDialog(
+            onConfirm = onConfirmDelete,
+            onDismiss = onDismissDelete,
+            isRecurring = editor.isRecurring,
+        )
+    }
+
+    editor.datePicker?.let { purpose ->
+        DueDatePickerDialog(
+            initial = fields.dueDate ?: today,
+            title = when (purpose) {
+                DatePickerPurpose.Due -> PlannerText.CHOOSE_DUE_DATE
+                is DatePickerPurpose.RepeatStart -> PlannerText.CHOOSE_FIRST_DUE_DATE
+            },
+            onPick = onPickDate,
+            onDismiss = onDismissDatePicker,
+        )
+    }
+
+    editor.scopePrompt?.let { prompt ->
+        SaveScopeDialog(
+            allowThisOccurrence = prompt.allowThisOccurrence,
+            onChoose = onChooseSaveScope,
+            onDismiss = onDismissScopePrompt,
+        )
     }
 
     if (editor.isConfirmingDiscard) {
@@ -618,5 +680,125 @@ private fun WeekField(
                 ) { Text(PlannerText.CHANGE) }
             }
         }
+    }
+}
+
+/**
+ * The due date, compact like the week field: the "Due date" label, the chosen date with its year or "None", then a
+ * wrapping row of Today, Tomorrow and Pick date (single-select chips, the matching one selected) and a Clear text
+ * button. The week is independent (D2). Clear is disabled while a repeat is set, because a repeat needs a due date.
+ */
+@Composable
+private fun DueDateField(
+    dueDate: LocalDate?,
+    today: LocalDate,
+    isRepeating: Boolean,
+    enabled: Boolean,
+    onToday: () -> Unit,
+    onTomorrow: () -> Unit,
+    onPick: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val tomorrow = today.plus(1, DateTimeUnit.DAY)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(PlannerText.DUE_DATE, style = MaterialTheme.typography.titleSmall)
+        Text(
+            text = dueDate?.let(::formatEditorDate) ?: PlannerText.NO_DUE_DATE,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterChip(
+                selected = dueDate == today,
+                onClick = onToday,
+                label = { Text(PlannerText.TODAY) },
+                enabled = enabled,
+            )
+            FilterChip(
+                selected = dueDate == tomorrow,
+                onClick = onTomorrow,
+                label = { Text(PlannerText.TOMORROW) },
+                enabled = enabled,
+            )
+            FilterChip(
+                selected = dueDate != null && dueDate != today && dueDate != tomorrow,
+                onClick = onPick,
+                label = { Text(PlannerText.PICK_DATE) },
+                enabled = enabled,
+            )
+            TextButton(onClick = onClear, enabled = enabled && dueDate != null && !isRepeating) {
+                Text(PlannerText.CLEAR)
+            }
+        }
+    }
+}
+
+/**
+ * Repeat: the "Repeat" label, single-select None, Daily and Weekly chips, and the rule in plain words below while a
+ * repeat is set ("Repeats every Saturday" from [ruleDate]'s weekday, see [repeatRuleDate]).
+ */
+@Composable
+private fun RepeatField(repeat: RepeatRule?, ruleDate: LocalDate?, enabled: Boolean, onSelect: (RepeatRule?) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(PlannerText.REPEAT, style = MaterialTheme.typography.titleSmall)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            listOf(null, RepeatRule.DAILY, RepeatRule.WEEKLY).forEach { rule ->
+                FilterChip(
+                    selected = repeat == rule,
+                    onClick = { onSelect(rule) },
+                    label = { Text(PlannerText.repeatName(rule)) },
+                    enabled = enabled,
+                )
+            }
+        }
+        if (repeat != null && ruleDate != null) {
+            Text(
+                text = describeRepeatRule(repeat, ruleDate),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * Material's date picker in a dialog, opened on [initial], with [title] above the calendar, OK and Cancel. The picker
+ * works in UTC midnight milliseconds, converted by [datePickerMillis] and [dateFromPickerMillis] so the local date never
+ * shifts. Back and tapping outside cancel.
+ */
+@Composable
+private fun DueDatePickerDialog(
+    initial: LocalDate,
+    title: String,
+    onPick: (LocalDate) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val state = rememberDatePickerState(initialSelectedDateMillis = datePickerMillis(initial))
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            val selected = state.selectedDateMillis
+            TextButton(
+                onClick = { if (selected != null) onPick(dateFromPickerMillis(selected)) },
+                enabled = selected != null,
+            ) { Text(PlannerText.OK) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(PlannerText.CANCEL) } },
+    ) {
+        DatePicker(
+            state = state,
+            title = {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp),
+                )
+            },
+        )
     }
 }

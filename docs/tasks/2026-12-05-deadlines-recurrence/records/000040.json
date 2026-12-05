@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "sequence": 40,
+  "recorded_at": "2026-12-05T19:46:38.231Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D017",
+    "worker_id": "W-test",
+    "mode": "resume",
+    "role": "dayflow-test-writer",
+    "runtime_id": "a7930c7679c805458",
+    "profile": {
+      "model": "sonnet",
+      "effort": "high"
+    },
+    "phase": "repair",
+    "group": "G12",
+    "dependencies": [
+      "D015",
+      "D016"
+    ],
+    "ownership": [
+      "apps/mobile/composeApp/src/commonTest/**",
+      "apps/mobile/composeApp/src/androidHostTest/**",
+      "apps/mobile/composeApp/src/androidDeviceTest/**"
+    ],
+    "snapshot": "product frozen after D015; tests reconciling",
+    "prompt_path": "agents/017-test-writer-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/017-test-writer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "ec52b359a896b8ef5bc4e1b9540ac3603aa6db31768c23a1c6c11963ccb1356b"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "sequence": 8,
+  "recorded_at": "2026-12-05T18:39:16.707Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "implement",
+    "next_action": "Dispatch implementer (J1) and test writer (PREPARE) in parallel.",
+    "open_items": [
+      "J1 slice",
+      "Steps 2-5 implementation",
+      "Tests integrated",
+      "Verification wave",
+      "Docs",
+      "Emulator acceptance and screenshots",
+      "Delivery PR"
+    ],
+    "summary": "Plan 002 final (critique F-1..F-12 dispositioned). Wave G4: implementer delivers J1 interface slice in commonMain (sole check slot); test writer prepares tests in ignored .dayflow/prepared-tests/ only, no commands. Join J1 = implementer report; then implementer resumes steps 2-5 and test writer moves tests into commonTest/androidHostTest/androidDeviceTest."
+  },
+  "evidence": null
+}

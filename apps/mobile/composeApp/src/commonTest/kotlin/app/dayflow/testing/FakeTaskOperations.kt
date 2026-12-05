@@ -2,15 +2,20 @@ package app.dayflow.testing
 
 import app.dayflow.data.TaskOperations
 import app.dayflow.task.Category
+import app.dayflow.task.ChangeScope
 import app.dayflow.task.CreateTaskResult
 import app.dayflow.task.DeleteTaskResult
 import app.dayflow.task.EditTaskResult
+import app.dayflow.task.Occurrence
+import app.dayflow.task.RepeatRule
+import app.dayflow.task.SeriesId
 import app.dayflow.task.Task
 import app.dayflow.task.TaskChangeResult
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDeleted
 import app.dayflow.task.TaskDisplayOrder
 import app.dayflow.task.TaskDraft
+import app.dayflow.task.TaskDueOrder
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputRejected
 import app.dayflow.task.TaskInputValidationResult
@@ -28,10 +33,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.datetime.LocalDate
 
 /**
  * In-memory [TaskOperations] that honours the interface contract and mirrors [app.dayflow.data.TaskRepository]'s
  * outcomes. Tests can stall calls with gates, make them throw, script a rejection and inspect what was called.
+ *
+ * Recurrence is row-level only (F-10): a repeat puts the row in a synthetic series, "This and following" moves the row
+ * to a new series or stops its series, [prepareOccurrences] generates nothing and [deleteTask] removes only the target
+ * row. Series-wide effects are proved by the repository tests.
  */
 class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("2026-12-07T09:00:00Z"))) : TaskOperations {
     private val store = MutableStateFlow<List<Task>>(emptyList())
@@ -39,6 +49,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
     /** What [observeWeek] collections see: [store], except while [holdEmissions] withholds changes. */
     private val published = MutableStateFlow<List<Task>>(emptyList())
     private var nextId = 0
+    private var nextSeriesId = 0
 
     /** Every stored task, in insertion order. */
     val tasks: List<Task> get() = store.value
@@ -63,6 +74,12 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
     /** When set, every new [observeWeek] collection fails with it. */
     var failObserve: Throwable? = null
 
+    /** Dates passed to [observeUnfinishedDueThrough] collections, in subscription order. */
+    val observedDueDates = mutableListOf<LocalDate>()
+
+    /** When set, every new [observeUnfinishedDueThrough] collection fails with it. */
+    var failObserveDue: Throwable? = null
+
     private val weekGates = mutableMapOf<WeekStart, CompletableDeferred<Unit>>()
 
     var createCalls = 0
@@ -81,6 +98,21 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
 
     /** Drafts passed to [createTask] and [editTask], in call order. */
     val savedDrafts = mutableListOf<TaskDraft>()
+
+    /** Scopes passed to [editTask], in call order. */
+    val editScopes = mutableListOf<ChangeScope>()
+
+    /** Scopes passed to [deleteTask], in call order. */
+    val deleteScopes = mutableListOf<ChangeScope>()
+
+    /** (today, through) passed to [prepareOccurrences], in call order. */
+    val preparedRequests = mutableListOf<Pair<LocalDate, LocalDate>>()
+
+    /** When set, [prepareOccurrences] waits for it before doing anything else. */
+    var prepareGate: CompletableDeferred<Unit>? = null
+
+    /** Thrown, one per call, by [prepareOccurrences]. */
+    val prepareFailures = ArrayDeque<Throwable>()
 
     /** When set, [createTask] and [editTask] wait for it before doing anything else. */
     var saveGate: CompletableDeferred<Unit>? = null
@@ -125,9 +157,27 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         }
     }
 
+    override fun observeUnfinishedDueThrough(date: LocalDate): Flow<List<Task>> = flow {
+        observedDueDates += date
+        failObserveDue?.let { throw it }
+        emitAll(
+            published.map { all ->
+                all.filter { task -> !task.isCompleted && task.dueDate.let { it != null && it <= date } }
+                    .sortedWith(TaskDueOrder)
+            }.distinctUntilChanged(),
+        )
+    }
+
+    override suspend fun prepareOccurrences(today: LocalDate, through: LocalDate) {
+        preparedRequests += today to through
+        prepareGate?.await()
+        prepareFailures.removeFirstOrNull()?.let { throw it }
+    }
+
     override suspend fun createTask(draft: TaskDraft): CreateTaskResult {
         createCalls++
         savedDrafts += draft
+        requireRepeatHasDueDate(draft)
         saveGate?.await()
         saveFailures.removeFirstOrNull()?.let { throw it }
         scriptedRejections.removeFirstOrNull()?.let { return it }
@@ -145,28 +195,58 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             createdAt = now,
             updatedAt = now,
             completedAt = null,
+            dueDate = draft.dueDate,
+            occurrence = draft.repeat?.let { rule -> newOccurrence(draft.dueDate!!, rule) },
         )
         write(store.value + task)
         return TaskCreated(task)
     }
 
-    override suspend fun editTask(id: TaskId, draft: TaskDraft): EditTaskResult {
+    override suspend fun editTask(id: TaskId, draft: TaskDraft, scope: ChangeScope): EditTaskResult {
         editCalls++
         savedDrafts += draft
+        editScopes += scope
+        requireRepeatHasDueDate(draft)
         saveGate?.await()
         saveFailures.removeFirstOrNull()?.let { throw it }
+        val stored = find(id)
+        val repeat = draft.repeat
+        // Null when the task does not repeat: no series, or its series stopped at or before this row (F-5).
+        val repeating = stored?.occurrence?.takeIf { it.repeatsAfter }
+        // C-8: this precondition is reported as soon as the stored row exists, ahead of scripted rejections and validation.
+        require(repeating == null || scope != ChangeScope.THIS_OCCURRENCE || repeat == repeating.rule) {
+            "This occurrence cannot change the repeat"
+        }
         scriptedRejections.removeFirstOrNull()?.let { return it }
         val input = when (val result = validateTaskInput(draft.title, draft.categoryId, draft.notes)) {
             is TaskInputValidationResult.Invalid -> return TaskInputRejected(result.errors)
             is TaskInputValidationResult.Valid -> result
         }
-        val stored = find(id) ?: return TaskNotFound(id)
-        val edited = stored.copy(
+        if (stored == null) return TaskNotFound(id)
+        val fields = stored.copy(
             title = input.title,
             category = input.category,
             notes = input.notes,
             weekStart = draft.weekStart,
+            dueDate = draft.dueDate,
         )
+        val edited = when {
+            // Plain update (a stopped series link is kept as history), or the task becomes recurring.
+            repeating == null ->
+                if (repeat == null) fields else fields.copy(occurrence = newOccurrence(draft.dueDate!!, repeat))
+            scope == ChangeScope.THIS_OCCURRENCE -> fields
+            // "This and following" with no series-wide change (at most the week changed) only updates the row.
+            fields.title == stored.title && fields.category == stored.category && fields.notes == stored.notes &&
+                fields.dueDate == stored.dueDate && repeat == repeating.rule -> fields
+            // Split: the row moves to a new series anchored at its occurrence date when the due date is unchanged (R-4;
+            // the row keeps its own due date), else at the new due date.
+            repeat != null -> {
+                val anchor = if (draft.dueDate == stored.dueDate) repeating.occurrenceDate else draft.dueDate!!
+                fields.copy(occurrence = newOccurrence(anchor, repeat))
+            }
+            // Stop: the series ends at this occurrence.
+            else -> fields.copy(occurrence = repeating.copy(seriesUntil = repeating.occurrenceDate))
+        }
         if (edited == stored) return TaskUnchanged(stored)
         return TaskUpdated(replace(edited.copy(updatedAt = clock.now())))
     }
@@ -185,9 +265,10 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         }
     }
 
-    override suspend fun deleteTask(id: TaskId): DeleteTaskResult {
+    override suspend fun deleteTask(id: TaskId, scope: ChangeScope): DeleteTaskResult {
         deleteCalls++
         deletedIds += id
+        deleteScopes += scope
         deleteGate?.await()
         deleteFailures.removeFirstOrNull()?.let { throw it }
         find(id) ?: return TaskNotFound(id)
@@ -211,6 +292,13 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
 
     private fun find(id: TaskId): Task? = store.value.firstOrNull { it.id == id }
 
+    private fun newOccurrence(anchor: LocalDate, rule: RepeatRule): Occurrence =
+        Occurrence(SeriesId("series-${(++nextSeriesId).toString().padStart(4, '0')}"), anchor, rule, null)
+
+    private fun requireRepeatHasDueDate(draft: TaskDraft) {
+        require(draft.repeat == null || draft.dueDate != null) { "A repeat needs a due date" }
+    }
+
     private fun replace(task: Task): Task {
         write(store.value.map { if (it.id == task.id) task else it })
         return task
@@ -226,6 +314,8 @@ fun testTask(
     notes: String? = null,
     createdAt: Instant = Instant.parse("2026-12-07T08:00:00Z"),
     completedAt: Instant? = null,
+    dueDate: LocalDate? = null,
+    occurrence: Occurrence? = null,
 ): Task = Task(
     id = TaskId(id),
     title = title,
@@ -235,4 +325,6 @@ fun testTask(
     createdAt = createdAt,
     updatedAt = completedAt ?: createdAt,
     completedAt = completedAt,
+    dueDate = dueDate,
+    occurrence = occurrence,
 )

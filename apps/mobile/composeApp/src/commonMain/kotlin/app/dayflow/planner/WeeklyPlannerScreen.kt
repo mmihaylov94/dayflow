@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -43,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -65,10 +68,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.dayflow.task.Category
+import app.dayflow.task.ChangeScope
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
+import app.dayflow.task.WeekStart
 import app.dayflow.theme.DayflowTextStyles
 import app.dayflow.theme.LocalDayflowColors
+import kotlinx.datetime.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 
@@ -87,10 +93,13 @@ private val ShortWindowHeight = 480.dp
 /** The list panel's rounded upper corners, showing against the header colour behind it. */
 private val PanelShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 
+/** The header range's pill-shaped touch target, so its focus and pressed states match the pill buttons. */
+private val RangeShape = RoundedCornerShape(24.dp)
+
 /**
- * The weekly screen: the plum week header with arrow navigation, then one rounded list panel with the six collapsible
- * category groups whose task rows swipe to delete (with confirmation) or toggle completion, the plus-only Add task
- * button and its category chooser. Stateless.
+ * The weekly screen: the plum one-row week header (Previous, range, Next), then one rounded list panel with, on the
+ * current week, the due overview, then the six collapsible category groups whose task rows swipe to delete (with
+ * confirmation) or toggle completion, the plus-only Add task button and its category chooser. Stateless.
  */
 @Composable
 fun WeeklyPlannerScreen(
@@ -111,8 +120,11 @@ fun WeeklyPlannerScreen(
     onSetCompleted: (Task, Boolean) -> Unit,
     onRequestDelete: (Task) -> Unit,
     onDismissDelete: () -> Unit,
-    onConfirmDelete: () -> Unit,
+    onConfirmDelete: (ChangeScope) -> Unit,
     onToggleCompletionBySwipe: (Task) -> Unit,
+    onShowAllDue: () -> Unit,
+    onToggleOverdue: () -> Unit,
+    onRetryDueOverview: () -> Unit,
 ) {
     // The Scaffold stacks a visible snackbar right above the floating button, so the list keeps that much more room
     // at its end and the reveal treats it as covered too.
@@ -156,6 +168,7 @@ fun WeeklyPlannerScreen(
                         is WeekContent.Failed -> FailedBody(onRetryLoading)
                         is WeekContent.Loaded -> LoadedBody(
                             rows = state.plannerRows(),
+                            today = state.today,
                             isTaskPending = state::isTaskPending,
                             pendingReveal = state.pendingReveal,
                             listState = listState,
@@ -167,6 +180,9 @@ fun WeeklyPlannerScreen(
                             onSetCompleted = onSetCompleted,
                             onRequestDelete = onRequestDelete,
                             onToggleCompletionBySwipe = onToggleCompletionBySwipe,
+                            onShowAllDue = onShowAllDue,
+                            onToggleOverdue = onToggleOverdue,
+                            onRetryDueOverview = onRetryDueOverview,
                         )
                     }
                 }
@@ -178,16 +194,20 @@ fun WeeklyPlannerScreen(
         CategoryChooserSheet(onChoose = onChooseCategory, onDismiss = onDismissCategoryChooser)
     }
 
-    if (state.deleteConfirmation != null) {
-        DeleteConfirmationDialog(onConfirm = onConfirmDelete, onDismiss = onDismissDelete)
+    val deleteConfirmation = state.deleteConfirmation
+    if (deleteConfirmation != null) {
+        DeleteConfirmationDialog(
+            onConfirm = onConfirmDelete,
+            onDismiss = onDismissDelete,
+            isRecurring = deleteConfirmation.isRecurring,
+        )
     }
 }
 
 /**
- * The full-width plum header: a row with the previous arrow, the centred "This week" action and the next arrow, then
- * the centred week range on its own line and the relative label, all within the content width. The header grows with
- * the text (not a fixed-height top bar); the arrow row comes first so it stays in place whatever the range wraps to and
- * whether there is a relative label (A-15). In a short window its decorative padding shrinks first.
+ * The full-width plum header, one row within the content width (AC-18): Previous week at the start, the week range in
+ * the middle and Next week at the end. The header grows with the text (not a fixed-height top bar); at large text the
+ * range wraps only between its two dates. In a short window its decorative padding shrinks first.
  */
 @Composable
 private fun WeekHeader(
@@ -205,54 +225,71 @@ private fun WeekHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(insets)
-                .padding(top = if (isShortWindow) 0.dp else 4.dp, bottom = if (isShortWindow) 4.dp else 16.dp),
+                .padding(top = if (isShortWindow) 0.dp else 4.dp, bottom = if (isShortWindow) 4.dp else 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(modifier = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onPreviousWeek) {
-                        Icon(PlannerIcons.ChevronLeft, contentDescription = PlannerText.PREVIOUS_WEEK_LABEL)
-                    }
-                    TextButton(
-                        onClick = onCurrentWeek,
-                        colors = ButtonDefaults.textButtonColors(contentColor = colors.onHeader),
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .semantics { contentDescription = PlannerText.CURRENT_WEEK_LABEL },
-                    ) {
-                        Text(PlannerText.THIS_WEEK, style = DayflowTextStyles.weekAction, textAlign = TextAlign.Center)
-                    }
-                    IconButton(onClick = onNextWeek) {
-                        Icon(PlannerIcons.ChevronRight, contentDescription = PlannerText.NEXT_WEEK_LABEL)
-                    }
+            Row(
+                modifier = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onPreviousWeek) {
+                    Icon(PlannerIcons.ChevronLeft, contentDescription = PlannerText.PREVIOUS_WEEK_LABEL)
                 }
-                // The heading speaks the range and the relative label, so the label below is not spoken a second time.
-                Text(
-                    text = formatWeekRangeForDisplay(state.selectedWeek),
-                    style = MaterialTheme.typography.titleLarge,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .semantics {
-                            heading()
-                            contentDescription = describeWeekHeading(state.selectedWeek, state.currentWeek)
-                        },
+                WeekRange(
+                    selected = state.selectedWeek,
+                    current = state.currentWeek,
+                    onCurrentWeek = onCurrentWeek,
+                    modifier = Modifier.weight(1f),
                 )
-                relativeWeekLabel(state.selectedWeek, state.currentWeek)?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.headerSecondary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).clearAndSetSemantics {},
-                    )
+                IconButton(onClick = onNextWeek) {
+                    Icon(PlannerIcons.ChevronRight, contentDescription = PlannerText.NEXT_WEEK_LABEL)
                 }
             }
+        }
+    }
+}
+
+/**
+ * The header's centred week range, a heading. On the current week it is plain text with no click action, spoken as
+ * "{range}, current week" (F-11). On any other week the range and a small `today` icon form one pill-shaped button,
+ * at least 48 dp high, that returns to the current week and is spoken as "{range}, Return to current week".
+ */
+@Composable
+private fun WeekRange(selected: WeekStart, current: WeekStart, onCurrentWeek: () -> Unit, modifier: Modifier) {
+    val label = describeWeekHeader(selected, current)
+    val isCurrent = selected == current
+    val target = if (isCurrent) {
+        modifier.clearAndSetSemantics {
+            heading()
+            contentDescription = label
+        }
+    } else {
+        modifier
+            .clip(RangeShape)
+            .clickable(onClickLabel = PlannerText.RETURN_TO_CURRENT_WEEK, role = Role.Button, onClick = onCurrentWeek)
+            .clearAndSetSemantics {
+                heading()
+                contentDescription = label
+                role = Role.Button
+                onClick(label = PlannerText.RETURN_TO_CURRENT_WEEK) {
+                    onCurrentWeek()
+                    true
+                }
+            }
+    }
+    Row(
+        modifier = target.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = formatWeekRangeForDisplay(selected),
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (!isCurrent) {
+            Icon(PlannerIcons.Today, contentDescription = null, modifier = Modifier.padding(start = 8.dp).size(20.dp))
         }
     }
 }
@@ -288,6 +325,7 @@ private fun FailedBody(onRetryLoading: () -> Unit) {
 @Composable
 private fun LoadedBody(
     rows: List<PlannerRow>,
+    today: LocalDate,
     isTaskPending: (TaskId) -> Boolean,
     pendingReveal: RevealRequest?,
     listState: LazyListState,
@@ -299,7 +337,11 @@ private fun LoadedBody(
     onSetCompleted: (Task, Boolean) -> Unit,
     onRequestDelete: (Task) -> Unit,
     onToggleCompletionBySwipe: (Task) -> Unit,
+    onShowAllDue: () -> Unit,
+    onToggleOverdue: () -> Unit,
+    onRetryDueOverview: () -> Unit,
 ) {
+    KeepAtTopEffect(rows, listState)
     RevealEffect(rows, pendingReveal, listState, snackbarClearancePx, onRevealHandled)
     val snackbarClearance = with(LocalDensity.current) { snackbarClearancePx.toDp() }
     LazyColumn(
@@ -333,9 +375,19 @@ private fun LoadedBody(
                             swipeRightIcon = if (task.isCompleted) PlannerIcons.Reopen else PlannerIcons.Check,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            TaskRow(task, isPending = isPending, onOpenTask, onSetCompleted)
+                            TaskRow(task, today, isPending = isPending, onOpenTask, onSetCompleted)
                         }
                     }
+                    is PlannerRow.DueTodayHeader -> DueTodayHeader(row.count)
+                    // Overview rows have no swipe actions; the checkbox and the tappable body are their actions.
+                    is PlannerRow.DueItem ->
+                        TaskRow(row.task, today, isPending = isTaskPending(row.task.id), onOpenTask, onSetCompleted)
+                    is PlannerRow.ShowAllDue -> TextButton(
+                        onClick = onShowAllDue,
+                        modifier = Modifier.padding(start = 8.dp).heightIn(min = 48.dp),
+                    ) { Text(PlannerText.showAllDue(row.count)) }
+                    is PlannerRow.OverdueHeader -> OverdueHeader(row, onToggleOverdue)
+                    PlannerRow.DueFailed -> DueFailedRow(onRetryDueOverview)
                 }
                 if (index < rows.lastIndex) {
                     HorizontalDivider(
@@ -346,6 +398,24 @@ private fun LoadedBody(
                 }
             }
         }
+    }
+}
+
+/**
+ * Keeps a list that is at the very top there when rows appear above its first row (R-10), such as the due overview
+ * after saving a task due today; otherwise the list keeps the old first row in place and the new rows sit above the
+ * viewport. Runs after composition and before the new rows are measured, so the check sees the previous position.
+ * The new first row is compared with the first row of the list's last layout, which the hoisted [listState] keeps
+ * while the editor is open, so rows that appeared meanwhile are caught when this screen returns (R-13). A list the
+ * user has scrolled keeps its position, and a pending reveal still runs afterwards.
+ */
+@Composable
+private fun KeepAtTopEffect(rows: List<PlannerRow>, listState: LazyListState) {
+    val firstKey = rows.firstOrNull()?.key
+    SideEffect {
+        val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+        val laidOutFirstKey = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key
+        if (atTop && laidOutFirstKey != null && laidOutFirstKey != firstKey) listState.requestScrollToItem(0)
     }
 }
 
@@ -458,12 +528,98 @@ private fun CategoryHeader(header: PlannerRow.Header, onToggle: () -> Unit, onAd
 }
 
 /**
- * A task row, at least 52 dp high: the square checkbox centred on the category chevron's column, then the wrapping
- * title and, when the task has notes, the small notes indicator (T-01). A completed task shows a primary checked box
- * and a struck-through title in secondary text.
+ * The "Due today" heading of the current week's overview: the section name and the number of tasks due today, laid out
+ * like a category header without its toggle and plus, and spoken as one heading.
  */
 @Composable
-private fun TaskRow(task: Task, isPending: Boolean, onOpenTask: (Task) -> Unit, onSetCompleted: (Task, Boolean) -> Unit) {
+private fun DueTodayHeader(count: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clearAndSetSemantics {
+                heading()
+                contentDescription = PlannerText.dueTodayHeaderLabel(count)
+            }
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = PlannerText.DUE_TODAY, style = DayflowTextStyles.categoryName, modifier = Modifier.weight(1f))
+        Text(
+            text = count.toString(),
+            style = DayflowTextStyles.count,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+    }
+}
+
+/**
+ * The "Overdue (N)" toggle of the current week's overview, laid out and spoken like a category header's toggle area:
+ * the disclosure chevron and the text, one heading with the count in words, the expansion state and the tap action.
+ */
+@Composable
+private fun OverdueHeader(header: PlannerRow.OverdueHeader, onToggle: () -> Unit) {
+    val label = PlannerText.overdueHeaderLabel(header.count)
+    val stateText = PlannerText.expansionState(header.isExpanded)
+    val action = PlannerText.expansionAction(header.isExpanded)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(onClickLabel = action, role = Role.Button, onClick = onToggle)
+            .clearAndSetSemantics {
+                heading()
+                contentDescription = label
+                stateDescription = stateText
+                role = Role.Button
+                onClick(label = action) {
+                    onToggle()
+                    true
+                }
+            }
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (header.isExpanded) PlannerIcons.ExpandMore else PlannerIcons.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = PlannerText.overdueHeader(header.count),
+            style = DayflowTextStyles.categoryName,
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
+        )
+    }
+}
+
+/** The due overview's failure row: the message and Try again, which re-observes the due tasks. */
+@Composable
+private fun DueFailedRow(onRetry: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(PlannerText.DUE_LOAD_FAILED, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) { Text(PlannerText.TRY_AGAIN) }
+    }
+}
+
+/**
+ * A task row, at least 52 dp high: the square checkbox centred on the category chevron's column, then the wrapping
+ * title, the due label when the task has a due date and, when the task has notes, the small notes indicator (T-01). A
+ * completed task shows a primary checked box and a struck-through title in secondary text. An overdue label is in the
+ * error colour, but its "Overdue" wording carries the meaning, so colour is never the only signal (D3).
+ */
+@Composable
+private fun TaskRow(
+    task: Task,
+    today: LocalDate,
+    isPending: Boolean,
+    onOpenTask: (Task) -> Unit,
+    onSetCompleted: (Task, Boolean) -> Unit,
+) {
     Row(modifier = Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.Top) {
         Checkbox(
             checked = task.isCompleted,
@@ -492,6 +648,19 @@ private fun TaskRow(task: Task, isPending: Boolean, onOpenTask: (Task) -> Unit, 
                 color = if (task.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null,
             )
+            val due = task.dueDate
+            if (due != null) {
+                val isOverdue = !task.isCompleted && due < today
+                Text(
+                    text = formatDueLabel(due, today, task.isCompleted),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isOverdue) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
             if (task.notes != null) {
                 Text(
                     text = PlannerText.NOTES_INDICATOR,
