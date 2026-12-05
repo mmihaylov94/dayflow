@@ -1,18 +1,20 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-05T05:40:11.046Z.
+Recorded through: 2026-12-05T05:41:10.213Z.
 
-Stage: Local work complete; not published
+Stage: Delivery observed: published
 
-Next: Await owner review or explicit publication instructions.
+Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
 
-Evidence: [evidence/local-verification.md](evidence/local-verification.md)
+Evidence: [evidence/publication.md](evidence/publication.md)
+
+PR: https://github.com/mmihaylov94/dayflow/pull/14
+Observed head: 991751ecf0f837ec22076542eb51db63a7a3f45f
 
 Recorded open items:
-- Publish and verify current-head hosted checks
-- Observe description/readiness changes without extra runs
-- Owner review and merge of CI PR
+- Final-head CI and description/readiness trigger observations: follow PR #14
+- Owner review and merge of PR #14
 
 | Worker | Role | Runtime ID | Reported state |
 | --- | --- | --- | --- |

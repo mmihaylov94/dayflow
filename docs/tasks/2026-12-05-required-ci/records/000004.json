@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "sequence": 4,
+  "recorded_at": "2026-12-05T05:41:10.213Z",
+  "event": {
+    "type": "delivery",
+    "state": "published",
+    "evidence_path": "evidence/publication.md",
+    "head_sha": "991751ecf0f837ec22076542eb51db63a7a3f45f",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/14",
+    "open_items": [
+      "Final-head CI and description/readiness trigger observations: follow PR #14",
+      "Owner review and merge of PR #14"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/publication.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "fe3c3eefd99da620567cce23c5099cd38bd863b2e5fe0ba3e3cbfebc8724461d"
+  }
+}
