@@ -138,7 +138,7 @@ class WeeklyPlannerViewModel(
         publishDue()
     }
 
-    /** "Show all N" under "Due today" (and back): lists every task due today inline. */
+    /** The "Due today" toggle: "Show all N" lists every task due today inline, "Show fewer" returns to the preview. */
     fun toggleDueTodayExpanded() {
         uiState = uiState.copy(isDueTodayExpanded = !uiState.isDueTodayExpanded)
     }
@@ -610,7 +610,11 @@ class WeeklyPlannerViewModel(
         }
     }
 
-    /** Applies the due overview's emissions only while [request] is the latest; a failure shows the retry row. */
+    /**
+     * Applies the due overview's emissions only while [request] is the latest; a failure shows the retry row. A list
+     * with [DUE_TODAY_PREVIEW] or fewer tasks due today has no toggle, so it also resets "Due today" to collapsed: the
+     * next time more are due, the preview shows first.
+     */
     private suspend fun observeDue(request: DueRequest) {
         try {
             tasks.observeUnfinishedDueThrough(request.today).collect { list ->
@@ -619,7 +623,8 @@ class WeeklyPlannerViewModel(
                         dueToday = list.filter { it.dueDate == request.today },
                         overdue = list.filter { task -> task.dueDate.let { it != null && it < request.today } },
                     )
-                    uiState = uiState.copy(dueOverview = overview)
+                    val keepExpanded = uiState.isDueTodayExpanded && overview.dueToday.size > DUE_TODAY_PREVIEW
+                    uiState = uiState.copy(dueOverview = overview, isDueTodayExpanded = keepExpanded)
                     releaseDeletedNoLongerShown()
                 }
             }

@@ -42,9 +42,12 @@ sealed interface PlannerRow {
             }
     }
 
-    /** "Show all N" below the first [DUE_TODAY_PREVIEW] tasks due today; expands the section inline. */
-    data class ShowAllDue(val count: Int) : PlannerRow {
-        override val key: String get() = "due-show-all"
+    /**
+     * The "Due today" toggle below its tasks, shown only when more than [DUE_TODAY_PREVIEW] are due today: "Show all N"
+     * while collapsed and "Show fewer" while [isExpanded]. One key in both states, so focus stays on it when it flips.
+     */
+    data class DueTodayToggle(val count: Int, val isExpanded: Boolean) : PlannerRow {
+        override val key: String get() = "due-toggle"
     }
 
     /** The "Overdue (N)" toggle; the section starts collapsed. */
@@ -65,9 +68,20 @@ enum class DueSection { TODAY, OVERDUE }
 const val DUE_TODAY_PREVIEW: Int = 3
 
 /**
+ * Whether this row's task shows its due label: category rows and Overdue rows do, while rows under the "Due today"
+ * heading do not, because the heading already says it.
+ */
+fun PlannerRow.showsDueLabel(): Boolean = when (this) {
+    is PlannerRow.TaskItem -> true
+    is PlannerRow.DueItem -> section == DueSection.OVERDUE
+    else -> false
+}
+
+/**
  * The current week's due overview rows (O1): "Due today" only when tasks are due today, listing at most
- * [DUE_TODAY_PREVIEW] of them and then "Show all N" unless [isDueTodayExpanded]; then "Overdue (N)" when tasks are
- * overdue, with its tasks only while [isOverdueExpanded]. Empty sections are hidden; a failed load shows one row.
+ * [DUE_TODAY_PREVIEW] of them unless [isDueTodayExpanded], then the toggle when more than [DUE_TODAY_PREVIEW] are due;
+ * then "Overdue (N)" when tasks are overdue, with its tasks only while [isOverdueExpanded]. Empty sections are hidden;
+ * a failed load shows one row.
  */
 fun dueOverviewRows(
     overview: DueOverviewState,
@@ -82,7 +96,7 @@ fun dueOverviewRows(
             add(PlannerRow.DueTodayHeader(today.size))
             val shown = if (isDueTodayExpanded) today else today.take(DUE_TODAY_PREVIEW)
             shown.forEach { add(PlannerRow.DueItem(it, DueSection.TODAY)) }
-            if (shown.size < today.size) add(PlannerRow.ShowAllDue(today.size))
+            if (today.size > DUE_TODAY_PREVIEW) add(PlannerRow.DueTodayToggle(today.size, isDueTodayExpanded))
         }
         val overdue = overview.overdue
         if (overdue.isNotEmpty()) {

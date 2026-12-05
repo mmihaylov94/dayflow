@@ -29,7 +29,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.CalendarLocale
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerState
+import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -48,13 +51,14 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -767,9 +771,11 @@ private fun RepeatField(repeat: RepeatRule?, ruleDate: LocalDate?, enabled: Bool
 }
 
 /**
- * Material's date picker in a dialog, opened on [initial], with [title] above the calendar, OK and Cancel. The picker
- * works in UTC midnight milliseconds, converted by [datePickerMillis] and [dateFromPickerMillis] so the local date never
- * shifts. Back and tapping outside cancel.
+ * Material's date picker in a dialog, opened on [initial], with [title] above the calendar, OK and Cancel. The calendar
+ * starts on Monday in every locale ([rememberMondayFirstCalendarLocale]); names, the headline and the date-entry
+ * pattern follow the device locale. The picker works in UTC midnight milliseconds, converted by [datePickerMillis] and
+ * [dateFromPickerMillis] so the local date never shifts. The selection, displayed month and input mode survive
+ * rotation. Back and tapping outside cancel.
  */
 @Composable
 private fun DueDatePickerDialog(
@@ -778,7 +784,10 @@ private fun DueDatePickerDialog(
     onPick: (LocalDate) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val state = rememberDatePickerState(initialSelectedDateMillis = datePickerMillis(initial))
+    val locale = rememberMondayFirstCalendarLocale()
+    val state = rememberSaveable(locale, saver = datePickerStateSaver(locale)) {
+        DatePickerState(locale = locale, initialSelectedDateMillis = datePickerMillis(initial))
+    }
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
@@ -802,3 +811,20 @@ private fun DueDatePickerDialog(
         )
     }
 }
+
+/**
+ * Saves the picker's selected date, displayed month and input mode, and restores them into a new state for [locale],
+ * like Material's own saver for `rememberDatePickerState`.
+ */
+private fun datePickerStateSaver(locale: CalendarLocale): Saver<DatePickerState, Any> =
+    listSaver<DatePickerState, Any?>(
+        save = { listOf(it.selectedDateMillis, it.displayedMonthMillis, it.displayMode == DisplayMode.Input) },
+        restore = { saved ->
+            DatePickerState(
+                locale = locale,
+                initialSelectedDateMillis = saved[0] as Long?,
+                initialDisplayedMonthMillis = saved[1] as Long?,
+                initialDisplayMode = if (saved[2] as Boolean) DisplayMode.Input else DisplayMode.Picker,
+            )
+        },
+    )

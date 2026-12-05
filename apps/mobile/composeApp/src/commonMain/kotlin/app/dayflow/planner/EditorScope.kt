@@ -21,15 +21,19 @@ enum class ScopeChoice {
 fun initialRepeat(task: Task): RepeatRule? = task.occurrence?.takeIf { it.repeatsAfter }?.rule
 
 /**
- * NONE: no occurrence, or !repeatsAfter (F-5), or only week changed / nothing changed.
- * FOLLOWING_ONLY: repeat differs from initial.repeat.
+ * NONE: no occurrence, or !repeatsAfter (F-5) without the case below, or only week changed / nothing changed.
+ * FOLLOWING_ONLY: repeat differs from initial.repeat, or a repeat is added to an occurrence that no longer repeats while
+ * another active piece of its chain covers it ([Occurrence.chainActiveAfter]): saving replaces that piece's later
+ * unfinished occurrences, so the editor confirms first (agent UX default pending owner review, K-4).
  * BOTH: title, category, notes or dueDate differ.
  *
  * A repeat change wins over other changes, because "This occurrence" cannot change the repeat. Title and notes are
  * compared as they would be saved (C-6): the title trimmed, blank notes as absent, so whitespace-only edits ask nothing.
  */
 fun saveScopeChoice(occurrence: Occurrence?, initial: EditorFields, edited: EditorFields): ScopeChoice = when {
-    occurrence == null || !occurrence.repeatsAfter -> ScopeChoice.NONE
+    occurrence == null -> ScopeChoice.NONE
+    !occurrence.repeatsAfter ->
+        if (occurrence.chainActiveAfter && edited.repeat != null) ScopeChoice.FOLLOWING_ONLY else ScopeChoice.NONE
     edited.repeat != initial.repeat -> ScopeChoice.FOLLOWING_ONLY
     edited.title.trim() != initial.title.trim() ||
         edited.category != initial.category ||

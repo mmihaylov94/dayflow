@@ -46,7 +46,10 @@ data class WeeklyPlannerUiState(
     val today: LocalDate = currentWeek.date,
     /** The due overview of unfinished tasks due through [today], whatever their week; shown only on the current week. */
     val dueOverview: DueOverviewState = DueOverviewState.Hidden,
-    /** Whether "Show all" was used on the "Due today" section; reset when the date changes. */
+    /**
+     * Whether "Due today" lists every task ("Show all"); reset to collapsed when the date changes and when an applied
+     * due list has [DUE_TODAY_PREVIEW] or fewer tasks due today.
+     */
     val isDueTodayExpanded: Boolean = false,
     /** Whether the "Overdue" section is open; it starts collapsed and is reset when the date changes. */
     val isOverdueExpanded: Boolean = false,

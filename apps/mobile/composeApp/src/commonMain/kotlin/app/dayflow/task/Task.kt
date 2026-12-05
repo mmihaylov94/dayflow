@@ -46,7 +46,10 @@ enum class RepeatRule(val id: String) {
  * A task's place in a recurring series. [occurrenceDate] is the row's key within the series; it changes only when the
  * row moves to a new series. [seriesUntil] is the series' last date, inclusive, or null while it repeats indefinitely.
  * [chainContinues] is whether a later piece of the same recurring task (a series split off after this occurrence) is
- * still active (C-13).
+ * still active (C-13). [chainActiveAfter] is whether another active piece of the chain covers this occurrence's chain
+ * position: it starts on or before it and has no end or ends on or after it. That happens to a row left outside its
+ * own series' range, such as completed history past a split; adding a repeat there replaces that piece from this
+ * position on, so the editor asks first.
  */
 data class Occurrence(
     val seriesId: SeriesId,
@@ -54,6 +57,7 @@ data class Occurrence(
     val rule: RepeatRule,
     val seriesUntil: LocalDate?,
     val chainContinues: Boolean = false,
+    val chainActiveAfter: Boolean = false,
 ) {
     /**
      * True while the series has a grid date after this occurrence on or before [seriesUntil] (C-7), or a later piece

@@ -9,7 +9,8 @@ import kotlinx.coroutines.flow.Flow
 /**
  * Columns every task read selects: the row plus its series' rule and last date, and whether an active later piece of
  * its chain exists ([TaskWithSeries]): one starting after the row's chain position, the later of its occurrence date
- * and its series' start date (R-7; scalar `MAX`). Without a series every comparison is NULL, so the flag is 0.
+ * and its series' start date (R-7; scalar `MAX`), and whether another active piece covers that position: it starts on
+ * or before it and has no end or ends on or after it. Without a series every comparison is NULL, so both flags are 0.
  */
 private const val TASK_WITH_SERIES =
     """
@@ -19,7 +20,14 @@ private const val TASK_WITH_SERIES =
             WHERE later.chain_id = task_series.chain_id AND later.id != task_series.id
                 AND later.start_date > MAX(tasks.occurrence_date, task_series.start_date)
                 AND (later.until_date IS NULL OR later.until_date >= later.anchor_date)
-        ) AS series_chain_continues
+        ) AS series_chain_continues,
+        EXISTS (
+            SELECT 1 FROM task_series AS other
+            WHERE other.chain_id = task_series.chain_id AND other.id != task_series.id
+                AND other.start_date <= MAX(tasks.occurrence_date, task_series.start_date)
+                AND (other.until_date IS NULL OR (other.until_date >= other.anchor_date
+                    AND other.until_date >= MAX(tasks.occurrence_date, task_series.start_date)))
+        ) AS series_chain_active_after
     FROM tasks LEFT JOIN task_series ON task_series.id = tasks.series_id
     """
 
@@ -110,23 +118,24 @@ interface TaskDao {
     @Query("DELETE FROM tasks WHERE id = :id")
     suspend fun deleteById(id: String): Int
 
-    /** Deletes every unfinished occurrence of [seriesId]; completed ones stay. */
-    @Query("DELETE FROM tasks WHERE series_id = :seriesId AND completed_at IS NULL")
-    suspend fun deleteUnfinishedInSeries(seriesId: String): Int
+    /** Deletes every unfinished occurrence of [seriesId] except [keepRowId]; completed ones stay. */
+    @Query("DELETE FROM tasks WHERE series_id = :seriesId AND completed_at IS NULL AND id != :keepRowId")
+    suspend fun deleteUnfinishedInSeries(seriesId: String, keepRowId: String): Int
 
-    @Query("SELECT * FROM tasks WHERE series_id = :seriesId AND completed_at IS NOT NULL")
-    suspend fun findCompletedInSeries(seriesId: String): List<TaskEntity>
+    /** Deletes the unfinished occurrences of [seriesId] dated on or after [date] except [keepRowId]; completed stay. */
+    @Query(
+        """
+        DELETE FROM tasks
+        WHERE series_id = :seriesId AND occurrence_date >= :date AND completed_at IS NULL AND id != :keepRowId
+        """,
+    )
+    suspend fun deleteUnfinishedFrom(seriesId: String, date: String, keepRowId: String): Int
 
     /** Deletes the unfinished occurrences of [seriesId] after [occurrenceDate]; completed ones stay. */
     @Query(
         "DELETE FROM tasks WHERE series_id = :seriesId AND occurrence_date > :occurrenceDate AND completed_at IS NULL",
     )
     suspend fun deleteUnfinishedAfter(seriesId: String, occurrenceDate: String): Int
-
-    @Query(
-        "SELECT * FROM tasks WHERE series_id = :seriesId AND occurrence_date > :occurrenceDate AND completed_at IS NOT NULL",
-    )
-    suspend fun findCompletedAfter(seriesId: String, occurrenceDate: String): List<TaskEntity>
 
     /** Moves the row to [seriesId] at its current occurrence date; its fields, completion and timestamps stay. */
     @Query("UPDATE tasks SET series_id = :seriesId WHERE id = :id")
@@ -156,18 +165,22 @@ interface TaskDao {
     suspend fun updateUntil(id: String, untilDate: String, updatedAt: Long): Int
 
     /**
-     * The pieces of [chainId] other than [seriesId] starting after [position]: the later pieces of an occurrence at that
-     * chain position (R-7).
+     * The active pieces of [chainId] other than [keepSeriesId] (not ended before their anchor) that have no end or end
+     * on or after [position]: the pieces a change at that chain position must end or cut back (I-1).
      */
     @Query(
-        "SELECT * FROM task_series WHERE chain_id = :chainId AND id != :seriesId AND start_date > :position",
+        """
+        SELECT * FROM task_series
+        WHERE chain_id = :chainId AND id != :keepSeriesId
+            AND (until_date IS NULL OR (until_date >= anchor_date AND until_date >= :position))
+        """,
     )
-    suspend fun findLaterPieces(chainId: String, seriesId: String, position: String): List<TaskSeriesEntity>
+    suspend fun findActivePiecesFrom(chainId: String, keepSeriesId: String, position: String): List<TaskSeriesEntity>
 
     /**
-     * The chain's end: the last date of its active piece (not ended before its anchor, R-8) with the greatest start date
-     * (R-7); null while that piece repeats indefinitely or when no piece is active. Equal starts go to the piece created
-     * last.
+     * The chain's end: the last date of its active piece (not ended before its anchor, R-8) with the greatest start
+     * date (R-7); null while that piece repeats indefinitely or when no piece is active. Equal starts go to the piece
+     * created last.
      */
     @Query(
         """
@@ -178,12 +191,19 @@ interface TaskDao {
     )
     suspend fun findChainEnd(chainId: String): String?
 
-    /** Completed occurrences in any piece of [chainId] dated after [date] (R-9). */
+    /**
+     * The candidates for adoption: occurrences in any piece of [chainId] dated on or after [date] that are completed,
+     * or unfinished but dated after their own series' last date (stray rows a reopen leaves outside a stopped or split
+     * series, V-1).
+     */
     @Query(
         """
         SELECT tasks.* FROM tasks JOIN task_series ON task_series.id = tasks.series_id
-        WHERE task_series.chain_id = :chainId AND tasks.occurrence_date > :date AND tasks.completed_at IS NOT NULL
+        WHERE task_series.chain_id = :chainId AND tasks.occurrence_date >= :date AND (
+            tasks.completed_at IS NOT NULL
+            OR (task_series.until_date IS NOT NULL AND tasks.occurrence_date > task_series.until_date)
+        )
         """,
     )
-    suspend fun findCompletedInChainAfter(chainId: String, date: String): List<TaskEntity>
+    suspend fun findAdoptableInChainFrom(chainId: String, date: String): List<TaskEntity>
 }

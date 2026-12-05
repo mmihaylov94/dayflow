@@ -76,5 +76,39 @@ Generated from immutable records. Recording times are not runtime start/finish t
 | 2026-12-05T20:42:08.924Z | result | D028 | completed [records/000069.json](../records/000069.json) · [agents/028-docs-result.md](../agents/028-docs-result.md) |
 | 2026-12-05T20:43:02.959Z | checkpoint | — | deliver [records/000070.json](../records/000070.json) |
 | 2026-12-05T21:24:29.045Z | delivery | — | published [records/000071.json](../records/000071.json) · [evidence/007-publication.md](../evidence/007-publication.md) |
+| 2026-12-05T21:44:13.907Z | checkpoint | — | plan [records/000072.json](../records/000072.json) |
+| 2026-12-05T21:45:12.964Z | dispatch | D030 / W-planner | resume / dayflow-planner / runtime acfe1c9c6a343eded [records/000073.json](../records/000073.json) · [agents/030-planner-prompt.md](../agents/030-planner-prompt.md) |
+| 2026-12-05T21:45:13.438Z | dispatch | D031 / W-test | resume / dayflow-test-writer / runtime a7930c7679c805458 [records/000074.json](../records/000074.json) · [agents/031-test-writer-prompt.md](../agents/031-test-writer-prompt.md) |
+| 2026-12-05T21:47:24.555Z | result | D031 | completed [records/000075.json](../records/000075.json) · [agents/031-test-writer-result.md](../agents/031-test-writer-result.md) |
+| 2026-12-05T21:51:34.297Z | result | D030 | completed [records/000076.json](../records/000076.json) · [agents/030-planner-result.md](../agents/030-planner-result.md) |
+| 2026-12-05T21:51:34.699Z | dispatch | D032 / W-critic | resume / dayflow-plan-critic / runtime a4e9fa2dc3f5d9bae [records/000077.json](../records/000077.json) · [agents/032-critic-prompt.md](../agents/032-critic-prompt.md) |
+| 2026-12-05T22:01:08.811Z | dispatch | D033 / W-impl | resume / dayflow-implementer / runtime a23e3bcb0ecf4941e [records/000078.json](../records/000078.json) · [agents/033-implementer-prompt.md](../agents/033-implementer-prompt.md) |
+| 2026-12-05T22:01:09.261Z | dispatch | D034 / W-impl2 | new / dayflow-implementer / runtime unavailable [records/000079.json](../records/000079.json) · [agents/034-implementer-prompt.md](../agents/034-implementer-prompt.md) |
+| 2026-12-05T22:01:09.704Z | dispatch | D035 / W-test | resume / dayflow-test-writer / runtime a7930c7679c805458 [records/000080.json](../records/000080.json) · [agents/035-test-writer-prompt.md](../agents/035-test-writer-prompt.md) |
+| 2026-12-05T22:01:10.151Z | result | D032 | completed [records/000081.json](../records/000081.json) · [agents/032-critic-result.md](../agents/032-critic-result.md) |
+| 2026-12-05T22:08:04.254Z | result | D035 | completed [records/000082.json](../records/000082.json) · [agents/035-test-writer-result.md](../agents/035-test-writer-result.md) |
+| 2026-12-05T22:11:11.925Z | result | D034 | completed [records/000083.json](../records/000083.json) · [agents/034-implementer-result.md](../agents/034-implementer-result.md) |
+| 2026-12-05T22:14:45.104Z | result | D033 | completed [records/000084.json](../records/000084.json) · [agents/033-implementer-result.md](../agents/033-implementer-result.md) |
+| 2026-12-05T22:15:09.112Z | dispatch | D036 / W-test | resume / dayflow-test-writer / runtime a7930c7679c805458 [records/000085.json](../records/000085.json) · [agents/036-test-writer-prompt.md](../agents/036-test-writer-prompt.md) |
+| 2026-12-05T22:15:09.476Z | dispatch | D037 / W-docs | resume / dayflow-docs-updater / runtime a53fac0ff8e30a1a5 [records/000086.json](../records/000086.json) · [agents/037-docs-prompt.md](../agents/037-docs-prompt.md) |
+| 2026-12-05T22:18:03.881Z | result | D037 | completed [records/000087.json](../records/000087.json) · [agents/037-docs-result.md](../agents/037-docs-result.md) |
+| 2026-12-05T22:22:51.015Z | result | D036 | completed [records/000088.json](../records/000088.json) · [agents/036-test-writer-result.md](../agents/036-test-writer-result.md) |
+| 2026-12-05T22:23:16.511Z | dispatch | D038 / W-reviewer | resume / dayflow-code-reviewer / runtime ada78be1cfb788b99 [records/000089.json](../records/000089.json) · [agents/038-reviewer-prompt.md](../agents/038-reviewer-prompt.md) |
+| 2026-12-05T22:35:36.169Z | result | D038 | completed [records/000090.json](../records/000090.json) · [agents/038-reviewer-result.md](../agents/038-reviewer-result.md) |
+| 2026-12-05T22:36:06.588Z | dispatch | D039 / W-impl | resume / dayflow-implementer / runtime a23e3bcb0ecf4941e [records/000091.json](../records/000091.json) · [agents/039-implementer-prompt.md](../agents/039-implementer-prompt.md) |
+| 2026-12-05T22:36:07.005Z | dispatch | D040 / W-impl2 | resume / dayflow-implementer / runtime a17e5a09e736af713 [records/000092.json](../records/000092.json) · [agents/040-implementer-prompt.md](../agents/040-implementer-prompt.md) |
+| 2026-12-05T22:36:07.436Z | dispatch | D041 / W-test | resume / dayflow-test-writer / runtime a7930c7679c805458 [records/000093.json](../records/000093.json) · [agents/041-test-writer-prompt.md](../agents/041-test-writer-prompt.md) |
+| 2026-12-05T22:37:50.061Z | result | D041 | completed [records/000094.json](../records/000094.json) · [agents/041-test-writer-result.md](../agents/041-test-writer-result.md) |
+| 2026-12-05T22:38:44.257Z | result | D040 | completed [records/000095.json](../records/000095.json) · [agents/040-implementer-result.md](../agents/040-implementer-result.md) |
+| 2026-12-05T22:41:15.802Z | result | D039 | completed [records/000096.json](../records/000096.json) · [agents/039-implementer-result.md](../agents/039-implementer-result.md) |
+| 2026-12-05T22:41:16.457Z | dispatch | D042 / W-test | resume / dayflow-test-writer / runtime a7930c7679c805458 [records/000097.json](../records/000097.json) · [agents/042-test-writer-prompt.md](../agents/042-test-writer-prompt.md) |
+| 2026-12-05T22:45:44.558Z | result | D042 | completed [records/000098.json](../records/000098.json) · [agents/042-test-writer-result.md](../agents/042-test-writer-result.md) |
+| 2026-12-05T22:46:02.776Z | dispatch | D043 / W-reviewer | resume / dayflow-code-reviewer / runtime ada78be1cfb788b99 [records/000099.json](../records/000099.json) · [agents/043-reviewer-prompt.md](../agents/043-reviewer-prompt.md) |
+| 2026-12-05T22:48:41.901Z | result | D043 | completed [records/000100.json](../records/000100.json) · [agents/043-reviewer-result.md](../agents/043-reviewer-result.md) |
+| 2026-12-05T23:15:56.542Z | dispatch | D044 / W-reviewer | resume / dayflow-code-reviewer / runtime ada78be1cfb788b99 [records/000101.json](../records/000101.json) · [agents/044-reviewer-prompt.md](../agents/044-reviewer-prompt.md) |
+| 2026-12-05T23:16:53.919Z | dispatch | D045 / W-docs | resume / dayflow-docs-updater / runtime a53fac0ff8e30a1a5 [records/000102.json](../records/000102.json) · [agents/045-docs-prompt.md](../agents/045-docs-prompt.md) |
+| 2026-12-05T23:17:41.212Z | result | D044 | completed [records/000103.json](../records/000103.json) · [agents/044-reviewer-result.md](../agents/044-reviewer-result.md) |
+| 2026-12-05T23:18:53.441Z | result | D045 | completed [records/000104.json](../records/000104.json) · [agents/045-docs-result.md](../agents/045-docs-result.md) |
+| 2026-12-05T23:20:20.357Z | checkpoint | — | deliver [records/000105.json](../records/000105.json) |
 
 Preserved handwritten history (not reconstructed as measured events): [records/legacy/status.md](../records/legacy/status.md).

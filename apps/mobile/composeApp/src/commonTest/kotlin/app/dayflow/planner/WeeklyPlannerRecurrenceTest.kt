@@ -601,4 +601,65 @@ class WeeklyPlannerRecurrenceTest {
         assertEquals(thisWeek, vm.uiState.selectedWeek)
         assertEquals(date("2026-12-10"), tasks.tasks.single().dueDate)
     }
+
+    // Re-enabling a repeat on a row whose chain still runs elsewhere (prompt 002 item 1)
+
+    /** A stopped occurrence, as the Dec 8 row of a chain whose later piece is still active (`chainActiveAfter`). */
+    private fun strayOccurrence(id: String = "stray") = testTask(
+        id,
+        weekStart = thisWeek,
+        dueDate = date("2026-12-09"),
+        occurrence = Occurrence(SeriesId("series-x"), date("2026-12-09"), RepeatRule.DAILY, date("2026-12-08"), chainActiveAfter = true),
+    )
+
+    @Test
+    fun reEnablingARepeatOnAStrayRowAsksBeforeReplacingTheFollowingOccurrences() = runTest {
+        tasks.seed(strayOccurrence())
+        val vm = viewModel()
+        runCurrent()
+        vm.startEditing(vm.shown("stray"))
+        assertNull(vm.editor().fields.repeat)
+        assertFalse(vm.editor().isRecurring)
+
+        vm.selectRepeat(RepeatRule.DAILY)
+        vm.save()
+
+        assertEquals(ScopePrompt(allowThisOccurrence = false), vm.editor().scopePrompt)
+        assertEquals(0, tasks.editCalls)
+        vm.chooseSaveScope(ChangeScope.THIS_AND_FOLLOWING)
+        runCurrent()
+        assertNull(vm.uiState.editor)
+        assertEquals(listOf(ChangeScope.THIS_AND_FOLLOWING), tasks.editScopes)
+        assertEquals(RepeatRule.DAILY, tasks.savedDrafts.single().repeat)
+    }
+
+    @Test
+    fun aStrayRowEditedWithoutARepeatSavesWithoutAQuestion() = runTest {
+        tasks.seed(strayOccurrence())
+        val vm = viewModel()
+        runCurrent()
+        vm.startEditing(vm.shown("stray"))
+        vm.updateTitle("Renamed")
+
+        vm.save()
+        runCurrent()
+
+        assertNull(vm.uiState.editor)
+        assertEquals(listOf(ChangeScope.THIS_OCCURRENCE), tasks.editScopes)
+    }
+
+    @Test
+    fun reEnablingARepeatOnAStoppedRowWithNoActivePieceAsksNothing() = runTest {
+        tasks.seed(stopped())
+        val vm = viewModel()
+        runCurrent()
+        vm.startEditing(vm.shown("stopped"))
+
+        vm.selectRepeat(RepeatRule.WEEKLY)
+        vm.save()
+        runCurrent()
+
+        assertNull(vm.uiState.editor)
+        assertEquals(listOf(ChangeScope.THIS_OCCURRENCE), tasks.editScopes)
+    }
 }

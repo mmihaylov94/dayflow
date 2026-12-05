@@ -16,8 +16,9 @@ import androidx.room.PrimaryKey
  * - Series rows are never deleted; a stopped series stays as the history of its occurrences.
  * - [chainId] groups the pieces one recurring task was split into (C-13). A series created with a repeat, or by adding
  *   a repeat to a task that never had a series, uses its own [id]; a series created from an occurrence that already has
- *   a series (a split, or adding a repeat again after the series ended) inherits that series' [chainId]. "This and
- *   following" reaches every later piece of the chain, so pieces never overlap.
+ *   a series (a split, or adding a repeat again after the series ended) inherits that series' [chainId]. A change at
+ *   an occurrence's chain position ends or cuts back every other active piece still running there, so no position
+ *   past a piece's high-water mark lies in two active pieces (I-1).
  * - [startDate] is the piece's position in its chain (R-7): the anchor for a created or converted series, the split
  *   occurrence's position for a split piece. An occurrence's chain position is the later of its occurrence date and
  *   its series' [startDate], so a piece whose anchor moved before the split date still orders after the old piece.
@@ -42,10 +43,13 @@ data class TaskSeriesEntity(
  * A `tasks` row read through `LEFT JOIN task_series`, so observed queries also follow series changes. [repeatRule]
  * and [untilDate] are null when the row has no series. [chainContinues] is whether an active later piece of the row's
  * chain exists: same chain, another series, starting after the row's chain position and not ended before its anchor.
+ * [chainActiveAfter] is whether another active piece of the chain covers the row's chain position: it starts on or
+ * before it and has no end or ends on or after it.
  */
 data class TaskWithSeries(
     @Embedded val task: TaskEntity,
     @ColumnInfo(name = "series_repeat_rule") val repeatRule: String?,
     @ColumnInfo(name = "series_until_date") val untilDate: String?,
     @ColumnInfo(name = "series_chain_continues") val chainContinues: Boolean,
+    @ColumnInfo(name = "series_chain_active_after") val chainActiveAfter: Boolean,
 )

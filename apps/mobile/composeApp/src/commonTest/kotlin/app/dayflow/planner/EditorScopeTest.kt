@@ -260,4 +260,45 @@ class EditorScopeTest {
 
         assertEquals(occurrenceDate, repeatRuleDate(beforeBoundary, movedInitial, movedInitial.copy(notes = "x")))
     }
+
+    // Re-enabling a repeat on a row of a chain whose other piece still runs (prompt 002 item 1)
+
+    private val strayChain = occurrence(RepeatRule.DAILY, until = LocalDate.parse("2026-12-11")).copy(chainActiveAfter = true)
+
+    @Test
+    fun aStrayRowStillOpensWithRepeatNoneAndNoSeriesWideChange() {
+        assertNull(initialRepeat(task(strayChain)))
+        assertEquals(ScopeChoice.NONE, deleteScopeChoice(task(strayChain)))
+    }
+
+    @Test
+    fun reEnablingARepeatOnAStrayRowOffersOnlyThisAndFollowing() {
+        val none = initial.copy(repeat = null)
+
+        assertEquals(ScopeChoice.FOLLOWING_ONLY, saveScopeChoice(strayChain, none, none.copy(repeat = RepeatRule.WEEKLY)))
+        assertEquals(ScopeChoice.FOLLOWING_ONLY, saveScopeChoice(strayChain, none, none.copy(repeat = RepeatRule.DAILY, title = "Other")))
+    }
+
+    @Test
+    fun aStrayRowWithoutANewRepeatStillAsksNothing() {
+        val none = initial.copy(repeat = null)
+
+        assertEquals(ScopeChoice.NONE, saveScopeChoice(strayChain, none, none))
+        assertEquals(ScopeChoice.NONE, saveScopeChoice(strayChain, none, none.copy(title = "Other", notes = "x")))
+    }
+
+    @Test
+    fun reEnablingARepeatWhenNoOtherPieceIsActiveAsksNothing() {
+        val ended = occurrence(RepeatRule.DAILY, until = LocalDate.parse("2026-12-11"))
+        val none = initial.copy(repeat = null)
+
+        assertEquals(false, ended.chainActiveAfter)
+        assertEquals(ScopeChoice.NONE, saveScopeChoice(ended, none, none.copy(repeat = RepeatRule.WEEKLY)))
+    }
+
+    @Test
+    fun chainActiveAfterIsOffByDefaultAndDoesNotChangeRepeatsAfter() {
+        assertEquals(false, Occurrence(SeriesId("s"), occurrenceDate, RepeatRule.WEEKLY, occurrenceDate).chainActiveAfter)
+        assertEquals(false, strayChain.repeatsAfter)
+    }
 }

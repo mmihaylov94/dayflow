@@ -15,13 +15,15 @@ import kotlinx.datetime.LocalDate
  * Maps a stored row to the domain model. A category ID outside the catalog can only come from an out-of-band
  * database edit; it fails loudly instead of silently re-categorizing or dropping the task.
  *
- * [repeatRule], [seriesUntil] and [chainContinues] are the joined series columns ([TaskWithSeries]); a row with a
- * series link needs them, and a broken link (missing series, unknown rule or missing occurrence date) fails loudly too.
+ * [repeatRule], [seriesUntil], [chainContinues] and [chainActiveAfter] are the joined series columns
+ * ([TaskWithSeries]); a row with a series link needs them, and a broken link (missing series, unknown rule or missing
+ * occurrence date) fails loudly too.
  */
 internal fun TaskEntity.toTask(
     repeatRule: String? = null,
     seriesUntil: String? = null,
     chainContinues: Boolean = false,
+    chainActiveAfter: Boolean = false,
 ): Task = Task(
     id = TaskId(id),
     title = title,
@@ -43,11 +45,12 @@ internal fun TaskEntity.toTask(
                 ?: throw IllegalStateException("Task $id has missing series $series or unknown rule '$repeatRule'"),
             seriesUntil = seriesUntil?.let(LocalDate::parse),
             chainContinues = chainContinues,
+            chainActiveAfter = chainActiveAfter,
         )
     },
 )
 
-internal fun TaskWithSeries.toTask(): Task = task.toTask(repeatRule, untilDate, chainContinues)
+internal fun TaskWithSeries.toTask(): Task = task.toTask(repeatRule, untilDate, chainContinues, chainActiveAfter)
 
 /** ISO-8601 `yyyy-MM-dd`, as stored in the date columns. */
 internal fun LocalDate.toStorage(): String = toString()

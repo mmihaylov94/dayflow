@@ -88,7 +88,7 @@ adb shell am start -n app.dayflow/.MainActivity
 .\gradlew.bat :composeApp:checkSharedSources  # shared-code check on its own
 ```
 
-`./gradlew :composeApp:testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric database tests on the JVM host; results are written to `composeApp/build/test-results/testAndroidHostTest/`. See [Running the database tests](#running-the-database-tests). `build`, which runs this command, was last verified on 2026-12-05 on Windows 11 with the JDK 21 daemon toolchain (598 host tests across 39 suites, 0 failures, 0 skipped; lint 0 errors with the two expected warnings, OldTargetApi and MissingApplicationIcon; verified on the milestone v1.1 snapshot, together with `assembleAndroidDeviceTest`).
+`./gradlew :composeApp:testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric database tests on the JVM host; results are written to `composeApp/build/test-results/testAndroidHostTest/`. See [Running the database tests](#running-the-database-tests). `build`, which runs this command, was last verified on 2026-12-06 on Windows 11 with the JDK 21 daemon toolchain (635 host tests across 41 suites, 0 failures, 0 skipped; lint 0 errors with the two expected warnings, OldTargetApi and MissingApplicationIcon; verified on the prompt 002 snapshot of milestone v1.1, together with `assembleAndroidDeviceTest`).
 
 If more than one device is connected, add `-s <serial>` to `adb`. For Gradle, set the `ANDROID_SERIAL` environment variable.
 

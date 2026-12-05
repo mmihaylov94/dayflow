@@ -3,6 +3,7 @@ package app.dayflow.planner
 import app.dayflow.testing.testTask
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.datetime.LocalDate
 
@@ -53,18 +54,81 @@ class PlannerRowsDueTest {
                 PlannerRow.DueItem(task("t1"), DueSection.TODAY),
                 PlannerRow.DueItem(task("t2"), DueSection.TODAY),
                 PlannerRow.DueItem(task("t3"), DueSection.TODAY),
-                PlannerRow.ShowAllDue(5),
+                PlannerRow.DueTodayToggle(5, isExpanded = false),
             ),
             result,
         )
     }
 
     @Test
-    fun expandingShowsEveryTaskDueTodayAndNoShowAll() {
+    fun expandingShowsEveryTaskDueTodayThenShowFewer() {
         val result = rows(loaded(5, 0), todayExpanded = true)
 
         assertEquals(5, result.count { it is PlannerRow.DueItem })
-        assertTrue(result.none { it is PlannerRow.ShowAllDue })
+        assertEquals(
+            listOf(
+                PlannerRow.DueTodayHeader(5),
+                PlannerRow.DueItem(task("t1"), DueSection.TODAY),
+                PlannerRow.DueItem(task("t2"), DueSection.TODAY),
+                PlannerRow.DueItem(task("t3"), DueSection.TODAY),
+                PlannerRow.DueItem(task("t4"), DueSection.TODAY),
+                PlannerRow.DueItem(task("t5"), DueSection.TODAY),
+                PlannerRow.DueTodayToggle(5, isExpanded = true),
+            ),
+            result,
+        )
+    }
+
+    @Test
+    fun fourDueTodayShowThreeAndTheCollapsedToggleThenFourAndTheExpandedToggle() {
+        val collapsed = rows(loaded(4, 0))
+        val expanded = rows(loaded(4, 0), todayExpanded = true)
+
+        assertEquals(3, collapsed.count { it is PlannerRow.DueItem })
+        assertEquals(PlannerRow.DueTodayToggle(4, isExpanded = false), collapsed.last())
+        assertEquals(4, expanded.count { it is PlannerRow.DueItem })
+        assertEquals(PlannerRow.DueTodayToggle(4, isExpanded = true), expanded.last())
+        // Collapsing again restores the same preview, so "Show fewer" returns to the three-row list.
+        assertEquals(collapsed, rows(loaded(4, 0), todayExpanded = false))
+    }
+
+    @Test
+    fun threeOrFewerDueTodayHaveNoToggleEvenWhenTheFlagIsSet() {
+        listOf(1, 2, 3).forEach { count ->
+            listOf(false, true).forEach { expanded ->
+                val result = rows(loaded(count, 0), todayExpanded = expanded)
+
+                assertTrue(result.none { it is PlannerRow.DueTodayToggle }, "$count due, expanded=$expanded")
+                assertEquals(count, result.count { it is PlannerRow.DueItem })
+            }
+        }
+    }
+
+    @Test
+    fun theToggleKeepsOneStableKeyWhenItFlips() {
+        val collapsed = rows(loaded(4, 0)).filterIsInstance<PlannerRow.DueTodayToggle>().single()
+        val expanded = rows(loaded(4, 0), todayExpanded = true).filterIsInstance<PlannerRow.DueTodayToggle>().single()
+
+        assertEquals("due-toggle", collapsed.key)
+        assertEquals("due-toggle", expanded.key)
+        assertEquals("due-toggle", PlannerRow.DueTodayToggle(9, isExpanded = true).key)
+    }
+
+    @Test
+    fun theToggleLabelsAreShowAllWithTheTotalAndShowFewer() {
+        assertEquals("Show all 4", PlannerText.showAllDue(4))
+        assertEquals("Show fewer", PlannerText.SHOW_FEWER)
+    }
+
+    // The "Due today" subtitle (prompt 002 item 4)
+
+    @Test
+    fun theDueLabelShowsOnCategoryRowsAndOverdueRowsButNotInTheDueTodayOverview() {
+        val t = task("t")
+
+        assertTrue(PlannerRow.TaskItem(t).showsDueLabel())
+        assertTrue(PlannerRow.DueItem(t, DueSection.OVERDUE).showsDueLabel())
+        assertFalse(PlannerRow.DueItem(t, DueSection.TODAY).showsDueLabel())
     }
 
     @Test
@@ -86,7 +150,7 @@ class PlannerRowsDueTest {
         val result = rows(loaded(4, 1), todayExpanded = false, overdueExpanded = true)
 
         assertEquals(
-            listOf("due-today-header", "due-t1", "due-t2", "due-t3", "due-show-all", "overdue-header", "overdue-o1"),
+            listOf("due-today-header", "due-t1", "due-t2", "due-t3", "due-toggle", "overdue-header", "overdue-o1"),
             result.map { it.key },
         )
     }

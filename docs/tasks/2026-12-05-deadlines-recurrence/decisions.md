@@ -78,3 +78,60 @@
 - R-13 accept (should-fix, D023 R-10 gap): KeepAtTopEffect must also keep the overview visible when the weekly screen re-enters composition with the overview already present while the list is at its top (compare with the last laid-out first key or keep the record beside listState).
 - R-14 defer (optional, D023): limiting R-9 adoption on re-enable to rows at or after the chain position (history relink, no visible effect) is recorded as a follow-up; not changed in this round to keep the last round minimal.
 - D024 note, 2026-12-05T20:36Z, coordinator: accepted that re-enabling with the due date moved later (A > D) stores start_date = P (the occurrence's chain position, < A), consistent with split pieces; generation still starts after max(A, P − 1 day) = A.
+
+## Prompt 002: plan 003 critique dispositions (agents/032-critic-result.md), 2026-12-05T21:59Z, coordinator
+
+Plan 003 (plans/003-revision.md) is final with these amendments; implementers apply them directly.
+
+- Coordinator rejection of plan 003 "Existing emulator data … clear that data for the checks": the owner forbids clearing app data or uninstalling. Emulator checks use newly created tasks; the database may be backed up and restored with run-as if needed.
+- K-1 accept (blocker), design (a) plus a test narrowing:
+  - On re-enable, `clearChainFrom` keeps the row's own series (`keepSeriesId` = that series). On this path `repeatsAfter` is false, so that series has no grid date at or after the row's position within its end, and its high-water mark is at or past that end. It can never generate at or after P.
+  - Restated invariant I-1: within a chain, no chain position after a piece's high-water mark lies in the ranges of two active pieces. Equivalently, generation can never produce two unfinished rows at one chain position.
+  - Test: line 119 of RecurrenceReviewRegressionTest (`before.occurrence == after.occurrence`) was the test writer's strengthening, not the owner's assertion. `chainContinues` is derived and necessarily flips when a later piece is created. The test compares the rule-bearing fields instead: rule, series id, `seriesUntil`, `seriesAnchor` or equivalent, and occurrence date. The owner's assertion (`initialRepeat` equal before and after) and the id, `completedAt`, title, notes and due-date checks stay. Dec 8 must keep `seriesUntil` = Dec 10 under design (a).
+- K-2 accept (major): when re-enable cuts or ends other pieces, the new series regenerates their deleted missed range with no catch-up floor. That is grid dates in (max(A, P − 1 day), max(A, G*)], where G* is the greatest high-water mark of the affected pieces. Its high-water mark is then set to that bound, using one helper shared with split step 6. Host test: today at least P + 14 days, and the missed occurrences are still present after re-enable.
+- K-3 accept (minor): the test-support chain checker keys rows by chain position max(occurrence_date, series start_date) (R-7), consistent with I-1.
+- K-4 accept (minor):
+  - The re-enable confirmation (chainActiveAfter, FOLLOWING_ONLY) is recorded as an agent UX default pending owner review, in P-22 and the PR's unresolved decisions.
+  - Simplifications accepted: drop the redundant `initial.repeat == null` term, and use a single P-bounded chain query for re-enable adoption candidates.
+- K-5 accept (minor): after "Show fewer", if the toggle is not visible, scroll so that it is. Emulator check at 200% text or with 10 or more tasks due today.
+- K-6 accept with limit:
+  - Key the picker's `rememberSaveable` on the computed locale.
+  - The owner's standing rule allows emulator-5554 (Android 16) only, so API 26–33 behaviour of `-u-fw-mon` is not device-verified. It is reported in the PR as a known limitation for the owner. No custom calendar.
+- K-7 accept (optional): if `Locale.Builder().setLocale(base)` throws `IllformedLocaleException`, fall back to the base locale. Add a host test.
+
+## Prompt 002: implementation deviations (agents/033-implementer-result.md, agents/034-implementer-result.md), 2026-12-05T22:15Z, coordinator
+
+- D033 deviations 1–3 accepted, pending independent review:
+  1. Split also takes its adoption candidates from the single P-bounded chain query.
+  2. The split high-water mark uses max(lower, …).
+  3. Split clears, and takes G* from, active pieces only.
+  
+  The reason is the same for all three: no completed row and generated unfinished row may share a position, and nothing may be generated before P. The test writer adds coverage for split adopting history from an ended piece.
+- D033 deviation 4 accepted. A restarted row whose kept old series ends exactly at P reports `chainActiveAfter`. The extra confirmation can only appear if that row is stopped and a repeat is added again, and the cut back to P − 1 day deletes nothing. The test writer adds a `chainActiveAfter` test for a restarted row.
+- D034 accepted:
+  - The screen parameter keeps the name `onShowAllDue`, because App.kt is outside the slice.
+  - The picker saver stores input mode as a boolean.
+  - The headline uses the device locale (Material reads `LocalLocale`), which matches the prompt.
+
+## Prompt 002: review 006 dispositions (agents/038-reviewer-result.md), 2026-12-05T22:35Z, coordinator. Repair round 1 of 2
+
+- V-1 accept (should-fix, fixed now): adoption also relinks unfinished rows that sit after their own series' last date, the stray rows left by a reopen. They keep their id and edits, and are relinked only when on the new piece's grid, within its bounds, at or after P and not colliding. Off-grid stray rows stay where they are, and the new piece does not generate on their dates. Host tests cover the reviewer's scenario A (split after a reopened history row) and scenario B (restart after a reopened row past the stop), both with no duplicate after repeated prepares and a reopen. The I-1 wording then stays as stated.
+- V-2 accept (nit): after "Show fewer", if the toggle is not fully visible, scroll to the "Due today" heading when the heading, the preview rows and the toggle fit in the viewport; otherwise scroll to the toggle as now.
+- V-3 accept (nit): remove the debug `println` calls from RecurrenceReviewRegressionTest, folding values into assertion messages where useful.
+- V-4 accept: plan 003's item-4 device-harness check is replaced by the emulator check, recorded explicitly in the evidence: no subtitle on overview rows, category rows keep "Due today", Overdue rows keep their dated labels.
+
+## Prompt 002: emulator gate and documentation (agents/044-reviewer-result.md, agents/045-docs-result.md), 2026-12-05T23:19Z, coordinator
+
+- **D044 gate closed** for snapshot `a5d6fb32…a2cd`, with V-2 and V-4 closed. The reviewer's evidence nit was fixed before commit: screenshot 23 was replaced with the en-US deadline picker capture, and the correction is noted in evidence/011.
+- **Limitations reported in the PR rather than fixed:**
+  - K-6: Monday-first on API 26–33 is not device-verified.
+  - The two bug sequences and the re-enable prompt are host-verified only.
+  - The second "Show fewer" scroll at 200% text was not run on the device.
+  - Spoken TalkBack is deferred.
+- **D045 deviations accepted:**
+  - The R-14 follow-up sentences were dropped because R-14 is fixed.
+  - The P-21 reason column also records the emulator results and limits.
+  - AC-32 names the US and UK entry formats.
+- **Coordinator prose fix:** README "last verified on 2026-12-05" now reads 2026-12-06, the date of the D042 run (00:43 EET).
+- **Docs delta:** the change from snapshot 010 to 012 touches only the eight prose docs (evidence/012-prose-delta-from-010.json). The D042 checks and the D044 review are retained for the code, and no Gradle rerun is needed.
+- **Not added to the docs:** the landscape picker scroll observation. It is stock Material behaviour and is recorded in evidence/011.

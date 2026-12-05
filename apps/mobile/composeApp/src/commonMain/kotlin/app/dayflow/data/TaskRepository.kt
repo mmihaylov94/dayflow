@@ -49,9 +49,11 @@ import kotlinx.datetime.minus
  * Recurrence: a series row (`task_series`) holds the template, rule, anchor, optional last date and a high-water mark
  * (`generated_through`). Each occurrence is an ordinary task row keyed by (series, occurrence date), which is unique.
  * Only [prepareOccurrences] generates dates past the high-water mark; create and edit write only the current row
- * (F-3), except that a split regenerates the new series up to the old mark (F-2). The pieces a recurring task is split
- * into share a chain (C-13): "This and following" (split, stop, delete) from an occurrence also ends every later piece,
- * so pieces never overlap and a stop is never undone.
+ * (F-3), except that a split, or adding a repeat that replaces other pieces, regenerates the new series up to the
+ * replaced pieces' mark (F-2, K-2). The pieces a recurring task is split into share a chain (C-13). A change at an
+ * occurrence's chain position (a split, stop or delete of "This and following", or adding a repeat) ends or cuts back
+ * every other active piece still running there ([clearChainFrom]), so no chain position past a piece's high-water mark
+ * lies in two active pieces (I-1): a date is never generated twice in a chain, and a stop is never undone.
  */
 class TaskRepository internal constructor(
     private val database: DayflowDatabase,
@@ -161,9 +163,8 @@ class TaskRepository internal constructor(
      *   change returns [TaskUnchanged].
      *
      * A task that does not repeat (no series, or its series stopped at or before it) is updated in place, keeping any
-     * stopped-series link as history; adding a repeat makes it the first occurrence of a new series, which joins the
-     * old series' chain, takes over that chain's completed rows on its grid after its anchor (R-9) and generates nothing
-     * before the old occurrence date (R-11).
+     * stopped-series link as history; adding a repeat makes it the first occurrence of a new series (see [restart] when
+     * it already had one).
      */
     override suspend fun editTask(id: TaskId, draft: TaskDraft, scope: ChangeScope): EditTaskResult {
         requireRepeatHasDueDate(draft)
@@ -203,8 +204,8 @@ class TaskRepository internal constructor(
      * being generated again.
      *
      * For a task that [Task.isRecurring], [ChangeScope.THIS_AND_FOLLOWING] also ends the series the day before this
-     * occurrence, ends every later piece of its chain (C-13) and deletes their later unfinished occurrences; completed
-     * ones stay. Otherwise [scope] is ignored.
+     * occurrence and deletes its later unfinished occurrences, and ends or cuts back every other active piece of its
+     * chain from this occurrence's position ([clearChainFrom]); completed ones stay. Otherwise [scope] is ignored.
      */
     override suspend fun deleteTask(id: TaskId, scope: ChangeScope): DeleteTaskResult =
         writeTransaction<DeleteTaskResult> {
@@ -223,7 +224,7 @@ class TaskRepository internal constructor(
                     dao.updateUntil(series.id, date.dayBefore().toStorage(), now)
                     dao.deleteById(id.value)
                     dao.deleteUnfinishedAfter(series.id, date.toStorage())
-                    endLaterPieces(series, date, now)
+                    clearChainFrom(series.chainId, series.positionOf(date), series.id, id.value, now)
                     TaskDeleted(id)
                 }
             }
@@ -253,26 +254,18 @@ class TaskRepository internal constructor(
         return when {
             occurrence == null && repeat == null -> readBack(stored.id, updateDetails(stored.id, details, now))
             occurrence == null -> {
-                // Adding a repeat; a task that already had a series (now ended) keeps its chain (C-13) and the new
-                // series takes over that chain's completed rows on its grid after the anchor (R-9). Like a split, it
-                // starts at the old occurrence's chain position P and never generates before P: its high-water mark is
-                // max(A, P − 1 day) (R-3, R-11, R-12). Without an old series both are the anchor.
-                val anchor = requireNotNull(details.dueDate)
-                val previous = stored.occurrence?.let { seriesOf(stored.id, it) to it.occurrenceDate }
-                val old = previous?.first
-                val position = previous?.let { (oldSeries, date) -> oldSeries.positionOf(date) }
-                val series = newSeries(
-                    details = details,
-                    rule = requireNotNull(repeat),
-                    anchor = anchor,
-                    generatedThrough = position?.let { maxOf(anchor, it.dayBefore()) } ?: anchor,
-                    now = now,
-                    chainId = old?.chainId,
-                    startDate = position ?: anchor,
-                )
-                dao.insertSeries(series)
-                moveToSeries(stored.id, details, series.id, anchor, now)
-                if (old != null) adoptCompleted(series, dao.findCompletedInChainAfter(old.chainId, anchor.toStorage()))
+                val rule = requireNotNull(repeat)
+                val previous = stored.occurrence
+                if (previous == null) {
+                    // Adding a repeat to a task that never had a series: a new chain anchored and started at the due
+                    // date, with its high-water mark there.
+                    val anchor = requireNotNull(details.dueDate)
+                    val series = newSeries(details, rule, anchor, anchor, now)
+                    dao.insertSeries(series)
+                    moveToSeries(stored.id, details, series.id, anchor, now)
+                } else {
+                    restart(stored, details, rule, previous, now)
+                }
                 readBack(stored.id, changedRows = 1)
             }
             scope == ChangeScope.THIS_OCCURRENCE || !changesSeries(stored, details, repeat, occurrence) ->
@@ -283,7 +276,7 @@ class TaskRepository internal constructor(
                 val date = occurrence.occurrenceDate
                 dao.updateUntil(series.id, date.toStorage(), now)
                 dao.deleteUnfinishedAfter(series.id, date.toStorage())
-                endLaterPieces(series, date, now)
+                clearChainFrom(series.chainId, series.positionOf(date), series.id, stored.id.value, now)
                 updateDetails(stored.id, details, now)
                 readBack(stored.id, changedRows = 1)
             }
@@ -299,36 +292,32 @@ class TaskRepository internal constructor(
      * series S, occurrence date D, chain position P = max(D, S's start date) (R-7).
      * 1. The chain's end E is read first (the last date of its active piece with the greatest start; null while open).
      * 2. S ends the day before D and its unfinished occurrences after D are deleted, individually edited ones included.
-     *    Every piece of the chain starting after P is ended and its unfinished occurrences deleted. G* is the greatest
-     *    high-water mark among S and those pieces.
+     *    Every other active piece of the chain still running at P is ended or cut back from P ([clearChainFrom]). G* is
+     *    the greatest high-water mark among S and those pieces.
      * 3. A new series N in the same chain, starting at P, is anchored at A, with the draft as template and E as its
      *    last date, so a stop is never undone. A is the occurrence date D when the due date is unchanged (R-4; this row
      *    keeps its own due date), else the new due date.
      * 4. This row moves to (N, A) with the draft's fields.
-     * 5. Completed occurrences of S after D and of the later pieces move to N (see [adoptCompleted]).
-     * 6. Every N grid date in (max(A, P − 1 day), min(max(A, G*), E)] is inserted unless present (R-3, R-12: never
-     *    before P);
-     *    N's high-water mark is the larger of A and that upper bound. No catch-up floor applies, so stored missed
-     *    history is regenerated rather than dropped.
+     * 5. Completed occurrences of the chain dated on or after P, and stray unfinished ones past their own series' end,
+     *    move to N ([adoptFromChain]).
+     * 6. N regenerates up to G*, capped at E, never before P ([GenerationRange]; R-3, R-12).
      */
     private suspend fun split(stored: Task, details: Details, repeat: RepeatRule, occurrence: Occurrence, now: Long) {
         val old = seriesOf(stored.id, occurrence)
         val date = occurrence.occurrenceDate
+        val position = old.positionOf(date)
         val chainEnd = dao.findChainEnd(old.chainId)?.let(LocalDate::parse)
         dao.updateUntil(old.id, date.dayBefore().toStorage(), now)
         dao.deleteUnfinishedAfter(old.id, date.toStorage())
-        val later = endLaterPieces(old, date, now)
-        val highWater = (later + old).maxOf { LocalDate.parse(it.generatedThrough) }
+        val cleared = clearChainFrom(old.chainId, position, old.id, stored.id.value, now)
 
         val anchor = if (details.dueDate == stored.dueDate) date else requireNotNull(details.dueDate)
-        val upper = maxOf(anchor, highWater).let { if (chainEnd == null) it else minOf(it, chainEnd) }
-        val position = old.positionOf(date)
-        val lower = maxOf(anchor, position.dayBefore())
+        val range = GenerationRange(anchor, position, (cleared + old).maxOf { it.highWaterMark() }, chainEnd)
         val series = newSeries(
             details = details,
             rule = repeat,
             anchor = anchor,
-            generatedThrough = maxOf(anchor, upper),
+            generatedThrough = range.upper,
             now = now,
             chainId = old.chainId,
             until = chainEnd,
@@ -336,26 +325,117 @@ class TaskRepository internal constructor(
         )
         dao.insertSeries(series)
         moveToSeries(stored.id, details, series.id, anchor, now)
-
-        adoptCompleted(
-            series,
-            dao.findCompletedAfter(old.id, date.toStorage()) + later.flatMap { dao.findCompletedInSeries(it.id) },
-        )
-        occurrenceDates(repeat, anchor, lower, upper).forEach { dao.insertOrIgnore(series.occurrenceRow(it, now)) }
+        adoptFromChain(series, position)
+        generate(series, range, now)
     }
 
     /**
-     * Moves the completed occurrences in [rows] to the newly inserted [series] unchanged when they fall on its grid
-     * after its anchor and on or before its last date, one per date (the earliest row of a date wins), so generation
-     * never adds a second row for that date. The others stay as history. Used by a split (step 5) and by adding a
-     * repeat to an occurrence of an ended chain (R-9).
+     * Adding a repeat to an occurrence X that already has a series S, which no longer repeats after it (C-13, I-1, R-9,
+     * R-11, R-12), inside the caller's transaction. D is X's occurrence date, P = max(D, S's start date) its chain
+     * position and A the new due date.
+     * 1. Every other active piece of the chain still running at P is ended or cut back from P ([clearChainFrom]), so
+     *    the repeat set last wins from this occurrence on (U-2). S stays (K-1): it has no grid date left at or after P
+     *    within its end, and its high-water mark is at or past that end, so it never generates there. G* is the
+     *    greatest high-water mark of the pieces cleared.
+     * 2. A new series N in the same chain, starting at P, is anchored at A with no end; this row moves to (N, A).
+     * 3. Completed occurrences of the chain dated on or after P, and stray unfinished ones past their own series' end,
+     *    move to N ([adoptFromChain]); earlier history keeps its series, rule and fields.
+     * 4. N regenerates the range step 1 deleted, never before P and with no catch-up floor, so missed occurrences stay
+     *    (K-2, [GenerationRange]). With nothing cleared it generates nothing and its high-water mark is
+     *    max(A, P − 1 day).
      */
-    private suspend fun adoptCompleted(series: TaskSeriesEntity, rows: List<TaskEntity>) {
+    private suspend fun restart(stored: Task, details: Details, repeat: RepeatRule, previous: Occurrence, now: Long) {
+        val old = seriesOf(stored.id, previous)
+        val position = old.positionOf(previous.occurrenceDate)
+        val cleared = clearChainFrom(old.chainId, position, old.id, stored.id.value, now)
+
+        val anchor = requireNotNull(details.dueDate)
+        val range = GenerationRange(anchor, position, cleared.maxOfOrNull { it.highWaterMark() }, until = null)
+        val series = newSeries(
+            details = details,
+            rule = repeat,
+            anchor = anchor,
+            generatedThrough = range.upper,
+            now = now,
+            chainId = old.chainId,
+            startDate = position,
+        )
+        dao.insertSeries(series)
+        moveToSeries(stored.id, details, series.id, anchor, now)
+        adoptFromChain(series, position)
+        generate(series, range, now)
+    }
+
+    /**
+     * Keeps the active pieces of [chainId] from overlapping at chain position [position] and after (I-1, C-13), inside
+     * the caller's transaction. Each active piece other than [keepSeriesId] that has no end or ends on or after
+     * [position]:
+     *
+     * | Piece | Its last date becomes | Unfinished occurrences deleted |
+     * | --- | --- | --- |
+     * | Starts on or after [position] | the day before its anchor, so it generates nothing | all |
+     * | Starts before [position] | the day before [position] | those dated on or after [position] |
+     *
+     * Completed occurrences and the row [keepRowId] are never deleted. Returns the pieces as they were before.
+     */
+    private suspend fun clearChainFrom(
+        chainId: String,
+        position: LocalDate,
+        keepSeriesId: String,
+        keepRowId: String,
+        now: Long,
+    ): List<TaskSeriesEntity> {
+        val pieces = dao.findActivePiecesFrom(chainId, keepSeriesId, position.toStorage())
+        pieces.forEach { piece ->
+            if (LocalDate.parse(piece.startDate) >= position) {
+                dao.updateUntil(piece.id, LocalDate.parse(piece.anchorDate).dayBefore().toStorage(), now)
+                dao.deleteUnfinishedInSeries(piece.id, keepRowId)
+            } else {
+                dao.updateUntil(piece.id, position.dayBefore().toStorage(), now)
+                dao.deleteUnfinishedFrom(piece.id, position.toStorage(), keepRowId)
+            }
+        }
+        return pieces
+    }
+
+    /**
+     * What a new piece anchored at [anchor] and starting at chain position [position] generates when it is created
+     * (split step 6, K-2): grid dates in ([lower], [upper]], where [lower] is max(A, P − 1 day), so never before P, and
+     * [upper] is max(A, [highWater]) capped at [until] and never below [lower]. [highWater] is the greatest high-water
+     * mark of the pieces it replaced; without one, nothing is generated. [upper] is also the piece's high-water mark.
+     */
+    private class GenerationRange(anchor: LocalDate, position: LocalDate, highWater: LocalDate?, until: LocalDate?) {
+        val lower: LocalDate = maxOf(anchor, position.minus(1, DateTimeUnit.DAY))
+        val upper: LocalDate = maxOf(anchor, highWater ?: anchor)
+            .let { if (until == null) it else minOf(it, until) }
+            .let { maxOf(lower, it) }
+    }
+
+    /**
+     * Inserts every grid date of the new [series] in [range] unless present. No catch-up floor applies, so stored
+     * missed occurrences deleted from the pieces it replaced are regenerated rather than dropped.
+     */
+    private suspend fun generate(series: TaskSeriesEntity, range: GenerationRange, now: Long) {
+        occurrenceDates(series.rule(), LocalDate.parse(series.anchorDate), range.lower, range.upper)
+            .forEach { dao.insertOrIgnore(series.occurrenceRow(it, now)) }
+    }
+
+    /**
+     * Moves the chain's completed occurrences, and its unfinished ones dated after their own series' last date (stray
+     * rows a reopen leaves outside a stopped or split series, V-1), to the newly inserted [series] unchanged, keeping
+     * their id, completion and edits, when they are dated on or after [position] (R-14), fall on its grid after its
+     * anchor and on or before its last date. One row per date moves, a completed one first, so generation never adds a
+     * second row for that date (R-9). The others, including all history before [position] and off-grid stray rows,
+     * keep their series, rule and fields; the new piece never generates on an off-grid date. Unfinished rows within
+     * their own series' range are not candidates: the caller has already deleted those from [position] on.
+     */
+    private suspend fun adoptFromChain(series: TaskSeriesEntity, position: LocalDate) {
         val rule = series.rule()
         val anchor = LocalDate.parse(series.anchorDate)
         val until = series.untilDate?.let(LocalDate::parse)
         val taken = mutableSetOf(anchor)
-        rows.sortedBy { it.occurrenceDate }.forEach { row ->
+        val candidates = dao.findAdoptableInChainFrom(series.chainId, position.toStorage())
+        candidates.sortedWith(compareBy({ it.occurrenceDate }, { it.completedAt == null })).forEach { row ->
             val rowDate = LocalDate.parse(checkNotNull(row.occurrenceDate))
             val fits = rowDate > anchor && (until == null || rowDate <= until) &&
                 isOccurrenceDate(rule, anchor, rowDate)
@@ -366,24 +446,12 @@ class TaskRepository internal constructor(
     /** The chain position of this series' occurrence on [date]: the later of [date] and the series' start (R-7). */
     private fun TaskSeriesEntity.positionOf(date: LocalDate): LocalDate = maxOf(date, LocalDate.parse(startDate))
 
+    private fun TaskSeriesEntity.highWaterMark(): LocalDate = LocalDate.parse(generatedThrough)
+
     /** The series [occurrence] belongs to; a row's series link is kept by this repository, so it must exist. */
     private suspend fun seriesOf(id: TaskId, occurrence: Occurrence): TaskSeriesEntity {
         val seriesId = occurrence.seriesId.value
         return dao.findSeries(seriesId) ?: throw IllegalStateException("Task $id has missing series $seriesId")
-    }
-
-    /**
-     * Ends every piece of [series]' chain starting after the chain position of its occurrence on [date] (C-13, R-7):
-     * each piece's last date becomes the day before its anchor, so it generates nothing, and its unfinished occurrences
-     * are deleted; completed ones stay. Returns the pieces as they were before.
-     */
-    private suspend fun endLaterPieces(series: TaskSeriesEntity, date: LocalDate, now: Long): List<TaskSeriesEntity> {
-        val later = dao.findLaterPieces(series.chainId, series.id, series.positionOf(date).toStorage())
-        later.forEach { piece ->
-            dao.updateUntil(piece.id, LocalDate.parse(piece.anchorDate).dayBefore().toStorage(), now)
-            dao.deleteUnfinishedInSeries(piece.id)
-        }
-        return later
     }
 
     /** Whether an edit changes anything the series shares: title, category, notes, due date or repeat. */

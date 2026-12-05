@@ -33,11 +33,10 @@ v1.1 follows v1 (D-32). The owner will start using Dayflow after the whole miles
 | --- | --- |
 | FR-09 | Compact week navigation: one pinned row with previous week, the date range and next week. Tapping the range away from the current week returns to it (D-33). |
 | FR-10 | An optional deadline (a local calendar date) on any task, independent of the assigned week, shown as a text label on the row and used for ordering inside a category (D-34). |
-| FR-11 | An inline overview on the current week of unfinished tasks due today and overdue, across all assigned weeks (D-35). |
+| FR-11 | An inline overview on the current week of unfinished tasks due today and overdue, across all assigned weeks; the Due today section can be expanded and collapsed (D-35). |
 | FR-12 | Daily and weekly recurrence. Each occurrence is its own task with its own deadline and completion. Edits and deletes can apply to "This occurrence" or "This and following" (D-36). |
 
-Follow-ups, recorded and not started: Inbox for unassigned tasks, unfinished-task review/rescheduling, dedicated completion history and one reminder per task. Also recorded: when a repeat is re-enabled on an occurrence of an ended series, completed rows dated between the new anchor and the chain position could stay in their old series instead of being relinked (R-14; no visible effect today).
-
+Follow-ups, recorded and not started: Inbox for unassigned tasks, unfinished-task review/rescheduling, dedicated completion history and one reminder per task.
 ## Scope boundary
 
 v1 contains a weekly screen and a task editor. Day prefixes such as `[Tue]` are ordinary title text. They have no scheduling or notification behavior.

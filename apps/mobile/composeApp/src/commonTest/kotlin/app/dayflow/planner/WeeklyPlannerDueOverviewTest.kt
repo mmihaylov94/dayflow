@@ -53,7 +53,7 @@ class WeeklyPlannerDueOverviewTest {
     private fun WeeklyPlannerViewModel.overview() = assertIs<DueOverviewState.Loaded>(uiState.dueOverview)
 
     private fun List<PlannerRow>.dueRows() = filter {
-        it is PlannerRow.DueTodayHeader || it is PlannerRow.DueItem || it is PlannerRow.ShowAllDue ||
+        it is PlannerRow.DueTodayHeader || it is PlannerRow.DueItem || it is PlannerRow.DueTodayToggle ||
             it is PlannerRow.OverdueHeader || it is PlannerRow.DueFailed
     }
 
@@ -96,7 +96,7 @@ class WeeklyPlannerDueOverviewTest {
 
         assertEquals(PlannerRow.DueTodayHeader(4), rows[0])
         assertEquals(listOf("t1", "t2", "t3"), rows.filterIsInstance<PlannerRow.DueItem>().map { it.task.id.value })
-        assertEquals(PlannerRow.ShowAllDue(4), rows[4])
+        assertEquals(PlannerRow.DueTodayToggle(4, isExpanded = false), rows[4])
         assertEquals(PlannerRow.OverdueHeader(2, isExpanded = false), rows[5])
         assertEquals(6, rows.size)
         assertEquals(thisWeek, vm.uiState.selectedWeek)
@@ -119,7 +119,7 @@ class WeeklyPlannerDueOverviewTest {
         vm.toggleOverdueExpanded()
         val expanded = vm.rows().dueRows()
         assertEquals(listOf("t1", "t2", "t3", "t4"), expanded.filterIsInstance<PlannerRow.DueItem>().filter { it.section == DueSection.TODAY }.map { it.task.id.value })
-        assertTrue(expanded.none { it is PlannerRow.ShowAllDue })
+        assertEquals(PlannerRow.DueTodayToggle(4, isExpanded = true), expanded.single { it is PlannerRow.DueTodayToggle })
         assertEquals(PlannerRow.OverdueHeader(1, isExpanded = true), expanded.single { it is PlannerRow.OverdueHeader })
         assertEquals(listOf("o1"), expanded.filterIsInstance<PlannerRow.DueItem>().filter { it.section == DueSection.OVERDUE }.map { it.task.id.value })
 
@@ -320,5 +320,107 @@ class WeeklyPlannerDueOverviewTest {
 
         assertEquals(listOf("t1"), vm.overview().dueToday.map { it.id.value })
         assertNull(vm.uiState.message)
+    }
+
+    // Show all / Show fewer (prompt 002 item 3)
+
+    private fun seedDueToday(count: Int) = tasks.seed(
+        *(1..count).map { due("t$it", "2026-12-09", createdMinute = it) }.toTypedArray(),
+    )
+
+    private fun WeeklyPlannerViewModel.todayRows() =
+        rows().dueRows().filterIsInstance<PlannerRow.DueItem>().filter { it.section == DueSection.TODAY }
+
+    @Test
+    fun showFewerReturnsToTheThreeRowPreviewOnTheSameScreen() = runTest {
+        seedDueToday(5)
+        val vm = viewModel()
+        runCurrent()
+
+        vm.toggleDueTodayExpanded()
+        assertEquals(5, vm.todayRows().size)
+        assertEquals(PlannerRow.DueTodayToggle(5, isExpanded = true), vm.rows().single { it is PlannerRow.DueTodayToggle })
+
+        vm.toggleDueTodayExpanded()
+        assertEquals(listOf("t1", "t2", "t3"), vm.todayRows().map { it.task.id.value })
+        assertEquals(PlannerRow.DueTodayToggle(5, isExpanded = false), vm.rows().single { it is PlannerRow.DueTodayToggle })
+        assertEquals(thisWeek, vm.uiState.selectedWeek)
+        assertNull(vm.uiState.editor)
+    }
+
+    @Test
+    fun completingWhileExpandedUpdatesTheCountAndDropsTheToggleAtThree() = runTest {
+        seedDueToday(5)
+        val vm = viewModel()
+        runCurrent()
+        vm.toggleDueTodayExpanded()
+
+        vm.setCompleted(vm.overview().dueToday.first { it.id.value == "t5" }, completed = true)
+        runCurrent()
+        assertEquals(PlannerRow.DueTodayHeader(4), vm.rows().first())
+        assertEquals(PlannerRow.DueTodayToggle(4, isExpanded = true), vm.rows().single { it is PlannerRow.DueTodayToggle })
+        assertEquals(4, vm.todayRows().size)
+
+        vm.setCompleted(vm.overview().dueToday.first { it.id.value == "t4" }, completed = true)
+        runCurrent()
+
+        assertEquals(PlannerRow.DueTodayHeader(3), vm.rows().first())
+        assertEquals(listOf("t1", "t2", "t3"), vm.todayRows().map { it.task.id.value })
+        assertTrue(vm.rows().none { it is PlannerRow.DueTodayToggle })
+        assertEquals(false, vm.uiState.isDueTodayExpanded)
+    }
+
+    @Test
+    fun afterTheToggleDisappearsAFourthTaskStartsAsTheThreeRowPreview() = runTest {
+        seedDueToday(4)
+        val vm = viewModel()
+        runCurrent()
+        vm.toggleDueTodayExpanded()
+        vm.setCompleted(vm.overview().dueToday.first { it.id.value == "t4" }, completed = true)
+        runCurrent()
+        assertTrue(vm.rows().none { it is PlannerRow.DueTodayToggle })
+
+        vm.setCompleted(vm.shownTasks().first { it.id.value == "t4" }, completed = false)
+        runCurrent()
+
+        assertEquals(PlannerRow.DueTodayToggle(4, isExpanded = false), vm.rows().single { it is PlannerRow.DueTodayToggle })
+        assertEquals(3, vm.todayRows().size)
+    }
+
+    @Test
+    fun theExpandedFlagSurvivesOpeningAndClosingTheEditor() = runTest {
+        seedDueToday(5)
+        val vm = viewModel()
+        runCurrent()
+        vm.toggleDueTodayExpanded()
+
+        vm.startEditing(vm.shownTasks().first { it.id.value == "t2" })
+        assertEquals(true, vm.uiState.isDueTodayExpanded)
+        vm.requestCloseEditor()
+        runCurrent()
+
+        assertNull(vm.uiState.editor)
+        assertEquals(true, vm.uiState.isDueTodayExpanded)
+        assertEquals(5, vm.todayRows().size)
+    }
+
+    @Test
+    fun aNewDayCollapsesTheOverviewEvenWhenFourAreDueOnTheNewDay() = runTest {
+        tasks.seed(
+            *listOf("a", "b", "c", "d").map { due(it, "2026-12-09", createdMinute = it[0].code) }.toTypedArray(),
+            *listOf("e", "f", "g", "h").map { due(it, "2026-12-10", createdMinute = it[0].code) }.toTypedArray(),
+        )
+        val vm = viewModel()
+        runCurrent()
+        vm.toggleDueTodayExpanded()
+        assertEquals(true, vm.uiState.isDueTodayExpanded)
+
+        clock.now = Instant.parse("2026-12-10T00:00:05Z")
+        vm.onDateMayHaveChanged()
+        runCurrent()
+
+        assertEquals(false, vm.uiState.isDueTodayExpanded)
+        assertEquals(PlannerRow.DueTodayToggle(4, isExpanded = false), vm.rows().single { it is PlannerRow.DueTodayToggle })
+        assertEquals(3, vm.todayRows().size)
     }
 }

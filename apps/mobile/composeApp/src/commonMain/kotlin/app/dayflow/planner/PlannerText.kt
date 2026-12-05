@@ -16,6 +16,8 @@ object PlannerText {
     const val TRY_AGAIN = "Try again"
     const val NOTES_INDICATOR = "Notes"
     const val DUE_TODAY = "Due today"
+    /** Collapses "Due today" back to its three-row preview. */
+    const val SHOW_FEWER = "Show fewer"
     const val DUE_LOAD_FAILED = "Couldn't load due tasks."
     const val RETURN_TO_CURRENT_WEEK = "Return to current week"
     const val CURRENT_WEEK_SUFFIX = "current week"

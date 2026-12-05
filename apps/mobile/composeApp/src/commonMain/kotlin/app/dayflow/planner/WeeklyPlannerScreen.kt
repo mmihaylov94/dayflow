@@ -48,6 +48,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -77,6 +78,7 @@ import app.dayflow.theme.LocalDayflowColors
 import kotlinx.datetime.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 
 /** Bottom list padding, so the floating Add task button never covers the last row. */
 private val ListBottomPadding = 96.dp
@@ -344,6 +346,11 @@ private fun LoadedBody(
     KeepAtTopEffect(rows, listState)
     RevealEffect(rows, pendingReveal, listState, snackbarClearancePx, onRevealHandled)
     val snackbarClearance = with(LocalDensity.current) { snackbarClearancePx.toDp() }
+    // Read after "Show fewer" recomposes the list, so the toggle is found in the collapsed rows (K-5).
+    val coroutineScope = rememberCoroutineScope()
+    val currentRows by rememberUpdatedState(rows)
+    val clearancePx = with(LocalDensity.current) { FabClearance.roundToPx() } + snackbarClearancePx
+    val currentClearancePx by rememberUpdatedState(clearancePx)
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(top = 8.dp, bottom = ListBottomPadding + snackbarClearance),
@@ -375,17 +382,39 @@ private fun LoadedBody(
                             swipeRightIcon = if (task.isCompleted) PlannerIcons.Reopen else PlannerIcons.Check,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            TaskRow(task, today, isPending = isPending, onOpenTask, onSetCompleted)
+                            TaskRow(
+                                task,
+                                today,
+                                isPending = isPending,
+                                showDueLabel = row.showsDueLabel(),
+                                onOpenTask,
+                                onSetCompleted,
+                            )
                         }
                     }
                     is PlannerRow.DueTodayHeader -> DueTodayHeader(row.count)
                     // Overview rows have no swipe actions; the checkbox and the tappable body are their actions.
-                    is PlannerRow.DueItem ->
-                        TaskRow(row.task, today, isPending = isTaskPending(row.task.id), onOpenTask, onSetCompleted)
-                    is PlannerRow.ShowAllDue -> TextButton(
-                        onClick = onShowAllDue,
+                    is PlannerRow.DueItem -> TaskRow(
+                        row.task,
+                        today,
+                        isPending = isTaskPending(row.task.id),
+                        showDueLabel = row.showsDueLabel(),
+                        onOpenTask,
+                        onSetCompleted,
+                    )
+                    is PlannerRow.DueTodayToggle -> TextButton(
+                        onClick = {
+                            onShowAllDue()
+                            // "Show fewer" shortens the list above whatever is in view, so bring the preview back.
+                            if (row.isExpanded) {
+                                coroutineScope.launch {
+                                    withFrameNanos { } // Wait for the collapsed rows.
+                                    listState.revealCollapsedDueToday(currentRows, row.key) { currentClearancePx }
+                                }
+                            }
+                        },
                         modifier = Modifier.padding(start = 8.dp).heightIn(min = 48.dp),
-                    ) { Text(PlannerText.showAllDue(row.count)) }
+                    ) { Text(if (row.isExpanded) PlannerText.SHOW_FEWER else PlannerText.showAllDue(row.count)) }
                     is PlannerRow.OverdueHeader -> OverdueHeader(row, onToggleOverdue)
                     PlannerRow.DueFailed -> DueFailedRow(onRetryDueOverview)
                 }
@@ -456,12 +485,41 @@ private fun RevealEffect(
  */
 private suspend fun LazyListState.revealItem(index: Int, key: Any, bottomClearancePx: () -> Int) {
     withFrameNanos { } // Measure against a layout that already contains the row.
+    if (!isFullyVisible(key, bottomClearancePx())) animateScrollToItem(index)
+}
+
+/**
+ * After "Show fewer" (K-5, V-2): leaves the list alone when the toggle with [toggleKey] is fully visible above the
+ * bottom clearance. Otherwise scrolls the "Due today" heading to the top, so the heading, the preview rows and the
+ * toggle show together; when they do not all fit (the toggle is still not fully visible), scrolls the toggle to the top
+ * instead.
+ */
+private suspend fun LazyListState.revealCollapsedDueToday(
+    rows: List<PlannerRow>,
+    toggleKey: Any,
+    bottomClearancePx: () -> Int,
+) {
+    val toggleIndex = rows.indexOfFirst { it.key == toggleKey }
+    if (toggleIndex < 0) return
+    val headerIndex = rows.indexOfFirst { it is PlannerRow.DueTodayHeader }
+    if (headerIndex < 0 || headerIndex > toggleIndex) {
+        revealItem(toggleIndex, toggleKey, bottomClearancePx)
+        return
+    }
+    withFrameNanos { } // Measure against a layout that already contains the collapsed rows.
+    if (isFullyVisible(toggleKey, bottomClearancePx())) return
+    animateScrollToItem(headerIndex)
+    withFrameNanos { } // Measure the settled position.
+    if (!isFullyVisible(toggleKey, bottomClearancePx())) animateScrollToItem(toggleIndex)
+}
+
+/** Whether the laid-out item with [key] lies fully inside the viewport, above [bottomClearancePx]. */
+private fun LazyListState.isFullyVisible(key: Any, bottomClearancePx: Int): Boolean {
     val layout = layoutInfo
     val item = layout.visibleItemsInfo.firstOrNull { it.key == key }
-    val fullyVisible = item != null &&
+    return item != null &&
         item.offset >= layout.viewportStartOffset &&
-        item.offset + item.size <= layout.viewportEndOffset - bottomClearancePx()
-    if (!fullyVisible) animateScrollToItem(index)
+        item.offset + item.size <= layout.viewportEndOffset - bottomClearancePx
 }
 
 /**
@@ -608,8 +666,9 @@ private fun DueFailedRow(onRetry: () -> Unit) {
 
 /**
  * A task row, at least 52 dp high: the square checkbox centred on the category chevron's column, then the wrapping
- * title, the due label when the task has a due date and, when the task has notes, the small notes indicator (T-01). A
- * completed task shows a primary checked box and a struck-through title in secondary text. An overdue label is in the
+ * title, the due label when the task has a due date and [showDueLabel] (see [showsDueLabel]) and, when the task has
+ * notes, the small notes indicator (T-01). Without the label the row is shorter, with the same checkbox and tap target.
+ * A completed task shows a primary checked box and a struck-through title in secondary text. An overdue label is in the
  * error colour, but its "Overdue" wording carries the meaning, so colour is never the only signal (D3).
  */
 @Composable
@@ -617,6 +676,7 @@ private fun TaskRow(
     task: Task,
     today: LocalDate,
     isPending: Boolean,
+    showDueLabel: Boolean,
     onOpenTask: (Task) -> Unit,
     onSetCompleted: (Task, Boolean) -> Unit,
 ) {
@@ -649,7 +709,7 @@ private fun TaskRow(
                 textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null,
             )
             val due = task.dueDate
-            if (due != null) {
+            if (due != null && showDueLabel) {
                 val isOverdue = !task.isCompleted && due < today
                 Text(
                     text = formatDueLabel(due, today, task.isCompleted),
