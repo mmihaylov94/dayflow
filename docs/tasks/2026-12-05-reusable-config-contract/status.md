@@ -1,21 +1,23 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-05T07:31:44.052Z.
+Recorded through: 2026-12-05T07:37:09.431Z.
 
-Stage: deliver
+Stage: Delivery observed: published
 
-Next: Commit and push feat/2026-12-05-reusable-config-contract.
+Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
 
-Review 002 clean after one repair round; S2 verified (scratch 170/0/8, AC4/AC7/AC9). F-01 observations and provisional metrics (report f8b626d0) recorded. Committing the reviewed contract, examples, validation cases, closeout import and audit; then push and open a draft PR to main.
+Evidence: [evidence/009-publication.md](evidence/009-publication.md)
+
+PR: https://github.com/mmihaylov94/dayflow/pull/15
+Observed head: f7e0c33144d00961f6efb593cf098b4ef1a0c75e
 
 Recorded open items:
-- Commit and push task branch
-- Open draft PR to main
-- Three required CI checks on PR head
-- Mark ready after checks pass
-- Owner acceptance of F-01
-- Deferred nits N1/N2 (D-08) for step 5
+- Verify the three required checks on the audit-closure head and mark PR #15 ready (reported on the PR, not in this audit)
+- Owner review; merge is not automatic
+- Owner acceptance of F-01 (evidence/008-f01-observations.md)
+- Active configuration filename decision (step 4)
+- Deferred nits N1/N2 for step 5 (decisions.md D-08)
 
 | Worker | Role | Runtime ID | Reported state |
 | --- | --- | --- | --- |
