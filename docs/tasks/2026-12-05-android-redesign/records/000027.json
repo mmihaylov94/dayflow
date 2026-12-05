@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "sequence": 27,
+  "recorded_at": "2026-12-05T12:40:19.971Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D012",
+    "worker_id": "W-tests",
+    "mode": "resume",
+    "role": "dayflow-test-writer",
+    "runtime_id": "ad504623faee4ecea",
+    "profile": {
+      "model": "sonnet",
+      "effort": "high"
+    },
+    "phase": "repair",
+    "group": "G7",
+    "dependencies": [
+      "D009"
+    ],
+    "ownership": [
+      "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/theme/DayflowThemeTest.kt",
+      "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/PlannerIconsTest.kt"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/012-test-writer-prompt.md",
+    "reason": "Repair round 1: R-3, R-6; no Gradle until frozen"
+  },
+  "evidence": {
+    "path": "agents/012-test-writer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "55697bb8b44686429c4eb5226b3a62252ddbbbad6be60e5a90475ab9b0a8d9ba"
+  }
+}

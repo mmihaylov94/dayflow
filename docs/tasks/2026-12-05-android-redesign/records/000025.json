@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "sequence": 25,
+  "recorded_at": "2026-12-05T12:39:56.337Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "repair",
+    "next_action": "Dispatch D011 implementer and D012 test writer.",
+    "open_items": [
+      "Repair round 1 (implementer, test writer)",
+      "Re-freeze, full build, targeted re-review with build and device results",
+      "Device re-check: short landscape keyboard, portrait AC-17 regression",
+      "TalkBack spoken walkthrough (manual, outstanding)",
+      "Retry on device (CR-4, outstanding)",
+      "Apply docs",
+      "Restore AVD hw.keyboard",
+      "Deliver draft PR and CI"
+    ],
+    "summary": "Verify wave joined: D008 full build PASS (325 tests, lint 0 errors) on 4399466f; reviewer D009 no blockers; docs draft D010; coordinator device walkthrough evidence/002-ui-review.md passes all checks except short landscape with keyboard (form hidden). Dispositions R-1..R-6 and T-09 recorded. Repair round 1: implementer (R-1, R-2/T-09, R-4, R-5) and test writer (R-3, R-6) in parallel with disjoint ownership."
+  },
+  "evidence": null
+}

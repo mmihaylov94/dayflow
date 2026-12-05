@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "sequence": 14,
+  "recorded_at": "2026-12-05T12:02:10.038Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D006",
+    "worker_id": "W-impl",
+    "mode": "resume",
+    "role": "dayflow-implementer",
+    "runtime_id": "af363ab9fbfc4140e",
+    "profile": {
+      "model": "opus",
+      "effort": "high"
+    },
+    "phase": "implement",
+    "group": "G4",
+    "dependencies": [
+      "D005"
+    ],
+    "ownership": [
+      "same as D004"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/006-implementer-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/006-implementer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "b64726fe984fafe878fa4a4cbaac3edbbe14c640c484fb0255b757399c4758e5"
+  }
+}

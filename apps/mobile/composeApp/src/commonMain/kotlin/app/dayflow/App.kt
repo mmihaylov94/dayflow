@@ -1,13 +1,9 @@
 package app.dayflow
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -17,6 +13,7 @@ import app.dayflow.planner.PlannerText
 import app.dayflow.planner.TaskEditorScreen
 import app.dayflow.planner.WeeklyPlannerScreen
 import app.dayflow.planner.WeeklyPlannerViewModel
+import app.dayflow.theme.DayflowTheme
 import kotlin.time.Clock
 import kotlinx.datetime.TimeZone
 
@@ -26,7 +23,7 @@ typealias PlatformBackHandler = @Composable (enabled: Boolean, onBack: () -> Uni
 /** Shared root composable. Platform hosts call this with the task store and a back handler; no platform APIs here. */
 @Composable
 fun App(tasks: TaskOperations, backHandler: PlatformBackHandler) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+    DayflowTheme {
         val viewModel = viewModel { WeeklyPlannerViewModel(tasks, Clock.System, TimeZone::currentSystemDefault) }
         val state = viewModel.uiState
         // Hoisted so the scroll position and messages survive opening and closing the editor.
