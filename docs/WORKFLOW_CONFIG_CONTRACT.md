@@ -14,7 +14,7 @@
 - Unknown keys are errors in every object. The only map is `commands`; its keys must be `$comment` or a command ID.
 - **Reading the file.** The bytes must be valid UTF-8 (a fatal decoder, as in `tools/workflow/task-record.mjs:13`). One leading UTF-8 BOM is accepted and stripped before parsing, as `fingerprint.mjs:108` and `task-record.mjs:312` already do; the `sha256-utf8-lf-v1` source hash keeps it. CRLF line endings are ordinary JSON whitespace. A duplicate key in any object, including two command IDs, is an error. `JSON.parse` silently keeps the last duplicate, so the step 5 loader needs a duplicate-aware parse before trusting `JSON.parse`.
 - IDs (command, `verification.rules[].id`, `manual_acceptance[].id`, `exclusive_group`) match `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`, so they can never collide with `$comment` or `$schema`. `project.id` matches `^[a-z0-9]+(-[a-z0-9]+)*$`, is stable and is never reused.
-- The active file name is chosen in step 4 with the package name. Until then `.workflow/config.json` is a placeholder only; the examples are deliberately elsewhere.
+- The selected active project filename is `kordrun.config.json` at the repository root. Examples remain inactive; no consumer reads this file until step 5. Shared contract development moves to the public [Kordrun repository](https://github.com/mmihaylov94/kordrun).
 
 **Rejected alternatives:** YAML and TOML need a parser dependency. JSONC is not accepted by `JSON.parse`. A JavaScript module is executable configuration. Environment-only configuration cannot express nested structure.
 
@@ -166,7 +166,7 @@ The audit records the source label (for example `env:DAYFLOW_AUDIT_HOME`) with t
 - Diagnostics use the form `<source>:<json-pointer>: <problem>; expected <x>; fix <y>`, with `<source>` from the label set in section 5.
 - **Order and short-circuits.** A file that is not valid UTF-8 or JSON, or has a duplicate key, reports only its parse diagnostics. A project file whose `schema_version` is missing or unsupported reports only that one diagnostic. Otherwise all errors are collected before reporting, in this order: the project file, the machine-local sources (file, environment, flags), the task override record, then the cross-field rules in section 6 in their listed order. Within one source, errors follow document order (the position of the offending key or value in the text).
 - Diagnostics never echo machine-local values or credential-shaped values; they print `<redacted>`.
-- Example: `.workflow/config.json:/commands/build/cwd: path contains '..'; expected a repository-relative POSIX path; fix remove '..' segments`.
+- Example: `kordrun.config.json:/commands/build/cwd: path contains '..'; expected a repository-relative POSIX path; fix remove '..' segments`.
 
 ## 9. Secrets, gates and CI readiness
 
@@ -200,7 +200,7 @@ A task profile change is an `applied_overrides` entry and normally also appears 
 
 ## 11. Worked examples
 
-All use the Dayflow example as the project layer unless stated; project file path label `.workflow/config.json` (placeholder).
+All use the Dayflow example as the project layer unless stated; project file path label `kordrun.config.json` (selected name; loader not implemented).
 
 - **(a) Default resolution.** No task overrides. Effective: remote `origin`, base `origin/main`, prefixes `feat/` and `bug/`, delivery `pull-request`, concurrency 3/2, profiles from the project file. A feature task `x` started on 2026-12-05 gets branch `feat/2026-12-05-x`. `applied_overrides: []`.
 - **(b) Task lowers implementers.** User instruction "use one implementer" → `/concurrency/max_implementers` 1 ≤ 2: accepted. Entry `{layer: "task", pointer: "/concurrency/max_implementers", value: 1, source: "user-instruction", evidence: "docs/tasks/<id>/prompts/001.md"}`.
@@ -210,8 +210,8 @@ All use the Dayflow example as the project layer unless stated; project file pat
 - **(f) Environment-forced subagent model.** Project implementer `opus`/`high`; the dispatch sends `model: "opus"`; the user's environment sets `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`; telemetry resolves another model. Audit: `configured_model: "opus"`, `requested_model: "opus"`, `observed_model: <telemetry value>` (null if unknown). No `applied_overrides` entry: the environment is observed, not a layer.
 - **(g) Task `--branch` reuse.** Launch `--branch feat/existing`, which exists locally → reused (`branch_mode: existing-local`), no base. Entry `{layer: "task", pointer: "/task/branch", value: "feat/existing", source: "launch-argument", evidence: "docs/tasks/<id>/task.json"}`. Adding `--base origin/main` is an error ("--base is only for a new branch", `start-task.mjs:95-96`). Resuming accepts no new branch or base.
 - **(h) Task sets `verification.rules: []`.** Error: `task:<prompt path>:/verification/rules: the task layer cannot set this field; expected no task value; fix use /task/extra_verification to add checks, or change the project file through review`.
-- **(i) Project 2, task 3 active agents.** Project `max_active_agents: 2`, task 3 → error naming both: `task:<prompt path>:/concurrency/max_active_agents = 3 exceeds .workflow/config.json:/concurrency/max_active_agents = 2 (project); expected ≤ 2; fix lower the task value`.
-- **(j) Fixed-field conflicts.** `--workflow bug --branch feat/x` → error naming `task:launch-argument:/task/branch` and `.workflow/config.json:/tasks/branch_prefixes/bug`: "bug work requires a branch starting with the configured `tasks.branch_prefixes.bug` (`bug/`)". A later instruction "switch to feat/y" → `task:<prompt path>:/task/branch: branch/base/workflow are fixed for this task; start a new task`.
+- **(i) Project 2, task 3 active agents.** Project `max_active_agents: 2`, task 3 → error naming both: `task:<prompt path>:/concurrency/max_active_agents = 3 exceeds kordrun.config.json:/concurrency/max_active_agents = 2 (project); expected ≤ 2; fix lower the task value`.
+- **(j) Fixed-field conflicts.** `--workflow bug --branch feat/x` → error naming `task:launch-argument:/task/branch` and `kordrun.config.json:/tasks/branch_prefixes/bug`: "bug work requires a branch starting with the configured `tasks.branch_prefixes.bug` (`bug/`)". A later instruction "switch to feat/y" → `task:<prompt path>:/task/branch: branch/base/workflow are fixed for this task; start a new task`.
 - **(k) Environment variable and machine-local file.** Both `DAYFLOW_AUDIT_HOME` (absolute) and the file set the audit directory → the variable wins. Audit: `{layer: "machine-local", pointer: "/machine/audit_data_dir", value: "<redacted>", source: "env:DAYFLOW_AUDIT_HOME", evidence: null}`.
 
 ## 12. Mapping of current Dayflow assumptions
@@ -252,13 +252,13 @@ Every value in the [Dayflow example](workflow-config/examples/dayflow.example.js
 
 ## 13. Steps 4–5 implementation and migration
 
-Nothing below is delivered.
+Step 4 is complete; the step 5 work below is not delivered.
 
-- **Step 4:** the schema and this contract move to the new repository as the authoritative source. Dayflow keeps its example and all task audits.
+- **Step 4 complete:** the schema and this contract were extracted into [Kordrun](https://github.com/mmihaylov94/kordrun), now the authoritative home for shared development. Dayflow retains its working tooling, example and historical task audits until migration acceptance.
 - **Step 5:**
   1. A strict loader and validator built from the [validation cases](workflow-config/VALIDATION_CASES.md), tested on Linux and Windows CI.
   2. Replace hardcoded consumers one at a time: launcher, task recorder, fingerprint root, validator profiles, then the test and CI skills. The existing `workflow.test.mjs` passes unchanged, and the resolved Dayflow configuration equals today's constants.
-  3. Activate Dayflow's file at the final path, chosen with the package name, only once it is consumed.
+  3. Activate Dayflow's root `kordrun.config.json` only once it is consumed.
   4. Add `config-resolution` audit evidence, and have the launcher record its raw launch arguments in `task.json` so `launch-argument` overrides can be verified (section 4).
   5. Rename shared `dayflow-*` names and `DAYFLOW_*` variables, reading the old names during the transition.
   6. A real second project waits for step 10.

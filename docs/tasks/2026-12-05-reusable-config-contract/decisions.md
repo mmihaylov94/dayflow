@@ -57,3 +57,15 @@ After the G8 wave joined, the coordinator mechanically applied the docs updater'
 ## D-09 (Codex, 2026-12-05T07:53:23.310Z) PR review follow-up
 
 Accept the follow-up findings on all-applicable CI readiness, required-but-undeclared outcomes, case-insensitive HEAD refusal, and F-01 summary accuracy. Apply [correction evidence 010](evidence/010-review-corrections.md). This supersedes D-08's N1/N2 deferral; both are resolved. Preserve original evidence and append the F-01 correction rather than rewriting the historical report. F-01 owner acceptance and the step 4 filename remain pending. Direct Codex work; no Claude agent dispatches or additional captured metrics are claimed.
+
+## D-10 (owner, recorded by Codex 2026-12-05T08:50:36.158Z) F-01 accepted
+
+The owner explicitly accepted F-01; see [prompt 003](prompts/003.md) and [acceptance evidence 012](evidence/012-owner-acceptance.md). This closes the owner-acceptance item left open in D-09. Preserve the corrected observations and their limits. Proceed to step 4 naming and extraction preparation; repository name, visibility and config filename remain undecided.
+
+## D-11 (owner direction, recorded by Codex 2026-12-05T09:46:19.431Z) Kordrun and private packaging
+
+Use `kordrun` as the repository/package name and `kordrun.config.json` as the project configuration filename. The owner wants private packaging, with no public distribution. See [prompt 004](prompts/004.md) and [decision evidence 013](evidence/013-kordrun-decision.md). This closes the filename decision; it does not implement the loader.
+
+## D-12 (owner, 2026-12-05) Public Kordrun source
+
+The owner authorized public GitHub visibility in [prompt 005](prompts/005.md), superseding D-11's private-repository choice. The npm package remains local and unpublished. Kordrun is now PUBLIC; active ruleset 28811356 requires both tooling checks and a PR with no bypass actors. See [Kordrun PR #1](https://github.com/mmihaylov94/kordrun/pull/1) for the documentation/audit follow-up. Earlier private-creation evidence remains historical.

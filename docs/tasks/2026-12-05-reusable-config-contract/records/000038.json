@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "sequence": 38,
+  "recorded_at": "2026-12-05T10:04:56.112Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "kordrun-public-and-protected",
+    "next_action": "Continue step 5 in Kordrun after the documentation follow-up; Dayflow migration waits for its acceptance stage.",
+    "open_items": [],
+    "summary": "Owner subsequently authorized public Kordrun source visibility; npm packaging remains local and unpublished. Step 4 extraction, CI and main protection are delivered. See prompts/005.md, D-12 and Kordrun PR #1. Dayflow notes remain local and uncommitted."
+  },
+  "evidence": null
+}

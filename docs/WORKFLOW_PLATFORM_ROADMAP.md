@@ -1,13 +1,13 @@
 # Workflow platform roadmap
 
 Updated: 2026-12-05.
-Status: steps 1 and 2 closed for progression. The remaining support limitations have explicit follow-up gates below; they are not reported as fixed or verified. Step 3: contract designed; not implemented (no workflow tool reads it). Next: step 4, create the dedicated repository.
+Status: steps 1 and 2 closed for progression. The remaining support limitations have explicit follow-up gates below; they are not reported as fixed or verified. Step 3: contract designed; not implemented (no workflow tool reads it). F-01 accepted by the owner on 2026-12-05. Step 4 complete: extracted into the public [Kordrun repository](https://github.com/mmihaylov94/kordrun), with local packaging verified and required Linux/Windows checks enforced. Next: step 5 in Kordrun. Name: `kordrun`; selected project config: `kordrun.config.json`. Package distribution remains local; npm publication is disabled.
 
 This roadmap covers the development workflows, their distribution across projects, and centralized audit logging. It does not change the Dayflow app's release scope. The current foundation is merged through [PR #9](https://github.com/mmihaylov94/dayflow/pull/9): feature and bug workflows, role-specific agents, token capture, coordinator attribution, and the task audit recorder.
 
 ## Target
 
-One dedicated repository, a versioned Claude plugin plus npm tooling, small configuration files in each project, and one local collector per computer/VM feeding a central PostgreSQL service.
+One public dedicated source repository, a versioned Claude plugin plus a locally installable npm-format package, small configuration files in each project, and one local collector per computer/VM feeding a central PostgreSQL service.
 
 Plans, prompts, clarification answers and decisions remain in each project's Git history. The database provides centralized measurement and searchable references. Extraction and packaging come before PostgreSQL integration, so central logging is built in its permanent home.
 
@@ -33,7 +33,7 @@ Items below retain their original order; progress is noted inline. Preserve the 
 
 4. **Create the dedicated repository.**
 
-   Choose its name and visibility, then extract the shared tooling, agents, skills, tests and documentation with their provenance. Establish its own CI and branch protection. Keep historical Dayflow task audits in Dayflow. From this point, shared improvements belong in the new repository.
+   Completed: public `mmihaylov94/kordrun`, project config `kordrun.config.json`. Shared tooling, inactive agent/skill templates, tests and documentation were extracted with their provenance. Linux/Windows CI and required merge checks are active; [Kordrun PR #1](https://github.com/mmihaylov94/kordrun/pull/1) records the public repository follow-up. Keep historical Dayflow task audits in Dayflow. From this point, shared improvements belong in the new repository.
 
 5. **Generalize the implementation.**
 
@@ -45,7 +45,7 @@ Items below retain their original order; progress is noted inline. Preserve the 
 
 7. **Package the command-line tools and collector.**
 
-   Produce an installable npm package with commands for initialization, project registration, diagnostics, reporting, service management, updates and removal. Installation must work without a Dayflow checkout. Add version compatibility checks, reproducible version selection and rollback. Updating the package must also update the running service safely.
+   Produce a locally installable npm-format package (no public registry publication) with commands for initialization, project registration, diagnostics, reporting, service management, updates and removal. Installation must work without a Dayflow checkout. Add version compatibility checks, reproducible version selection and rollback. Updating the package must also update the running service safely.
 
 8. **Package permission profiles and settings management.**
 
@@ -89,7 +89,7 @@ These are tracked conditions for the named stages. Closing step 2 does not close
 
 | ID | Remaining item and present limit | Owning stage | Acceptance evidence |
 | --- | --- | --- | --- |
-| F-01 | Latest bounded feature planning/critique has not yet been exercised in a live feature run. | 3, using the configuration-contract task | Review actual planner/critic calls, reuse, critique dispositions, independent review and verification records. Preserve partial telemetry and report coordinator share and repeated checks without claiming controlled savings. Status: the step 3 configuration-contract run supplied the live evidence (see its [task audit](tasks/2026-12-05-reusable-config-contract/) and [corrected F-01 observations](tasks/2026-12-05-reusable-config-contract/evidence/010-review-corrections.md)); owner acceptance is pending, so the item is not closed. |
+| F-01 | Closed 2026-12-05: live bounded feature planning/critique evidence accepted by the owner. | 3, using the configuration-contract task | Review actual planner/critic calls, reuse, critique dispositions, independent review and verification records. Preserve partial telemetry and report coordinator share and repeated checks without claiming controlled savings. Status: the step 3 configuration-contract run supplied the live evidence (see its [task audit](tasks/2026-12-05-reusable-config-contract/) and [corrected F-01 observations](tasks/2026-12-05-reusable-config-contract/evidence/010-review-corrections.md)); the owner [accepted F-01 on 2026-12-05](tasks/2026-12-05-reusable-config-contract/evidence/012-owner-acceptance.md). The recovered process defect and provisional telemetry limits remain recorded; no controlled savings are claimed. |
 | F-02 | Startup lock-publication failures and rare simultaneous starts can defer recovery to the next five-minute scheduler trigger; events during downtime may be lost. | 9, background-service acceptance, before rollout at 10 | Exercise transient startup failure, concurrent starts, worker crash and whole-process restart. Demonstrate one healthy owner, retained stored events, bounded recovery and truthful diagnostics; document any remaining event-loss window. Fix failed acceptance cases or narrow the supported behavior explicitly. |
 | F-03 | A custom Claude settings location may differ from the file edited by setup. `--settings` exists; actual consumption with `CLAUDE_CONFIG_DIR` is unverified. | 8, settings/permissions acceptance | Verify default and custom settings in the CLI and VS Code with a real request and capture. Check precedence, setup/revert and preservation of foreign settings; identify unsupported combinations without claiming effective capture. |
 | F-04 | Windows installation was tested with a non-elevated administrator-group account, not a standard user. | 9, before advertising standard-user support or rollout at 10 | Exercise install, start, sign-in startup, stop, update and uninstall as an actual standard user. Resolve failures or explicitly restrict the support matrix. Keep separate battery/console-visibility limits from the collector guide. |
