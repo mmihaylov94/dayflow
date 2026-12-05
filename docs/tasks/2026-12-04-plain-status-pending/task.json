@@ -1,0 +1,12 @@
+{
+  "id": "2026-12-04-plain-status-pending",
+  "created_at": "2026-12-04T22:31:23.777Z",
+  "workflow": "bug",
+  "branch": "bug/2026-12-04-plain-status-pending",
+  "branch_mode": "new",
+  "base_ref": "origin/main",
+  "base_commit": "93d6c3f4ddbe50130588c72d3d4096f23ede6844",
+  "session_id": null,
+  "delivery": "pull-request",
+  "initial_state": "initialized"
+}

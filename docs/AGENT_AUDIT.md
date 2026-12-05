@@ -119,7 +119,8 @@ wrote. During an update the record is written first and also keeps the values be
 failed or interrupted setup can be rerun or reverted safely; rerunning setup completes it.
 `telemetry revert` and `uninstall` remove only keys that still hold a value setup wrote and report
 changed keys by name. While an update is pending, `telemetry status` and `status --json` report
-`record_pending` with a warning; the plain `status` summary line does not show it. Managed settings
+`record_pending` with a warning, and plain `status` prints the same warning on a `Warning:` line
+after the `Telemetry:` line. Managed settings
 are checked only at a known path, so `status` may show `effective=unknown`.
 
 ### Limits

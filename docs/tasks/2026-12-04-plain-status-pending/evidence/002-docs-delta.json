@@ -1,0 +1,11 @@
+{
+  "before_fingerprint": "5d2be7ce05831c137431f3e852887779235f0065087600b882e8680b559599d3",
+  "after_fingerprint": "ca388b95d3805f0da024929a7f235f645b8691e5cf768ea549cccd7c0299299b",
+  "unchanged": false,
+  "added": [],
+  "removed": [],
+  "changed": [
+    "docs/AGENT_AUDIT.md",
+    "docs/WORKFLOW_PLATFORM_ROADMAP.md"
+  ]
+}
