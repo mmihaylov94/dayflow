@@ -33,7 +33,7 @@ Day-specific tasks can use title prefixes such as `[Mon]`. v1 has no separate da
 | [Task recording and verification reuse](docs/WORKFLOW_AUDIT_RECORDS.md) | Timestamped records, generated status and content-delta evidence |
 | [Agent execution audit](docs/AGENT_AUDIT.md) | Agent calls, models, effort, duration and token analysis |
 | [Workflow source review](docs/WORKFLOW_SOURCES.md) | Existing skills reviewed and adapted from the other repositories |
-| [Pull request CI](docs/CI.md) | Android tests, lint, builds and report artifacts before merge |
+| [Pull request CI](docs/CI.md) | Required Android and workflow tooling checks before merge |
 
 ## Technology direction
 
@@ -56,8 +56,9 @@ The [agent audit](docs/AGENT_AUDIT.md) records execution metadata and observed t
 The [Dayflow CI workflow](docs/CI.md) defines an **Android checks** job for PRs targeting `main`,
 including drafts and subsequent pushes. It checks the source branch's exact commit, runs the full
 Gradle build (host tests, shared-source checks, lint and APK assembly), checks exported Room schemas,
-and retains diagnostic reports for seven days. It does not run device UI tests. Requiring its success
-before merging is a separate `main` ruleset setting; activation and verification are documented in the guide.
+and retains diagnostic reports for seven days. It does not run device UI tests. Workflow tooling CI
+also runs Node tests and validation on Linux and Windows. All three checks are required by the active
+`main` ruleset. Description edits and readiness changes do not rerun CI; every new source commit does.
 
 ## Mobile app setup
 

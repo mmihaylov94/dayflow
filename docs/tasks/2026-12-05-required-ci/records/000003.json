@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "sequence": 3,
+  "recorded_at": "2026-12-05T05:40:11.046Z",
+  "event": {
+    "type": "delivery",
+    "state": "local-complete",
+    "evidence_path": "evidence/local-verification.md",
+    "head_sha": null,
+    "pr_url": null,
+    "open_items": [
+      "Publish and verify current-head hosted checks",
+      "Observe description/readiness changes without extra runs",
+      "Owner review and merge of CI PR"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/local-verification.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "c7cfbeb10eea38f00e1a377245532695e10190c01c9889f1185a736d3bc9965c"
+  }
+}

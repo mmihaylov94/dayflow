@@ -1,0 +1,75 @@
+{
+  "id": 28598367,
+  "name": "Protect main",
+  "target": "branch",
+  "source_type": "Repository",
+  "source": "mmihaylov94/dayflow",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "exclude": [],
+      "include": [
+        "refs/heads/main"
+      ]
+    }
+  },
+  "rules": [
+    {
+      "type": "deletion"
+    },
+    {
+      "type": "non_fast_forward"
+    },
+    {
+      "type": "pull_request",
+      "parameters": {
+        "required_approving_review_count": 0,
+        "dismiss_stale_reviews_on_push": false,
+        "required_reviewers": [],
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "required_review_thread_resolution": false,
+        "require_extra_approval_for_unattributed_changes": true,
+        "allowed_merge_methods": [
+          "merge",
+          "squash",
+          "rebase"
+        ]
+      }
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": true,
+        "do_not_enforce_on_create": false,
+        "required_status_checks": [
+          {
+            "context": "Android checks",
+            "integration_id": 15368
+          },
+          {
+            "context": "Workflow tooling checks (Linux)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Workflow tooling checks (Windows)",
+            "integration_id": 15368
+          }
+        ]
+      }
+    }
+  ],
+  "node_id": "RRS_lACqUmVwb3NpdG9yec5YRzG8zgG0YF8",
+  "created_at": "2026-12-02T21:39:22.031+02:00",
+  "updated_at": "2026-12-05T07:37:51.229+02:00",
+  "bypass_actors": [],
+  "current_user_can_bypass": "never",
+  "_links": {
+    "self": {
+      "href": "https://api.github.com/repos/mmihaylov94/dayflow/rulesets/28598367"
+    },
+    "html": {
+      "href": "https://github.com/mmihaylov94/dayflow/rules/28598367"
+    }
+  }
+}

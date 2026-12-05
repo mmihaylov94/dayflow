@@ -6,10 +6,16 @@ the proposed branch commit. It does not test GitHub's synthetic merge commit or 
 
 ## When it runs
 
-Opening a PR, pushing commits, reopening it, marking it ready or editing it triggers the workflow.
-The edit event also covers retargeting a PR to `main`. Draft PRs run normally. There are no path
-filters or draft-only skips, so a required check will not remain missing on documentation-only PRs.
-A newer run cancels an older run for the same PR. Closing/merging a PR is not a trigger.
+Both workflows run when a PR targeting `main` is opened, receives a new source commit
+(`synchronize`), or is reopened. Draft PRs and documentation-only commits run normally; there are
+no path filters or draft skips. Title/description edits and draft/readiness changes do not start
+runs or cancel checks already running. A new qualifying run cancels an older run for the same PR.
+Closing or merging is not a trigger.
+
+Retargeting an existing PR to `main` is an edit and does not trigger a run by itself. If current-head
+checks are missing, close and reopen the PR (or push the next source commit) to run both workflows.
+Missing required checks block merging. Existing branches must include this workflow change to use
+these triggers; an older workflow revision can still run on metadata edits.
 
 ## Checks
 
@@ -49,35 +55,37 @@ node --test tools/workflow/workflow.test.mjs tools/workflow/agent-audit.test.mjs
 node tools/workflow/validate.mjs
 ~~~
 
-It has its own concurrency group, so it never cancels Android checks, which are unchanged. The opt-in
-real scheduled-task and real-Claude tests do not run there. These checks are not required by any
-repository rule; making them required is a separate GitHub setting, to be chosen after a hosted run
-using the exact check names above.
+It has its own concurrency group, so it never cancels Android checks. The opt-in real scheduled-task
+and real-Claude tests do not run there. Both tooling jobs are required by the active `main` ruleset,
+alongside Android checks.
 
 Hosted results are recorded per pull request in the task's delivery record, not in this guide.
 
-## Merge requirement and activation
+## Required merge checks
 
-The file must be committed to a branch and included in a PR targeting `main` for its first hosted run.
-After that run succeeds, merge the workflow through normal review. Existing PRs may need to bring in
-the workflow from `main` and push an update to get their first run; no old result is invented.
+The active [Protect main ruleset](https://github.com/mmihaylov94/dayflow/rules/28598367) requires
+these exact check names from GitHub Actions (app ID 15368), verified on 2026-12-05:
 
-Running CI and requiring CI are separate GitHub settings. To block merging on failed/missing CI,
-add **Android checks** from GitHub Actions to the existing `main` ruleset's required status checks.
-Select the exact check GitHub presents after the first run; keep the job name stable. Require branches
-to be up to date if checks must cover the latest `main` incorporated into the source branch. This
-workflow deliberately checks the source commit; it does not itself prove compatibility with later
-changes to `main`. Manual closing without merging is separate from merge protection.
+- **Android checks**
+- **Workflow tooling checks (Linux)**
+- **Workflow tooling checks (Windows)**
 
-No repository rule is changed by adding this file. Hosted execution and rule activation must be
-recorded separately; a local Gradle build is not proof of a successful GitHub-hosted run.
+Branches must be up to date with `main`, and the ruleset has no bypass actors. Pull requests remain
+required; branch deletion and force pushes remain blocked. Manual closing without merging is separate.
+Preserve the stable job names and verify checks for the current PR head before merging.
+
+Workflow files define execution; the GitHub ruleset separately enforces merge requirements.
+The task audit contains [before](tasks/2026-12-05-required-ci/evidence/ruleset-before.json) and
+[after](tasks/2026-12-05-required-ci/evidence/ruleset-after.json) ruleset snapshots.
+A local test pass does not prove a hosted run passed. These workflows check the source commit;
+the up-to-date rule ensures later changes to `main` must be incorporated before merging.
 
 ## Local verification
 
 Use `.\gradlew.bat --no-daemon --stacktrace --continue build` from `apps/mobile` in PowerShell
 (or `./gradlew` on Linux). Review `git status --short --untracked-files=all -- composeApp/schemas`
 from that directory after building. An empty result means committed schemas still match.
-For workflow syntax, run `actionlint .github/workflows/android-ci.yml` from the repository root.
+For workflow syntax, run `actionlint .github/workflows/android-ci.yml .github/workflows/workflow-tools.yml` from the repository root.
 The [task audit](tasks/2026-12-03-android-pr-ci/verification.md) records what was actually verified.
 
 References: [pull request triggers and head SHA](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request),
