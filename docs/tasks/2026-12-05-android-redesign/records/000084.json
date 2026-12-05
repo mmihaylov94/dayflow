@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "sequence": 84,
+  "recorded_at": "2026-12-05T15:27:51.148Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D034",
+    "worker_id": "W-impl",
+    "mode": "replacement",
+    "role": "dayflow-implementer",
+    "runtime_id": null,
+    "profile": {
+      "model": "opus",
+      "effort": "high"
+    },
+    "phase": "implement",
+    "group": "G11",
+    "dependencies": [
+      "D033"
+    ],
+    "ownership": [
+      "apps/mobile/composeApp/build.gradle.kts",
+      "apps/mobile/gradle/libs.versions.toml",
+      "apps/mobile/composeApp/src/androidDeviceTest/**"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/034-implementer-prompt.md",
+    "reason": "Prior runtime a6598debb7b8df880 belongs to an earlier session and cannot be resumed."
+  },
+  "evidence": {
+    "path": "agents/034-implementer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "1909d7b377c40db52b1f4aa4f2a058823e25c813bc21b740f42ce219ee5d5f80"
+  }
+}

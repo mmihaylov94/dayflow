@@ -8,12 +8,16 @@ import androidx.compose.ui.unit.dp
 import app.dayflow.task.Category
 
 /**
- * The planner's icons (A-07): Google Material Icons, filled style, 24 dp, Apache License 2.0.
+ * The planner's icons (A-07, P-12): Google Material Icons, 24 dp, Apache License 2.0. Controls use the filled set; the
+ * category icons and Back use the outlined set (D-31).
  *
  * Each path string is the icon's `pathData`, copied verbatim from the Material Icons vector assets bundled with
- * Android Studio 2026.2.2 (Vector Asset Studio, `images/material/icons/materialicons/<name>/baseline_<name>_24.xml`).
- * Icon versions come from that bundle's `icons_metadata.txt` and are noted beside each icon. The strings are parsed
- * at runtime by Compose's common path parser, so no icon library is needed.
+ * Android Studio 2026.2.2 (Vector Asset Studio, inside `plugins/android/lib/android.jar`): filled icons from
+ * `images/material/icons/materialicons/<name>/baseline_<name>_24.xml`, outlined icons from
+ * `images/material/icons/materialiconsoutlined/<name>/outline_<name>_24.xml`. Icon versions come from that bundle's
+ * `icons_metadata.txt` and are noted beside each icon. The one icon missing from that bundle, the outlined `eco` leaf,
+ * comes verbatim from the google/material-design-icons repository at a pinned commit, noted beside it. The strings are
+ * parsed at runtime by Compose's common path parser, so no icon library is needed.
  */
 internal object PlannerIcons {
     /** `add`, v21. */
@@ -27,7 +31,7 @@ internal object PlannerIcons {
         materialIcon("ChevronLeft", "M15.41,7.41L14,6l-6,6 6,6 1.41,-1.41L10.83,12z", autoMirror = true)
     }
 
-    /** `chevron_right`, v16. Mirrored in right-to-left layouts. */
+    /** `chevron_right`, v16: next week and a collapsed category. Mirrored in right-to-left layouts. */
     val ChevronRight: ImageVector by lazy {
         materialIcon("ChevronRight", "M10,6L8.59,7.41 13.17,12l-4.58,4.59L10,18l6,-6z", autoMirror = true)
     }
@@ -37,7 +41,7 @@ internal object PlannerIcons {
         materialIcon("Delete", "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z")
     }
 
-    /** `expand_more`, v14. Rotated half a turn while a category is expanded. */
+    /** `expand_more`, v14: an expanded category. */
     val ExpandMore: ImageVector by lazy { materialIcon("ExpandMore", "M16.59,8.59L12,13.17 7.41,8.59 6,10l6,6 6,-6z") }
 
     /** `undo`, v13: the swipe-to-reopen reveal. Mirrored in right-to-left layouts. */
@@ -50,71 +54,91 @@ internal object PlannerIcons {
         )
     }
 
-    /** `work`, v12: Work Tasks. */
+    /** `arrow_back`, v17 (outlined set): the editor's Back button. Mirrored in right-to-left layouts. */
+    val ArrowBack: ImageVector by lazy {
+        materialIcon("ArrowBack", "M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z", autoMirror = true)
+    }
+
+    /**
+     * `work_outline`, v12 (outlined set): Work Tasks, the briefcase. The outlined set's `work` is a solid briefcase, so
+     * the hollow `work_outline` is the outline form.
+     */
     private val Work: ImageVector by lazy {
         materialIcon(
-            "Work",
-            "M20,6h-4L16,4c0,-1.11 -0.89,-2 -2,-2h-4c-1.11,0 -2,0.89 -2,2v2L4,6c-1.11,0 -1.99,0.89 -1.99,2L2,19c0,1.11 " +
-                "0.89,2 2,2h16c1.11,0 2,-0.89 2,-2L22,8c0,-1.11 -0.89,-2 -2,-2zM14,6h-4L10,4h4v2z",
+            "WorkOutline",
+            "M14,6L14,4h-4v2h4zM4,8v11h16L20,8L4,8zM20,6c1.11,0 2,0.89 2,2v11c0,1.11 -0.89,2 -2,2L4,21c-1.11,0 -2,-0.89 " +
+                "-2,-2l0.01,-11c0,-1.11 0.88,-2 1.99,-2h4L8,4c0,-1.11 0.89,-2 2,-2h4c1.11,0 2,0.89 2,2v2h4z",
         )
     }
 
-    /** `school`, v12: Personal Development. */
-    private val School: ImageVector by lazy {
-        materialIcon("School", "M5,13.18v4L12,21l7,-3.82v-4L12,17l-7,-3.82zM12,3L1,9l11,6 9,-4.91V17h2V9L12,3z")
+    /**
+     * `eco` (outlined): Personal Development, the leaf (T-05). Not in the Android Studio bundle, so copied verbatim from
+     * google/material-design-icons, `src/action/eco/materialiconsoutlined/24px.svg` at commit
+     * 10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7 (Apache License 2.0); the SVG's transparent bounding rect is omitted.
+     */
+    private val Eco: ImageVector by lazy {
+        materialIcon(
+            "Eco",
+            "M6.05,8.05c-2.73,2.73-2.73,7.17,0,9.9C7.42,19.32,9.21,20,11,20s3.58-0.68,4.95-2.05C19.43,14.47,20,4,20,4 " +
+                "S9.53,4.57,6.05,8.05z M14.54,16.54C13.59,17.48,12.34,18,11,18c-0.89,0-1.73-0.25-2.48-0.68c0.92-2.88," +
+                "2.62-5.41,4.88-7.32 c-2.63,1.36-4.84,3.46-6.37,6c-1.48-1.96-1.35-4.75,0.44-6.54C9.21,7.72,14.04,6.65," +
+                "17.8,6.2C17.35,9.96,16.28,14.79,14.54,16.54z",
+        )
     }
 
-    /** `event`, v19: Events. */
+    /** `event`, v19 (outlined set): Events, the calendar. */
     private val Event: ImageVector by lazy {
         materialIcon(
             "Event",
-            "M17,12h-5v5h5v-5zM16,1v2L8,3L8,1L6,1v2L5,3c-1.11,0 -1.99,0.9 -1.99,2L3,19c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 " +
-                "2,-2L21,5c0,-1.1 -0.9,-2 -2,-2h-1L18,1h-2zM19,19L5,19L5,8h14v11z",
+            "M19,4h-1L18,2h-2v2L8,4L8,2L6,2v2L5,4c-1.11,0 -1.99,0.9 -1.99,2L3,20c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 " +
+                "2,-2L21,6c0,-1.1 -0.9,-2 -2,-2zM19,20L5,20L5,10h14v10zM19,8L5,8L5,6h14v2zM12,13h5v5h-5z",
         )
     }
 
-    /** `shopping_cart`, v18: Shopping. */
+    /** `shopping_cart`, v18 (outlined set): Shopping, the cart. */
     private val ShoppingCart: ImageVector by lazy {
         materialIcon(
             "ShoppingCart",
-            "M7,18c-1.1,0 -1.99,0.9 -1.99,2S5.9,22 7,22s2,-0.9 2,-2 -0.9,-2 -2,-2zM1,2v2h2l3.6,7.59 -1.35,2.45c-0.16,0.28 " +
-                "-0.25,0.61 -0.25,0.96 0,1.1 0.9,2 2,2h12v-2L7.42,15c-0.14,0 -0.25,-0.11 -0.25,-0.25l0.03,-0.12 " +
-                "0.9,-1.63h7.45c0.75,0 1.41,-0.41 1.75,-1.03l3.58,-6.49c0.08,-0.14 0.12,-0.31 0.12,-0.48 0,-0.55 " +
-                "-0.45,-1 -1,-1L5.21,4l-0.94,-2L1,2zM17,18c-1.1,0 -1.99,0.9 -1.99,2s0.89,2 1.99,2 2,-0.9 2,-2 -0.9,-2 -2,-2z",
+            "M15.55,13c0.75,0 1.41,-0.41 1.75,-1.03l3.58,-6.49c0.37,-0.66 -0.11,-1.48 -0.87,-1.48L5.21,4l-0.94,-2L1,2v2h2" +
+                "l3.6,7.59 -1.35,2.44C4.52,15.37 5.48,17 7,17h12v-2L7,15l1.1,-2h7.45zM6.16,6h12.15l-2.76,5L8.53,11L6.16," +
+                "6zM7,18c-1.1,0 -1.99,0.9 -1.99,2S5.9,22 7,22s2,-0.9 2,-2 -0.9,-2 -2,-2zM17,18c-1.1,0 -1.99,0.9 -1.99,2" +
+                "s0.89,2 1.99,2 2,-0.9 2,-2 -0.9,-2 -2,-2z",
         )
     }
 
-    /** `shuffle`, v14: Random. */
-    private val Shuffle: ImageVector by lazy {
+    /** `auto_awesome`, v14 (outlined set, three paths): Random, the sparkle. */
+    private val AutoAwesome: ImageVector by lazy {
         materialIcon(
-            "Shuffle",
-            "M10.59,9.17L5.41,4 4,5.41l5.17,5.17 1.42,-1.41zM14.5,4l2.04,2.04L4,18.59 5.41,20 17.96,7.46 20,9.5L20,4h-5.5zM" +
-                "14.83,13.41l-1.41,1.41 3.13,3.13L14.5,20L20,20v-5.5l-2.04,2.04 -3.13,-3.13z",
+            "AutoAwesome",
+            "M19,9l1.25,-2.75l2.75,-1.25l-2.75,-1.25l-1.25,-2.75l-1.25,2.75l-2.75,1.25l2.75,1.25z",
+            "M19,15l-1.25,2.75l-2.75,1.25l2.75,1.25l1.25,2.75l1.25,-2.75l2.75,-1.25l-2.75,-1.25z",
+            "M11.5,9.5L9,4L6.5,9.5L1,12l5.5,2.5L9,20l2.5,-5.5L17,12L11.5,9.5zM9.99,12.99L9,15.17l-0.99,-2.18L5.83,12" +
+                "l2.18,-0.99L9,8.83l0.99,2.18L12.17,12L9.99,12.99z",
         )
     }
 
-    /** `fitness_center`, v12: Fitness. */
+    /** `fitness_center`, v12 (outlined set): Fitness, the dumbbell. */
     private val FitnessCenter: ImageVector by lazy {
         materialIcon(
             "FitnessCenter",
             "M20.57,14.86L22,13.43 20.57,12 17,15.57 8.43,7 12,3.43 10.57,2 9.14,3.43 7.71,2 5.57,4.14 4.14,2.71 " +
                 "2.71,4.14l1.43,1.43L2,7.71l1.43,1.43L2,10.57 3.43,12 7,8.43 15.57,17 12,20.57 13.43,22l1.43,-1.43L16.29," +
-                "22l2.14,-2.14 1.43,1.43 1.43,-1.43 -1.43,-1.43L22,16.29z",
+                "22l2.14,-2.14 1.43,1.43 1.43,-1.43 -1.43,-1.43L22,16.29l-1.43,-1.43z",
         )
     }
 
     fun forCategory(category: Category): ImageVector = when (category) {
         Category.WORK_TASKS -> Work
-        Category.PERSONAL_DEVELOPMENT -> School
+        Category.PERSONAL_DEVELOPMENT -> Eco
         Category.EVENTS -> Event
         Category.SHOPPING -> ShoppingCart
-        Category.RANDOM -> Shuffle
+        Category.RANDOM -> AutoAwesome
         Category.FITNESS -> FitnessCenter
     }
 }
 
-/** A 24 dp Material icon from SVG path data; `Icon` tints it with the content colour. */
-private fun materialIcon(name: String, pathData: String, autoMirror: Boolean = false): ImageVector =
+/** A 24 dp Material icon from one or more SVG paths; `Icon` tints it with the content colour. */
+private fun materialIcon(name: String, vararg pathData: String, autoMirror: Boolean = false): ImageVector =
     ImageVector.Builder(
         name = name,
         defaultWidth = 24.dp,
@@ -123,5 +147,5 @@ private fun materialIcon(name: String, pathData: String, autoMirror: Boolean = f
         viewportHeight = 24f,
         autoMirror = autoMirror,
     )
-        .addPath(pathData = addPathNodes(pathData), fill = SolidColor(Color.Black))
+        .apply { pathData.forEach { addPath(pathData = addPathNodes(it), fill = SolidColor(Color.Black)) } }
         .build()

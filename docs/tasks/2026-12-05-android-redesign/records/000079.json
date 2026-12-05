@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "sequence": 79,
+  "recorded_at": "2026-12-05T15:11:33.614Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D032",
+    "worker_id": "W-planner",
+    "mode": "replacement",
+    "role": "dayflow-planner",
+    "runtime_id": null,
+    "profile": {
+      "model": "opus",
+      "effort": "high"
+    },
+    "phase": "plan",
+    "group": "G9",
+    "dependencies": [],
+    "ownership": [
+      "READ ONLY"
+    ],
+    "snapshot": "8d9b8ea clean",
+    "prompt_path": "agents/032-planner-prompt.md",
+    "reason": "Prior runtime ab72dcea29d60ce76 belongs to an earlier session and cannot be resumed."
+  },
+  "evidence": {
+    "path": "agents/032-planner-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "80fda7e09cb5a6119b8b6d6c5d1f3ab29fa5875e85da1fdc6241d5cfa3aa4911"
+  }
+}

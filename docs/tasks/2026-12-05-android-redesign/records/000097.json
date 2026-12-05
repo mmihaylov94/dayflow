@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "sequence": 97,
+  "recorded_at": "2026-12-05T17:10:51.199Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "verify",
+    "next_action": "Join D040 and D041.",
+    "open_items": [
+      "Final build and R/V rerun on the final snapshot",
+      "Targeted re-review",
+      "Evidence 012 and PR comment",
+      "Publication and CI",
+      "Spoken TalkBack walkthrough (owner, manual)",
+      "Owner review of known limits P-16 and P-13",
+      "Owner: failure banner can be off screen (P3-10)",
+      "Owner: Category keyboard-closed interpretation (P3-5, P3-12)"
+    ],
+    "summary": "Repair round 1 (test-only) joined; docs patch applied (P3-14). Final snapshot 529493386edf93e8deb912a3e617f1854ae5145a811e2ee0f9cdfb9401af8eb9 (evidence/014-content.json). Parallel: W-tests full build + R/V rerun (P3-15), W-reviewer targeted re-review."
+  },
+  "evidence": null
+}

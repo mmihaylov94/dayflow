@@ -54,6 +54,7 @@ object PlannerText {
     const val SHOW = "Show"
 
     // Accessibility labels
+    const val BACK = "Back"
     const val PREVIOUS_WEEK_LABEL = "Previous week"
     const val CURRENT_WEEK_LABEL = "Go to current week"
     const val NEXT_WEEK_LABEL = "Next week"

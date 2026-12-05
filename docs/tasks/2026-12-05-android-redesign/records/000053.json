@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "sequence": 53,
+  "recorded_at": "2026-12-05T14:09:25.526Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "implement",
+    "next_action": "Dispatch the implementer.",
+    "open_items": [
+      "Implement the two-step scroll",
+      "Device verification incl. 6F/6G at 200% and default",
+      "Verification wave: full build, independent review, docs draft",
+      "Update evidence and P-16",
+      "Push, three CI jobs",
+      "Spoken TalkBack walkthrough (manual)",
+      "Retry on a device (CR-4)",
+      "Right-to-left layout",
+      "Owner review of P-13 and P-16"
+    ],
+    "summary": "Critique D021 joined: no blockers; dispositions P2-2 to P2-7 recorded (keyboard-closed path is acceptance, fallback pre-approved). Baseline reproduced on the 3fb5061 build: Edit and New, 200% landscape, keyboard docked, error absent (.dayflow/p002-evidence/before-6H-*). One implementer; test writer serialized to verify (no unit-testable surface)."
+  },
+  "evidence": null
+}

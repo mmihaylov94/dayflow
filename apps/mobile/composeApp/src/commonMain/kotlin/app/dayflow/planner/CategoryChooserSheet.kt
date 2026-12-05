@@ -44,7 +44,7 @@ internal fun CategoryChooserSheet(onChoose: (Category) -> Unit, onDismiss: () ->
             Text(
                 text = PlannerText.CHOOSE_CATEGORY,
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
             )
             Category.entries.forEach { category ->
                 Row(
@@ -52,7 +52,7 @@ internal fun CategoryChooserSheet(onChoose: (Category) -> Unit, onDismiss: () ->
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
                         .clickable(role = Role.Button) { onChoose(category) }
-                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -63,7 +63,7 @@ internal fun CategoryChooserSheet(onChoose: (Category) -> Unit, onDismiss: () ->
                     Text(
                         text = category.displayName,
                         style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(start = 16.dp),
+                        modifier = Modifier.padding(start = 8.dp),
                     )
                 }
             }

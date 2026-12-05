@@ -1,0 +1,5 @@
+Excerpt of an earlier R run (fingerprint 8a8e55a38219a68e0588fbbd94d0785465fb8286920b2234117cc00b038fa503, same R2 test, 19:04:28), kept because R2's banner position is intermittent. The final R run (R-logcat.txt) measured Retry fully visible.
+12-05 19:04:28.162 I DayflowAcceptance: r2 IME settled before the banner measurement: top=1517 visible=true
+12-05 19:04:28.281 I DayflowAcceptance: r2 banner text clipped=Rect.fromLTRB(0.0, 0.0, 0.0, 0.0) window=Rect.fromLTRB(84.0, 32.0, 996.0, 158.0)
+12-05 19:04:28.281 I DayflowAcceptance: r2 Retry clipped=Rect.fromLTRB(844.0, 258.0, 996.0, 274.0) window=Rect.fromLTRB(844.0, 169.0, 996.0, 274.0)
+Form viewport top = 258 (Retry's clipped top); Retry visible 16 of 105 px; banner text fully scrolled out (clipped height 0).

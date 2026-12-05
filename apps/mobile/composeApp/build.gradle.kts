@@ -25,6 +25,14 @@ kotlin {
         minSdk = libs.versions.android.minSdk.get().toInt()
         // Compiles and runs commonTest on the JVM host (testAndroidHostTest).
         withHostTest {}
+        // Test-only acceptance harness (androidDeviceTest), run manually on a named emulator; never in a production APK.
+        // The "test" tree lets it use commonTest's FakeTaskOperations and TestClock.
+        withDeviceTestBuilder {
+            sourceSetTreeName = "test"
+        }.configure {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+            targetSdk { version = release(libs.versions.android.targetSdk.get().toInt()) }
+        }
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
         }
@@ -52,6 +60,12 @@ kotlin {
         getByName("androidHostTest").dependencies {
             implementation(libs.robolectric)
             implementation(libs.androidx.test.core)
+        }
+        getByName("androidDeviceTest").dependencies {
+            implementation(libs.androidx.test.runner)
+            implementation(libs.androidx.test.ext.junit)
+            implementation(libs.compose.ui.test.junit4)
+            implementation(libs.androidx.activity.compose)
         }
     }
 }
@@ -112,4 +126,8 @@ val checkSharedSources = tasks.register<CheckSharedSources>("checkSharedSources"
 
 // Run before every Kotlin compilation in this module, so assemble/install builds fail too, not only `check`.
 tasks.withType<KotlinCompilationTask<*>>().configureEach { dependsOn(checkSharedSources) }
-tasks.named("check") { dependsOn(checkSharedSources) }
+tasks.named("check") {
+    dependsOn(checkSharedSources)
+    // `build` (and so CI) compiles and packages the device-test APK but does not run it.
+    dependsOn("assembleAndroidDeviceTest")
+}

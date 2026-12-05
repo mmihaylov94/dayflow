@@ -1,0 +1,284 @@
+package app.dayflow.acceptance
+
+import android.app.Activity
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.util.Log
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.platform.app.InstrumentationRegistry
+import app.dayflow.App
+import app.dayflow.planner.PlannerText
+import app.dayflow.task.Category
+import app.dayflow.task.WeekStart
+import app.dayflow.testing.FakeTaskOperations
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.time.Clock
+import kotlinx.datetime.TimeZone
+
+/** Logcat tag for harness output: `adb logcat -d -s DayflowAcceptance`. */
+const val ACCEPTANCE_TAG = "DayflowAcceptance"
+
+/** Outside the test package, so screenshots survive uninstalling the test APK. */
+const val SCREENSHOT_DIR = "/sdcard/Download/dayflow-acceptance"
+
+private const val POLL_INTERVAL_MS = 100L
+
+/**
+ * Hosts the real root composable, ViewModel and screens around [fake], with Android's back handling as in MainActivity.
+ * Setting up [fake] before this call is safe; afterwards, use [onFake].
+ */
+fun AndroidComposeTestRule<*, AcceptanceHostActivity>.startApp(fake: FakeTaskOperations) {
+    logTargetSdk()
+    setContent { App(tasks = fake, backHandler = { enabled, onBack -> BackHandler(enabled, onBack) }) }
+}
+
+/** Reads or changes [fake] on the main thread once Compose is idle; the fake is not thread-safe. */
+fun <T> AndroidComposeTestRule<*, *>.onFake(fake: FakeTaskOperations, block: FakeTaskOperations.() -> T): T =
+    runOnIdle { fake.block() }
+
+/** The week App opens on: like App, it uses the device clock and time zone. */
+fun currentWeek(): WeekStart = WeekStart.current(Clock.System, TimeZone.currentSystemDefault())
+
+/** The test APK's targetSdk, logged so the evidence records it. */
+fun logTargetSdk(): Int {
+    val targetSdk = InstrumentationRegistry.getInstrumentation().context.applicationInfo.targetSdkVersion
+    Log.i(ACCEPTANCE_TAG, "test APK targetSdk=$targetSdk")
+    return targetSdk
+}
+
+/** Saves a full-display PNG (system bars and IME included) to [SCREENSHOT_DIR]/[name].png; returns when it is written. */
+fun captureScreen(name: String) {
+    require(Regex("[A-Za-z0-9._-]+").matches(name)) { "Screenshot name must be a plain file name: $name" }
+    shell("mkdir -p $SCREENSHOT_DIR")
+    val path = "$SCREENSHOT_DIR/$name.png"
+    shell("screencap -p $path")
+    Log.i(ACCEPTANCE_TAG, "screenshot $path")
+}
+
+/** Whether the soft keyboard is showing, from the root window insets. */
+fun Activity.imeVisible(): Boolean = rootInsets { it.isVisible(WindowInsetsCompat.Type.ime()) }
+
+/** The IME's top edge in window pixels; the window bottom when the keyboard is hidden. */
+fun Activity.imeTopPx(): Int = rootInsets { insets ->
+    window.decorView.height - insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+}
+
+/**
+ * The lowest window pixel that content such as the pinned Cancel and Save row may reach: the window height minus the
+ * larger of the keyboard's and the navigation bar's bottom insets. With the keyboard shown this is the keyboard top;
+ * with it hidden, the top of the navigation bar (gesture handle).
+ */
+fun Activity.bottomLimitPx(): Int = rootInsets { insets ->
+    val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+    val navigation = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+    window.decorView.height - max(ime, navigation)
+}
+
+/**
+ * Waits up to [timeoutMs] for the keyboard to report hidden. Returns whether it did and logs the outcome; it does not
+ * fail, so the caller records the state either way. Follow with [awaitImeSettled] before measuring.
+ */
+fun Activity.awaitImeHidden(timeoutMs: Long = 4_000): Boolean {
+    val start = SystemClock.uptimeMillis()
+    while (imeVisible()) {
+        if (SystemClock.uptimeMillis() - start > timeoutMs) {
+            Log.i(ACCEPTANCE_TAG, "IME still visible after $timeoutMs ms")
+            return false
+        }
+        SystemClock.sleep(POLL_INTERVAL_MS)
+    }
+    Log.i(ACCEPTANCE_TAG, "IME hidden after ${SystemClock.uptimeMillis() - start} ms")
+    return true
+}
+
+/** The status bar's bottom edge in window pixels. */
+fun Activity.statusBarBottomPx(): Int = rootInsets { it.getInsets(WindowInsetsCompat.Type.statusBars()).top }
+
+/** Waits up to [timeoutMs] for the keyboard to show; fails otherwise. Follow with [awaitImeSettled] before measuring. */
+fun Activity.awaitImeVisible(timeoutMs: Long = 5_000) {
+    val start = SystemClock.uptimeMillis()
+    while (!imeVisible()) {
+        if (SystemClock.uptimeMillis() - start > timeoutMs) {
+            throw AssertionError("IME did not become visible within $timeoutMs ms")
+        }
+        SystemClock.sleep(POLL_INTERVAL_MS)
+    }
+    Log.i(ACCEPTANCE_TAG, "IME visible after ${SystemClock.uptimeMillis() - start} ms")
+}
+
+/**
+ * Waits until [imeTopPx] has not changed for [stableMs] (the show or hide animation has finished) and returns it.
+ * Fails after [timeoutMs]. Call the rule's `waitForIdle()` afterwards so Compose has laid out for the final inset.
+ */
+fun Activity.awaitImeSettled(stableMs: Long = 500, timeoutMs: Long = 5_000): Int {
+    val start = SystemClock.uptimeMillis()
+    var last = imeTopPx()
+    var stableSince = start
+    while (true) {
+        SystemClock.sleep(POLL_INTERVAL_MS)
+        val now = SystemClock.uptimeMillis()
+        val top = imeTopPx()
+        if (top != last) {
+            last = top
+            stableSince = now
+        } else if (now - stableSince >= stableMs) {
+            Log.i(ACCEPTANCE_TAG, "IME settled: top=$top px, visible=${imeVisible()}")
+            return top
+        }
+        if (now - start > timeoutMs) throw AssertionError("IME inset did not settle within $timeoutMs ms (last top=$last)")
+    }
+}
+
+/**
+ * Asserts that the node is drawn whole: no ancestor clips it, its top is at or below [minTopPx] and its bottom at or
+ * above [maxBottomPx] (window pixels). Logs the bounds either way.
+ */
+fun SemanticsNodeInteraction.assertCompletelyVisible(minTopPx: Int, maxBottomPx: Int, name: String = "node") {
+    val (clipped, unclipped) = bounds()
+    logBounds(name, clipped, unclipped)
+    val whole = clipped.width > 0f && clipped.height > 0f &&
+        abs(clipped.left - unclipped.left) < 1f && abs(clipped.top - unclipped.top) < 1f &&
+        abs(clipped.right - unclipped.right) < 1f && abs(clipped.bottom - unclipped.bottom) < 1f
+    if (!whole || clipped.top < minTopPx || clipped.bottom > maxBottomPx) {
+        throw AssertionError(
+            "$name is not completely visible within [$minTopPx, $maxBottomPx] px: clipped=$clipped unclipped=$unclipped",
+        )
+    }
+}
+
+/**
+ * Taps the centre of the node's visible bounds with `input tap`, so the system routes it like a finger: a window on
+ * top (such as the IME) receives it instead. Call the rule's `waitForIdle()` before checking the effect.
+ */
+fun SemanticsNodeInteraction.realTap() {
+    val node = fetchSemanticsNode("realTap")
+    val windowToScreen = node.positionOnScreen - node.positionInWindow
+    val centre = node.boundsInWindow.center + windowToScreen
+    val x = centre.x.toInt()
+    val y = centre.y.toInt()
+    Log.i(ACCEPTANCE_TAG, "input tap $x $y")
+    shell("input tap $x $y")
+}
+
+/** The node's full (unclipped) bounds in window pixels, also when it is scrolled out of view. */
+fun SemanticsNodeInteraction.windowBounds(): Rect = bounds().second
+
+/** The node's bounds in window pixels clipped by its ancestors; empty when it is scrolled fully out of view. */
+fun SemanticsNodeInteraction.clippedBounds(): Rect = bounds().first
+
+/**
+ * Logs, without asserting, where an editor failure banner and its Retry are before anything scrolls them into view:
+ * both nodes' clipped and unclipped window bounds, and the form viewport's top (the bottom of the pinned top bar, or
+ * the status bar if that is lower). [bannerText] is the banner's message; [screenTitle] the editor top bar's title.
+ */
+fun ComposeTestRule.logBannerBeforeScroll(name: String, bannerText: String, screenTitle: String, activity: Activity) {
+    // The keyboard may still be animating (and a cursor scroll with it), which moves the banner; measure once settled.
+    val imeTop = activity.awaitImeSettled()
+    waitForIdle()
+    Log.i(ACCEPTANCE_TAG, "$name IME settled before the banner measurement: top=$imeTop visible=${activity.imeVisible()}")
+    val back = onNodeWithContentDescription(PlannerText.BACK).windowBounds()
+    val title = onNodeWithText(screenTitle).windowBounds()
+    val barBottom = max(max(back.bottom, title.bottom), activity.statusBarBottomPx().toFloat())
+    val retry = onNodeWithText(PlannerText.RETRY)
+    val banner = onNodeWithText(bannerText)
+    val retryClipped = retry.clippedBounds()
+    val retryWindow = retry.windowBounds()
+    Log.i(ACCEPTANCE_TAG, "$name banner text clipped=${banner.clippedBounds()} window=${banner.windowBounds()}")
+    Log.i(ACCEPTANCE_TAG, "$name Retry clipped=$retryClipped window=$retryWindow")
+    // The Retry is cut at the viewport's top edge when it is partly scrolled out, so its clipped top is the exact edge;
+    // otherwise the top bar's own bounds (a lower bound of the edge) are all that can be read.
+    val viewportTop = if (retryClipped.height > 0f && retryClipped.top > retryWindow.top + 0.5f) {
+        max(barBottom, retryClipped.top)
+    } else {
+        barBottom
+    }
+    Log.i(
+        ACCEPTANCE_TAG,
+        "$name form viewport top=$viewportTop (top bar bottom=$barBottom); Retry window=[${retryWindow.top},${retryWindow.bottom}] " +
+            "visible=${retryClipped.height} of ${retryWindow.height} px",
+    )
+}
+
+/** Waits until a node with exactly [text] exists (merged tree unless [unmerged]); fails after [timeoutMs]. */
+fun ComposeTestRule.awaitText(text: String, unmerged: Boolean = false, timeoutMs: Long = 10_000) {
+    waitUntil(timeoutMs) { onAllNodesWithText(text, useUnmergedTree = unmerged).fetchSemanticsNodes().isNotEmpty() }
+}
+
+/** Waits until no node with exactly [text] exists; fails after [timeoutMs]. */
+fun ComposeTestRule.awaitNoText(text: String, unmerged: Boolean = false, timeoutMs: Long = 10_000) {
+    waitUntil(timeoutMs) { onAllNodesWithText(text, useUnmergedTree = unmerged).fetchSemanticsNodes().isEmpty() }
+}
+
+/** An editor field, found by the hint text its semantics carry ("Title", "Category" or "Notes (optional)"). */
+fun ComposeTestRule.editorField(hint: String): SemanticsNodeInteraction =
+    onNode(SemanticsMatcher.expectValue(SemanticsProperties.HintText, hint))
+
+/** Waits until the editor field with [hint] has focus; fails after [timeoutMs]. */
+fun ComposeTestRule.awaitFieldFocus(hint: String, timeoutMs: Long = 10_000) {
+    waitUntil(timeoutMs) {
+        onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.HintText, hint) and isFocused())
+            .fetchSemanticsNodes().isNotEmpty()
+    }
+}
+
+/** The text currently in an editor field. */
+fun SemanticsNodeInteraction.editableText(): String =
+    fetchSemanticsNode("editableText").config[SemanticsProperties.EditableText].text
+
+/** Add task button, then [category] in the chooser: opens a new-task editor for it. */
+fun ComposeTestRule.openNewTaskEditor(category: Category) {
+    onNodeWithContentDescription(PlannerText.ADD_TASK).performClick()
+    awaitText(PlannerText.CHOOSE_CATEGORY)
+    onNodeWithText(category.displayName).performClick()
+    awaitText(PlannerText.NEW_TASK)
+    waitForIdle()
+}
+
+/** Logs the node's clipped and unclipped window bounds in pixels under [ACCEPTANCE_TAG]. */
+fun logBounds(name: String, node: SemanticsNodeInteraction) {
+    val (clipped, unclipped) = node.bounds()
+    logBounds(name, clipped, unclipped)
+}
+
+private fun logBounds(name: String, clipped: Rect, unclipped: Rect) {
+    Log.i(ACCEPTANCE_TAG, "bounds $name clipped=$clipped unclipped=$unclipped")
+}
+
+/** Window-pixel bounds: clipped by ancestors, and the node's own full size. */
+private fun SemanticsNodeInteraction.bounds(): Pair<Rect, Rect> {
+    val node = fetchSemanticsNode("bounds")
+    val position = node.positionInWindow
+    val unclipped = Rect(position.x, position.y, position.x + node.size.width, position.y + node.size.height)
+    return node.boundsInWindow to unclipped
+}
+
+private fun <T> Activity.rootInsets(read: (WindowInsetsCompat) -> T): T {
+    var result: Result<T>? = null
+    InstrumentationRegistry.getInstrumentation().runOnMainSync {
+        result = runCatching {
+            val insets = checkNotNull(ViewCompat.getRootWindowInsets(window.decorView)) { "window is not attached" }
+            read(insets)
+        }
+    }
+    return checkNotNull(result).getOrThrow()
+}
+
+/** Runs [command] as the shell user and reads its output to EOF, which waits for it to finish. */
+private fun shell(command: String): String {
+    val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+    return ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes().decodeToString() }
+}

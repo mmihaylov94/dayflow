@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "sequence": 88,
+  "recorded_at": "2026-12-05T16:49:19.759Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "verify",
+    "next_action": "Join D036, D037 and D038.",
+    "open_items": [
+      "Full build on the frozen snapshot",
+      "Independent review",
+      "Docs draft and apply",
+      "Evidence 012 and curated screenshots",
+      "Publication, PR comment and CI",
+      "Spoken TalkBack walkthrough (owner, manual)",
+      "Owner review of known limits P-16 and P-13"
+    ],
+    "summary": "Writers joined (D034 harness, D035 tests: 8/8 pass on emulator-5554). RTL device check done (P3-9). Snapshot frozen at 71637bfb378cfdc59d292aae3c47eaae58381c6e09a71cb733f55ef40656314e (evidence/012-content.json). Parallel wave: W-tests full build (sole runner), W-reviewer independent review, W-docs read-only draft."
+  },
+  "evidence": null
+}

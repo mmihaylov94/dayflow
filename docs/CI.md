@@ -27,7 +27,9 @@ wrapper and explicitly installed SDK Platform 37.1 / Build Tools 36.0.0. It runs
 ~~~
 
 This runs shared `commonTest` and Robolectric/Room host tests, the shared-source Android-import
-check, Android lint and debug/release assembly. Gradle continues independent work after a failure
+check, Android lint, debug/release assembly and compilation of the device-test APK
+(`assembleAndroidDeviceTest`). CI does not run the device tests, which need an emulator and are run
+manually (see the README). Gradle continues independent work after a failure
 to expose more diagnostics, but a failed required task still fails the job. The job also fails if
 Room regenerates changed or new schema files that were not committed with the source change.
 

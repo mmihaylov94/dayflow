@@ -125,12 +125,12 @@ internal fun SwipeActionRow(
                 }
             }
         }
-        // Opaque in the screen's background colour, so the reveal shows only beside the sliding content. The offset is
+        // Opaque in the list panel's surface colour, so the reveal shows only beside the sliding content. The offset is
         // absolute (never mirrored), matching the physical drag amounts.
         Box(
             Modifier
                 .absoluteOffset { IntOffset(offset.value.roundToInt(), 0) }
-                .background(MaterialTheme.colorScheme.background),
+                .background(MaterialTheme.colorScheme.surface),
         ) {
             content()
         }

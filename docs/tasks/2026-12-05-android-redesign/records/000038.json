@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "sequence": 38,
+  "recorded_at": "2026-12-05T12:53:05.665Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D016",
+    "worker_id": "W-tests",
+    "mode": "resume",
+    "role": "dayflow-test-writer",
+    "runtime_id": "ad504623faee4ecea",
+    "profile": {
+      "model": "sonnet",
+      "effort": "high"
+    },
+    "phase": "verify",
+    "group": "G10",
+    "dependencies": [
+      "D015"
+    ],
+    "ownership": [
+      "none (read-only check run)"
+    ],
+    "snapshot": "be8c7fc5d3898d4a753fe6e6d82a65c3cc8cc2437ed68bf533c133fadb9e0b2d",
+    "prompt_path": "agents/016-test-writer-prompt.md",
+    "reason": "Full build on round-2 snapshot"
+  },
+  "evidence": {
+    "path": "agents/016-test-writer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "882b53d61696a8d2b82b3f623cccf4c45eded01080e1d2825cfc6d6d17457221"
+  }
+}

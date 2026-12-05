@@ -76,6 +76,12 @@ class PlannerTextTest {
     }
 
     @Test
+    fun editorBackAndNotesIndicatorLabelsAreExact() {
+        assertEquals("Back", PlannerText.BACK)
+        assertEquals("Notes", PlannerText.NOTES_INDICATOR)
+    }
+
+    @Test
     fun deletionFailureMessageNamesTheShortenedTitleAndOffersRetry() {
         val failed = PlannerMessage.DeletionFailed(5, TaskId("t1"), "Buy milk")
         val long = PlannerMessage.DeletionFailed(6, TaskId("t1"), "x".repeat(50))

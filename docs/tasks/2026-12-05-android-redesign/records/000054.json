@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "sequence": 54,
+  "recorded_at": "2026-12-05T14:09:25.779Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D022",
+    "worker_id": "W-impl",
+    "mode": "replacement",
+    "role": "dayflow-implementer",
+    "runtime_id": null,
+    "profile": {
+      "model": "opus",
+      "effort": "high"
+    },
+    "phase": "implement",
+    "group": "G6",
+    "dependencies": [
+      "D021"
+    ],
+    "ownership": [
+      "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/TaskEditorScreen.kt"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/022-implementer-prompt.md",
+    "reason": "Prior runtime af363ab9fbfc4140e belongs to an earlier session; not resumable here."
+  },
+  "evidence": {
+    "path": "agents/022-implementer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "a56e9b08abc5c1968d127487fa7b143c57c4ba121ed2b7b586eaedaa4223a888"
+  }
+}

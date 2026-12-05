@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "sequence": 47,
+  "recorded_at": "2026-12-05T13:12:56.163Z",
+  "event": {
+    "type": "delivery",
+    "state": "published",
+    "evidence_path": "evidence/006-publication.md",
+    "head_sha": "88352d0359c20e139f8d4d88be359ef3a0675be4",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/17",
+    "open_items": [
+      "Spoken TalkBack walkthrough (manual, on a device)",
+      "Retry on a device (CR-4)",
+      "Right-to-left layout",
+      "Owner review of known limits P-16 and P-13",
+      "CI for the audit closure commit and later heads (see PR #17)"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/006-publication.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "5baa288c3160123e2aa9341f1da5495a313e4bbb0ded561e6b0271f27af53212"
+  }
+}

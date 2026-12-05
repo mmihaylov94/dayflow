@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "sequence": 39,
+  "recorded_at": "2026-12-05T12:53:05.927Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D017",
+    "worker_id": "W-reviewer",
+    "mode": "resume",
+    "role": "dayflow-code-reviewer",
+    "runtime_id": "a242dfec9012d29c1",
+    "profile": {
+      "model": "opus",
+      "effort": "xhigh"
+    },
+    "phase": "verify",
+    "group": "G10",
+    "dependencies": [
+      "D015"
+    ],
+    "ownership": [
+      "none (read-only)"
+    ],
+    "snapshot": "be8c7fc5d3898d4a753fe6e6d82a65c3cc8cc2437ed68bf533c133fadb9e0b2d",
+    "prompt_path": "agents/017-reviewer-prompt.md",
+    "reason": "Final targeted gate: round 2 code and applied docs"
+  },
+  "evidence": {
+    "path": "agents/017-reviewer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "60f430b3f5697484fc2aefcb951ab608e54f9ef1e93c93eaedf9d7c6c22f97c0"
+  }
+}

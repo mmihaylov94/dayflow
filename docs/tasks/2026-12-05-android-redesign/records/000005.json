@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "sequence": 5,
+  "recorded_at": "2026-12-05T11:34:00.049Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D002",
+    "worker_id": "W-critic",
+    "mode": "new",
+    "role": "dayflow-plan-critic",
+    "runtime_id": null,
+    "profile": {
+      "model": "opus",
+      "effort": "xhigh"
+    },
+    "phase": "critique",
+    "group": "G2",
+    "dependencies": [
+      "D001"
+    ],
+    "ownership": [
+      "READ ONLY"
+    ],
+    "snapshot": "base 90fa682 clean",
+    "prompt_path": "agents/002-critic-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/002-critic-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "d75b4bc717c597df19ba2ec45d0dab0a274f4284399c15fba829a8ed1065ec83"
+  }
+}

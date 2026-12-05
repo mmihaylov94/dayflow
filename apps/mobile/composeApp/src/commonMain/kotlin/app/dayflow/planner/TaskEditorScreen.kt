@@ -1,17 +1,30 @@
 package app.dayflow.planner
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -24,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -31,9 +45,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,10 +58,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hintText
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -61,19 +79,43 @@ import app.dayflow.task.TASK_TITLE_MAX_CODE_POINTS
 import app.dayflow.task.TaskInputField
 import app.dayflow.task.WeekStart
 import app.dayflow.task.countCodePoints
+import app.dayflow.theme.LocalDayflowColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 
 /** Notes show a length counter only once they get close to the limit. */
 private const val NOTES_COUNTER_THRESHOLD = 9_000
 
-/** Where a focus request lands: the field's focus target and the area (field plus supporting text) to show. */
-private class FieldTarget(val focus: FocusRequester, val view: BringIntoViewRequester)
+/** The widest the top bar content, form and action row grow; wider windows centre them (DESIGN.md "Adaptation"). */
+private val MaxContentWidth = 640.dp
 
 /**
- * The full-screen task editor for creating and editing a task. Fields in order: title, category dropdown, notes,
- * assigned week, then the delete button when editing a stored task. Save and Cancel sit in the top bar, which stays
- * above the keyboard (A-11). Stateless.
+ * Below this height between the status bar and the keyboard (or navigation bar), the editor is short (T-09): the top
+ * bar scrolls with the form and the action row loses its vertical padding. It is the pinned layout's budget at default
+ * text size: top bar 48 dp + action row 72 dp (12 + 48 + 12) + the Title group 100 dp (label 20, gap 4, field 56,
+ * supporting text 4 + 16). It scales with larger text (R2-1), so 200% text turns short below 440 dp.
+ */
+private val ShortEditorHeight = 220.dp
+
+/** Outlined fields use 8 dp corners (DESIGN.md "Shape and controls"). */
+private val FieldShape = RoundedCornerShape(8.dp)
+
+/**
+ * Where a focus request lands: the field's focus target, the area (label, field and supporting text) to show and the
+ * field's error text, shown after the area so the complete error is visible even when the area does not fit, unless
+ * the viewport shrinks afterwards, for example when the keyboard opens only after the scroll (P-16).
+ */
+private class FieldTarget(
+    val focus: FocusRequester,
+    val view: BringIntoViewRequester,
+    val error: BringIntoViewRequester,
+)
+
+/**
+ * The full-screen task editor for creating and editing a task: a compact plum top bar with Back and the screen title,
+ * the scrolling form (title, category dropdown, notes, assigned week, then the delete button when editing a stored
+ * task) and a pinned Cancel/Save row that stays above the navigation bar or the keyboard (A-11, AC-17). Back, Cancel
+ * and system Back all request closing. Stateless.
  */
 @Composable
 fun TaskEditorScreen(
@@ -100,9 +142,9 @@ fun TaskEditorScreen(
     val fields = editor.fields
     val editable = !(editor.isSaving || editor.isDeleting)
 
-    val title = remember { FieldTarget(FocusRequester(), BringIntoViewRequester()) }
-    val category = remember { FieldTarget(FocusRequester(), BringIntoViewRequester()) }
-    val notes = remember { FieldTarget(FocusRequester(), BringIntoViewRequester()) }
+    val title = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
+    val category = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
+    val notes = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
     val focusRequest = editor.focusRequest
     LaunchedEffect(focusRequest) {
         if (focusRequest == null) return@LaunchedEffect
@@ -116,125 +158,197 @@ fun TaskEditorScreen(
         withFrameNanos { } // Let focus and keyboard padding settle before scrolling.
         try {
             target.view.bringIntoView()
+            // Then the error text: when the area does not fit, this shows the complete error and the top of the field
+            // may scroll out of view (the field stays focused and partly visible). Otherwise nothing moves. Skipped if
+            // the first scroll is cancelled.
+            target.error.bringIntoView()
         } catch (e: CancellationException) {
             // Leaving the editor cancels this effect; keep the request so it runs when the editor shows again.
             ensureActive()
-            // Otherwise only the scroll was cancelled, by the user scrolling or another field asking to be shown. The
+            // Otherwise only a scroll was cancelled, by the user scrolling or another field asking to be shown. The
             // request is still done, so a later recomposition does not take focus back.
         }
-        // Acknowledged only once the scroll has ended: clearing the request restarts this effect, which would cancel it.
+        // Acknowledged only once both scrolls have ended: clearing the request restarts this effect, which would cancel
+        // them.
         onFocusRequestHandled(focusRequest.id)
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    TextButton(onClick = onRequestClose, enabled = editable) { Text(PlannerText.CANCEL) }
-                },
-                title = {
-                    Text(if (editor.target == EditorTarget.New) PlannerText.NEW_TASK else PlannerText.EDIT_TASK)
-                },
-                actions = {
-                    Button(onClick = onSave, enabled = editable, modifier = Modifier.padding(end = 8.dp)) {
-                        Text(if (editor.isSaving) PlannerText.SAVING else PlannerText.SAVE)
-                    }
-                },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            editor.failure?.let { failure ->
-                when (failure) {
-                    SaveFailure.STORAGE_ERROR -> FailureBanner(PlannerText.SAVE_FAILED, onRetry = onSave)
-                    SaveFailure.TASK_MISSING -> FailureBanner(PlannerText.SAVE_TASK_MISSING, onRetry = null)
-                }
+    val screenTitle = if (editor.target == EditorTarget.New) PlannerText.NEW_TASK else PlannerText.EDIT_TASK
+    // Short editor (T-09): when the height left between the status bar and the keyboard (or navigation bar) cannot hold
+    // the pinned top bar, the pinned action row and the Title label, field and supporting text, the top bar scrolls
+    // with the form instead and a focused field shows without its label (R1-D1). Read through derivedStateOf so the
+    // keyboard animation recomposes only when this flips.
+    val density = LocalDensity.current
+    val safeInsets = WindowInsets.safeDrawing
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val windowHeight = maxHeight
+        val isShort by remember(windowHeight, density, safeInsets) {
+            derivedStateOf {
+                val insetsPx = safeInsets.getTop(density) + safeInsets.getBottom(density)
+                val threshold = ShortEditorHeight * density.fontScale.coerceAtLeast(1f)
+                windowHeight - with(density) { insetsPx.toDp() } < threshold
             }
-            if (editor.deleteFailed) FailureBanner(PlannerText.DELETE_FAILED, onRetry = onRetryDelete)
-
-            val titleError = editor.errorFor(TaskInputField.TITLE)?.let(PlannerText::inputErrorMessage)
-            OutlinedTextField(
-                value = fields.title,
-                onValueChange = onTitleChange,
-                readOnly = !editable,
-                label = { Text(PlannerText.TITLE) },
-                isError = titleError != null,
-                supportingText = {
-                    Text(titleError ?: "${countCodePoints(fields.title.trim())} / $TASK_TITLE_MAX_CODE_POINTS")
-                },
-                maxLines = 4,
+        }
+        Scaffold(
+            topBar = {
+                if (isShort) {
+                    // Keeps a header-coloured strip behind the status bar while the top bar scrolls away.
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(LocalDayflowColors.current.header)
+                            .windowInsetsTopHeight(WindowInsets.safeDrawing),
+                    )
+                } else {
+                    EditorTopBar(
+                        title = screenTitle,
+                        enabled = editable,
+                        onBack = onRequestClose,
+                        insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                    )
+                }
+            },
+            bottomBar = {
+                EditorActions(
+                    isSaving = editor.isSaving,
+                    enabled = editable,
+                    isCompact = isShort,
+                    onCancel = onRequestClose,
+                    onSave = onSave,
+                )
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+        ) { innerPadding ->
+            // The bottom bar carries the keyboard inset, so the form ends right above it with no doubled gap. The
+            // whole width scrolls; the fields are centred within the content width.
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(title.focus)
-                    .bringIntoViewRequester(title.view)
-                    .semantics { if (titleError != null) error(titleError) },
-            )
-
-            CategoryDropdown(
-                selected = fields.category,
-                errorText = editor.errorFor(TaskInputField.CATEGORY)?.let(PlannerText::inputErrorMessage),
-                enabled = editable,
-                target = category,
-                onSelect = onCategorySelect,
-            )
-
-            val notesError = editor.errorFor(TaskInputField.NOTES)?.let(PlannerText::inputErrorMessage)
-            val notesCount = countCodePoints(fields.notes)
-            OutlinedTextField(
-                value = fields.notes,
-                onValueChange = onNotesChange,
-                readOnly = !editable,
-                label = { Text(PlannerText.NOTES_OPTIONAL) },
-                isError = notesError != null,
-                supportingText = when {
-                    notesError != null -> {
-                        { Text(notesError) }
-                    }
-                    notesCount > NOTES_COUNTER_THRESHOLD -> {
-                        {
-                            Text(
-                                "${PlannerText.groupThousands(notesCount)} / " +
-                                    PlannerText.groupThousands(TASK_NOTES_MAX_CODE_POINTS),
-                            )
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                if (isShort) {
+                    EditorTopBar(
+                        title = screenTitle,
+                        enabled = editable,
+                        onBack = onRequestClose,
+                        insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .wrapContentWidth()
+                        .widthIn(max = MaxContentWidth)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    editor.failure?.let { failure ->
+                        when (failure) {
+                            SaveFailure.STORAGE_ERROR -> FailureBanner(PlannerText.SAVE_FAILED, onRetry = onSave)
+                            SaveFailure.TASK_MISSING -> FailureBanner(PlannerText.SAVE_TASK_MISSING, onRetry = null)
                         }
                     }
-                    else -> null
-                },
-                minLines = 4,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(notes.focus)
-                    .bringIntoViewRequester(notes.view)
-                    .semantics { if (notesError != null) error(notesError) },
-            )
+                    if (editor.deleteFailed) FailureBanner(PlannerText.DELETE_FAILED, onRetry = onRetryDelete)
 
-            WeekField(
-                week = fields.week,
-                controlsOpen = editor.isWeekControlsOpen,
-                enabled = editable,
-                onChange = onShowWeekControls,
-                onPreviousWeek = onPreviousWeek,
-                onNextWeek = onNextWeek,
-            )
+                    val titleError = editor.errorFor(TaskInputField.TITLE)?.let(PlannerText::inputErrorMessage)
+                    LabeledField(
+                        label = PlannerText.TITLE,
+                        isError = titleError != null,
+                        target = title,
+                        showLabelOnFocus = !isShort,
+                    ) {
+                        OutlinedTextField(
+                            value = fields.title,
+                            onValueChange = onTitleChange,
+                            readOnly = !editable,
+                            isError = titleError != null,
+                            supportingText = {
+                                val counter = "${countCodePoints(fields.title.trim())} / $TASK_TITLE_MAX_CODE_POINTS"
+                                Text(titleError ?: counter, Modifier.bringIntoViewRequester(title.error))
+                            },
+                            maxLines = 4,
+                            shape = FieldShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(title.focus)
+                                .semantics {
+                                    hintText = PlannerText.TITLE
+                                    if (titleError != null) error(titleError)
+                                },
+                        )
+                    }
 
-            if (editor.canDelete) {
-                // No tint of its own: the button's content colour is the error colour and dims while disabled.
-                IconButton(
-                    onClick = onRequestDelete,
-                    enabled = editable,
-                    colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Icon(PlannerIcons.Delete, contentDescription = PlannerText.DELETE_TASK_LABEL)
+                    CategoryDropdown(
+                        selected = fields.category,
+                        errorText = editor.errorFor(TaskInputField.CATEGORY)?.let(PlannerText::inputErrorMessage),
+                        enabled = editable,
+                        target = category,
+                        showLabelOnFocus = !isShort,
+                        onSelect = onCategorySelect,
+                    )
+
+                    val notesError = editor.errorFor(TaskInputField.NOTES)?.let(PlannerText::inputErrorMessage)
+                    val notesCount = countCodePoints(fields.notes)
+                    LabeledField(
+                        label = PlannerText.NOTES_OPTIONAL,
+                        isError = notesError != null,
+                        target = notes,
+                        showLabelOnFocus = !isShort,
+                    ) {
+                        OutlinedTextField(
+                            value = fields.notes,
+                            onValueChange = onNotesChange,
+                            readOnly = !editable,
+                            isError = notesError != null,
+                            supportingText = when {
+                                notesError != null -> {
+                                    { Text(notesError, Modifier.bringIntoViewRequester(notes.error)) }
+                                }
+                                notesCount > NOTES_COUNTER_THRESHOLD -> {
+                                    {
+                                        Text(
+                                            "${PlannerText.groupThousands(notesCount)} / " +
+                                                PlannerText.groupThousands(TASK_NOTES_MAX_CODE_POINTS),
+                                        )
+                                    }
+                                }
+                                else -> null
+                            },
+                            minLines = 4,
+                            shape = FieldShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(notes.focus)
+                                .semantics {
+                                    hintText = PlannerText.NOTES_OPTIONAL
+                                    if (notesError != null) error(notesError)
+                                },
+                        )
+                    }
+
+                    WeekField(
+                        week = fields.week,
+                        controlsOpen = editor.isWeekControlsOpen,
+                        enabled = editable,
+                        onChange = onShowWeekControls,
+                        onPreviousWeek = onPreviousWeek,
+                        onNextWeek = onNextWeek,
+                    )
+
+                    if (editor.canDelete) {
+                        // No tint of its own: the button's content colour is the error colour and dims while disabled.
+                        IconButton(
+                            onClick = onRequestDelete,
+                            enabled = editable,
+                            colors = IconButtonDefaults.iconButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                        ) {
+                            Icon(PlannerIcons.Delete, contentDescription = PlannerText.DELETE_TASK_LABEL)
+                        }
+                    }
                 }
             }
         }
@@ -252,6 +366,124 @@ fun TaskEditorScreen(
             confirmButton = { TextButton(onClick = onConfirmDiscard) { Text(PlannerText.DISCARD) } },
             dismissButton = { TextButton(onClick = onDismissDiscard) { Text(PlannerText.KEEP_EDITING) } },
         )
+    }
+}
+
+/**
+ * The compact editor top bar: a full-width plum header with Back and the screen title (a heading) on one line at the
+ * start of the content width. At least 48 dp high below [insets], growing with large text. Pinned, it draws behind the
+ * status bar; in a short editor it scrolls with the form below a separate status-bar strip. Back is disabled while a
+ * save or delete runs.
+ */
+@Composable
+private fun EditorTopBar(title: String, enabled: Boolean, onBack: () -> Unit, insets: WindowInsets) {
+    val colors = LocalDayflowColors.current
+    Surface(color = colors.header, contentColor = colors.onHeader) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(insets)
+                .wrapContentWidth()
+                .widthIn(max = MaxContentWidth)
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack, enabled = enabled) {
+                Icon(PlannerIcons.ArrowBack, contentDescription = PlannerText.BACK)
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp).semantics { heading() },
+            )
+        }
+    }
+}
+
+/**
+ * The pinned action row: an outlined Cancel and a primary-filled Save sharing the content width after 16 dp gutters and
+ * an 8 dp gap, above the navigation bar or the open keyboard (whichever is taller). Its vertical padding drops from 12
+ * to 0 dp in a short editor ([isCompact]), keeping the 48 dp buttons. Both are disabled while a save or delete runs;
+ * Save then reads "Saving…".
+ */
+@Composable
+private fun EditorActions(
+    isSaving: Boolean,
+    enabled: Boolean,
+    isCompact: Boolean,
+    onCancel: () -> Unit,
+    onSave: () -> Unit,
+) {
+    val insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(insets)
+                .wrapContentWidth()
+                .widthIn(max = MaxContentWidth)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = if (isCompact) 0.dp else 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // The default outlined border uses the divider role; the control outline keeps the boundary visible.
+            OutlinedButton(
+                onClick = onCancel,
+                enabled = enabled,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (enabled) {
+                        MaterialTheme.colorScheme.outline
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                    },
+                ),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+            ) { Text(PlannerText.CANCEL, textAlign = TextAlign.Center) }
+            Button(
+                onClick = onSave,
+                enabled = enabled,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+            ) { Text(if (isSaving) PlannerText.SAVING else PlannerText.SAVE, textAlign = TextAlign.Center) }
+        }
+    }
+}
+
+/**
+ * A persistent label above an outlined field, 4 dp apart (T-06). The label is visual only: the field carries the same
+ * text as its hint text, the edit box's accessible label, so it is announced once, with the edit box and its value
+ * (the floating label slot is no longer used). [target]'s view area covers the label, the field and its supporting or
+ * error text, so bringing it into view shows all three. Without [showLabelOnFocus] (a short editor, where all three
+ * cannot fit) it covers only the field and its supporting or error text (R1-D1). [LabeledField] does not attach
+ * [FieldTarget.error]: callers attach it to the field's error (or supporting) text, which is shown after the area, so
+ * when even the field and its error do not fit, the complete error is visible and the top of the field may scroll out
+ * of view.
+ */
+@Composable
+private fun LabeledField(
+    label: String,
+    isError: Boolean,
+    target: FieldTarget,
+    showLabelOnFocus: Boolean,
+    field: @Composable () -> Unit,
+) {
+    val labelArea = if (showLabelOnFocus) Modifier.bringIntoViewRequester(target.view) else Modifier
+    val fieldArea = if (showLabelOnFocus) Modifier else Modifier.bringIntoViewRequester(target.view)
+    Column(
+        modifier = Modifier.fillMaxWidth().then(labelArea),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (isError) MaterialTheme.colorScheme.error else Color.Unspecified,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
+        // Always present, so switching modes changes only the modifier and keeps the field (and its focus).
+        Box(fieldArea) { field() }
     }
 }
 
@@ -284,48 +516,58 @@ private fun CategoryDropdown(
     errorText: String?,
     enabled: Boolean,
     target: FieldTarget,
+    showLabelOnFocus: Boolean,
     onSelect: (Category) -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val menuShown = expanded && enabled
-    ExposedDropdownMenuBox(expanded = menuShown, onExpandedChange = { if (enabled) expanded = it }) {
-        OutlinedTextField(
-            value = selected.displayName,
-            onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            label = { Text(PlannerText.CATEGORY) },
-            leadingIcon = { Icon(PlannerIcons.forCategory(selected), contentDescription = null) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuShown) },
-            isError = errorText != null,
-            supportingText = errorText?.let { { Text(it) } },
-            modifier = Modifier
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled)
-                .fillMaxWidth()
-                .focusRequester(target.focus)
-                .bringIntoViewRequester(target.view)
-                .semantics { if (errorText != null) error(errorText) },
-        )
-        ExposedDropdownMenu(expanded = menuShown, onDismissRequest = { expanded = false }) {
-            Category.entries.forEach { category ->
-                // The current category is marked in bold primary text and spoken as selected.
-                val isCurrent = category == selected
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = category.displayName,
-                            color = if (isCurrent) MaterialTheme.colorScheme.primary else Color.Unspecified,
-                            fontWeight = if (isCurrent) FontWeight.Bold else null,
-                        )
+    LabeledField(
+        label = PlannerText.CATEGORY,
+        isError = errorText != null,
+        target = target,
+        showLabelOnFocus = showLabelOnFocus,
+    ) {
+        ExposedDropdownMenuBox(expanded = menuShown, onExpandedChange = { if (enabled) expanded = it }) {
+            OutlinedTextField(
+                value = selected.displayName,
+                onValueChange = {},
+                readOnly = true,
+                singleLine = true,
+                leadingIcon = { Icon(PlannerIcons.forCategory(selected), contentDescription = null) },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuShown) },
+                isError = errorText != null,
+                supportingText = errorText?.let { { Text(it, Modifier.bringIntoViewRequester(target.error)) } },
+                shape = FieldShape,
+                modifier = Modifier
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled)
+                    .fillMaxWidth()
+                    .focusRequester(target.focus)
+                    .semantics {
+                        hintText = PlannerText.CATEGORY
+                        if (errorText != null) error(errorText)
                     },
-                    leadingIcon = { Icon(PlannerIcons.forCategory(category), contentDescription = null) },
-                    onClick = {
-                        onSelect(category)
-                        expanded = false
-                    },
-                    modifier = Modifier.semantics { this.selected = isCurrent },
-                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
-                )
+            )
+            ExposedDropdownMenu(expanded = menuShown, onDismissRequest = { expanded = false }) {
+                Category.entries.forEach { category ->
+                    // The current category is marked in bold primary text and spoken as selected.
+                    val isCurrent = category == selected
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = category.displayName,
+                                color = if (isCurrent) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                                fontWeight = if (isCurrent) FontWeight.Bold else null,
+                            )
+                        },
+                        leadingIcon = { Icon(PlannerIcons.forCategory(category), contentDescription = null) },
+                        onClick = {
+                            onSelect(category)
+                            expanded = false
+                        },
+                        modifier = Modifier.semantics { this.selected = isCurrent },
+                        contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                    )
+                }
             }
         }
     }
@@ -346,7 +588,7 @@ private fun WeekField(
 ) {
     val range = formatWeekRangeForDisplay(week)
     val rangeModifier = Modifier.semantics { contentDescription = describeWeekRange(week) }
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(PlannerText.WEEK, style = MaterialTheme.typography.titleSmall)
         if (controlsOpen) {
             Row(verticalAlignment = Alignment.CenterVertically) {

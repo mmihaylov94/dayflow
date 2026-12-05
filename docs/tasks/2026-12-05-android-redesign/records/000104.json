@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "sequence": 104,
+  "recorded_at": "2026-12-05T17:22:16.596Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "deliver",
+    "next_action": "Commit, push and verify CI with dayflow-ci.",
+    "open_items": [
+      "Push to PR #17 and CI on the new head",
+      "Spoken TalkBack walkthrough (owner, manual)",
+      "Owner review of known limits P-16 and P-13",
+      "Owner: failure banner can be off screen (P3-10)",
+      "Owner: Category keyboard-closed interpretation (P3-5, P3-12, P3-16)"
+    ],
+    "summary": "All workers joined. Review gate closed at c535a9d6 (D042). D040 build and device evidence on 52949338; the docs-only delta was reviewed. Audit export provisional (metrics/). Evidence index: evidence/012-p003-device.md. Committing and pushing to PR #17 (draft), then CI."
+  },
+  "evidence": null
+}
