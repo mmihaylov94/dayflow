@@ -2,7 +2,7 @@
 
 Dayflow is a personal weekly task planner. The first release is a small, offline Android app: choose a week, organize tasks by category, and mark them complete.
 
-**Status:** foundation stage. A minimal Android app in [apps/mobile](apps/mobile) builds and installs ([implementation plan](docs/IMPLEMENTATION_PLAN.md) step 1) and opens on the weekly planner (step 3, in progress). The shared category catalog, task-input validation, week calculations and an offline task repository with Room/SQLite storage exist, with host tests. The weekly planner UI is implemented (week navigation, collapsible category groups, category-first task creation, a task editor, completion, deletion and swipe actions). The planner's refined flows were exercised on an Android 16 emulator on 2026-12-03, and the deletion and swipe flows on 2026-12-04, but a full acceptance-criteria walkthrough and screen-reader checks are still pending. There is no backend. The specifications describe intended behavior, not shipped functionality. The approved Damson/Iris redesign and bottom editor actions in [the design guide](docs/DESIGN.md) are implemented and were checked on an emulator; a spoken TalkBack walkthrough, Retry on a device and right-to-left layout are still outstanding.
+**Status:** foundation stage. A minimal Android app in [apps/mobile](apps/mobile) builds and installs ([implementation plan](docs/IMPLEMENTATION_PLAN.md) step 1) and opens on the weekly planner (step 3, in progress). The shared category catalog, task-input validation, week calculations and an offline task repository with Room/SQLite storage exist, with host tests. The weekly planner UI is implemented (week navigation, collapsible category groups, category-first task creation, a task editor, completion, deletion and swipe actions). The planner's refined flows were exercised on an Android 16 emulator on 2026-12-03, and the deletion and swipe flows on 2026-12-04, but a full acceptance-criteria walkthrough and screen-reader checks are still pending. There is no backend. The specifications describe intended behavior, not shipped functionality. The approved Damson/Iris redesign and bottom editor actions in [the design guide](docs/DESIGN.md) are implemented and were checked on an emulator. Retry and editor validation at 200% text in landscape with Gboard (for Category, Gboard closes when focus moves to the read-only field; see P-16) were also checked on the emulator with the [device acceptance harness](#device-acceptance-harness), and the production app was checked by hand to stay left-to-right under an Arabic locale and Force RTL. A spoken TalkBack walkthrough is still outstanding (owner, manual).
 
 ## First release
 
@@ -57,7 +57,7 @@ The [agent audit](docs/AGENT_AUDIT.md) records execution metadata and observed t
 The [Dayflow CI workflow](docs/CI.md) defines an **Android checks** job for PRs targeting `main`,
 including drafts and subsequent pushes. It checks the source branch's exact commit, runs the full
 Gradle build (host tests, shared-source checks, lint and APK assembly), checks exported Room schemas,
-and retains diagnostic reports for seven days. It does not run device UI tests. Workflow tooling CI
+and retains diagnostic reports for seven days. It does not run device UI tests; `build` compiles the device-test APK but does not run it. Workflow tooling CI
 also runs Node tests and validation on Linux and Windows. All three checks are required by the active
 `main` ruleset. Description edits and readiness changes do not rerun CI; every new source commit does.
 
@@ -82,7 +82,7 @@ Run these from `apps/mobile`. PowerShell is shown; in Git Bash, use `./gradlew`.
 .\gradlew.bat :androidApp:assembleDebug     # APK: androidApp/build/outputs/apk/debug/androidApp-debug.apk
 .\gradlew.bat :androidApp:installDebug      # installs on the connected device or emulator
 adb shell am start -n app.dayflow/.MainActivity
-.\gradlew.bat build                         # lint, release assemble, shared-code check and host tests
+.\gradlew.bat build                         # lint, release assemble, shared-code check, host tests, device-test APK compile
 .\gradlew.bat :composeApp:checkSharedSources  # shared-code check on its own
 ```
 
@@ -122,6 +122,9 @@ Versions are pinned in `gradle/libs.versions.toml`, plus the wrapper, which carr
 | kotlinx-datetime | 0.8.0 | Pinned exactly; works with the standard library's `kotlin.time.Instant`/`Clock` (Kotlin 2.1.20+) |
 | Robolectric (test only) | 4.18.1 | Runs the real Room/SQLite tests on the JVM host; supports SDK 24–37 |
 | androidx.test:core (test only) | 1.7.0 | Provides `ApplicationProvider` for the Robolectric tests |
+| androidx.test:runner (device test only) | 1.7.0 | `AndroidJUnitRunner` for the device acceptance harness |
+| androidx.test.ext:junit (device test only) | 1.3.0 | JUnit4 rules and runner for the device acceptance harness |
+| org.jetbrains.compose.ui:ui-test-junit4 (device test only) | 1.13.0 | Compose UI test rule for the harness; resolves to the androidx Compose UI test artifact at the app's Compose UI version |
 | org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose | 2.9.6 | JetBrains lifecycle line Compose Multiplatform 1.13.0 uses; shared ViewModel. On Android it resolves to Google `androidx.lifecycle:lifecycle-viewmodel-compose` 2.10.0, the lifecycle version the app already used |
 | compileSdk / targetSdk / minSdk | 37.1 / 36 / 26 | targetSdk matches the tested Android 16 device; minSdk 26 provides `java.time`, so date libraries need no desugaring |
 
@@ -129,7 +132,7 @@ Gradle 9.9.x and AGP 9.5.x were newer than these versions but outside Kotlin 2.5
 
 ### Project layout
 
-- `composeApp`: a Kotlin Multiplatform library (`com.android.kotlin.multiplatform.library`) that contains the shared Compose UI in `src/commonMain`.
+- `composeApp`: a Kotlin Multiplatform library (`com.android.kotlin.multiplatform.library`) that contains the shared Compose UI in `src/commonMain`. Test-only device acceptance tests are in `src/androidDeviceTest`.
 - `androidApp`: the Android application module. It holds `MainActivity` and `DayflowApplication`, and uses AGP 9's built-in Kotlin.
 - `composeApp/schemas`: the exported Room schema JSON, committed. The build regenerates it, so a schema change shows up in `git status`.
 
@@ -157,6 +160,22 @@ Tasks are stored in a Room database. On a device it is `/data/data/app.dayflow/d
 - **SDK.** `composeApp/src/androidHostTest/resources/robolectric.properties` pins SDK 36.
 - **Results.** They are written to `composeApp/build/test-results/testAndroidHostTest/`.
 - **Limits.** Robolectric's SQLite is not the device's SQLite. Device verification of storage is still pending.
+
+### Device acceptance harness
+
+`composeApp/src/androidDeviceTest` holds test-only instrumented tests that run the real Dayflow UI in a test host activity (`AcceptanceHostActivity`) with `FakeTaskOperations` failure controls. Nothing from it is in the app's APKs (checked on the debug APK). `build` compiles the test APK (`assembleAndroidDeviceTest`) but does not run it, and CI does not run it either. Run it manually on an emulator. The test APK also contains the shared `commonTest` tests, so always filter by class rather than using `connectedAndroidDeviceTest`.
+
+```powershell
+.\gradlew.bat :composeApp:assembleAndroidDeviceTest
+adb -s <serial> install -r -t composeApp\build\outputs\apk\androidTest\composeApp-androidTest.apk
+adb -s <serial> shell am instrument -w -r -e class app.dayflow.acceptance.<Class> app.dayflow.composeapp.test/androidx.test.runner.AndroidJUnitRunner
+adb -s <serial> uninstall app.dayflow.composeapp.test
+```
+
+- **Classes.** `RetryAcceptanceTest` (load, save on create and edit, delete from the editor and the list, completion; run at font scale 1.0 in portrait), `EditorValidationAcceptanceTest` (Notes with 10,001 characters and a scripted Category rejection) and `HarnessSmokeTest`.
+- **Preconditions for `EditorValidationAcceptanceTest`.** Font scale 2.0, landscape and Gboard as the default keyboard (`adb shell settings put system font_scale 2.0`, `settings put system accelerometer_rotation 0`, `settings put system user_rotation 1`, `ime set com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME`). The test asserts this setup first and fails if it does not hold. Restore the settings afterwards.
+- **Screenshots.** Saved on the device in `/sdcard/Download/dayflow-acceptance/`; pull them with `adb pull`.
+- **Verified.** On 2026-12-05 on a Pixel 8 emulator (Android 16), the six Retry tests and the two validation tests passed. In the Category case Gboard was open when Save was tapped, but it closes when focus moves to the read-only Category field.
 
 ### Shared-code check
 

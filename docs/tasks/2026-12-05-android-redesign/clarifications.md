@@ -58,3 +58,15 @@ Options:
 3. Keep timeout, longer — Raise the keyboard-show timeout from 500 ms to about 2.5 s. It is simple but still depends on latency, and a hardware keyboard delays every validation scroll by 2.5 s.
 
 User answer: **Minimal fix + limit (Recommended)**.
+
+## Q5 — prompt 003 screenshots on the PR (answered)
+
+Asked: 2026-12-05T15:21Z (AskUserQuestion), from planner draft [plans/004-draft.md](plans/004-draft.md) §4 Q1.
+
+Question (verbatim): "Dayflow prompt 003 acceptance: the device run will produce screenshots (Notes and Category errors at 200% landscape with Gboard, before and after each Retry, and an RTL check). Until now, screenshots have stayed in the ignored .dayflow/ folder, so they cannot be seen on PR #17. How should they appear on the PR?"
+
+Options:
+1. Commit curated set (Recommended) — Commit about 10–14 PNGs under docs/tasks/2026-12-05-android-redesign/evidence/p003/ and link them from the PR comment. You can view them on GitHub. Adds a few MB of binaries to history.
+2. Keep local only — Keep the screenshots in ignored .dayflow/. The PR comment describes them and gives local paths plus measured bounds. The repository stays light, but you can't see the images on GitHub.
+
+User answer (2026-12-05T15:21Z): **Commit curated set (Recommended)**.

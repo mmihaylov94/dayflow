@@ -72,6 +72,7 @@ apps/mobile/
       commonTest/      # Shared behavior tests (compiled as Android host tests)
       androidMain/     # Android database factory (driver, app-private file) and createTaskRepository
       androidHostTest/ # Robolectric tests against real Room/SQLite; robolectric.properties pins SDK 36
+      androidDeviceTest/ # Test-only instrumented acceptance tests (test host activity, FakeTaskOperations); compiled by build, run manually
   androidApp/          # Android application: DayflowApplication, MainActivity, manifest, app resources
     src/main/
 docs/

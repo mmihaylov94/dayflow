@@ -1,33 +1,29 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-05T14:55:38.625Z.
+Recorded through: 2026-12-05T17:22:16.596Z.
 
-Stage: Delivery observed: published
+Stage: deliver
 
-Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
+Next: Commit, push and verify CI with dayflow-ci.
 
-Evidence: [evidence/011-p002-publication.md](evidence/011-p002-publication.md)
-
-PR: https://github.com/mmihaylov94/dayflow/pull/17
-Observed head: 80b15f9b2df39d47ee39752f80e9fcb628aa20e3
+All workers joined. Review gate closed at c535a9d6 (D042). D040 build and device evidence on 52949338; the docs-only delta was reviewed. Audit export provisional (metrics/). Evidence index: evidence/012-p003-device.md. Committing and pushing to PR #17 (draft), then CI.
 
 Recorded open items:
-- Spoken TalkBack walkthrough (manual, on a device)
-- Retry on a device (CR-4)
-- Right-to-left layout
-- Category and Notes error scrolling on a device
-- Owner review of known limits P-16 (incl. 200% keyboard-closed Save) and P-13
-- CI for the audit closure commit and later heads (see PR #17)
+- Push to PR #17 and CI on the new head
+- Spoken TalkBack walkthrough (owner, manual)
+- Owner review of known limits P-16 and P-13
+- Owner: failure banner can be off screen (P3-10)
+- Owner: Category keyboard-closed interpretation (P3-5, P3-12, P3-16)
 
 | Worker | Role | Runtime ID | Reported state |
 | --- | --- | --- | --- |
-| W-planner | dayflow-planner | ab72dcea29d60ce76 | completed |
-| W-critic | dayflow-plan-critic | adae245b6af857df6 | completed |
-| W-impl | dayflow-implementer | a6598debb7b8df880 | completed |
-| W-tests | dayflow-test-writer | a3f6161e9134ba6d7 | completed |
-| W-reviewer | dayflow-code-reviewer | a72674560fc56d691 | completed |
-| W-docs | dayflow-docs-updater | a6e079a5101a3e6dc | completed |
+| W-planner | dayflow-planner | a72955c316e5f0970 | completed |
+| W-critic | dayflow-plan-critic | ab2ef9dd556f0b146 | completed |
+| W-impl | dayflow-implementer | a1396bf2be7dce550 | completed |
+| W-tests | dayflow-test-writer | a478d2570a96c738e | completed |
+| W-reviewer | dayflow-code-reviewer | add85ba2912e14235 | completed |
+| W-docs | dayflow-docs-updater | aa4b787b7d7e44971 | completed |
 
 Full history: [execution ledger](agents/execution.md). Token/runtime measurements are separate; missing telemetry is unavailable.
 

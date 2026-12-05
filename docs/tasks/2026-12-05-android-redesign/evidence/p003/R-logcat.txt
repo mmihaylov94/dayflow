@@ -1,0 +1,39 @@
+fingerprint=529493386edf93e8deb912a3e617f1854ae5145a811e2ee0f9cdfb9401af8eb9
+--------- beginning of main
+12-05 19:15:56.068  7558  7573 I DayflowAcceptance: test APK targetSdk=36
+12-05 19:16:12.919  7558  7573 I DayflowAcceptance: IME settled: top=2400 px, visible=false
+12-05 19:16:12.929  7558  7573 I DayflowAcceptance: r4a IME settled before the banner measurement: top=2400 visible=false
+12-05 19:16:13.056  7558  7573 I DayflowAcceptance: r4a banner text clipped=Rect.fromLTRB(84.0, 342.0, 996.0, 468.0) window=Rect.fromLTRB(84.0, 342.0, 996.0, 468.0)
+12-05 19:16:13.057  7558  7573 I DayflowAcceptance: r4a Retry clipped=Rect.fromLTRB(844.0, 479.0, 996.0, 584.0) window=Rect.fromLTRB(844.0, 479.0, 996.0, 584.0)
+12-05 19:16:13.057  7558  7573 I DayflowAcceptance: r4a form viewport top=248.0 (top bar bottom=248.0); Retry window=[479.0,584.0] visible=105.0 of 105.0 px
+12-05 19:16:14.102  7558  7573 I DayflowAcceptance: screenshot /sdcard/Download/dayflow-acceptance/r4a-banner-before-scroll.png
+12-05 19:16:14.906  7558  7573 I DayflowAcceptance: screenshot /sdcard/Download/dayflow-acceptance/r4a-before-retry.png
+12-05 19:16:17.927  7558  7573 I DayflowAcceptance: screenshot /sdcard/Download/dayflow-acceptance/r4a-after-retry.png
+12-05 19:16:22.631  7558  7573 I DayflowAcceptance: test APK targetSdk=36
+12-05 19:16:24.821  7558  7573 I DayflowAcceptance: screenshot /sdcard/Download/dayflow-acceptance/r1-before-retry.png
+12-05 19:16:27.315  7558  7573 I DayflowAcceptance: screenshot /sdcard/Download/dayflow-acceptance/r1-after-retry.png
+12-05 19:16:31.951  7558  7573 I DayflowAcceptance: test APK targetSdk=36
+12-05 19:16:36.059  7558  7573 I DayflowAcceptance: screenshot /sdcard/Download/dayflow-acceptance/r4b-before-retry.png
+12-05 19:16:38.279  7558  7573 I DayflowAcceptance: screenshot /sdcard/Download/dayflow-acceptance/r4b-after-retry.png
+12-05 19:16:42.499  7558  7573 I DayflowAcceptance: test APK targetSdk=36
+12-05 19:16:48.881  7558  7573 I DayflowAcceptance: IME settled: top=1517 px, visible=true
+12-05 19:16:48.923  7558  7573 I DayflowAcceptance: r3 IME settled before the banner measurement: top=1517 visible=true
+12-05 19:16:49.437  7558  7573 I DayflowAcceptance: r3 banner text clipped=Rect.fromLTRB(84.0, 342.0, 996.0, 468.0) window=Rect.fromLTRB(84.0, 342.0, 996.0, 468.0)
+12-05 19:16:49.438  7558  7573 I DayflowAcceptance: r3 Retry clipped=Rect.fromLTRB(844.0, 479.0, 996.0, 584.0) window=Rect.fromLTRB(844.0, 479.0, 996.0, 584.0)
+12-05 19:16:49.439  7558  7573 I DayflowAcceptance: r3 form viewport top=248.0 (top bar bottom=248.0); Retry window=[479.0,584.0] visible=105.0 of 105.0 px
+12-05 19:16:50.939  7558  7573 I DayflowAcceptance: screenshot /sdcard/Download/dayflow-acceptance/r3-banner-before-scroll.png
+12-05 19:16:51.552  7558  7573 I DayflowAcceptance: screenshot /sdcard/Download/dayflow-acceptance/r3-before-retry.png
+12-05 19:16:55.143  7558  7573 I DayflowAcceptance: screenshot /sdcard/Download/dayflow-acceptance/r3-after-retry.png
+12-05 19:16:59.821  7558  7573 I DayflowAcceptance: test APK targetSdk=36
+12-05 19:17:10.333  7558  7573 I DayflowAcceptance: IME settled: top=1517 px, visible=true
+12-05 19:17:10.345  7558  7573 I DayflowAcceptance: r2 IME settled before the banner measurement: top=1517 visible=true
+12-05 19:17:10.448  7558  7573 I DayflowAcceptance: r2 banner text clipped=Rect.fromLTRB(84.0, 342.0, 996.0, 468.0) window=Rect.fromLTRB(84.0, 342.0, 996.0, 468.0)
+12-05 19:17:10.448  7558  7573 I DayflowAcceptance: r2 Retry clipped=Rect.fromLTRB(844.0, 479.0, 996.0, 584.0) window=Rect.fromLTRB(844.0, 479.0, 996.0, 584.0)
+12-05 19:17:10.448  7558  7573 I DayflowAcceptance: r2 form viewport top=248.0 (top bar bottom=248.0); Retry window=[479.0,584.0] visible=105.0 of 105.0 px
+12-05 19:17:11.067  7558  7573 I DayflowAcceptance: screenshot /sdcard/Download/dayflow-acceptance/r2-banner-before-scroll.png
+12-05 19:17:11.611  7558  7573 I DayflowAcceptance: screenshot /sdcard/Download/dayflow-acceptance/r2-before-retry.png
+12-05 19:17:15.104  7558  7573 I DayflowAcceptance: screenshot /sdcard/Download/dayflow-acceptance/r2-after-retry.png
+12-05 19:17:19.132  7558  7573 I DayflowAcceptance: test APK targetSdk=36
+12-05 19:17:22.155  7558  7573 I DayflowAcceptance: screenshot /sdcard/Download/dayflow-acceptance/r5-before-retry.png
+12-05 19:17:23.732  7558  7573 I DayflowAcceptance: r5 stored after Retry: Task(id=alpha, title=Alpha task, category=PERSONAL_DEVELOPMENT, notes=Alpha notes, weekStart=2026-11-30, createdAt=2026-12-07T08:00:00Z, updatedAt=2026-12-07T09:00:00Z, completedAt=2026-12-07T09:00:00Z)
+12-05 19:17:24.407  7558  7573 I DayflowAcceptance: screenshot /sdcard/Download/dayflow-acceptance/r5-after-retry.png
