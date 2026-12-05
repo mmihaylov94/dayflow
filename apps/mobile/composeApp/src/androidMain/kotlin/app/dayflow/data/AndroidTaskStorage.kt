@@ -12,7 +12,8 @@ internal const val DAYFLOW_DATABASE_NAME = "dayflow.db"
  * Builds the Room database in the app-private `databases/` directory (`/data/data/app.dayflow/databases/dayflow.db`
  * on a device), using the platform SQLite through [AndroidSQLiteDriver]. Room opens the file lazily on first use.
  *
- * No destructive fallback, no main-thread queries and no migrations: schema v1 is the first version.
+ * No destructive fallback and no main-thread queries. Schema migrations are Room auto-migrations declared on
+ * [DayflowDatabase], so Room applies them here without builder registration; a v1 file upgrades in place.
  */
 internal fun buildDayflowDatabase(context: Context, name: String = DAYFLOW_DATABASE_NAME): DayflowDatabase {
     val appContext = context.applicationContext

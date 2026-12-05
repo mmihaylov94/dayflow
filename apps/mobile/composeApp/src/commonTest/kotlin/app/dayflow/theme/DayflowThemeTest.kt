@@ -201,14 +201,6 @@ class DayflowThemeTest {
     // Text styles with no Material role
 
     @Test
-    fun weekActionIs24Over32SemiBold() {
-        val s = DayflowTextStyles.weekAction
-        assertEquals(24.sp, s.fontSize)
-        assertEquals(32.sp, s.lineHeight)
-        assertEquals(FontWeight.SemiBold, s.fontWeight)
-    }
-
-    @Test
     fun categoryNameIs18Over24SemiBold() {
         val s = DayflowTextStyles.categoryName
         assertEquals(18.sp, s.fontSize)

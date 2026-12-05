@@ -188,7 +188,7 @@ class TaskStoragePersistenceTest {
         databases.close(database)
         val path = databases.context.getDatabasePath(name).absolutePath
 
-        AndroidSQLiteDriver().open(path).use { connection -> connection.execSQL("PRAGMA user_version = 2") }
+        AndroidSQLiteDriver().open(path).use { connection -> connection.execSQL("PRAGMA user_version = 99") }
 
         val reopenedDatabase = databases.open(name)
         val reopened = TaskRepository(reopenedDatabase, clock)
@@ -205,7 +205,7 @@ class TaskStoragePersistenceTest {
                 statement.getLong(0)
             }
             assertEquals(1L, rows)
-            assertEquals(2L, version)
+            assertEquals(99L, version)
         }
     }
 }

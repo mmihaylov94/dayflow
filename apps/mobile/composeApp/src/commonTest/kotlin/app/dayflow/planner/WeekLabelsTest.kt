@@ -4,7 +4,6 @@ import app.dayflow.task.WeekStart
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlinx.datetime.LocalDate
 
 class WeekLabelsTest {
@@ -64,29 +63,5 @@ class WeekLabelsTest {
             val plain = formatWeekRange(week(it))
             assertFalse('\u00A0' in plain, "\"$plain\" is used in message text and must keep ordinary spaces")
         }
-    }
-
-    @Test
-    fun relativeLabelForCurrentAdjacentAndDistantWeeks() {
-        val current = week("2026-12-28")
-
-        assertEquals("Current week", relativeWeekLabel(current, current))
-        assertEquals("Next week", relativeWeekLabel(current.next(), current))
-        assertEquals("Last week", relativeWeekLabel(current.previous(), current))
-        assertNull(relativeWeekLabel(current.next().next(), current))
-        assertNull(relativeWeekLabel(current.previous().previous(), current))
-    }
-
-    // Spoken week heading (CR-3): the relative label is spoken once, as part of the heading
-
-    @Test
-    fun weekHeadingSpeaksTheRangeAndTheRelativeLabelWhenThereIsOne() {
-        val current = week("2026-12-21")
-
-        assertEquals("21 to 27 December 2026, Current week", describeWeekHeading(current, current))
-        assertEquals("28 December 2026 to 3 January 2027, Next week", describeWeekHeading(current.next(), current))
-        assertEquals("14 to 20 December 2026, Last week", describeWeekHeading(current.previous(), current))
-        assertEquals("4 to 10 January 2027", describeWeekHeading(current.next().next(), current))
-        assertEquals("7 to 13 December 2026", describeWeekHeading(current.previous().previous(), current))
     }
 }

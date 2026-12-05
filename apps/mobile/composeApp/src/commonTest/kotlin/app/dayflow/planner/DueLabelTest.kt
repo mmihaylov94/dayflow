@@ -1,0 +1,85 @@
+package app.dayflow.planner
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlinx.datetime.LocalDate
+
+/**
+ * Text of the due label on a task row (D3, AC-21). The separator in the overdue label is a middle dot, U+00B7, with
+ * ordinary spaces around it. Colour is never the only signal, so every state has its own wording.
+ */
+class DueLabelTest {
+
+    private val today = LocalDate.parse("2026-12-05") // Saturday
+
+    private fun label(due: String, completed: Boolean = false, today: LocalDate = this.today) =
+        formatDueLabel(LocalDate.parse(due), today, completed)
+
+    private val overdue = "Overdue · "
+
+    @Test
+    fun todayIsDueToday() {
+        assertEquals("Due today", label("2026-12-05"))
+    }
+
+    @Test
+    fun aFutureDateShowsWeekdayDayAndMonth() {
+        assertEquals("Due Fri 11 Dec", label("2026-12-11"))
+    }
+
+    @Test
+    fun tomorrowHasNoSpecialWordingAndDaysAreNotPadded() {
+        assertEquals("Due Sun 6 Dec", label("2026-12-06"))
+    }
+
+    @Test
+    fun everyWeekdayHasItsThreeLetterName() {
+        val expected = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        val labels = (7..13).map { day -> label("2026-12-" + day.toString().padStart(2, '0')) }
+
+        assertEquals(expected.zip(7..13).map { (name, day) -> "Due $name $day Dec" }, labels)
+    }
+
+    @Test
+    fun aPastDateIsOverdueWithDayAndMonthOnly() {
+        assertEquals("${overdue}4 Dec", label("2026-12-04"))
+        assertEquals("${overdue}2 Jan", label("2026-01-02"))
+    }
+
+    @Test
+    fun theYearIsAddedOnlyWhenItDiffersFromTodaysYear() {
+        assertEquals("Due Fri 8 Jan 2027", label("2027-01-08"))
+        assertEquals("${overdue}30 Dec 2025", label("2025-12-30"))
+        assertEquals("Due Thu 31 Dec", label("2026-12-31", today = LocalDate.parse("2026-12-30")))
+    }
+
+    @Test
+    fun theYearFollowsTodayAcrossNewYear() {
+        val newYearsDay = LocalDate.parse("2027-01-01")
+
+        assertEquals("${overdue}31 Dec 2026", label("2026-12-31", today = newYearsDay))
+        assertEquals("Due today", label("2027-01-01", today = newYearsDay))
+        assertEquals("Due Sat 2 Jan", label("2027-01-02", today = newYearsDay))
+    }
+
+    @Test
+    fun aCompletedTaskIsNeverOverdue() {
+        assertFalse(label("2026-12-04", completed = true).contains("Overdue"))
+        assertFalse(label("2025-12-30", completed = true).contains("Overdue"))
+        assertFalse(label("2026-11-01", completed = true).startsWith(overdue))
+    }
+
+    @Test
+    fun aCompletedTaskStillShowsItsDeadlineAsDueText() {
+        // The past deadline stays visible as plain "Due ...", just without the overdue warning.
+        assertEquals("Due Fri 4 Dec", label("2026-12-04", completed = true))
+    }
+
+    @Test
+    fun completionDoesNotChangeTheLabelOfCurrentAndFutureDeadlines() {
+        assertEquals(label("2026-12-05"), label("2026-12-05", completed = true))
+        assertEquals(label("2026-12-11"), label("2026-12-11", completed = true))
+        assertEquals(label("2027-01-08"), label("2027-01-08", completed = true))
+    }
+}

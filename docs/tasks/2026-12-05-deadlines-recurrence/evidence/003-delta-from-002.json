@@ -1,0 +1,16 @@
+{
+  "before_fingerprint": "52518062868645ebc969ad182a12fa242f290b6092b3a3425a7f0ccb42899dc5",
+  "after_fingerprint": "ca0eef287b4db9e33165219ea7b911c7f30f8acca03a9a67a29d933e653767e3",
+  "unchanged": false,
+  "added": [],
+  "removed": [],
+  "changed": [
+    "apps/mobile/composeApp/schemas/app.dayflow.data.DayflowDatabase/2.json",
+    "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/RecurrenceTestSupport.kt",
+    "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskSeriesChainTest.kt",
+    "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskDao.kt",
+    "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskRepository.kt",
+    "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskSeriesEntity.kt",
+    "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/WeeklyPlannerScreen.kt"
+  ]
+}

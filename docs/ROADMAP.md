@@ -5,14 +5,15 @@ Versions describe delivery order, not dates. P0 means required for that release,
 | Version | P0 scope | P1 scope |
 | --- | --- | --- |
 | v1 — Weekly essentials | Weekly navigation; task creation/editing/deletion; title, category, optional notes; six fixed categories; completion/reopening; offline storage | None: keep the first release small |
-| v2 — Planning basics | Inbox for unassigned tasks; optional day assignment and Today view; unfinished-task review/rescheduling; dedicated completion history | Manual backup and restore |
-| v3 — Organization and routines | User-managed categories; basic daily/weekly recurrence | Projects/lists beyond categories; task priorities; search and filters; one reminder per task |
+| v1.1: Trial readiness | Implemented and checked on an emulator: compact one-row week header; optional deadlines with due labels and ordering; inline due overview on the current week; basic daily/weekly recurrence (schema v2). Planned follow-ups, not started: Inbox for unassigned tasks; unfinished-task review/rescheduling; dedicated completion history; one reminder per task | None committed |
+| v2 — Planning basics | Optional day assignment, to be reviewed against use after the trial | Manual backup and restore |
+| v3 — Organization and routines | User-managed categories | Projects/lists beyond categories; task priorities; search and filters |
 | v4 — Connected foundation | Account/authentication; NestJS and PostgreSQL; reliable offline-capable sync with conflict handling; local-data migration | None committed |
 | v5 — MCP access | Authenticated task reading/search and creation/editing/completion; permissions and AI change history | Planning suggestions and progress summaries through an AI client |
 | v6 — Web access | React client for existing planning features using the same account/backend | Keyboard shortcuts and bulk editing |
 | v7 — Delegated work | Agent eligibility and acceptance criteria; claiming tasks; execution status/results; review and approval | Narrow Worca integration pilot, subject to capability verification |
 
-The weekly view and basic manual movement between weeks already ship in v1. v2 extends planning with unscheduled tasks and optional days; it does not replace the weekly experience.
+The weekly view and basic manual movement between weeks already ship in v1. v1.1 (D-32) is the milestone after v1. The owner plans a one-week trial of Dayflow once v1.1 is complete, so the trial follows the milestone and is not part of it. v1.1 is delivered in parts: this part covers the header, deadlines, due overview and recurrence, and the four follow-ups above remain. The separate Today view was removed from the roadmap; due tasks show inline in the weekly planner. v2 keeps optional day assignment and backup/restore. None of these replaces the weekly experience.
 
 ## Optional backlog
 

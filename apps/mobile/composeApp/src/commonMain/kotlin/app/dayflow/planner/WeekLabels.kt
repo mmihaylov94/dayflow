@@ -1,7 +1,13 @@
 package app.dayflow.planner
 
+import app.dayflow.task.RepeatRule
 import app.dayflow.task.WeekStart
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.format.DayOfWeekNames
 import kotlinx.datetime.format.MonthNames
 import kotlinx.datetime.format.Padding
 import kotlinx.datetime.format.char
@@ -23,21 +29,41 @@ fun formatWeekRangeForDisplay(week: WeekStart): String =
 fun describeWeekRange(week: WeekStart): String = formatRange(week, MonthNames.ENGLISH_FULL, " to ", ' ')
 
 /**
- * The spoken week heading: [describeWeekRange] followed by the [relativeWeekLabel] when there is one, for example
- * "14 to 20 December 2026, Next week", so the visible relative label need not be spoken separately.
+ * The compact header range's accessible name (AC-18, F-11): the spoken range, then ", current week" on the current
+ * week, or ", Return to current week" (its tap action) on any other week.
  */
-fun describeWeekHeading(selected: WeekStart, current: WeekStart): String {
-    val range = describeWeekRange(selected)
-    return relativeWeekLabel(selected, current)?.let { "$range, $it" } ?: range
+fun describeWeekHeader(selected: WeekStart, current: WeekStart): String {
+    val suffix = if (selected == current) PlannerText.CURRENT_WEEK_SUFFIX else PlannerText.RETURN_TO_CURRENT_WEEK
+    return "${describeWeekRange(selected)}, $suffix"
 }
 
-/** "Current week", "Next week" or "Last week" relative to [current]; null for weeks further away. */
-fun relativeWeekLabel(selected: WeekStart, current: WeekStart): String? = when (selected) {
-    current -> PlannerText.CURRENT_WEEK
-    current.next() -> PlannerText.NEXT_WEEK
-    current.previous() -> PlannerText.LAST_WEEK
-    else -> null
+/**
+ * A task row's due label (AC-21, C-4): "Due today"; "Due Fri 11 Dec" for any other date; "Overdue · 4 Dec" for an
+ * unfinished task past its date. A [completed] task never shows "Overdue": a past date gets the plain due label.
+ * The year is appended (" 2027") only when it differs from [today]'s.
+ */
+fun formatDueLabel(due: LocalDate, today: LocalDate, completed: Boolean): String {
+    val withYear = due.year != today.year
+    return when {
+        due == today -> PlannerText.DUE_TODAY
+        due < today && !completed -> PlannerText.overdueSince((if (withYear) DAY_MONTH_YEAR else DAY_MONTH).format(due))
+        else -> PlannerText.dueOn((if (withYear) WEEKDAY_DAY_MONTH_YEAR else WEEKDAY_DAY_MONTH).format(due))
+    }
 }
+
+/** The editor's due-date value, always with the year, for example "Fri 11 Dec 2026". */
+fun formatEditorDate(date: LocalDate): String = WEEKDAY_DAY_MONTH_YEAR.format(date)
+
+/** The plain-language rule shown under Repeat, for example "Repeats every Saturday" for a weekly rule due on Saturday. */
+fun describeRepeatRule(rule: RepeatRule, dueDate: LocalDate): String =
+    PlannerText.repeatRuleText(rule, FULL_WEEKDAY.format(dueDate))
+
+/** The date picker's selection for [date]: UTC midnight in epoch milliseconds, as Material's date picker expects. */
+fun datePickerMillis(date: LocalDate): Long = date.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
+
+/** The local date a date-picker selection stands for; the picker reports UTC midnight, so no time zone shifts it. */
+fun dateFromPickerMillis(millis: Long): LocalDate =
+    Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.UTC).date
 
 /**
  * Repeats the month and year on the start date only when they differ from the end date's. [space] separates the
@@ -55,6 +81,24 @@ private fun formatRange(week: WeekStart, months: MonthNames, separator: String, 
 }
 
 private val DAY = LocalDate.Format { day(Padding.NONE) }
+
+private val DAY_MONTH = dayMonth(MonthNames.ENGLISH_ABBREVIATED, ' ')
+
+private val DAY_MONTH_YEAR = dayMonthYear(MonthNames.ENGLISH_ABBREVIATED, ' ')
+
+private val WEEKDAY_DAY_MONTH = LocalDate.Format {
+    dayOfWeek(DayOfWeekNames.ENGLISH_ABBREVIATED)
+    char(' ')
+    date(DAY_MONTH)
+}
+
+private val FULL_WEEKDAY = LocalDate.Format { dayOfWeek(DayOfWeekNames.ENGLISH_FULL) }
+
+private val WEEKDAY_DAY_MONTH_YEAR = LocalDate.Format {
+    date(WEEKDAY_DAY_MONTH)
+    char(' ')
+    year()
+}
 
 private fun dayMonth(months: MonthNames, space: Char) = LocalDate.Format {
     day(Padding.NONE)

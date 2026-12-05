@@ -1,0 +1,6 @@
+Assignment: D027, dayflow-code-reviewer, W-reviewer, resume, targeted re-review (repair round 3, owner-authorized; clarifications.md Q5)
+Goal and done condition: Verify N4 (R-12) and the R-10 re-entry gap (R-13) and close (or not) your gate. Read decisions.md R-12..R-14 and the D024 note, agents/024-implementer-result.md, agents/025-test-writer-result.md, agents/026-test-writer-result.md, and only the changed paths in evidence/004-delta-from-003.json.
+Check results (actual), snapshot 004 (fingerprint 23c55047…c44f): D026 — `:composeApp:checkSharedSources build :composeApp:assembleAndroidDeviceTest` exit 0; 598 host tests, 0 failed/0 skipped; TaskSeriesChainTest 40 passing; lint 0 errors / 2 known warnings; 1.json equals HEAD; 2.json hash 00082b74…7168 unchanged and stable; fingerprint equal before/after. Emulator on the snapshot-003 APK (evidence/emulator-acceptance.md): upgrade in place on the final schema, R-10 observed path, many due tasks at 100%/200%, HeaderSemanticsAcceptanceTest 3/3 passed; the snapshot-004 APK R-13 re-entry check is running in parallel.
+State: snapshot 004 frozen. No further repair round is planned; classify anything remaining as must-fix or acceptable-with-reason.
+Ownership: READ ONLY. Reread only changed files/behaviour.
+Return: per item fixed/not fixed with evidence; any new must-fix; gate verdict; remaining evidence gaps.

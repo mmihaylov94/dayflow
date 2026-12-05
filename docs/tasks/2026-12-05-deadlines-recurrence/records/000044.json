@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "sequence": 44,
+  "recorded_at": "2026-12-05T20:02:08.981Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "repair",
+    "next_action": "Dispatch D019 and D020 in parallel; continue emulator acceptance on the snapshot-002 APK meanwhile.",
+    "open_items": [
+      "Repair round 2 (R-7..R-10), last allowed",
+      "Regression tests and integrated check run",
+      "Targeted re-review with check results",
+      "Final-APK upgrade-in-place re-run (2.json changes again)",
+      "Remaining emulator acceptance and screenshots",
+      "Apply docs",
+      "Delivery PR"
+    ],
+    "summary": "D018 re-review: original findings 1-5 fixed; gate not closed with 3 new must-fix (N1 chain position, N2 chain end from ended piece, N3 re-enable duplicate). Emulator so far on snapshot 002: v1->v2 upgrade in place kept all 5 tasks without deadlines; compact header, return target and accessible names correct; cross-week due-today task found, edited and completed from the overview with correct counts in both weeks; editor with keyboard keeps pinned actions. UI-1 (overview appears scrolled out of view after a save) recorded as R-10."
+  },
+  "evidence": null
+}

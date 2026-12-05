@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "sequence": 18,
+  "recorded_at": "2026-12-05T18:55:12.617Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "implement",
+    "next_action": "Dispatch D008 (test writer integration check).",
+    "open_items": [
+      "J2a integration check",
+      "Steps 4-5 (ViewModel, UI)",
+      "ViewModel and device-harness tests",
+      "Verification wave",
+      "Docs",
+      "Emulator acceptance and screenshots",
+      "Delivery PR"
+    ],
+    "summary": "J2a joined: schema v2 (AutoMigration 1->2), repository, ordering and due labels implemented (main compile passes); pure and Robolectric tests written. Serialized integration check: test writer reconciles tests and runs host suite while the implementer is idle, to catch data-layer defects before ViewModel/UI work."
+  },
+  "evidence": null
+}
