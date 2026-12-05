@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-05T14:51:21.021Z",
+  "generated_at": "2026-12-05T14:55:40.925Z",
   "is_provisional": true,
   "scope": {
     "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -11,32 +11,32 @@
   },
   "coverage": {
     "bound_sessions": 2,
-    "event_records": 862,
+    "event_records": 878,
     "unbound_event_records_excluded": 3,
     "identical_event_records_discarded": 0,
     "preserved_sessions": 0
   },
   "summary": {
-    "agent_rows": 30,
-    "unidentified_lifecycle_rows": 18,
+    "agent_rows": 31,
+    "unidentified_lifecycle_rows": 19,
     "coordinator_rows": 2,
     "other_rows": 5,
-    "api_request_count": 766,
+    "api_request_count": 781,
     "tokens": {
-      "input_tokens": 22405,
-      "output_tokens": 745141,
-      "cache_read_tokens": 126741957,
-      "cache_creation_tokens": 3745455
+      "input_tokens": 22943,
+      "output_tokens": 752835,
+      "cache_read_tokens": 131620163,
+      "cache_creation_tokens": 3759907
     },
     "token_field_coverage": {
-      "input_tokens": 766,
-      "output_tokens": 766,
-      "cache_read_tokens": 766,
-      "cache_creation_tokens": 766
+      "input_tokens": 781,
+      "output_tokens": 781,
+      "cache_read_tokens": 781,
+      "cache_creation_tokens": 781
     },
-    "total_tokens": 131254958,
-    "observed_event_span_ms": 12523718,
-    "api_duration_ms": 8057399,
+    "total_tokens": 136155848,
+    "observed_event_span_ms": 12863496,
+    "api_duration_ms": 8166793,
     "duplicate_requests_discarded": 0,
     "conflicting_request_duplicates": 0,
     "requests_without_identity": 0
@@ -101,8 +101,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -162,8 +162,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -216,8 +216,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -270,8 +270,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -324,8 +324,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -378,8 +378,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -432,8 +432,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -486,8 +486,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -540,8 +540,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -594,8 +594,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -655,8 +655,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -716,8 +716,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -777,8 +777,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -838,8 +838,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -892,8 +892,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -946,8 +946,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1009,8 +1009,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1062,8 +1062,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "compaction",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1115,8 +1115,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "coordinator",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1170,8 +1170,8 @@
         "No agent ID or recognized coordinator source; usage is not assigned by timing."
       ],
       "observation_kind": "unattributed",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1225,8 +1225,8 @@
         "No agent ID or recognized coordinator source; usage is not assigned by timing."
       ],
       "observation_kind": "unattributed",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1279,8 +1279,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1340,8 +1340,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1394,8 +1394,62 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+      "agent_id": "a535c6d2e7c533211",
+      "scope": "agent",
+      "query_source": null,
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [],
+      "observed_request_efforts": [],
+      "stop_hook_effort_settings": [
+        "high"
+      ],
+      "status": "stopped",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-05T14:53:19.232Z",
+      "last_observed_at": "2026-12-05T14:53:19.232Z",
+      "observed_span_ms": null,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 0,
+      "api_duration_ms": null,
+      "tokens": {
+        "input_tokens": null,
+        "output_tokens": null,
+        "cache_read_tokens": null,
+        "cache_creation_tokens": null
+      },
+      "token_field_coverage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0
+      },
+      "total_tokens": null,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "unavailable",
+      "warnings": [
+        "No per-request token telemetry captured; token values are unavailable.",
+        "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
+      ],
+      "observation_kind": "unidentified_lifecycle",
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1455,8 +1509,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1516,8 +1570,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1577,8 +1631,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1631,8 +1685,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1685,8 +1739,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1739,8 +1793,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1793,8 +1847,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1847,8 +1901,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1908,8 +1962,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1969,8 +2023,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1994,36 +2048,36 @@
       "activations": 0,
       "completed_activations": 0,
       "first_observed_at": "2026-12-05T13:58:26.661Z",
-      "last_observed_at": "2026-12-05T14:49:56.866Z",
-      "observed_span_ms": 3090205,
+      "last_observed_at": "2026-12-05T14:55:36.644Z",
+      "observed_span_ms": 3429983,
       "active_duration_ms": null,
       "observed_closed_interval_ms": null,
       "reported_completed_calls": 0,
       "reported_run_duration_ms": null,
       "reported_tool_count": null,
-      "api_request_count": 153,
-      "api_duration_ms": 1219625,
+      "api_request_count": 167,
+      "api_duration_ms": 1324635,
       "tokens": {
-        "input_tokens": 328,
-        "output_tokens": 104165,
-        "cache_read_tokens": 30396437,
-        "cache_creation_tokens": 283158
+        "input_tokens": 360,
+        "output_tokens": 111846,
+        "cache_read_tokens": 34944105,
+        "cache_creation_tokens": 297519
       },
       "token_field_coverage": {
-        "input_tokens": 153,
-        "output_tokens": 153,
-        "cache_read_tokens": 153,
-        "cache_creation_tokens": 153
+        "input_tokens": 167,
+        "output_tokens": 167,
+        "cache_read_tokens": 167,
+        "cache_creation_tokens": 167
       },
-      "total_tokens": 30784088,
+      "total_tokens": 35353830,
       "duplicate_requests_discarded": 0,
       "conflicting_request_duplicates": 0,
       "requests_without_identity": 0,
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "coordinator",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -2077,8 +2131,8 @@
         "No agent ID or recognized coordinator source; usage is not assigned by timing."
       ],
       "observation_kind": "unattributed",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -2102,28 +2156,28 @@
       "activations": 0,
       "completed_activations": 0,
       "first_observed_at": "2026-12-05T14:07:38.301Z",
-      "last_observed_at": "2026-12-05T14:44:19.425Z",
-      "observed_span_ms": 2201124,
+      "last_observed_at": "2026-12-05T14:53:19.073Z",
+      "observed_span_ms": 2740772,
       "active_duration_ms": null,
       "observed_closed_interval_ms": null,
       "reported_completed_calls": 0,
       "reported_run_duration_ms": null,
       "reported_tool_count": null,
-      "api_request_count": 6,
-      "api_duration_ms": 24552,
+      "api_request_count": 7,
+      "api_duration_ms": 28936,
       "tokens": {
-        "input_tokens": 3036,
-        "output_tokens": 65,
-        "cache_read_tokens": 1409754,
-        "cache_creation_tokens": 1778
+        "input_tokens": 3542,
+        "output_tokens": 78,
+        "cache_read_tokens": 1740292,
+        "cache_creation_tokens": 1869
       },
       "token_field_coverage": {
-        "input_tokens": 6,
-        "output_tokens": 6,
-        "cache_read_tokens": 6,
-        "cache_creation_tokens": 6
+        "input_tokens": 7,
+        "output_tokens": 7,
+        "cache_read_tokens": 7,
+        "cache_creation_tokens": 7
       },
-      "total_tokens": 1414633,
+      "total_tokens": 1745781,
       "duplicate_requests_discarded": 0,
       "conflicting_request_duplicates": 0,
       "requests_without_identity": 0,
@@ -2132,17 +2186,17 @@
         "No agent ID or recognized coordinator source; usage is not assigned by timing."
       ],
       "observation_kind": "unattributed",
-      "source_generated_at": "2026-12-05T14:51:21.021Z",
-      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+      "source_generated_at": "2026-12-05T14:55:40.925Z",
+      "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359"
     }
   ],
-  "report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b",
+  "report_id": "0401ce52-521f-4e41-906c-0a741dcd6359",
   "provenance": {
     "sessions": [
       {
         "session_id": "2e2a60a0-fed0-422f-8800-c58e913b2557",
-        "source_generated_at": "2026-12-05T14:51:21.021Z",
-        "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b",
+        "source_generated_at": "2026-12-05T14:55:40.925Z",
+        "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359",
         "source_event_ids": [
           "0025d686-cb79-4d86-a1e7-62ee52c6d5ff",
           "004038b1-5213-4173-bda1-d8cfb2affb6a",
@@ -2719,8 +2773,8 @@
       },
       {
         "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
-        "source_generated_at": "2026-12-05T14:51:21.021Z",
-        "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b",
+        "source_generated_at": "2026-12-05T14:55:40.925Z",
+        "source_report_id": "0401ce52-521f-4e41-906c-0a741dcd6359",
         "source_event_ids": [
           "005ee193-d703-47ca-85b9-d53f154eec7d",
           "010bd061-58dd-4c8e-8b36-9c37d26c6880",
@@ -2777,6 +2831,7 @@
           "2c558ec6-def5-4ef1-a34a-00c9361e18bf",
           "2c8cd96e-72a2-4655-91f2-ef587e0b6b69",
           "2eaae1fb-cd24-44bf-855c-97221a4eec50",
+          "2eeccd13-6ef7-4e67-ba62-09e75024ac61",
           "30096468-0f07-474a-9a56-9b01c7800800",
           "3088e479-c191-4e87-9fda-c7c214c71d97",
           "3157ca51-3c0d-421e-9731-6287fbe96a61",
@@ -2821,6 +2876,7 @@
           "505f554a-618f-45b0-992d-0a236cc0a821",
           "512dde5d-f25f-4f53-b7f5-139482a6dbac",
           "51997012-93a6-43af-9e78-1da1e6d7de61",
+          "51a1f720-bec8-4df3-a65d-a5204a188b60",
           "53182b4e-dc55-4fc8-93b2-4d8375e97791",
           "534c0c1f-4dae-460a-8f62-fafc48daf9d5",
           "53b87743-1138-415b-9de0-01ba5d24e89c",
@@ -2829,6 +2885,7 @@
           "56b3ab06-20b5-428c-a27c-8bfe7bfea328",
           "57d05a24-ccb9-4166-9e50-9125101ce171",
           "58604fe8-b164-4250-8d92-278e1ab652b9",
+          "58cdb022-37c9-4904-a1e6-29ab74fe4e7c",
           "5976d1d7-f6df-46d8-9509-895e0dcb5d75",
           "59c88b42-fee0-492f-a39f-588d77d866e2",
           "5a2615c9-fdb2-4f85-8d65-76aa39b1feff",
@@ -2856,6 +2913,7 @@
           "6e910be5-2dbb-4b2a-ae6c-b250d6881aca",
           "6fef0b11-bbe8-4812-b2f7-1f5e4932baf9",
           "703f28e0-a140-41d5-bc51-44e70fe954d4",
+          "7103ae7c-bb9d-4b47-a7a2-b20a163e4413",
           "72471389-02ea-44e5-aeeb-0e6aeead0dce",
           "73822c4f-a8c4-4684-8990-9c9072b3d3ad",
           "7518f922-8209-4c51-b254-7cc01f42c5d2",
@@ -2874,6 +2932,7 @@
           "81830ca6-8df5-4926-bc75-7e78f6309a7a",
           "81a94dff-637c-42fe-ac32-d0ab4d4c7333",
           "81c61b14-8ee2-4f00-b431-f00ad26ca06d",
+          "821636ec-08f9-4d05-aa8c-98c2e43f2e64",
           "825890b7-f844-4716-9038-b09dff873859",
           "835aa3b8-f903-43df-8ed5-60e2b4555389",
           "83f0315f-57b1-4e8b-8059-5c38e05c21d6",
@@ -2881,6 +2940,7 @@
           "866b9e43-40ab-4c76-aa89-5ad1018c19cc",
           "868e52c6-90af-4939-8a25-32049bb795ab",
           "8738d9ba-6cdd-4ab8-83fe-eb684b6c1869",
+          "890a1f53-61e4-41be-bc48-b33845068c27",
           "896e88f5-10c5-4afc-adcf-885ffb703753",
           "89ead969-7751-433a-8fba-d2d876f65f04",
           "8ae6dedc-b3d5-4891-8ff6-729381d0d378",
@@ -2896,6 +2956,7 @@
           "9214fa57-091d-4c6b-8513-6540571d0586",
           "92997e14-d8d6-43a9-b341-af5b9cb915ef",
           "939f9e13-6a50-44ca-b381-a3d2c063bf04",
+          "949d00a0-5e87-43d5-9a51-3359d8d43e3d",
           "95edb9f9-e846-433d-9eb1-c537b4ab6a2b",
           "967e4b6a-7fc7-4317-a305-fda28790f786",
           "985f2343-043b-4742-bb07-770d807e3a7e",
@@ -2907,9 +2968,11 @@
           "9c05ef1a-824a-4896-b3f9-16fd873fcf95",
           "9feaa19e-3048-4c0a-9a77-a1a955f79c29",
           "a222c3a7-c1f1-413f-8d8a-6d8ec9003adf",
+          "a24f75dc-b67f-486f-904e-ae7c9fc8a2bd",
           "a2ac3b28-4df4-4676-b7e9-5240e4604c52",
           "a2b2fcc5-d3ce-4b99-bb41-347c284b4703",
           "a2c418da-31db-4bd8-8231-4e1f09f2b183",
+          "a310776c-f59c-4ced-9029-5024c91b759c",
           "a35cd813-e123-414e-b49d-2b5d9d1f998b",
           "a3da5aa0-13bf-4679-b032-846de9567f1e",
           "a47f98c5-9305-4786-b379-cba28ecf5252",
@@ -2944,6 +3007,7 @@
           "ba2ed3cc-884a-4b79-ac0b-5d0c7afa9d4a",
           "bb2aef4e-2ed8-4153-ad44-9f21b656f6f9",
           "bce6a76e-3e53-4f1d-aa24-86b073fd8ae5",
+          "bd8ca365-9403-4b03-89a2-984a8da78d64",
           "beafad10-fa53-4ef3-925a-fc93747e0bf8",
           "becfe955-4145-4439-9124-3134be9683a2",
           "bff11208-9c89-4a3f-a589-f3fa74d7e508",
@@ -2954,6 +3018,7 @@
           "c6c7ba95-7172-49d4-a7c4-d2f2e591d7ea",
           "c7192fed-ff64-4c69-8fa9-cf25350146bd",
           "c74ec920-0bf8-41b3-9508-255e932cab5f",
+          "cafddbea-7771-4440-befb-1b787bef17b6",
           "cb277cc5-5485-4d43-942c-ac2d2cf600bf",
           "cc5feea1-bfa3-427c-b384-c8a8df7608ba",
           "ccc3c4b5-4370-459a-adb1-9e0a559a7de5",
@@ -2970,6 +3035,7 @@
           "d437a528-df9f-4f64-a880-2000354bda67",
           "d5c856a8-8e9b-4c5c-8d18-a316c43086a6",
           "d5eba754-f9b6-47fd-8f67-0fb33a3b56c5",
+          "d64aac66-bc32-414c-83ca-8ebc85329e22",
           "d6f3c82c-22d8-4096-9c60-fc41cc1f7452",
           "d726d44b-8af9-4f57-be3e-6f35acf6bd59",
           "d776b615-7f23-4457-a999-dc1ebf3cd4d4",
@@ -2993,7 +3059,9 @@
           "e3ca2656-38b5-4e51-8279-400a4ccd9482",
           "e522d537-6364-417d-ae87-0b0559b851dd",
           "e6d5ae0a-d223-47c6-9355-26e10e40d83d",
+          "e80a3bd9-514c-4138-a1ff-13526a2eee2e",
           "e8a2cfed-4bec-4138-929c-d15578b28190",
+          "e8ec19c6-f48e-4864-ad83-b154c62c9966",
           "ea82d3f5-178c-4a4f-92cc-24e3eb9bf2a8",
           "eab4e084-c772-4172-9bd6-f11f32fc38c1",
           "eb680027-bcc5-4f7e-9fb3-b6c70bd24517",
@@ -3010,14 +3078,16 @@
           "f8362450-ebdf-439f-bd92-38955dbb11fa",
           "f8e89c87-9d48-41c1-9639-dc7c5f9a23af",
           "f956812d-88cc-48d3-aed0-5fdc9c954cdf",
+          "fa385e08-c207-43b9-bd0c-cbd1802249da",
           "fa4a6718-ee37-4775-b45d-611b5af91b85",
           "fc002eaa-bb03-418b-a15f-f781319ffe67",
           "fc690df2-4a24-4f75-b18c-71bd8ba949bf",
+          "fcb29a6d-ce52-4265-ae57-16ed042c64c4",
           "fcca1260-9364-4864-9ce8-501470afe9fd",
           "fe44c76f-3d07-49be-8d6f-7faafe702777"
         ],
         "first_observed_at": "2026-12-05T13:58:11.513Z",
-        "last_observed_at": "2026-12-05T14:49:56.866Z"
+        "last_observed_at": "2026-12-05T14:55:36.644Z"
       }
     ],
     "preserved_session_ids": []

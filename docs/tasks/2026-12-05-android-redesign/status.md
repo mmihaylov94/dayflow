@@ -1,20 +1,24 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-05T14:51:45.142Z.
+Recorded through: 2026-12-05T14:55:38.625Z.
 
-Stage: deliver
+Stage: Delivery observed: published
 
-Next: Commit, push to feat/2026-12-05-android-redesign, update the PR body, verify CI.
+Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
 
-Prompt 002 gates closed: reviewer D031 approved 572975ec; D029 full build PASS (326 tests) on d5910288 plus a reviewed prose-only delta; workflow tooling 227 pass / 2 skipped / 0 fail and validate clean; device evidence in 002 section Prompt 002; AVD hw.keyboard restored and emulator restarted. All workers joined. Audit exported (provisional).
+Evidence: [evidence/011-p002-publication.md](evidence/011-p002-publication.md)
+
+PR: https://github.com/mmihaylov94/dayflow/pull/17
+Observed head: 80b15f9b2df39d47ee39752f80e9fcb628aa20e3
 
 Recorded open items:
-- Push to PR #17 and check the three required CI jobs on the new head
 - Spoken TalkBack walkthrough (manual, on a device)
 - Retry on a device (CR-4)
 - Right-to-left layout
-- Owner review of known limits P-16 (incl. 200% keyboard-closed) and P-13
+- Category and Notes error scrolling on a device
+- Owner review of known limits P-16 (incl. 200% keyboard-closed Save) and P-13
+- CI for the audit closure commit and later heads (see PR #17)
 
 | Worker | Role | Runtime ID | Reported state |
 | --- | --- | --- | --- |
