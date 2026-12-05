@@ -3,8 +3,8 @@ name: Workflow tooling CI
 on:
   pull_request:
     branches: [main]
-    # Same trigger as Dayflow CI: edited includes a PR retargeted to main; draft PRs are checked too.
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    # Drafts and every new source commit are checked; metadata/readiness changes are not.
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read

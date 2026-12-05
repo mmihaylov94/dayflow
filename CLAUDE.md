@@ -14,6 +14,6 @@ Use the [audit recorder](docs/WORKFLOW_AUDIT_RECORDS.md) for timestamped records
 
 The seven `dayflow-*` agents have role-specific model/effort profiles. The task, bug, audit, test, commit, CI and UI-review skills are in `.claude/`. The coordinator keeps your selected model and effort. Do not substitute global skills with another project's branch or test rules.
 
-The [app CI guide](docs/CI.md) describes the `Android checks` PR job and report artifacts. Follow AGENTS.md for CI verification and manual acceptance boundaries.
+The [CI guide](docs/CI.md) describes the required Android and Linux/Windows workflow tooling checks, triggers and report artifacts. Follow AGENTS.md for CI verification and manual acceptance boundaries.
 
 Follow the [agent audit guide](docs/AGENT_AUDIT.md) to enable token capture, bind the actual session and export measurements. `/dayflow-audit --all` compares local capture; `--saved` compares saved task snapshots. Do not invent missing history or equate stopped agents with accepted work.

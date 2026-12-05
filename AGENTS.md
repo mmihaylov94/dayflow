@@ -23,7 +23,7 @@ Build only the active release. v1 is an offline Android weekly planner with fixe
 
 Use docs/V1_SPEC.md acceptance criteria and docs/IMPLEMENTATION_PLAN.md verification guidance. Run relevant checks and report what actually ran, including limitations. Keep README setup instructions aligned with the real build. The Android app lives in `apps/mobile`; its verified build commands are in the README.
 
-For PRs targeting `main`, [Dayflow CI](docs/CI.md) checks the source head with the full mobile build and Room schema consistency. Preserve the stable `Android checks` job name, run on drafts and updates, and inspect results for the current PR head. Hosted CI does not replace required device/manual acceptance. Do not equate adding the workflow with enabling a required merge rule.
+For PRs targeting `main`, [CI](docs/CI.md) checks the source head with the full mobile build, Room schema consistency, and workflow tooling tests/validation on Linux and Windows. The active `main` ruleset requires all three checks: preserve `Android checks`, `Workflow tooling checks (Linux)` and `Workflow tooling checks (Windows)`. Run on drafts and every new source commit; description/readiness changes do not trigger CI. Inspect results for the current PR head. If retargeting to `main` leaves checks missing, reopen the PR or push its next commit. Hosted CI does not replace required device/manual acceptance. Workflow files and required merge rules are separate settings.
 
 Update scope, model and architecture documents alongside changes that affect them. Do not report proposed or unimplemented behavior as delivered. Keep this guide and CLAUDE.md consistent by maintaining shared guidance here.
 
