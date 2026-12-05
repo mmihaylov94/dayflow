@@ -1,7 +1,7 @@
 # Workflow platform roadmap
 
 Updated: 2026-12-05.
-Status: feature and bug validation reviewed; item 2 improvements in progress. The collector display fix is merged in [PR #13](https://github.com/mmihaylov94/dayflow/pull/13). Required tooling checks are active; the CI trigger change is under review.
+Status: steps 1 and 2 closed for progression. The remaining support limitations have explicit follow-up gates below; they are not reported as fixed or verified. Step 3: contract designed; not implemented (no workflow tool reads it). Next: step 4, create the dedicated repository.
 
 This roadmap covers the development workflows, their distribution across projects, and centralized audit logging. It does not change the Dayflow app's release scope. The current foundation is merged through [PR #9](https://github.com/mmihaylov94/dayflow/pull/9): feature and bug workflows, role-specific agents, token capture, coordinator attribution, and the task audit recorder.
 
@@ -19,13 +19,17 @@ Items below retain their original order; progress is noted inline. Preserve the 
 
    Run one bounded feature and one confirmed bug using the merged workflow. Check agent reuse, parallel work, compact handoffs, machine-recorded audit entries and reuse of valid test results. Measure coordinator tokens, repeated verification, elapsed time and repair rounds. The deletion and swipe-toggle feature runs in [PR #11](https://github.com/mmihaylov94/dayflow/pull/11) demonstrated role reuse and parallel work; their saved metrics remain provisional and do not establish controlled token savings. The plain-status bug run ([task record](tasks/2026-12-04-plain-status-pending/diagnosis.md), merged in PR #13) was reviewed: five workers covered nine assignments with four resumes, and verification used focused regression checks followed by one full suite. Its provisional metrics still show substantial coordinator overhead; neither run establishes controlled token savings.
 
-2. **Close the remaining workflow and collector gaps.**
+2. **Close the remaining workflow and collector gaps. — Closed 2026-12-05**
 
-   [This change](tasks/2026-12-05-design-workflow/plans/001.md) bounds critique, reduces repeated coordinator discovery/finalization/checks, adds conditional design acceptance, and reconciles delivery open items while preserving historical records. The bug path has live Claude evidence in PR #13; the bounded feature critique path still needs a live run. The collector recovery, stale-warning and plain-status pending-configuration warning bugs are fixed in the repository. Resolve or explicitly document startup recovery, settings-location and standard-user support gaps. As of 2026-12-05, Dayflow requires Android and both Linux/Windows tooling checks. The [CI trigger change](tasks/2026-12-05-required-ci/plans/001.md) removes description/readiness reruns while retaining checks on every new head; it awaits merge.
+   [PR #12](https://github.com/mmihaylov94/dayflow/pull/12) bounded critique, reduced repeated coordinator work, added conditional design acceptance and reconciled delivery open items. [PR #13](https://github.com/mmihaylov94/dayflow/pull/13) fixed the plain-status pending-configuration warning. [PR #14](https://github.com/mmihaylov94/dayflow/pull/14), merged as `53f6178`, removed description/readiness CI reruns while retaining checks on every new head. Android and both Linux/Windows tooling checks are required on `main`; all three passed before merge. Live description and readiness changes left the same successful run IDs unchanged.
+
+   Closure accepts the documented limits for continued development and assigns the remaining work below. It does not certify general platform support or measured token savings. The bug path has live Claude evidence; the next real feature task will validate the bounded planning/critique path. See the [closeout record](tasks/2026-12-05-step2-closeout/closeout.md).
 
 3. **Define the reusable configuration contract.**
 
    Separate common workflow rules from project-specific settings: project identity, repository, default branch, task-record location, build/test commands, documentation paths, required CI checks, manual acceptance requirements, model profiles and concurrency limits. Define precedence between shared defaults, project settings and explicit task instructions.
+
+   *Design recorded 2026-12-05; not implemented.* The [configuration contract](WORKFLOW_CONFIG_CONTRACT.md), its schema, inactive examples and validation cases are a design only. No launcher, recorder, validator, skill or CI check reads a project configuration file yet. Loader, validator, active project file and consumer migration belong to steps 4–5. Task audit: [2026-12-05-reusable-config-contract](tasks/2026-12-05-reusable-config-contract/).
 
 4. **Create the dedicated repository.**
 
@@ -79,6 +83,21 @@ Items below retain their original order; progress is noted inline. Preserve the 
 
     Migrate projects individually, verify their commands and permissions, and run representative acceptance tasks. Publish concise installation, configuration, troubleshooting, upgrade and recovery guides. Remove obsolete shared copies only after each migration passes. Finish with supported-platform/version documentation and a repeatable release process.
 
+## Step 2 follow-up acceptance
+
+These are tracked conditions for the named stages. Closing step 2 does not close these conditions.
+
+| ID | Remaining item and present limit | Owning stage | Acceptance evidence |
+| --- | --- | --- | --- |
+| F-01 | Latest bounded feature planning/critique has not yet been exercised in a live feature run. | 3, using the configuration-contract task | Review actual planner/critic calls, reuse, critique dispositions, independent review and verification records. Preserve partial telemetry and report coordinator share and repeated checks without claiming controlled savings. Status: the step 3 configuration-contract run supplied the live evidence (see its [task audit](tasks/2026-12-05-reusable-config-contract/)); owner acceptance is pending, so the item is not closed. |
+| F-02 | Startup lock-publication failures and rare simultaneous starts can defer recovery to the next five-minute scheduler trigger; events during downtime may be lost. | 9, background-service acceptance, before rollout at 10 | Exercise transient startup failure, concurrent starts, worker crash and whole-process restart. Demonstrate one healthy owner, retained stored events, bounded recovery and truthful diagnostics; document any remaining event-loss window. Fix failed acceptance cases or narrow the supported behavior explicitly. |
+| F-03 | A custom Claude settings location may differ from the file edited by setup. `--settings` exists; actual consumption with `CLAUDE_CONFIG_DIR` is unverified. | 8, settings/permissions acceptance | Verify default and custom settings in the CLI and VS Code with a real request and capture. Check precedence, setup/revert and preservation of foreign settings; identify unsupported combinations without claiming effective capture. |
+| F-04 | Windows installation was tested with a non-elevated administrator-group account, not a standard user. | 9, before advertising standard-user support or rollout at 10 | Exercise install, start, sign-in startup, stop, update and uninstall as an actual standard user. Resolve failures or explicitly restrict the support matrix. Keep separate battery/console-visibility limits from the collector guide. |
+| F-05 | Collector versions hash raw file bytes. LF/CRLF-only differences can report a different checkout version although program text is unchanged. | 7, package version/update design | Define reproducible artifact/version identity. Verify supported checkout/install line endings do not cause false outdated warnings, real code changes are detected, and missing/corrupt files are not treated as identical. Preserve appropriate integrity checks. |
+
+Existing collector limits and manual coverage remain in [AGENT_AUDIT.md](AGENT_AUDIT.md#limits).
+The configuration design in step 3 must keep machine-local installation/settings separate from shared project configuration; it does not implement these collector follow-ups.
+
 ## Current implementation references
 
 - [Claude workflows](CLAUDE_WORKFLOW.md)
@@ -86,3 +105,4 @@ Items below retain their original order; progress is noted inline. Preserve the 
 - [Task audit recording and verification reuse](WORKFLOW_AUDIT_RECORDS.md)
 - [Agent execution and token audit](AGENT_AUDIT.md)
 - [Latest workflow improvement audit](tasks/2026-12-04-workflow-audit-efficiency/verification.md)
+- [Workflow project configuration contract](WORKFLOW_CONFIG_CONTRACT.md) (design only; not implemented)

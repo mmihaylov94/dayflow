@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "sequence": 4,
+  "recorded_at": "2026-12-05T06:35:01.407Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "critique",
+    "next_action": "Dispatch plan critic D002.",
+    "open_items": [
+      "Critique and dispositions",
+      "Implement and validate",
+      "Verify and review",
+      "Docs",
+      "Deliver PR with three required checks"
+    ],
+    "summary": "Draft plan complete; Q1 answered (narrow only, matches recommendation); draft recorded as final by reference (decisions D-02). Independent critique next."
+  },
+  "evidence": null
+}

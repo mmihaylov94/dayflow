@@ -125,7 +125,15 @@ are checked only at a known path, so `status` may show `effective=unknown`.
 
 ### Limits
 
+The [step 2 follow-up register](WORKFLOW_PLATFORM_ROADMAP.md#step-2-follow-up-acceptance) assigns
+remaining startup, settings-location, standard-user and version-identity acceptance to packaging/support work.
+
 - Fully restart Claude and VS Code after setup; settings are read only at startup.
+- Collector version IDs hash raw bundled file bytes. LF/CRLF-only differences can produce an outdated
+  warning even when program text is unchanged. A version mismatch alone does not establish a code change;
+  compare the bundled files before choosing an update. Reproducible package identity is tracked as F-05.
+- Setup edits the selected settings file. Actual capture with a custom `CLAUDE_CONFIG_DIR` remains
+  unverified; use `--settings` where appropriate and verify capture after restarting Claude.
 - Running does not mean events are arriving. `status` counters (`received_batches`, `stored_events`)
   are in-memory since the worker started, not persisted. Unknown-session counts refresh at startup and
   every 60 s sweep and may lag. Export a report after a real request to confirm capture.

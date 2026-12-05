@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "sequence": 28,
+  "recorded_at": "2026-12-05T07:25:24.812Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D012",
+    "worker_id": "W-test",
+    "mode": "resume",
+    "role": "dayflow-test-writer",
+    "runtime_id": "a3e0c57b07a999655",
+    "profile": {
+      "model": "sonnet",
+      "effort": "high"
+    },
+    "phase": "repair",
+    "group": "G10",
+    "dependencies": [
+      "D011"
+    ],
+    "ownership": [
+      "docs/workflow-config/VALIDATION_CASES.md",
+      ".dayflow/config-contract/ (ignored scratch)"
+    ],
+    "snapshot": "WRITING (other files stable)",
+    "prompt_path": "agents/012-test-writer-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/012-test-writer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "3825c0c343b3b786e1a0ac8b135e1366f2d38f6428bb8fd3c62d2b1f3efc69ce"
+  }
+}

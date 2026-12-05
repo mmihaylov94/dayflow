@@ -1,0 +1,181 @@
+[PASS] H-01: docs/workflow-config/project-config.v1.schema.json parses with JSON.parse; no duplicate keys; LF-hash be90dbae90fcef14
+[PASS] H-01: docs/workflow-config/examples/dayflow.example.json parses with JSON.parse; no duplicate keys; LF-hash b8296cc2f5139c41
+[PASS] H-01: docs/workflow-config/examples/hypothetical-notes-cli.example.json parses with JSON.parse; no duplicate keys; LF-hash 0192e6e4f2351d85
+[PASS] H-02: schema declares draft 2020-12
+[PASS] H-02: schema_version is required, const 1
+[PASS] H-02: every object schema sets additionalProperties:false (or is a key-gated map)
+[PASS] H-03: AC12: only allowlisted keywords used (31 allowed)
+[NOTE] H-03: keywords actually used: $comment $defs $ref $schema additionalProperties anyOf const default enum items maximum minItems minLength minimum pattern properties propertyNames required title type uniqueItems
+[NOTE] H-04: schema lists 7 explicit role keys under agents.profiles (the plan has seven fixed roles)
+[PASS] H-04: schema field set equals the frozen plan catalogue (54 paths)
+[PASS] H-04: every schema field name appears in a code span of the contract
+[NOTE] H-04: effort enum in schema: ["low","medium","high","xhigh","max"] (compare with the cited Claude documentation by hand)
+[PASS] V-01: Dayflow example conforms to the schema subset
+[PASS] V-01: Dayflow example passes semantic rules (ids, refs, paths, argv, caps)
+[PASS] V-02: hypothetical example conforms to the schema subset
+[PASS] V-02: hypothetical example passes semantic rules (ids, refs, paths, argv, caps)
+[PASS] V-03: minimal config with only the plan-required fields: accepted
+[PASS] V-04a: $comment injected at every object level: accepted
+[PASS] V-04b: optional top-level $schema string: accepted
+[PASS] V-05: argv element with * and a space is one literal element: accepted
+[PASS] V-06: verification rule with an empty commands list (review only): accepted
+[PASS] V-10: optional defaults may be stated explicitly (remote, branch prefixes, base): accepted
+[PASS] S-01a: missing project.id: rejected by the schema at /project/id
+[PASS] S-01b: missing repository.default_branch: rejected by the schema at /repository/default_branch
+[PASS] S-01c: missing tasks.root: rejected by the schema at /tasks/root
+[PASS] S-01d: command with neither argv nor platforms: rejected by the schema at /commands/zz-empty
+[PASS] S-01k: platforms object with neither windows nor linux: rejected by the schema at /commands/android-build/platforms
+[PASS] S-01l: platform variant with neither argv nor cwd: rejected by the schema at /commands/android-build/platforms/windows
+[PASS] S-01m: role profile with none of model, effort, max_turns: rejected by the schema at /agents/profiles/planner
+[PASS] S-01n: verification present without rules: rejected by the schema at /verification/rules
+[PASS] S-01o: ci present without required_checks: rejected by the schema at /ci/required_checks
+[PASS] S-09a: repository.slug without owner/name form: rejected by the schema at /repository/slug
+[PASS] S-09b: repository.remote with a space: rejected by the schema at /repository/remote
+[PASS] S-09c: default_branch containing ..: rejected by the schema at /repository/default_branch
+[PASS] S-09d: branch prefix without trailing /: rejected by the schema at /tasks/branch_prefixes/bug
+[PASS] S-09e: check name with leading space: rejected by the schema at /ci/required_checks/0
+[PASS] S-09f: model name with illegal characters: rejected by the schema at /agents/profiles/planner/model
+[PASS] S-09g: exclusive_group not an ID: rejected by the schema at /commands/android-build/exclusive_group
+[PASS] S-09h: verification rule commands with a duplicate id: rejected by the schema at /verification/rules/0/commands
+[PASS] S-01e: missing repository object: rejected by the schema at /repository
+[PASS] S-01f: missing project.name: rejected by the schema at /project/name
+[PASS] S-01g: missing repository.host: rejected by the schema at /repository/host
+[PASS] S-01h: missing repository.slug: rejected by the schema at /repository/slug
+[PASS] S-01i: missing manual_acceptance[0].requirement: rejected by the schema at /manual_acceptance/0/requirement
+[PASS] S-01j: missing verification rule applies_when: rejected by the schema at /verification/rules/0/applies_when
+[PASS] S-02a: max_active_agents is a string: rejected by the schema at /concurrency/max_active_agents
+[PASS] S-02b: argv is a string: rejected by the schema at /commands/android-build/argv
+[PASS] S-02c: ci.required_checks is a string: rejected by the schema at /ci/required_checks
+[PASS] S-02d: docs[0].when is a number: rejected by the schema at /docs/0/when
+[PASS] S-03f: blocks_ready (removed; every entry blocks) is an unknown key: rejected by the schema at /manual_acceptance/0/blocks_ready
+[PASS] S-02e: extra_args is a string: rejected by the schema at /commands/android-build/extra_args
+[PASS] S-02f: protected_branches is null (no deletion marker): rejected by the schema at /repository/protected_branches
+[PASS] S-02g: project.id is a number: rejected by the schema at /project/id
+[PASS] S-02h: $comment is not a string: rejected by the schema at /$comment
+[PASS] S-02i: max_turns is a string: rejected by the schema at /agents/profiles/planner/max_turns
+[PASS] S-02j: argv element is a number: rejected by the schema at /commands/android-build/argv
+[PASS] S-02k: a command entry is a string: rejected by the schema at /commands/bad-entry
+[PASS] S-03a: delivery in the project file (removed by finding 6): rejected by the schema at /delivery
+[PASS] S-03b: typo key repository.hostt: rejected by the schema at /repository/hostt
+[PASS] S-03c: unknown agent role: rejected by the schema at /agents/profiles/dayflow-unknown
+[PASS] S-03d: unsupported platform key macos: rejected by the schema at /commands/android-build/platforms/macos
+[PASS] S-03e: near-miss key $comments: rejected by the schema at /$comments
+[PASS] S-03h: unknown command key shell: rejected by the schema at /commands/android-build/shell
+[PASS] S-04a: repository.host is not github: rejected by the schema at /repository/host
+[PASS] S-04b: effort outside the enum: rejected by the schema at /agents/profiles/planner/effort
+[PASS] S-05a: max_active_agents 4 (above the shared cap): rejected by the schema at /concurrency/max_active_agents
+[PASS] S-05b: max_active_agents 0: rejected by the schema at /concurrency/max_active_agents
+[PASS] S-05c: max_implementers 3 (above the shared cap): rejected by the schema at /concurrency/max_implementers
+[PASS] S-05d: max_turns 0: rejected by the schema at /agents/profiles/planner/max_turns
+[PASS] S-05e: ci.required_checks empty: rejected by the schema at /ci/required_checks
+[PASS] S-05f: ci.required_checks duplicate: rejected by the schema at /ci/required_checks
+[PASS] S-05g: argv empty array: rejected by the schema at /commands/android-build/argv
+[PASS] C-08: argv element empty string: rejected by the schema at /commands/android-build/argv
+[PASS] C-09a: argv element containing CR: rejected by the schema at /commands/android-build/argv
+[PASS] C-09b: argv element containing LF: rejected by the schema at /commands/android-build/argv
+[PASS] C-09c: argv element containing tab: rejected by the schema at /commands/android-build/argv
+[PASS] C-09d: argv element containing DEL: rejected by the schema at /commands/android-build/argv
+[PASS] C-09e: argv element containing NUL: rejected by the schema at /commands/android-build/argv
+[PASS] S-05k: ci.required_checks element empty string: rejected by the schema at /ci/required_checks/0
+[PASS] S-05i: project.name empty string: rejected by the schema at /project/name
+[PASS] S-05j: max_implementers 0: rejected by the schema at /concurrency/max_implementers
+[PASS] S-06a: command id Gradle: rejected by the schema at /commands/Gradle
+[PASS] S-06b: command id $gradle: rejected by the schema at /commands/$gradle
+[PASS] S-06c: command id 1abc: rejected by the schema at /commands/1abc
+[PASS] S-06d: command id a--b: rejected by the schema at /commands/a--b
+[PASS] S-06e: command id a-: rejected by the schema at /commands/a-
+[PASS] S-06f: $comment as a command id with an object value: rejected by the schema at /commands/$comment
+[PASS] S-06g: project.id with underscore: rejected by the schema at /project/id
+[PASS] S-06h: project.id with leading hyphen: rejected by the schema at /project/id
+[PASS] S-06i: verification rule id Bad: rejected by the schema at /verification/rules/0/id
+[PASS] S-06j: manual_acceptance id UI: rejected by the schema at /manual_acceptance/0/id
+[PASS] G-01a: permissions key at top level: rejected by the schema at /permissions
+[PASS] G-01b: allowed_tools key on a command: rejected by the schema at /commands/android-build/allowed_tools
+[PASS] G-02a: merge key at top level: rejected by the schema at /merge
+[PASS] G-02b: skip_review key at top level: rejected by the schema at /skip_review
+[PASS] G-02c: critique key at top level: rejected by the schema at /critique
+[PASS] K-04: credential-shaped key (token) in repository: rejected by the schema at /repository/token
+[PASS] R-01: schema_version missing: rejected by the schema at /schema_version
+[PASS] R-02a: schema_version string "1" (wrong type): rejected by the schema at /schema_version
+[PASS] R-02b: schema_version 1.5 (wrong type): rejected by the schema at /schema_version
+[PASS] R-02c: schema_version null (wrong type): rejected by the schema at /schema_version
+[PASS] R-02d: schema_version true (wrong type): rejected by the schema at /schema_version
+[PASS] R-03a: schema_version 2 (newer) (unsupported): rejected by the schema at /schema_version
+[PASS] R-03b: schema_version 0 (older) (unsupported): rejected by the schema at /schema_version
+[PASS] R-03c: schema_version -1 (unsupported): rejected by the schema at /schema_version
+[PASS] P-01a: /tasks/root = "/abs/path": rejected by the schema at /tasks/root
+[PASS] P-01b: /tasks/root = "//server/share": rejected by the schema at /tasks/root
+[PASS] P-01c: /tasks/root = "C:\\x": rejected by the schema at /tasks/root
+[PASS] P-01d: /tasks/root = "C:/x": rejected by the schema at /tasks/root
+[PASS] P-01e: /tasks/root = "\\\\server\\share": rejected by the schema at /tasks/root
+[PASS] P-02a: /tasks/root = "docs\\tasks": rejected by the schema at /tasks/root
+[PASS] P-03a: /tasks/root = "..": rejected by the schema at /tasks/root
+[PASS] P-03b: /tasks/root = "a/../b": rejected by the schema at /tasks/root
+[PASS] P-03c: /tasks/root = "./../x": rejected by the schema at /tasks/root
+[PASS] P-03d: /tasks/root = "./apps/mobile": rejected by the schema at /tasks/root
+[PASS] P-03e: /tasks/root = ".": rejected by the schema at /tasks/root
+[PASS] P-04a: /tasks/root = "": rejected by the schema at /tasks/root
+[PASS] P-04b: /tasks/root = "a//b": rejected by the schema at /tasks/root
+[PASS] P-05a: /tasks/root = "docs/": rejected by the schema at /tasks/root
+[PASS] P-06a: /tasks/root = "a\u0001b": rejected by the schema at /tasks/root
+[PASS] P-06b: /tasks/root = "a\nb": rejected by the schema at /tasks/root
+[PASS] P-06c: /tasks/root = "ab": rejected by the schema at /tasks/root
+[PASS] P-07a: /tasks/scratch_dir = "C:\\scratch": rejected by the schema at /tasks/scratch_dir
+[PASS] P-07b: command cwd "..": rejected by the schema at /commands/android-build/cwd
+[PASS] P-07c: /docs/0/path = "/etc/hosts": rejected by the schema at /docs/0/path
+[PASS] P-07d: procedure "/abs/procedure.md": rejected by the schema at /manual_acceptance/0/procedure
+[PASS] P-07e: platform cwd "../x": rejected by the schema at /commands/android-build/platforms/windows/cwd
+[NOTE] P-08a: tasks.root "docs:stream" (loader-only rule, contract section 2): NOT rejected by the schema (accepted); enforcement must be in the step 5 loader (documented case)
+[NOTE] P-08b: tasks.root "CON" (loader-only rule, contract section 2): NOT rejected by the schema (accepted); enforcement must be in the step 5 loader (documented case)
+[NOTE] P-08c: tasks.root "dir." (loader-only rule, contract section 2): NOT rejected by the schema (accepted); enforcement must be in the step 5 loader (documented case)
+[PASS] P-08d: tasks.root "~/x" is a literal directory name and valid (contract section 2): accepted
+[PASS] P-09a: cwd "." is the only allowed dot segment: accepted
+[NOTE] C-01a: command whose only variant is {cwd} and has no argv anywhere (load-time error in the loader): NOT rejected by the schema (accepted); enforcement must be in the step 5 loader (documented case)
+[NOTE] C-02: command with only a windows variant and no base argv (load-time error on Linux in the loader): NOT rejected by the schema (accepted); enforcement must be in the step 5 loader (documented case)
+[PASS] E-01: tasks.root is docs/tasks (start-task.mjs)
+[PASS] E-02: tasks.scratch_dir is .dayflow and .gitignore ignores it
+[PASS] E-03: repository host/default_branch/remote/slug match docs/CI.md and start-task.mjs
+[PASS] E-04: branch prefixes are feat/ and bug/ (start-task.mjs)
+[PASS] E-05: every non-argv0 command token appears in a cited source (10 tokens)
+[PASS] E-05: Dayflow commands cover build, host tests, checkSharedSources, assembleDebug, installDebug, node --test and validate.mjs
+[PASS] E-05: Gradle commands run from apps/mobile
+[PASS] E-05: argv0 is ./gradlew.bat on Windows and ./gradlew on Linux
+[PASS] E-05: all Gradle commands share one exclusive_group (no concurrent Gradle in one checkout)
+[PASS] E-06: seven role profiles equal the .claude/agents frontmatter (model, effort, maxTurns)
+[PASS] E-07: concurrency 3 active / 2 implementers matches docs/WORKFLOW_EXECUTION.md
+[PASS] E-08: docs[] lists WORKFLOW_AUDIT_RECORDS.md and AGENT_AUDIT.md for full workflow tasks (AGENTS.md:34,36)
+[PASS] E-08: docs[]: paths exist; specs are always; DESIGN.md is conditional
+[PASS] E-09: manual_acceptance covers UI/device review and cited procedures exist
+[PASS] E-10: ci.required_checks equals docs/CI.md exactly, in order
+[PASS] V-08: blocks_ready appears in neither the schema nor the Dayflow example (removed; every entry blocks)
+[PASS] V-08: Dayflow example has no delivery field and protected_branches []
+[PASS] V-09: hypothetical: default branch trunk, task root .workflow/tasks, pytest and ruff for Linux and Windows
+[PASS] V-09: hypothetical has no manual acceptance
+[PASS] V-09: hypothetical commands are labelled illustrative
+[PASS] V-09: hypothetical values (outside $comment) name no Dayflow/Android/DueNote content
+[PASS] H-05: AC4: nothing under tools/, .claude/ or .github/ references the schema or examples
+[PASS] H-05: examples are *.example.json outside .claude/ and no active config file exists at the placeholder path
+[PASS] H-07: docs/workflow-config holds exactly the schema, two examples and VALIDATION_CASES.md
+[PASS] H-07: no executable script exists anywhere under docs/
+[PASS] H-06: docs/workflow-config/examples/dayflow.example.json is labelled inactive/example by $comment, path and filename
+[PASS] H-12: docs/workflow-config/examples/dayflow.example.json: no absolute machine paths and no credential-shaped strings
+[PASS] H-06: docs/workflow-config/examples/hypothetical-notes-cli.example.json is labelled inactive/example by $comment, path and filename
+[PASS] H-12: docs/workflow-config/examples/hypothetical-notes-cli.example.json: no absolute machine paths and no credential-shaped strings
+[PASS] H-13: secret-shape detector flags synthetic samples and ignores benign strings
+[PASS] H-13: scratch script does not import child_process (it never runs commands)
+[PASS] H-09: contract: relative markdown links resolve
+[PASS] H-09: contract: every file:line reference points inside an existing file
+[PASS] H-08: contract opens with a "Design only, not implemented" status
+[PASS] H-08: contract has headings for the AC1 sections
+[PASS] H-08: contract text covers alternatives, task combine and identity
+[PASS] H-08: contract has 11 lettered worked examples (AC1 needs a to k)
+[PASS] H-10: AC11 statements present (no permissions; permission-checked shell tool; step 8 is a separate reviewed change)
+[PASS] C-17: contract renders PowerShell with -ErrorAction Stop and requires every resolved cwd to be an existing directory (load-time)
+[PASS] X-04: branch refusal rule uses <repository.remote> HEAD default, <repository.remote>/ and refs/
+[PASS] X-04: section 6 branch rule has no hardcoded origin
+[PASS] H-11: AC6: mapping cites every plan section 2 source and the key identifiers
+[PASS] H-09: validation cases: relative markdown links resolve
+[PASS] H-09: validation cases: every file:line reference points inside an existing file
+
+Summary: 170 pass, 0 fail, 8 note; node v26.13.1 win32
+Results written to <redacted local repository path>/.dayflow/config-contract/last-run.json
