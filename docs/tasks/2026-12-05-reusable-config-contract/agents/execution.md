@@ -40,5 +40,8 @@ Generated from immutable records. Recording times are not runtime start/finish t
 | 2026-12-05T07:37:09.431Z | delivery | — | published [records/000033.json](../records/000033.json) · [evidence/009-publication.md](../evidence/009-publication.md) |
 | 2026-12-05T07:53:23.030Z | checkpoint | — | review-corrections [records/000034.json](../records/000034.json) |
 | 2026-12-05T07:55:27.021Z | checkpoint | — | review-corrections-verified [records/000035.json](../records/000035.json) |
+| 2026-12-05T08:50:36.826Z | checkpoint | — | owner-accepted-f01 [records/000036.json](../records/000036.json) |
+| 2026-12-05T09:46:19.714Z | checkpoint | — | step4-naming-confirmed [records/000037.json](../records/000037.json) |
+| 2026-12-05T10:04:56.112Z | checkpoint | — | kordrun-public-and-protected [records/000038.json](../records/000038.json) |
 
 Preserved handwritten history (not reconstructed as measured events): [records/legacy/status.md](../records/legacy/status.md).

@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "sequence": 36,
+  "recorded_at": "2026-12-05T08:50:36.826Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "owner-accepted-f01",
+    "next_action": "Choose the repository/package name, visibility and active configuration filename for step 4; then prepare extraction.",
+    "open_items": [
+      "Step 4 repository/package name, visibility and active configuration filename"
+    ],
+    "summary": "PR #15 is merged; the owner explicitly accepted F-01. See prompts/003.md and evidence/012-owner-acceptance.md. Earlier immutable observations remain historical; F-02 through F-05 remain open at their assigned stages. Acceptance notes are local until an authorized publication."
+  },
+  "evidence": null
+}
