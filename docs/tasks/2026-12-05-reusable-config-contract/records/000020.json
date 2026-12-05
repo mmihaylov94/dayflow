@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "sequence": 20,
+  "recorded_at": "2026-12-05T07:14:04.401Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "verify",
+    "next_action": "Dispatch D009 and D010 in parallel.",
+    "open_items": [
+      "Independent code review (D009)",
+      "Docs draft (D010) and apply",
+      "Repairs if any",
+      "F-01 evidence and metrics export",
+      "Commit, push, PR, three required checks, ready"
+    ],
+    "summary": "Writers joined; snapshot S1 frozen (fingerprint 8e2c28ed...c61e, evidence/002-content.json). Check route: test writer D008 scratch run on S1 (164/0/8, before/after unchanged) reused as S1 check evidence (evidence/004-verification-snapshot.md). Group G8: independent reviewer D009 + read-only docs draft D010; join before any edit."
+  },
+  "evidence": null
+}

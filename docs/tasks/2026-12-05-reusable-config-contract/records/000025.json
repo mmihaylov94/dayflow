@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "sequence": 25,
+  "recorded_at": "2026-12-05T07:22:49.335Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "repair",
+    "next_action": "Dispatch D011.",
+    "open_items": [
+      "Repair round 1 (D011, D012)",
+      "Apply docs patch",
+      "Targeted re-review (D013)",
+      "F-01 evidence and metrics export",
+      "Commit, push, PR, three required checks, ready"
+    ],
+    "summary": "Verification wave G8 joined: review 001 not clean (2 major, no blocker), docs draft returned. evidence/004-verification-snapshot.md written late (reviewer R3). Repair round 1: implementer D011 then test writer D012 rerun; coordinator applies reviewed docs patch to roadmap/README; reviewer D013 targeted re-review of the delta incl. docs."
+  },
+  "evidence": null
+}
