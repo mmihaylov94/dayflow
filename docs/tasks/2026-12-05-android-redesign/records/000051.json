@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "sequence": 51,
+  "recorded_at": "2026-12-05T14:04:02.663Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D021",
+    "worker_id": "W-critic",
+    "mode": "replacement",
+    "role": "dayflow-plan-critic",
+    "runtime_id": null,
+    "profile": {
+      "model": "opus",
+      "effort": "xhigh"
+    },
+    "phase": "critique",
+    "group": "G5",
+    "dependencies": [
+      "D020"
+    ],
+    "ownership": [
+      "READ ONLY"
+    ],
+    "snapshot": "3fb5061b08242fa22cd8016881627f2857bd8129",
+    "prompt_path": "agents/021-critic-prompt.md",
+    "reason": "Prior runtime ad93bdb40dee7f2bc belongs to an earlier session; not resumable here."
+  },
+  "evidence": {
+    "path": "agents/021-critic-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "1a399f429003be1ea1f986c8c1bc3e14f9d08fbd8b6c1118f143029864cbb0fe"
+  }
+}

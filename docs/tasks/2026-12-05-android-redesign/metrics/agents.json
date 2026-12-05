@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-05T13:12:57.357Z",
+  "generated_at": "2026-12-05T14:51:21.021Z",
   "is_provisional": true,
   "scope": {
     "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -10,33 +10,33 @@
     "mode": "local_capture"
   },
   "coverage": {
-    "bound_sessions": 1,
-    "event_records": 554,
+    "bound_sessions": 2,
+    "event_records": 862,
     "unbound_event_records_excluded": 3,
     "identical_event_records_discarded": 0,
     "preserved_sessions": 0
   },
   "summary": {
-    "agent_rows": 14,
-    "unidentified_lifecycle_rows": 8,
-    "coordinator_rows": 1,
-    "other_rows": 3,
-    "api_request_count": 499,
+    "agent_rows": 30,
+    "unidentified_lifecycle_rows": 18,
+    "coordinator_rows": 2,
+    "other_rows": 5,
+    "api_request_count": 766,
     "tokens": {
-      "input_tokens": 14012,
-      "output_tokens": 500167,
-      "cache_read_tokens": 86398558,
-      "cache_creation_tokens": 2962040
+      "input_tokens": 22405,
+      "output_tokens": 745141,
+      "cache_read_tokens": 126741957,
+      "cache_creation_tokens": 3745455
     },
     "token_field_coverage": {
-      "input_tokens": 499,
-      "output_tokens": 499,
-      "cache_read_tokens": 499,
-      "cache_creation_tokens": 499
+      "input_tokens": 766,
+      "output_tokens": 766,
+      "cache_read_tokens": 766,
+      "cache_creation_tokens": 766
     },
-    "total_tokens": 89874777,
-    "observed_event_span_ms": 6702603,
-    "api_duration_ms": 5332556,
+    "total_tokens": 131254958,
+    "observed_event_span_ms": 12523718,
+    "api_duration_ms": 8057399,
     "duplicate_requests_discarded": 0,
     "conflicting_request_duplicates": 0,
     "requests_without_identity": 0
@@ -101,8 +101,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -162,8 +162,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -216,8 +216,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -270,8 +270,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -324,8 +324,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -378,8 +378,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -432,8 +432,62 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "2e2a60a0-fed0-422f-8800-c58e913b2557",
+      "agent_id": "a9fa3f63197d5fc56",
+      "scope": "agent",
+      "query_source": null,
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [],
+      "observed_request_efforts": [],
+      "stop_hook_effort_settings": [
+        "high"
+      ],
+      "status": "stopped",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-05T13:13:53.706Z",
+      "last_observed_at": "2026-12-05T13:13:53.706Z",
+      "observed_span_ms": null,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 0,
+      "api_duration_ms": null,
+      "tokens": {
+        "input_tokens": null,
+        "output_tokens": null,
+        "cache_read_tokens": null,
+        "cache_creation_tokens": null
+      },
+      "token_field_coverage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0
+      },
+      "total_tokens": null,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "unavailable",
+      "warnings": [
+        "No per-request token telemetry captured; token values are unavailable.",
+        "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
+      ],
+      "observation_kind": "unidentified_lifecycle",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -486,8 +540,62 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "2e2a60a0-fed0-422f-8800-c58e913b2557",
+      "agent_id": "ac9362ff23ad69bd9",
+      "scope": "agent",
+      "query_source": null,
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [],
+      "observed_request_efforts": [],
+      "stop_hook_effort_settings": [
+        "high"
+      ],
+      "status": "stopped",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-05T13:16:56.609Z",
+      "last_observed_at": "2026-12-05T13:16:56.609Z",
+      "observed_span_ms": null,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 0,
+      "api_duration_ms": null,
+      "tokens": {
+        "input_tokens": null,
+        "output_tokens": null,
+        "cache_read_tokens": null,
+        "cache_creation_tokens": null
+      },
+      "token_field_coverage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0
+      },
+      "total_tokens": null,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "unavailable",
+      "warnings": [
+        "No per-request token telemetry captured; token values are unavailable.",
+        "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
+      ],
+      "observation_kind": "unidentified_lifecycle",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -547,8 +655,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -608,8 +716,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -669,8 +777,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -730,8 +838,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -784,8 +892,62 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "2e2a60a0-fed0-422f-8800-c58e913b2557",
+      "agent_id": "af08a908c0632358a",
+      "scope": "agent",
+      "query_source": null,
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [],
+      "observed_request_efforts": [],
+      "stop_hook_effort_settings": [
+        "high"
+      ],
+      "status": "stopped",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-05T14:01:18.190Z",
+      "last_observed_at": "2026-12-05T14:01:18.190Z",
+      "observed_span_ms": null,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 0,
+      "api_duration_ms": null,
+      "tokens": {
+        "input_tokens": null,
+        "output_tokens": null,
+        "cache_read_tokens": null,
+        "cache_creation_tokens": null
+      },
+      "token_field_coverage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0
+      },
+      "total_tokens": null,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "unavailable",
+      "warnings": [
+        "No per-request token telemetry captured; token values are unavailable.",
+        "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
+      ],
+      "observation_kind": "unidentified_lifecycle",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -847,8 +1009,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -900,8 +1062,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "compaction",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -925,36 +1087,36 @@
       "activations": 0,
       "completed_activations": 0,
       "first_observed_at": "2026-12-05T11:21:47.985Z",
-      "last_observed_at": "2026-12-05T13:12:55.751Z",
-      "observed_span_ms": 6667766,
+      "last_observed_at": "2026-12-05T14:01:11.490Z",
+      "observed_span_ms": 9563505,
       "active_duration_ms": null,
       "observed_closed_interval_ms": null,
       "reported_completed_calls": 0,
       "reported_run_duration_ms": null,
       "reported_tool_count": null,
-      "api_request_count": 244,
-      "api_duration_ms": 2081023,
+      "api_request_count": 253,
+      "api_duration_ms": 2148895,
       "tokens": {
-        "input_tokens": 524,
-        "output_tokens": 183939,
-        "cache_read_tokens": 50792101,
-        "cache_creation_tokens": 556459
+        "input_tokens": 544,
+        "output_tokens": 187274,
+        "cache_read_tokens": 53031669,
+        "cache_creation_tokens": 563711
       },
       "token_field_coverage": {
-        "input_tokens": 244,
-        "output_tokens": 244,
-        "cache_read_tokens": 244,
-        "cache_creation_tokens": 244
+        "input_tokens": 253,
+        "output_tokens": 253,
+        "cache_read_tokens": 253,
+        "cache_creation_tokens": 253
       },
-      "total_tokens": 51533023,
+      "total_tokens": 53783198,
       "duplicate_requests_discarded": 0,
       "conflicting_request_duplicates": 0,
       "requests_without_identity": 0,
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "coordinator",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1008,8 +1170,8 @@
         "No agent ID or recognized coordinator source; usage is not assigned by timing."
       ],
       "observation_kind": "unattributed",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     },
     {
       "task_path": "docs/tasks/2026-12-05-android-redesign",
@@ -1033,28 +1195,28 @@
       "activations": 0,
       "completed_activations": 0,
       "first_observed_at": "2026-12-05T11:40:15.756Z",
-      "last_observed_at": "2026-12-05T13:08:34.857Z",
-      "observed_span_ms": 5299101,
+      "last_observed_at": "2026-12-05T14:01:17.874Z",
+      "observed_span_ms": 8462118,
       "active_duration_ms": null,
       "observed_closed_interval_ms": null,
       "reported_completed_calls": 0,
       "reported_run_duration_ms": null,
       "reported_tool_count": null,
-      "api_request_count": 7,
-      "api_duration_ms": 21626,
+      "api_request_count": 10,
+      "api_duration_ms": 33569,
       "tokens": {
-        "input_tokens": 3542,
-        "output_tokens": 109,
-        "cache_read_tokens": 1211833,
-        "cache_creation_tokens": 855
+        "input_tokens": 5060,
+        "output_tokens": 154,
+        "cache_read_tokens": 1964353,
+        "cache_creation_tokens": 2128
       },
       "token_field_coverage": {
-        "input_tokens": 7,
-        "output_tokens": 7,
-        "cache_read_tokens": 7,
-        "cache_creation_tokens": 7
+        "input_tokens": 10,
+        "output_tokens": 10,
+        "cache_read_tokens": 10,
+        "cache_creation_tokens": 10
       },
-      "total_tokens": 1216339,
+      "total_tokens": 1971695,
       "duplicate_requests_discarded": 0,
       "conflicting_request_duplicates": 0,
       "requests_without_identity": 0,
@@ -1063,17 +1225,924 @@
         "No agent ID or recognized coordinator source; usage is not assigned by timing."
       ],
       "observation_kind": "unattributed",
-      "source_generated_at": "2026-12-05T13:12:57.357Z",
-      "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b"
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+      "agent_id": "a2f4c925013605b99",
+      "scope": "agent",
+      "query_source": null,
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [],
+      "observed_request_efforts": [],
+      "stop_hook_effort_settings": [
+        "high"
+      ],
+      "status": "stopped",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-05T14:07:38.460Z",
+      "last_observed_at": "2026-12-05T14:07:38.460Z",
+      "observed_span_ms": null,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 0,
+      "api_duration_ms": null,
+      "tokens": {
+        "input_tokens": null,
+        "output_tokens": null,
+        "cache_read_tokens": null,
+        "cache_creation_tokens": null
+      },
+      "token_field_coverage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0
+      },
+      "total_tokens": null,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "unavailable",
+      "warnings": [
+        "No per-request token telemetry captured; token values are unavailable.",
+        "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
+      ],
+      "observation_kind": "unidentified_lifecycle",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+      "agent_id": "a3f6161e9134ba6d7",
+      "scope": "agent",
+      "query_source": "agent:custom",
+      "agent_types": [
+        "dayflow-test-writer"
+      ],
+      "configured_models": [
+        "sonnet"
+      ],
+      "configured_efforts": [
+        "high"
+      ],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [
+        "claude-sonnet-5-5"
+      ],
+      "observed_request_efforts": [
+        "high"
+      ],
+      "stop_hook_effort_settings": [
+        "high"
+      ],
+      "status": "stopped",
+      "activations": 2,
+      "completed_activations": 2,
+      "first_observed_at": "2026-12-05T14:32:51.237Z",
+      "last_observed_at": "2026-12-05T14:46:09.265Z",
+      "observed_span_ms": 798028,
+      "active_duration_ms": 291324,
+      "observed_closed_interval_ms": 291324,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 9,
+      "api_duration_ms": 38123,
+      "tokens": {
+        "input_tokens": 20,
+        "output_tokens": 5426,
+        "cache_read_tokens": 133540,
+        "cache_creation_tokens": 45547
+      },
+      "token_field_coverage": {
+        "input_tokens": 9,
+        "output_tokens": 9,
+        "cache_read_tokens": 9,
+        "cache_creation_tokens": 9
+      },
+      "total_tokens": 184533,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "observed_requests_only",
+      "warnings": [],
+      "observation_kind": "agent",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+      "agent_id": "a5225f33d740e8ba7",
+      "scope": "agent",
+      "query_source": null,
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [],
+      "observed_request_efforts": [],
+      "stop_hook_effort_settings": [
+        "high"
+      ],
+      "status": "stopped",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-05T14:33:23.245Z",
+      "last_observed_at": "2026-12-05T14:33:23.245Z",
+      "observed_span_ms": null,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 0,
+      "api_duration_ms": null,
+      "tokens": {
+        "input_tokens": null,
+        "output_tokens": null,
+        "cache_read_tokens": null,
+        "cache_creation_tokens": null
+      },
+      "token_field_coverage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0
+      },
+      "total_tokens": null,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "unavailable",
+      "warnings": [
+        "No per-request token telemetry captured; token values are unavailable.",
+        "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
+      ],
+      "observation_kind": "unidentified_lifecycle",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+      "agent_id": "a6598debb7b8df880",
+      "scope": "agent",
+      "query_source": null,
+      "agent_types": [
+        "dayflow-implementer"
+      ],
+      "configured_models": [
+        "opus"
+      ],
+      "configured_efforts": [
+        "high"
+      ],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "observed_request_efforts": [
+        "high"
+      ],
+      "stop_hook_effort_settings": [
+        "high"
+      ],
+      "status": "stopped",
+      "activations": 4,
+      "completed_activations": 4,
+      "first_observed_at": "2026-12-05T14:09:34.947Z",
+      "last_observed_at": "2026-12-05T14:43:25.143Z",
+      "observed_span_ms": 2030196,
+      "active_duration_ms": 283569,
+      "observed_closed_interval_ms": 283569,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 22,
+      "api_duration_ms": 208362,
+      "tokens": {
+        "input_tokens": 50,
+        "output_tokens": 20815,
+        "cache_read_tokens": 802861,
+        "cache_creation_tokens": 157831
+      },
+      "token_field_coverage": {
+        "input_tokens": 22,
+        "output_tokens": 22,
+        "cache_read_tokens": 22,
+        "cache_creation_tokens": 22
+      },
+      "total_tokens": 981557,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "observed_requests_only",
+      "warnings": [],
+      "observation_kind": "agent",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+      "agent_id": "a6e079a5101a3e6dc",
+      "scope": "agent",
+      "query_source": "agent:custom",
+      "agent_types": [
+        "dayflow-docs-updater"
+      ],
+      "configured_models": [
+        "sonnet"
+      ],
+      "configured_efforts": [
+        "medium"
+      ],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [
+        "claude-sonnet-5-5"
+      ],
+      "observed_request_efforts": [
+        "medium"
+      ],
+      "stop_hook_effort_settings": [
+        "medium"
+      ],
+      "status": "stopped",
+      "activations": 1,
+      "completed_activations": 1,
+      "first_observed_at": "2026-12-05T14:33:01.360Z",
+      "last_observed_at": "2026-12-05T14:33:49.844Z",
+      "observed_span_ms": 48484,
+      "active_duration_ms": 48484,
+      "observed_closed_interval_ms": 48484,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 8,
+      "api_duration_ms": 29777,
+      "tokens": {
+        "input_tokens": 16,
+        "output_tokens": 3988,
+        "cache_read_tokens": 118578,
+        "cache_creation_tokens": 21648
+      },
+      "token_field_coverage": {
+        "input_tokens": 8,
+        "output_tokens": 8,
+        "cache_read_tokens": 8,
+        "cache_creation_tokens": 8
+      },
+      "total_tokens": 144230,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "observed_requests_only",
+      "warnings": [],
+      "observation_kind": "agent",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+      "agent_id": "a72674560fc56d691",
+      "scope": "agent",
+      "query_source": "agent:custom",
+      "agent_types": [
+        "dayflow-code-reviewer"
+      ],
+      "configured_models": [
+        "opus"
+      ],
+      "configured_efforts": [
+        "xhigh"
+      ],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "observed_request_efforts": [
+        "xhigh"
+      ],
+      "stop_hook_effort_settings": [
+        "xhigh"
+      ],
+      "status": "stopped",
+      "activations": 3,
+      "completed_activations": 3,
+      "first_observed_at": "2026-12-05T14:32:56.033Z",
+      "last_observed_at": "2026-12-05T14:49:09.125Z",
+      "observed_span_ms": 973092,
+      "active_duration_ms": 728189,
+      "observed_closed_interval_ms": 728189,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 40,
+      "api_duration_ms": 703986,
+      "tokens": {
+        "input_tokens": 84,
+        "output_tokens": 65686,
+        "cache_read_tokens": 4135095,
+        "cache_creation_tokens": 176646
+      },
+      "token_field_coverage": {
+        "input_tokens": 40,
+        "output_tokens": 40,
+        "cache_read_tokens": 40,
+        "cache_creation_tokens": 40
+      },
+      "total_tokens": 4377511,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "observed_requests_only",
+      "warnings": [],
+      "observation_kind": "agent",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+      "agent_id": "a72f2b0e4e816c636",
+      "scope": "agent",
+      "query_source": null,
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [],
+      "observed_request_efforts": [],
+      "stop_hook_effort_settings": [
+        "high"
+      ],
+      "status": "stopped",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-05T14:15:09.750Z",
+      "last_observed_at": "2026-12-05T14:15:09.750Z",
+      "observed_span_ms": null,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 0,
+      "api_duration_ms": null,
+      "tokens": {
+        "input_tokens": null,
+        "output_tokens": null,
+        "cache_read_tokens": null,
+        "cache_creation_tokens": null
+      },
+      "token_field_coverage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0
+      },
+      "total_tokens": null,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "unavailable",
+      "warnings": [
+        "No per-request token telemetry captured; token values are unavailable.",
+        "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
+      ],
+      "observation_kind": "unidentified_lifecycle",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+      "agent_id": "a7dd99aa34c278a92",
+      "scope": "agent",
+      "query_source": null,
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [],
+      "observed_request_efforts": [],
+      "stop_hook_effort_settings": [
+        "high"
+      ],
+      "status": "stopped",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-05T14:36:02.587Z",
+      "last_observed_at": "2026-12-05T14:36:02.587Z",
+      "observed_span_ms": null,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 0,
+      "api_duration_ms": null,
+      "tokens": {
+        "input_tokens": null,
+        "output_tokens": null,
+        "cache_read_tokens": null,
+        "cache_creation_tokens": null
+      },
+      "token_field_coverage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0
+      },
+      "total_tokens": null,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "unavailable",
+      "warnings": [
+        "No per-request token telemetry captured; token values are unavailable.",
+        "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
+      ],
+      "observation_kind": "unidentified_lifecycle",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+      "agent_id": "aa80e55a5ea85d227",
+      "scope": "agent",
+      "query_source": null,
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [],
+      "observed_request_efforts": [],
+      "stop_hook_effort_settings": [
+        "high"
+      ],
+      "status": "stopped",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-05T14:34:28.049Z",
+      "last_observed_at": "2026-12-05T14:34:28.049Z",
+      "observed_span_ms": null,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 0,
+      "api_duration_ms": null,
+      "tokens": {
+        "input_tokens": null,
+        "output_tokens": null,
+        "cache_read_tokens": null,
+        "cache_creation_tokens": null
+      },
+      "token_field_coverage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0
+      },
+      "total_tokens": null,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "unavailable",
+      "warnings": [
+        "No per-request token telemetry captured; token values are unavailable.",
+        "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
+      ],
+      "observation_kind": "unidentified_lifecycle",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+      "agent_id": "aaa7d11648eb0d5c3",
+      "scope": "agent",
+      "query_source": null,
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [],
+      "observed_request_efforts": [],
+      "stop_hook_effort_settings": [
+        "high"
+      ],
+      "status": "stopped",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-05T14:44:20.313Z",
+      "last_observed_at": "2026-12-05T14:44:20.313Z",
+      "observed_span_ms": null,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 0,
+      "api_duration_ms": null,
+      "tokens": {
+        "input_tokens": null,
+        "output_tokens": null,
+        "cache_read_tokens": null,
+        "cache_creation_tokens": null
+      },
+      "token_field_coverage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0
+      },
+      "total_tokens": null,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "unavailable",
+      "warnings": [
+        "No per-request token telemetry captured; token values are unavailable.",
+        "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
+      ],
+      "observation_kind": "unidentified_lifecycle",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+      "agent_id": "aace4e659c89f9011",
+      "scope": "agent",
+      "query_source": null,
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [],
+      "observed_request_efforts": [],
+      "stop_hook_effort_settings": [
+        "high"
+      ],
+      "status": "stopped",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-05T14:23:48.760Z",
+      "last_observed_at": "2026-12-05T14:23:48.760Z",
+      "observed_span_ms": null,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 0,
+      "api_duration_ms": null,
+      "tokens": {
+        "input_tokens": null,
+        "output_tokens": null,
+        "cache_read_tokens": null,
+        "cache_creation_tokens": null
+      },
+      "token_field_coverage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0
+      },
+      "total_tokens": null,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "unavailable",
+      "warnings": [
+        "No per-request token telemetry captured; token values are unavailable.",
+        "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
+      ],
+      "observation_kind": "unidentified_lifecycle",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+      "agent_id": "ab72dcea29d60ce76",
+      "scope": "agent",
+      "query_source": "agent:custom",
+      "agent_types": [
+        "dayflow-planner"
+      ],
+      "configured_models": [
+        "opus"
+      ],
+      "configured_efforts": [
+        "high"
+      ],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "observed_request_efforts": [
+        "high"
+      ],
+      "stop_hook_effort_settings": [
+        "high"
+      ],
+      "status": "stopped",
+      "activations": 1,
+      "completed_activations": 1,
+      "first_observed_at": "2026-12-05T14:00:20.339Z",
+      "last_observed_at": "2026-12-05T14:03:04.940Z",
+      "observed_span_ms": 164601,
+      "active_duration_ms": 164601,
+      "observed_closed_interval_ms": 164601,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 9,
+      "api_duration_ms": 160957,
+      "tokens": {
+        "input_tokens": 18,
+        "output_tokens": 15245,
+        "cache_read_tokens": 202400,
+        "cache_creation_tokens": 41360
+      },
+      "token_field_coverage": {
+        "input_tokens": 9,
+        "output_tokens": 9,
+        "cache_read_tokens": 9,
+        "cache_creation_tokens": 9
+      },
+      "total_tokens": 259023,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "observed_requests_only",
+      "warnings": [],
+      "observation_kind": "agent",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+      "agent_id": "adae245b6af857df6",
+      "scope": "agent",
+      "query_source": "agent:custom",
+      "agent_types": [
+        "dayflow-plan-critic"
+      ],
+      "configured_models": [
+        "opus"
+      ],
+      "configured_efforts": [
+        "xhigh"
+      ],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "observed_request_efforts": [
+        "xhigh"
+      ],
+      "stop_hook_effort_settings": [
+        "xhigh"
+      ],
+      "status": "stopped",
+      "activations": 1,
+      "completed_activations": 1,
+      "first_observed_at": "2026-12-05T14:04:10.940Z",
+      "last_observed_at": "2026-12-05T14:08:31.087Z",
+      "observed_span_ms": 260147,
+      "active_duration_ms": 260143,
+      "observed_closed_interval_ms": 260143,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 6,
+      "api_duration_ms": 257223,
+      "tokens": {
+        "input_tokens": 12,
+        "output_tokens": 26157,
+        "cache_read_tokens": 152646,
+        "cache_creation_tokens": 46922
+      },
+      "token_field_coverage": {
+        "input_tokens": 6,
+        "output_tokens": 6,
+        "cache_read_tokens": 6,
+        "cache_creation_tokens": 6
+      },
+      "total_tokens": 225737,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "observed_requests_only",
+      "warnings": [],
+      "observation_kind": "agent",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+      "agent_id": null,
+      "scope": "coordinator",
+      "query_source": "sdk",
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "observed_request_efforts": [
+        "high"
+      ],
+      "stop_hook_effort_settings": [],
+      "status": "request_observations",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-05T13:58:26.661Z",
+      "last_observed_at": "2026-12-05T14:49:56.866Z",
+      "observed_span_ms": 3090205,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 153,
+      "api_duration_ms": 1219625,
+      "tokens": {
+        "input_tokens": 328,
+        "output_tokens": 104165,
+        "cache_read_tokens": 30396437,
+        "cache_creation_tokens": 283158
+      },
+      "token_field_coverage": {
+        "input_tokens": 153,
+        "output_tokens": 153,
+        "cache_read_tokens": 153,
+        "cache_creation_tokens": 153
+      },
+      "total_tokens": 30784088,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "observed_requests_only",
+      "warnings": [],
+      "observation_kind": "coordinator",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+      "agent_id": null,
+      "scope": "unattributed",
+      "query_source": "generate_session_title",
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [
+        "claude-haiku-5-5"
+      ],
+      "observed_request_efforts": [
+        "medium"
+      ],
+      "stop_hook_effort_settings": [],
+      "status": "request_observations",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-05T13:58:21.570Z",
+      "last_observed_at": "2026-12-05T13:58:21.839Z",
+      "observed_span_ms": 269,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 2,
+      "api_duration_ms": 2423,
+      "tokens": {
+        "input_tokens": 3291,
+        "output_tokens": 47,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0
+      },
+      "token_field_coverage": {
+        "input_tokens": 2,
+        "output_tokens": 2,
+        "cache_read_tokens": 2,
+        "cache_creation_tokens": 2
+      },
+      "total_tokens": 3338,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "observed_requests_only",
+      "warnings": [
+        "No agent ID or recognized coordinator source; usage is not assigned by timing."
+      ],
+      "observation_kind": "unattributed",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-05-android-redesign",
+      "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+      "agent_id": null,
+      "scope": "unattributed",
+      "query_source": "prompt_suggestion",
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "observed_request_efforts": [
+        "high"
+      ],
+      "stop_hook_effort_settings": [],
+      "status": "request_observations",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-05T14:07:38.301Z",
+      "last_observed_at": "2026-12-05T14:44:19.425Z",
+      "observed_span_ms": 2201124,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 6,
+      "api_duration_ms": 24552,
+      "tokens": {
+        "input_tokens": 3036,
+        "output_tokens": 65,
+        "cache_read_tokens": 1409754,
+        "cache_creation_tokens": 1778
+      },
+      "token_field_coverage": {
+        "input_tokens": 6,
+        "output_tokens": 6,
+        "cache_read_tokens": 6,
+        "cache_creation_tokens": 6
+      },
+      "total_tokens": 1414633,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "observed_requests_only",
+      "warnings": [
+        "No agent ID or recognized coordinator source; usage is not assigned by timing."
+      ],
+      "observation_kind": "unattributed",
+      "source_generated_at": "2026-12-05T14:51:21.021Z",
+      "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b"
     }
   ],
-  "report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b",
+  "report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b",
   "provenance": {
     "sessions": [
       {
         "session_id": "2e2a60a0-fed0-422f-8800-c58e913b2557",
-        "source_generated_at": "2026-12-05T13:12:57.357Z",
-        "source_report_id": "215bbb31-b011-4505-ac2e-4f8c6e0d5f6b",
+        "source_generated_at": "2026-12-05T14:51:21.021Z",
+        "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b",
         "source_event_ids": [
           "0025d686-cb79-4d86-a1e7-62ee52c6d5ff",
           "004038b1-5213-4173-bda1-d8cfb2affb6a",
@@ -1100,6 +2169,7 @@
           "0adf2ea8-092f-4a6b-8611-241916d3fdad",
           "0b20e720-2758-4300-b3b9-393b35288a7c",
           "0b722ad1-5353-400b-a8ed-b5d776dee955",
+          "0bea33b8-fb6d-4091-b86b-9932fb9bb84d",
           "0c70342b-ecd7-46e1-8797-ee6e8e036b1d",
           "0d3105f3-5a7d-45ea-958a-d1e269671d4b",
           "0dba5982-c697-4c6b-9e51-0e2609748217",
@@ -1134,6 +2204,7 @@
           "1aeab862-9410-4699-8213-378ed9bbb8bf",
           "1b680406-9ca0-4a3c-bce2-27fdb6614795",
           "1ba10718-ad07-4733-bcbc-79c1a036268a",
+          "1c058da5-f246-41b5-aaaa-194073644355",
           "1c2f4fb5-d188-45ad-90b4-e63fb707b1dd",
           "1cb38c6b-8cb2-421b-9908-5e05b828dcb6",
           "1cc2b3ec-c16e-43d5-9dfe-0768575c3fb1",
@@ -1142,11 +2213,13 @@
           "1de00382-dd40-4a85-9d0a-ff52cfcabd5f",
           "20ad78f7-5746-4319-8aff-4206e5788242",
           "20bb6d9f-1236-499c-996f-dc705f3b22d1",
+          "213221f7-3d2f-4b5e-b10e-ac30bdd777d2",
           "218146d5-d503-4f8f-89eb-06e4ffcef849",
           "2199b5a7-5d56-4ef5-890b-48fece5f7cca",
           "226f984c-fa95-4710-bbaa-b19790763ad5",
           "227738b9-9986-41d6-8d14-eccfd01ba1f7",
           "236cbded-8c6c-4528-85c4-0d6e68785d47",
+          "23ab5e5b-aed1-4be5-8220-1a1f3fb14ea2",
           "241792e7-67ff-490c-8832-9a08d1d2f2e4",
           "24d02047-f9a1-4994-ad15-61bf8902da97",
           "2596d7f5-f302-4a6c-a0b8-4706c96457f9",
@@ -1161,7 +2234,9 @@
           "281596e4-5388-48c2-9a8f-e57bcb4ead7a",
           "28374649-6b0c-4020-a3a8-60fe3119b945",
           "2993ddc1-dba1-435c-a704-9f603261733a",
+          "29d74cce-b13d-4e9e-80b7-3677319d0a18",
           "2a0831cd-24a6-4068-b6c8-383e1ad373da",
+          "2a1621e7-1be3-49b4-bc26-3ed7f56623e8",
           "2a69ed3e-57f5-4c82-a454-ab1a776fc37a",
           "2a71e736-71e0-4965-b8b0-633f4f4c41d8",
           "2ac85bd2-82d5-431e-92c1-593c89e2801c",
@@ -1217,6 +2292,7 @@
           "4744ea28-d34c-492d-8901-f26d6ec57ff1",
           "474bc35e-37dd-4bd0-b098-1f82aef7c9e2",
           "47efaf3a-8058-4495-97fc-078bbc95930e",
+          "48158ca8-9a30-4e8d-8da5-87a16930c5bf",
           "487c3e67-c849-42ec-9d86-92f17433af4f",
           "48e48391-1142-48f8-9ed3-b4318f8869e8",
           "48ebfdd2-e19d-49a3-9c40-bd07cbf77fb9",
@@ -1276,6 +2352,7 @@
           "632d848f-431e-4225-9a81-1a715a690150",
           "63bf0550-ea36-4cd0-aa82-4194a2e9178f",
           "63c3984e-4201-4973-a1cc-1045cea2f089",
+          "6445445b-e8c4-4fa8-bd2f-1ff82acd5d22",
           "646a7a11-1834-4232-9343-4690a3b637b7",
           "646af7f5-295f-4bcb-8bae-e58b95022b16",
           "654a94b4-f674-48d4-a2ad-43f788dd197e",
@@ -1287,6 +2364,7 @@
           "68995ada-6a15-4811-877e-da6ec0ba1bb0",
           "68b5055c-ac35-49f1-9d51-4fecaa2eba93",
           "68fc3731-8d7b-45fe-ac48-401cef11f96c",
+          "69048cee-cafc-401c-b03b-2cedd603718b",
           "6951d155-6f02-4f95-9dea-127ce9359901",
           "69f51820-2b2c-4a07-ba10-b12e18715bc9",
           "6ae8dbb2-9452-45ef-a07d-bff3f56b1e18",
@@ -1302,6 +2380,7 @@
           "6c8560ab-3606-40e2-9584-f7c420b7366f",
           "6e21851c-9c4f-415a-9180-520b33522564",
           "6e94a7ac-7a9d-43e0-be9e-572911c576c9",
+          "6e958f75-bc0b-461b-a517-43e4dd576a43",
           "6ea71f4f-bda5-4097-918b-1ef3564fb582",
           "6fffa9b6-b070-40b1-b623-b43d8c91ee49",
           "701df309-fb7e-4166-8484-675459f5daa0",
@@ -1336,6 +2415,7 @@
           "80865b84-f1c1-4483-8380-aa07758ded5e",
           "812d4898-78d2-4d74-bfdd-ff92a5051b3c",
           "8232c24c-a699-4176-a565-4f74545d521d",
+          "82b79ecd-2c5b-49a4-9cf0-1710997cbd10",
           "8323360e-93bc-4eea-b359-6c9e20f62d79",
           "834fc726-5e89-4131-87d2-bc4b1220f1cb",
           "848366b8-2f38-4b2c-8871-81bcfe0a15f3",
@@ -1498,6 +2578,7 @@
           "c5f8d46d-9171-492b-ba31-43dcb4f4c174",
           "c67dc57c-2658-4367-894e-bb667d4ec073",
           "c730e70f-9e55-4694-8d77-8630c14eedec",
+          "c7429460-cd0b-4be8-bb7b-7a1f4f4e7625",
           "c7bc3e74-0eb1-48fc-bdb6-efdf6b9fcbef",
           "c8085607-4b7c-4b81-840c-66fb31d21d79",
           "c867727e-4342-4738-bb45-30b6070a39d8",
@@ -1563,6 +2644,7 @@
           "de2c5388-4fe5-4939-90d6-1b0c1fb6e41d",
           "de2df199-bbee-47a3-a7f8-161cbc0821ee",
           "de3095b4-a425-4513-8b6e-a46d726fbb9c",
+          "de445201-a45f-4272-aed0-025296f7396f",
           "de673ba5-dfc8-4af9-9300-420a3cb0f3f9",
           "de9ea23c-06b2-4539-8c91-12e900e936ba",
           "def08d9e-15b9-45d1-ad09-fc569bdf0d60",
@@ -1571,6 +2653,7 @@
           "e06c7577-95e6-4b9f-bcbb-949835cacce1",
           "e0978ab5-93b4-4f78-9614-96c8663174ee",
           "e09d8d14-a99c-4e55-87a8-b20fcb4a296a",
+          "e0d5acd6-8c7b-4c38-a98c-e2b55b20223f",
           "e12b3274-5d50-4140-a5be-a475aaa47049",
           "e155c863-b4ba-4ae3-9d2f-8ce838848197",
           "e167b86c-0603-4aae-be5f-8c4c54bce5ba",
@@ -1589,6 +2672,7 @@
           "e9a8fc21-e509-4249-813f-b6a47adf5e6e",
           "e9e36bfd-8d1f-45ee-a2ff-322c19e68d8b",
           "e9ede0a4-9544-4941-a1e9-3a5dd0ede19c",
+          "ea14aa23-a8bb-4d42-8b7f-358b65248314",
           "ea168287-f62f-4f66-9101-5c899db431f6",
           "ea4a274e-2722-4e84-8f3f-9c835c196e65",
           "ea88a5ca-01ce-4231-876c-395ab31ca590",
@@ -1631,7 +2715,309 @@
           "ff899630-d7ae-4365-811f-3d391455cdda"
         ],
         "first_observed_at": "2026-12-05T11:21:13.148Z",
-        "last_observed_at": "2026-12-05T13:12:55.751Z"
+        "last_observed_at": "2026-12-05T14:01:18.190Z"
+      },
+      {
+        "session_id": "ed21d8c1-89a9-472d-8791-7a930fd67d43",
+        "source_generated_at": "2026-12-05T14:51:21.021Z",
+        "source_report_id": "cf231fc0-74de-49c4-88cf-8c933b13254b",
+        "source_event_ids": [
+          "005ee193-d703-47ca-85b9-d53f154eec7d",
+          "010bd061-58dd-4c8e-8b36-9c37d26c6880",
+          "01c695d3-448b-47e2-9311-cd9c27d56227",
+          "03a61cd9-59bb-4c84-a802-05595c5142b1",
+          "03b3fc49-e728-462f-ab1f-6ba4620f9578",
+          "03f93604-b0d1-4497-b3fe-a269cd0ddb63",
+          "047dbb2f-7ca9-48f4-b1e9-542fad77c10d",
+          "05100393-da26-4e77-b57a-1c86f1dbdad9",
+          "05179f00-887c-49b2-b6c7-195270dd1652",
+          "0528bb6f-e032-44ce-88de-d08d662250c0",
+          "056dba4d-4a82-4a69-b424-d92a4fb830dd",
+          "058a1727-2768-4019-a5f4-8ca2afa88222",
+          "08c043db-bacd-4f96-9c6e-82f48c87c633",
+          "08d461bc-411f-4e0c-9ce7-f74b2cb30e5e",
+          "0955b3ee-c38b-4df9-a57b-7101552737d8",
+          "09aea2ea-9b76-48ed-b2e4-604ba1ee7116",
+          "0b0184c5-fbb3-43cf-b193-a278a6843b2e",
+          "0bba8d40-5611-4c00-a49e-817563b4b612",
+          "0c5069cc-881a-4eb1-8b31-e12caa763c0f",
+          "0c54bc35-8ff7-4e22-8de7-672b96c9951d",
+          "0c55761d-bcba-4143-a505-b86efb5c38ee",
+          "0d52d2b0-00be-4709-a63e-3f18e68d3e83",
+          "0d59e30e-ef80-4305-8a76-a03734bce8d7",
+          "0d7be780-f1bc-439f-b0c2-62b91db33f01",
+          "0eb2b14c-320c-4911-b551-0abd8398ec38",
+          "0f511129-6fb2-4403-bd4e-e3f1597055ec",
+          "0f7b44e7-1383-47e4-a52c-3e2b870a63d4",
+          "0f7d84d6-0b70-41f4-adcd-8feb81c86d7f",
+          "107a7b79-5e2e-4140-a14b-f8d5fc61888b",
+          "127e5894-d9c8-4ee6-9a6f-502ed3f64b9d",
+          "12a45809-e6b5-4831-a770-dd2b00a2d4b2",
+          "12b6e919-728a-45be-83fc-215bbb36c9ea",
+          "17e9b6c8-1280-4530-ab3f-c1c224d46770",
+          "18edc394-b6d5-4ff6-97b0-aadf3e18d545",
+          "19965ab3-f380-456c-9503-250828c52d52",
+          "19c9ed8f-a9a1-4d44-8038-2cde9bca06ef",
+          "1b11938d-f6c9-4362-879e-f65213d5cdbd",
+          "1bf21c88-3a3a-49ef-ae95-dfa46ca53e9d",
+          "1c234608-f128-45b8-890e-37a490d126f2",
+          "1d190f91-1398-403d-a60a-228a2f5f3481",
+          "20531300-39aa-4870-a7cf-cd79f97875ff",
+          "216ad02e-7678-42e6-ae75-f240cdac854e",
+          "21812d3a-677a-4b28-99a9-9076a3c2349c",
+          "224ad19d-0aed-445b-afbc-65a75c2046a9",
+          "22d43ee4-d12d-4603-982b-04f8c70bb5c2",
+          "23d7d8a7-062f-46b8-89b1-c16e003560f0",
+          "241dddbe-e0b2-4b27-b5ef-42e6fc806da6",
+          "24f96354-0638-4124-a1e3-dc5df2aed63f",
+          "281258b4-35d2-4237-b26d-3df24fd8dddb",
+          "2a8bd302-2c8a-41ef-8c7a-1ef579cf870a",
+          "2a8efc60-014f-4e52-b59c-7085471bb0c2",
+          "2addf972-81d4-4024-bb0f-685d678423d2",
+          "2c558ec6-def5-4ef1-a34a-00c9361e18bf",
+          "2c8cd96e-72a2-4655-91f2-ef587e0b6b69",
+          "2eaae1fb-cd24-44bf-855c-97221a4eec50",
+          "30096468-0f07-474a-9a56-9b01c7800800",
+          "3088e479-c191-4e87-9fda-c7c214c71d97",
+          "3157ca51-3c0d-421e-9731-6287fbe96a61",
+          "31ea2177-fa4a-462d-ac89-cd19173b5c7a",
+          "327c0b97-cea4-40ad-83dd-e3dc695cccb9",
+          "33059613-40f5-4485-a863-f2d82cf2cf58",
+          "33cf80bb-2a1c-4606-92d5-2240e19bb056",
+          "33e9f374-9ff0-453d-9e63-6573e348afe6",
+          "3440c28c-ad25-4885-92f4-7526a788142e",
+          "35ac962a-b05f-408c-aade-e0099ed3d685",
+          "35b05100-4088-4c4d-8cc4-b8741226f4bb",
+          "35d5da8e-f4ce-4e89-a4b3-8df24f2ae962",
+          "36a5296f-0c21-4d66-8f8e-0d5a01a1f3b5",
+          "36c1d1ad-3e38-491d-84fb-8cecb06f4c1b",
+          "37cc77d9-3ec3-4bc3-9ee0-3bd2f5ed5118",
+          "37f7ca1f-ecf3-47dc-bf24-bbd43b73c863",
+          "39cb0491-be27-48f6-94fd-2d53811b1733",
+          "39eb40c0-3430-4506-a960-c7b0af375ff6",
+          "3b89d997-0ad1-4c61-b58e-9baac42827cf",
+          "3bdd8391-7729-4b35-aabd-a08e93a3744f",
+          "3c4675a3-5992-48d1-9751-3695f73324c5",
+          "3f85fe74-2253-4149-98ba-77f4b75ff91a",
+          "3ffa6b01-cb59-4ec4-b9d1-0494a5438d89",
+          "4043d39f-4eec-4905-9ce1-e54d46af3b45",
+          "411174e0-c8f7-4761-a9c7-824d8049181f",
+          "415d1070-8155-4891-9fa8-0eb6193e48f0",
+          "431b0b5b-c3ad-4e12-a77d-0d55bfa603f5",
+          "437a9faf-7b53-4321-8d1b-6f49435396b2",
+          "459c99fd-f24f-46f6-83f7-71d40587c165",
+          "47f37967-65f4-4260-a6f9-9bbc8a218936",
+          "48837d22-a3ae-40f5-997f-f9fd3ffcd5a9",
+          "4998bf85-b7b0-47d4-869f-cd5e1177bb70",
+          "4b07a1af-8d13-4079-8851-95141923f744",
+          "4c592248-0f56-4732-b593-e394729c83ce",
+          "4ca14c81-cd4f-4669-8f84-01d48c2f8b91",
+          "4e46a9ea-620f-48f1-a640-b959ddd2d0d1",
+          "4f55ebfa-634e-4be7-a766-7f5efcf2b90c",
+          "4f60166b-2ac1-4495-962d-fce6a28d5294",
+          "4fda68f0-92ef-49e1-b682-e5de68a08b96",
+          "4ff63f34-f384-4691-92a5-91c9c4702367",
+          "505c6f52-ba23-4013-be8d-3b3b8b796666",
+          "505f554a-618f-45b0-992d-0a236cc0a821",
+          "512dde5d-f25f-4f53-b7f5-139482a6dbac",
+          "51997012-93a6-43af-9e78-1da1e6d7de61",
+          "53182b4e-dc55-4fc8-93b2-4d8375e97791",
+          "534c0c1f-4dae-460a-8f62-fafc48daf9d5",
+          "53b87743-1138-415b-9de0-01ba5d24e89c",
+          "55b64ad1-fd84-4dc7-a071-1f9f83652d4d",
+          "55c7766c-1c1e-4f64-8e5e-eae11f997601",
+          "56b3ab06-20b5-428c-a27c-8bfe7bfea328",
+          "57d05a24-ccb9-4166-9e50-9125101ce171",
+          "58604fe8-b164-4250-8d92-278e1ab652b9",
+          "5976d1d7-f6df-46d8-9509-895e0dcb5d75",
+          "59c88b42-fee0-492f-a39f-588d77d866e2",
+          "5a2615c9-fdb2-4f85-8d65-76aa39b1feff",
+          "5a4d58fb-7126-48c4-b55a-e98b3712ceb9",
+          "5a87b0bb-a803-4454-bdac-73e1ffcfb5f1",
+          "5af89fc0-6500-4869-a1bd-c832221430ce",
+          "5de50d40-3584-4b26-99a4-a542b4145d23",
+          "5f3197ff-e968-4f26-8a5a-147a37664e6b",
+          "5f8da073-7c36-45c9-86ff-165d6f376d74",
+          "6003d2a5-09e8-4f6c-80e7-b428b1b9ce94",
+          "615a9460-64dc-4c1d-9368-b74b76f0c8a4",
+          "6245940e-6906-455b-8d9c-6d9ea686d3ab",
+          "6297a074-9d9f-4cfb-918d-3b1079ed4a4a",
+          "63693f19-ca66-48e5-8b39-799eced44f47",
+          "65894865-819b-4050-8022-d7faa99da116",
+          "661cff7a-8d6c-4b9f-b90e-578de8bc9961",
+          "664a2da2-8425-4091-906c-598f3a393b91",
+          "66917514-3153-4510-8568-0eb587f085c7",
+          "6806b251-dc3b-40fe-a39d-c6132fb34dfa",
+          "6996124b-2c3d-4dcc-b683-278fee12fba0",
+          "6bbfb311-aa75-41cc-9541-34f811513d9e",
+          "6c1a4c96-81d7-43e2-995f-63a05765e5a3",
+          "6d0722f3-a8ca-4bc3-98f1-aa8aa2dc0128",
+          "6e4d2bd6-2229-46fa-a03a-050045f10625",
+          "6e910be5-2dbb-4b2a-ae6c-b250d6881aca",
+          "6fef0b11-bbe8-4812-b2f7-1f5e4932baf9",
+          "703f28e0-a140-41d5-bc51-44e70fe954d4",
+          "72471389-02ea-44e5-aeeb-0e6aeead0dce",
+          "73822c4f-a8c4-4684-8990-9c9072b3d3ad",
+          "7518f922-8209-4c51-b254-7cc01f42c5d2",
+          "77d0ef86-4b01-4196-a430-016209c67cf1",
+          "7973ff52-ff32-4eb4-bc03-0760209029d4",
+          "7a1f07ce-73dd-4cff-84ce-34a7d7779252",
+          "7a732a81-a759-413e-9686-7d90bea15bbc",
+          "7a737be7-6558-4272-8388-19cbfad3a78f",
+          "7bee2091-c1dd-4a72-baa2-43c49a56da00",
+          "7c044d7d-3da4-4097-ae28-9676196cdf83",
+          "7cfa752f-0927-45ba-8897-383b00a800d5",
+          "7ec0c5ad-d073-45fa-9ee1-a0a303a93b27",
+          "7f2dca76-8ae3-4ecc-abe3-13925b909d97",
+          "7f6c2e20-9c53-4035-bad9-362afa9c5d3c",
+          "7ffed7ec-b574-4380-ab5a-116ce7f7b2f7",
+          "81830ca6-8df5-4926-bc75-7e78f6309a7a",
+          "81a94dff-637c-42fe-ac32-d0ab4d4c7333",
+          "81c61b14-8ee2-4f00-b431-f00ad26ca06d",
+          "825890b7-f844-4716-9038-b09dff873859",
+          "835aa3b8-f903-43df-8ed5-60e2b4555389",
+          "83f0315f-57b1-4e8b-8059-5c38e05c21d6",
+          "8584ce57-1f82-45f5-b25d-ff83046e3f2f",
+          "866b9e43-40ab-4c76-aa89-5ad1018c19cc",
+          "868e52c6-90af-4939-8a25-32049bb795ab",
+          "8738d9ba-6cdd-4ab8-83fe-eb684b6c1869",
+          "896e88f5-10c5-4afc-adcf-885ffb703753",
+          "89ead969-7751-433a-8fba-d2d876f65f04",
+          "8ae6dedc-b3d5-4891-8ff6-729381d0d378",
+          "8b834027-69ea-4879-a880-0565f60c5be4",
+          "8d1d7fdb-33f6-4a35-ac85-1fb7f0247e4a",
+          "8d2eb045-39d4-49ce-811c-45a16ab9486e",
+          "8d4aa613-4af7-4de5-99dc-31d2e0a871c1",
+          "8e630dd1-d9aa-4421-b9ee-a950e16f4c5f",
+          "8f35b22e-08aa-43f3-9ba2-cc53f92d554a",
+          "9064f184-eb73-4cfd-b579-ff67ac196f20",
+          "90bbdafd-8931-408d-b0e5-2de1e3306e47",
+          "91cffd83-a299-40bc-a50d-79ab7f9f9d16",
+          "9214fa57-091d-4c6b-8513-6540571d0586",
+          "92997e14-d8d6-43a9-b341-af5b9cb915ef",
+          "939f9e13-6a50-44ca-b381-a3d2c063bf04",
+          "95edb9f9-e846-433d-9eb1-c537b4ab6a2b",
+          "967e4b6a-7fc7-4317-a305-fda28790f786",
+          "985f2343-043b-4742-bb07-770d807e3a7e",
+          "98751d10-8e9f-412c-9780-4cdbb7c0548b",
+          "98756b56-f6d3-4f80-a277-40c0dbcbdf1b",
+          "9892db56-5afe-4b6d-a755-978665a1d270",
+          "98ad75ae-0925-4966-adc8-663046af5f75",
+          "9b73163f-a5e3-4920-8e2d-06a1bd06b21f",
+          "9c05ef1a-824a-4896-b3f9-16fd873fcf95",
+          "9feaa19e-3048-4c0a-9a77-a1a955f79c29",
+          "a222c3a7-c1f1-413f-8d8a-6d8ec9003adf",
+          "a2ac3b28-4df4-4676-b7e9-5240e4604c52",
+          "a2b2fcc5-d3ce-4b99-bb41-347c284b4703",
+          "a2c418da-31db-4bd8-8231-4e1f09f2b183",
+          "a35cd813-e123-414e-b49d-2b5d9d1f998b",
+          "a3da5aa0-13bf-4679-b032-846de9567f1e",
+          "a47f98c5-9305-4786-b379-cba28ecf5252",
+          "a4911408-0adc-4957-ade7-aa32f885e1c4",
+          "a64c6806-e602-49f6-8d32-7084a686e674",
+          "a81137f8-bce1-495d-9ffc-adeb61b19afc",
+          "a81b11b8-11cd-4501-9b91-c7b6e7bf5dda",
+          "a88109d4-079b-4b42-80be-4bbe428c1498",
+          "aa545829-c107-43da-9df0-057438c55725",
+          "ab292eaf-a862-46a0-a00f-36cfcde81422",
+          "ae56cd22-5959-4532-9ec1-20c69f62f1b8",
+          "af2add19-58d0-4cb9-a7f9-eebfa5506645",
+          "af6d9459-6459-472c-a349-a828508d58fc",
+          "afe5b1c8-a067-468b-8aae-59dbd2f33a14",
+          "b0343785-24d0-4d14-8309-d2b90ac1ebe7",
+          "b0e11991-5c0b-4204-960f-5171d42a9341",
+          "b10d0f98-e87f-4162-9337-3bfee4676ed9",
+          "b122868a-9917-4ff3-85f3-e8bd3441f1d7",
+          "b14c845d-5900-4c1a-bd82-cafd54519fe9",
+          "b2012d8e-e21f-4047-a6b0-67f5058f94ed",
+          "b2811886-9ade-4beb-a8e6-c72e3c094273",
+          "b2e6bd12-c05f-4bff-8c56-e5afdfd61196",
+          "b474388f-6b4e-4ce9-bae1-8b3a9577d68c",
+          "b4acad38-b510-4022-8ebd-d1b2d75c8c3b",
+          "b4c2d9bd-71b5-468e-99c7-90cb24c8d912",
+          "b4e699e0-9d75-4325-9f0f-eb94970b1c7c",
+          "b585ad85-b9a0-4ac0-9922-b687a53b6b49",
+          "b631c33b-327a-4bc1-8913-454b686b29e2",
+          "b64d15d5-a81a-40d1-815d-0596f9700bc8",
+          "b69a094e-f37a-4e1f-a2cf-5136f10b6618",
+          "b7126286-64f8-4d23-9409-d17c23217583",
+          "ba2ed3cc-884a-4b79-ac0b-5d0c7afa9d4a",
+          "bb2aef4e-2ed8-4153-ad44-9f21b656f6f9",
+          "bce6a76e-3e53-4f1d-aa24-86b073fd8ae5",
+          "beafad10-fa53-4ef3-925a-fc93747e0bf8",
+          "becfe955-4145-4439-9124-3134be9683a2",
+          "bff11208-9c89-4a3f-a589-f3fa74d7e508",
+          "c2181ab2-c8fa-4adb-a6aa-e92a453eb97e",
+          "c24c7ed7-55ee-4e74-9c5e-0522b78cb5f3",
+          "c2b533a2-6ac3-4f28-bf5c-0c9ae44b3a65",
+          "c55b93fb-8477-4b96-9732-a40850270830",
+          "c6c7ba95-7172-49d4-a7c4-d2f2e591d7ea",
+          "c7192fed-ff64-4c69-8fa9-cf25350146bd",
+          "c74ec920-0bf8-41b3-9508-255e932cab5f",
+          "cb277cc5-5485-4d43-942c-ac2d2cf600bf",
+          "cc5feea1-bfa3-427c-b384-c8a8df7608ba",
+          "ccc3c4b5-4370-459a-adb1-9e0a559a7de5",
+          "cce113f5-bb4b-4da1-8460-f93f3dc872d8",
+          "ce13ae35-1ec0-456d-a2ab-69268a6f42d0",
+          "cf14609a-529b-4808-bac7-28242ccbeec6",
+          "cf93b2d8-8fa1-4b3f-a9e0-5e375020f085",
+          "d16448ee-bdbe-4f48-b042-df36d72e172e",
+          "d1ef78e8-9916-4ac9-843f-2ffc92f3488c",
+          "d245549b-28c9-48a2-b855-0c2ac06f6b25",
+          "d2ba34c9-9384-4c3d-a271-c9a3da8c4070",
+          "d2c81863-83e8-4efa-bbf3-da792c165a1f",
+          "d30ffbeb-c532-4f00-8494-6c1e71496be9",
+          "d437a528-df9f-4f64-a880-2000354bda67",
+          "d5c856a8-8e9b-4c5c-8d18-a316c43086a6",
+          "d5eba754-f9b6-47fd-8f67-0fb33a3b56c5",
+          "d6f3c82c-22d8-4096-9c60-fc41cc1f7452",
+          "d726d44b-8af9-4f57-be3e-6f35acf6bd59",
+          "d776b615-7f23-4457-a999-dc1ebf3cd4d4",
+          "d78f4087-5498-4d55-a653-f41793412ad9",
+          "d84f5cf6-7e6f-4f97-94b2-f642bb0130ee",
+          "d86c2a8e-0719-49f4-a2f9-174e5fed1aa3",
+          "d946720e-353c-47af-afc9-f4de321596bc",
+          "da1f4527-b81e-4ce9-86d3-cff4d8cabae9",
+          "dadd87be-fb8a-4016-a157-3b218e2ed787",
+          "dc127bba-cdf2-4a43-ba32-2d65af3eb674",
+          "de5cef31-d3ac-4170-bea9-2c9bd0c842a5",
+          "df0d4780-39e9-411d-b1c7-4f4f161bdad7",
+          "df427ebc-f71d-4d37-8430-85f96e187f0e",
+          "e0188924-dc1c-4633-9efc-e38050c1f2a5",
+          "e06b18c0-dbef-4bef-921c-2024e9855484",
+          "e070303d-3748-4412-ae69-eb3d611a7957",
+          "e14ac8e5-97e6-4afe-91fd-32a38bdfd473",
+          "e1731d0b-4aa0-4db3-9b67-1c910a277148",
+          "e1ac2123-51d2-4d63-8977-b4bee574daba",
+          "e24a0387-ed8f-42f2-81ab-9a897fe79df1",
+          "e3ca2656-38b5-4e51-8279-400a4ccd9482",
+          "e522d537-6364-417d-ae87-0b0559b851dd",
+          "e6d5ae0a-d223-47c6-9355-26e10e40d83d",
+          "e8a2cfed-4bec-4138-929c-d15578b28190",
+          "ea82d3f5-178c-4a4f-92cc-24e3eb9bf2a8",
+          "eab4e084-c772-4172-9bd6-f11f32fc38c1",
+          "eb680027-bcc5-4f7e-9fb3-b6c70bd24517",
+          "ebba9b9c-7e6e-4ea5-a130-f3c1e5397aef",
+          "ece12fca-d84a-4eba-bc20-e1989000e82a",
+          "eedf05fc-a6ef-4c5a-83bf-288560e055f0",
+          "eef21ec4-dc8e-47da-b3fd-c3556167559c",
+          "ef2dc6a3-b6e7-4a0f-93de-9591194dc029",
+          "efb7f9f4-c57e-431d-ba99-2d909b531a0d",
+          "f216b8d8-1e2b-4751-8ad1-3a2b4765ea84",
+          "f36b0026-77e7-4c75-a5dc-f0b010fb0c15",
+          "f4ed2298-6f30-4a7a-9018-70b35efa9f1f",
+          "f7f1f9ca-1b31-4be1-a71b-2e6fae5f2e2c",
+          "f8362450-ebdf-439f-bd92-38955dbb11fa",
+          "f8e89c87-9d48-41c1-9639-dc7c5f9a23af",
+          "f956812d-88cc-48d3-aed0-5fdc9c954cdf",
+          "fa4a6718-ee37-4775-b45d-611b5af91b85",
+          "fc002eaa-bb03-418b-a15f-f781319ffe67",
+          "fc690df2-4a24-4f75-b18c-71bd8ba949bf",
+          "fcca1260-9364-4864-9ce8-501470afe9fd",
+          "fe44c76f-3d07-49be-8d6f-7faafe702777"
+        ],
+        "first_observed_at": "2026-12-05T13:58:11.513Z",
+        "last_observed_at": "2026-12-05T14:49:56.866Z"
       }
     ],
     "preserved_session_ids": []

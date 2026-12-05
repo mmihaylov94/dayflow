@@ -100,8 +100,16 @@ private val ShortEditorHeight = 220.dp
 /** Outlined fields use 8 dp corners (DESIGN.md "Shape and controls"). */
 private val FieldShape = RoundedCornerShape(8.dp)
 
-/** Where a focus request lands: the field's focus target and the area (label, field and supporting text) to show. */
-private class FieldTarget(val focus: FocusRequester, val view: BringIntoViewRequester)
+/**
+ * Where a focus request lands: the field's focus target, the area (label, field and supporting text) to show and the
+ * field's error text, shown after the area so the complete error is visible even when the area does not fit, unless
+ * the viewport shrinks afterwards, for example when the keyboard opens only after the scroll (P-16).
+ */
+private class FieldTarget(
+    val focus: FocusRequester,
+    val view: BringIntoViewRequester,
+    val error: BringIntoViewRequester,
+)
 
 /**
  * The full-screen task editor for creating and editing a task: a compact plum top bar with Back and the screen title,
@@ -134,9 +142,9 @@ fun TaskEditorScreen(
     val fields = editor.fields
     val editable = !(editor.isSaving || editor.isDeleting)
 
-    val title = remember { FieldTarget(FocusRequester(), BringIntoViewRequester()) }
-    val category = remember { FieldTarget(FocusRequester(), BringIntoViewRequester()) }
-    val notes = remember { FieldTarget(FocusRequester(), BringIntoViewRequester()) }
+    val title = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
+    val category = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
+    val notes = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
     val focusRequest = editor.focusRequest
     LaunchedEffect(focusRequest) {
         if (focusRequest == null) return@LaunchedEffect
@@ -150,13 +158,18 @@ fun TaskEditorScreen(
         withFrameNanos { } // Let focus and keyboard padding settle before scrolling.
         try {
             target.view.bringIntoView()
+            // Then the error text: when the area does not fit, this shows the complete error and the top of the field
+            // may scroll out of view (the field stays focused and partly visible). Otherwise nothing moves. Skipped if
+            // the first scroll is cancelled.
+            target.error.bringIntoView()
         } catch (e: CancellationException) {
             // Leaving the editor cancels this effect; keep the request so it runs when the editor shows again.
             ensureActive()
-            // Otherwise only the scroll was cancelled, by the user scrolling or another field asking to be shown. The
+            // Otherwise only a scroll was cancelled, by the user scrolling or another field asking to be shown. The
             // request is still done, so a later recomposition does not take focus back.
         }
-        // Acknowledged only once the scroll has ended: clearing the request restarts this effect, which would cancel it.
+        // Acknowledged only once both scrolls have ended: clearing the request restarts this effect, which would cancel
+        // them.
         onFocusRequestHandled(focusRequest.id)
     }
 
@@ -253,7 +266,7 @@ fun TaskEditorScreen(
                             isError = titleError != null,
                             supportingText = {
                                 val counter = "${countCodePoints(fields.title.trim())} / $TASK_TITLE_MAX_CODE_POINTS"
-                                Text(titleError ?: counter)
+                                Text(titleError ?: counter, Modifier.bringIntoViewRequester(title.error))
                             },
                             maxLines = 4,
                             shape = FieldShape,
@@ -291,7 +304,7 @@ fun TaskEditorScreen(
                             isError = notesError != null,
                             supportingText = when {
                                 notesError != null -> {
-                                    { Text(notesError) }
+                                    { Text(notesError, Modifier.bringIntoViewRequester(notes.error)) }
                                 }
                                 notesCount > NOTES_COUNTER_THRESHOLD -> {
                                     {
@@ -444,7 +457,10 @@ private fun EditorActions(
  * text as its hint text, the edit box's accessible label, so it is announced once, with the edit box and its value
  * (the floating label slot is no longer used). [target]'s view area covers the label, the field and its supporting or
  * error text, so bringing it into view shows all three. Without [showLabelOnFocus] (a short editor, where all three
- * cannot fit) it covers only the field and its supporting or error text (R1-D1).
+ * cannot fit) it covers only the field and its supporting or error text (R1-D1). [LabeledField] does not attach
+ * [FieldTarget.error]: callers attach it to the field's error (or supporting) text, which is shown after the area, so
+ * when even the field and its error do not fit, the complete error is visible and the top of the field may scroll out
+ * of view.
  */
 @Composable
 private fun LabeledField(
@@ -520,7 +536,7 @@ private fun CategoryDropdown(
                 leadingIcon = { Icon(PlannerIcons.forCategory(selected), contentDescription = null) },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuShown) },
                 isError = errorText != null,
-                supportingText = errorText?.let { { Text(it) } },
+                supportingText = errorText?.let { { Text(it, Modifier.bringIntoViewRequester(target.error)) } },
                 shape = FieldShape,
                 modifier = Modifier
                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled)

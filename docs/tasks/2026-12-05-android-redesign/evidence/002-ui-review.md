@@ -83,3 +83,27 @@ Not re-run on this snapshot: dark theme, 200% text, 360 dp, split screen and 3-b
 Restored afterwards: `font_scale` 1.0, `user_rotation` 0, auto-rotate on, Dayflow fullscreen (split screen exited). "Plan next week" is unchanged; its edit was discarded.
 
 The uiautomator helper now runs Python with `-X utf8`, because `-I` ignores `PYTHONIOENCODING`.
+
+## Prompt 002: validation error at 200% text (2026-12-05, ~16:03–16:31 local, coordinator, adb only)
+
+- **Snapshot:** fingerprint `10e14afe63f9e49e19ad94e7e086b0094721f61f172db80e586410706143ff50`. Product diff is `TaskEditorScreen.kt` only, +21/−9 against `3fb5061`; it is the D022 change, and D024 restored it after D023. Debug APK installed 16:24:05 by the implementer (D024). The D022 install at 16:10:36 came from the same content.
+- **Device:** emulator Pixel_8 (`emulator-5554`), 1080×2400 at 420 dpi, Android 16. Gboard docked: the AVD ran with `hw.keyboard=no`, and the original `config.ini` is backed up in ignored `.dayflow/p002-evidence/`. The emulator was cold-booted for this check.
+- **Evidence:** screenshots and uiautomator dumps are in ignored `.dayflow/p002-evidence/` and are not committed. `before-*` is the `3fb5061` build, `after-*` the D022 build, `final-*` the D024 build. `d023-*` is the discarded D023 build, and `6G-new-font200-transition.mp4` with `frames/` is the D023 keyboard-closed recording.
+- **Data:** "Plan next week" was edited, and every edit was discarded. No task was created or changed.
+
+| Check | Build | Screens | Result |
+| --- | --- | --- | --- |
+| 6H reproduction: Edit "Plan next week", 200%, landscape, keyboard open, Title cleared, Save | 3fb5061 | before-6H-edit | **Fail (reproduced).** Title focused, red outline. "Enter a title." is neither on screen nor in the accessibility tree. Form viewport px 74–254 (about 69 dp); the field fills it. |
+| Same, New task (Work Tasks plus) | 3fb5061 | before-6H-new | **Fail (reproduced).** Same as Edit. |
+| **After 6H:** Edit, 200%, landscape, keyboard open, Save | D024 | final-6H-edit (also after-6H-edit on D022) | **Pass.** "Enter a title." is fully visible, text bounds px 170–254, directly above the pinned row (px 254–394, 53 dp). Title stays focused and the keyboard stays open. About 84 px (32 dp) of the red field stays visible: its bottom border and the lower ~16 dp of the text line and cursor (px 74–115). The field's top and the label scroll out of view. |
+| New task, 200%, landscape, keyboard open, Save | D024 | final-6H-new (also after-new on D022) | **Pass.** Same bounds as Edit. |
+| Cancel after the failed Save, 200% | D022 | after-edit-font200-cancel-dialog | Pass. "Discard changes?" appears (captured). After Keep editing, a uiautomator dump showed Title focused, the error at px 170–254 and the keyboard open (dump not kept, no screenshot saved). Corrected after review D030 finding 4. |
+| Edit, 200%: Title cleared, keyboard closed with Back (Title stays focused), Save | D023 (discarded) | d023-final-6F/6G-edit | The keyboard does not reopen, because the field already has focus. The error is visible (px 280–364) above the row. Observed on the discarded D023 build only. The D023 wait only adds its 500 ms timeout before the same scrolls; equivalence with D024 is inferred, not re-run. Corrected after review D030 finding 3. |
+| **Fresh New task, 200%, keyboard closed, Save (6G path)** | D022 and D024 | after-6G-new, final-6G-new-…-LIMIT | **Known limit (user decision Q4/P2-8).** Save focuses Title and Gboard opens about 1.2–1.9 s later. The error is then behind the pinned row; only the field (px 74–254) is visible. The D023 wait (500 ms show timeout) did not fix it (d023-final-6G-new and the recording), so it was removed. That this path also failed before the change is inferred from code: `3fb5061` ran the same single field scroll and failed even with the keyboard already open. It was not captured on `3fb5061`. |
+| Default text, landscape, keyboard open, Edit, Save (6A) | D024 | final-6A-edit | Pass. The error is fully visible at px 226–268 above the row from 268. About 2 dp of the field's top outline (6 px, field top at px 68) sits under the status-bar strip. Before the change, 6A had the whole field visible and the bottom 6 px of the error line behind the row (error px 232–268). This is the P2-3 trade: field plus error is about 76 dp in a 74 dp viewport. Corrected after review D026 finding 1. |
+| Default text, landscape, keyboard closed, fresh New task, Save (6F/6G) | D024 | final-6F-new-default, final-6G-new-default | Pass, as before. The keyboard opens after the scroll, so the second scroll has nothing to do. The reported error bounds are px 232–268, 36 of its 42 px, with the letters intact in the screenshot. This matches 6G; no regression. Corrected after review D026 finding 1. |
+| Default text, portrait, keyboard open, Edit, Save (6E) | D024 | final-6E-edit | Pass. The top bar is pinned, and the Title label, field and "Enter a title." (px 522–564) are visible above Cancel and Save (px 1359–1485). |
+
+The Category and Notes error paths got the same second requester. They were checked in code only, not on the device (P2-6). Not re-run on this snapshot: dark theme, 360 dp, split screen and 3-button navigation, because the change only adds a scroll after the existing one. TalkBack, a taller keyboard and right-to-left layout were not run.
+
+Restored afterwards: `font_scale` 1.0, rotation free with auto-rotate on, Dayflow data unchanged. The AVD `hw.keyboard` setting is still `no`; it is restored from the backup at the end of the task.

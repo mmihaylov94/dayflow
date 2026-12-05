@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "sequence": 61,
+  "recorded_at": "2026-12-05T14:32:41.113Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D025",
+    "worker_id": "W-tests",
+    "mode": "replacement",
+    "role": "dayflow-test-writer",
+    "runtime_id": null,
+    "profile": {
+      "model": "sonnet",
+      "effort": "high"
+    },
+    "phase": "verify",
+    "group": "G7",
+    "dependencies": [
+      "D024"
+    ],
+    "ownership": [
+      "READ ONLY"
+    ],
+    "snapshot": "10e14afe63f9e49e19ad94e7e086b0094721f61f172db80e586410706143ff50",
+    "prompt_path": "agents/025-test-writer-prompt.md",
+    "reason": "Prior runtime ad504623faee4ecea belongs to an earlier session; not resumable here."
+  },
+  "evidence": {
+    "path": "agents/025-test-writer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "ba9cc6e118762f6eab94fdb59efda3bf1124120f9aa2dc74fdbe3403eb298a34"
+  }
+}

@@ -41,3 +41,20 @@ Options:
 3. Keep floating labels — Leave the floating labels in place and record 'persistent labels' as an unmet design item. The PR stays in draft until this is resolved later.
 
 User answer: **Text label above (Recommended)**.
+
+## Prompt 002 — no clarification needed (recorded 2026-12-05T14:07Z)
+
+The planner (D020) raised no material questions. The prompt sets the requirements: the complete error is readable immediately, focus stays on the field, and Cancel and Save stay visible. The one visible consequence is that at 200% the top of the field scrolls out of view. That follows from those requirements and the pinned actions, so it goes into P-16 for the owner's existing PR review rather than becoming a question. No user answer was assumed.
+
+## Q4 — keyboard-closed path at 200% (answered)
+
+Asked: 2026-12-05T14:22Z (after the D023 device check), by AskUserQuestion.
+
+Question (verbatim): "Dayflow editor, 200% font, landscape. The minimal fix works in the case you described: Save tapped with the keyboard already open shows the complete "Enter a title." in Edit and New, Title stays focused, and Cancel and Save stay visible. One path still fails at 200%: a fresh New task, Save tapped with the keyboard closed. Save focuses Title, and the keyboard appears about 1–2 s later on this emulator. That shrinks the form, and the error goes behind the row again. It passes at default size, and it also failed at 200% before this task. A timeout-based wait was tried and failed, because keyboard latency varies. How should that path be handled?"
+
+Options:
+1. Minimal fix + limit (Recommended) — Keep only the two-step scroll (about 20 lines), which covers your keyboard-open scenario, and drop the timeout wait. Record 'Save with the keyboard closed at 200%: the error may end up behind the row once the keyboard opens' as a verified known limit in P-16 and the PR.
+2. Re-show on keyboard resize — Also add a small effect: while the field with an error has focus, re-show its error whenever the keyboard height changes and settles. No timeouts. Side effect: if you scroll away and then open or resize the keyboard, the view jumps back to the error. Needs another implement, verify and review pass.
+3. Keep timeout, longer — Raise the keyboard-show timeout from 500 ms to about 2.5 s. It is simple but still depends on latency, and a hardware keyboard delays every validation scroll by 2.5 s.
+
+User answer: **Minimal fix + limit (Recommended)**.

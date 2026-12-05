@@ -1,0 +1,6 @@
+Assignment: D026, dayflow-code-reviewer, W-reviewer, replacement (prior runtime a242dfec9012d29c1 belongs to the previous session), phase verify (prompt 002). Independent review.
+Goal and done condition: Review the product change against prompts/002.md, plan 003 (agents/020-planner-result.md) and decisions P2-2 to P2-8. Report prioritized findings with evidence: correctness (cancellation and acknowledgement semantics of the focus effect, requester attachment, cases where the error Text is absent), regressions in other editor states, accuracy of the KDoc and comments, and whether the device evidence supports the claims. The full build result is pending and will be sent to you before your gate closes. Do not assume it passed.
+State: feat/2026-12-05-android-redesign, base 3fb5061, frozen snapshot fingerprint 10e14afe… (manifest evidence/007-content.json).
+Read: .dayflow/p002-evidence/product.diff; apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/TaskEditorScreen.kt; WeeklyPlannerViewModel.kt focusRequestFor and onSave (around 200-215, 575-590); evidence/002-ui-review.md section "Prompt 002"; clarifications.md Q4; reviews/002-plan.md and agents/021-critic-result.md.
+Ownership: READ ONLY. Checks: NO COMMANDS.
+Return: outcome (gate open or closed pending checks), numbered findings (severity, file:line, evidence, suggested fix), gaps.

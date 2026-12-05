@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "sequence": 62,
+  "recorded_at": "2026-12-05T14:32:41.670Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D026",
+    "worker_id": "W-reviewer",
+    "mode": "replacement",
+    "role": "dayflow-code-reviewer",
+    "runtime_id": null,
+    "profile": {
+      "model": "opus",
+      "effort": "xhigh"
+    },
+    "phase": "verify",
+    "group": "G7",
+    "dependencies": [
+      "D024"
+    ],
+    "ownership": [
+      "READ ONLY"
+    ],
+    "snapshot": "10e14afe63f9e49e19ad94e7e086b0094721f61f172db80e586410706143ff50",
+    "prompt_path": "agents/026-reviewer-prompt.md",
+    "reason": "Prior runtime a242dfec9012d29c1 belongs to an earlier session; not resumable here."
+  },
+  "evidence": {
+    "path": "agents/026-reviewer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "2495c9c548d37f290eb14eef2f9fbd26c38eb757c067001503060e18a1f55118"
+  }
+}
