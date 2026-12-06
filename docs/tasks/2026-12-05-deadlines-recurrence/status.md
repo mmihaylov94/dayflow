@@ -1,22 +1,25 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-06T06:06:40.251Z.
+Recorded through: 2026-12-06T06:12:38.844Z.
 
-Stage: deliver
+Stage: Delivery observed: published
 
-Next: Commit snapshot 022 (code, tests, docs, task record) on feat/2026-12-05-deadlines-recurrence, return PR #18 to draft, push, update the PR body, verify the 3 required CI checks, then record publication and mark ready for re-review. Never merge.
+Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
 
-Prompt 003 fix verified. The picker locale adds rg=gbzzzz next to fw=mon. RED on API 32 before the fix; GREEN on API 26, 32 and 36 (device test, 4 of 4; one API 26 first-run timeout, then two clean reruns). 636 host tests and lint pass on snapshot 018. Manual acceptance on API 32 with the real en-US and en-GB system locale passes for both pickers (evidence/p003/019). The review gate is closed for snapshot 021 (D058), and the prose finding was applied in 022.
+Evidence: [evidence/023-p003-publication.md](evidence/023-p003-publication.md)
+
+PR: https://github.com/mmihaylov94/dayflow/pull/18
+Observed head: e463f1b2114b5fe261b50df0da630cfdfe5ab465
 
 Recorded open items:
-- Commit, push and the 3 required CI checks on the new head; PR #18 ready for re-review
-- R3-3 follow-up: API 26 first-run timeout robustness in MondayFirstDatePickerAcceptanceTest (manual device runs only)
 - Monday-first not device-verified on API 27-31 and 33-35 (expected; verified on API 26, 32 and 36)
+- R3-3 follow-up: API 26 first-run timeout robustness in MondayFirstDatePickerAcceptanceTest
 - Owner review: remaining P-21 defaults and the K-4 confirmation (P-22)
-- Spoken TalkBack (deferred)
-- Follow-ups: Inbox, unfinished-task review, completion history, one reminder per task
+- Spoken TalkBack (deferred as instructed)
+- Milestone follow-ups: Inbox, unfinished-task review, completion history, one reminder per task
 - Final agent-audit export after capture stops
+- Audit closure commit CI and ready transition: see PR #18 for the final head
 
 | Worker | Role | Runtime ID | Reported state |
 | --- | --- | --- | --- |
