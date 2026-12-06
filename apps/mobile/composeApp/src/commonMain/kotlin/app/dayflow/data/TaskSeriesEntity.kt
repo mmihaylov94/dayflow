@@ -22,6 +22,9 @@ import androidx.room.PrimaryKey
  * - [startDate] is the piece's position in its chain (R-7): the anchor for a created or converted series, the split
  *   occurrence's position for a split piece. An occurrence's chain position is the later of its occurrence date and
  *   its series' [startDate], so a piece whose anchor moved before the split date still orders after the old piece.
+ * - [reminderOffsetDays] and [reminderTime] are the reminder template (`ReminderTemplate`): each generated occurrence
+ *   gets a reminder at [reminderTime] (`HH:mm`) on its due date plus [reminderOffsetDays] (−6..+6). Both are set or
+ *   both are null; the repository enforces that and the range (no SQL CHECK).
  */
 @Entity(tableName = "task_series", indices = [Index("chain_id")])
 data class TaskSeriesEntity(
@@ -37,6 +40,8 @@ data class TaskSeriesEntity(
     @ColumnInfo(name = "generated_through") val generatedThrough: String,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "reminder_offset_days") val reminderOffsetDays: Int? = null,
+    @ColumnInfo(name = "reminder_time") val reminderTime: String? = null,
 )
 
 /**

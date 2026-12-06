@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.reminder.NotificationAccess
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.Occurrence
@@ -12,6 +13,7 @@ import app.dayflow.task.TaskInputValidationResult
 import app.dayflow.task.WeekStart
 import app.dayflow.task.validateTaskInput
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 
 /**
  * Everything the weekly planner shows. Invariants: `content.week == selectedWeek` and
@@ -53,7 +55,34 @@ data class WeeklyPlannerUiState(
     val isDueTodayExpanded: Boolean = false,
     /** Whether the "Overdue" section is open; it starts collapsed and is reset when the date changes. */
     val isOverdueExpanded: Boolean = false,
+    /**
+     * The screen under the editor: the weekly planner (home), the Inbox, the review or the history. Kept for the
+     * ViewModel's lifetime, so it survives rotation; a fresh process opens on [PlannerDestination.Week].
+     */
+    val destination: PlannerDestination = PlannerDestination.Week,
+    /** The Inbox (tasks with no week, finished or not, in Inbox order); observed for the ViewModel's lifetime. */
+    val inbox: TaskListState = TaskListState.Loading,
+    /** Whether the Inbox's "Completed (N)" section is open; it starts collapsed. */
+    val isInboxCompletedExpanded: Boolean = false,
+    /** Unfinished tasks in weeks before [currentWeek] (never the Inbox), oldest week first; observed throughout. */
+    val review: TaskListState = TaskListState.Loading,
+    /** The review's selected tasks; nothing is preselected and tasks that leave the review leave the selection. */
+    val reviewSelection: Set<TaskId> = emptySet(),
+    /** Completed tasks, newest first; observed only while the history shows. */
+    val history: HistoryState = HistoryState.Loading,
+    /** The week chooser sheet ("Move to week"); null while hidden. */
+    val weekChooser: WeekChooserState? = null,
+    /** A one-shot request for the platform to ask for notification permission; cleared by its id. */
+    val notificationRequest: NotificationRequest? = null,
+    /**
+     * The local wall-clock time the rows' reminder bells are judged against ([showsReminderBell]), from the
+     * ViewModel's injected clock and time zone. Refreshed with every list emission, navigation and date check.
+     */
+    val reminderNow: LocalDateTime = LocalDateTime(today, kotlinx.datetime.LocalTime(0, 0)),
 ) {
+    /** Whether [task]'s row shows the small bell: an unfinished task whose reminder is after [reminderNow]. */
+    fun showsReminderBell(task: Task): Boolean = task.hasUpcomingReminder(reminderNow)
+
     /** Whether [id] has a completion or delete in flight; its checkbox and swipes are off meanwhile. */
     fun isTaskPending(id: TaskId): Boolean = id in pendingCompletion || id in pendingDeletion
 
@@ -66,6 +95,43 @@ data class WeeklyPlannerUiState(
         return recordedExpansion(category) ?: (group?.tasks?.isNotEmpty() == true)
     }
 }
+
+/** The screens the planner shows under the editor. The weekly planner is home; system Back returns to it. */
+enum class PlannerDestination { Week, Inbox, Review, History }
+
+/** A list observed outside the selected week: the Inbox or the review. */
+sealed interface TaskListState {
+    data object Loading : TaskListState
+
+    data class Loaded(val tasks: List<Task>) : TaskListState
+
+    /** The query failed; the screen offers Try again. */
+    data object Failed : TaskListState
+}
+
+/** The tasks of a [TaskListState], or empty while it is loading or failed. */
+val TaskListState.loadedTasks: List<Task> get() = (this as? TaskListState.Loaded)?.tasks.orEmpty()
+
+/** A completed task with its completion time in the local time zone, as the history lists it. */
+data class HistoryEntry(val task: Task, val completedAt: LocalDateTime)
+
+/** The history's list: completed tasks newest first. */
+sealed interface HistoryState {
+    data object Loading : HistoryState
+
+    data class Loaded(val entries: List<HistoryEntry>) : HistoryState
+
+    data object Failed : HistoryState
+}
+
+/**
+ * The open week chooser: moving [taskIds] (an Inbox task's Schedule, or the review's selection) to [week], which starts
+ * on the current week. [isMoving] is set while the move waits for storage; the chooser then ignores further input.
+ */
+data class WeekChooserState(val taskIds: Set<TaskId>, val week: WeekStart, val isMoving: Boolean = false)
+
+/** A one-shot request to ask for notification permission. [id] is unique per request. */
+data class NotificationRequest(val id: Long)
 
 /** The selected week's list. Every state carries the week it belongs to. */
 sealed interface WeekContent {
@@ -105,15 +171,17 @@ data class FieldFocusRequest(val id: Long, val field: TaskInputField)
 
 /**
  * The editor's values. A new task always starts with a category (category-first creation, D-27, superseding D-24).
- * [dueDate] and [week] are independent; a non-null [repeat] needs a [dueDate].
+ * [dueDate], [week] and [reminderAt] are independent; a non-null [repeat] needs a [dueDate] and a [week]. A null [week]
+ * is the Inbox ("No week").
  */
 data class EditorFields(
     val title: String,
     val category: Category,
     val notes: String,
-    val week: WeekStart,
+    val week: WeekStart?,
     val dueDate: LocalDate? = null,
     val repeat: RepeatRule? = null,
+    val reminderAt: LocalDateTime? = null,
 )
 
 sealed interface EditorTarget {
@@ -128,6 +196,41 @@ sealed interface DatePickerPurpose {
 
     /** The first due date a repeat needs; picking a date sets it and [rule], cancelling leaves Repeat unchanged. */
     data class RepeatStart(val rule: RepeatRule) : DatePickerPurpose
+
+    /** The reminder's date; picking one opens the time picker, cancelling leaves the reminder unchanged. */
+    data object Reminder : DatePickerPurpose
+}
+
+/** Why the editor's reminder cannot be saved. */
+enum class ReminderError {
+    /** A new or changed reminder is not in the future. */
+    PAST,
+
+    /** The save takes a repeating series' reminder template, and the reminder is more than 6 days from the due date. */
+    OUTSIDE_WINDOW,
+}
+
+/** A notice under the editor's Reminder row about how reminders will be delivered. */
+enum class ReminderNotice {
+    /** Notification permission is refused: "Notifications are off…" with Settings. */
+    NOTIFICATIONS_OFF,
+
+    /** Exact alarms are not allowed: "Reminders may arrive up to an hour late." with "Allow exact timing". */
+    MAY_ARRIVE_LATE,
+}
+
+/**
+ * The notices the Reminder row shows while a reminder is set ([reminderAt] non-null): notifications refused
+ * ([NotificationAccess.Denied]; never asked is not a refusal) and no exact timing. None without a reminder.
+ */
+fun reminderNotices(
+    reminderAt: LocalDateTime?,
+    notifications: NotificationAccess,
+    exactTiming: Boolean,
+): List<ReminderNotice> = buildList {
+    if (reminderAt == null) return@buildList
+    if (notifications == NotificationAccess.Denied) add(ReminderNotice.NOTIFICATIONS_OFF)
+    if (!exactTiming) add(ReminderNotice.MAY_ARRIVE_LATE)
 }
 
 /** The save-scope question for a recurring task. Without [allowThisOccurrence] only "This and following" is offered. */
@@ -173,8 +276,25 @@ data class TaskEditorState(
     val scopePrompt: ScopePrompt? = null,
     /** The scope of the last confirmed delete, reused by its Retry. */
     val deleteScope: ChangeScope = ChangeScope.THIS_OCCURRENCE,
+    /** The stored task as it was when the editor opened; null for a new task. */
+    val task: Task? = null,
+    /** The reminder date picked in the date picker while its time picker shows; null while none shows. */
+    val reminderTimeDate: LocalDate? = null,
+    /** The reminder's inline error; set by Save and by picking a reminder time, cleared when it no longer applies. */
+    val reminderError: ReminderError? = null,
+    /** Whether the reminder the editor opened with had already passed; shown with "(passed)" while unchanged. */
+    val initialReminderPassed: Boolean = false,
 ) {
     val hasUnsavedChanges: Boolean get() = fields != initial
+
+    /**
+     * Whether "Move to Inbox" is offered: the task has a week, no repeat is set and the task was never part of a series
+     * (AC-38).
+     */
+    val canMoveToInbox: Boolean get() = fields.week != null && fields.repeat == null && occurrence == null
+
+    /** Whether the reminder shows "(passed)": it is the unchanged reminder the editor opened with, already past. */
+    val isReminderPassed: Boolean get() = initialReminderPassed && fields.reminderAt == initial.reminderAt
 
     /** Only a stored task can be deleted. */
     val canDelete: Boolean get() = target is EditorTarget.Existing
@@ -217,4 +337,19 @@ sealed interface PlannerMessage {
     /** Action: Show, which selects [week], expands [category] there and reveals [taskId]. */
     data class SavedToWeek(override val id: Long, val week: WeekStart, val taskId: TaskId, val category: Category) :
         PlannerMessage
+
+    /** "Saved to Inbox." Action: Show, which opens the Inbox. */
+    data class SavedToInbox(override val id: Long, val taskId: TaskId) : PlannerMessage
+
+    /** "Moved N tasks to {range}"; with [count] 0 every task was gone. Action (only when [count] > 0): Show [week]. */
+    data class MovedTasks(override val id: Long, val count: Int, val week: WeekStart) : PlannerMessage
+
+    /** A move failed. Action: Retry, which moves [taskIds] to [week] again. */
+    data class MoveFailed(override val id: Long, val taskIds: Set<TaskId>, val week: WeekStart) : PlannerMessage
+
+    /** A reminder's task could not be opened because it no longer exists. */
+    data class OpenedTaskMissing(override val id: Long) : PlannerMessage
+
+    /** Reading a reminder's task failed. Action: Retry, which tries to open [taskId] again. */
+    data class OpenTaskFailed(override val id: Long, val taskId: TaskId) : PlannerMessage
 }

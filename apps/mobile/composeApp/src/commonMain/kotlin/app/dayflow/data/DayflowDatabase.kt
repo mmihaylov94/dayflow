@@ -19,12 +19,17 @@ import androidx.room.RoomDatabaseConstructor
  *   migration from the two committed schemas ([AutoMigration]): inside one transaction it creates `task_series`,
  *   rebuilds `tasks` (creates the new table, copies every v1 column of every row, drops the old table and renames the
  *   new one) and recreates the indexes.
+ * - Version 3: `tasks.week_start` becomes nullable (Inbox), `tasks.reminder_at` (nullable local `yyyy-MM-ddTHH:mm`),
+ *   indexes on `tasks.completed_at` and `tasks.reminder_at`, and the nullable series reminder template
+ *   `task_series.reminder_offset_days` and `task_series.reminder_time`. Existing rows keep every field and get no
+ *   reminder or template. Room generates the 2 -> 3 migration ([AutoMigration]): SQLite cannot drop NOT NULL, so inside
+ *   one transaction it rebuilds `tasks` (copying every v2 column of every row) and adds the two `task_series` columns.
  */
 @Database(
     entities = [TaskEntity::class, TaskSeriesEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 @ConstructedBy(DayflowDatabaseConstructor::class)
 abstract class DayflowDatabase : RoomDatabase() {

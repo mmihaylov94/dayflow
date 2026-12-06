@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "sequence": 37,
+  "recorded_at": "2026-12-06T10:31:02.896Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D016",
+    "worker_id": "W-docs",
+    "mode": "resume",
+    "role": "dayflow-docs-updater",
+    "runtime_id": "a634a130b617dd1bc",
+    "profile": {
+      "model": "sonnet",
+      "effort": "medium"
+    },
+    "phase": "docs",
+    "group": "G11",
+    "dependencies": [
+      "D015"
+    ],
+    "ownership": [
+      "docs/V1_SPEC.md and other D015 files (reboot wording only)"
+    ],
+    "snapshot": "FROZEN 0354f278bceb4b3da52d2c923f5e7ea7749a59043f115ab4e444dafd968f0ded",
+    "prompt_path": "agents/016-docs-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/016-docs-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "a919ad89d03d80f9d027363511382e9e75f628d60f603451bcbfdb2aa55d5218"
+  }
+}

@@ -4,13 +4,19 @@ import app.dayflow.task.ChangeScope
 import app.dayflow.task.CreateTaskResult
 import app.dayflow.task.DeleteTaskResult
 import app.dayflow.task.EditTaskResult
+import app.dayflow.task.MoveTasksResult
 import app.dayflow.task.Task
 import app.dayflow.task.TaskChangeResult
+import app.dayflow.task.TaskCompletedOrder
 import app.dayflow.task.TaskDisplayOrder
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
+import app.dayflow.task.TaskInboxOrder
+import app.dayflow.task.TaskReviewOrder
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.WeekStart
+import app.dayflow.task.draftReminderFitsTemplate
+import app.dayflow.task.takesReminderTemplateFromDraft
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
 
@@ -18,21 +24,39 @@ import kotlinx.datetime.LocalDate
  * The task operations the planner UI uses. [TaskRepository] is the production implementation.
  *
  * Every implementation, test fakes included, honours this contract:
- * - [observeWeek] and [observeUnfinishedDueThrough] emit on collection and after every committed change, and deliver
+ * - Every `observe` call emits on collection and after every committed change that alters its list, and delivers
  *   storage errors through the Flow.
  * - [createTask] creates exactly one task per call.
  * - Storage failures are thrown, never returned as an outcome.
- * - A change that matches the stored task returns [TaskUnchanged].
- * - Preconditions throw [IllegalArgumentException] before any write: a draft with a repeat but no due date, and
- *   [ChangeScope.THIS_OCCURRENCE] with a changed repeat on a task that [Task.isRecurring].
+ * - A change that matches the stored task returns [TaskUnchanged] (D-17); [moveTasks] writes nothing for a task already
+ *   in the target week.
+ * - Preconditions throw [IllegalArgumentException] before any write:
+ *   - a draft with a repeat but no due date, or with a repeat but no week;
+ *   - [ChangeScope.THIS_OCCURRENCE] with a changed repeat on a task that [Task.isRecurring];
+ *   - an edit or [moveTasks] that would leave a task linked to a series ([Task.occurrence] != null) with no week;
+ *   - a save that takes the series reminder template from the draft ([takesReminderTemplateFromDraft]) with a reminder
+ *     outside the template window ([draftReminderFitsTemplate]).
  * - No implementation reads a time zone; "today" is always passed in.
+ * - A null week means the Inbox. A task linked to a series always has a week.
  */
 interface TaskOperations {
     /** The week's tasks in [TaskDisplayOrder]. */
     fun observeWeek(weekStart: WeekStart): Flow<List<Task>>
 
-    /** Unfinished tasks with dueDate <= [date], any assigned week; ordered dueDate, createdAt, id. */
+    /** Unfinished tasks with dueDate <= [date], any assigned week or the Inbox; ordered dueDate, createdAt, id. */
     fun observeUnfinishedDueThrough(date: LocalDate): Flow<List<Task>>
+
+    /** Tasks with no week (the Inbox), finished or not, in [TaskInboxOrder]. */
+    fun observeInbox(): Flow<List<Task>>
+
+    /** Unfinished tasks assigned to a week before [week] (never the Inbox), in [TaskReviewOrder]. Never generates. */
+    fun observeUnfinishedBefore(week: WeekStart): Flow<List<Task>>
+
+    /** Every completed task, any week or the Inbox, in [TaskCompletedOrder] (completedAt descending, then id). */
+    fun observeCompleted(): Flow<List<Task>>
+
+    /** The stored task, or null when no task has [id]. Reads only. */
+    suspend fun getTask(id: TaskId): Task?
 
     /** Idempotent; writes nothing when no series needs generation. Throws on storage failure. */
     suspend fun prepareOccurrences(today: LocalDate, through: LocalDate)
@@ -42,6 +66,14 @@ interface TaskOperations {
 
     /** [scope] applies only when the stored task [Task.isRecurring]; otherwise it is ignored. */
     suspend fun editTask(id: TaskId, draft: TaskDraft, scope: ChangeScope = ChangeScope.THIS_OCCURRENCE): EditTaskResult
+
+    /**
+     * Assigns every task in [ids] to [week], or to the Inbox when null, in one transaction. Only `weekStart` and
+     * `updatedAt` change, and only for tasks not already there; series, occurrence date, due date and reminder stay.
+     * IDs with no task are skipped and reported. With [week] null, a task linked to a series fails the precondition
+     * before anything is written.
+     */
+    suspend fun moveTasks(ids: Set<TaskId>, week: WeekStart?): MoveTasksResult
 
     suspend fun completeTask(id: TaskId): TaskChangeResult
 

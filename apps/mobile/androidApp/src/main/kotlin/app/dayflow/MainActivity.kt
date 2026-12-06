@@ -1,18 +1,38 @@
 package app.dayflow
 
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.core.net.toUri
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import app.dayflow.reminder.NotificationAccess
+import app.dayflow.reminder.PlatformReminderAccess
+import app.dayflow.reminder.ReminderAccessController
+import app.dayflow.reminder.openTaskIdFrom
+import app.dayflow.task.ReconcileReason
+import app.dayflow.task.TaskId
 
 class MainActivity : ComponentActivity() {
     /** The shared planner's date check while its content is composed; null otherwise. */
@@ -33,19 +53,61 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** A task to open from a reminder notification until the shared UI reports it handled (C-6). */
+    private var openTaskRequest by mutableStateOf<TaskId?>(null)
+
+    /** Notification and exact-alarm access, read again on every resume and after the permission request. */
+    private var reminderAccessState by mutableStateOf(
+        ReminderAccessController(NotificationAccess.Allowed, exactTiming = true, {}, {}, {}),
+    )
+
+    private val reminderAccess: PlatformReminderAccess = { reminderAccessState }
+
+    /** Android 13+ notification permission request; the system decides whether it shows. */
+    private val notificationPermissionRequest =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { refreshReminderAccess() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The native splash: shown by the platform on API 31+ and emulated on API 26-30, then Theme.Dayflow. No
+        // keep-on-screen condition, so the planner appears as soon as it draws.
+        installSplashScreen()
         // Both screens draw the plum Damson header behind the status bar, so its icons are light in both themes; the
         // navigation bar follows the system theme over the content surface.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        openTaskRequest = savedInstanceState?.getString(STATE_OPEN_TASK)?.let(::TaskId)
+            ?: openTaskIdFrom(
+                data = intent?.dataString,
+                savedStateIsNull = savedInstanceState == null,
+                launchedFromHistory = ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0,
+            )
+        refreshReminderAccess()
         val tasks = (application as DayflowApplication).taskRepository
         setContent {
             App(
                 tasks = tasks,
                 backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
                 dateChangeEffect = dateChangeEffect,
+                reminderAccess = reminderAccess,
+                openTaskRequest = openTaskRequest,
+                onOpenTaskRequestHandled = { openTaskRequest = null },
             )
         }
+    }
+
+    /** A notification tap while the activity exists (singleTop). */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openTaskIdFrom(intent.dataString, savedStateIsNull = true, launchedFromHistory = false)?.let {
+            openTaskRequest = it
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // An open request not yet handled survives recreation; a handled one is never replayed from the intent.
+        openTaskRequest?.let { outState.putString(STATE_OPEN_TASK, it.value) }
     }
 
     override fun onStart() {
@@ -58,14 +120,82 @@ class MainActivity : ComponentActivity() {
         ContextCompat.registerReceiver(this, dateChangeReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
-    /** The date may have changed while the app was in the background (AC-25). */
+    /**
+     * The date may have changed while the app was in the background (AC-25). Reminder access may have changed in the
+     * system settings (revoking exact timing sends no broadcast), so it is read again and reminders are rechecked (C-9).
+     */
     override fun onResume() {
         super.onResume()
         onDateMayHaveChanged?.invoke()
+        refreshReminderAccess()
+        (application as DayflowApplication).requestReminderCheck(ReconcileReason.Resume)
     }
 
     override fun onStop() {
         unregisterReceiver(dateChangeReceiver)
         super.onStop()
+    }
+
+    private fun refreshReminderAccess() {
+        reminderAccessState = ReminderAccessController(
+            notifications = notificationAccess(),
+            exactTiming = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                getSystemService(AlarmManager::class.java).canScheduleExactAlarms(),
+            requestNotifications = ::requestNotificationPermission,
+            openNotificationSettings = ::openNotificationSettings,
+            openExactAlarmSettings = ::openExactAlarmSettings,
+        )
+    }
+
+    /**
+     * Allowed when notifications can show. Below Android 13 there is no runtime permission, so turned-off notifications
+     * are Denied. On Android 13+ a missing permission is NotRequested until this app has asked once, then Denied.
+     */
+    private fun notificationAccess(): NotificationAccess {
+        val enabled = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return if (enabled) NotificationAccess.Allowed else NotificationAccess.Denied
+        }
+        val granted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        return when {
+            granted && enabled -> NotificationAccess.Allowed
+            granted || preferences().getBoolean(PREF_NOTIFICATIONS_REQUESTED, false) -> NotificationAccess.Denied
+            else -> NotificationAccess.NotRequested
+        }
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        preferences().edit { putBoolean(PREF_NOTIFICATIONS_REQUESTED, true) }
+        notificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private fun openNotificationSettings() {
+        startSettings(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+        )
+    }
+
+    /** Android 12+: the system "Alarms & reminders" page for this app. Earlier versions always allow exact timing. */
+    private fun openExactAlarmSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        startSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:$packageName".toUri()))
+    }
+
+    /** Opens a settings page; a device without it falls back to the app's details page. */
+    private fun startSettings(intent: Intent) {
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
+        }
+    }
+
+    private fun preferences() = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+
+    private companion object {
+        const val STATE_OPEN_TASK = "app.dayflow.state.OPEN_TASK"
+        const val PREFERENCES = "app.dayflow.permissions"
+        const val PREF_NOTIFICATIONS_REQUESTED = "notifications_requested"
     }
 }

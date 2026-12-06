@@ -8,7 +8,7 @@ For Android UI/UX work, also read the relevant sections of [docs/DESIGN.md](docs
 
 ## Scope
 
-Build only the active release: v1, an offline Android weekly planner with fixed categories, plus milestone v1.1 ([roadmap](docs/ROADMAP.md), D-32), which adds a compact week header, optional deadlines, an inline due overview and daily/weekly recurrence. Its follow-ups (Inbox, unfinished-task review, completion history, one reminder per task) are not started. Do not add a daily planning or Today screen, account screens, networking, MCP, web, category management or agent execution. Worca is development tooling, not an app runtime dependency.
+Build only the active release: v1, an offline Android weekly planner with fixed categories, plus milestone v1.1 ([roadmap](docs/ROADMAP.md), D-32, D-37 to D-41), which adds a compact week header, optional deadlines, an inline due overview, daily/weekly recurrence, an Inbox for tasks without a week, unfinished-task review with rescheduling, completion history, one local reminder per task, and the launcher icon and native splash. Do not add a daily planning or Today screen, account screens, networking, MCP, web, category management or agent execution. Worca is development tooling, not an app runtime dependency.
 
 ## Architecture
 
@@ -17,6 +17,7 @@ Build only the active release: v1, an offline Android weekly planner with fixed 
 - Use stable task and category IDs. Do not persist category enum ordinals.
 - Treat assigned weeks as calendar dates and audit timestamps as instants.
 - Preserve user data through schema changes; do not use destructive migration as a normal upgrade strategy.
+- Keep reminder scheduling, alarms, notifications and permissions in Android code (`composeApp/src/androidMain/.../reminder` and `androidApp`); shared code holds only the pure planning rules and the access contract.
 - Introduce only abstractions and dependencies needed for the current behavior.
 
 ## Verification and documentation

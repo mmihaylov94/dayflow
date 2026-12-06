@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "sequence": 32,
+  "recorded_at": "2026-12-06T09:24:57.753Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "device",
+    "next_action": "Upgrade v2 baseline on API 36 to v3, run the worked example and reminder cases on both, icon masks and cold launch.",
+    "open_items": [
+      "Device route API 26 and 36",
+      "Splash clipping decision (U-8)",
+      "Apply docs",
+      "Commit, PR, CI",
+      "Remote deletion of the two merged branches (denied by permission settings)"
+    ],
+    "summary": "Repair round 1 done (R1-1..R1-10); re-review approve; host check 002 green on 62da90bd (930 tests, lint 0 errors / 3 expected warnings). Device route starts on emulators API 26 and 36."
+  },
+  "evidence": null
+}

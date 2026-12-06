@@ -25,7 +25,8 @@ fun initialRepeat(task: Task): RepeatRule? = task.occurrence?.takeIf { it.repeat
  * FOLLOWING_ONLY: repeat differs from initial.repeat, or a repeat is added to an occurrence that no longer repeats while
  * another active piece of its chain covers it ([Occurrence.chainActiveAfter]): saving replaces that piece's later
  * unfinished occurrences, so the editor confirms first (agent UX default pending owner review, K-4).
- * BOTH: title, category, notes or dueDate differ.
+ * BOTH: title, category, notes, dueDate or reminder differ (a reminder is shared by the series through its template, so a
+ * changed reminder asks like the other series fields).
  *
  * A repeat change wins over other changes, because "This occurrence" cannot change the repeat. Title and notes are
  * compared as they would be saved (C-6): the title trimmed, blank notes as absent, so whitespace-only edits ask nothing.
@@ -38,7 +39,8 @@ fun saveScopeChoice(occurrence: Occurrence?, initial: EditorFields, edited: Edit
     edited.title.trim() != initial.title.trim() ||
         edited.category != initial.category ||
         edited.notes.takeUnless { it.isBlank() } != initial.notes.takeUnless { it.isBlank() } ||
-        edited.dueDate != initial.dueDate -> ScopeChoice.BOTH
+        edited.dueDate != initial.dueDate ||
+        edited.reminderAt != initial.reminderAt -> ScopeChoice.BOTH
     else -> ScopeChoice.NONE
 }
 

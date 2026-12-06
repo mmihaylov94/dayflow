@@ -27,3 +27,10 @@ data class TaskInputRejected(val errors: List<TaskInputError>) : CreateTaskResul
 data class TaskNotFound(val id: TaskId) : EditTaskResult, TaskChangeResult, DeleteTaskResult
 
 data class TaskDeleted(val id: TaskId) : DeleteTaskResult
+
+/**
+ * Outcome of moving several tasks to one week or to the Inbox together. [moved] holds every requested task that exists,
+ * as stored after the call (each is now in the target week), ordered by [TaskId.value]; a task already there is
+ * included unchanged and was not written (D-17). [missing] holds the requested IDs with no task, which were skipped.
+ */
+data class MoveTasksResult(val moved: List<Task>, val missing: Set<TaskId>)

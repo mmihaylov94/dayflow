@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive launcher icon: brand background, the supplied foreground, and the same drawable as the themed (monochrome)
+     icon on Android 13+. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/dayflow_brand" />
+    <foreground android:drawable="@drawable/dayflow_launcher_foreground" />
+    <monochrome android:drawable="@drawable/dayflow_launcher_foreground" />
+</adaptive-icon>

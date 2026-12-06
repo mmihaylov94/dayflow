@@ -10,6 +10,8 @@ import app.dayflow.task.WeekStart
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 
 /**
  * Maps a stored row to the domain model. A category ID outside the catalog can only come from an out-of-band
@@ -30,7 +32,7 @@ internal fun TaskEntity.toTask(
     category = Category.fromId(categoryId)
         ?: throw IllegalStateException("Task $id has unknown category id '$categoryId'"),
     notes = notes,
-    weekStart = WeekStart.containing(LocalDate.parse(weekStart)),
+    weekStart = weekStart?.let { WeekStart.containing(LocalDate.parse(it)) },
     createdAt = Instant.fromEpochMilliseconds(createdAt),
     updatedAt = Instant.fromEpochMilliseconds(updatedAt),
     completedAt = completedAt?.let(Instant::fromEpochMilliseconds),
@@ -48,6 +50,7 @@ internal fun TaskEntity.toTask(
             chainActiveAfter = chainActiveAfter,
         )
     },
+    reminderAt = reminderAt?.let(::reminderFromStorage),
 )
 
 internal fun TaskWithSeries.toTask(): Task = task.toTask(repeatRule, untilDate, chainContinues, chainActiveAfter)
@@ -57,6 +60,19 @@ internal fun LocalDate.toStorage(): String = toString()
 
 /** ISO-8601 Monday, as stored in `week_start`. */
 internal fun WeekStart.toStorage(): String = toString()
+
+/** ISO-8601 Monday, as stored in `week_start`; null (the Inbox) stays null. */
+internal fun WeekStart?.toStorage(): String? = this?.toString()
+
+/** `yyyy-MM-ddTHH:mm`, as stored in `reminder_at`: minute precision, so text order is time order. */
+internal fun LocalDateTime.toReminderStorage(): String = "${date}T${time.toStorage()}"
+
+/** Reads a stored `reminder_at`; a malformed value can only come from an out-of-band edit and fails loudly. */
+internal fun reminderFromStorage(value: String): LocalDateTime = LocalDateTime.parse(value)
+
+/** `HH:mm`, as stored in `task_series.reminder_time`. */
+internal fun LocalTime.toStorage(): String =
+    "${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}"
 
 /** Epoch milliseconds UTC, as stored in the instant columns. */
 internal fun Instant.toStorage(): Long = toEpochMilliseconds()

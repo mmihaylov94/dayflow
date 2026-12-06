@@ -208,7 +208,7 @@ class TaskMigrationTest {
         databases.close(database)
 
         assertEquals(4L, rowCount(name))
-        assertEquals(2L, userVersion(name))
+        assertEquals(3L, userVersion(name))
     }
 
     private fun draftFor(

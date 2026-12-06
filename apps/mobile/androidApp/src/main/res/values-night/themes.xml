@@ -1,4 +1,5 @@
 <resources>
-    <!-- Dark launch window, so dark mode does not flash white before Compose draws. -->
+    <!-- Dark activity theme, so dark mode does not flash white before Compose draws. Theme.Dayflow.Starting (values)
+         uses the same brand splash in both themes. -->
     <style name="Theme.Dayflow" parent="android:Theme.Material.NoActionBar" />
 </resources>

@@ -141,7 +141,7 @@ class TaskOccurrenceGenerationTest {
         val nextWeekTasks = awaitMatching(repository.observeWeek(WeekStart.containing(date("2026-12-28")))) { true }
         val january2 = nextWeekTasks.single()
         assertEquals(date("2027-01-02"), january2.dueDate)
-        assertEquals(date("2026-12-28"), january2.weekStart.date)
+        assertEquals(date("2026-12-28"), january2.weekStart?.date)
         assertNull(january2.completedAt)
         assertTrue(repository.getTask(saturday.id)!!.isCompleted)
     }

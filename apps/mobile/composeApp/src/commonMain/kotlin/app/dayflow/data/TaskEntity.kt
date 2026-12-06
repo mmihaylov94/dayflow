@@ -6,16 +6,19 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Schema v2 row of the `tasks` table. Primitives only; [toTask] maps it to the domain [app.dayflow.task.Task].
+ * Schema v3 row of the `tasks` table. Primitives only; [toTask] maps it to the domain [app.dayflow.task.Task].
  *
  * - [categoryId] is the catalog `Category.id`, never the enum name or ordinal.
- * - [weekStart] is the ISO-8601 Monday (`yyyy-MM-dd`) of the assigned week.
+ * - [weekStart] is the ISO-8601 Monday (`yyyy-MM-dd`) of the assigned week, or null for an Inbox task. The repository
+ *   never stores null for a row linked to a series.
  * - Instants are epoch milliseconds UTC; [completedAt] is null while the task is incomplete.
  * - [dueDate] is the optional ISO-8601 local deadline, independent of [weekStart].
  * - [seriesId] links an occurrence to its `task_series` row; [occurrenceDate] is the row's ISO-8601 key within that
  *   series. It changes only when the row moves to a new series. Both are null for tasks that never repeated, and the
  *   unique index on (`series_id`, `occurrence_date`) allows any number of those (SQLite treats NULLs as distinct).
  *   There is no foreign key: the repository keeps the link, and series rows are never deleted.
+ * - [reminderAt] is the optional reminder as a local wall-clock date and time, `yyyy-MM-ddTHH:mm` (minute precision,
+ *   so text order is time order). It is resolved to an instant only when it is scheduled.
  */
 @Entity(
     tableName = "tasks",
@@ -23,6 +26,8 @@ import androidx.room.PrimaryKey
         Index("week_start"),
         Index("due_date"),
         Index(value = ["series_id", "occurrence_date"], unique = true),
+        Index("completed_at"),
+        Index("reminder_at"),
     ],
 )
 data class TaskEntity(
@@ -30,11 +35,12 @@ data class TaskEntity(
     val title: String,
     @ColumnInfo(name = "category_id") val categoryId: String,
     val notes: String?,
-    @ColumnInfo(name = "week_start") val weekStart: String,
+    @ColumnInfo(name = "week_start") val weekStart: String?,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     @ColumnInfo(name = "completed_at") val completedAt: Long?,
     @ColumnInfo(name = "due_date") val dueDate: String? = null,
     @ColumnInfo(name = "series_id") val seriesId: String? = null,
     @ColumnInfo(name = "occurrence_date") val occurrenceDate: String? = null,
+    @ColumnInfo(name = "reminder_at") val reminderAt: String? = null,
 )

@@ -3,9 +3,13 @@ package app.dayflow.planner
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.WeekStart
 import kotlin.time.Instant
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.format.DayOfWeekNames
 import kotlinx.datetime.format.MonthNames
@@ -54,6 +58,19 @@ fun formatDueLabel(due: LocalDate, today: LocalDate, completed: Boolean): String
 /** The editor's due-date value, always with the year, for example "Fri 11 Dec 2026". */
 fun formatEditorDate(date: LocalDate): String = WEEKDAY_DAY_MONTH_YEAR.format(date)
 
+/** A 24-hour clock time with two-digit hours and minutes, for example "09:00" or "14:32". */
+fun formatClockTime(time: LocalTime): String = HOUR_MINUTE.format(time)
+
+/** The editor's reminder value, for example "Fri 11 Dec 2026, 09:00". */
+fun formatReminder(value: LocalDateTime): String = "${formatEditorDate(value.date)}, ${formatClockTime(value.time)}"
+
+/** A history date heading: "Today", "Yesterday" relative to [today], otherwise "Fri 4 Dec 2026". */
+fun formatHistoryDate(date: LocalDate, today: LocalDate): String = when (date) {
+    today -> PlannerText.TODAY
+    today.minus(1, DateTimeUnit.DAY) -> PlannerText.YESTERDAY
+    else -> formatEditorDate(date)
+}
+
 /** The plain-language rule shown under Repeat, for example "Repeats every Saturday" for a weekly rule due on Saturday. */
 fun describeRepeatRule(rule: RepeatRule, dueDate: LocalDate): String =
     PlannerText.repeatRuleText(rule, FULL_WEEKDAY.format(dueDate))
@@ -90,6 +107,12 @@ private val WEEKDAY_DAY_MONTH = LocalDate.Format {
     dayOfWeek(DayOfWeekNames.ENGLISH_ABBREVIATED)
     char(' ')
     date(DAY_MONTH)
+}
+
+private val HOUR_MINUTE = LocalTime.Format {
+    hour()
+    char(':')
+    minute()
 }
 
 private val FULL_WEEKDAY = LocalDate.Format { dayOfWeek(DayOfWeekNames.ENGLISH_FULL) }

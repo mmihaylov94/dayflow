@@ -94,7 +94,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.plus
+
+/** The time picker's starting time for a new reminder. */
+private val DEFAULT_REMINDER_TIME = LocalTime(9, 0)
 
 /** Notes show a length counter only once they get close to the limit. */
 private const val NOTES_COUNTER_THRESHOLD = 9_000
@@ -126,10 +131,11 @@ private class FieldTarget(
 
 /**
  * The full-screen task editor for creating and editing a task: a compact plum top bar with Back and the screen title,
- * the scrolling form (title, category dropdown, notes, assigned week, due date, repeat, then the delete button at the
- * end of the form when editing a stored task, U-3) and a pinned Cancel/Save row that stays above the navigation bar or
- * the keyboard (A-11, AC-17). Back, Cancel and system Back all request closing. [today] is the planner's local date for
- * the Today and Tomorrow choices. Stateless.
+ * the scrolling form (title, category dropdown, notes, assigned week or "No week · Inbox", due date, repeat, reminder,
+ * then the delete button at the end of the form when editing a stored task, U-3) and a pinned Cancel/Save row that
+ * stays above the navigation bar or the keyboard (A-11, AC-17). Back, Cancel and system Back all request closing.
+ * [today] is the planner's local date for the Today and Tomorrow choices. [reminderNotices] (see [reminderNotices])
+ * show under the Reminder row. Stateless.
  */
 @Composable
 fun TaskEditorScreen(
@@ -161,6 +167,15 @@ fun TaskEditorScreen(
     onSelectRepeat: (RepeatRule?) -> Unit,
     onChooseSaveScope: (ChangeScope) -> Unit,
     onDismissScopePrompt: () -> Unit,
+    onScheduleWeek: () -> Unit,
+    onMoveToInbox: () -> Unit,
+    onOpenReminderPicker: () -> Unit,
+    onPickReminderTime: (LocalTime) -> Unit,
+    onDismissReminderTimePicker: () -> Unit,
+    onRemoveReminder: () -> Unit,
+    reminderNotices: List<ReminderNotice>,
+    onOpenNotificationSettings: () -> Unit,
+    onAllowExactTiming: () -> Unit,
 ) {
     backHandler(true, onRequestClose)
     val fields = editor.fields
@@ -224,7 +239,7 @@ fun TaskEditorScreen(
                             .windowInsetsTopHeight(WindowInsets.safeDrawing),
                     )
                 } else {
-                    EditorTopBar(
+                    CompactTopBar(
                         title = screenTitle,
                         enabled = editable,
                         onBack = onRequestClose,
@@ -253,7 +268,7 @@ fun TaskEditorScreen(
                     .verticalScroll(rememberScrollState()),
             ) {
                 if (isShort) {
-                    EditorTopBar(
+                    CompactTopBar(
                         title = screenTitle,
                         enabled = editable,
                         onBack = onRequestClose,
@@ -355,10 +370,13 @@ fun TaskEditorScreen(
                     WeekField(
                         week = fields.week,
                         controlsOpen = editor.isWeekControlsOpen,
+                        canMoveToInbox = editor.canMoveToInbox,
                         enabled = editable,
                         onChange = onShowWeekControls,
                         onPreviousWeek = onPreviousWeek,
                         onNextWeek = onNextWeek,
+                        onSchedule = onScheduleWeek,
+                        onMoveToInbox = onMoveToInbox,
                     )
 
                     DueDateField(
@@ -377,6 +395,18 @@ fun TaskEditorScreen(
                         ruleDate = repeatRuleDate(editor.occurrence, editor.initial, fields),
                         enabled = editable,
                         onSelect = onSelectRepeat,
+                    )
+
+                    ReminderField(
+                        reminderAt = fields.reminderAt,
+                        isPassed = editor.isReminderPassed,
+                        errorText = editor.reminderError?.let(PlannerText::reminderErrorMessage),
+                        notices = reminderNotices,
+                        enabled = editable,
+                        onSetOrChange = onOpenReminderPicker,
+                        onRemove = onRemoveReminder,
+                        onOpenNotificationSettings = onOpenNotificationSettings,
+                        onAllowExactTiming = onAllowExactTiming,
                     )
 
                     if (editor.canDelete) {
@@ -406,13 +436,25 @@ fun TaskEditorScreen(
 
     editor.datePicker?.let { purpose ->
         DueDatePickerDialog(
-            initial = fields.dueDate ?: today,
+            initial = when (purpose) {
+                DatePickerPurpose.Reminder -> fields.reminderAt?.date ?: fields.dueDate ?: today
+                else -> fields.dueDate ?: today
+            },
             title = when (purpose) {
                 DatePickerPurpose.Due -> PlannerText.CHOOSE_DUE_DATE
                 is DatePickerPurpose.RepeatStart -> PlannerText.CHOOSE_FIRST_DUE_DATE
+                DatePickerPurpose.Reminder -> PlannerText.CHOOSE_REMINDER_DATE
             },
             onPick = onPickDate,
             onDismiss = onDismissDatePicker,
+        )
+    }
+
+    if (editor.reminderTimeDate != null) {
+        ReminderTimePickerDialog(
+            initial = fields.reminderAt?.time ?: DEFAULT_REMINDER_TIME,
+            onConfirm = onPickReminderTime,
+            onDismiss = onDismissReminderTimePicker,
         )
     }
 
@@ -436,13 +478,13 @@ fun TaskEditorScreen(
 }
 
 /**
- * The compact editor top bar: a full-width plum header with Back and the screen title (a heading) on one line at the
- * start of the content width. At least 48 dp high below [insets], growing with large text. Pinned, it draws behind the
- * status bar; in a short editor it scrolls with the form below a separate status-bar strip. Back is disabled while a
- * save or delete runs.
+ * The compact top bar of the editor and the Inbox, review and history screens: a full-width plum header with Back and
+ * the screen title (a heading) on one line at the start of the content width. At least 48 dp high below [insets],
+ * growing with large text. Pinned, it draws behind the status bar; in a short editor it scrolls with the form below a
+ * separate status-bar strip. Back is disabled while a save or delete runs.
  */
 @Composable
-private fun EditorTopBar(title: String, enabled: Boolean, onBack: () -> Unit, insets: WindowInsets) {
+internal fun CompactTopBar(title: String, enabled: Boolean, onBack: () -> Unit, insets: WindowInsets) {
     val colors = LocalDayflowColors.current
     Surface(color = colors.header, contentColor = colors.onHeader) {
         Row(
@@ -641,17 +683,39 @@ private fun CategoryDropdown(
 
 /**
  * The assigned week, compact: the "Week" label, the range and a "Change" button that wraps onto its own line when the
- * range needs the width. Change shows inline previous/next week buttons, one week per tap (U-03).
+ * range needs the width. Change shows inline previous/next week buttons, one week per tap (U-03), and "Move to Inbox"
+ * when [canMoveToInbox]. With no week the row reads "No week · Inbox" with a Schedule button, which assigns the current
+ * week and shows the buttons.
  */
 @Composable
 private fun WeekField(
-    week: WeekStart,
+    week: WeekStart?,
     controlsOpen: Boolean,
+    canMoveToInbox: Boolean,
     enabled: Boolean,
     onChange: () -> Unit,
     onPreviousWeek: () -> Unit,
     onNextWeek: () -> Unit,
+    onSchedule: () -> Unit,
+    onMoveToInbox: () -> Unit,
 ) {
+    if (week == null) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(PlannerText.WEEK, style = MaterialTheme.typography.titleSmall)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text = PlannerText.NO_WEEK_INBOX, style = MaterialTheme.typography.bodyLarge)
+                TextButton(
+                    onClick = onSchedule,
+                    enabled = enabled,
+                    modifier = Modifier.semantics { contentDescription = PlannerText.SCHEDULE_WEEK_LABEL },
+                ) { Text(PlannerText.SCHEDULE) }
+            }
+        }
+        return
+    }
     val range = formatWeekRangeForDisplay(week)
     val rangeModifier = Modifier.semantics { contentDescription = describeWeekRange(week) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -670,6 +734,9 @@ private fun WeekField(
                 IconButton(onClick = onNextWeek, enabled = enabled) {
                     Icon(PlannerIcons.ChevronRight, contentDescription = PlannerText.MOVE_LATER_LABEL)
                 }
+            }
+            if (canMoveToInbox) {
+                TextButton(onClick = onMoveToInbox, enabled = enabled) { Text(PlannerText.MOVE_TO_INBOX) }
             }
         } else {
             FlowRow(
@@ -766,6 +833,88 @@ private fun RepeatField(repeat: RepeatRule?, ruleDate: LocalDate?, enabled: Bool
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+/**
+ * The reminder, compact like the due date: the "Reminder" label, the value ("Fri 11 Dec 2026, 09:00", with "(passed)"
+ * for an unchanged reminder that has passed, or "None"), then "Set reminder" (or "Change") and "Remove". An error shows
+ * underneath in the error colour, then the delivery [notices], each with its action (Settings, Allow exact timing).
+ */
+@Composable
+private fun ReminderField(
+    reminderAt: LocalDateTime?,
+    isPassed: Boolean,
+    errorText: String?,
+    notices: List<ReminderNotice>,
+    enabled: Boolean,
+    onSetOrChange: () -> Unit,
+    onRemove: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onAllowExactTiming: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(PlannerText.REMINDER, style = MaterialTheme.typography.titleSmall)
+        Text(
+            text = reminderAt?.let { PlannerText.reminderValue(formatReminder(it), isPassed) } ?: PlannerText.NO_REMINDER,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (reminderAt == null) {
+                TextButton(onClick = onSetOrChange, enabled = enabled) { Text(PlannerText.SET_REMINDER) }
+            } else {
+                TextButton(
+                    onClick = onSetOrChange,
+                    enabled = enabled,
+                    modifier = Modifier.semantics { contentDescription = PlannerText.CHANGE_REMINDER_LABEL },
+                ) { Text(PlannerText.CHANGE) }
+                TextButton(
+                    onClick = onRemove,
+                    enabled = enabled,
+                    modifier = Modifier.semantics { contentDescription = PlannerText.REMOVE_REMINDER_LABEL },
+                ) { Text(PlannerText.REMOVE) }
+            }
+        }
+        if (errorText != null) {
+            Text(
+                text = errorText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.semantics {
+                    error(errorText)
+                    liveRegion = LiveRegionMode.Polite
+                },
+            )
+        }
+        notices.forEach { notice ->
+            when (notice) {
+                ReminderNotice.NOTIFICATIONS_OFF ->
+                    ReminderNoticeCard(PlannerText.NOTIFICATIONS_OFF, PlannerText.SETTINGS, onOpenNotificationSettings)
+                ReminderNotice.MAY_ARRIVE_LATE ->
+                    ReminderNoticeCard(PlannerText.REMINDERS_MAY_BE_LATE, PlannerText.ALLOW_EXACT_TIMING, onAllowExactTiming)
+            }
+        }
+    }
+}
+
+/** A delivery notice under the Reminder row: the text and one action that opens a system setting. */
+@Composable
+private fun ReminderNoticeCard(text: String, action: String, onAction: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = onAction, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) {
+                Text(action)
+            }
         }
     }
 }
