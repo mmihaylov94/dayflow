@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 109,
+  "recorded_at": "2026-12-06T04:55:21.770Z",
+  "event": {
+    "type": "result",
+    "dispatch_id": "D046",
+    "outcome": "partial",
+    "result_path": "agents/046-investigator-result.md",
+    "runtime_id": "a11a6ffd474954005"
+  },
+  "evidence": {
+    "path": "agents/046-investigator-result.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "f1c16c1ca9f82a8e6d44f2207ce0913276686940306bd4afef94aaad13e0f613"
+  }
+}

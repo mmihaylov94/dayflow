@@ -1,7 +1,10 @@
 package app.dayflow.acceptance
 
+import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
+import android.os.LocaleList
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -14,10 +17,35 @@ import androidx.activity.enableEdgeToEdge
  * - The fake returns at once, so in-flight states (saving, deleting) never show.
  * - Compose runs effects and animations on a test clock, while the keyboard animates in real time, so the timing
  *   between an editor scroll and the keyboard opening or closing is not the production timing.
+ * - A test can run the activity in another locale than the device's through [forcedLocaleTag] (see [ForcedLocaleRule]).
+ *   That changes the activity's configuration, as a phone set to that locale would, but not the system locale itself.
  */
 class AcceptanceHostActivity : ComponentActivity() {
+
+    override fun attachBaseContext(newBase: Context) {
+        val tag = forcedLocaleTag
+        if (tag == null) {
+            super.attachBaseContext(newBase)
+        } else {
+            val configuration = Configuration(newBase.resources.configuration).apply {
+                setLocales(LocaleList.forLanguageTags(tag))
+            }
+            super.attachBaseContext(newBase.createConfigurationContext(configuration))
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+    }
+
+    companion object {
+        /**
+         * The BCP 47 tag the next launched activity runs in, or null for the device locale. It is read in
+         * [attachBaseContext], before the activity has its intent, so a static is the simplest hook. Set only through
+         * [ForcedLocaleRule], which clears it after each test.
+         */
+        @Volatile
+        internal var forcedLocaleTag: String? = null
     }
 }

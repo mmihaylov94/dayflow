@@ -28,6 +28,9 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.time.Clock
 import kotlinx.datetime.TimeZone
+import org.junit.rules.TestRule
+import org.junit.runner.Description
+import org.junit.runners.model.Statement
 
 /** Logcat tag for harness output: `adb logcat -d -s DayflowAcceptance`. */
 const val ACCEPTANCE_TAG = "DayflowAcceptance"
@@ -281,4 +284,27 @@ private fun <T> Activity.rootInsets(read: (WindowInsetsCompat) -> T): T {
 private fun shell(command: String): String {
     val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
     return ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes().decodeToString() }
+}
+
+/** Runs the test method's activity in the locale [tag] (a BCP 47 tag such as "en-GB"); see [ForcedLocaleRule]. */
+@Target(AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.RUNTIME)
+annotation class ForcedLocale(val tag: String)
+
+/**
+ * Sets [AcceptanceHostActivity.forcedLocaleTag] from the test method's [ForcedLocale] before the compose rule launches
+ * the activity, and clears it afterwards so the other harness tests keep the device locale. Declare it with a lower
+ * `order` than the compose rule: `@get:Rule(order = 0)` here, the compose rule at `order = 1`.
+ */
+class ForcedLocaleRule : TestRule {
+    override fun apply(base: Statement, description: Description): Statement = object : Statement() {
+        override fun evaluate() {
+            AcceptanceHostActivity.forcedLocaleTag = description.getAnnotation(ForcedLocale::class.java)?.tag
+            try {
+                base.evaluate()
+            } finally {
+                AcceptanceHostActivity.forcedLocaleTag = null
+            }
+        }
+    }
 }

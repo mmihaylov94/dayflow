@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "sequence": 118,
+  "recorded_at": "2026-12-06T05:22:26.971Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D051",
+    "worker_id": "W-impl2",
+    "mode": "resume",
+    "role": "dayflow-implementer",
+    "runtime_id": "a17e5a09e736af713",
+    "profile": {
+      "model": "opus",
+      "effort": "high"
+    },
+    "phase": "implement",
+    "group": "G-p003-5",
+    "dependencies": [
+      "D050"
+    ],
+    "ownership": [
+      "apps/mobile/composeApp/src/androidMain/kotlin/app/dayflow/planner/CalendarLocale.android.kt",
+      "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/TaskEditorScreen.kt (KDoc only)"
+    ],
+    "snapshot": null,
+    "prompt_path": "agents/051-implementer-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/051-implementer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "94a28f61083b4b77e8fcefb9355ea32a5e218bef8007e4a7105118906f44c59e"
+  }
+}

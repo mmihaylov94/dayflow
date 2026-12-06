@@ -135,3 +135,39 @@ Plan 003 (plans/003-revision.md) is final with these amendments; implementers ap
 - **Coordinator prose fix:** README "last verified on 2026-12-05" now reads 2026-12-06, the date of the D042 run (00:43 EET).
 - **Docs delta:** the change from snapshot 010 to 012 touches only the eight prose docs (evidence/012-prose-delta-from-010.json). The D042 checks and the D044 review are retained for the code, and no Gradle rerun is needed.
 - **Not added to the docs:** the landscape picker scroll observation. It is stock Material behaviour and is recorded in evidence/011.
+
+## Prompt 003: plan 004 critique dispositions (agents/049-critic-result.md), coordinator
+
+- **Q-1 accept (major).** API 26 will be verified, not assumed. The coordinator is installing the API 26 Google APIs x86_64 image for a separate AVD; this is the same kind of environment step as the API 32 image the prompt's pre-13 reproduction required.
+  - The locale probe runs there first. If `rg` gives Monday on API 26, the four device tests also run on API 26.
+  - If it does not, the route is re-planned (custom grid) before any fix.
+  - API 27–31 stay "expected, not device-verified" in the PR and docs. No claim beyond what was run.
+- **Q-2 accept.** The test also asserts the grid offset: Tue 1 Dec 2026 sits in the second column, under "Tuesday", or Mon 7 Dec aligns with "Monday".
+- **Q-3 accept.** Day cells are matched by their localized full-date text plus a click action. The test writer confirms the node tree on the device before the red run.
+- **Q-4 accept.** Each test logs `Resources.getSystem()` locale and asserts it differs from the forced locale where the control relies on that. The red record states the system locale. Manual acceptance restores en-US and records it.
+- **Q-5 accept.** On reopen, the test switches to text input and asserts `12/11/2026` or `11/12/2026`.
+- **Record correction:** the D049 dispatch recorded the critic profile as opus/high. The agent definition is opus/xhigh, and runtime overrides were not observed.
+
+## Prompt 003: host and Android divergence on `rg` (agents/051-implementer-result.md), coordinator
+
+- **Q-6, agent choice.** Keep `rg=gbzzzz` on every API level, as plan 004 says.
+  - Measured on API 26, 32 and 36 (evidence/p003/014, 016): it gives Monday, and the date patterns, names, header, digits and chronology are unchanged.
+  - It also guards API 33–35. Whether those honour `fw` alone was never measured.
+  - An SDK gate (`rg` only below 33) was considered and rejected. It would leave 33–35 dependent on an unmeasured `fw`.
+- **Host test.** The host JDK applies `rg` to date patterns (OpenJDK `CalendarDataUtility.findRegionOverride`); Android does not. So `MondayFirstLocaleTest.dateEntryPatternsKeepTheirLocaleOrder` asserted JDK-only behaviour.
+  - The test writer replaces that assertion. It does not weaken the regression: the date-entry order on Android is proven by `MondayFirstDatePickerAcceptanceTest` on the devices (en-US 12/11/2026, en-GB 11/12/2026) and by the probe tables.
+  - The host test keeps the keyword, fallback and `WeekFields` checks.
+- **Risk recorded.** A future Android whose libcore follows OpenJDK's region override for patterns would make the picker's entry format follow GB. The device tests would catch this; CI does not run them.
+
+## Prompt 003: code review dispositions (agents/053-reviewer-result.md), coordinator
+
+The reviewer found no blocking issues and closed the source gate for snapshot 018, provided the API 32 manual acceptance passed. It passed: evidence/p003/019.
+- **R3-1 accept (nit).** Two KDoc comments claim more than was measured. `TaskEditorScreen.kt` says "on every supported API level", and `CalendarLocale.android.kt` says "API 33 and later honour `fw`". Only API 26, 32 and 36 were measured. The implementer rewords both. This is comment-only.
+- **R3-2 accept (nit).** The class KDoc of `MondayFirstLocaleTest` still describes only `fw` and points to K-6. The test writer rewrites it to cover `rg` and to name the device test as the date-format proof. This is comment-only.
+- **R3-3 defer (optional).** The API 26 first-run timeout is not a product defect. The same steps passed in the same run, and two full reruns passed. Changing the test's waits would change test behaviour, so the device runs would need repeating. CI does not run device tests. The flake is recorded in the PR as a known risk for manual API 26 runs; the robustness change is follow-up work.
+- **Check for R3-1 and R3-2:** comment-only, so a compile plus the focused `MondayFirstLocaleTest` run is enough, as the reviewer stated. No device rerun is needed.
+- **D055 note:** the implementer's "still open" item about `dateEntryPatternsKeepTheirLocaleOrder` is stale. Q-6 resolved it, and D052 replaced the test, which passed 8 of 8.
+- **D057 handoff correction:** `agents/057-test-writer-prompt.md` was saved and hashed at dispatch. D056 then finished before the message was sent, so the sent message differs in one sentence of item 2. Saved: "The docs updater is editing prose docs only (README.md, docs/*.md) in parallel; they don't affect Gradle." Sent: "The docs updater has finished editing prose docs (README.md, docs/*.md); they don't affect Gradle." The rest is identical.
+- **Coordinator prose fix after D056:** the applied ARCHITECTURE and DECISIONS text repeated "API 33 and later honour `fw`", the over-claim the reviewer flagged in code as R3-1. Both now say API 36 honours `fw`, and that API 33–35 were not measured and rely on `rg`.
+- **D058 disposition, accepted:** the reviewer closed the gate for snapshot 021. Its non-blocking finding is that the docs listed only API 27–31 as not run. The coordinator applied the prose fix it gave: "API 27–31 and 33–35" in DESIGN (status and check 5), IMPLEMENTATION_PLAN, V1_SPEC, ARCHITECTURE and DECISIONS, and V1_SPEC now reads "is expected to work on Android 8.0 (API 26) and later. It was verified on API 26, 32 and 36". This is prose only; no checks need re-running (evidence/022-delta-from-021.json).
+- **Redaction:** `agents/046-investigator-prompt.md` line 26 named the owner's physical phone by a partial adb serial. It now reads `[serial redacted]`, because device identifiers are excluded from the repository. Nothing else in the handoff changed. The evidence hash recorded at dispatch was taken over the original text, so it no longer matches this file.

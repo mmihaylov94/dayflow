@@ -772,10 +772,11 @@ private fun RepeatField(repeat: RepeatRule?, ruleDate: LocalDate?, enabled: Bool
 
 /**
  * Material's date picker in a dialog, opened on [initial], with [title] above the calendar, OK and Cancel. The calendar
- * starts on Monday in every locale ([rememberMondayFirstCalendarLocale]); names, the headline and the date-entry
- * pattern follow the device locale. The picker works in UTC midnight milliseconds, converted by [datePickerMillis] and
- * [dateFromPickerMillis] so the local date never shifts. The selection, displayed month and input mode survive
- * rotation. Back and tapping outside cancel.
+ * starts on Monday in every locale on API 26 and later (verified on API 26, 32 and 36):
+ * [rememberMondayFirstCalendarLocale] gives the picker alone the device locale with week-data keywords, so names, the
+ * headline, digits and the date-entry pattern still follow the device locale. The picker works in UTC midnight
+ * milliseconds, converted by [datePickerMillis] and [dateFromPickerMillis] so the local date never shifts. The
+ * selection, displayed month and input mode survive rotation. Back and tapping outside cancel.
  */
 @Composable
 private fun DueDatePickerDialog(

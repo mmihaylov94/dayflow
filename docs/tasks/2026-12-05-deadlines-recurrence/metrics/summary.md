@@ -1,28 +1,29 @@
 # Agent execution and token snapshot
 
-Generated: 2026-12-06T03:54:51.200Z. Report: 21779a76-2a33-4b1d-912e-19e28fce38e6. **Provisional.**
+Generated: 2026-12-06T06:07:17.129Z. Report: b6098bae-c826-4970-ba0d-f810d306f069. **Provisional.**
 
-Observed API requests: 1237. Total tokens with all fields present: 232198457.
+Observed API requests: 1552. Total tokens with all fields present: 291551424.
 
-Observed event span: 35301595 ms. API-request time: 15111838 ms. These are not summed agent/task wall time.
+Observed event span: 43255016 ms. API-request time: 18145965 ms. These are not summed agent/task wall time.
 
 | Task / role | Runtime models | Request effort | Active ms | Requests | Input | Output | Cache read | Cache write | State | Source |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| docs/tasks/2026-12-05-deadlines-recurrence / dayflow-implementer | claude-opus-5-5 | high | 701102 | 53 | 108 | 40779 | 4937824 | 296338 | stopped | agent:custom |
+| docs/tasks/2026-12-05-deadlines-recurrence / dayflow-bug-investigator | claude-opus-5-5 | xhigh | unavailable | 51 | 104 | 39103 | 3325122 | 109937 | stopped | agent:custom |
+| docs/tasks/2026-12-05-deadlines-recurrence / dayflow-implementer | claude-opus-5-5 | high | 890287 | 64 | 134 | 49953 | 6442960 | 634938 | stopped | unavailable |
 | docs/tasks/2026-12-05-deadlines-recurrence / dayflow-implementer | claude-opus-5-5 | high | 3705337 | 217 | 3849 | 291438 | 34186019 | 2079975 | stopped | agent:custom |
-| docs/tasks/2026-12-05-deadlines-recurrence / dayflow-plan-critic | claude-opus-5-5 | xhigh | 706808 | 12 | 26 | 72859 | 746890 | 213949 | stopped | agent:custom |
-| docs/tasks/2026-12-05-deadlines-recurrence / dayflow-docs-updater | claude-sonnet-5-5 | medium | 599238 | 41 | 86 | 95530 | 6050861 | 772686 | stopped | agent:custom |
-| docs/tasks/2026-12-05-deadlines-recurrence / dayflow-test-writer | claude-sonnet-5-5 | high | 4129976 | 226 | 8151 | 362553 | 41397488 | 2456502 | stopped | agent:custom |
-| docs/tasks/2026-12-05-deadlines-recurrence / dayflow-planner | claude-opus-5-5 | high | 859476 | 30 | 64 | 83900 | 2898138 | 471274 | stopped | unavailable |
-| docs/tasks/2026-12-05-deadlines-recurrence / dayflow-code-reviewer | claude-opus-5-5 | xhigh | 2326630 | 117 | 3259 | 215523 | 19023695 | 2096764 | stopped | agent:custom |
-| docs/tasks/2026-12-05-deadlines-recurrence / compaction | claude-opus-5-5 | high | unavailable | 3 | 14036 | 21793 | 1092813 | 798 | request_observations | compact |
-| docs/tasks/2026-12-05-deadlines-recurrence / coordinator | claude-opus-5-5 | high | unavailable | 515 | 1120 | 456422 | 105667603 | 1412434 | request_observations | sdk |
-| docs/tasks/2026-12-05-deadlines-recurrence / unattributed | claude-haiku-5-5 | medium | unavailable | 2 | 5917 | 50 | 0 | 0 | request_observations | generate_session_title |
+| docs/tasks/2026-12-05-deadlines-recurrence / dayflow-plan-critic | claude-opus-5-5 | xhigh | 918717 | 18 | 38 | 93930 | 1620894 | 414240 | stopped | agent:custom |
+| docs/tasks/2026-12-05-deadlines-recurrence / dayflow-docs-updater | claude-sonnet-5-5 | medium | 668106 | 47 | 102 | 106169 | 7086747 | 1307326 | stopped | agent:custom |
+| docs/tasks/2026-12-05-deadlines-recurrence / dayflow-test-writer | claude-sonnet-5-5 | high | 5875925 | 281 | 10393 | 416172 | 49606026 | 3282031 | stopped | agent:custom |
+| docs/tasks/2026-12-05-deadlines-recurrence / dayflow-planner | claude-opus-5-5 | high | 1007515 | 34 | 72 | 97651 | 3569691 | 709810 | stopped | unavailable |
+| docs/tasks/2026-12-05-deadlines-recurrence / dayflow-code-reviewer | claude-opus-5-5 | xhigh | 2613817 | 139 | 3307 | 237780 | 25401807 | 2778328 | stopped | agent:custom |
+| docs/tasks/2026-12-05-deadlines-recurrence / compaction | claude-opus-5-5 | high | unavailable | 4 | 16068 | 28344 | 1456936 | 1029 | request_observations | compact |
+| docs/tasks/2026-12-05-deadlines-recurrence / coordinator | claude-opus-5-5 | high | unavailable | 673 | 1468 | 580544 | 139137514 | 1697043 | request_observations | sdk |
+| docs/tasks/2026-12-05-deadlines-recurrence / unattributed | claude-haiku-5-5 | medium | unavailable | 3 | 7417 | 72 | 0 | 0 | request_observations | generate_session_title |
 | docs/tasks/2026-12-05-deadlines-recurrence / unattributed | claude-opus-5-5 | high | unavailable | 21 | 10626 | 111 | 4703727 | 4479 | request_observations | prompt_suggestion |
 
 ## Unidentified lifecycle observations
 
-28 stop-only rows have no role, start, completed-call evidence or captured API requests. They do not establish additional dispatched workers. Token usage and active duration are unavailable, not zero. The original agent rows remain in JSON/CSV; agent_rows is an observation count, not a workflow worker count.
+30 stop-only rows have no role, start, completed-call evidence or captured API requests. They do not establish additional dispatched workers. Token usage and active duration are unavailable, not zero. The original agent rows remain in JSON/CSV; agent_rows is an observation count, not a workflow worker count.
 
 | Task | Session | Observed agent ID | Last observed | Tokens / active duration |
 | --- | --- | --- | --- | --- |
@@ -37,6 +38,7 @@ Observed event span: 35301595 ms. API-request time: 15111838 ms. These are not s
 | docs/tasks/2026-12-05-deadlines-recurrence | 03fddde0-4698-4d98-94bb-550a1948fe45 | a40943e9880b55577 | 2026-12-05T21:31:20.314Z | unavailable |
 | docs/tasks/2026-12-05-deadlines-recurrence | 03fddde0-4698-4d98-94bb-550a1948fe45 | a49276e716dde9681 | 2026-12-05T20:30:23.640Z | unavailable |
 | docs/tasks/2026-12-05-deadlines-recurrence | 03fddde0-4698-4d98-94bb-550a1948fe45 | a551d2edb43d10e71 | 2026-12-05T20:28:22.244Z | unavailable |
+| docs/tasks/2026-12-05-deadlines-recurrence | 03fddde0-4698-4d98-94bb-550a1948fe45 | a56ec6993908e1157 | 2026-12-06T05:49:20.554Z | unavailable |
 | docs/tasks/2026-12-05-deadlines-recurrence | 03fddde0-4698-4d98-94bb-550a1948fe45 | a58cedb839b8136fe | 2026-12-05T20:39:12.036Z | unavailable |
 | docs/tasks/2026-12-05-deadlines-recurrence | 03fddde0-4698-4d98-94bb-550a1948fe45 | a6ad38ad9a12e3f56 | 2026-12-05T19:56:00.679Z | unavailable |
 | docs/tasks/2026-12-05-deadlines-recurrence | 03fddde0-4698-4d98-94bb-550a1948fe45 | a6d60b9f792d2a28e | 2026-12-05T19:41:44.336Z | unavailable |
@@ -52,6 +54,7 @@ Observed event span: 35301595 ms. API-request time: 15111838 ms. These are not s
 | docs/tasks/2026-12-05-deadlines-recurrence | 03fddde0-4698-4d98-94bb-550a1948fe45 | aa6b6bc58b7e82aec | 2026-12-05T23:03:33.098Z | unavailable |
 | docs/tasks/2026-12-05-deadlines-recurrence | 03fddde0-4698-4d98-94bb-550a1948fe45 | aa7bd978b84b14219 | 2026-12-05T20:34:15.124Z | unavailable |
 | docs/tasks/2026-12-05-deadlines-recurrence | 03fddde0-4698-4d98-94bb-550a1948fe45 | aa818e9b228cbd8be | 2026-12-05T20:05:12.823Z | unavailable |
+| docs/tasks/2026-12-05-deadlines-recurrence | 03fddde0-4698-4d98-94bb-550a1948fe45 | ad2a4c96978f91160 | 2026-12-06T05:27:00.447Z | unavailable |
 | docs/tasks/2026-12-05-deadlines-recurrence | 03fddde0-4698-4d98-94bb-550a1948fe45 | ae5e1a8c5562261f2 | 2026-12-05T22:40:06.773Z | unavailable |
 | docs/tasks/2026-12-05-deadlines-recurrence | 03fddde0-4698-4d98-94bb-550a1948fe45 | aea23500ac4de67cf | 2026-12-05T22:08:17.157Z | unavailable |
 
@@ -65,6 +68,7 @@ Missing token fields remain unavailable; known fields can be partial subtotals. 
 - 3 unbound event records are excluded; bind their actual sessions before exporting.
 - a0b935b3b88f0100f: No per-request token telemetry captured; token values are unavailable.
 - a0b935b3b88f0100f: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
+- a11a6ffd474954005: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - a1e83ef3a093f650e: No per-request token telemetry captured; token values are unavailable.
 - a1e83ef3a093f650e: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - a260b48b3d97d6ba8: No per-request token telemetry captured; token values are unavailable.
@@ -85,6 +89,8 @@ Missing token fields remain unavailable; known fields can be partial subtotals. 
 - a49276e716dde9681: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - a551d2edb43d10e71: No per-request token telemetry captured; token values are unavailable.
 - a551d2edb43d10e71: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
+- a56ec6993908e1157: No per-request token telemetry captured; token values are unavailable.
+- a56ec6993908e1157: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - a58cedb839b8136fe: No per-request token telemetry captured; token values are unavailable.
 - a58cedb839b8136fe: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - a6ad38ad9a12e3f56: No per-request token telemetry captured; token values are unavailable.
@@ -115,6 +121,8 @@ Missing token fields remain unavailable; known fields can be partial subtotals. 
 - aa7bd978b84b14219: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - aa818e9b228cbd8be: No per-request token telemetry captured; token values are unavailable.
 - aa818e9b228cbd8be: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
+- ad2a4c96978f91160: No per-request token telemetry captured; token values are unavailable.
+- ad2a4c96978f91160: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - ae5e1a8c5562261f2: No per-request token telemetry captured; token values are unavailable.
 - ae5e1a8c5562261f2: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - aea23500ac4de67cf: No per-request token telemetry captured; token values are unavailable.

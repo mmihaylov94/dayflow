@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "sequence": 132,
+  "recorded_at": "2026-12-06T06:04:09.699Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D058",
+    "worker_id": "W-reviewer",
+    "mode": "resume",
+    "role": "dayflow-code-reviewer",
+    "runtime_id": "ada78be1cfb788b99",
+    "profile": {
+      "model": "opus",
+      "effort": "xhigh"
+    },
+    "phase": "review",
+    "group": "G-p003-9",
+    "dependencies": [
+      "D053",
+      "D055",
+      "D056",
+      "D057"
+    ],
+    "ownership": [
+      "READ ONLY"
+    ],
+    "snapshot": "cbe209e67699596f2b17e64f9fb9a77fe2da91b04a020fc3a4140e07bd0216cd",
+    "prompt_path": "agents/058-reviewer-prompt.md",
+    "reason": "Close the source gate with manual acceptance, repairs and check results"
+  },
+  "evidence": {
+    "path": "agents/058-reviewer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "63b5d65c7d0f960c22daa1f5847e014b4f8fd60d747ee6d8b57a871250579825"
+  }
+}

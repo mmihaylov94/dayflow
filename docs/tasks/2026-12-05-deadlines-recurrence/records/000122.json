@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "sequence": 122,
+  "recorded_at": "2026-12-06T05:44:41.174Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D053",
+    "worker_id": "W-reviewer",
+    "mode": "resume",
+    "role": "dayflow-code-reviewer",
+    "runtime_id": "ada78be1cfb788b99",
+    "profile": {
+      "model": "opus",
+      "effort": "xhigh"
+    },
+    "phase": "review",
+    "group": "G-p003-7",
+    "dependencies": [
+      "D052"
+    ],
+    "ownership": [
+      "READ ONLY"
+    ],
+    "snapshot": "25cd3017bfd5f301db3e5cb968559c66beabad2b237504b9d89c4ee98e3ec517",
+    "prompt_path": "agents/053-reviewer-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/053-reviewer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "6edf3b2e17d67e78e815ecab6113999cacb6ecea77a69f364bbc549f12dc0761"
+  }
+}

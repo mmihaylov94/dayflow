@@ -15,13 +15,24 @@ internal actual fun rememberMondayFirstCalendarLocale(): CalendarLocale {
 }
 
 /**
- * [base] with the Unicode `fw=mon` keyword (first day of week: Monday), keeping its language, script, region, variant
- * and other extensions. Material's calendar model takes the grid's first column from `WeekFields.of(locale)`, which
- * honours the keyword; date patterns and names do not depend on it. Returns [base] unchanged if it cannot be rebuilt as
- * a well-formed BCP 47 locale.
+ * [base] with the Unicode keywords `fw=mon` (first day of week: Monday) and `rg=gbzzzz` (region override for week
+ * data: Great Britain), replacing any existing values of those two keywords and keeping its language, script, region,
+ * variant and other extensions. Used for the date picker's locale only.
+ *
+ * Material's calendar model takes the grid's first column from `WeekFields.of(locale)`. API 36 honours `fw`.
+ * API 26–32 read the week data by region and ignore `fw`, but honour `rg`; measured on API 26 and API 32 (task
+ * audit evidence/p003/014 and 016). `rg` is set on every API level, so API 33–35, where `fw` support was not
+ * measured, do not depend on it. `rg` changes only the week data: date patterns, month and weekday names, the
+ * headline, digits and the calendar system were measured unchanged across 8 locales on API 26, 32 and 36.
+ *
+ * Returns [base] unchanged if it cannot be rebuilt as a well-formed BCP 47 locale.
  */
 internal fun mondayFirstLocale(base: Locale): Locale = try {
-    Locale.Builder().setLocale(base).setUnicodeLocaleKeyword("fw", "mon").build()
+    Locale.Builder()
+        .setLocale(base)
+        .setUnicodeLocaleKeyword("fw", "mon")
+        .setUnicodeLocaleKeyword("rg", "gbzzzz")
+        .build()
 } catch (e: IllformedLocaleException) {
     base
 }

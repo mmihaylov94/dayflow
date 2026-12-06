@@ -18,11 +18,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * The Monday-first calendar locale (prompt 002 item 5, K-7): the `fw=mon` Unicode keyword changes only the first
- * column of the picker's calendar; language, region and every date format stay the phone's.
+ * The Monday-first calendar locale (prompt 002 item 5, K-7; prompt 003): the picker locale gets the `fw=mon` and
+ * `rg=gbzzzz` Unicode keywords, which move only the first column of the picker's calendar.
  *
- * The `WeekFields` and pattern checks run on the host JVM, so they show the keyword is honoured by `java.time` there.
- * They are not proof for Android's own `java.time`; that is checked on the emulator (K-6).
+ * These tests check the keywords, that language, country, script, variant and other extensions are retained, the
+ * fallback for an ill-formed locale, and `WeekFields` on the host JVM.
+ *
+ * The host JDK applies `rg` to date patterns and Android does not (decision Q-6), so the date-entry format is not
+ * asserted here. It is proven on the device by `MondayFirstDatePickerAcceptanceTest`.
  */
 @RunWith(RobolectricTestRunner::class)
 class MondayFirstLocaleTest {
@@ -37,7 +40,9 @@ class MondayFirstLocaleTest {
         assertEquals("en", result.language)
         assertEquals("US", result.country)
         assertEquals("mon", result.getUnicodeLocaleType("fw"))
-        assertEquals("en-US-u-fw-mon", result.toLanguageTag())
+        // fw=mon moves the first column on API 36; rg=gbzzzz does it on API 26 to 32, which read the region (plan 004).
+        assertEquals("gbzzzz", result.getUnicodeLocaleType("rg"))
+        assertEquals("en-US-u-fw-mon-rg-gbzzzz", result.toLanguageTag())
     }
 
     @Test
@@ -57,6 +62,18 @@ class MondayFirstLocaleTest {
         val digits = mondayFirstLocale(Locale.forLanguageTag("ar-EG-u-nu-latn"))
         assertEquals("latn", digits.getUnicodeLocaleType("nu"))
         assertEquals("mon", digits.getUnicodeLocaleType("fw"))
+        assertEquals("gbzzzz", digits.getUnicodeLocaleType("rg"))
+        assertEquals("ar-EG-u-fw-mon-nu-latn-rg-gbzzzz", digits.toLanguageTag())
+    }
+
+    @Test
+    fun anExistingRegionOverrideIsReplacedByGreatBritain() {
+        val german = mondayFirstLocale(Locale.forLanguageTag("en-US-u-rg-dezzzz"))
+
+        assertEquals("gbzzzz", german.getUnicodeLocaleType("rg"))
+        assertEquals("mon", german.getUnicodeLocaleType("fw"))
+        assertEquals("en-US-u-fw-mon-rg-gbzzzz", german.toLanguageTag())
+        assertEquals("US", german.country)
     }
 
     @Test
@@ -66,6 +83,7 @@ class MondayFirstLocaleTest {
         val once = mondayFirstLocale(sunday)
 
         assertEquals("mon", once.getUnicodeLocaleType("fw"))
+        assertEquals("gbzzzz", once.getUnicodeLocaleType("rg"))
         assertEquals(once, mondayFirstLocale(once))
     }
 
@@ -90,15 +108,21 @@ class MondayFirstLocaleTest {
     }
 
     @Test
-    fun dateEntryPatternsKeepTheirLocaleOrder() {
-        val us = shortPattern(mondayFirstLocale(Locale.US))
-        val uk = shortPattern(mondayFirstLocale(Locale.UK))
+    fun theLanguageAndCountryThatChooseTheDateEntryOrderAreKept() {
+        // The host JDK applies the rg keyword to date patterns and Android does not, so the entry
+        // format is not asserted for the rg locale here; the device test is the format proof
+        // (MondayFirstDatePickerAcceptanceTest: en-US 12/11/2026, en-GB 11/12/2026).
+        val us = Locale.US
+        val uk = Locale.UK
 
-        assertEquals(shortPattern(Locale.US), us)
-        assertEquals(shortPattern(Locale.UK), uk)
-        assertTrue(us.indexOf('M') < us.indexOf('d'), "US order is month first: $us")
-        assertTrue(uk.indexOf('d') < uk.indexOf('M'), "UK order is day first: $uk")
-        assertNotEquals(us, uk)
+        assertEquals("en" to "US", mondayFirstLocale(us).let { it.language to it.country })
+        assertEquals("en" to "GB", mondayFirstLocale(uk).let { it.language to it.country })
+        // Precondition of the device proof: the unmodified locales really differ in entry order.
+        val usPattern = shortPattern(us)
+        val ukPattern = shortPattern(uk)
+        assertTrue(usPattern.indexOf('M') < usPattern.indexOf('d'), "US order is month first: $usPattern")
+        assertTrue(ukPattern.indexOf('d') < ukPattern.indexOf('M'), "UK order is day first: $ukPattern")
+        assertNotEquals(usPattern, ukPattern)
     }
 
     @Test
