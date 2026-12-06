@@ -26,6 +26,7 @@ object PlannerText {
     const val INBOX = "Inbox"
     const val REVIEW = "Review"
     const val HISTORY = "History"
+    const val LISTS = "Lists"
 
     // Inbox
     const val ADD_TO_INBOX = "Add to Inbox"
@@ -141,11 +142,12 @@ object PlannerText {
 
     fun addToCategoryLabel(category: Category): String = "Add task to ${category.displayName}"
 
-    /** A shortcut's visible text: "Inbox 3", "Review 2" or "History"; the Inbox shows no count until it loads. */
+    /** A shortcut's visible text: "Inbox 3", "Review 2", "History" or "Lists"; the Inbox shows no count until it loads. */
     fun shortcutText(shortcut: PlannerShortcut): String = when (shortcut) {
         is PlannerShortcut.Inbox -> shortcut.count?.let { "$INBOX $it" } ?: INBOX
         is PlannerShortcut.Review -> "$REVIEW ${shortcut.count}"
         PlannerShortcut.History -> HISTORY
+        PlannerShortcut.Lists -> LISTS
     }
 
     /** A shortcut's spoken name, for example "Inbox, 3 tasks" or "Review, 1 task". */
@@ -153,6 +155,7 @@ object PlannerText {
         is PlannerShortcut.Inbox -> shortcut.count?.let { "$INBOX, ${taskCount(it)}" } ?: INBOX
         is PlannerShortcut.Review -> "$REVIEW, ${taskCount(shortcut.count)}"
         PlannerShortcut.History -> HISTORY
+        PlannerShortcut.Lists -> LISTS
     }
 
     /** The Inbox's "Completed (N)" section toggle. */

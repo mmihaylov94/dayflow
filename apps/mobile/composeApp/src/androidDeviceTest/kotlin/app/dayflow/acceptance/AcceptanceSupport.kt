@@ -23,6 +23,7 @@ import app.dayflow.App
 import app.dayflow.planner.PlannerText
 import app.dayflow.task.Category
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.FakeListOperations
 import app.dayflow.testing.FakeTaskOperations
 import kotlin.math.abs
 import kotlin.math.max
@@ -46,7 +47,13 @@ private const val POLL_INTERVAL_MS = 100L
  */
 fun AndroidComposeTestRule<*, AcceptanceHostActivity>.startApp(fake: FakeTaskOperations) {
     logTargetSdk()
-    setContent { App(tasks = fake, backHandler = { enabled, onBack -> BackHandler(enabled, onBack) }) }
+    setContent {
+        App(
+            tasks = fake,
+            lists = FakeListOperations(tasks = fake),
+            backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
+        )
+    }
 }
 
 /** Reads or changes [fake] on the main thread once Compose is idle; the fake is not thread-safe. */

@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "sequence": 18,
+  "recorded_at": "2026-12-06T16:13:05.682Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D009",
+    "worker_id": "W-tests",
+    "mode": "resume",
+    "role": "dayflow-test-writer",
+    "runtime_id": "a16e56510fdc561fa",
+    "profile": {
+      "model": "sonnet",
+      "effort": "high"
+    },
+    "phase": "implement",
+    "group": "G5",
+    "dependencies": [
+      "D005",
+      "D006",
+      "D008"
+    ],
+    "ownership": [
+      "test files only, as D007"
+    ],
+    "snapshot": "WRITING (product writers joined; tests changing)",
+    "prompt_path": "agents/009-test-writer-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/009-test-writer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "8441e1b841a97fef896834e67c8c179c8ad4dc4c1feafa3bc24c8c2fac54ba38"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "sequence": 32,
+  "recorded_at": "2026-12-06T16:51:51.862Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D016",
+    "worker_id": "W-docs",
+    "mode": "resume",
+    "role": "dayflow-docs-updater",
+    "runtime_id": "a368f81cf50ba63b4",
+    "profile": {
+      "model": "sonnet",
+      "effort": "medium"
+    },
+    "phase": "docs",
+    "group": "G7",
+    "dependencies": [
+      "D012",
+      "D013"
+    ],
+    "ownership": [
+      "AGENTS.md",
+      "CLAUDE.md",
+      "README.md",
+      "docs/DECISIONS.md",
+      "docs/ROADMAP.md",
+      "docs/PRODUCT_SPEC.md",
+      "docs/V1_SPEC.md",
+      "docs/DATA_MODEL.md",
+      "docs/ARCHITECTURE.md",
+      "docs/DESIGN.md"
+    ],
+    "snapshot": null,
+    "prompt_path": "agents/016-docs-prompt.md",
+    "reason": "APPLY the D012 draft with repair-round amendments; files disjoint from D014/D015"
+  },
+  "evidence": {
+    "path": "agents/016-docs-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "50009d0282517a33270791ad2407df5c4563d8fd21680406adc5dbcaa75de4e3"
+  }
+}

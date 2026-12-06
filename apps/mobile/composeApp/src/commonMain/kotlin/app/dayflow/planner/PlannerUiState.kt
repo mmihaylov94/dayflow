@@ -96,8 +96,11 @@ data class WeeklyPlannerUiState(
     }
 }
 
-/** The screens the planner shows under the editor. The weekly planner is home; system Back returns to it. */
-enum class PlannerDestination { Week, Inbox, Review, History }
+/**
+ * The screens the planner shows under the editor. The weekly planner is home; system Back returns to it. [Lists] is
+ * drawn from the lists ViewModel's own state; the planner only records that it shows.
+ */
+enum class PlannerDestination { Week, Inbox, Review, History, Lists }
 
 /** A list observed outside the selected week: the Inbox or the review. */
 sealed interface TaskListState {
@@ -350,6 +353,9 @@ sealed interface PlannerMessage {
     /** A reminder's task could not be opened because it no longer exists. */
     data class OpenedTaskMissing(override val id: Long) : PlannerMessage
 
-    /** Reading a reminder's task failed. Action: Retry, which tries to open [taskId] again. */
-    data class OpenTaskFailed(override val id: Long, val taskId: TaskId) : PlannerMessage
+    /**
+     * Reading a task to open failed. Action: Retry, which tries to open [taskId] again: from a reminder, or over the
+     * current screen when [inPlace] (a list item's linked task).
+     */
+    data class OpenTaskFailed(override val id: Long, val taskId: TaskId, val inPlace: Boolean = false) : PlannerMessage
 }

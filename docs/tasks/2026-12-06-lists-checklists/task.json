@@ -1,0 +1,12 @@
+{
+  "id": "2026-12-06-lists-checklists",
+  "created_at": "2026-12-06T14:29:08.423Z",
+  "workflow": "feature",
+  "branch": "feat/2026-12-06-lists-checklists",
+  "branch_mode": "new",
+  "base_ref": "origin/main",
+  "base_commit": "28854679d8db6da9deefbc76f0ec595862c79466",
+  "session_id": null,
+  "delivery": "pull-request",
+  "initial_state": "initialized"
+}

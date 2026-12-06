@@ -1,5 +1,6 @@
 package app.dayflow
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -10,8 +11,14 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.dayflow.data.ListOperations
 import app.dayflow.data.TaskOperations
+import app.dayflow.lists.ui.ListsDestination
+import app.dayflow.lists.ui.ListsMessage
+import app.dayflow.lists.ui.ListsText
+import app.dayflow.lists.ui.ListsViewModel
 import app.dayflow.planner.HistoryScreen
 import app.dayflow.planner.InboxScreen
 import app.dayflow.planner.PlannerDestination
@@ -40,8 +47,8 @@ typealias PlatformBackHandler = @Composable (enabled: Boolean, onBack: () -> Uni
 typealias PlatformDateChangeEffect = @Composable (onChange: () -> Unit) -> Unit
 
 /**
- * Shared root composable. Platform hosts call this with the task store, a back handler and optionally a date-change
- * effect (the default does nothing, so hosts without one still compile); no platform APIs here.
+ * Shared root composable. Platform hosts call this with the task and list stores, a back handler and optionally a
+ * date-change effect (the default does nothing, so hosts without one still compile); no platform APIs here.
  *
  * - [reminderAccess] supplies the platform's notification and exact-alarm state and actions; the default reports full
  *   access with no-op actions. The planner decides when to ask for notification permission (once, when a reminder time
@@ -50,12 +57,15 @@ typealias PlatformDateChangeEffect = @Composable (onChange: () -> Unit) -> Unit
  *   once ([WeeklyPlannerViewModel.openTaskFromReminder]), then [onOpenTaskRequestHandled] is called and the host clears
  *   it.
  *
- * The screen under the editor follows the planner's destination: the weekly planner (home), the Inbox, the review or
- * the history.
+ * The screen under the editor follows the planner's destination: the weekly planner (home), the Inbox, the review,
+ * the history or Lists. Lists has its own [ListsViewModel]; it is reset whenever the destination leaves Lists, and its
+ * request to open an already scheduled item's task opens the planner's editor over Lists. Both ViewModels' messages
+ * show through the one snackbar host.
  */
 @Composable
 fun App(
     tasks: TaskOperations,
+    lists: ListOperations,
     backHandler: PlatformBackHandler,
     dateChangeEffect: PlatformDateChangeEffect = {},
     reminderAccess: PlatformReminderAccess = { NoReminderAccess },
@@ -64,13 +74,23 @@ fun App(
 ) {
     DayflowTheme {
         val viewModel = viewModel { WeeklyPlannerViewModel(tasks, Clock.System, TimeZone::currentSystemDefault) }
+        val listsViewModel = viewModel { ListsViewModel(lists, Clock.System, TimeZone::currentSystemDefault) }
         val state = viewModel.uiState
+        val listsState = listsViewModel.uiState
         dateChangeEffect(viewModel::onDateMayHaveChanged)
         // Hoisted so the scroll positions and messages survive opening and closing the editor.
         val listState = rememberLazyListState()
         val inboxListState = rememberLazyListState()
         val reviewListState = rememberLazyListState()
         val historyListState = rememberLazyListState()
+        val listsOverviewListState = rememberLazyListState()
+        // Keyed by the open list: another list starts at its top, while the same list keeps its place under the editor.
+        val listDetailListState = rememberSaveable(listsState.openListId?.value, saver = LazyListState.Saver) {
+            LazyListState()
+        }
+        val importListState = rememberSaveable(listsState.openListId?.value, saver = LazyListState.Saver) {
+            LazyListState()
+        }
         val snackbarHostState = remember { SnackbarHostState() }
 
         val access = reminderAccess()
@@ -88,6 +108,41 @@ fun App(
             if (openTaskRequest == null) return@LaunchedEffect
             viewModel.openTaskFromReminder(openTaskRequest)
             currentOnOpenTaskRequestHandled()
+        }
+
+        // Leaving Lists (Back to the week, a reminder tap, Show on a message) clears its transient state.
+        LaunchedEffect(state.destination) {
+            if (state.destination != PlannerDestination.Lists) listsViewModel.reset()
+        }
+
+        // Scheduling an item that is already linked opens the existing task over Lists, only while Lists shows.
+        val openRequest = listsState.openTaskRequest
+        LaunchedEffect(openRequest?.id) {
+            if (openRequest == null) return@LaunchedEffect
+            if (viewModel.uiState.destination == PlannerDestination.Lists) {
+                viewModel.openTaskInPlace(openRequest.taskId)
+            }
+            listsViewModel.acknowledgeOpenTaskRequest(openRequest.id)
+        }
+
+        val listsMessage = listsState.message
+        LaunchedEffect(listsMessage?.id) {
+            if (listsMessage == null) return@LaunchedEffect
+            val action = ListsText.messageAction(listsMessage)
+            val result = snackbarHostState.showSnackbar(
+                message = ListsText.messageText(listsMessage),
+                actionLabel = action,
+                withDismissAction = action != null,
+                duration = if (action != null) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            when {
+                result != SnackbarResult.ActionPerformed -> listsViewModel.onMessageShown(listsMessage)
+                listsMessage is ListsMessage.Scheduled -> {
+                    listsViewModel.onMessageShown(listsMessage)
+                    viewModel.showTaskInWeek(listsMessage.week, listsMessage.category, listsMessage.taskId)
+                }
+                else -> listsViewModel.onMessageAction(listsMessage)
+            }
         }
 
         val message = state.message
@@ -178,6 +233,7 @@ fun App(
                             is PlannerShortcut.Inbox -> viewModel.openInbox()
                             is PlannerShortcut.Review -> viewModel.openReview()
                             PlannerShortcut.History -> viewModel.openHistory()
+                            PlannerShortcut.Lists -> viewModel.openLists()
                         }
                     },
                 )
@@ -226,6 +282,16 @@ fun App(
                     onBack = viewModel::returnToWeek,
                     onRetry = viewModel::retryHistory,
                     onOpenTask = viewModel::startEditing,
+                )
+                PlannerDestination.Lists -> ListsDestination(
+                    viewModel = listsViewModel,
+                    snackbarHostState = snackbarHostState,
+                    backHandler = backHandler,
+                    overviewListState = listsOverviewListState,
+                    detailListState = listDetailListState,
+                    importListState = importListState,
+                    onExit = viewModel::returnToWeek,
+                    onOpenTask = viewModel::openTaskInPlace,
                 )
             }
         }

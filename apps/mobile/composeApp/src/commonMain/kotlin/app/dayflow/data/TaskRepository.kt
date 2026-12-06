@@ -81,6 +81,7 @@ class TaskRepository internal constructor(
     private val newTaskId: () -> TaskId = { TaskId.random() },
 ) : TaskOperations {
     private val dao = database.taskDao()
+    private val listDao = database.listDao()
 
     /**
      * The week's tasks in [TaskDisplayOrder]: emitted on collection, then after every committed change that alters
@@ -308,6 +309,10 @@ class TaskRepository internal constructor(
      * For a task that [Task.isRecurring], [ChangeScope.THIS_AND_FOLLOWING] also ends the series the day before this
      * occurrence and deletes its later unfinished occurrences, and ends or cuts back every other active piece of its
      * chain from this occurrence's position ([clearChainFrom]); completed ones stay. Otherwise [scope] is ignored.
+     *
+     * List items linked to the task stay on their lists, unlinked and showing the task's last completion state (U-4),
+     * in the same transaction. Rows removed by series operations leave dangling links, which list reads treat as
+     * unlinked and unchecked.
      */
     override suspend fun deleteTask(id: TaskId, scope: ChangeScope): DeleteTaskResult =
         writeTransaction<DeleteTaskResult> {
@@ -316,6 +321,7 @@ class TaskRepository internal constructor(
             when {
                 stored == null -> TaskNotFound(id)
                 occurrence == null || scope == ChangeScope.THIS_OCCURRENCE -> {
+                    detachListItems(stored, clock.nowForStorage().toStorage())
                     dao.deleteById(id.value)
                     TaskDeleted(id)
                 }
@@ -324,6 +330,7 @@ class TaskRepository internal constructor(
                     val series = seriesOf(id, occurrence)
                     val date = occurrence.occurrenceDate
                     dao.updateUntil(series.id, date.dayBefore().toStorage(), now)
+                    detachListItems(stored, now)
                     dao.deleteById(id.value)
                     dao.deleteUnfinishedAfter(series.id, date.toStorage())
                     clearChainFrom(series.chainId, series.positionOf(date), series.id, id.value, now)
@@ -331,6 +338,11 @@ class TaskRepository internal constructor(
                 }
             }
         }
+
+    /** Unlinks the list items linked to [task], leaving them checked at its completion time or unchecked. */
+    private suspend fun detachListItems(task: Task, now: Long) {
+        listDao.detachTask(task.id.value, task.completedAt?.toStorage(), now)
+    }
 
     /** Closes the database. Only tests call this; the process-wide repository stays open. */
     internal fun close() = database.close()

@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "sequence": 27,
+  "recorded_at": "2026-12-06T16:30:22.893Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D013",
+    "worker_id": "W-reviewer",
+    "mode": "resume",
+    "role": "dayflow-code-reviewer",
+    "runtime_id": "af43ca1e6bb507ec4",
+    "profile": {
+      "model": "opus",
+      "effort": "xhigh"
+    },
+    "phase": "verify",
+    "group": "G6",
+    "dependencies": [
+      "D011",
+      "D010"
+    ],
+    "ownership": [
+      "READ ONLY"
+    ],
+    "snapshot": "73511121eb9e5774110840ddb5157ec2186fcb1a1a20dbfd66958945fff5d05f",
+    "prompt_path": "agents/013-reviewer-prompt.md",
+    "reason": "D011 stopped at its turn limit before reading source (partial); one bounded resume with the actual check results"
+  },
+  "evidence": {
+    "path": "agents/013-reviewer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "7d57bfd09ed738643b60ad0c952df1adad1d251d11ffab2cdf836b336358ea58"
+  }
+}

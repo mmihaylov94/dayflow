@@ -32,15 +32,18 @@ import androidx.compose.ui.unit.dp
 import app.dayflow.task.WeekStart
 
 /**
- * The week chooser ("Move to week"): "This week" and "Next week" chips, previous/next arrows around the chosen range
- * (any week can be chosen) and a full-width Move button. Used by an Inbox task's Schedule and the review's "Move N
- * to…". Dismissing it by scrim, swipe or Back calls [onDismiss]; while [WeekChooserState.isMoving] it stays open and
- * ignores input. Stateless.
+ * The week chooser: [title] ("Move to week", or Lists' "Schedule in week"), "This week" and "Next week" chips,
+ * previous/next arrows around the chosen [week] (any week can be chosen) and a full-width button reading [confirmText].
+ * Used by an Inbox task's Schedule, the review's "Move N to…" and a list item's "Schedule as task". Dismissing it by
+ * scrim, swipe or Back calls [onDismiss]; while [isBusy] it stays open and ignores input. Stateless.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WeekChooserSheet(
-    chooser: WeekChooserState,
+    week: WeekStart,
+    isBusy: Boolean,
+    title: String,
+    confirmText: String,
     currentWeek: WeekStart,
     onPreviousWeek: () -> Unit,
     onNextWeek: () -> Unit,
@@ -48,8 +51,8 @@ internal fun WeekChooserSheet(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val isMoving by rememberUpdatedState(chooser.isMoving)
-    val enabled = !chooser.isMoving
+    val isMoving by rememberUpdatedState(isBusy)
+    val enabled = !isBusy
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(
@@ -62,7 +65,7 @@ internal fun WeekChooserSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = PlannerText.MOVE_TO_WEEK,
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
             )
@@ -72,13 +75,13 @@ internal fun WeekChooserSheet(
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 FilterChip(
-                    selected = chooser.week == currentWeek,
+                    selected = week == currentWeek,
                     onClick = { onSelectWeek(currentWeek) },
                     label = { Text(PlannerText.THIS_WEEK) },
                     enabled = enabled,
                 )
                 FilterChip(
-                    selected = chooser.week == currentWeek.next(),
+                    selected = week == currentWeek.next(),
                     onClick = { onSelectWeek(currentWeek.next()) },
                     label = { Text(PlannerText.NEXT_WEEK) },
                     enabled = enabled,
@@ -92,12 +95,12 @@ internal fun WeekChooserSheet(
                     Icon(PlannerIcons.ChevronLeft, contentDescription = PlannerText.PREVIOUS_WEEK_LABEL)
                 }
                 Text(
-                    text = formatWeekRangeForDisplay(chooser.week),
+                    text = formatWeekRangeForDisplay(week),
                     style = MaterialTheme.typography.bodyLarge,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .weight(1f)
-                        .semantics { contentDescription = describeWeekRange(chooser.week) },
+                        .semantics { contentDescription = describeWeekRange(week) },
                 )
                 IconButton(onClick = onNextWeek, enabled = enabled) {
                     Icon(PlannerIcons.ChevronRight, contentDescription = PlannerText.NEXT_WEEK_LABEL)
@@ -107,7 +110,7 @@ internal fun WeekChooserSheet(
                 onClick = onConfirm,
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp),
-            ) { Text(if (chooser.isMoving) PlannerText.MOVING else PlannerText.MOVE) }
+            ) { Text(confirmText) }
         }
     }
 }

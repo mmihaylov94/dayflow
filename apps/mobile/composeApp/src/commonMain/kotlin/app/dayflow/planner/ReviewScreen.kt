@@ -132,7 +132,10 @@ fun ReviewScreen(
 
     state.weekChooser?.let { chooser ->
         WeekChooserSheet(
-            chooser = chooser,
+            week = chooser.week,
+            isBusy = chooser.isMoving,
+            title = PlannerText.MOVE_TO_WEEK,
+            confirmText = if (chooser.isMoving) PlannerText.MOVING else PlannerText.MOVE,
             currentWeek = state.currentWeek,
             onPreviousWeek = onChooserPreviousWeek,
             onNextWeek = onChooserNextWeek,
