@@ -1,7 +1,7 @@
 # Workflow platform roadmap
 
-Updated: 2026-12-05.
-Status: steps 1 and 2 closed for progression. The remaining support limitations have explicit follow-up gates below; they are not reported as fixed or verified. Step 3: contract designed; not implemented (no workflow tool reads it). F-01 accepted by the owner on 2026-12-05. Step 4 complete: extracted into the public [Kordrun repository](https://github.com/mmihaylov94/kordrun), with local packaging verified and required Linux/Windows checks enforced. Next: step 5 in Kordrun. Name: `kordrun`; selected project config: `kordrun.config.json`. Package distribution remains local; npm publication is disabled.
+Updated: 2026-12-06.
+Status: steps 1 and 2 closed for progression. The remaining support limitations have explicit follow-up gates below; they are not reported as fixed or verified. Step 3: contract designed; not implemented (no workflow tool reads it). F-01 accepted by the owner on 2026-12-05. Step 4 complete: extracted into the public [Kordrun repository](https://github.com/mmihaylov94/kordrun), with local packaging verified and required Linux/Windows checks enforced. Step 5 is in progress in Kordrun; on 2026-12-06 Dayflow activated its root `kordrun.config.json` and moved lifecycle capture from project hooks to the user-level Kordrun plugin (see step 5 below). Name: `kordrun`; project config: `kordrun.config.json`. Package distribution remains local; npm publication is disabled.
 
 This roadmap covers the development workflows, their distribution across projects, and centralized audit logging. It does not change the Dayflow app's release scope. The current foundation is merged through [PR #9](https://github.com/mmihaylov94/dayflow/pull/9): feature and bug workflows, role-specific agents, token capture, coordinator attribution, and the task audit recorder.
 
@@ -29,7 +29,7 @@ Items below retain their original order; progress is noted inline. Preserve the 
 
    Separate common workflow rules from project-specific settings: project identity, repository, default branch, task-record location, build/test commands, documentation paths, required CI checks, manual acceptance requirements, model profiles and concurrency limits. Define precedence between shared defaults, project settings and explicit task instructions.
 
-   *Design recorded 2026-12-05; not implemented.* The [configuration contract](WORKFLOW_CONFIG_CONTRACT.md), its schema, inactive examples and validation cases are a design only. No launcher, recorder, validator, skill or CI check reads a project configuration file yet. Loader, validator, active project file and consumer migration belong to steps 4–5. Task audit: [2026-12-05-reusable-config-contract](tasks/2026-12-05-reusable-config-contract/).
+   *Design recorded 2026-12-05; not implemented.* The [configuration contract](WORKFLOW_CONFIG_CONTRACT.md), its schema, inactive examples and validation cases are a design only. No launcher, recorder, validator, skill or CI check reads a project configuration file yet. Loader, validator, active project file and consumer migration belong to steps 4–5. Task audit: [2026-12-05-reusable-config-contract](tasks/2026-12-05-reusable-config-contract/). *Update 2026-12-06:* Dayflow's root `kordrun.config.json` is now active and read by the Kordrun plugin and runtime (step 5); Dayflow's own launcher, recorder and fingerprint tools still use equal hardcoded values.
 
 4. **Create the dedicated repository.**
 
@@ -38,6 +38,8 @@ Items below retain their original order; progress is noted inline. Preserve the 
 5. **Generalize the implementation.**
 
    Remove Dayflow-specific names, paths, environment variables, service names and assumptions from the shared code. Move Kotlin/Gradle/Android requirements into the Dayflow configuration. Support different build systems through explicit project commands. Keep Claude as the first supported agent runtime; other providers can follow later.
+
+   *Dayflow progress 2026-12-06:* the root `kordrun.config.json` is active. By owner decision in the Kordrun step 5 closeout task, Dayflow's project `agent-audit.mjs` hooks were removed and its validator now rejects them; new tasks use `/kordrun:task` and `/kordrun:bug`, and `/dayflow-*` with `start-task.mjs` remain only for in-flight historical tasks, captured by the Kordrun plugin hook after `bind`. Events before `bind` are not captured (documented gap); the collector is unchanged. The step 5 audit and closeout live in Kordrun; the Dayflow pull request links them.
 
 6. **Package the Claude workflows.**
 
@@ -57,7 +59,7 @@ Items below retain their original order; progress is noted inline. Preserve the 
 
 10. **Pilot the package in Dayflow and one different project.**
 
-    Migrate Dayflow first, then choose a contrasting project such as DueNote or a portfolio repository. Replace duplicated shared files with package/plugin configuration only after the replacement works. Confirm that existing project instructions and skills still work, hooks do not fire twice, and both feature and bug workflows produce complete audits.
+    Migrate Dayflow first (its configuration and hook switch were brought forward into step 5; the rest of its pilot remains here), then choose a contrasting project such as DueNote or a portfolio repository. Replace duplicated shared files with package/plugin configuration only after the replacement works. Confirm that existing project instructions and skills still work, hooks do not fire twice, and both feature and bug workflows produce complete audits.
 
 11. **Design the central audit database and ownership rules.**
 
@@ -105,4 +107,4 @@ The configuration design in step 3 must keep machine-local installation/settings
 - [Task audit recording and verification reuse](WORKFLOW_AUDIT_RECORDS.md)
 - [Agent execution and token audit](AGENT_AUDIT.md)
 - [Latest workflow improvement audit](tasks/2026-12-04-workflow-audit-efficiency/verification.md)
-- [Workflow project configuration contract](WORKFLOW_CONFIG_CONTRACT.md) (design only; not implemented)
+- [Workflow project configuration contract](WORKFLOW_CONFIG_CONTRACT.md) (step 3 design record; the maintained contract is in Kordrun) and the active [`kordrun.config.json`](../kordrun.config.json)

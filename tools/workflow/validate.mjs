@@ -2,17 +2,32 @@
 // Validate this repository's deliberately small Claude configuration subset.
 // Exit 0: valid; 1: invalid. This is not a full YAML parser or Claude runtime test.
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+// Model and effort per role. They must equal agents.profiles in the root kordrun.config.json
+// (workflow.test.mjs checks this); turn limits are compared with the agent frontmatter there.
+export const PROFILES = Object.freeze(Object.fromEntries(Object.entries({
+  planner: ['opus', 'high'], 'plan-critic': ['opus', 'xhigh'],
+  implementer: ['opus', 'high'], 'test-writer': ['sonnet', 'high'],
+  'code-reviewer': ['opus', 'xhigh'], 'docs-updater': ['sonnet', 'medium'],
+  'bug-investigator': ['opus', 'xhigh'],
+}).map(([role, [model, effort]]) => [role, Object.freeze({ model, effort })])));
+
+export const LEGACY_HOOKS_MESSAGE =
+  'legacy hooks; Dayflow captures through the user-level Kordrun plugin, so project settings must not install hooks or reference agent-audit.mjs.';
+
+// settings.local.json is git-ignored per user; it is checked only when it is tracked.
+function tracked(root, path) {
+  const result = spawnSync('git', ['ls-files', '--error-unmatch', '--', path],
+    { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+  return result.status === 0;
+}
+
 export function validate(root = resolve(fileURLToPath(new URL('../..', import.meta.url)))) {
   const errors = [];
-  const profiles = {
-    planner: ['opus', 'high'], 'plan-critic': ['opus', 'xhigh'],
-    implementer: ['opus', 'high'], 'test-writer': ['sonnet', 'high'],
-    'code-reviewer': ['opus', 'xhigh'], 'docs-updater': ['sonnet', 'medium'],
-    'bug-investigator': ['opus', 'xhigh'],
-  };
+  const profiles = Object.fromEntries(Object.entries(PROFILES).map(([role, { model, effort }]) => [role, [model, effort]]));
   const agents = Object.keys(profiles).map(name => 'dayflow-' + name);
   const skills = ['task', 'bug', 'audit', 'test', 'commit', 'ci', 'ui-review'].map(name => 'dayflow-' + name);
   const parse = path => {
@@ -56,25 +71,22 @@ export function validate(root = resolve(fileURLToPath(new URL('../..', import.me
   if (actualAgents.length !== agents.length) errors.push('Update the validator for added/removed agent definitions.');
   const actualSkills = readdirSync(join(root, '.claude/skills'));
   if (actualSkills.length !== skills.length) errors.push('Update the validator for added/removed skills.');
-  const settings = JSON.parse(readFileSync(join(root, '.claude/settings.json'), 'utf8'));
-  const auditHook = {
-    type: 'command', command: 'node',
-    args: ['${CLAUDE_PROJECT_DIR}/tools/workflow/agent-audit.mjs', 'hook'],
-    timeout: 5, onFailure: 'continue',
+  const settingsText = readFileSync(join(root, '.claude/settings.json'), 'utf8');
+  const settings = JSON.parse(settingsText);
+  const legacyHooks = (path, text, value) => {
+    if (Object.hasOwn(value ?? {}, 'hooks') || text.includes('agent-audit.mjs')) errors.push(path + ': ' + LEGACY_HOOKS_MESSAGE);
   };
-  const expectedHooks = Object.fromEntries(
-    ['SessionStart', 'SessionEnd', 'SubagentStart', 'SubagentStop', 'PostToolUse', 'PostToolUseFailure']
-      .map(event => [event, [{
-        ...(event.startsWith('PostTool') ? { matcher: '^(Agent|Task)$' } : {}), hooks: [auditHook],
-      }]]));
-  const canonical = value => JSON.stringify(value, function (_key, item) {
-    return item && !Array.isArray(item) && typeof item === 'object'
-      ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item;
-  });
+  legacyHooks('.claude/settings.json', settingsText, settings);
   if (settings.autoMemoryEnabled !== false ||
-      Object.keys(settings).some(key => !['autoMemoryEnabled', 'hooks'].includes(key)) ||
-      canonical(settings.hooks) !== canonical(expectedHooks)) {
-    errors.push('Settings must only disable auto-memory and install the reviewed local audit hooks; permission expansion or hook changes need review.');
+      Object.keys(settings).some(key => !['autoMemoryEnabled', 'hooks'].includes(key))) {
+    errors.push('Settings must only disable auto-memory; permission expansion or other settings need review.');
+  }
+  const local = '.claude/settings.local.json';
+  if (existsSync(join(root, local)) && tracked(root, local)) {
+    const text = readFileSync(join(root, local), 'utf8');
+    let value = null;
+    try { value = JSON.parse(text); } catch { errors.push(local + ': invalid JSON'); }
+    legacyHooks(local, text, value);
   }
   for (const path of ['AGENTS.md', 'CLAUDE.md', 'docs/CLAUDE_WORKFLOW.md', 'docs/WORKFLOW_EXECUTION.md', 'docs/WORKFLOW_AUDIT_RECORDS.md', 'docs/WORKFLOW_SOURCES.md',
     'tools/workflow/start-task.mjs', 'tools/workflow/task-record.mjs', 'tools/workflow/fingerprint.mjs', 'tools/workflow/workflow.test.mjs',

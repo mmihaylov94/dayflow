@@ -29,7 +29,7 @@ Day-specific tasks can use title prefixes such as `[Mon]`. v1 has no separate da
 | [Agent guidance](AGENTS.md) | Scope and development conventions |
 | [Claude workflow](docs/CLAUDE_WORKFLOW.md) | Fresh tasks, agents, audit records, checks and PR delivery |
 | [Workflow platform roadmap](docs/WORKFLOW_PLATFORM_ROADMAP.md) | Ordered plan for validation, generalization, packaging and central PostgreSQL audit logging |
-| [Workflow configuration contract](docs/WORKFLOW_CONFIG_CONTRACT.md) | Design only, not implemented: reusable project configuration format, schema, examples and validation cases |
+| [Workflow configuration contract](docs/WORKFLOW_CONFIG_CONTRACT.md) | Configuration format, schema, examples and validation cases (Kordrun keeps the canonical contract); Dayflow's active file is the root `kordrun.config.json` |
 | [Workflow execution](docs/WORKFLOW_EXECUTION.md) | Agent reuse, parallel work, compact handoffs and complete history |
 | [Task recording and verification reuse](docs/WORKFLOW_AUDIT_RECORDS.md) | Timestamped records, generated status and content-delta evidence |
 | [Agent execution audit](docs/AGENT_AUDIT.md) | Agent calls, models, effort, duration and token analysis |
@@ -38,15 +38,15 @@ Day-specific tasks can use title prefixes such as `[Mon]`. v1 has no separate da
 
 ## Technology direction
 
-Kotlin Multiplatform and Compose Multiplatform, initially targeting Android. Later releases introduce a TypeScript/NestJS backend, PostgreSQL, MCP integration and a React web client. Repository-local Claude agents and skills coordinate development; the app has no dependency on Claude or the earlier Worca experiment.
+Kotlin Multiplatform and Compose Multiplatform, initially targeting Android. Later releases introduce a TypeScript/NestJS backend, PostgreSQL, MCP integration and a React web client. The user-level Kordrun Claude plugin, configured by `kordrun.config.json`, coordinates development (repository-local agents and skills remain for in-flight historical tasks); the app has no dependency on Claude, Kordrun or the earlier Worca experiment.
 
 iOS support is a future delivery target, not a current compatibility claim.
 
 ## Development workflow
 
-Shared workflow development now continues in [Kordrun](https://github.com/mmihaylov94/kordrun). Dayflow keeps its current local workflows and collector until migration is verified; Kordrun is currently an extracted development package, not an activated replacement. See the [roadmap](docs/WORKFLOW_PLATFORM_ROADMAP.md).
+Shared workflow development now continues in [Kordrun](https://github.com/mmihaylov94/kordrun). New full tasks use its user-level plugin: `/kordrun:task` plans, clarifies, critiques, implements, tests, reviews and updates docs; `/kordrun:bug` first confirms reproduction and root cause, preferably with a failing regression, then plans a focused fix. The plugin reads the root [`kordrun.config.json`](kordrun.config.json) for Dayflow's commands, branch policy, checks, docs and agent profiles. The repository-local `/dayflow-task`, `/dayflow-bug` and `start-task.mjs` remain only to finish in-flight historical tasks. The project's Claude settings install no hooks; lifecycle capture comes from the Kordrun plugin hook after a session is bound to its task. The background token collector is unchanged. See the [Claude workflows](docs/CLAUDE_WORKFLOW.md) for installation and the required Kordrun version, and the [roadmap](docs/WORKFLOW_PLATFORM_ROADMAP.md).
 
-Follow the [Claude workflows](docs/CLAUDE_WORKFLOW.md) for fresh tasks in the VS Code extension or terminal. `/dayflow-task` plans, clarifies, critiques, implements, tests, reviews and updates docs. `/dayflow-bug` first confirms reproduction and root cause, preferably with a failing regression, then plans a focused fix. Supply `--branch <name>` to reuse a branch; otherwise a new feature or bug branch is created. Agents use role-specific models and effort, and every task has a readable audit under `docs/tasks/`. Node.js 22+ is required only for this development tooling, not the Android build.
+Fresh tasks run in the VS Code extension or terminal. Agents use role-specific models and effort, and every task has a readable audit under `docs/tasks/`. Node.js 22+ is required only for this development tooling, not the Android build.
 
 Within a task, role agents resume with compact handoffs. Independent implementation/test preparation
 and stable checks/review/doc drafting can overlap under explicit ownership; the full history remains

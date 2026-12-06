@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { startTask, launchSpec, main } from './start-task.mjs';
 import { fingerprint, manifest, compareManifests, validateManifest } from './fingerprint.mjs';
 import { recordTask, renderTask, readTaskRecords } from './task-record.mjs';
-import { validate } from './validate.mjs';
+import { validate, PROFILES } from './validate.mjs';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const date = new Date('2026-12-03T10:20:30.000Z');
@@ -562,6 +562,66 @@ test('validator enforces the intended model and effort profiles for all seven ro
     put(root, path, original);
   }
   assert.deepEqual(validate(root), []);
+});
+
+function validatorFixture(t) {
+  const { root } = fixture(t);
+  cpSync(join(projectRoot, '.claude'), join(root, '.claude'), { recursive: true });
+  for (const path of ['AGENTS.md', 'CLAUDE.md', 'docs/WORKFLOW_SOURCES.md', 'docs/WORKFLOW_AUDIT_RECORDS.md',
+    'tools/workflow/fingerprint.mjs', 'tools/workflow/task-record.mjs', 'tools/workflow/workflow.test.mjs',
+    'tools/workflow/agent-audit.mjs', 'tools/workflow/audit-report.mjs',
+    'tools/workflow/agent-audit.test.mjs', 'docs/AGENT_AUDIT.md',
+    'tools/workflow/audit-store.mjs', 'tools/workflow/claude-settings.mjs', 'tools/workflow/collector.mjs',
+    'tools/workflow/collector-windows.mjs', 'tools/workflow/collector.test.mjs', 'tools/workflow/collector-lifecycle.test.mjs',
+    '.github/workflows/workflow-tools.yml']) put(root, path, 'fixture\n');
+  return root;
+}
+
+test('validator rejects reintroduced legacy agent-audit hooks in tracked Claude settings', t => {
+  const root = validatorFixture(t);
+  assert.deepEqual(validate(root), []);
+  const legacyHook = { type: 'command', command: 'node',
+    args: ['${CLAUDE_PROJECT_DIR}/tools/workflow/agent-audit.mjs', 'hook'], timeout: 5, onFailure: 'continue' };
+  const legacy = { autoMemoryEnabled: false, hooks: Object.fromEntries(
+    ['SessionStart', 'SessionEnd', 'SubagentStart', 'SubagentStop', 'PostToolUse', 'PostToolUseFailure']
+      .map(event => [event, [{ ...(event.startsWith('PostTool') ? { matcher: '^(Agent|Task)$' } : {}), hooks: [legacyHook] }]])) };
+  const isLegacy = (errors, path) => errors.some(message => message.startsWith(path + ': legacy hooks') &&
+    /user-level Kordrun plugin/.test(message));
+  put(root, '.claude/settings.json', JSON.stringify(legacy, null, 2));
+  assert.ok(isLegacy(validate(root), '.claude/settings.json'), validate(root).join('\n'));
+  put(root, '.claude/settings.json', JSON.stringify({ autoMemoryEnabled: false, hooks: {} }));
+  assert.ok(isLegacy(validate(root), '.claude/settings.json'), 'an empty hooks key is still refused');
+  put(root, '.claude/settings.json', JSON.stringify({ autoMemoryEnabled: false }));
+  assert.deepEqual(validate(root), []);
+  put(root, '.claude/settings.json', JSON.stringify({ autoMemoryEnabled: true }));
+  assert.ok(validate(root).some(message => /disable auto-memory/.test(message)), 'auto-memory must stay disabled');
+  put(root, '.claude/settings.json', JSON.stringify({ autoMemoryEnabled: false }));
+  // An untracked (git-ignored, per-user) local settings file is not project configuration.
+  put(root, '.claude/settings.local.json', JSON.stringify(legacy));
+  assert.deepEqual(validate(root), []);
+  runGit(root, 'add', '--force', '--', '.claude/settings.local.json');
+  assert.ok(isLegacy(validate(root), '.claude/settings.local.json'), validate(root).join('\n'));
+  put(root, '.claude/settings.local.json', JSON.stringify({ env: { NOTE: 'run tools/workflow/agent-audit.mjs hook' } }));
+  assert.ok(isLegacy(validate(root), '.claude/settings.local.json'), 'any agent-audit.mjs reference is refused');
+  put(root, '.claude/settings.local.json', JSON.stringify({}));
+  assert.deepEqual(validate(root), []);
+});
+
+test('validator profiles equal the effective profiles of the active root kordrun.config.json', () => {
+  // Dayflow does not ship the Kordrun loader. With no task layer, the effective profiles are the configured
+  // agents.profiles, so every role must be declared explicitly (shared defaults are not reproduced here).
+  const config = JSON.parse(readFileSync(join(projectRoot, 'kordrun.config.json'), 'utf8'));
+  assert.equal(config.schema_version, 1);
+  const configured = config.agents?.profiles ?? {};
+  assert.deepEqual(Object.keys(configured).filter(role => role !== '$comment').sort(), Object.keys(PROFILES).sort());
+  for (const [role, { model, effort }] of Object.entries(PROFILES)) {
+    const profile = configured[role];
+    assert.deepEqual({ model: profile.model, effort: profile.effort }, { model, effort }, role + ' model/effort');
+    const definition = readFileSync(join(projectRoot, '.claude/agents/dayflow-' + role + '.md'), 'utf8');
+    const turns = definition.match(/^maxTurns: ([1-9]\d*)\r?$/m);
+    assert.ok(turns, role + ' agent definition declares maxTurns');
+    assert.equal(profile.max_turns, Number(turns[1]), role + ' max_turns equals the installed maxTurns');
+  }
 });
 
 
