@@ -1,19 +1,23 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-06T17:23:15.665Z.
+Recorded through: 2026-12-06T17:34:22.197Z.
 
-Stage: delivery
+Stage: Delivery observed: published
 
-Next: Export audit, save outcome report, commit, push, open draft PR, wait for the three required checks on the final head, record publication, mark ready; leave unmerged.
+Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
 
-Repair round 1 done (E1, 1, 2, 4, 5, 7). D017 host build pass on the delivered code (1218 tests, 0 failures); D018 targeted re-review clear incl. docs; reviewed prose fixes A-C applied. Emulator route complete (evidence/002-device.md): API 36 v4-&gt;v5 upgrade, AC-76 incl. reboot, AC-77, duplicate scheduling, linked deletion, import, 200%/dark, E1 before/after; API 26 v3-&gt;v5 upgrade and AC-76. Local tooling: validate.mjs valid, node tests 227 pass / 2 skipped.
+Evidence: [evidence/004-publication.md](evidence/004-publication.md)
+
+PR: https://github.com/mmihaylov94/dayflow/pull/20
+Observed head: 24a6ea86f3faa553e285e72a07e5a6622be57bd8
 
 Recorded open items:
-- Commit, PR, CI
-- Owner review of the P-31 Lists UI defaults and limitations
+- Owner review of PR #20 and of the P-31 Lists UI defaults and limitations
 - Optional test gap D018-D (precondition drop for schedule/import/addItem/addExtra)
 - Spoken TalkBack (deferred by the owner)
+- Final agent-audit export after capture stops
+- Audit closure commit CI and ready transition: see PR #20 for the final head
 
 | Worker | Role | Runtime ID | Reported state |
 | --- | --- | --- | --- |

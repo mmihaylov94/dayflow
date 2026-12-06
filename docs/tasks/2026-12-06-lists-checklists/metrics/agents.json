@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-06T17:25:16.342Z",
+  "generated_at": "2026-12-06T17:34:29.275Z",
   "is_provisional": true,
   "scope": {
     "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -11,32 +11,32 @@
   },
   "coverage": {
     "bound_sessions": 1,
-    "event_records": 593,
+    "event_records": 607,
     "unbound_event_records_excluded": 3,
     "identical_event_records_discarded": 0,
     "preserved_sessions": 0
   },
   "summary": {
-    "agent_rows": 16,
-    "unidentified_lifecycle_rows": 9,
+    "agent_rows": 17,
+    "unidentified_lifecycle_rows": 10,
     "coordinator_rows": 1,
     "other_rows": 3,
-    "api_request_count": 540,
+    "api_request_count": 553,
     "tokens": {
-      "input_tokens": 13138,
-      "output_tokens": 821459,
-      "cache_read_tokens": 93657138,
-      "cache_creation_tokens": 3474360
+      "input_tokens": 13670,
+      "output_tokens": 830558,
+      "cache_read_tokens": 97230260,
+      "cache_creation_tokens": 3496306
     },
     "token_field_coverage": {
-      "input_tokens": 540,
-      "output_tokens": 540,
-      "cache_read_tokens": 540,
-      "cache_creation_tokens": 540
+      "input_tokens": 553,
+      "output_tokens": 553,
+      "cache_read_tokens": 553,
+      "cache_creation_tokens": 553
     },
-    "total_tokens": 97966095,
-    "observed_event_span_ms": 10527317,
-    "api_duration_ms": 7035928,
+    "total_tokens": 101570794,
+    "observed_event_span_ms": 11193021,
+    "api_duration_ms": 7151329,
     "duplicate_requests_discarded": 0,
     "conflicting_request_duplicates": 0,
     "requests_without_identity": 0
@@ -108,8 +108,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -171,8 +171,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -232,8 +232,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -286,8 +286,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -347,8 +347,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -401,8 +401,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -462,8 +462,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -516,8 +516,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -570,8 +570,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -624,8 +624,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -678,8 +678,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -732,8 +732,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -786,8 +786,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -840,8 +840,62 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-06-lists-checklists",
+      "session_id": "97b480d1-9961-4880-9c0b-9049329f41a4",
+      "agent_id": "af1318c321b264fae",
+      "scope": "agent",
+      "query_source": null,
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [],
+      "observed_request_efforts": [],
+      "stop_hook_effort_settings": [
+        "high"
+      ],
+      "status": "stopped",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-06T17:27:42.081Z",
+      "last_observed_at": "2026-12-06T17:27:42.081Z",
+      "observed_span_ms": null,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 0,
+      "api_duration_ms": null,
+      "tokens": {
+        "input_tokens": null,
+        "output_tokens": null,
+        "cache_read_tokens": null,
+        "cache_creation_tokens": null
+      },
+      "token_field_coverage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0
+      },
+      "total_tokens": null,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "unavailable",
+      "warnings": [
+        "No per-request token telemetry captured; token values are unavailable.",
+        "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
+      ],
+      "observation_kind": "unidentified_lifecycle",
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -901,8 +955,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -964,8 +1018,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -1017,8 +1071,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "compaction",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -1042,36 +1096,36 @@
       "activations": 0,
       "completed_activations": 0,
       "first_observed_at": "2026-12-06T14:28:07.807Z",
-      "last_observed_at": "2026-12-06T17:23:14.941Z",
-      "observed_span_ms": 10507134,
+      "last_observed_at": "2026-12-06T17:34:20.645Z",
+      "observed_span_ms": 11172838,
       "active_duration_ms": null,
       "observed_closed_interval_ms": null,
       "reported_completed_calls": 0,
       "reported_run_duration_ms": null,
       "reported_tool_count": null,
-      "api_request_count": 211,
-      "api_duration_ms": 2098538,
+      "api_request_count": 223,
+      "api_duration_ms": 2209338,
       "tokens": {
-        "input_tokens": 462,
-        "output_tokens": 213177,
-        "cache_read_tokens": 40115667,
-        "cache_creation_tokens": 554156
+        "input_tokens": 488,
+        "output_tokens": 222263,
+        "cache_read_tokens": 43406547,
+        "cache_creation_tokens": 576021
       },
       "token_field_coverage": {
-        "input_tokens": 211,
-        "output_tokens": 211,
-        "cache_read_tokens": 211,
-        "cache_creation_tokens": 211
+        "input_tokens": 223,
+        "output_tokens": 223,
+        "cache_read_tokens": 223,
+        "cache_creation_tokens": 223
       },
-      "total_tokens": 40883462,
+      "total_tokens": 44205319,
       "duplicate_requests_discarded": 0,
       "conflicting_request_duplicates": 0,
       "requests_without_identity": 0,
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "coordinator",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -1125,8 +1179,8 @@
         "No agent ID or recognized coordinator source; usage is not assigned by timing."
       ],
       "observation_kind": "unattributed",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     },
     {
       "task_path": "docs/tasks/2026-12-06-lists-checklists",
@@ -1150,28 +1204,28 @@
       "activations": 0,
       "completed_activations": 0,
       "first_observed_at": "2026-12-06T16:08:25.999Z",
-      "last_observed_at": "2026-12-06T17:14:46.620Z",
-      "observed_span_ms": 3980621,
+      "last_observed_at": "2026-12-06T17:27:41.914Z",
+      "observed_span_ms": 4755915,
       "active_duration_ms": null,
       "observed_closed_interval_ms": null,
       "reported_completed_calls": 0,
       "reported_run_duration_ms": null,
       "reported_tool_count": null,
-      "api_request_count": 6,
-      "api_duration_ms": 25930,
+      "api_request_count": 7,
+      "api_duration_ms": 30531,
       "tokens": {
-        "input_tokens": 3036,
-        "output_tokens": 50,
-        "cache_read_tokens": 1528955,
-        "cache_creation_tokens": 486
+        "input_tokens": 3542,
+        "output_tokens": 63,
+        "cache_read_tokens": 1811197,
+        "cache_creation_tokens": 567
       },
       "token_field_coverage": {
-        "input_tokens": 6,
-        "output_tokens": 6,
-        "cache_read_tokens": 6,
-        "cache_creation_tokens": 6
+        "input_tokens": 7,
+        "output_tokens": 7,
+        "cache_read_tokens": 7,
+        "cache_creation_tokens": 7
       },
-      "total_tokens": 1532527,
+      "total_tokens": 1815369,
       "duplicate_requests_discarded": 0,
       "conflicting_request_duplicates": 0,
       "requests_without_identity": 0,
@@ -1180,17 +1234,17 @@
         "No agent ID or recognized coordinator source; usage is not assigned by timing."
       ],
       "observation_kind": "unattributed",
-      "source_generated_at": "2026-12-06T17:25:16.342Z",
-      "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c"
+      "source_generated_at": "2026-12-06T17:34:29.275Z",
+      "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306"
     }
   ],
-  "report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c",
+  "report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306",
   "provenance": {
     "sessions": [
       {
         "session_id": "97b480d1-9961-4880-9c0b-9049329f41a4",
-        "source_generated_at": "2026-12-06T17:25:16.342Z",
-        "source_report_id": "bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c",
+        "source_generated_at": "2026-12-06T17:34:29.275Z",
+        "source_report_id": "6a3e6d46-9c14-4dee-a091-a6754887e306",
         "source_event_ids": [
           "00314df1-2250-4cc5-8a87-8369c4e013b1",
           "0041e0df-88bb-4e3d-9441-57287151c544",
@@ -1216,6 +1270,7 @@
           "06e2783d-b197-4b6f-9f08-f03dccb58c20",
           "08974b3b-4e2a-4263-9ec3-fdb615fbbe75",
           "08e2b8fe-8cb8-459e-b4af-f0de222ebfba",
+          "0920fb47-f1af-48f8-b93e-7b70faf284fd",
           "0963f60c-2b46-4895-ab9b-e99ced53ebec",
           "09830785-68ba-441c-add6-1c917cd5f7a6",
           "0a01ef72-6f5f-4ce7-a80d-c7b90248747a",
@@ -1269,11 +1324,13 @@
           "1c908775-d016-4948-832b-eceadeaad017",
           "1caf736e-7e83-4f98-98d8-24a946e4a58e",
           "1cb0b962-5c65-46f1-9881-77bf13d83477",
+          "1d07d732-632a-4e77-b9b8-cfd0f52a93b1",
           "1dd10d76-f4fd-469d-b94d-d94059bc1386",
           "1eaf79e8-6d9d-4e7e-8fc3-64f2cc431c80",
           "1edb99b5-d766-4518-b3db-50e7dc1e24cb",
           "1f8e017a-0491-4f4f-87c7-85b824709d26",
           "1fe632cb-2aec-4b8e-a4b9-42ff0c9daf28",
+          "205042d9-3579-4225-bebc-809d106ff755",
           "20beebc1-05ee-4f2e-8bb2-6e2a24b1f622",
           "20cb5d49-81c4-4bde-a316-6a14f0bc1042",
           "2111c353-0921-4c63-841f-0075fdd5f021",
@@ -1352,11 +1409,13 @@
           "4169526a-8ec9-4f0b-9f90-0961b438d0d2",
           "4298842f-2851-47be-9c10-96ae0b231ed6",
           "42e17bec-3f7f-46d7-b80d-4a81b0d1943d",
+          "430cd8bd-8b90-47a8-bee0-8ff1199f9dee",
           "43122f6e-03a8-4351-a70b-89309b951de1",
           "439e1c66-2838-4095-8348-5cc1d11312b9",
           "43c4c418-715c-4ab3-b639-03a8e9635fff",
           "43d4e632-fb7f-4b84-a68d-065b0a91e160",
           "4423b9f7-2961-4704-9501-acfcf6904c91",
+          "443d4daa-7042-4db3-a96c-4685f01d62fb",
           "462a1391-da5a-458c-9922-642b8821edca",
           "46a7aa14-7570-4d0a-9852-907eec74de80",
           "46b7d9a6-1635-4b99-babc-a4e966c42fc2",
@@ -1437,6 +1496,7 @@
           "65949cec-8c81-49d6-a1f4-f1f052578a6e",
           "65ab6b62-3a7e-4358-a317-6d488a06d207",
           "65ecb0dd-560e-4c4f-aa87-103d910fe061",
+          "66f55b74-ae6a-40af-914c-bd55de38c9ae",
           "67c89096-3d4b-4343-ae50-8fac274dae40",
           "681ede03-40f0-42c5-b495-162c7a2857a2",
           "68dc601e-9c1d-47c2-b048-e56bbc6981ad",
@@ -1444,11 +1504,13 @@
           "6a2d71a2-787b-4ea6-b524-a2e7b812fcfc",
           "6b13cda2-2c99-449b-9041-7c868f12ec3c",
           "6b47aa3a-3627-4032-a8de-dc82f4094e3b",
+          "6c031d19-434f-451f-9f18-3118424ee560",
           "6c3db064-077e-49d7-939d-37549f541b0f",
           "6c6fcf21-692a-492e-95db-e5cecf906e8d",
           "6d0c2b0d-7e3e-4c92-a8ae-db45055718ed",
           "6dd2beb7-9288-4da1-8926-5f21d15f932a",
           "6e462e43-d90b-41c6-b1ce-d1039a247091",
+          "6ea8ad1a-e2bf-4ba2-bdd9-fc9bc88579fe",
           "6eaa851c-dd56-4728-92ba-3cbde07420b0",
           "6eacd97b-21d2-4e11-a3bf-4c43b5c8afb5",
           "6eae1ca3-a03f-47d4-9a8e-be34800d4120",
@@ -1472,6 +1534,7 @@
           "75db4bb6-47d7-4fe4-a27f-5ee76bcf8661",
           "75f592a7-25a0-4061-aae7-d6309017db08",
           "7660ed94-b1bb-4ed1-975f-3adceea3836c",
+          "7686b16f-0254-412a-aecd-5e23343b0927",
           "774b2831-b34c-467e-9964-98517a78b19f",
           "77f36f9b-e594-4903-bdf4-bce02e3b212d",
           "78381682-a7b5-4956-a0ed-756eb6597e30",
@@ -1582,6 +1645,7 @@
           "a3928915-5492-4a7c-b93c-3e8da2707c2a",
           "a3c550f8-e291-42b4-9a61-0fbaca337ce8",
           "a44ee52d-0ce0-4e29-9370-d15537a8a3ae",
+          "a4680f1c-454c-4287-8b77-6876ab556740",
           "a56fbc48-b186-4572-b87b-541b08d8fb87",
           "a5c478c9-8b59-4f0a-9d3b-feb991d955b4",
           "a61708e9-6f66-4059-8864-d376431b27d7",
@@ -1613,6 +1677,7 @@
           "b220ed84-e699-4191-b6c3-c9c0dd08a07e",
           "b2ba182d-5347-48ae-8bb2-477ec67b8e7b",
           "b2cc6da4-ecc5-4915-aa3f-a1f955f7c970",
+          "b38d5c69-abab-4ff6-9753-c07b714a1819",
           "b457ab29-d00a-4ae6-9840-b1fc0b8520b1",
           "b459cb1c-bdde-4d16-b836-0674629db456",
           "b52f72da-7a11-4482-9976-4f14d45f1617",
@@ -1624,6 +1689,7 @@
           "b8545629-abfc-4e9e-b88f-4c939aa39771",
           "b8d166d4-c6a7-49b7-8667-20126afe9e71",
           "b967f0ae-4071-4b3b-88cf-6d883c7f04dc",
+          "b9a90cd7-de3c-4a77-b985-a4fcd483df35",
           "baafb341-6bd2-4fd7-a272-19f54eddb832",
           "bb3be783-2040-4e22-8196-38feda915619",
           "bb99475b-3f29-495a-a1fd-9dff7fe3b7af",
@@ -1639,9 +1705,11 @@
           "c0985541-8db7-4776-bd45-4b037d3da07f",
           "c0db568f-14e4-4669-9d14-2f4ccafcf9ad",
           "c0eea9ba-0bf3-4be9-8da9-aa22b251bbb7",
+          "c13ebbd0-556e-421b-bb33-69c72f8bf9c3",
           "c15f8140-7168-4fb5-88bf-a2663f7682fb",
           "c1611e9b-1ef3-4487-9a24-62c365d2f5b9",
           "c250f3b6-ae5b-44f6-947a-dd3f47f7226c",
+          "c316dd5c-0fe5-486d-8719-f84e87e9ca9f",
           "c68090a3-93c2-444c-89c0-fa107d5404c2",
           "c6ff9a58-7ad8-481a-a62a-d841508c73bb",
           "c7005734-e47d-4681-930f-ceb3479902bd",
@@ -1787,7 +1855,7 @@
           "fff87744-9deb-48ca-bdc4-df1c32d37927"
         ],
         "first_observed_at": "2026-12-06T14:27:47.624Z",
-        "last_observed_at": "2026-12-06T17:23:14.941Z"
+        "last_observed_at": "2026-12-06T17:34:20.645Z"
       }
     ],
     "preserved_session_ids": []

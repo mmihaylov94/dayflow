@@ -1,10 +1,10 @@
 # Agent execution and token snapshot
 
-Generated: 2026-12-06T17:25:16.342Z. Report: bf1a9cbc-b64d-4990-b3c2-60a1c0f7920c. **Provisional.**
+Generated: 2026-12-06T17:34:29.275Z. Report: 6a3e6d46-9c14-4dee-a091-a6754887e306. **Provisional.**
 
-Observed API requests: 540. Total tokens with all fields present: 97966095.
+Observed API requests: 553. Total tokens with all fields present: 101570794.
 
-Observed event span: 10527317 ms. API-request time: 7035928 ms. These are not summed agent/task wall time.
+Observed event span: 11193021 ms. API-request time: 7151329 ms. These are not summed agent/task wall time.
 
 | Task / role | Runtime models | Request effort | Active ms | Requests | Input | Output | Cache read | Cache write | State | Source |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
@@ -16,13 +16,13 @@ Observed event span: 10527317 ms. API-request time: 7035928 ms. These are not su
 | docs/tasks/2026-12-06-lists-checklists / dayflow-planner | claude-opus-5-5 | high | 710262 | 22 | 48 | 72506 | 1845495 | 541711 | stopped | unavailable |
 | docs/tasks/2026-12-06-lists-checklists / dayflow-code-reviewer | claude-opus-5-5 | xhigh | unavailable | 55 | 114 | 54484 | 10046613 | 630334 | stopped | agent:custom |
 | docs/tasks/2026-12-06-lists-checklists / compaction | claude-opus-5-5 | high | unavailable | 1 | 2111 | 10680 | 350325 | 202 | request_observations | compact |
-| docs/tasks/2026-12-06-lists-checklists / coordinator | claude-opus-5-5 | high | unavailable | 211 | 462 | 213177 | 40115667 | 554156 | request_observations | sdk |
+| docs/tasks/2026-12-06-lists-checklists / coordinator | claude-opus-5-5 | high | unavailable | 223 | 488 | 222263 | 43406547 | 576021 | request_observations | sdk |
 | docs/tasks/2026-12-06-lists-checklists / unattributed | claude-haiku-5-5 | medium | unavailable | 2 | 4811 | 48 | 0 | 0 | request_observations | generate_session_title |
-| docs/tasks/2026-12-06-lists-checklists / unattributed | claude-opus-5-5 | high | unavailable | 6 | 3036 | 50 | 1528955 | 486 | request_observations | prompt_suggestion |
+| docs/tasks/2026-12-06-lists-checklists / unattributed | claude-opus-5-5 | high | unavailable | 7 | 3542 | 63 | 1811197 | 567 | request_observations | prompt_suggestion |
 
 ## Unidentified lifecycle observations
 
-9 stop-only rows have no role, start, completed-call evidence or captured API requests. They do not establish additional dispatched workers. Token usage and active duration are unavailable, not zero. The original agent rows remain in JSON/CSV; agent_rows is an observation count, not a workflow worker count.
+10 stop-only rows have no role, start, completed-call evidence or captured API requests. They do not establish additional dispatched workers. Token usage and active duration are unavailable, not zero. The original agent rows remain in JSON/CSV; agent_rows is an observation count, not a workflow worker count.
 
 | Task | Session | Observed agent ID | Last observed | Tokens / active duration |
 | --- | --- | --- | --- | --- |
@@ -35,6 +35,7 @@ Observed event span: 10527317 ms. API-request time: 7035928 ms. These are not su
 | docs/tasks/2026-12-06-lists-checklists | 97b480d1-9961-4880-9c0b-9049329f41a4 | a9d7cb2aa1614219e | 2026-12-06T16:24:15.469Z | unavailable |
 | docs/tasks/2026-12-06-lists-checklists | 97b480d1-9961-4880-9c0b-9049329f41a4 | ad25fbeef335e5b22 | 2026-12-06T16:52:44.615Z | unavailable |
 | docs/tasks/2026-12-06-lists-checklists | 97b480d1-9961-4880-9c0b-9049329f41a4 | aece667e429a614d0 | 2026-12-06T16:18:15.384Z | unavailable |
+| docs/tasks/2026-12-06-lists-checklists | 97b480d1-9961-4880-9c0b-9049329f41a4 | af1318c321b264fae | 2026-12-06T17:27:42.081Z | unavailable |
 
 Missing token fields remain unavailable; known fields can be partial subtotals. See JSON/CSV for per-field coverage and configured/requested profiles.
 
@@ -63,6 +64,8 @@ Missing token fields remain unavailable; known fields can be partial subtotals. 
 - ad25fbeef335e5b22: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - aece667e429a614d0: No per-request token telemetry captured; token values are unavailable.
 - aece667e429a614d0: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
+- af1318c321b264fae: No per-request token telemetry captured; token values are unavailable.
+- af1318c321b264fae: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - af43ca1e6bb507ec4: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - unattributed: No agent ID or recognized coordinator source; usage is not assigned by timing.
 - unattributed: No agent ID or recognized coordinator source; usage is not assigned by timing.
