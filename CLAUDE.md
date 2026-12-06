@@ -2,7 +2,7 @@
 
 Read and follow [AGENTS.md](AGENTS.md) for shared project guidance, scope, architecture and verification rules.
 
-Start with [README.md](README.md) for documentation links. A minimal Android app scaffold exists in `apps/mobile`; build commands are in the README. The first weekly planner UI (week navigation, grouped list, task editor, completion, task deletion and swipe actions) is implemented. Development orchestration is repository-local; the app has no dependency on Claude or Worca.
+Start with [README.md](README.md) for documentation links. A minimal Android app scaffold exists in `apps/mobile`; build commands are in the README. The first weekly planner UI (week navigation, grouped list, task editor, completion, task deletion and swipe actions) is implemented. So is milestone v1.1 (compact header, deadlines, due overview, daily/weekly recurrence, schema v2); its host and emulator checks are recorded in the task audit, and spoken TalkBack is outstanding. There is still no daily planning or Today screen, networking or accounts. Development orchestration is repository-local; the app has no dependency on Claude or Worca.
 
 For Android UI/UX work, use the [design guide](docs/DESIGN.md) alongside the functional specification, following AGENTS.md. The approved redesign is implemented (device acceptance and outstanding checks are recorded in the task audit); the exploratory comparison is not the final layout.
 

@@ -1,0 +1,18 @@
+{
+  "before_fingerprint": "25cd3017bfd5f301db3e5cb968559c66beabad2b237504b9d89c4ee98e3ec517",
+  "after_fingerprint": "cbe209e67699596f2b17e64f9fb9a77fe2da91b04a020fc3a4140e07bd0216cd",
+  "unchanged": false,
+  "added": [],
+  "removed": [],
+  "changed": [
+    "README.md",
+    "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/planner/MondayFirstLocaleTest.kt",
+    "apps/mobile/composeApp/src/androidMain/kotlin/app/dayflow/planner/CalendarLocale.android.kt",
+    "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/TaskEditorScreen.kt",
+    "docs/ARCHITECTURE.md",
+    "docs/DECISIONS.md",
+    "docs/DESIGN.md",
+    "docs/IMPLEMENTATION_PLAN.md",
+    "docs/V1_SPEC.md"
+  ]
+}

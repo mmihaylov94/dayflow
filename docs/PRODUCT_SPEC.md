@@ -1,6 +1,6 @@
 # Product specification
 
-Status: agreed product scope, with implementation defaults identified in the [decision log](DECISIONS.md). Updated 2026-12-02.
+Status: agreed product scope, with implementation defaults identified in the [decision log](DECISIONS.md). Updated 2026-12-05 for milestone v1.1.
 
 ## Goal
 
@@ -25,13 +25,27 @@ One person using one Android device. They add tasks to a week, review them by ca
 
 Categories: Work Tasks, Personal Development, Events, Shopping, Random, Fitness.
 
+## Milestone v1.1: Trial readiness (first part)
+
+v1.1 follows v1 (D-32). The owner will start using Dayflow after the whole milestone, so the one-week trial comes after it. Status of this part: implemented, with host tests and emulator acceptance recorded in the task audit (`docs/tasks/2026-12-05-deadlines-recurrence/`); spoken TalkBack is not yet checked. Acceptance criteria are AC-18 to AC-31 in the [V1 specification](V1_SPEC.md#milestone-11-trial-readiness).
+
+| ID | Requirement |
+| --- | --- |
+| FR-09 | Compact week navigation: one pinned row with previous week, the date range and next week. Tapping the range away from the current week returns to it (D-33). |
+| FR-10 | An optional deadline (a local calendar date) on any task, independent of the assigned week, shown as a text label on the row and used for ordering inside a category (D-34). |
+| FR-11 | An inline overview on the current week of unfinished tasks due today and overdue, across all assigned weeks; the Due today section can be expanded and collapsed (D-35). |
+| FR-12 | Daily and weekly recurrence. Each occurrence is its own task with its own deadline and completion. Edits and deletes can apply to "This occurrence" or "This and following" (D-36). |
+
+Follow-ups, recorded and not started: Inbox for unassigned tasks, unfinished-task review/rescheduling, dedicated completion history and one reminder per task.
 ## Scope boundary
 
 v1 contains a weekly screen and a task editor. Day prefixes such as `[Tue]` are ordinary title text. They have no scheduling or notification behavior.
 
-Not in v1: inbox, daily view, date-specific scheduling, reminders, recurring tasks, priorities, projects, user-managed categories, search, separate completion history, automatic rollover, backup/restore, accounts, backend, synchronization, web, MCP, agent execution or iPhone delivery.
+Not in v1 (v1.1 adds deadlines and recurring tasks; see above): inbox, daily view, date-specific scheduling, reminders, recurring tasks, priorities, projects, user-managed categories, search, separate completion history, automatic rollover, backup/restore, accounts, backend, synchronization, web, MCP, agent execution or iPhone delivery.
 
 Manual backup and restore are deferred to v2, not removed from the roadmap. Local persistence is not a backup: uninstalling the app or losing its local data may lose tasks.
+
+v1.1 adds deadlines and daily/weekly recurrence to the weekly planner. It still has no daily planning or Today screen, reminders, Inbox, review, completion history, networking or accounts.
 
 ## Success criteria
 

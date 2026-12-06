@@ -1,0 +1,265 @@
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.EditorValidationAcceptanceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=
+app.dayflow.acceptance.EditorValidationAcceptanceTest:
+INSTRUMENTATION_STATUS: test=v1_notesTooLong_errorVisibleAndActionsReachableWithGboard
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.EditorValidationAcceptanceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: font_scale must be 2.0 but is 1.0
+	at app.dayflow.acceptance.EditorValidationAcceptanceTest.requireWorstCaseEnvironment(EditorValidationAcceptanceTest.kt:63)
+	at app.dayflow.acceptance.EditorValidationAcceptanceTest.v1_notesTooLong_errorVisibleAndActionsReachableWithGboard(EditorValidationAcceptanceTest.kt:161)
+
+INSTRUMENTATION_STATUS: stream=
+Error in v1_notesTooLong_errorVisibleAndActionsReachableWithGboard(app.dayflow.acceptance.EditorValidationAcceptanceTest):
+java.lang.AssertionError: font_scale must be 2.0 but is 1.0
+	at app.dayflow.acceptance.EditorValidationAcceptanceTest.requireWorstCaseEnvironment(EditorValidationAcceptanceTest.kt:63)
+	at app.dayflow.acceptance.EditorValidationAcceptanceTest.v1_notesTooLong_errorVisibleAndActionsReachableWithGboard(EditorValidationAcceptanceTest.kt:161)
+
+INSTRUMENTATION_STATUS: test=v1_notesTooLong_errorVisibleAndActionsReachableWithGboard
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.EditorValidationAcceptanceTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=v2_categoryRejected_errorVisibleAndActionsReachable
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.EditorValidationAcceptanceTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: font_scale must be 2.0 but is 1.0
+	at app.dayflow.acceptance.EditorValidationAcceptanceTest.requireWorstCaseEnvironment(EditorValidationAcceptanceTest.kt:63)
+	at app.dayflow.acceptance.EditorValidationAcceptanceTest.v2_categoryRejected_errorVisibleAndActionsReachable(EditorValidationAcceptanceTest.kt:212)
+
+INSTRUMENTATION_STATUS: stream=
+Error in v2_categoryRejected_errorVisibleAndActionsReachable(app.dayflow.acceptance.EditorValidationAcceptanceTest):
+java.lang.AssertionError: font_scale must be 2.0 but is 1.0
+	at app.dayflow.acceptance.EditorValidationAcceptanceTest.requireWorstCaseEnvironment(EditorValidationAcceptanceTest.kt:63)
+	at app.dayflow.acceptance.EditorValidationAcceptanceTest.v2_categoryRejected_errorVisibleAndActionsReachable(EditorValidationAcceptanceTest.kt:212)
+
+INSTRUMENTATION_STATUS: test=v2_categoryRejected_errorVisibleAndActionsReachable
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.HarnessSmokeTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=
+app.dayflow.acceptance.HarnessSmokeTest:
+INSTRUMENTATION_STATUS: test=showsSeededTaskFromFake
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.HarnessSmokeTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=showsSeededTaskFromFake
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.HeaderSemanticsAcceptanceTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=
+app.dayflow.acceptance.HeaderSemanticsAcceptanceTest:
+INSTRUMENTATION_STATUS: test=otherWeekRangeIsAReturnButtonThatGoesBackToTheCurrentWeek
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.HeaderSemanticsAcceptanceTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=otherWeekRangeIsAReturnButtonThatGoesBackToTheCurrentWeek
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.HeaderSemanticsAcceptanceTest
+INSTRUMENTATION_STATUS: current=5
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=currentWeekRangeIsAHeadingWithNoClickAction
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.HeaderSemanticsAcceptanceTest
+INSTRUMENTATION_STATUS: current=5
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=currentWeekRangeIsAHeadingWithNoClickAction
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.HeaderSemanticsAcceptanceTest
+INSTRUMENTATION_STATUS: current=6
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=tappingTheCurrentWeekRangeChangesNothing
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.HeaderSemanticsAcceptanceTest
+INSTRUMENTATION_STATUS: current=6
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=tappingTheCurrentWeekRangeChangesNothing
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.MondayFirstDatePickerAcceptanceTest
+INSTRUMENTATION_STATUS: current=7
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=
+app.dayflow.acceptance.MondayFirstDatePickerAcceptanceTest:
+INSTRUMENTATION_STATUS: test=deadlinePickerStartsOnMondayInEnGb
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.MondayFirstDatePickerAcceptanceTest
+INSTRUMENTATION_STATUS: current=7
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=deadlinePickerStartsOnMondayInEnGb
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.MondayFirstDatePickerAcceptanceTest
+INSTRUMENTATION_STATUS: current=8
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=deadlinePickerStartsOnMondayInEnUs
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.MondayFirstDatePickerAcceptanceTest
+INSTRUMENTATION_STATUS: current=8
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=deadlinePickerStartsOnMondayInEnUs
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.MondayFirstDatePickerAcceptanceTest
+INSTRUMENTATION_STATUS: current=9
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=repeatPickerStartsOnMondayInEnGb
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.MondayFirstDatePickerAcceptanceTest
+INSTRUMENTATION_STATUS: current=9
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=repeatPickerStartsOnMondayInEnGb
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.MondayFirstDatePickerAcceptanceTest
+INSTRUMENTATION_STATUS: current=10
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=repeatPickerStartsOnMondayInEnUs
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.MondayFirstDatePickerAcceptanceTest
+INSTRUMENTATION_STATUS: current=10
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=repeatPickerStartsOnMondayInEnUs
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.RetryAcceptanceTest
+INSTRUMENTATION_STATUS: current=11
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=
+app.dayflow.acceptance.RetryAcceptanceTest:
+INSTRUMENTATION_STATUS: test=r4a_deleteFromEditorRetriedOnce
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.RetryAcceptanceTest
+INSTRUMENTATION_STATUS: current=11
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=r4a_deleteFromEditorRetriedOnce
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.RetryAcceptanceTest
+INSTRUMENTATION_STATUS: current=12
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=r1_loadFailureRetriedOnce
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.RetryAcceptanceTest
+INSTRUMENTATION_STATUS: current=12
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=r1_loadFailureRetriedOnce
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.RetryAcceptanceTest
+INSTRUMENTATION_STATUS: current=13
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=r4b_deleteFromListRetriedOnce
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.RetryAcceptanceTest
+INSTRUMENTATION_STATUS: current=13
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=r4b_deleteFromListRetriedOnce
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.RetryAcceptanceTest
+INSTRUMENTATION_STATUS: current=14
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=r3_saveOnEditRetriedOnce
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.RetryAcceptanceTest
+INSTRUMENTATION_STATUS: current=14
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=r3_saveOnEditRetriedOnce
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.RetryAcceptanceTest
+INSTRUMENTATION_STATUS: current=15
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=r2_saveOnCreateRetriedOnce
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.RetryAcceptanceTest
+INSTRUMENTATION_STATUS: current=15
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=r2_saveOnCreateRetriedOnce
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.RetryAcceptanceTest
+INSTRUMENTATION_STATUS: current=16
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=r5_completionRetriedOnce
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.RetryAcceptanceTest
+INSTRUMENTATION_STATUS: current=16
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=16
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=r5_completionRetriedOnce
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 204.069
+There were 2 failures:
+1) v1_notesTooLong_errorVisibleAndActionsReachableWithGboard(app.dayflow.acceptance.EditorValidationAcceptanceTest)
+java.lang.AssertionError: font_scale must be 2.0 but is 1.0
+	at app.dayflow.acceptance.EditorValidationAcceptanceTest.requireWorstCaseEnvironment(EditorValidationAcceptanceTest.kt:63)
+	at app.dayflow.acceptance.EditorValidationAcceptanceTest.v1_notesTooLong_errorVisibleAndActionsReachableWithGboard(EditorValidationAcceptanceTest.kt:161)
+2) v2_categoryRejected_errorVisibleAndActionsReachable(app.dayflow.acceptance.EditorValidationAcceptanceTest)
+java.lang.AssertionError: font_scale must be 2.0 but is 1.0
+	at app.dayflow.acceptance.EditorValidationAcceptanceTest.requireWorstCaseEnvironment(EditorValidationAcceptanceTest.kt:63)
+	at app.dayflow.acceptance.EditorValidationAcceptanceTest.v2_categoryRejected_errorVisibleAndActionsReachable(EditorValidationAcceptanceTest.kt:212)
+
+FAILURES!!!
+Tests run: 16,  Failures: 2
+
+
+INSTRUMENTATION_CODE: -1

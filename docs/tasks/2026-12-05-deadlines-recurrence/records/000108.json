@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "sequence": 108,
+  "recorded_at": "2026-12-06T04:43:14.827Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D046",
+    "worker_id": "W-investigator",
+    "mode": "new",
+    "role": "dayflow-bug-investigator",
+    "runtime_id": null,
+    "profile": {
+      "model": "opus",
+      "effort": "xhigh"
+    },
+    "phase": "diagnose",
+    "group": "G-p003-1",
+    "dependencies": [],
+    "ownership": [
+      "READ ONLY (repository)",
+      "emulator-5556"
+    ],
+    "snapshot": null,
+    "prompt_path": "agents/046-investigator-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/046-investigator-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "016587de310ae0e46033eaf3aca8f5f55961e555764a9976eceff28c4b1d417e"
+  }
+}

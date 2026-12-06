@@ -1,0 +1,58 @@
+package app.dayflow.planner
+
+import app.dayflow.task.Occurrence
+import app.dayflow.task.RepeatRule
+import app.dayflow.task.Task
+import kotlinx.datetime.LocalDate
+
+/** Which scopes a recurring edit or delete offers before it is saved (F-10). */
+enum class ScopeChoice {
+    /** Ask nothing; save or delete with "This occurrence". */
+    NONE,
+
+    /** Offer "This occurrence" and "This and following". */
+    BOTH,
+
+    /** Offer only "This and following". */
+    FOLLOWING_ONLY,
+}
+
+/** Repeat shown in the editor for [task]: its rule while it repeats after this occurrence, else null (F-5). */
+fun initialRepeat(task: Task): RepeatRule? = task.occurrence?.takeIf { it.repeatsAfter }?.rule
+
+/**
+ * NONE: no occurrence, or !repeatsAfter (F-5) without the case below, or only week changed / nothing changed.
+ * FOLLOWING_ONLY: repeat differs from initial.repeat, or a repeat is added to an occurrence that no longer repeats while
+ * another active piece of its chain covers it ([Occurrence.chainActiveAfter]): saving replaces that piece's later
+ * unfinished occurrences, so the editor confirms first (agent UX default pending owner review, K-4).
+ * BOTH: title, category, notes or dueDate differ.
+ *
+ * A repeat change wins over other changes, because "This occurrence" cannot change the repeat. Title and notes are
+ * compared as they would be saved (C-6): the title trimmed, blank notes as absent, so whitespace-only edits ask nothing.
+ */
+fun saveScopeChoice(occurrence: Occurrence?, initial: EditorFields, edited: EditorFields): ScopeChoice = when {
+    occurrence == null -> ScopeChoice.NONE
+    !occurrence.repeatsAfter ->
+        if (occurrence.chainActiveAfter && edited.repeat != null) ScopeChoice.FOLLOWING_ONLY else ScopeChoice.NONE
+    edited.repeat != initial.repeat -> ScopeChoice.FOLLOWING_ONLY
+    edited.title.trim() != initial.title.trim() ||
+        edited.category != initial.category ||
+        edited.notes.takeUnless { it.isBlank() } != initial.notes.takeUnless { it.isBlank() } ||
+        edited.dueDate != initial.dueDate -> ScopeChoice.BOTH
+    else -> ScopeChoice.NONE
+}
+
+/**
+ * The date whose weekday the Repeat rule text describes (R-4): the occurrence date of a task that repeats after this
+ * occurrence while the due date is unchanged in this edit (a "This and following" save then anchors there, even when
+ * this occurrence's own due date was moved), otherwise the edited due date. Null without a due date.
+ */
+fun repeatRuleDate(occurrence: Occurrence?, initial: EditorFields, edited: EditorFields): LocalDate? =
+    if (occurrence != null && occurrence.repeatsAfter && edited.dueDate == initial.dueDate) {
+        occurrence.occurrenceDate
+    } else {
+        edited.dueDate
+    }
+
+/** BOTH if [task] repeats after this occurrence, else NONE. */
+fun deleteScopeChoice(task: Task): ScopeChoice = if (task.isRecurring) ScopeChoice.BOTH else ScopeChoice.NONE

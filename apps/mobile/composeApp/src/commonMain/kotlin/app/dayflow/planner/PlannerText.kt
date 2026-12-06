@@ -1,6 +1,7 @@
 package app.dayflow.planner
 
 import app.dayflow.task.Category
+import app.dayflow.task.RepeatRule
 import app.dayflow.task.TaskInputError
 import app.dayflow.task.countCodePoints
 import kotlin.math.absoluteValue
@@ -13,11 +14,13 @@ object PlannerText {
     const val LOADING = "Loading tasks…"
     const val LOAD_FAILED = "Couldn't load tasks for this week."
     const val TRY_AGAIN = "Try again"
-    const val THIS_WEEK = "This week"
     const val NOTES_INDICATOR = "Notes"
-    const val CURRENT_WEEK = "Current week"
-    const val NEXT_WEEK = "Next week"
-    const val LAST_WEEK = "Last week"
+    const val DUE_TODAY = "Due today"
+    /** Collapses "Due today" back to its three-row preview. */
+    const val SHOW_FEWER = "Show fewer"
+    const val DUE_LOAD_FAILED = "Couldn't load due tasks."
+    const val RETURN_TO_CURRENT_WEEK = "Return to current week"
+    const val CURRENT_WEEK_SUFFIX = "current week"
 
     // Category chooser
     const val CHOOSE_CATEGORY = "Choose a category"
@@ -33,6 +36,22 @@ object PlannerText {
     const val NOTES_OPTIONAL = "Notes (optional)"
     const val WEEK = "Week"
     const val CHANGE = "Change"
+    const val DUE_DATE = "Due date"
+    const val NO_DUE_DATE = "None"
+    const val TODAY = "Today"
+    const val TOMORROW = "Tomorrow"
+    const val PICK_DATE = "Pick date"
+    const val CLEAR = "Clear"
+    const val REPEAT = "Repeat"
+    const val CHOOSE_DUE_DATE = "Choose a due date"
+    const val CHOOSE_FIRST_DUE_DATE = "Choose the first due date"
+    const val OK = "OK"
+
+    // Scope prompts for repeating tasks
+    const val SAVE_SCOPE_MESSAGE = "This task repeats. Which occurrences should change?"
+    const val SAVE_FOLLOWING_MESSAGE = "Changing the repeat changes this and the following occurrences."
+    const val THIS_OCCURRENCE = "This occurrence"
+    const val THIS_AND_FOLLOWING = "This and following"
 
     // Save failures
     const val SAVE_FAILED = "Couldn't save the task. Your changes are still here."
@@ -49,6 +68,8 @@ object PlannerText {
     const val DELETE_CONFIRM_MESSAGE = "Are you sure you want to delete?"
     const val DELETE = "Delete"
     const val DELETE_FAILED = "Couldn't delete the task. Your changes are still here."
+    const val DELETE_THIS_OCCURRENCE = "Delete this occurrence"
+    const val DELETE_THIS_AND_FOLLOWING = "Delete this and following"
 
     // Message actions
     const val SHOW = "Show"
@@ -56,7 +77,6 @@ object PlannerText {
     // Accessibility labels
     const val BACK = "Back"
     const val PREVIOUS_WEEK_LABEL = "Previous week"
-    const val CURRENT_WEEK_LABEL = "Go to current week"
     const val NEXT_WEEK_LABEL = "Next week"
     const val EDIT_LABEL = "Edit"
     const val MOVE_EARLIER_LABEL = "Move to previous week"
@@ -69,6 +89,39 @@ object PlannerText {
     const val COLLAPSE = "Collapse"
 
     fun addToCategoryLabel(category: Category): String = "Add task to ${category.displayName}"
+
+    /** The visible "Overdue (N)" section toggle. */
+    fun overdueHeader(count: Int): String = "Overdue ($count)"
+
+    /** The "Due today" section's spoken heading, for example "Due today, 2 tasks". */
+    fun dueTodayHeaderLabel(count: Int): String = "$DUE_TODAY, ${taskCount(count)}"
+
+    /** The "Overdue" toggle's spoken text, for example "Overdue, 4 tasks". */
+    fun overdueHeaderLabel(count: Int): String = "Overdue, ${taskCount(count)}"
+
+    /** Expands "Due today" inline. */
+    fun showAllDue(count: Int): String = "Show all $count"
+
+    private fun taskCount(count: Int): String = if (count == 1) "1 task" else "$count tasks"
+
+    /** The Repeat choice names. */
+    fun repeatName(rule: RepeatRule?): String = when (rule) {
+        null -> "None"
+        RepeatRule.DAILY -> "Daily"
+        RepeatRule.WEEKLY -> "Weekly"
+    }
+
+    /** The rule in plain words before Save: "Repeats daily" or "Repeats every Saturday" ([weekday] of the due date). */
+    fun repeatRuleText(rule: RepeatRule, weekday: String): String = when (rule) {
+        RepeatRule.DAILY -> "Repeats daily"
+        RepeatRule.WEEKLY -> "Repeats every $weekday"
+    }
+
+    /** A due label for a date other than today, for example "Due Fri 11 Dec". */
+    fun dueOn(date: String): String = "Due $date"
+
+    /** The label of an unfinished task past its due date, for example "Overdue · 4 Dec" (U+00B7, ordinary spaces). */
+    fun overdueSince(date: String): String = "Overdue · $date"
 
     /** The visible header count: "3/6" means three of six tasks completed. */
     fun countText(completed: Int, total: Int): String = "$completed/$total"

@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "sequence": 45,
+  "recorded_at": "2026-12-05T20:02:30.551Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D019",
+    "worker_id": "W-impl",
+    "mode": "resume",
+    "role": "dayflow-implementer",
+    "runtime_id": "a23e3bcb0ecf4941e",
+    "profile": {
+      "model": "opus",
+      "effort": "high"
+    },
+    "phase": "repair",
+    "group": "G14",
+    "dependencies": [
+      "D018"
+    ],
+    "ownership": [
+      "apps/mobile/composeApp/src/commonMain/**",
+      "apps/mobile/composeApp/src/androidMain/**",
+      "apps/mobile/composeApp/schemas/**",
+      "apps/mobile/androidApp/**"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/019-implementer-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/019-implementer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "08fb64b56a5fe2e3697d73303f5aeb92005e090598f98fbf06ad7674be420fb0"
+  }
+}

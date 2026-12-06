@@ -102,9 +102,6 @@ internal val LocalDayflowColors: ProvidableCompositionLocal<DayflowColors> =
 
 /** Dayflow type styles with no Material 3 role of their own (font size / line height in sp, DESIGN.md). */
 internal object DayflowTextStyles {
-    /** 24/32 semibold: the header's "This week" action. */
-    val weekAction = TextStyle(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
-
     /** 18/24 semibold: category names. */
     val categoryName = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
 

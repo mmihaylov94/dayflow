@@ -20,12 +20,23 @@ import kotlinx.datetime.TimeZone
 /** Delivers system Back to shared code; each platform host supplies its own (Android: `BackHandler`). */
 typealias PlatformBackHandler = @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit
 
-/** Shared root composable. Platform hosts call this with the task store and a back handler; no platform APIs here. */
+/**
+ * Lets the platform tell shared code that the local date may have changed: it calls `onChange` when the app resumes and
+ * when the system time, date or time zone changes (Android: lifecycle ON_RESUME and a not-exported receiver). Local
+ * midnight itself is handled by the planner's own timer.
+ */
+typealias PlatformDateChangeEffect = @Composable (onChange: () -> Unit) -> Unit
+
+/**
+ * Shared root composable. Platform hosts call this with the task store, a back handler and optionally a date-change
+ * effect (the default does nothing, so hosts without one still compile); no platform APIs here.
+ */
 @Composable
-fun App(tasks: TaskOperations, backHandler: PlatformBackHandler) {
+fun App(tasks: TaskOperations, backHandler: PlatformBackHandler, dateChangeEffect: PlatformDateChangeEffect = {}) {
     DayflowTheme {
         val viewModel = viewModel { WeeklyPlannerViewModel(tasks, Clock.System, TimeZone::currentSystemDefault) }
         val state = viewModel.uiState
+        dateChangeEffect(viewModel::onDateMayHaveChanged)
         // Hoisted so the scroll position and messages survive opening and closing the editor.
         val listState = rememberLazyListState()
         val snackbarHostState = remember { SnackbarHostState() }
@@ -51,6 +62,7 @@ fun App(tasks: TaskOperations, backHandler: PlatformBackHandler) {
         if (editor != null) {
             TaskEditorScreen(
                 editor = editor,
+                today = state.today,
                 snackbarHostState = snackbarHostState,
                 backHandler = backHandler,
                 onTitleChange = viewModel::updateTitle,
@@ -68,6 +80,15 @@ fun App(tasks: TaskOperations, backHandler: PlatformBackHandler) {
                 onDismissDelete = viewModel::dismissEditorDelete,
                 onConfirmDelete = viewModel::confirmEditorDelete,
                 onRetryDelete = viewModel::retryEditorDelete,
+                onSetDueToday = viewModel::setDueToday,
+                onSetDueTomorrow = viewModel::setDueTomorrow,
+                onOpenDuePicker = viewModel::openDuePicker,
+                onPickDate = viewModel::pickDate,
+                onDismissDatePicker = viewModel::dismissDatePicker,
+                onClearDueDate = viewModel::clearDueDate,
+                onSelectRepeat = viewModel::selectRepeat,
+                onChooseSaveScope = viewModel::chooseSaveScope,
+                onDismissScopePrompt = viewModel::dismissScopePrompt,
             )
         } else {
             WeeklyPlannerScreen(
@@ -90,6 +111,9 @@ fun App(tasks: TaskOperations, backHandler: PlatformBackHandler) {
                 onDismissDelete = viewModel::dismissDelete,
                 onConfirmDelete = viewModel::confirmDelete,
                 onToggleCompletionBySwipe = viewModel::toggleCompletionBySwipe,
+                onShowAllDue = viewModel::toggleDueTodayExpanded,
+                onToggleOverdue = viewModel::toggleOverdueExpanded,
+                onRetryDueOverview = viewModel::retryDueOverview,
             )
         }
     }

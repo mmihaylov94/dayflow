@@ -1,0 +1,8 @@
+Assignment: D018, dayflow-code-reviewer, W-reviewer, resume, targeted re-review (repair round 1)
+Goal and done condition: Verify the fixes for your findings 1-5 and close (or not) your gate using actual check results. Read decisions.md R-1..R-6 and C-13 (repair design: series chains), agents/015-implementer-result.md (incl. "Choices where C-13 was silent" 1-6 — assess especially choice 5: re-enabling repeat after a stopped chain can leave completed old-chain rows beside new occurrences on the same dates), and the changed paths in evidence/002-delta-from-001.json. New tests: TaskSeriesChainTest.kt (23), OccurrenceTest/EditorScopeTest additions, fake R-4 change (agents/017-test-writer-result.md).
+Check results (actual):
+- Snapshot 001 (your original review snapshot): D012 — `:composeApp:checkSharedSources build :composeApp:assembleAndroidDeviceTest` exit 0; 548 host tests, 0 failed; lint 0 errors / 2 known warnings; schema files unchanged by build; fingerprint stable 8413b4d6…745f (agents/012-test-writer-result.md).
+- Snapshot 002 (current, fingerprint 52518062…9dc5): D017 — same route exit 0; 581 host tests, 0 failed/0 skipped; lint 0 errors / 2 warnings; 2.json stable across the build; fingerprint equal before/after (agents/017-test-writer-result.md). Not run: device/emulator, CI.
+State: snapshot 002 frozen (evidence/002-snapshot.md). Repair round 1 of max 2.
+Ownership: READ ONLY. Reread only changed files/behaviour; no broad re-audit.
+Return: per original finding fixed/not fixed with evidence; any new must-fix introduced by the repair; gate verdict for the reviewed scope; remaining evidence gaps (device acceptance pending).

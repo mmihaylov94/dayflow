@@ -1,0 +1,1 @@
+Partial result: the agent stopped at its 50-turn limit (64 tool uses, about 12 min) while still calling tools, and produced no report. The runtime returned only a notice that it had stopped. Not a pass. The coordinator resumes it once (D047) and asks it to report its findings without further probing.

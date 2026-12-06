@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "sequence": 56,
+  "recorded_at": "2026-12-05T20:26:14.796Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "repair",
+    "next_action": "Await the owner's answer to clarifications.md Q5 (third repair round for N4, deliver as is, or stop).",
+    "open_items": [
+      "Owner decision on N4 after the repair limit (Q5)",
+      "R-10 re-entry timing gap (should-fix)",
+      "Apply docs",
+      "verification.md and audit export",
+      "Delivery PR and CI"
+    ],
+    "summary": "D023 re-review on snapshot 003: N1-N3 and R-11 fixed; residual must-fix N4 (chain position in re-enable start and split lower bound) and should-fix R-10 re-entry gap. Repair rounds 2/2 used, so blocked on the owner. Final-APK emulator: v1->v2 upgrade in place on the final schema keeps all 23 v1 rows identical (hash 00082b74...); R-10 observed path fixed (overview visible after save); many due tasks (Show all 5) at 100% and 200% OK; HeaderSemanticsAcceptanceTest 3/3 OK."
+  },
+  "evidence": null
+}

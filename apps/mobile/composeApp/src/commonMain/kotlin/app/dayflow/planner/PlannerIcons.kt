@@ -54,6 +54,15 @@ internal object PlannerIcons {
         )
     }
 
+    /** `today`, v17: the header's return-to-current-week mark, shown inside the range away from the current week. */
+    val Today: ImageVector by lazy {
+        materialIcon(
+            "Today",
+            "M19,3h-1L18,1h-2v2L8,3L8,1L6,1v2L5,3c-1.11,0 -1.99,0.9 -1.99,2L3,19c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2" +
+                "L21,5c0,-1.1 -0.9,-2 -2,-2zM19,19L5,19L5,8h14v11zM7,10h5v5L7,15z",
+        )
+    }
+
     /** `arrow_back`, v17 (outlined set): the editor's Back button. Mirrored in right-to-left layouts. */
     val ArrowBack: ImageVector by lazy {
         materialIcon("ArrowBack", "M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z", autoMirror = true)

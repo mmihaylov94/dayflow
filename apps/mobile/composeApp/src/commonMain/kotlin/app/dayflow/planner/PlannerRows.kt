@@ -24,6 +24,86 @@ sealed interface PlannerRow {
     data class TaskItem(val task: Task) : PlannerRow {
         override val key: String get() = "task-${task.id.value}"
     }
+
+    /** The "Due today" section heading of the current week's due overview, with the number of tasks due today. */
+    data class DueTodayHeader(val count: Int) : PlannerRow {
+        override val key: String get() = "due-today-header"
+    }
+
+    /**
+     * A task in the due overview. The same task may also be listed under its category, so the key is prefixed by
+     * [section]; overview rows have a checkbox and open the editor, but no swipe actions.
+     */
+    data class DueItem(val task: Task, val section: DueSection) : PlannerRow {
+        override val key: String
+            get() = when (section) {
+                DueSection.TODAY -> "due-${task.id.value}"
+                DueSection.OVERDUE -> "overdue-${task.id.value}"
+            }
+    }
+
+    /**
+     * The "Due today" toggle below its tasks, shown only when more than [DUE_TODAY_PREVIEW] are due today: "Show all N"
+     * while collapsed and "Show fewer" while [isExpanded]. One key in both states, so focus stays on it when it flips.
+     */
+    data class DueTodayToggle(val count: Int, val isExpanded: Boolean) : PlannerRow {
+        override val key: String get() = "due-toggle"
+    }
+
+    /** The "Overdue (N)" toggle; the section starts collapsed. */
+    data class OverdueHeader(val count: Int, val isExpanded: Boolean) : PlannerRow {
+        override val key: String get() = "overdue-header"
+    }
+
+    /** "Couldn't load due tasks" with Try again. */
+    data object DueFailed : PlannerRow {
+        override val key: String get() = "due-failed"
+    }
+}
+
+/** The due-overview section a [PlannerRow.DueItem] belongs to. */
+enum class DueSection { TODAY, OVERDUE }
+
+/** "Due today" lists at most this many tasks until "Show all" is used. */
+const val DUE_TODAY_PREVIEW: Int = 3
+
+/**
+ * Whether this row's task shows its due label: category rows and Overdue rows do, while rows under the "Due today"
+ * heading do not, because the heading already says it.
+ */
+fun PlannerRow.showsDueLabel(): Boolean = when (this) {
+    is PlannerRow.TaskItem -> true
+    is PlannerRow.DueItem -> section == DueSection.OVERDUE
+    else -> false
+}
+
+/**
+ * The current week's due overview rows (O1): "Due today" only when tasks are due today, listing at most
+ * [DUE_TODAY_PREVIEW] of them unless [isDueTodayExpanded], then the toggle when more than [DUE_TODAY_PREVIEW] are due;
+ * then "Overdue (N)" when tasks are overdue, with its tasks only while [isOverdueExpanded]. Empty sections are hidden;
+ * a failed load shows one row.
+ */
+fun dueOverviewRows(
+    overview: DueOverviewState,
+    isDueTodayExpanded: Boolean,
+    isOverdueExpanded: Boolean,
+): List<PlannerRow> = when (overview) {
+    DueOverviewState.Hidden -> emptyList()
+    DueOverviewState.Failed -> listOf(PlannerRow.DueFailed)
+    is DueOverviewState.Loaded -> buildList {
+        val today = overview.dueToday
+        if (today.isNotEmpty()) {
+            add(PlannerRow.DueTodayHeader(today.size))
+            val shown = if (isDueTodayExpanded) today else today.take(DUE_TODAY_PREVIEW)
+            shown.forEach { add(PlannerRow.DueItem(it, DueSection.TODAY)) }
+            if (today.size > DUE_TODAY_PREVIEW) add(PlannerRow.DueTodayToggle(today.size, isDueTodayExpanded))
+        }
+        val overdue = overview.overdue
+        if (overdue.isNotEmpty()) {
+            add(PlannerRow.OverdueHeader(overdue.size, isOverdueExpanded))
+            if (isOverdueExpanded) overdue.forEach { add(PlannerRow.DueItem(it, DueSection.OVERDUE)) }
+        }
+    }
 }
 
 /**
@@ -40,12 +120,23 @@ fun plannerRows(content: WeekContent.Loaded, choices: Map<Category, Boolean>): L
     }
 }
 
-/** The rows of the selected week; empty while it is loading or failed. */
+/**
+ * The rows of the selected week, led by the due overview on the current week only; empty while the week is loading
+ * or failed.
+ */
 fun WeeklyPlannerUiState.plannerRows(): List<PlannerRow> {
     val loaded = content as? WeekContent.Loaded ?: return emptyList()
-    return plannerRows(loaded, expansionChoices[selectedWeek].orEmpty())
+    val overview = if (selectedWeek == currentWeek) {
+        dueOverviewRows(dueOverview, isDueTodayExpanded, isOverdueExpanded)
+    } else {
+        emptyList()
+    }
+    return overview + plannerRows(loaded, expansionChoices[selectedWeek].orEmpty())
 }
 
-/** The list index of [taskId]'s row; null while it is not shown (not loaded yet, or its category is collapsed). */
+/**
+ * The list index of [taskId]'s row under its category; null while it is not shown (not loaded yet, or its category is
+ * collapsed). Overview rows are never matched.
+ */
 fun List<PlannerRow>.rowIndexOf(taskId: TaskId): Int? =
     indexOfFirst { it is PlannerRow.TaskItem && it.task.id == taskId }.takeIf { it >= 0 }

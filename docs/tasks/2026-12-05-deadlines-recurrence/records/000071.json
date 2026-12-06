@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "sequence": 71,
+  "recorded_at": "2026-12-05T21:24:29.045Z",
+  "event": {
+    "type": "delivery",
+    "state": "published",
+    "evidence_path": "evidence/007-publication.md",
+    "head_sha": "11b29a1293e76940e6d823faddd6ff77279598a6",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/18",
+    "open_items": [
+      "Owner review of the P-21 implementation defaults and the two emulator observations",
+      "Spoken TalkBack (deferred as instructed)",
+      "Milestone follow-ups: Inbox, unfinished-task review, completion history, one reminder per task, R-14",
+      "Final agent-audit export after capture stops",
+      "Audit closure commit CI and ready transition: see PR #18 for the final head"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/007-publication.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "c9b34f381db0cbe7db57998b3d05c49d8dd21504e9b6aa368a94c02705428a11"
+  }
+}

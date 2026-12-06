@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "sequence": 15,
+  "recorded_at": "2026-12-05T18:46:24.333Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D007",
+    "worker_id": "W-test",
+    "mode": "resume",
+    "role": "dayflow-test-writer",
+    "runtime_id": "a7930c7679c805458",
+    "profile": {
+      "model": "sonnet",
+      "effort": "high"
+    },
+    "phase": "implement",
+    "group": "G5",
+    "dependencies": [
+      "D004",
+      "D005"
+    ],
+    "ownership": [
+      "apps/mobile/composeApp/src/commonTest/**",
+      "apps/mobile/composeApp/src/androidHostTest/**",
+      "apps/mobile/composeApp/src/androidDeviceTest/**"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/007-test-writer-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/007-test-writer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "6281483de00c4a03600376e8233cea419e46445c991152f90aa1265d653851d4"
+  }
+}

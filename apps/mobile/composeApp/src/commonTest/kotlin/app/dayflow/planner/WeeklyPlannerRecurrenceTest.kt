@@ -1,0 +1,665 @@
+package app.dayflow.planner
+
+import app.dayflow.task.Category
+import app.dayflow.task.ChangeScope
+import app.dayflow.task.Occurrence
+import app.dayflow.task.RepeatRule
+import app.dayflow.task.SeriesId
+import app.dayflow.task.Task
+import app.dayflow.testing.FakeTaskOperations
+import app.dayflow.testing.TestClock
+import app.dayflow.testing.testTask
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+
+/** The repeat, scope and deadline parts of the editor and the delete dialogs (R1, R3, R4, AC-20, AC-26, AC-28, AC-29). */
+class WeeklyPlannerRecurrenceTest {
+
+    /** Wednesday 9 December 2026; the week of Monday 7 December. */
+    private val clock = TestClock(Instant.parse("2026-12-09T09:00:00Z"))
+    private val thisWeek = week("2026-12-07")
+    private val nextWeek = thisWeek.next()
+    private val tasks = FakeTaskOperations(clock)
+
+    private fun TestScope.viewModel() = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, backgroundScope)
+
+    private fun date(text: String) = LocalDate.parse(text)
+
+    private fun occurrence(on: String, rule: RepeatRule = RepeatRule.WEEKLY, until: String? = null) =
+        Occurrence(SeriesId("series-x"), date(on), rule, until?.let(::date))
+
+    /** A weekly occurrence due Wednesday 9 December that repeats after itself. */
+    private fun recurring(id: String = "rec") =
+        testTask(id, weekStart = thisWeek, dueDate = date("2026-12-09"), occurrence = occurrence("2026-12-09"))
+
+    /** The same occurrence of a series stopped at it, so it no longer repeats (F-5, C-7). */
+    private fun stopped(id: String = "stopped") =
+        testTask(id, weekStart = thisWeek, dueDate = date("2026-12-09"), occurrence = occurrence("2026-12-09", until = "2026-12-09"))
+
+    private fun WeeklyPlannerViewModel.shown(id: String): Task = shownTasks().first { it.id.value == id }
+
+    private fun WeeklyPlannerViewModel.editor() = assertNotNull(uiState.editor)
+
+    // Opening the editor on a task
+
+    @Test
+    fun anOccurrenceOpensWithItsRuleAndAStoppedOneOpensWithRepeatNone() = runTest {
+        tasks.seed(recurring(), stopped())
+        val vm = viewModel()
+        runCurrent()
+
+        vm.startEditing(vm.shown("rec"))
+        assertEquals(RepeatRule.WEEKLY, vm.editor().fields.repeat)
+        assertEquals(RepeatRule.WEEKLY, vm.editor().initial.repeat)
+        assertTrue(vm.editor().isRecurring)
+        assertEquals(date("2026-12-09"), vm.editor().fields.dueDate)
+        vm.requestCloseEditor()
+
+        vm.startEditing(vm.shown("stopped"))
+        assertNull(vm.editor().fields.repeat)
+        assertFalse(vm.editor().isRecurring)
+        assertEquals(date("2026-12-09"), vm.editor().fields.dueDate)
+    }
+
+    @Test
+    fun aStoppedOccurrenceSavesWithoutAScopeQuestion() = runTest {
+        tasks.seed(stopped())
+        val vm = viewModel()
+        runCurrent()
+        vm.startEditing(vm.shown("stopped"))
+        vm.updateTitle("Renamed")
+        vm.updateNotes("Some notes")
+        vm.setDueTomorrow()
+
+        vm.save()
+        runCurrent()
+
+        assertNull(vm.uiState.editor)
+        assertEquals(listOf(ChangeScope.THIS_OCCURRENCE), tasks.editScopes)
+        assertEquals(1, tasks.editCalls)
+    }
+
+    // The scope question
+
+    @Test
+    fun aTaskThatNeverRepeatedSavesWithoutAQuestion() = runTest {
+        tasks.seed(testTask("plain", weekStart = thisWeek))
+        val vm = viewModel()
+        runCurrent()
+        vm.startEditing(vm.shown("plain"))
+        vm.updateTitle("Renamed")
+
+        vm.save()
+        runCurrent()
+
+        assertNull(vm.uiState.editor)
+        assertEquals(listOf(ChangeScope.THIS_OCCURRENCE), tasks.editScopes)
+    }
+
+    @Test
+    fun changingContentOfAnOccurrenceAsksAndRecordsTheChosenScope() = runTest {
+        tasks.seed(recurring())
+        val vm = viewModel()
+        runCurrent()
+        listOf(ChangeScope.THIS_OCCURRENCE, ChangeScope.THIS_AND_FOLLOWING).forEach { scope ->
+            vm.startEditing(vm.shown("rec"))
+            vm.updateTitle("Renamed for $scope")
+            val callsBefore = tasks.editCalls
+
+            vm.save()
+            assertEquals(ScopePrompt(allowThisOccurrence = true), vm.editor().scopePrompt)
+            assertEquals(callsBefore, tasks.editCalls, "nothing is saved before the answer")
+            vm.chooseSaveScope(scope)
+            runCurrent()
+
+            assertNull(vm.uiState.editor)
+            assertEquals(scope, tasks.editScopes.last())
+        }
+        assertEquals(listOf(ChangeScope.THIS_OCCURRENCE, ChangeScope.THIS_AND_FOLLOWING), tasks.editScopes)
+        assertEquals(2, tasks.editCalls)
+    }
+
+    @Test
+    fun everyContentFieldOfAnOccurrenceAsksButAWeekOnlyChangeDoesNot() = runTest {
+        tasks.seed(recurring())
+        val vm = viewModel()
+        runCurrent()
+        val changes = listOf<(WeeklyPlannerViewModel) -> Unit>(
+            { it.updateTitle("Other") },
+            { it.selectCategory(Category.EVENTS) },
+            { it.updateNotes("Notes") },
+            { it.setDueTomorrow() },
+        )
+        changes.forEach { change ->
+            vm.startEditing(vm.shown("rec"))
+            change(vm)
+            vm.save()
+            assertNotNull(vm.editor().scopePrompt)
+            vm.dismissScopePrompt()
+            vm.confirmDiscard()
+        }
+        assertEquals(0, tasks.editCalls)
+
+        vm.startEditing(vm.shown("rec"))
+        vm.moveEditorToNextWeek()
+        vm.save()
+        runCurrent()
+
+        assertNull(vm.uiState.editor)
+        assertEquals(listOf(ChangeScope.THIS_OCCURRENCE), tasks.editScopes)
+    }
+
+    @Test
+    fun saveWithNothingChangedOrOnlyWhitespaceAddedAsksNothing() = runTest {
+        tasks.seed(recurring())
+        val vm = viewModel()
+        runCurrent()
+        vm.startEditing(vm.shown("rec"))
+        vm.updateTitle(vm.editor().fields.title + "  ")
+        vm.updateNotes("   ")
+
+        vm.save()
+        runCurrent()
+
+        assertNull(vm.uiState.editor)
+        assertEquals(listOf(ChangeScope.THIS_OCCURRENCE), tasks.editScopes)
+    }
+
+    @Test
+    fun changingTheRepeatOffersOnlyThisAndFollowingAndIgnoresThisOccurrence() = runTest {
+        tasks.seed(recurring())
+        val vm = viewModel()
+        runCurrent()
+        vm.startEditing(vm.shown("rec"))
+        vm.selectRepeat(null)
+
+        vm.save()
+        assertEquals(ScopePrompt(allowThisOccurrence = false), vm.editor().scopePrompt)
+        vm.chooseSaveScope(ChangeScope.THIS_OCCURRENCE)
+        runCurrent()
+        assertNotNull(vm.editor().scopePrompt)
+        assertEquals(0, tasks.editCalls)
+
+        vm.chooseSaveScope(ChangeScope.THIS_AND_FOLLOWING)
+        runCurrent()
+
+        assertNull(vm.uiState.editor)
+        assertEquals(listOf(ChangeScope.THIS_AND_FOLLOWING), tasks.editScopes)
+        assertEquals(null, tasks.savedDrafts.single().repeat)
+    }
+
+    @Test
+    fun aRepeatChangeAlongsideContentChangesStillOffersOnlyThisAndFollowing() = runTest {
+        tasks.seed(recurring())
+        val vm = viewModel()
+        runCurrent()
+        vm.startEditing(vm.shown("rec"))
+        vm.updateTitle("Other")
+        vm.selectRepeat(RepeatRule.DAILY)
+
+        vm.save()
+
+        assertEquals(ScopePrompt(allowThisOccurrence = false), vm.editor().scopePrompt)
+    }
+
+    @Test
+    fun dismissingTheQuestionSavesNothingAndKeepsEveryEdit() = runTest {
+        tasks.seed(recurring())
+        val vm = viewModel()
+        runCurrent()
+        vm.startEditing(vm.shown("rec"))
+        vm.updateTitle("Kept edit")
+        vm.save()
+
+        vm.dismissScopePrompt()
+        runCurrent()
+
+        assertNull(vm.editor().scopePrompt)
+        assertEquals("Kept edit", vm.editor().fields.title)
+        assertEquals(0, tasks.editCalls)
+        assertFalse(vm.editor().isSaving)
+    }
+
+    @Test
+    fun aNewTaskNeverAsksEvenWithARepeat() = runTest {
+        val vm = viewModel()
+        runCurrent()
+        vm.startNewTask(Category.FITNESS)
+        vm.updateTitle("Run")
+        vm.selectRepeat(RepeatRule.WEEKLY)
+        vm.pickDate(date("2026-12-12"))
+
+        vm.save()
+        runCurrent()
+
+        assertNull(vm.uiState.editor)
+        assertEquals(1, tasks.createCalls)
+        assertEquals(emptyList(), tasks.editScopes)
+        val draft = tasks.savedDrafts.single()
+        assertEquals(RepeatRule.WEEKLY, draft.repeat)
+        assertEquals(date("2026-12-12"), draft.dueDate)
+    }
+
+    // Deleting
+
+    @Test
+    fun deletingAnOccurrenceFromTheListOffersBothScopesAndPassesTheChosenOne() = runTest {
+        tasks.seed(recurring("a"), recurring("b"))
+        val vm = viewModel()
+        runCurrent()
+
+        vm.requestDelete(vm.shown("a"))
+        assertEquals(true, vm.uiState.deleteConfirmation?.isRecurring)
+        vm.confirmDelete(ChangeScope.THIS_AND_FOLLOWING)
+        runCurrent()
+
+        vm.requestDelete(vm.shown("b"))
+        vm.confirmDelete()
+        runCurrent()
+
+        assertEquals(listOf(ChangeScope.THIS_AND_FOLLOWING, ChangeScope.THIS_OCCURRENCE), tasks.deleteScopes)
+    }
+
+    @Test
+    fun aTaskThatDoesNotRepeatDeletesWithThisOccurrenceWhateverIsPassed() = runTest {
+        tasks.seed(testTask("plain", weekStart = thisWeek), stopped())
+        val vm = viewModel()
+        runCurrent()
+
+        vm.requestDelete(vm.shown("plain"))
+        assertEquals(false, vm.uiState.deleteConfirmation?.isRecurring)
+        vm.confirmDelete(ChangeScope.THIS_AND_FOLLOWING)
+        runCurrent()
+        vm.requestDelete(vm.shown("stopped"))
+        assertEquals(false, vm.uiState.deleteConfirmation?.isRecurring)
+        vm.confirmDelete(ChangeScope.THIS_AND_FOLLOWING)
+        runCurrent()
+
+        assertEquals(listOf(ChangeScope.THIS_OCCURRENCE, ChangeScope.THIS_OCCURRENCE), tasks.deleteScopes)
+    }
+
+    @Test
+    fun deletingFromTheEditorUsesTheScopeOnlyForARepeatingTask() = runTest {
+        tasks.seed(recurring("rec"), testTask("plain", weekStart = thisWeek))
+        val vm = viewModel()
+        runCurrent()
+
+        vm.startEditing(vm.shown("rec"))
+        vm.requestDeleteFromEditor()
+        vm.confirmEditorDelete(ChangeScope.THIS_AND_FOLLOWING)
+        runCurrent()
+        assertNull(vm.uiState.editor)
+
+        vm.startEditing(vm.shown("plain"))
+        vm.requestDeleteFromEditor()
+        vm.confirmEditorDelete(ChangeScope.THIS_AND_FOLLOWING)
+        runCurrent()
+
+        assertEquals(listOf(ChangeScope.THIS_AND_FOLLOWING, ChangeScope.THIS_OCCURRENCE), tasks.deleteScopes)
+    }
+
+    @Test
+    fun aFailedScopedDeleteIsRetriedWithTheSameScope() = runTest {
+        tasks.seed(recurring())
+        tasks.deleteFailures += IllegalStateException("disk")
+        val vm = viewModel()
+        runCurrent()
+        vm.requestDelete(vm.shown("rec"))
+        vm.confirmDelete(ChangeScope.THIS_AND_FOLLOWING)
+        runCurrent()
+
+        val message = assertIs<PlannerMessage.DeletionFailed>(vm.uiState.message)
+        assertEquals(ChangeScope.THIS_AND_FOLLOWING, message.scope)
+        vm.onMessageAction(message)
+        runCurrent()
+
+        assertEquals(listOf(ChangeScope.THIS_AND_FOLLOWING, ChangeScope.THIS_AND_FOLLOWING), tasks.deleteScopes)
+        assertEquals(emptyList(), tasks.tasks)
+    }
+
+    @Test
+    fun aFailedEditorDeleteIsRetriedWithTheSameScope() = runTest {
+        tasks.seed(recurring())
+        tasks.deleteFailures += IllegalStateException("disk")
+        val vm = viewModel()
+        runCurrent()
+        vm.startEditing(vm.shown("rec"))
+        vm.requestDeleteFromEditor()
+        vm.confirmEditorDelete(ChangeScope.THIS_AND_FOLLOWING)
+        runCurrent()
+        assertTrue(vm.editor().deleteFailed)
+
+        vm.retryEditorDelete()
+        runCurrent()
+
+        assertEquals(listOf(ChangeScope.THIS_AND_FOLLOWING, ChangeScope.THIS_AND_FOLLOWING), tasks.deleteScopes)
+        assertNull(vm.uiState.editor)
+    }
+
+    // Due date and repeat in the editor (D1, D2, R1, AC-20, AC-26)
+
+    @Test
+    fun todayAndTomorrowSetTheDueDateAndLeaveTheWeekAlone() = runTest {
+        val vm = viewModel()
+        runCurrent()
+        vm.startNewTask(Category.WORK_TASKS)
+        vm.moveEditorToNextWeek()
+
+        vm.setDueToday()
+        assertEquals(date("2026-12-09"), vm.editor().fields.dueDate)
+        vm.setDueTomorrow()
+        assertEquals(date("2026-12-10"), vm.editor().fields.dueDate)
+        assertEquals(nextWeek, vm.editor().fields.week)
+    }
+
+    @Test
+    fun movingTheWeekKeepsTheDueDateAndClearingTheDueDateKeepsTheWeek() = runTest {
+        val vm = viewModel()
+        runCurrent()
+        vm.startNewTask(Category.WORK_TASKS)
+        vm.setDueToday()
+
+        vm.moveEditorToNextWeek()
+        vm.moveEditorToNextWeek()
+        assertEquals(date("2026-12-09"), vm.editor().fields.dueDate)
+        vm.clearDueDate()
+
+        assertNull(vm.editor().fields.dueDate)
+        assertEquals(nextWeek.next(), vm.editor().fields.week)
+    }
+
+    @Test
+    fun aWeekOnlyTaskStaysQuickToCreate() = runTest {
+        val vm = viewModel()
+        runCurrent()
+        vm.startNewTask(Category.WORK_TASKS)
+        vm.updateTitle("Plan")
+
+        vm.save()
+        runCurrent()
+
+        val draft = tasks.savedDrafts.single()
+        assertNull(draft.dueDate)
+        assertNull(draft.repeat)
+        assertNull(vm.uiState.editor)
+    }
+
+    @Test
+    fun pickDateOpensThePickerAndTheConfirmedDateBecomesTheDueDate() = runTest {
+        val vm = viewModel()
+        runCurrent()
+        vm.startNewTask(Category.WORK_TASKS)
+
+        vm.openDuePicker()
+        assertEquals(DatePickerPurpose.Due, vm.editor().datePicker)
+        vm.dismissDatePicker()
+        assertNull(vm.editor().datePicker)
+        assertNull(vm.editor().fields.dueDate)
+
+        vm.openDuePicker()
+        vm.pickDate(date("2027-01-03"))
+
+        assertNull(vm.editor().datePicker)
+        assertEquals(date("2027-01-03"), vm.editor().fields.dueDate)
+        assertTrue(vm.editor().hasUnsavedChanges)
+    }
+
+    @Test
+    fun choosingARepeatWithoutADueDateAsksForTheFirstDateAndCancellingLeavesNone() = runTest {
+        val vm = viewModel()
+        runCurrent()
+        vm.startNewTask(Category.WORK_TASKS)
+
+        vm.selectRepeat(RepeatRule.WEEKLY)
+        assertEquals(DatePickerPurpose.RepeatStart(RepeatRule.WEEKLY), vm.editor().datePicker)
+        assertNull(vm.editor().fields.repeat)
+        vm.dismissDatePicker()
+
+        assertNull(vm.editor().datePicker)
+        assertNull(vm.editor().fields.repeat)
+        assertNull(vm.editor().fields.dueDate)
+        assertFalse(vm.editor().hasUnsavedChanges)
+    }
+
+    @Test
+    fun confirmingTheFirstDateSetsTheDueDateAndTheRepeatTogether() = runTest {
+        val vm = viewModel()
+        runCurrent()
+        vm.startNewTask(Category.WORK_TASKS)
+        vm.selectRepeat(RepeatRule.DAILY)
+
+        vm.pickDate(date("2026-12-12"))
+
+        assertEquals(date("2026-12-12"), vm.editor().fields.dueDate)
+        assertEquals(RepeatRule.DAILY, vm.editor().fields.repeat)
+        assertNull(vm.editor().datePicker)
+    }
+
+    @Test
+    fun choosingARepeatWithADueDateAppliesItAtOnce() = runTest {
+        val vm = viewModel()
+        runCurrent()
+        vm.startNewTask(Category.WORK_TASKS)
+        vm.setDueToday()
+
+        vm.selectRepeat(RepeatRule.WEEKLY)
+
+        assertEquals(RepeatRule.WEEKLY, vm.editor().fields.repeat)
+        assertNull(vm.editor().datePicker)
+        vm.selectRepeat(null)
+        assertNull(vm.editor().fields.repeat)
+        assertEquals(date("2026-12-09"), vm.editor().fields.dueDate)
+    }
+
+    @Test
+    fun clearIsIgnoredWhileARepeatIsSetAndWorksOnceItIsNone() = runTest {
+        val vm = viewModel()
+        runCurrent()
+        vm.startNewTask(Category.WORK_TASKS)
+        vm.setDueToday()
+        vm.selectRepeat(RepeatRule.WEEKLY)
+
+        vm.clearDueDate()
+        assertEquals(date("2026-12-09"), vm.editor().fields.dueDate)
+        assertEquals(RepeatRule.WEEKLY, vm.editor().fields.repeat)
+
+        vm.selectRepeat(null)
+        vm.clearDueDate()
+        assertNull(vm.editor().fields.dueDate)
+    }
+
+    @Test
+    fun theDueAndRepeatActionsAreIgnoredWhileSaving() = runTest {
+        tasks.saveGate = CompletableDeferred<Unit>()
+        val vm = viewModel()
+        runCurrent()
+        vm.startNewTask(Category.WORK_TASKS)
+        vm.updateTitle("Plan")
+        vm.save()
+        runCurrent()
+        assertTrue(vm.editor().isSaving)
+
+        vm.setDueToday()
+        vm.selectRepeat(RepeatRule.DAILY)
+        vm.openDuePicker()
+
+        assertNull(vm.editor().fields.dueDate)
+        assertNull(vm.editor().fields.repeat)
+        assertNull(vm.editor().datePicker)
+    }
+
+    // "Saved to…" (F-8)
+
+    @Test
+    fun editingFromTheOverviewWithoutChangingTheWeekClosesQuietlyAndKeepsTheBrowsedWeek() = runTest {
+        tasks.seed(testTask("cross", weekStart = nextWeek, dueDate = date("2026-12-09")))
+        val vm = viewModel()
+        runCurrent()
+        val overviewTask = (vm.uiState.dueOverview as DueOverviewState.Loaded).dueToday.single()
+
+        vm.startEditing(overviewTask)
+        vm.updateTitle("Renamed from overview")
+        vm.save()
+        runCurrent()
+
+        assertNull(vm.uiState.editor)
+        assertNull(vm.uiState.message)
+        assertNull(vm.uiState.pendingReveal)
+        assertEquals(thisWeek, vm.uiState.selectedWeek)
+        assertEquals("Renamed from overview", tasks.tasks.single().title)
+        assertEquals(nextWeek, tasks.tasks.single().weekStart)
+    }
+
+    @Test
+    fun movingAnOverviewTaskToAnotherWeekOffersSavedTo() = runTest {
+        tasks.seed(testTask("cross", weekStart = nextWeek, dueDate = date("2026-12-09")))
+        val vm = viewModel()
+        runCurrent()
+        vm.startEditing((vm.uiState.dueOverview as DueOverviewState.Loaded).dueToday.single())
+        vm.moveEditorToNextWeek()
+
+        vm.save()
+        runCurrent()
+
+        val message = assertIs<PlannerMessage.SavedToWeek>(vm.uiState.message)
+        assertEquals(nextWeek.next(), message.week)
+        assertEquals(thisWeek, vm.uiState.selectedWeek)
+    }
+
+    @Test
+    fun movingAnOverviewTaskIntoTheBrowsedWeekRevealsItWithNoMessage() = runTest {
+        tasks.seed(testTask("cross", weekStart = nextWeek, dueDate = date("2026-12-09"), category = Category.FITNESS))
+        val vm = viewModel()
+        runCurrent()
+        vm.startEditing((vm.uiState.dueOverview as DueOverviewState.Loaded).dueToday.single())
+        vm.moveEditorToPreviousWeek()
+
+        vm.save()
+        runCurrent()
+
+        assertNull(vm.uiState.message)
+        assertNull(vm.uiState.editor)
+        assertEquals("cross", vm.uiState.pendingReveal?.taskId?.value)
+        assertTrue(vm.uiState.isExpanded(Category.FITNESS))
+        assertEquals(listOf("cross"), vm.shownTasks().map { it.id.value })
+    }
+
+    @Test
+    fun aNewTaskSavedToAnotherWeekOffersSavedTo() = runTest {
+        val vm = viewModel()
+        runCurrent()
+        vm.startNewTask(Category.WORK_TASKS)
+        vm.updateTitle("Later")
+        vm.moveEditorToNextWeek()
+
+        vm.save()
+        runCurrent()
+
+        val message = assertIs<PlannerMessage.SavedToWeek>(vm.uiState.message)
+        assertEquals(nextWeek, message.week)
+    }
+
+    @Test
+    fun editingATaskInTheBrowsedWeekRevealsItAsBefore() = runTest {
+        tasks.seed(testTask("t", weekStart = thisWeek))
+        val vm = viewModel()
+        runCurrent()
+        vm.startEditing(vm.shown("t"))
+        vm.updateTitle("Renamed")
+
+        vm.save()
+        runCurrent()
+
+        assertNull(vm.uiState.message)
+        assertEquals("t", vm.uiState.pendingReveal?.taskId?.value)
+    }
+
+    @Test
+    fun changingOnlyTheDueDateFromTheOverviewClosesQuietly() = runTest {
+        tasks.seed(testTask("t", weekStart = nextWeek, dueDate = date("2026-12-09")))
+        val vm = viewModel()
+        runCurrent()
+        vm.startEditing((vm.uiState.dueOverview as DueOverviewState.Loaded).dueToday.single())
+        vm.setDueTomorrow()
+
+        vm.save()
+        runCurrent()
+
+        assertNull(vm.uiState.message)
+        assertEquals(thisWeek, vm.uiState.selectedWeek)
+        assertEquals(date("2026-12-10"), tasks.tasks.single().dueDate)
+    }
+
+    // Re-enabling a repeat on a row whose chain still runs elsewhere (prompt 002 item 1)
+
+    /** A stopped occurrence, as the Dec 8 row of a chain whose later piece is still active (`chainActiveAfter`). */
+    private fun strayOccurrence(id: String = "stray") = testTask(
+        id,
+        weekStart = thisWeek,
+        dueDate = date("2026-12-09"),
+        occurrence = Occurrence(SeriesId("series-x"), date("2026-12-09"), RepeatRule.DAILY, date("2026-12-08"), chainActiveAfter = true),
+    )
+
+    @Test
+    fun reEnablingARepeatOnAStrayRowAsksBeforeReplacingTheFollowingOccurrences() = runTest {
+        tasks.seed(strayOccurrence())
+        val vm = viewModel()
+        runCurrent()
+        vm.startEditing(vm.shown("stray"))
+        assertNull(vm.editor().fields.repeat)
+        assertFalse(vm.editor().isRecurring)
+
+        vm.selectRepeat(RepeatRule.DAILY)
+        vm.save()
+
+        assertEquals(ScopePrompt(allowThisOccurrence = false), vm.editor().scopePrompt)
+        assertEquals(0, tasks.editCalls)
+        vm.chooseSaveScope(ChangeScope.THIS_AND_FOLLOWING)
+        runCurrent()
+        assertNull(vm.uiState.editor)
+        assertEquals(listOf(ChangeScope.THIS_AND_FOLLOWING), tasks.editScopes)
+        assertEquals(RepeatRule.DAILY, tasks.savedDrafts.single().repeat)
+    }
+
+    @Test
+    fun aStrayRowEditedWithoutARepeatSavesWithoutAQuestion() = runTest {
+        tasks.seed(strayOccurrence())
+        val vm = viewModel()
+        runCurrent()
+        vm.startEditing(vm.shown("stray"))
+        vm.updateTitle("Renamed")
+
+        vm.save()
+        runCurrent()
+
+        assertNull(vm.uiState.editor)
+        assertEquals(listOf(ChangeScope.THIS_OCCURRENCE), tasks.editScopes)
+    }
+
+    @Test
+    fun reEnablingARepeatOnAStoppedRowWithNoActivePieceAsksNothing() = runTest {
+        tasks.seed(stopped())
+        val vm = viewModel()
+        runCurrent()
+        vm.startEditing(vm.shown("stopped"))
+
+        vm.selectRepeat(RepeatRule.WEEKLY)
+        vm.save()
+        runCurrent()
+
+        assertNull(vm.uiState.editor)
+        assertEquals(listOf(ChangeScope.THIS_OCCURRENCE), tasks.editScopes)
+    }
+}

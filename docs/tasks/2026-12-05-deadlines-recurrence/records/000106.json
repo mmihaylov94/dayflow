@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "sequence": 106,
+  "recorded_at": "2026-12-06T03:54:40.364Z",
+  "event": {
+    "type": "delivery",
+    "state": "published",
+    "evidence_path": "evidence/013-p002-publication.md",
+    "head_sha": "525ec8440a0bc4e2c4a136621b3c9ee291fc4a22",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/18",
+    "open_items": [
+      "Owner review: remaining P-21 defaults and the K-4 confirmation (P-22)",
+      "K-6: Monday-first on API 26-33 not device-verified",
+      "Spoken TalkBack (deferred as instructed)",
+      "Milestone follow-ups: Inbox, unfinished-task review, completion history, one reminder per task",
+      "Final agent-audit export after capture stops",
+      "Audit closure commit CI and ready transition: see PR #18 for the final head"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/013-p002-publication.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "bc842baab306982b76f54d8c86caf14be08fb9fa795ae4213c79249e5ab62e20"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "sequence": 135,
+  "recorded_at": "2026-12-06T06:12:38.844Z",
+  "event": {
+    "type": "delivery",
+    "state": "published",
+    "evidence_path": "evidence/023-p003-publication.md",
+    "head_sha": "e463f1b2114b5fe261b50df0da630cfdfe5ab465",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/18",
+    "open_items": [
+      "Monday-first not device-verified on API 27-31 and 33-35 (expected; verified on API 26, 32 and 36)",
+      "R3-3 follow-up: API 26 first-run timeout robustness in MondayFirstDatePickerAcceptanceTest",
+      "Owner review: remaining P-21 defaults and the K-4 confirmation (P-22)",
+      "Spoken TalkBack (deferred as instructed)",
+      "Milestone follow-ups: Inbox, unfinished-task review, completion history, one reminder per task",
+      "Final agent-audit export after capture stops",
+      "Audit closure commit CI and ready transition: see PR #18 for the final head"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/023-p003-publication.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "0173fee27454bf8ecd4ee92b7059ce04a4e6f520769811afb8860e47e169bfc5"
+  }
+}

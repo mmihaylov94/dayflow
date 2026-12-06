@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "sequence": 70,
+  "recorded_at": "2026-12-05T20:43:02.959Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "deliver",
+    "next_action": "Export the audit, then commit, push and open the draft PR (dayflow-commit), then verify CI for the exact head (dayflow-ci).",
+    "open_items": [
+      "Audit export",
+      "Commit, push and draft PR",
+      "CI for the PR head",
+      "Owner review of the P-21 UI defaults and observations",
+      "Spoken TalkBack (deferred)",
+      "Follow-ups: Inbox, unfinished-task review, completion history, one reminder per task, R-14"
+    ],
+    "summary": "Review gate closed on snapshot 004 (D029). Docs applied (D028) with three coordinator prose fixes; final content is a docs-only delta from snapshot 004 (evidence/006-local-verification.md). Emulator acceptance complete across three passes."
+  },
+  "evidence": null
+}
