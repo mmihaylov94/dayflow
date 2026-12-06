@@ -110,5 +110,6 @@ Generated from immutable records. Recording times are not runtime start/finish t
 | 2026-12-05T23:17:41.212Z | result | D044 | completed [records/000103.json](../records/000103.json) · [agents/044-reviewer-result.md](../agents/044-reviewer-result.md) |
 | 2026-12-05T23:18:53.441Z | result | D045 | completed [records/000104.json](../records/000104.json) · [agents/045-docs-result.md](../agents/045-docs-result.md) |
 | 2026-12-05T23:20:20.357Z | checkpoint | — | deliver [records/000105.json](../records/000105.json) |
+| 2026-12-06T03:54:40.364Z | delivery | — | published [records/000106.json](../records/000106.json) · [evidence/013-p002-publication.md](../evidence/013-p002-publication.md) |
 
 Preserved handwritten history (not reconstructed as measured events): [records/legacy/status.md](../records/legacy/status.md).

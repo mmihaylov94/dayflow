@@ -1,10 +1,10 @@
 # Agent execution and token snapshot
 
-Generated: 2026-12-05T23:20:22.712Z. Report: fed9b6cd-94b0-4354-b135-e71a80982e68. **Provisional.**
+Generated: 2026-12-06T03:54:51.200Z. Report: 21779a76-2a33-4b1d-912e-19e28fce38e6. **Provisional.**
 
-Observed API requests: 1223. Total tokens with all fields present: 229090845.
+Observed API requests: 1237. Total tokens with all fields present: 232198457.
 
-Observed event span: 18831890 ms. API-request time: 15009023 ms. These are not summed agent/task wall time.
+Observed event span: 35301595 ms. API-request time: 15111838 ms. These are not summed agent/task wall time.
 
 | Task / role | Runtime models | Request effort | Active ms | Requests | Input | Output | Cache read | Cache write | State | Source |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
@@ -16,7 +16,7 @@ Observed event span: 18831890 ms. API-request time: 15009023 ms. These are not s
 | docs/tasks/2026-12-05-deadlines-recurrence / dayflow-planner | claude-opus-5-5 | high | 859476 | 30 | 64 | 83900 | 2898138 | 471274 | stopped | unavailable |
 | docs/tasks/2026-12-05-deadlines-recurrence / dayflow-code-reviewer | claude-opus-5-5 | xhigh | 2326630 | 117 | 3259 | 215523 | 19023695 | 2096764 | stopped | agent:custom |
 | docs/tasks/2026-12-05-deadlines-recurrence / compaction | claude-opus-5-5 | high | unavailable | 3 | 14036 | 21793 | 1092813 | 798 | request_observations | compact |
-| docs/tasks/2026-12-05-deadlines-recurrence / coordinator | claude-opus-5-5 | high | unavailable | 501 | 1090 | 448641 | 102786443 | 1193793 | request_observations | sdk |
+| docs/tasks/2026-12-05-deadlines-recurrence / coordinator | claude-opus-5-5 | high | unavailable | 515 | 1120 | 456422 | 105667603 | 1412434 | request_observations | sdk |
 | docs/tasks/2026-12-05-deadlines-recurrence / unattributed | claude-haiku-5-5 | medium | unavailable | 2 | 5917 | 50 | 0 | 0 | request_observations | generate_session_title |
 | docs/tasks/2026-12-05-deadlines-recurrence / unattributed | claude-opus-5-5 | high | unavailable | 21 | 10626 | 111 | 4703727 | 4479 | request_observations | prompt_suggestion |
 

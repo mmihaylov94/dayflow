@@ -16,5 +16,5 @@ Concise index; the immutable evidence is in the linked files.
 | Prompt 002: final content (docs-only delta from 010) | [evidence/012-prose-delta-from-010.json](evidence/012-prose-delta-from-010.json), [evidence/012-content.json](evidence/012-content.json) | Prose only (8 docs); checks retained |
 | Prompt 002: emulator (snapshot 010 APK) | [evidence/011-p002-emulator.md](evidence/011-p002-emulator.md), screenshots 17–29 | Pass: overview collapse/expand, row labels, en-US and en-GB pickers in both flows. Not on the device: the bug sequences (host only), the 200% second scroll, API 26–33 (K-6) |
 | Prompt 002: code review | [reviews/006-code.md](reviews/006-code.md) | Gate closed on snapshot 010 including the emulator results (D044) |
-| Prompt 002: CI on the final head | PR #18 | Recorded on the PR |
+| Prompt 002: CI on published head 525ec84 | [evidence/013-p002-publication.md](evidence/013-p002-publication.md) | Pass (all 3 required checks; 635 tests, lint 0 errors). Later heads: see PR #18 |
 | Spoken TalkBack | — | Deferred as instructed |
