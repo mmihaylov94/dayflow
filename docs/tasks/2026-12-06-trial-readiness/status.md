@@ -1,20 +1,24 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-06T10:31:41.023Z.
+Recorded through: 2026-12-06T10:42:07.667Z.
 
-Stage: delivery
+Stage: Delivery observed: published
 
-Next: Export audit, save outcome report, commit, push, open draft PR, wait for the three required checks, record publication, mark ready.
+Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
 
-Host check 003 green on 0354f278 (930 tests); device route done on API 26 and 36 incl. upgrade, worked example, inexact case, reboot delivery, icons, splash fix and cold launch; docs applied (D015, D016).
+Evidence: [evidence/004-publication.md](evidence/004-publication.md)
+
+PR: https://github.com/mmihaylov94/dayflow/pull/19
+Observed head: 84fd3de42ec295cfe6c3397aead3c961f316fd02
 
 Recorded open items:
-- Commit, PR, CI
-- Remote deletion of the two merged branches (denied by permission settings)
-- Owner review of defaults (S-05, copy, windows, cap, missed-delivery reasons, R1-1 relaxation, C-5 side effect, History 24-hour time)
-- Limitations R2-1, R2-3; Recents reopen observed once, not reproduced
+- Owner review of PR #19 and of the listed defaults (S-05, copy, late-delivery rules, ±6 window, 50 cap, R1-1 relaxation, C-5 side effect, History 24-hour time)
 - Spoken TalkBack (deferred by the owner)
+- Limitations R2-1, R2-2, R2-3; Recents reopen observed once, not reproduced
+- Remote deletion of feat/2026-12-05-android-redesign and feat/2026-12-05-deadlines-recurrence (denied by session permissions)
+- Final agent-audit export after capture stops
+- Audit closure commit CI and ready transition: see PR #19 for the final head
 
 | Worker | Role | Runtime ID | Reported state |
 | --- | --- | --- | --- |

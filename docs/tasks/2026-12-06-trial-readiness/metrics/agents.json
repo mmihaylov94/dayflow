@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-06T10:32:46.588Z",
+  "generated_at": "2026-12-06T10:42:10.228Z",
   "is_provisional": true,
   "scope": {
     "task_path": "docs/tasks/2026-12-06-trial-readiness",
@@ -11,7 +11,7 @@
   },
   "coverage": {
     "bound_sessions": 1,
-    "event_records": 833,
+    "event_records": 850,
     "unbound_event_records_excluded": 3,
     "identical_event_records_discarded": 0,
     "preserved_sessions": 0
@@ -21,22 +21,22 @@
     "unidentified_lifecycle_rows": 3,
     "coordinator_rows": 1,
     "other_rows": 2,
-    "api_request_count": 785,
+    "api_request_count": 802,
     "tokens": {
-      "input_tokens": 21215,
-      "output_tokens": 1047058,
-      "cache_read_tokens": 154515021,
-      "cache_creation_tokens": 4955144
+      "input_tokens": 21251,
+      "output_tokens": 1056019,
+      "cache_read_tokens": 158055665,
+      "cache_creation_tokens": 4982589
     },
     "token_field_coverage": {
-      "input_tokens": 785,
-      "output_tokens": 785,
-      "cache_read_tokens": 785,
-      "cache_creation_tokens": 785
+      "input_tokens": 802,
+      "output_tokens": 802,
+      "cache_read_tokens": 802,
+      "cache_creation_tokens": 802
     },
-    "total_tokens": 160538438,
-    "observed_event_span_ms": 12291293,
-    "api_duration_ms": 9775118,
+    "total_tokens": 164115524,
+    "observed_event_span_ms": 12917925,
+    "api_duration_ms": 9894797,
     "duplicate_requests_discarded": 0,
     "conflicting_request_duplicates": 0,
     "requests_without_identity": 0
@@ -101,8 +101,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-06T10:32:46.588Z",
-      "source_report_id": "48de77a0-d5f5-4716-b822-793c454655e1"
+      "source_generated_at": "2026-12-06T10:42:10.228Z",
+      "source_report_id": "b9d41d88-6d72-4b28-a2d7-9a7fffaf3f68"
     },
     {
       "task_path": "docs/tasks/2026-12-06-trial-readiness",
@@ -155,8 +155,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-06T10:32:46.588Z",
-      "source_report_id": "48de77a0-d5f5-4716-b822-793c454655e1"
+      "source_generated_at": "2026-12-06T10:42:10.228Z",
+      "source_report_id": "b9d41d88-6d72-4b28-a2d7-9a7fffaf3f68"
     },
     {
       "task_path": "docs/tasks/2026-12-06-trial-readiness",
@@ -216,8 +216,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-06T10:32:46.588Z",
-      "source_report_id": "48de77a0-d5f5-4716-b822-793c454655e1"
+      "source_generated_at": "2026-12-06T10:42:10.228Z",
+      "source_report_id": "b9d41d88-6d72-4b28-a2d7-9a7fffaf3f68"
     },
     {
       "task_path": "docs/tasks/2026-12-06-trial-readiness",
@@ -277,8 +277,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-06T10:32:46.588Z",
-      "source_report_id": "48de77a0-d5f5-4716-b822-793c454655e1"
+      "source_generated_at": "2026-12-06T10:42:10.228Z",
+      "source_report_id": "b9d41d88-6d72-4b28-a2d7-9a7fffaf3f68"
     },
     {
       "task_path": "docs/tasks/2026-12-06-trial-readiness",
@@ -331,8 +331,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-06T10:32:46.588Z",
-      "source_report_id": "48de77a0-d5f5-4716-b822-793c454655e1"
+      "source_generated_at": "2026-12-06T10:42:10.228Z",
+      "source_report_id": "b9d41d88-6d72-4b28-a2d7-9a7fffaf3f68"
     },
     {
       "task_path": "docs/tasks/2026-12-06-trial-readiness",
@@ -392,8 +392,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-06T10:32:46.588Z",
-      "source_report_id": "48de77a0-d5f5-4716-b822-793c454655e1"
+      "source_generated_at": "2026-12-06T10:42:10.228Z",
+      "source_report_id": "b9d41d88-6d72-4b28-a2d7-9a7fffaf3f68"
     },
     {
       "task_path": "docs/tasks/2026-12-06-trial-readiness",
@@ -453,8 +453,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-06T10:32:46.588Z",
-      "source_report_id": "48de77a0-d5f5-4716-b822-793c454655e1"
+      "source_generated_at": "2026-12-06T10:42:10.228Z",
+      "source_report_id": "b9d41d88-6d72-4b28-a2d7-9a7fffaf3f68"
     },
     {
       "task_path": "docs/tasks/2026-12-06-trial-readiness",
@@ -516,8 +516,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-06T10:32:46.588Z",
-      "source_report_id": "48de77a0-d5f5-4716-b822-793c454655e1"
+      "source_generated_at": "2026-12-06T10:42:10.228Z",
+      "source_report_id": "b9d41d88-6d72-4b28-a2d7-9a7fffaf3f68"
     },
     {
       "task_path": "docs/tasks/2026-12-06-trial-readiness",
@@ -579,8 +579,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-06T10:32:46.588Z",
-      "source_report_id": "48de77a0-d5f5-4716-b822-793c454655e1"
+      "source_generated_at": "2026-12-06T10:42:10.228Z",
+      "source_report_id": "b9d41d88-6d72-4b28-a2d7-9a7fffaf3f68"
     },
     {
       "task_path": "docs/tasks/2026-12-06-trial-readiness",
@@ -640,8 +640,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-06T10:32:46.588Z",
-      "source_report_id": "48de77a0-d5f5-4716-b822-793c454655e1"
+      "source_generated_at": "2026-12-06T10:42:10.228Z",
+      "source_report_id": "b9d41d88-6d72-4b28-a2d7-9a7fffaf3f68"
     },
     {
       "task_path": "docs/tasks/2026-12-06-trial-readiness",
@@ -693,8 +693,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "compaction",
-      "source_generated_at": "2026-12-06T10:32:46.588Z",
-      "source_report_id": "48de77a0-d5f5-4716-b822-793c454655e1"
+      "source_generated_at": "2026-12-06T10:42:10.228Z",
+      "source_report_id": "b9d41d88-6d72-4b28-a2d7-9a7fffaf3f68"
     },
     {
       "task_path": "docs/tasks/2026-12-06-trial-readiness",
@@ -718,36 +718,36 @@
       "activations": 0,
       "completed_activations": 0,
       "first_observed_at": "2026-12-06T07:07:02.932Z",
-      "last_observed_at": "2026-12-06T10:31:40.505Z",
-      "observed_span_ms": 12277573,
+      "last_observed_at": "2026-12-06T10:42:07.137Z",
+      "observed_span_ms": 12904205,
       "active_duration_ms": null,
       "observed_closed_interval_ms": null,
       "reported_completed_calls": 0,
       "reported_run_duration_ms": null,
       "reported_tool_count": null,
-      "api_request_count": 327,
-      "api_duration_ms": 2666464,
+      "api_request_count": 344,
+      "api_duration_ms": 2786143,
       "tokens": {
-        "input_tokens": 702,
-        "output_tokens": 217152,
-        "cache_read_tokens": 64519909,
-        "cache_creation_tokens": 718686
+        "input_tokens": 738,
+        "output_tokens": 226113,
+        "cache_read_tokens": 68060553,
+        "cache_creation_tokens": 746131
       },
       "token_field_coverage": {
-        "input_tokens": 327,
-        "output_tokens": 327,
-        "cache_read_tokens": 327,
-        "cache_creation_tokens": 327
+        "input_tokens": 344,
+        "output_tokens": 344,
+        "cache_read_tokens": 344,
+        "cache_creation_tokens": 344
       },
-      "total_tokens": 65456449,
+      "total_tokens": 69033535,
       "duplicate_requests_discarded": 0,
       "conflicting_request_duplicates": 0,
       "requests_without_identity": 0,
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "coordinator",
-      "source_generated_at": "2026-12-06T10:32:46.588Z",
-      "source_report_id": "48de77a0-d5f5-4716-b822-793c454655e1"
+      "source_generated_at": "2026-12-06T10:42:10.228Z",
+      "source_report_id": "b9d41d88-6d72-4b28-a2d7-9a7fffaf3f68"
     },
     {
       "task_path": "docs/tasks/2026-12-06-trial-readiness",
@@ -801,22 +801,23 @@
         "No agent ID or recognized coordinator source; usage is not assigned by timing."
       ],
       "observation_kind": "unattributed",
-      "source_generated_at": "2026-12-06T10:32:46.588Z",
-      "source_report_id": "48de77a0-d5f5-4716-b822-793c454655e1"
+      "source_generated_at": "2026-12-06T10:42:10.228Z",
+      "source_report_id": "b9d41d88-6d72-4b28-a2d7-9a7fffaf3f68"
     }
   ],
-  "report_id": "48de77a0-d5f5-4716-b822-793c454655e1",
+  "report_id": "b9d41d88-6d72-4b28-a2d7-9a7fffaf3f68",
   "provenance": {
     "sessions": [
       {
         "session_id": "c7f0aa2c-463e-443f-be67-afcdfe9ddcf3",
-        "source_generated_at": "2026-12-06T10:32:46.588Z",
-        "source_report_id": "48de77a0-d5f5-4716-b822-793c454655e1",
+        "source_generated_at": "2026-12-06T10:42:10.228Z",
+        "source_report_id": "b9d41d88-6d72-4b28-a2d7-9a7fffaf3f68",
         "source_event_ids": [
           "00cde968-9817-4924-88f0-14653a574024",
           "0103fc6e-e9ee-46e4-89bd-0977adae0aca",
           "014b2f5f-585a-4a4f-a854-09d430205177",
           "01900b2a-7e7f-4b41-a57e-1d35966ebf1c",
+          "01ad34e8-5c8a-4130-8ed1-0109a30e4dd3",
           "023188fe-3e7b-4e32-a011-8c6ea91855c1",
           "02622287-522b-4934-a656-2f69b736261c",
           "0286608d-3d97-4343-bafa-3eb0d2a4cb1a",
@@ -927,6 +928,7 @@
           "21f4459e-63bb-4901-ab7d-9d652cefca18",
           "2267675c-cad0-406b-8838-b3b603e54b5c",
           "226f94a5-2dc2-48b9-b360-c1985d490fc4",
+          "229a809b-df94-4c55-8584-d37d051e993c",
           "22dde28b-77fe-4a5d-9e02-377e499fd0e6",
           "22ec98f7-ae3f-4c1e-997d-697a2cf9c6e2",
           "2308cc81-c1b9-4c7a-94d1-a53dd65e78b5",
@@ -958,6 +960,7 @@
           "2bb2f33f-8f12-4016-9887-14948df53261",
           "2beb4955-2654-486e-bbee-21cafffa745f",
           "2c51fc2e-aff5-4d0c-ad20-b9be8ac7c16d",
+          "2c5aa1f9-a136-4977-8e1c-c1c4c7ef9df8",
           "2c6416f1-2748-4bd3-a83b-4cd02bfaa099",
           "2e1a694e-b3fd-47d1-a2e6-f9daa07896aa",
           "2efdebca-3aa2-4c31-aa93-b46ebdc9286c",
@@ -1010,6 +1013,7 @@
           "408306b4-31d6-4f8b-ba7f-dc421cb91d3d",
           "411e7087-dd40-49f8-a057-8dd3c8c029d3",
           "41223673-04dd-4e5d-9b80-93da3878e3dd",
+          "413e25ec-9745-4550-8ab0-0c8672163aab",
           "41b2b7ae-d048-4a09-b3d9-eb1c0783918d",
           "41fb69e9-e0cc-4542-8d77-4e76ee6b8f1e",
           "4225fcfb-a0a9-49f7-9735-aba6d004b5dc",
@@ -1019,6 +1023,7 @@
           "42c17595-dbd6-4616-b1be-464eb242210e",
           "433eb39c-95b3-4417-b0f4-384350f77c3e",
           "436f6f55-c454-4380-8cf6-d27a99930911",
+          "4370048f-2997-48c7-9e7e-c1f317d05591",
           "439a26cf-f180-43fd-b773-da2e5c55646c",
           "439df618-11c5-4df5-a81d-d61c84ee44dc",
           "43bf7407-1f40-40d0-9765-ab9de7849258",
@@ -1071,6 +1076,7 @@
           "4ecca11e-d0ef-4c66-bcd8-3f544df908c0",
           "4f1b4f04-0360-4ce6-bef1-b279d1b3c8cd",
           "4f441114-9050-4934-9fb4-9fea52b46f27",
+          "4f7b84c2-0b84-4840-b923-ab995e87c930",
           "4f7d6bd8-6873-45c1-af87-b46421ead55e",
           "4f949fcf-4e38-457e-a722-c7457f10c298",
           "4fa33ec6-d1f4-4551-86de-50c4b0a13a00",
@@ -1140,6 +1146,7 @@
           "64fa3576-64a8-4171-af60-c5ef2be3c2ea",
           "66028f75-d548-4672-83a3-4f69faa3d013",
           "674e9c8b-8c48-4f7d-a8af-5164a8e0dc99",
+          "67e51812-f56d-400a-a58a-6401d5e45201",
           "67e5f546-512b-4103-a4af-81056b6c21c4",
           "680112c3-9328-4fac-b4ca-946b65dbbaca",
           "6812ea25-8919-4266-bb1e-27d23ca7f2bd",
@@ -1198,6 +1205,7 @@
           "769e09da-1a1d-4856-8b18-ad0efde475f0",
           "77f1d504-d41d-447a-a3a0-242998f44022",
           "782debf7-f8b8-4a3a-832d-bcd838cbde49",
+          "78cb2cf4-9e27-42f8-b8b5-996518885294",
           "78f6f8dd-5381-4809-bfc4-4fcfd3914b52",
           "7931a442-c503-4baf-b0a5-cc25fac8859d",
           "79604898-3a3f-4d7b-89a2-c657058a6e1a",
@@ -1244,8 +1252,10 @@
           "83df697f-6ea2-45aa-b92c-01e4e6be795d",
           "843c4e22-9e6d-443e-abd1-a0df5404d2b6",
           "8498dfff-daf7-4051-959e-f2b74f1c06d4",
+          "849c3524-502d-49d9-a43d-cae4e53e1f64",
           "84d51c40-c85d-44c1-97ed-b9ab8de7753b",
           "85318fc0-8875-4aff-a7d5-132523ceb2bd",
+          "860794f7-e0ca-4762-95bb-2235f62ad14c",
           "8632accc-69f2-41aa-be9e-4fbdf65f5da9",
           "86aa9738-1384-4d91-b671-c28802bd1d99",
           "8793f147-7e28-49b6-be3a-854ab2dbc04b",
@@ -1300,6 +1310,7 @@
           "97cccd20-78b7-4fd6-bd07-b8675657c53c",
           "97f17e37-5d0a-475e-8a63-30f88764cf9b",
           "97f2debd-c603-4b35-b2ef-eff8b6e9fb86",
+          "9833f136-6881-4a7f-a930-eb58d3852890",
           "9846b74d-0a67-4dff-9ed3-7ce06a02beb0",
           "985f559d-8917-4d6c-a106-d64b06bc6c0e",
           "9890b45e-7cb8-4743-b491-9347e6b6fcf8",
@@ -1321,6 +1332,7 @@
           "9eb1d01c-ceb1-47ff-8597-17cc39e4e710",
           "9f0f28a7-51fa-48db-a823-c6a9b9c6728a",
           "9f92b6d1-5f43-4a50-be0e-d42783fabe76",
+          "a05e9daa-a7c6-4308-8b7d-521b15af8f86",
           "a0a1bb5c-3c5e-458c-bcf0-ed7777c7d04b",
           "a0df8219-0f61-4bca-ae9a-7db1e3d4fd89",
           "a11d3519-8c18-421d-9c7c-8c6f570e3591",
@@ -1368,6 +1380,7 @@
           "afaefcaf-f941-4f77-b6d9-c27669f3f81b",
           "afc19098-4fc7-4167-9fee-fead7aaaa1a8",
           "b009d186-2b64-4df7-a01c-007c2fd0034c",
+          "b072f3f6-9285-4988-9460-66ee5291d93e",
           "b0e839b1-6497-4c14-a2b3-2094706e282b",
           "b35c2a8f-28f0-443e-b4a3-92a2d187d32e",
           "b3b2336b-9063-46a5-911a-268e62c9d7b1",
@@ -1407,6 +1420,7 @@
           "bac3d63c-3e19-4c4e-8912-41348246cf76",
           "bacbfb68-0ab6-4edc-8e3c-1a6161f6b449",
           "bb265980-8012-48e0-a8e1-9898df5c5a27",
+          "bb7dcaf1-6561-4936-9a84-ff59846b8846",
           "bbad0622-dac0-4ad7-8a55-954280c75a84",
           "bc23e18c-839c-498e-a79f-427496b6ad2e",
           "bc625148-d879-47f0-b765-9d2058137e32",
@@ -1507,6 +1521,7 @@
           "d80b392c-82f6-4f03-ab3c-4ac131aac3d2",
           "d855c4a5-c324-4317-bdaf-0461f886e4e9",
           "d8774470-dc29-4f40-a11e-57ff87bc790b",
+          "d8903bd6-9a9a-496c-b256-f14e4eb4342c",
           "d90d9b91-4126-449a-a4e2-563b2c2d38e6",
           "d93107aa-f02b-4a2e-9c4a-4f2693a89c78",
           "d998aa82-908a-41ac-947c-5ab1bd07a555",
@@ -1622,6 +1637,7 @@
           "f8f410ad-c6ce-4909-b4d3-8f85ae34a38c",
           "f901212c-ef40-4a63-87ee-9b12179492ad",
           "f9315f3e-7b39-4551-b82d-2730cdbe5ccc",
+          "f94680cc-0b64-4b9a-8da1-3a201b21a36c",
           "f980c8b9-0968-401f-b021-51e4da04817c",
           "fae0deee-e8bb-4e74-a55e-18904b8e314b",
           "fb08aaa6-bc8f-4613-8951-474e48715be3",
@@ -1644,11 +1660,12 @@
           "fed20a5c-0f7f-4285-bc84-5a2ad3379c3d",
           "ff35b962-1fb2-4156-9a6f-b54e7da73bf4",
           "ff4bfa91-397b-4bbc-a7be-aaa878132c9f",
+          "ff4f8bdc-103f-4d20-8461-ff1c74e00200",
           "ffda74f7-b31e-4927-833b-890c27abfd20",
           "ffe10711-3e8e-42a3-8d2d-30963b0e828c"
         ],
         "first_observed_at": "2026-12-06T07:06:49.212Z",
-        "last_observed_at": "2026-12-06T10:31:40.505Z"
+        "last_observed_at": "2026-12-06T10:42:07.137Z"
       }
     ],
     "preserved_session_ids": []

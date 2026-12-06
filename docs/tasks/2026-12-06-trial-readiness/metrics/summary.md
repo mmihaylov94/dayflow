@@ -1,10 +1,10 @@
 # Agent execution and token snapshot
 
-Generated: 2026-12-06T10:32:46.588Z. Report: 48de77a0-d5f5-4716-b822-793c454655e1. **Provisional.**
+Generated: 2026-12-06T10:42:10.228Z. Report: b9d41d88-6d72-4b28-a2d7-9a7fffaf3f68. **Provisional.**
 
-Observed API requests: 785. Total tokens with all fields present: 160538438.
+Observed API requests: 802. Total tokens with all fields present: 164115524.
 
-Observed event span: 12291293 ms. API-request time: 9775118 ms. These are not summed agent/task wall time.
+Observed event span: 12917925 ms. API-request time: 9894797 ms. These are not summed agent/task wall time.
 
 | Task / role | Runtime models | Request effort | Active ms | Requests | Input | Output | Cache read | Cache write | State | Source |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
@@ -16,7 +16,7 @@ Observed event span: 12291293 ms. API-request time: 9775118 ms. These are not su
 | docs/tasks/2026-12-06-trial-readiness / dayflow-implementer | claude-opus-5-5 | high | unavailable | 91 | 186 | 138092 | 22238072 | 636630 | stopped | agent:custom |
 | docs/tasks/2026-12-06-trial-readiness / dayflow-plan-critic | claude-opus-5-5 | xhigh | 508328 | 5 | 10 | 51369 | 153852 | 92095 | stopped | unavailable |
 | docs/tasks/2026-12-06-trial-readiness / compaction | claude-opus-5-5 | high | unavailable | 2 | 5081 | 16549 | 606237 | 1845 | request_observations | compact |
-| docs/tasks/2026-12-06-trial-readiness / coordinator | claude-opus-5-5 | high | unavailable | 327 | 702 | 217152 | 64519909 | 718686 | request_observations | sdk |
+| docs/tasks/2026-12-06-trial-readiness / coordinator | claude-opus-5-5 | high | unavailable | 344 | 738 | 226113 | 68060553 | 746131 | request_observations | sdk |
 | docs/tasks/2026-12-06-trial-readiness / unattributed | claude-haiku-5-5 | medium | unavailable | 1 | 2790 | 23 | 0 | 0 | request_observations | generate_session_title |
 
 ## Unidentified lifecycle observations
