@@ -1,18 +1,24 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-06T11:36:46.938Z.
+Recorded through: 2026-12-06T11:41:09.976Z.
 
-Stage: follow-up F001 finish (pending publication)
+Stage: Delivery observed: published
 
-Next: Commit, push to PR #19 (draft), required checks on final head, record publication, mark ready.
+Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
 
-F001 completed: F1-1 and F1-2 fixed with RED-&gt;GREEN regressions; full check 958 tests green on b020ce4e; independent review approve; device observations on API 36; outcome follow-ups/F001/outcomes/001.md.
+Evidence: [follow-ups/F001/evidence/004-publication.md](follow-ups/F001/evidence/004-publication.md)
+
+PR: https://github.com/mmihaylov94/dayflow/pull/19
+Observed head: aef7393278ed437acaaca4188e6a2f4f429fe570
 
 Recorded open items:
-- Commit, push, required checks on final head, ready (PR #19)
+- Owner review of PR #19 and remaining defaults
 - Limitation RF-1 (post/mark window); pre-upgrade reopens unrecorded
-- Owner review of remaining defaults; spoken TalkBack (deferred); remote deletion of two merged branches
+- Spoken TalkBack (deferred by the owner)
+- Remote deletion of feat/2026-12-05-android-redesign and feat/2026-12-05-deadlines-recurrence (denied by session permissions)
+- Final agent-audit export after capture stops
+- Audit closure commit CI and ready transition: see PR #19 for the final head
 
 | Worker | Role | Runtime ID | Reported state |
 | --- | --- | --- | --- |

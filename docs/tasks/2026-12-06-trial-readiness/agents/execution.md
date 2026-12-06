@@ -63,5 +63,6 @@ Generated from immutable records. Recording times are not runtime start/finish t
 | 2026-12-06T11:20:42.628Z | dispatch | D024 / W-docs | resume / dayflow-docs-updater / runtime a634a130b617dd1bc [records/000056.json](../records/000056.json) · [follow-ups/F001/agents/024-docs-prompt.md](../follow-ups/F001/agents/024-docs-prompt.md) |
 | 2026-12-06T11:21:17.250Z | result | D024 | completed [records/000057.json](../records/000057.json) · [follow-ups/F001/agents/024-docs-result.md](../follow-ups/F001/agents/024-docs-result.md) |
 | 2026-12-06T11:36:46.938Z | checkpoint | — | follow-up F001 finish (pending publication) [records/000058.json](../records/000058.json) |
+| 2026-12-06T11:41:09.976Z | delivery | — | published [records/000059.json](../records/000059.json) · [follow-ups/F001/evidence/004-publication.md](../follow-ups/F001/evidence/004-publication.md) |
 
 Preserved handwritten history (not reconstructed as measured events): [records/legacy/status.md](../records/legacy/status.md).
