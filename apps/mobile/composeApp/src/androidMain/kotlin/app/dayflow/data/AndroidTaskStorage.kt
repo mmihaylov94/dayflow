@@ -23,8 +23,20 @@ internal fun buildDayflowDatabase(context: Context, name: String = DAYFLOW_DATAB
 }
 
 /**
- * Creates the app's [TaskRepository]. Call it once per process and hold the result: each call opens a separate
- * database instance. `DayflowApplication` does that.
+ * Creates a [TaskRepository] on its own database instance. The app uses [createDayflowStorage] instead, so tasks and
+ * lists share one instance; each call here opens a separate one.
  */
 fun createTaskRepository(context: Context, clock: Clock = Clock.System): TaskRepository =
     TaskRepository(buildDayflowDatabase(context), clock)
+
+/** The app's repositories, sharing one [DayflowDatabase] instance. */
+class DayflowStorage internal constructor(val tasks: TaskRepository, val lists: ListRepository)
+
+/**
+ * Creates the app's [DayflowStorage]: one database instance shared by [TaskRepository] and [ListRepository]. Call it
+ * once per process and hold the result: each call opens a separate database instance. `DayflowApplication` does that.
+ */
+fun createDayflowStorage(context: Context, clock: Clock = Clock.System): DayflowStorage {
+    val database = buildDayflowDatabase(context)
+    return DayflowStorage(tasks = TaskRepository(database, clock), lists = ListRepository(database, clock))
+}

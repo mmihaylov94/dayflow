@@ -27,7 +27,7 @@ Categories: Work Tasks, Personal Development, Events, Shopping, Random, Fitness.
 
 ## Milestone v1.1: Trial readiness
 
-v1.1 follows v1 (D-32). The owner will start using Dayflow after the whole milestone, so the one-week trial comes after it. Status: implemented. FR-09 to FR-12 have host tests and emulator acceptance in `docs/tasks/2026-12-05-deadlines-recurrence/`. FR-13 to FR-17 have host tests (958 in total, `docs/tasks/2026-12-06-trial-readiness/follow-ups/F001/evidence/002-host-check.md`) and emulator acceptance on Android 8.0 and 16 in `docs/tasks/2026-12-06-trial-readiness/evidence/003-device.md`. Time-zone, time and DST changes and notification-permission denial are host-tested only; spoken TalkBack is not checked. Acceptance criteria are AC-18 to AC-56 in the [V1 specification](V1_SPEC.md#milestone-11-trial-readiness).
+v1.1 follows v1 (D-32). The owner will start using Dayflow after the whole milestone, so the one-week trial comes after it. Status: implemented. FR-09 to FR-12 have host tests and emulator acceptance in `docs/tasks/2026-12-05-deadlines-recurrence/`. FR-13 to FR-17 have host tests (958 in total, `docs/tasks/2026-12-06-trial-readiness/follow-ups/F001/evidence/002-host-check.md`) and emulator acceptance on Android 8.0 and 16 in `docs/tasks/2026-12-06-trial-readiness/evidence/003-device.md`. Time-zone, time and DST changes and notification-permission denial are host-tested only; spoken TalkBack is not checked. Acceptance criteria are AC-18 to AC-56 in the [V1 specification](V1_SPEC.md#milestone-11-trial-readiness). Lists (FR-18 to FR-21) are an owner-approved addition to this milestone (D-42 to D-48); they are implemented, and their criteria are AC-57 to AC-77 ([V1 specification](V1_SPEC.md#lists-part-ac-57-to-ac-77)). Their verification is recorded in the task audit, not here.
 
 | ID | Requirement |
 | --- | --- |
@@ -40,16 +40,20 @@ v1.1 follows v1 (D-32). The owner will start using Dayflow after the whole miles
 | FR-15 | History: every completed task newest first, grouped by local completion date, read from the task's current completion time (D-39). |
 | FR-16 | One optional local reminder per task, separate from the deadline. A tap on its notification opens the task (D-40). |
 | FR-17 | Adaptive and themed launcher icon and a native splash screen on the brand colour (D-41). |
+| FR-18 | Lists, reached from a "Lists" shortcut on the weekly planner. Create, rename and delete lists of three fixed kinds (List, Shopping list, Checklist; D-43); add, edit, remove and reorder items. Items are independent of the Inbox and the planner; only an explicit scheduling action creates a task (D-42). |
+| FR-19 | Persistent lists (kind List): check items off directly; "Schedule as task" (category, then week) creates exactly one linked task, scheduling again opens it, and completing or reopening it shows on the item. Deleting either side never deletes the other (D-45, D-46). |
+| FR-20 | Reusable checklists (Shopping list, Checklist): start a trip with every item selected, skip items for this trip, add one-off extras, check items off while shopping. The trip survives closing the app; finishing restores the reusable list. The reusable items are locked during a trip (D-44, D-48). |
+| FR-21 | Import: explicitly select tasks, unfinished or completed, and copy their titles into a list. Duplicates are skipped and the original tasks are unchanged (D-47). |
 
 ## Scope boundary
 
 v1 contains a weekly screen and a task editor. Day prefixes such as `[Tue]` are ordinary title text. They have no scheduling or notification behavior.
 
-Not in v1 (v1.1 adds deadlines, recurring tasks, Inbox, review, history and reminders; see above): daily view, date-specific scheduling beyond deadlines, priorities, projects, user-managed categories, search, automatic rollover, backup/restore, accounts, backend, synchronization, web, MCP, agent execution or iPhone delivery.
+Not in v1 (v1.1 adds deadlines, recurring tasks, Inbox, review, history, reminders and Lists; see above): daily view, date-specific scheduling beyond deadlines, priorities, projects, user-managed categories, search, automatic rollover, backup/restore, accounts, backend, synchronization, web, MCP, agent execution or iPhone delivery.
 
 Manual backup and restore are deferred to v2, not removed from the roadmap. Local persistence is not a backup: uninstalling the app or losing its local data may lose tasks.
 
-v1.1 keeps the weekly planner as the home screen. It still has no daily planning or Today screen, networking or accounts, no notification actions or snooze, no more than one reminder per task, and no reminder rule other than a time relative to a repeating task's due date.
+v1.1 keeps the weekly planner as the home screen. It still has no daily planning or Today screen, networking or accounts, no notification actions or snooze, no more than one reminder per task, and no reminder rule other than a time relative to a repeating task's due date. Lists have no sharing, prices, budgeting, pantry inventory or automatic shopping schedules, no trip history, no item notes or quantities, no moving items between lists, no change of a list's kind, and no editing of a reusable list during a trip.
 
 ## Success criteria
 

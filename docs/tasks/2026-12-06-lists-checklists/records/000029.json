@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "sequence": 29,
+  "recorded_at": "2026-12-06T16:50:07.285Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "repair",
+    "next_action": "D014 implementer B and D015 test writer in parallel; then one verification run (test writer) and a targeted re-review of changed files.",
+    "open_items": [
+      "Repair round 1 (E1, 2, 4, 5, 7; test 1)",
+      "Re-verification build",
+      "Targeted re-review",
+      "Docs apply + device evidence",
+      "API 26 smoke on final APK",
+      "PR and CI"
+    ],
+    "summary": "Verification wave joined: D010 build pass (1210 tests, 0 failures), D013 review gate clear (no blockers, 7 optional findings), D012 docs draft ready. Emulator API 36 on the frozen snapshot: v4 to v5 upgrade kept every task and series row; AC-76 (incl. force-stop and reboot resume) and AC-77 pass; duplicate scheduling opens the existing task; linked deletion both ways; import dedupe with tasks unchanged. Device finding E1: landscape with keyboard hides the trip list. Dispositions in reviews/002-code.md."
+  },
+  "evidence": null
+}

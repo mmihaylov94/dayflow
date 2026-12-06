@@ -106,7 +106,7 @@ private val RangeShape = RoundedCornerShape(24.dp)
 
 /**
  * The weekly screen: the plum one-row week header (Previous, range, Next), then one rounded list panel with the
- * shortcut row (Inbox, Review, History), on the current week the due overview, then the six collapsible category
+ * shortcut row (Inbox, Review, History, Lists), on the current week the due overview, then the six collapsible category
  * groups whose task rows swipe to delete (with confirmation) or toggle completion, the plus-only Add task button and
  * its category chooser. Stateless.
  */
@@ -316,8 +316,8 @@ private fun WeekRange(selected: WeekStart, current: WeekStart, onCurrentWeek: ()
 
 /**
  * The shortcut row at the top of the weekly list (S-05, design default for owner review): "Inbox N", "Review N" (only
- * while unfinished tasks from earlier weeks exist) and "History", as chips that wrap at large text. Each chip is at least
- * 48 dp high to touch and is spoken with its count in words.
+ * while unfinished tasks from earlier weeks exist), "History" and "Lists", as chips that wrap at large text. Each chip is
+ * at least 48 dp high to touch and is spoken with its count in words.
  */
 @Composable
 private fun ShortcutRow(shortcuts: List<PlannerShortcut>, onOpen: (PlannerShortcut) -> Unit) {
@@ -332,6 +332,7 @@ private fun ShortcutRow(shortcuts: List<PlannerShortcut>, onOpen: (PlannerShortc
                     is PlannerShortcut.Inbox -> PlannerIcons.Inbox
                     is PlannerShortcut.Review -> null
                     PlannerShortcut.History -> PlannerIcons.History
+                    PlannerShortcut.Lists -> PlannerIcons.Checklist
                 }
                 val label = PlannerText.shortcutLabel(shortcut)
                 AssistChip(

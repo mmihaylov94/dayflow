@@ -83,9 +83,11 @@ class MainActivity : ComponentActivity() {
             )
         refreshReminderAccess()
         val tasks = (application as DayflowApplication).taskRepository
+        val lists = (application as DayflowApplication).listRepository
         setContent {
             App(
                 tasks = tasks,
+                lists = lists,
                 backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
                 dateChangeEffect = dateChangeEffect,
                 reminderAccess = reminderAccess,

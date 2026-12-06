@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "sequence": 20,
+  "recorded_at": "2026-12-06T16:19:37.644Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "verify",
+    "next_action": "Dispatch D010, D011, D012.",
+    "open_items": [
+      "Full build on frozen snapshot",
+      "Independent code review",
+      "Docs draft",
+      "Repairs if any",
+      "Emulator acceptance AC-76/AC-77 and upgrade",
+      "Apply docs",
+      "Commit, PR, CI"
+    ],
+    "summary": "Writers joined (A, B, test writer). Host tests 1210/0 failures on the integrated tree (D009). Non-audit writes frozen at 73511121eb9e5774110840ddb5157ec2186fcb1a1a20dbfd66958945fff5d05f; manifest evidence/001-content.json; diff .dayflow/snapshot1.diff (ignored). Group G6 in parallel: test writer = single check runner (gradlew build), independent code reviewer (read-only), docs drafter (read-only). Join all three before fixes or doc edits."
+  },
+  "evidence": null
+}

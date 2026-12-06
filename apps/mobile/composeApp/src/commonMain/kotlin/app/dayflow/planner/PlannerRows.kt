@@ -164,11 +164,16 @@ sealed interface PlannerShortcut {
     data object History : PlannerShortcut {
         override val key: String get() = "shortcut-history"
     }
+
+    /** Opens Lists (AC-57); always listed, after History. */
+    data object Lists : PlannerShortcut {
+        override val key: String get() = "shortcut-lists"
+    }
 }
 
 /**
  * The shortcut row: "Inbox N" ([inbox]'s unfinished tasks, no count while it is not loaded), "Review N" only when
- * [review] has loaded with at least one task (AC-39), and "History".
+ * [review] has loaded with at least one task (AC-39), "History" and "Lists" (AC-57).
  */
 fun plannerShortcuts(inbox: TaskListState, review: TaskListState): List<PlannerShortcut> = buildList {
     val inboxCount = (inbox as? TaskListState.Loaded)?.tasks?.count { !it.isCompleted }
@@ -176,6 +181,7 @@ fun plannerShortcuts(inbox: TaskListState, review: TaskListState): List<PlannerS
     val reviewCount = (review as? TaskListState.Loaded)?.tasks?.size ?: 0
     if (reviewCount > 0) add(PlannerShortcut.Review(reviewCount))
     add(PlannerShortcut.History)
+    add(PlannerShortcut.Lists)
 }
 
 /** The shortcut row for this state; see [plannerShortcuts]. */

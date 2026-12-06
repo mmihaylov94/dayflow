@@ -17,7 +17,8 @@ import app.dayflow.task.Category
  * `images/material/icons/materialiconsoutlined/<name>/outline_<name>_24.xml`. Icon versions come from that bundle's
  * `icons_metadata.txt` and are noted beside each icon. The one icon missing from that bundle, the outlined `eco` leaf,
  * comes verbatim from the google/material-design-icons repository at a pinned commit, noted beside it. The `inbox`,
- * `history` and `notifications` icons (plan 003) carry their own source notes. The strings are parsed at runtime by
+ * `history` and `notifications` icons (plan 003) carry their own source notes. The Lists icons (`checklist`,
+ * `more_vert`, `close`) come from the same Android Studio bundle as the others. The strings are parsed at runtime by
  * Compose's common path parser, so no icon library is needed.
  */
 internal object PlannerIcons {
@@ -101,6 +102,32 @@ internal object PlannerIcons {
             "Notifications",
             "M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32L13.5,4" +
                 "c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.63,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z",
+        )
+    }
+
+    /** `checklist`, v3 (outlined set): the shortcut row's Lists. */
+    val Checklist: ImageVector by lazy {
+        materialIcon(
+            "Checklist",
+            "M22,7h-9v2h9V7zM22,15h-9v2h9V15zM5.54,11L2,7.46l1.41,-1.41l2.12,2.12l4.24,-4.24l1.41,1.41L5.54,11z" +
+                "M5.54,19L2,15.46l1.41,-1.41l2.12,2.12l4.24,-4.24l1.41,1.41L5.54,19z",
+        )
+    }
+
+    /** `more_vert`, v19: a list row's or list item's menu of actions. */
+    val MoreVert: ImageVector by lazy {
+        materialIcon(
+            "MoreVert",
+            "M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 " +
+                "2,-2 -0.9,-2 -2,-2zM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z",
+        )
+    }
+
+    /** `close`, v19: removes a trip's one-off extra. */
+    val Close: ImageVector by lazy {
+        materialIcon(
+            "Close",
+            "M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z",
         )
     }
 

@@ -5,22 +5,22 @@ Versions describe delivery order, not dates. P0 means required for that release,
 | Version | P0 scope | P1 scope |
 | --- | --- | --- |
 | v1 — Weekly essentials | Weekly navigation; task creation/editing/deletion; title, category, optional notes; six fixed categories; completion/reopening; offline storage | None: keep the first release small |
-| v1.1: Trial readiness | Implemented (D-32, D-37 to D-41): compact one-row week header; optional deadlines with due labels and ordering; inline due overview on the current week; daily/weekly recurrence; Inbox for tasks without a week; unfinished-task review and rescheduling; completion history; one local reminder per task; adaptive and themed launcher icon with the native splash (schema v4). Host-tested and checked on Android 8.0 and 16 emulators. Remaining: spoken TalkBack walkthrough (deferred by the owner) and owner review of the default copy and limits | None committed |
+| v1.1: Trial readiness | Implemented (D-32, D-37 to D-48): compact one-row week header; optional deadlines with due labels and ordering; inline due overview on the current week; daily/weekly recurrence; Inbox for tasks without a week; unfinished-task review and rescheduling; completion history; one local reminder per task; adaptive and themed launcher icon with the native splash (schema v4); Lists, an owner-approved addition before the trial (D-42 to D-48, schema v5): standalone lists, shopping lists and checklists with reusable trips, "Schedule as task" linked to one planner task, and import of task titles. The pre-Lists items were host-tested and checked on Android 8.0 and 16 emulators; Lists verification is in its task audit. Remaining: spoken TalkBack walkthrough (deferred by the owner) and owner review of the default copy, limits and Lists UI defaults (P-31) | None committed |
 | v2 — Planning basics | Optional day assignment, to be reviewed against use after the trial | Manual backup and restore |
-| v3 — Organization and routines | User-managed categories | Projects/lists beyond categories; task priorities; search and filters |
+| v3 — Organization and routines | User-managed categories | Projects beyond categories (Lists shipped in v1.1, D-42, and are not projects); task priorities; search and filters |
 | v4 — Connected foundation | Account/authentication; NestJS and PostgreSQL; reliable offline-capable sync with conflict handling; local-data migration | None committed |
 | v5 — MCP access | Authenticated task reading/search and creation/editing/completion; permissions and AI change history | Planning suggestions and progress summaries through an AI client |
 | v6 — Web access | React client for existing planning features using the same account/backend | Keyboard shortcuts and bulk editing |
 | v7 — Delegated work | Agent eligibility and acceptance criteria; claiming tasks; execution status/results; review and approval | Narrow Worca integration pilot, subject to capability verification |
 
-The weekly view and basic manual movement between weeks already ship in v1. v1.1 (D-32) is the milestone after v1. The owner plans a one-week trial of Dayflow once v1.1 is complete, so the trial follows the milestone and is not part of it. v1.1 was delivered in two parts: the header, deadlines, due overview and recurrence (schema v2) first, then Inbox, review, history, reminders and the icon and splash (schema v3, then v4 for a reminder fix). The separate Today view was removed from the roadmap; due tasks show inline in the weekly planner. v2 keeps optional day assignment and backup/restore. None of these replaces the weekly experience.
+The weekly view and basic manual movement between weeks already ship in v1. v1.1 (D-32) is the milestone after v1. The owner plans a one-week trial of Dayflow once v1.1 is complete, so the trial follows the milestone and is not part of it. v1.1 was delivered in three parts: the header, deadlines, due overview and recurrence (schema v2) first, then Inbox, review, history, reminders and the icon and splash (schema v3, then v4 for a reminder fix), then Lists (schema v5), an owner-approved addition before the trial (D-42). The separate Today view was removed from the roadmap; due tasks show inline in the weekly planner. v2 keeps optional day assignment and backup/restore. None of these replaces the weekly experience.
 
 ## Optional backlog
 
 | Feature | Priority | Earliest consideration |
 | --- | --- | --- |
 | Goals and measurable progress | P2 | After v3 |
-| Dedicated shopping lists | P2 | After v3; try ordinary categorized tasks first |
+| Dedicated shopping lists | Resolved | Delivered in v1.1 as Lists (D-42). Sharing, prices, budgeting, pantry inventory and automatic shopping schedules remain unscheduled |
 | Android widgets and share-to-Dayflow | P2 | After v3 |
 | Calendar integration and time blocking | P2 | After v4 |
 | iPhone app | P1 | v6 or later, unless a concrete need moves it earlier |

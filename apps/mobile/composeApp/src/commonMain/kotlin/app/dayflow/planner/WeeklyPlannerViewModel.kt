@@ -141,8 +141,54 @@ class WeeklyPlannerViewModel(
     /** The shortcut row's "History": shows the completed tasks, observed from now until the history is left. */
     fun openHistory() = navigate(PlannerDestination.History)
 
-    /** Back (toolbar or system) from the Inbox, review or history: returns to the weekly planner and its viewed week. */
+    /**
+     * The shortcut row's "Lists": shows Lists (AC-57). What Lists shows is the lists ViewModel's state; the planner only
+     * records the destination, so Back returns to the same week. Ignored while an editor or a dialog is open.
+     */
+    fun openLists() = navigate(PlannerDestination.Lists)
+
+    /**
+     * Back (toolbar or system) from the Inbox, review, history or Lists' overview: returns to the weekly planner and
+     * its viewed week.
+     */
     fun returnToWeek() = navigate(PlannerDestination.Week)
+
+    /**
+     * Opens [id]'s editor over the current screen without navigating (a list item's "Open task", or scheduling an item
+     * that is already linked, AC-63). Reads the task with [TaskOperations.getTask]: a missing task shows "This task no
+     * longer exists."; a failed read offers Retry. The editor opens only if, once the read returns, no editor is open and
+     * the destination is still the one the request came from; otherwise nothing opens.
+     */
+    fun openTaskInPlace(id: TaskId) {
+        if (uiState.editor != null) return
+        val from = uiState.destination
+        viewModelScope.launch {
+            val task = try {
+                tasks.getTask(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                uiState = uiState.copy(message = PlannerMessage.OpenTaskFailed(nextMessageId(), id, inPlace = true))
+                return@launch
+            }
+            if (task == null) {
+                uiState = uiState.copy(message = PlannerMessage.OpenedTaskMissing(nextMessageId()))
+                return@launch
+            }
+            if (uiState.editor != null || uiState.destination != from) return@launch
+            openEditorFor(task)
+        }
+    }
+
+    /**
+     * Shows [week] on the weekly planner, expands [category] there and reveals [taskId]: the same path as the Show
+     * action of "Saved to {week}." (used by Lists' "Scheduled in {range}" Show).
+     */
+    fun showTaskInWeek(week: WeekStart, category: Category, taskId: TaskId) {
+        setDestination(PlannerDestination.Week)
+        showWeek(week)
+        expandAndReveal(week, category, taskId)
+    }
 
     /** Re-observes the Inbox after a load failure; does nothing otherwise. */
     fun retryInbox() {
@@ -775,11 +821,7 @@ class WeeklyPlannerViewModel(
                     deferredDeletionRetries = deferredDeletionRetries + (message.taskId to message)
                 else -> deleteFromList(message.taskId, message.title, message.scope)
             }
-            is PlannerMessage.SavedToWeek -> {
-                setDestination(PlannerDestination.Week)
-                showWeek(message.week)
-                expandAndReveal(message.week, message.category, message.taskId)
-            }
+            is PlannerMessage.SavedToWeek -> showTaskInWeek(message.week, message.category, message.taskId)
             is PlannerMessage.SavedToInbox -> setDestination(PlannerDestination.Inbox)
             is PlannerMessage.MovedTasks -> {
                 if (message.count == 0) return
@@ -788,7 +830,8 @@ class WeeklyPlannerViewModel(
             }
             is PlannerMessage.MoveFailed -> if (!isMoveInFlight) move(message.taskIds, message.week)
             is PlannerMessage.OpenedTaskMissing -> Unit
-            is PlannerMessage.OpenTaskFailed -> openTaskFromReminder(message.taskId)
+            is PlannerMessage.OpenTaskFailed ->
+                if (message.inPlace) openTaskInPlace(message.taskId) else openTaskFromReminder(message.taskId)
         }
     }
 

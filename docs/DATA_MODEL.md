@@ -1,6 +1,6 @@
 # v1 data model
 
-Status: implemented local schema v4 (Room), updated 2026-12-06; v3 and v4 complete milestone v1.1 (D-37 to D-41 and follow-up F001; v2 is D-34 to D-36). It lives in `apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/`. It is the on-device storage format, not a future API contract.
+Status: implemented local schema v5 (Room), updated 2026-12-06; v3 and v4 complete milestone v1.1 (D-37 to D-41 and follow-up F001; v2 is D-34 to D-36); v5 adds Lists (D-42 to D-48, P-30). It lives in `apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/`. It is the on-device storage format, not a future API contract.
 
 ## Task
 
@@ -66,6 +66,27 @@ The domain `Task` reads its `Occurrence` (series ID, occurrence date, rule, seri
 
 Scope is ignored for tasks that do not repeat. Preconditions (`IllegalArgumentException`, before any write): a repeat without a due date, and "This occurrence" with a changed repeat on a recurring task.
 
+## Lists (schema v5)
+
+Domain models: `app.dayflow.lists` (`ItemList`, `ListItem`, `LinkedTask`, `Trip`, `TripItem` and the others). Storage entities: `app.dayflow.data.ListEntities.kt`. Kinds and phases are stored as stable ids, never ordinals. There are no foreign keys (as P-17), so the repository keeps the rules below.
+
+| Table | Columns | Rules |
+| --- | --- | --- |
+| `lists` | `id` TEXT PK; `name` TEXT NOT NULL; `kind` TEXT NOT NULL; `created_at`, `updated_at` INTEGER NOT NULL | `kind` is `list`, `shopping` or `checklist` (D-43), set at creation and never updated. `name` follows the D-11/D-12 title rule (trimmed, at most 200 code points). Lists are read ordered by `created_at`, then `id` |
+| `list_items` | `id` TEXT PK; `list_id` TEXT NOT NULL; `title` TEXT NOT NULL; `position` INTEGER NOT NULL; `checked_at` INTEGER NULL; `linked_task_id` TEXT NULL; `created_at`, `updated_at` INTEGER NOT NULL | Index `index_list_items_list_id_position`; UNIQUE `index_list_items_linked_task_id` (many NULLs allowed). Positions run 0..n-1 within a list and are rewritten in the same transaction as a move or delete. `checked_at` is the direct check-off of an unlinked item in a `list`-kind list. While an item is linked, its check state is `tasks.completed_at` and `checked_at` is NULL. Only `list`-kind lists can hold a link or a check |
+| `checklist_trips` | `id` TEXT PK; `list_id` TEXT NOT NULL; `phase` TEXT NOT NULL; `started_at`, `updated_at` INTEGER NOT NULL | UNIQUE `index_checklist_trips_list_id`: one active trip per list. `phase` is `preparing` or `in_progress`. Finishing deletes the row; there is no trip history |
+| `checklist_trip_items` | `id` TEXT PK; `trip_id` TEXT NOT NULL; `source_item_id` TEXT NULL; `title` TEXT NOT NULL; `position` INTEGER NOT NULL; `skipped` INTEGER NOT NULL (0/1); `bought_at` INTEGER NULL | Index `index_checklist_trip_items_trip_id`. A snapshot taken at start (D-44: every item, `skipped = 0`); a NULL `source_item_id` marks a one-off extra. `skipped` and `bought_at` are separate and a row is never both: skipping a bought row clears `bought_at`, and buying a skipped row is a precondition failure |
+
+**Link rules.**
+- **Reading.** Items are read with `LEFT JOIN tasks` on `linked_task_id`. A link to a task that no longer exists (for example after a series operation deleted unfinished rows) reads as unlinked and unchecked. Only `setItemChecked(true)` or `scheduleItem` replaces the stored link; edit, move and uncheck leave it (W-4).
+- **Scheduling (D-45).** `scheduleItem` is allowed on `list`-kind lists only. If the item is linked to an existing task it returns that task and writes nothing. Otherwise it inserts one task (item title, chosen category and week, no notes, deadline, repeat or reminder), sets `linked_task_id` and clears `checked_at`, in one transaction.
+- **Completion.** Checking or unchecking a linked item uses the task's own complete and reopen statements, so the no-op rules (D-17) and `reopened_at` (P-29) apply.
+- **Task deletion (D-46).** `deleteTask` first unlinks every item linked to the task and sets its `checked_at` to the task's `completed_at`, in the same transaction, so the item keeps the state it showed.
+- **List and item deletion.** `deleteList` removes the list's trip items, trip and items in one transaction. Neither it nor `deleteItem` writes `tasks`.
+- **Trip lock (D-48).** `addItem`, `editItem`, `deleteItem`, `moveItem` and `addFromTasks` fail a precondition before any write while the list has a trip. Renaming and deleting the list stay allowed.
+- **Finish.** Trip operations never write `list_items`; finishing deletes the trip and its items, which restores the list exactly.
+- **Import (D-47).** `addFromTasks` writes only `list_items`: it trims titles, keeps the first of identical titles (exact, case-sensitive), skips titles already on the list, appends the rest unlinked in candidate order (Inbox first, weeks newest first, unfinished before completed, then `createdAt`, then ID) and reports missing task IDs. `observeImportCandidates` reads every task.
+
 ## Category catalog
 
 | Stable ID | Display name |
@@ -90,17 +111,18 @@ The catalog is hardcoded in v1. Persist IDs rather than display names or enum or
 - **Ordering (confirmed, D-15 as superseded by D-34).** Catalog category order; then unfinished tasks with a due date (earliest first), unfinished tasks without one, and completed tasks (in creation order, whatever their due date); ties by ascending `createdAt`, then ID. It is applied in shared Kotlin (`TaskDisplayOrder`), not in SQL, because the catalog order is not stored.
 - **Focused, atomic updates.** Each non-series repository operation is one SQL statement (series operations use several statements in one transaction): an edit updates title, category, notes, week and due date together (D-20); move, complete and reopen write only their own columns. `id` and `created_at` are never updated. Updates and their read-back run in one immediate write transaction.
 - **No-op semantics (D-17).** An edit that matches the stored values, a move to the same week, completing a completed task and reopening an incomplete task write nothing and leave `updatedAt` unchanged.
-- **Deletion (D-16).** Deletion physically removes the row. The UI asks for confirmation first (D-30). Synchronizable deletion markers belong to the v4 migration and sync design.
+- **Deletion (D-16).** Deletion physically removes the row. The UI asks for confirmation first (D-30). The same transaction unlinks any list item linked to the task (see [Lists](#lists-schema-v5)). Synchronizable deletion markers belong to the v4 migration and sync design.
 - **Validation.** Title, category and notes are validated in shared code (`validateTaskInput`) before any storage access; invalid input is never written. The week is type-safe: `WeekStart` can only hold a Monday (D-19).
 - **Instants.** UTC instants are stored at millisecond precision and truncated before they are returned, so a returned task equals the same task read later.
 - **Clock.** The clock is injected for deterministic tests. Device timestamps do not provide reliable cross-device conflict ordering.
 
 ## Migration policy
 
-- The current schema is version 4. The exported JSON of each version is committed under `apps/mobile/composeApp/schemas/app.dayflow.data.DayflowDatabase/` (`1.json` to `4.json`); identity hashes: v2 `00082b7445d88d81d02f0982c07b7168`, v3 `c053cff890f22db3d3b8bee53b2a56af`, v4 `82eb8c4e2b3d60ec233996423e0866c7`. The build regenerates them, so schema drift shows up in review.
+- The current schema is version 5. The exported JSON of each version is committed under `apps/mobile/composeApp/schemas/app.dayflow.data.DayflowDatabase/` (`1.json` to `5.json`); identity hashes: v2 `00082b7445d88d81d02f0982c07b7168`, v3 `c053cff890f22db3d3b8bee53b2a56af`, v4 `82eb8c4e2b3d60ec233996423e0866c7`, v5 `e3fd4f7bfbc27950751336202df1b223`. The build regenerates them, so schema drift shows up in review.
 - **1 to 2 (implemented).** Room's generated `AutoMigration(1, 2)`, declared on `DayflowDatabase` (P-17), rebuilds `tasks` inside one transaction with the three new nullable columns and two indexes, and creates `task_series` and its index. Every v1 task keeps all its fields and gets no due date and no series. `TaskMigrationTest` builds a v1 file from the `1.json` statements and opens it with the v2 database; it passes in the final host run. On the emulator, a v1 database rebuilt from 23 rows upgraded in place to user_version 2 with the expected identity hash and every row field for field identical.
 - **2 to 3 (implemented).** Room's generated `AutoMigration(2, 3)` (P-23). SQLite cannot drop NOT NULL, so Room rebuilds `tasks` in one transaction, copying every v2 column, with a nullable `week_start`, the new nullable `reminder_at` and the two new indexes, and adds `task_series.reminder_offset_days` and `reminder_time`. Existing rows keep every field and ID and get no reminder or template. `TaskMigrationV3Test` builds a v2 file from `2.json` (split weekly chain, stopped daily series, completed rows, notes, deadlines), opens it with v3 and checks every field, history, generation without duplicates (also after a reopen) and that a split, reopen and complete still work; `TaskMigrationTest` takes v1 through 2 to 3. On an API 36 emulator a v2 install with a split weekly series, a completed occurrence, a deadline task and an unfinished earlier task upgraded in place to `user_version` 3 with every task ID and field and every series field unchanged, the completed occurrence's `completed_at` kept and the series continuing without duplicate dates.
 - **3 to 4 (implemented).** Room's generated `AutoMigration(3, 4)` (follow-up F001) adds the nullable `tasks.reopened_at`. Every existing row keeps every field and ID and gets NULL, so no earlier reopen is invented. `TaskMigrationV4Test` covers the upgrade, and the test that a newer database version is not wiped stamps the current version plus one. Once a device is on v4, an older APK cannot open its database.
+- **4 to 5 (implemented).** Room's generated `AutoMigration(4, 5)` (P-30) only creates the four Lists tables and their four indexes. `tasks` and `task_series` are untouched, every existing row keeps every field and ID, and the new tables start empty. `5.json` differs from `4.json` only by those tables and the new identity hash. `ListMigrationV5Test` builds a v4 file from the `4.json` statements and checks that every task and series row keeps every field, that the four tables start empty and keep their unique links, that reopening wipes nothing, and that a file stamped with a newer version (6) fails with Room's missing-migration error and keeps its rows; the existing migration suites (`TaskMigrationTest`, `TaskMigrationV3Test`, `TaskMigrationV4Test`) now upgrade to v5, and `TaskMigrationV3Test` also stamps version 6 for the same check. Once a device is on v5, an older APK cannot open its database.
 - Every schema change bumps the database version and adds a Room `Migration` with a migration test.
 - Destructive fallback is never enabled. A database at an unknown version fails to open instead of being wiped.
 

@@ -27,11 +27,16 @@ import app.dayflow.task.Category
 /**
  * The Add task button's category chooser: one button per category, in catalog order, each with an icon and its name.
  * Dismissing it by scrim, swipe or Back calls [onDismiss]; the list scrolls so all six stay reachable in landscape at
- * large text sizes. Stateless; whether it shows is part of the screen state.
+ * large text sizes. [title] heads the sheet ("Choose a category"; Lists' "Schedule as task" passes its own). Stateless;
+ * whether it shows is part of the screen state.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CategoryChooserSheet(onChoose: (Category) -> Unit, onDismiss: () -> Unit) {
+internal fun CategoryChooserSheet(
+    onChoose: (Category) -> Unit,
+    onDismiss: () -> Unit,
+    title: String = PlannerText.CHOOSE_CATEGORY,
+) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         // Opens fully, with no half-open stop, so all six categories show at once where they fit.
@@ -42,7 +47,7 @@ internal fun CategoryChooserSheet(onChoose: (Category) -> Unit, onDismiss: () ->
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Text(
-                text = PlannerText.CHOOSE_CATEGORY,
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
             )

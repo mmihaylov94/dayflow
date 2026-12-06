@@ -71,6 +71,10 @@ interface TaskDao {
     @Query("$TASK_WITH_SERIES WHERE tasks.completed_at IS NOT NULL")
     fun observeCompleted(): Flow<List<TaskWithSeries>>
 
+    /** Every row, finished or not, any week or the Inbox: the Lists import candidates. */
+    @Query(TASK_WITH_SERIES)
+    fun observeAll(): Flow<List<TaskWithSeries>>
+
     /** Unfinished rows with a reminder, any week or the Inbox. */
     @Query("$TASK_WITH_SERIES WHERE tasks.completed_at IS NULL AND tasks.reminder_at IS NOT NULL")
     suspend fun findReminderCandidates(): List<TaskWithSeries>

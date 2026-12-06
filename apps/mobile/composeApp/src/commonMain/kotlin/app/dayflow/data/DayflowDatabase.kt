@@ -27,20 +27,33 @@ import androidx.room.RoomDatabaseConstructor
  * - Version 4: `tasks.reopened_at` (nullable epoch milliseconds), when the task was last reopened, so a passed reminder
  *   can tell a reopen from an edit or move (F1-1). Existing rows get null. Room generates the 3 -> 4 migration
  *   ([AutoMigration]) as one `ALTER TABLE ... ADD COLUMN`; no row or other column changes.
+ * - Version 5: the Lists tables `lists`, `list_items`, `checklist_trips` and `checklist_trip_items` and their indexes.
+ *   Room generates the 4 -> 5 migration ([AutoMigration]) as `CREATE TABLE` and `CREATE INDEX` statements only;
+ *   `tasks` and `task_series` are untouched and the new tables start empty.
  */
 @Database(
-    entities = [TaskEntity::class, TaskSeriesEntity::class],
-    version = 4,
+    entities = [
+        TaskEntity::class,
+        TaskSeriesEntity::class,
+        ListEntity::class,
+        ListItemEntity::class,
+        ChecklistTripEntity::class,
+        ChecklistTripItemEntity::class,
+    ],
+    version = 5,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5),
     ],
 )
 @ConstructedBy(DayflowDatabaseConstructor::class)
 abstract class DayflowDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
+
+    abstract fun listDao(): ListDao
 }
 
 /** Implemented by Room's KSP processor for each platform. */

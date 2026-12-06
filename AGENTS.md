@@ -8,7 +8,7 @@ For Android UI/UX work, also read the relevant sections of [docs/DESIGN.md](docs
 
 ## Scope
 
-Build only the active release: v1, an offline Android weekly planner with fixed categories, plus milestone v1.1 ([roadmap](docs/ROADMAP.md), D-32, D-37 to D-41), which adds a compact week header, optional deadlines, an inline due overview, daily/weekly recurrence, an Inbox for tasks without a week, unfinished-task review with rescheduling, completion history, one local reminder per task, and the launcher icon and native splash. Do not add a daily planning or Today screen, account screens, networking, MCP, web, category management or agent execution. Worca is development tooling, not an app runtime dependency.
+Build only the active release: v1, an offline Android weekly planner with fixed categories, plus milestone v1.1 ([roadmap](docs/ROADMAP.md), D-32, D-37 to D-48), which adds a compact week header, optional deadlines, an inline due overview, daily/weekly recurrence, an Inbox for tasks without a week, unfinished-task review with rescheduling, completion history, one local reminder per task, the launcher icon and native splash, and Lists (an owner-approved pre-trial addition, D-42 to D-48): standalone lists, shopping lists and checklists with reusable trips, scheduling a list item as one linked task, and importing task titles into a list. Do not add a daily planning or Today screen, account screens, networking, MCP, web, category management, agent execution, or list sharing, prices, budgeting, pantry inventory or automatic shopping schedules. Worca is development tooling, not an app runtime dependency.
 
 ## Architecture
 

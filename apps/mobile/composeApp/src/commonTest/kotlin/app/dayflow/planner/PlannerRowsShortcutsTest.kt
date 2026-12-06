@@ -13,7 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 
-/** The shortcut row above the weekly list and the reminder bell (AC-34, AC-39, AC-43, AC-46). */
+/** The shortcut row above the weekly list and the reminder bell (AC-34, AC-39, AC-43, AC-46, AC-57). */
 class PlannerRowsShortcutsTest {
 
     private val thisWeek = week("2026-12-07")
@@ -23,22 +23,25 @@ class PlannerRowsShortcutsTest {
     private fun inboxOf(vararg tasks: app.dayflow.task.Task) = TaskListState.Loaded(tasks.toList())
 
     @Test
-    fun theRowAlwaysHasInboxAndHistoryAndHidesReviewAtZero() {
+    fun theRowAlwaysHasInboxHistoryAndListsAndHidesReviewAtZero() {
         val shortcuts = plannerShortcuts(inboxOf(), TaskListState.Loaded(emptyList()))
 
-        assertEquals(listOf(PlannerShortcut.Inbox(0), PlannerShortcut.History), shortcuts)
-        assertEquals(listOf("Inbox 0", "History"), shortcuts.map(PlannerText::shortcutText))
+        assertEquals(listOf(PlannerShortcut.Inbox(0), PlannerShortcut.History, PlannerShortcut.Lists), shortcuts)
+        assertEquals(listOf("Inbox 0", "History", "Lists"), shortcuts.map(PlannerText::shortcutText))
     }
 
     @Test
-    fun reviewAppearsBetweenInboxAndHistoryWithItsCount() {
+    fun reviewAppearsBetweenInboxAndHistoryWithItsCountAndListsStaysLast() {
         val review = TaskListState.Loaded(listOf(testTask("a", weekStart = lastWeek), testTask("b", weekStart = lastWeek)))
 
         val shortcuts = plannerShortcuts(inboxOf(testTask("i", weekStart = null)), review)
 
-        assertEquals(listOf(PlannerShortcut.Inbox(1), PlannerShortcut.Review(2), PlannerShortcut.History), shortcuts)
-        assertEquals(listOf("Inbox 1", "Review 2", "History"), shortcuts.map(PlannerText::shortcutText))
-        assertEquals(listOf("Inbox, 1 task", "Review, 2 tasks", "History"), shortcuts.map(PlannerText::shortcutLabel))
+        assertEquals(
+            listOf(PlannerShortcut.Inbox(1), PlannerShortcut.Review(2), PlannerShortcut.History, PlannerShortcut.Lists),
+            shortcuts,
+        )
+        assertEquals(listOf("Inbox 1", "Review 2", "History", "Lists"), shortcuts.map(PlannerText::shortcutText))
+        assertEquals(listOf("Inbox, 1 task", "Review, 2 tasks", "History", "Lists"), shortcuts.map(PlannerText::shortcutLabel))
     }
 
     @Test
@@ -53,11 +56,11 @@ class PlannerRowsShortcutsTest {
     }
 
     @Test
-    fun beforeTheListsLoadInboxHasNoCountAndReviewIsHidden() {
+    fun beforeTheListsLoadInboxHasNoCountAndReviewIsHiddenButListsIsAlwaysThere() {
         for (state in listOf(TaskListState.Loading, TaskListState.Failed)) {
             val shortcuts = plannerShortcuts(state, state)
 
-            assertEquals(listOf(PlannerShortcut.Inbox(null), PlannerShortcut.History), shortcuts)
+            assertEquals(listOf(PlannerShortcut.Inbox(null), PlannerShortcut.History, PlannerShortcut.Lists), shortcuts)
             assertEquals("Inbox", PlannerText.shortcutText(shortcuts.first()))
         }
     }
@@ -85,7 +88,10 @@ class PlannerRowsShortcutsTest {
             review = TaskListState.Loaded(listOf(testTask("r", weekStart = lastWeek))),
         )
 
-        assertEquals(listOf(PlannerShortcut.Inbox(1), PlannerShortcut.Review(1), PlannerShortcut.History), state.shortcuts())
+        assertEquals(
+            listOf(PlannerShortcut.Inbox(1), PlannerShortcut.Review(1), PlannerShortcut.History, PlannerShortcut.Lists),
+            state.shortcuts(),
+        )
     }
 
     // The bell

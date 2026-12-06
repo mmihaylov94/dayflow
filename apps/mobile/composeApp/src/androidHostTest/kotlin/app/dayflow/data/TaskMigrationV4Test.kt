@@ -163,7 +163,7 @@ class TaskMigrationV4Test {
         TaskRepository(database, clock).getTask(id(1)) // forces the open and the migration
         databases.close(database)
 
-        assertEquals(4L, userVersion(name))
+        assertEquals(5L, userVersion(name))
         val reopened = databases.open(name)
         assertEquals(taskRows.sortedBy { it[0] }, reopened.v3Tasks())
         assertEquals(seriesRows, reopened.v3Series())
@@ -186,5 +186,16 @@ class TaskMigrationV4Test {
             database.reopenedAt(),
             "only the reopened row (5) has a value",
         )
+    }
+
+    @Test
+    fun upgradeToTheCurrentVersionCreatesTheEmptyListTables() = runTest {
+        val name = databases.newName()
+        createV3Database(name)
+
+        val database = databases.open(name)
+
+        // AC-73: the v3 file reaches v5 with the four Lists tables empty and usable (the Lists migration test covers v4).
+        database.assertListTablesAreNewAndUsable(clock)
     }
 }

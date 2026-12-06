@@ -3,8 +3,10 @@ package app.dayflow
 import android.app.Application
 import android.content.Intent
 import androidx.core.net.toUri
+import app.dayflow.data.DayflowStorage
+import app.dayflow.data.ListRepository
 import app.dayflow.data.TaskRepository
-import app.dayflow.data.createTaskRepository
+import app.dayflow.data.createDayflowStorage
 import app.dayflow.reminder.ReminderAlarms
 import app.dayflow.reminder.ReminderHost
 import app.dayflow.reminder.ReminderNotifications
@@ -21,8 +23,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Holds the process-wide [TaskRepository] and [ReminderReconciler]. `MainActivity` passes the repository to the shared
- * UI; the reminder receivers reach the reconciler through [ReminderHost].
+ * Holds the process-wide [TaskRepository], [ListRepository] (sharing one database, [createDayflowStorage]) and
+ * [ReminderReconciler]. `MainActivity` passes the repositories to the shared UI; the reminder receivers reach the
+ * reconciler through [ReminderHost].
  *
  * At process start it observes the reminder candidates in the background: the first emission runs the start-up check
  * ([ReconcileReason.AppStart]) and every later one, after a committed change (edits, completion, reopen, delete, moves,
@@ -30,7 +33,11 @@ import kotlinx.coroutines.launch
  * storage error is logged and observed again ([runReminderChecks]). The database opens there, not on the main thread.
  */
 class DayflowApplication : Application(), ReminderHost {
-    val taskRepository: TaskRepository by lazy { createTaskRepository(this) }
+    private val storage: DayflowStorage by lazy { createDayflowStorage(this) }
+
+    val taskRepository: TaskRepository get() = storage.tasks
+
+    val listRepository: ListRepository get() = storage.lists
 
     override val reminderReconciler: ReminderReconciler by lazy {
         ReminderReconciler(
