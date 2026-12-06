@@ -138,7 +138,7 @@ class ReminderRescheduleReceiverTest {
     }
 
     @Test
-    fun anEditOrMoveAfterTheReminderTimeMeansItWasSeenAndNothingIsDeliveredLate() = runTest {
+    fun anEditOrMoveAfterItsTimeStillDeliversLateOnce() = runTest {
         val edited = missedReminder("Edited after")
         val moved = missedReminder("Moved after")
         h.clock.now = instant("2026-12-07T09:30:00Z")
@@ -156,9 +156,29 @@ class ReminderRescheduleReceiverTest {
         h.clock.now = instant("2026-12-07T10:00:00Z")
 
         h.reconciler.reconcile(ReconcileReason.Boot)
+        assertEquals(2, h.posts.get())
         h.reconciler.reconcile(ReconcileReason.TimeChanged)
 
+        assertEquals(2, h.posts.get(), "one post per task, none repeated")
+        assertNotNull(h.notificationOf(edited.id))
+        assertNotNull(h.notificationOf(moved.id))
+        val value = LocalDateTime.parse("2026-12-07T09:00")
+        assertEquals(mapOf(edited.id to value, moved.id to value), h.store.delivered())
+    }
+
+    @Test
+    fun aReopenAfterItsTimeSuppressesTheBootDelivery() = runTest {
+        val task = missedReminder()
+        h.clock.now = instant("2026-12-07T09:30:00Z")
+        h.repository.completeTask(task.id)
+        h.clock.now = instant("2026-12-07T09:40:00Z")
+        h.repository.reopenTask(task.id)
+        h.clock.now = instant("2026-12-07T10:00:00Z")
+
+        h.reconciler.reconcile(ReconcileReason.Boot)
+
         assertEquals(0, h.posts.get())
+        assertNull(h.notificationOf(task.id))
         assertEquals(emptyMap(), h.store.delivered())
     }
 

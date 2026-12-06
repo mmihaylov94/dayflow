@@ -45,5 +45,23 @@ Generated from immutable records. Recording times are not runtime start/finish t
 | 2026-12-06T10:31:22.080Z | result | D016 | completed [records/000038.json](../records/000038.json) · [agents/016-docs-result.md](../agents/016-docs-result.md) |
 | 2026-12-06T10:31:41.023Z | checkpoint | — | delivery [records/000039.json](../records/000039.json) |
 | 2026-12-06T10:42:07.667Z | delivery | — | published [records/000040.json](../records/000040.json) · [evidence/004-publication.md](../evidence/004-publication.md) |
+| 2026-12-06T10:56:57.553Z | checkpoint | — | follow-up F001 start [records/000041.json](../records/000041.json) |
+| 2026-12-06T10:57:52.379Z | dispatch | D017 / W-test | resume / dayflow-test-writer / runtime a3401bfab607c40d6 [records/000042.json](../records/000042.json) · [follow-ups/F001/agents/017-test-prompt.md](../follow-ups/F001/agents/017-test-prompt.md) |
+| 2026-12-06T10:57:52.722Z | dispatch | D018 / W-critic | resume / dayflow-plan-critic / runtime afea90ea73dc26b90 [records/000043.json](../records/000043.json) · [follow-ups/F001/agents/018-critic-prompt.md](../follow-ups/F001/agents/018-critic-prompt.md) |
+| 2026-12-06T10:58:57.304Z | result | D017 | completed [records/000044.json](../records/000044.json) · [follow-ups/F001/agents/017-test-result.md](../follow-ups/F001/agents/017-test-result.md) |
+| 2026-12-06T11:01:19.232Z | result | D018 | completed [records/000045.json](../records/000045.json) · [follow-ups/F001/agents/018-critic-result.md](../follow-ups/F001/agents/018-critic-result.md) |
+| 2026-12-06T11:01:57.296Z | dispatch | D019 / W-impl-A | resume / dayflow-implementer / runtime aabf95af7db9f33ef [records/000046.json](../records/000046.json) · [follow-ups/F001/agents/019-impl-a-prompt.md](../follow-ups/F001/agents/019-impl-a-prompt.md) |
+| 2026-12-06T11:01:57.875Z | dispatch | D020 / W-test | resume / dayflow-test-writer / runtime a3401bfab607c40d6 [records/000047.json](../records/000047.json) · [follow-ups/F001/agents/020-test-prompt.md](../follow-ups/F001/agents/020-test-prompt.md) |
+| 2026-12-06T11:13:04.152Z | result | D019 | partial [records/000048.json](../records/000048.json) · [follow-ups/F001/agents/019-impl-a-result.md](../follow-ups/F001/agents/019-impl-a-result.md) |
+| 2026-12-06T11:13:15.850Z | result | D020 | partial [records/000049.json](../records/000049.json) · [follow-ups/F001/agents/020-test-result.md](../follow-ups/F001/agents/020-test-result.md) |
+| 2026-12-06T11:13:17.047Z | dispatch | D021 / W-test | resume / dayflow-test-writer / runtime a3401bfab607c40d6 [records/000050.json](../records/000050.json) · [follow-ups/F001/agents/021-test-prompt.md](../follow-ups/F001/agents/021-test-prompt.md) |
+| 2026-12-06T11:14:23.565Z | result | D021 | completed [records/000051.json](../records/000051.json) · [follow-ups/F001/agents/021-test-result.md](../follow-ups/F001/agents/021-test-result.md) |
+| 2026-12-06T11:15:11.292Z | dispatch | D022 / W-review | resume / dayflow-code-reviewer / runtime aee708f220e4e7e0c [records/000052.json](../records/000052.json) · [follow-ups/F001/agents/022-review-prompt.md](../follow-ups/F001/agents/022-review-prompt.md) |
+| 2026-12-06T11:15:15.802Z | dispatch | D023 / W-docs | resume / dayflow-docs-updater / runtime a634a130b617dd1bc [records/000053.json](../records/000053.json) · [follow-ups/F001/agents/023-docs-prompt.md](../follow-ups/F001/agents/023-docs-prompt.md) |
+| 2026-12-06T11:17:33.900Z | result | D023 | completed [records/000054.json](../records/000054.json) · [follow-ups/F001/agents/023-docs-result.md](../follow-ups/F001/agents/023-docs-result.md) |
+| 2026-12-06T11:19:51.476Z | result | D022 | completed [records/000055.json](../records/000055.json) · [follow-ups/F001/agents/022-review-result.md](../follow-ups/F001/agents/022-review-result.md) |
+| 2026-12-06T11:20:42.628Z | dispatch | D024 / W-docs | resume / dayflow-docs-updater / runtime a634a130b617dd1bc [records/000056.json](../records/000056.json) · [follow-ups/F001/agents/024-docs-prompt.md](../follow-ups/F001/agents/024-docs-prompt.md) |
+| 2026-12-06T11:21:17.250Z | result | D024 | completed [records/000057.json](../records/000057.json) · [follow-ups/F001/agents/024-docs-result.md](../follow-ups/F001/agents/024-docs-result.md) |
+| 2026-12-06T11:36:46.938Z | checkpoint | — | follow-up F001 finish (pending publication) [records/000058.json](../records/000058.json) |
 
 Preserved handwritten history (not reconstructed as measured events): [records/legacy/status.md](../records/legacy/status.md).

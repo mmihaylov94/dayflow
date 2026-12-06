@@ -6,7 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Schema v3 row of the `tasks` table. Primitives only; [toTask] maps it to the domain [app.dayflow.task.Task].
+ * Schema v4 row of the `tasks` table. Primitives only; [toTask] maps it to the domain [app.dayflow.task.Task].
  *
  * - [categoryId] is the catalog `Category.id`, never the enum name or ordinal.
  * - [weekStart] is the ISO-8601 Monday (`yyyy-MM-dd`) of the assigned week, or null for an Inbox task. The repository
@@ -19,6 +19,8 @@ import androidx.room.PrimaryKey
  *   There is no foreign key: the repository keeps the link, and series rows are never deleted.
  * - [reminderAt] is the optional reminder as a local wall-clock date and time, `yyyy-MM-ddTHH:mm` (minute precision,
  *   so text order is time order). It is resolved to an instant only when it is scheduled.
+ * - [reopenedAt] is the instant (epoch milliseconds UTC) the task was last reopened, or null if it never was. Only the
+ *   reopen statement writes it; every other update keeps it, and new rows start with null.
  */
 @Entity(
     tableName = "tasks",
@@ -43,4 +45,5 @@ data class TaskEntity(
     @ColumnInfo(name = "series_id") val seriesId: String? = null,
     @ColumnInfo(name = "occurrence_date") val occurrenceDate: String? = null,
     @ColumnInfo(name = "reminder_at") val reminderAt: String? = null,
+    @ColumnInfo(name = "reopened_at") val reopenedAt: Long? = null,
 )

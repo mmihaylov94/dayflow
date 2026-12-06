@@ -395,7 +395,7 @@ class TaskRepositoryTest {
 
         val result = repository.reopenTask(original.id)
 
-        val reopened = original.copy(completedAt = null, updatedAt = clock.now)
+        val reopened = original.copy(completedAt = null, updatedAt = clock.now, reopenedAt = clock.now)
         assertEquals(TaskUpdated(reopened), result)
         assertEquals(reopened, repository.getTask(original.id))
     }

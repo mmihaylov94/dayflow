@@ -34,10 +34,10 @@ internal val DAILY_WAKE_TIME = LocalTime(0, 5)
  * Passed reminders (C-5 and the 24-hour window): a reminder whose time has passed is posted, from its alarm or as a
  * missed reminder, only when all of these hold: the task exists and is unfinished, its reminder still equals the value
  * the alarm carried, that value is not recorded as delivered, it is at most [MISSED_REMINDER_WINDOW] late, and the task
- * has not changed since the reminder time ([Task.updatedAt] at or before it). The last rule is what keeps a task that
+ * was not reopened after the reminder time ([Task.reopenedAt] null or at or before it). The last rule keeps a task that
  * was completed and then reopened after its reminder time from firing, even when no check saw it completed and an
- * inexact alarm is still pending; any other change after the reminder time (an edit or a move) also counts as the
- * reminder having been seen.
+ * inexact alarm is still pending. Edits, moves and other changes after the reminder time do not suppress a late
+ * delivery (F1-1).
  */
 class ReminderReconciler(
     private val repository: TaskRepository,
@@ -57,7 +57,8 @@ class ReminderReconciler(
      * 3. cancels and sets alarms and replaces the scheduled record (passed values that may still fire stay in it until
      *    they are delivered, cancelled or more than 24 hours late);
      * 4. posts missed reminders, for [ReconcileReason.deliversMissed] reasons only;
-     * 5. cancels showing notifications of tasks that are finished, deleted or no longer have a reminder;
+     * 5. cancels showing notifications of tasks that are finished, deleted or no longer have a reminder, and of tasks
+     *    whose current reminder is not the value recorded as delivered (the reminder changed after it was shown, F1-2);
      * 6. sets the daily wake alarm while a series with a reminder template is active, and cancels it otherwise.
      */
     suspend fun reconcile(reason: ReconcileReason) = mutex.withLock { reconcileLocked(reason) }
@@ -109,10 +110,14 @@ class ReminderReconciler(
             if (isDeliverable(task, at, now)) post(task, at, now, zone)
         }
 
-        val stillCandidates = byId.keys
-        notifications.showingTaskIds().filterNot { it in stillCandidates }.forEach(notifications::cancel)
-        // A delivered mark is only needed while the task keeps that reminder value and stays unfinished.
+        val showing = notifications.showingTaskIds()
+        showing.filterNot { it in byId }.forEach(notifications::cancel)
+        // A showing notification is current only while its task's reminder equals the delivered mark. The mark is read
+        // again here, after this check's own missed deliveries were posted, so those stay (CF-1); a missing mark counts
+        // as stale.
         val current = store.delivered()
+        showing.filter { id -> id in byId && byId.getValue(id).reminderAt != current[id] }.forEach(notifications::cancel)
+        // A delivered mark is only needed while the task keeps that reminder value and stays unfinished.
         val kept = current.filter { (id, value) -> byId[id]?.reminderAt == value }
         if (kept.size != current.size) store.replaceDelivered(kept)
 
@@ -123,9 +128,9 @@ class ReminderReconciler(
         }
     }
 
-    /** At most 24 hours late, and the task has not changed since its reminder time (see the class rules). */
+    /** At most 24 hours late, and the task was not reopened after its reminder time (see the class rules). */
     private fun isDeliverable(task: Task, at: Instant, now: Instant): Boolean =
-        !task.isCompleted && now - at <= MISSED_REMINDER_WINDOW && task.updatedAt <= at
+        !task.isCompleted && now - at <= MISSED_REMINDER_WINDOW && task.reopenedAt.let { it == null || it <= at }
 
     private fun post(task: Task, at: Instant, now: Instant, zone: TimeZone) {
         notifications.post(task, now.toLocalDateTime(zone).date, shownAt = at)

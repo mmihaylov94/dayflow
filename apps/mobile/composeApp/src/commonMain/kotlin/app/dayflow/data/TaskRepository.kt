@@ -294,7 +294,10 @@ class TaskRepository internal constructor(
     override suspend fun completeTask(id: TaskId): TaskChangeResult =
         updateAndReadBack(id) { dao.markCompleted(id.value, clock.nowForStorage().toStorage()) }
 
-    /** Clears the completion time. An incomplete task is left untouched. */
+    /**
+     * Clears the completion time and records the same instant as [Task.reopenedAt], in one statement. An incomplete
+     * task is left untouched. No other write changes `reopened_at`.
+     */
     override suspend fun reopenTask(id: TaskId): TaskChangeResult =
         updateAndReadBack(id) { dao.markIncomplete(id.value, clock.nowForStorage().toStorage()) }
 

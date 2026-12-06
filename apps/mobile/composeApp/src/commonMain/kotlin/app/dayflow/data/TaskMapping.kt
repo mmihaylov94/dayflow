@@ -51,6 +51,7 @@ internal fun TaskEntity.toTask(
         )
     },
     reminderAt = reminderAt?.let(::reminderFromStorage),
+    reopenedAt = reopenedAt?.let(Instant::fromEpochMilliseconds),
 )
 
 internal fun TaskWithSeries.toTask(): Task = task.toTask(repeatRule, untilDate, chainContinues, chainActiveAfter)

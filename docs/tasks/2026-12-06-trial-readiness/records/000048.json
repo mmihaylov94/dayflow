@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 48,
+  "recorded_at": "2026-12-06T11:13:04.152Z",
+  "event": {
+    "type": "result",
+    "dispatch_id": "D019",
+    "outcome": "partial",
+    "result_path": "follow-ups/F001/agents/019-impl-a-result.md",
+    "runtime_id": "aabf95af7db9f33ef"
+  },
+  "evidence": {
+    "path": "follow-ups/F001/agents/019-impl-a-result.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "fcc67c8c6e1843a1123cb5c236a854516f8b349a5787733604fa865d31afc4be"
+  }
+}

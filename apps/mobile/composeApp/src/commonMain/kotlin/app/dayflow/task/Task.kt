@@ -74,7 +74,8 @@ data class Occurrence(
  * Instants are UTC with millisecond precision; [weekStart] is the assigned calendar week, or null while the task is in
  * the Inbox (never for a task linked to a series), and [dueDate] the optional local-date deadline, independent of the
  * week. [occurrence] is set when the task belongs to a recurring series. [reminderAt] is the optional reminder, a local
- * wall-clock date and time at minute precision, independent of the week and the deadline.
+ * wall-clock date and time at minute precision, independent of the week and the deadline. [reopenedAt] is when the
+ * task was last reopened (its completion cleared), or null if it never was; only a reopen sets it (F1-1).
  */
 data class Task(
     val id: TaskId,
@@ -88,6 +89,7 @@ data class Task(
     val dueDate: LocalDate? = null,
     val occurrence: Occurrence? = null,
     val reminderAt: LocalDateTime? = null,
+    val reopenedAt: Instant? = null,
 ) {
     /** The persisted catalog key of [category]. */
     val categoryId: String get() = category.id

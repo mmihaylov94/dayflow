@@ -219,14 +219,14 @@ class TaskMigrationV3Test {
     }
 
     @Test
-    fun upgradeLeavesUserVersionThreeAndWipesNothing() = runTest {
+    fun upgradeLeavesTheCurrentUserVersionAndWipesNothing() = runTest {
         val name = databases.newName()
         createV2Database(name)
         val opened = open(name)
         opened.repository.getTask(id(1)) // forces the open and the migration
         databases.close(opened.database)
 
-        assertEquals(3L, userVersion(name))
+        assertEquals(4L, userVersion(name))
         val reopened = open(name)
         assertEquals(taskRows.sortedBy { it[0] }, reopened.database.v2Tasks())
     }
@@ -408,7 +408,8 @@ class TaskMigrationV3Test {
     fun aNewerDatabaseVersionIsNotWiped() = runTest {
         val name = databases.newName()
         createV2Database(name)
-        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 4") }
+        // current schema version (4) + 1
+        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 5") }
 
         val database = databases.open(name)
         assertFails { TaskRepository(database, clock).getTask(id(1)) }

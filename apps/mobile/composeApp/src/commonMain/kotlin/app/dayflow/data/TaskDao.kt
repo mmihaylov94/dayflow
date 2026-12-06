@@ -133,7 +133,10 @@ interface TaskDao {
     suspend fun markCompleted(id: String, completedAt: Long): Int
 
     @Query(
-        "UPDATE tasks SET completed_at = NULL, updated_at = :updatedAt WHERE id = :id AND completed_at IS NOT NULL",
+        """
+        UPDATE tasks SET completed_at = NULL, updated_at = :updatedAt, reopened_at = :updatedAt
+        WHERE id = :id AND completed_at IS NOT NULL
+        """,
     )
     suspend fun markIncomplete(id: String, updatedAt: Long): Int
 

@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "sequence": 41,
+  "recorded_at": "2026-12-06T10:56:57.553Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "follow-up F001 start",
+    "next_action": "RED regressions (W-test) and targeted critique of S-F1-1 (W-critic) in parallel, then fix (W-impl-A).",
+    "open_items": [
+      "F1-1 delayed reminder lost after edit or move",
+      "F1-2 old notification stays after reschedule",
+      "Independent review",
+      "Docs",
+      "Device observations",
+      "Commit, push, required checks on final head, ready"
+    ],
+    "summary": "Follow-up F001 started from PR #19 head d50d6bb; PR returned to draft. Prompt follow-ups/F001/prompt.md, context.md, plan.md."
+  },
+  "evidence": null
+}

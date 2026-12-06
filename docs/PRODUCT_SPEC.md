@@ -27,7 +27,7 @@ Categories: Work Tasks, Personal Development, Events, Shopping, Random, Fitness.
 
 ## Milestone v1.1: Trial readiness
 
-v1.1 follows v1 (D-32). The owner will start using Dayflow after the whole milestone, so the one-week trial comes after it. Status: implemented. FR-09 to FR-12 have host tests and emulator acceptance in `docs/tasks/2026-12-05-deadlines-recurrence/`. FR-13 to FR-17 have host tests (930 in total) and emulator acceptance on Android 8.0 and 16 in `docs/tasks/2026-12-06-trial-readiness/evidence/003-device.md`. Time-zone, time and DST changes and notification-permission denial are host-tested only; spoken TalkBack is not checked. Acceptance criteria are AC-18 to AC-56 in the [V1 specification](V1_SPEC.md#milestone-11-trial-readiness).
+v1.1 follows v1 (D-32). The owner will start using Dayflow after the whole milestone, so the one-week trial comes after it. Status: implemented. FR-09 to FR-12 have host tests and emulator acceptance in `docs/tasks/2026-12-05-deadlines-recurrence/`. FR-13 to FR-17 have host tests (958 in total, `docs/tasks/2026-12-06-trial-readiness/follow-ups/F001/evidence/002-host-check.md`) and emulator acceptance on Android 8.0 and 16 in `docs/tasks/2026-12-06-trial-readiness/evidence/003-device.md`. Time-zone, time and DST changes and notification-permission denial are host-tested only; spoken TalkBack is not checked. Acceptance criteria are AC-18 to AC-56 in the [V1 specification](V1_SPEC.md#milestone-11-trial-readiness).
 
 | ID | Requirement |
 | --- | --- |
