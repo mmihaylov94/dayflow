@@ -489,7 +489,7 @@ class TaskSeriesChainTest {
         title = task.title,
         category = task.category,
         notes = task.notes.orEmpty(),
-        week = task.weekStart,
+        week = checkNotNull(task.weekStart),
         dueDate = task.dueDate,
         repeat = initialRepeat(task),
     )

@@ -4,6 +4,7 @@ import kotlin.jvm.JvmInline
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 
 /** Stable task identifier: a canonical lowercase UUID string, generated once and never changed. */
 @JvmInline
@@ -70,25 +71,33 @@ data class Occurrence(
 
 /**
  * A stored task. [completedAt] is the only completion state: null means incomplete.
- * Instants are UTC with millisecond precision; [weekStart] is the assigned calendar week and [dueDate] the optional
- * local-date deadline, independent of the week. [occurrence] is set when the task belongs to a recurring series.
+ * Instants are UTC with millisecond precision; [weekStart] is the assigned calendar week, or null while the task is in
+ * the Inbox (never for a task linked to a series), and [dueDate] the optional local-date deadline, independent of the
+ * week. [occurrence] is set when the task belongs to a recurring series. [reminderAt] is the optional reminder, a local
+ * wall-clock date and time at minute precision, independent of the week and the deadline. [reopenedAt] is when the
+ * task was last reopened (its completion cleared), or null if it never was; only a reopen sets it (F1-1).
  */
 data class Task(
     val id: TaskId,
     val title: String,
     val category: Category,
     val notes: String?,
-    val weekStart: WeekStart,
+    val weekStart: WeekStart?,
     val createdAt: Instant,
     val updatedAt: Instant,
     val completedAt: Instant?,
     val dueDate: LocalDate? = null,
     val occurrence: Occurrence? = null,
+    val reminderAt: LocalDateTime? = null,
+    val reopenedAt: Instant? = null,
 ) {
     /** The persisted catalog key of [category]. */
     val categoryId: String get() = category.id
 
     val isCompleted: Boolean get() = completedAt != null
+
+    /** Whether the task has no week: it is in the Inbox. */
+    val isInInbox: Boolean get() = weekStart == null
 
     /** Whether the task's series repeats after it; edits and deletes then offer a scope. */
     val isRecurring: Boolean get() = occurrence?.repeatsAfter == true
@@ -96,19 +105,50 @@ data class Task(
 
 /**
  * Raw task-editor input for create and edit. [title], [categoryId] and [notes] are validated by
- * [validateTaskInput] before anything is stored.
+ * [validateTaskInput] before anything is stored. A null [weekStart] puts the task in the Inbox. [reminderAt] is stored
+ * at minute precision ([reminderMinute]).
  *
- * Precondition, checked by every [app.dayflow.data.TaskOperations] implementation before any write: a non-null
- * [repeat] requires a non-null [dueDate], which becomes the series anchor.
+ * Preconditions, checked by every [app.dayflow.data.TaskOperations] implementation before any write:
+ * - a non-null [repeat] requires a non-null [dueDate], which becomes the series anchor, and a non-null [weekStart];
+ * - when the save takes the series reminder template from the draft ([takesReminderTemplateFromDraft]), [reminderAt]
+ *   is within the template window ([draftReminderFitsTemplate]).
  */
 data class TaskDraft(
     val title: String,
     val categoryId: String?,
     val notes: String?,
-    val weekStart: WeekStart,
+    val weekStart: WeekStart?,
     val dueDate: LocalDate? = null,
     val repeat: RepeatRule? = null,
+    val reminderAt: LocalDateTime? = null,
 )
+
+/**
+ * The order of [app.dayflow.data.TaskOperations.observeInbox]: unfinished tasks with a due date, earliest first; then
+ * unfinished tasks without one; then completed tasks. Ties go by oldest [Task.createdAt], then [TaskId.value].
+ */
+val TaskInboxOrder: Comparator<Task> = compareBy<Task>(
+    {
+        when {
+            it.isCompleted -> 2
+            it.dueDate == null -> 1
+            else -> 0
+        }
+    },
+    { if (it.isCompleted) null else it.dueDate },
+    { it.createdAt },
+    { it.id.value },
+)
+
+/** The order of [app.dayflow.data.TaskOperations.observeCompleted]: latest [Task.completedAt] first, then [TaskId.value]. */
+val TaskCompletedOrder: Comparator<Task> =
+    compareByDescending<Task> { it.completedAt }.thenBy { it.id.value }
+
+/**
+ * The order of [app.dayflow.data.TaskOperations.observeUnfinishedBefore]: oldest [Task.weekStart] first, then
+ * [TaskDisplayOrder] within a week.
+ */
+val TaskReviewOrder: Comparator<Task> = compareBy<Task> { it.weekStart }.then(TaskDisplayOrder)
 
 /** Which occurrences of a recurring task an edit or delete affects. Ignored for tasks that do not repeat. */
 enum class ChangeScope { THIS_OCCURRENCE, THIS_AND_FOLLOWING }

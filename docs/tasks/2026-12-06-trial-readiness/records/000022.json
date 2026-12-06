@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "sequence": 22,
+  "recorded_at": "2026-12-06T08:48:36.009Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D010",
+    "worker_id": "W-docs",
+    "mode": "new",
+    "role": "dayflow-docs-updater",
+    "runtime_id": null,
+    "profile": {
+      "model": "sonnet",
+      "effort": "medium"
+    },
+    "phase": "docs",
+    "group": "G7",
+    "dependencies": [
+      "D008"
+    ],
+    "ownership": [
+      "read only (draft)"
+    ],
+    "snapshot": "FROZEN c494fc0c9edf23e9992f5f9796189d2b1fb3aacbcaedef9a48f531ebb9d32f29",
+    "prompt_path": "agents/010-docs-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/010-docs-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "3553990073a87be82ea1d2415ec29c8e5fb78786d3c7cffd2529c8ce82463c5d"
+  }
+}

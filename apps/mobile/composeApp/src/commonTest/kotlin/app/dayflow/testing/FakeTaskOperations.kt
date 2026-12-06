@@ -6,23 +6,30 @@ import app.dayflow.task.ChangeScope
 import app.dayflow.task.CreateTaskResult
 import app.dayflow.task.DeleteTaskResult
 import app.dayflow.task.EditTaskResult
+import app.dayflow.task.MoveTasksResult
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.SeriesId
 import app.dayflow.task.Task
 import app.dayflow.task.TaskChangeResult
+import app.dayflow.task.TaskCompletedOrder
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDeleted
 import app.dayflow.task.TaskDisplayOrder
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskDueOrder
 import app.dayflow.task.TaskId
+import app.dayflow.task.TaskInboxOrder
 import app.dayflow.task.TaskInputRejected
 import app.dayflow.task.TaskInputValidationResult
 import app.dayflow.task.TaskNotFound
+import app.dayflow.task.TaskReviewOrder
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.WeekStart
+import app.dayflow.task.draftReminderFitsTemplate
+import app.dayflow.task.reminderMinute
+import app.dayflow.task.takesReminderTemplateFromDraft
 import app.dayflow.task.validateTaskInput
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -34,6 +41,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 
 /**
  * In-memory [TaskOperations] that honours the interface contract and mirrors [app.dayflow.data.TaskRepository]'s
@@ -41,7 +49,8 @@ import kotlinx.datetime.LocalDate
  *
  * Recurrence is row-level only (F-10): a repeat puts the row in a synthetic series, "This and following" moves the row
  * to a new series or stops its series, [prepareOccurrences] generates nothing and [deleteTask] removes only the target
- * row. Series-wide effects are proved by the repository tests.
+ * row. Series reminder templates are not stored, but their window precondition is checked. Series-wide effects are
+ * proved by the repository tests.
  */
 class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("2026-12-07T09:00:00Z"))) : TaskOperations {
     private val store = MutableStateFlow<List<Task>>(emptyList())
@@ -92,6 +101,17 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         private set
     var deleteCalls = 0
         private set
+    var moveCalls = 0
+        private set
+
+    /** (ids, week) passed to [moveTasks], in call order. */
+    val moveRequests = mutableListOf<Pair<Set<TaskId>, WeekStart?>>()
+
+    /** When set, [moveTasks] waits for it before doing anything else. */
+    var moveGate: CompletableDeferred<Unit>? = null
+
+    /** Thrown, one per call, by [moveTasks] after its gate and before any read or write. */
+    val moveFailures = ArrayDeque<Throwable>()
 
     /** Ids passed to [deleteTask], in call order. */
     val deletedIds = mutableListOf<TaskId>()
@@ -168,6 +188,33 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         )
     }
 
+    override fun observeInbox(): Flow<List<Task>> =
+        published.map { all -> all.filter { it.weekStart == null }.sortedWith(TaskInboxOrder) }.distinctUntilChanged()
+
+    override fun observeUnfinishedBefore(week: WeekStart): Flow<List<Task>> =
+        published.map { all ->
+            all.filter { task -> !task.isCompleted && task.weekStart.let { it != null && it < week } }
+                .sortedWith(TaskReviewOrder)
+        }.distinctUntilChanged()
+
+    override fun observeCompleted(): Flow<List<Task>> =
+        published.map { all -> all.filter { it.isCompleted }.sortedWith(TaskCompletedOrder) }.distinctUntilChanged()
+
+    override suspend fun getTask(id: TaskId): Task? = find(id)
+
+    override suspend fun moveTasks(ids: Set<TaskId>, week: WeekStart?): MoveTasksResult {
+        moveCalls++
+        moveRequests += ids to week
+        moveGate?.await()
+        moveFailures.removeFirstOrNull()?.let { throw it }
+        val found = ids.sortedBy { it.value }.mapNotNull(::find)
+        if (week == null) found.forEach(::requireMayLeaveWeek)
+        val now = clock.now()
+        val moved = found.map { if (it.weekStart == week) it else it.copy(weekStart = week, updatedAt = now) }
+        if (moved != found) write(store.value.map { task -> moved.firstOrNull { it.id == task.id } ?: task })
+        return MoveTasksResult(moved, ids - found.mapTo(mutableSetOf()) { it.id })
+    }
+
     override suspend fun prepareOccurrences(today: LocalDate, through: LocalDate) {
         preparedRequests += today to through
         prepareGate?.await()
@@ -178,6 +225,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         createCalls++
         savedDrafts += draft
         requireRepeatHasDueDate(draft)
+        requireTemplateInWindow(null, draft, ChangeScope.THIS_OCCURRENCE)
         saveGate?.await()
         saveFailures.removeFirstOrNull()?.let { throw it }
         scriptedRejections.removeFirstOrNull()?.let { return it }
@@ -197,6 +245,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             completedAt = null,
             dueDate = draft.dueDate,
             occurrence = draft.repeat?.let { rule -> newOccurrence(draft.dueDate!!, rule) },
+            reminderAt = draft.reminderAt?.let(::reminderMinute),
         )
         write(store.value + task)
         return TaskCreated(task)
@@ -217,6 +266,10 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         require(repeating == null || scope != ChangeScope.THIS_OCCURRENCE || repeat == repeating.rule) {
             "This occurrence cannot change the repeat"
         }
+        if (stored != null) {
+            if (draft.weekStart == null) requireMayLeaveWeek(stored)
+            requireTemplateInWindow(stored, draft, scope)
+        }
         scriptedRejections.removeFirstOrNull()?.let { return it }
         val input = when (val result = validateTaskInput(draft.title, draft.categoryId, draft.notes)) {
             is TaskInputValidationResult.Invalid -> return TaskInputRejected(result.errors)
@@ -229,6 +282,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             notes = input.notes,
             weekStart = draft.weekStart,
             dueDate = draft.dueDate,
+            reminderAt = draft.reminderAt?.let(::reminderMinute),
         )
         val edited = when {
             // Plain update (a stopped series link is kept as history), or the task becomes recurring.
@@ -237,7 +291,8 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             scope == ChangeScope.THIS_OCCURRENCE -> fields
             // "This and following" with no series-wide change (at most the week changed) only updates the row.
             fields.title == stored.title && fields.category == stored.category && fields.notes == stored.notes &&
-                fields.dueDate == stored.dueDate && repeat == repeating.rule -> fields
+                fields.dueDate == stored.dueDate && fields.reminderAt == stored.reminderAt &&
+                repeat == repeating.rule -> fields
             // Split: the row moves to a new series anchored at its occurrence date when the due date is unchanged (R-4;
             // the row keeps its own due date), else at the new due date.
             repeat != null -> {
@@ -297,6 +352,17 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
 
     private fun requireRepeatHasDueDate(draft: TaskDraft) {
         require(draft.repeat == null || draft.dueDate != null) { "A repeat needs a due date" }
+        require(draft.repeat == null || draft.weekStart != null) { "A repeating task needs a week" }
+    }
+
+    private fun requireMayLeaveWeek(task: Task) {
+        require(task.occurrence == null) { "Task ${task.id} belongs to a series and needs a week" }
+    }
+
+    private fun requireTemplateInWindow(stored: Task?, draft: TaskDraft, scope: ChangeScope) {
+        require(!takesReminderTemplateFromDraft(stored, draft, scope) || draftReminderFitsTemplate(draft)) {
+            "A repeating task's reminder must be within 6 days of its due date"
+        }
     }
 
     private fun replace(task: Task): Task {
@@ -310,12 +376,13 @@ fun testTask(
     id: String,
     title: String = "Task $id",
     category: Category = Category.WORK_TASKS,
-    weekStart: WeekStart,
+    weekStart: WeekStart?,
     notes: String? = null,
     createdAt: Instant = Instant.parse("2026-12-07T08:00:00Z"),
     completedAt: Instant? = null,
     dueDate: LocalDate? = null,
     occurrence: Occurrence? = null,
+    reminderAt: LocalDateTime? = null,
 ): Task = Task(
     id = TaskId(id),
     title = title,
@@ -327,4 +394,5 @@ fun testTask(
     completedAt = completedAt,
     dueDate = dueDate,
     occurrence = occurrence,
+    reminderAt = reminderAt,
 )

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Damson brand colour: launcher icon background and splash background in light and dark themes. -->
+    <color name="dayflow_brand">#553249</color>
+</resources>

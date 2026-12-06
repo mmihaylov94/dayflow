@@ -1,19 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Local reminders only; the app stays offline (no INTERNET). Notification permission is asked for at runtime on
+         Android 13+ when a reminder is set; exact timing is off by default on Android 14+ until the user allows it. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:name=".DayflowApplication"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:theme="@style/Theme.Dayflow">
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Dayflow.Starting"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- A reminder notification opens a task with an explicit intent carrying dayflow://task/{id}; there is no
+                 exported intent filter for it (R1-7). -->
         </activity>
+
+        <!-- Reminder and daily-wake alarms; only this app's immutable PendingIntents reach it. -->
+        <receiver
+            android:name="app.dayflow.reminder.ReminderAlarmReceiver"
+            android:exported="false" />
+
+        <!-- System broadcasts only; each starts an idempotent reminder check. -->
+        <receiver
+            android:name="app.dayflow.reminder.ReminderRescheduleReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

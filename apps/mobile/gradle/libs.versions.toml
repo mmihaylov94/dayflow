@@ -4,6 +4,8 @@ agp = "9.4.1"
 kotlin = "2.5.0"
 composeMultiplatform = "1.13.0"
 androidxActivity = "1.13.0"
+# Native splash screen from minSdk 26 to 36 (androidApp only); latest stable 1.x.
+coreSplashscreen = "1.2.0"
 room = "2.8.5"
 # KSP2 is decoupled from the Kotlin version; it needs KGP 2.2.10 or newer.
 ksp = "2.3.14"
@@ -31,6 +33,7 @@ compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", v
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
 compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "composeMultiplatform" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivity" }
+androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "coreSplashscreen" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -76,6 +78,7 @@ import app.dayflow.task.WeekStart
 import app.dayflow.theme.DayflowTextStyles
 import app.dayflow.theme.LocalDayflowColors
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -93,15 +96,19 @@ private val MaxContentWidth = 640.dp
 private val ShortWindowHeight = 480.dp
 
 /** The list panel's rounded upper corners, showing against the header colour behind it. */
-private val PanelShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+private val PanelShape = ListPanelShape
+
+/** The shortcut row's lazy item key; it is always the first item, before [plannerRows]. */
+private const val SHORTCUTS_KEY = "shortcuts"
 
 /** The header range's pill-shaped touch target, so its focus and pressed states match the pill buttons. */
 private val RangeShape = RoundedCornerShape(24.dp)
 
 /**
- * The weekly screen: the plum one-row week header (Previous, range, Next), then one rounded list panel with, on the
- * current week, the due overview, then the six collapsible category groups whose task rows swipe to delete (with
- * confirmation) or toggle completion, the plus-only Add task button and its category chooser. Stateless.
+ * The weekly screen: the plum one-row week header (Previous, range, Next), then one rounded list panel with the
+ * shortcut row (Inbox, Review, History), on the current week the due overview, then the six collapsible category
+ * groups whose task rows swipe to delete (with confirmation) or toggle completion, the plus-only Add task button and
+ * its category chooser. Stateless.
  */
 @Composable
 fun WeeklyPlannerScreen(
@@ -127,6 +134,7 @@ fun WeeklyPlannerScreen(
     onShowAllDue: () -> Unit,
     onToggleOverdue: () -> Unit,
     onRetryDueOverview: () -> Unit,
+    onOpenShortcut: (PlannerShortcut) -> Unit,
 ) {
     // The Scaffold stacks a visible snackbar right above the floating button, so the list keeps that much more room
     // at its end and the reveal treats it as covered too.
@@ -165,11 +173,21 @@ fun WeeklyPlannerScreen(
                     .union(WindowInsets.displayCutout)
                     .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
                 Box(Modifier.fillMaxSize().windowInsetsPadding(insets)) {
+                    val shortcuts = state.shortcuts()
                     when (state.content) {
-                        is WeekContent.Loading -> LoadingBody()
-                        is WeekContent.Failed -> FailedBody(onRetryLoading)
+                        is WeekContent.Loading -> Column(Modifier.fillMaxSize()) {
+                            ShortcutRow(shortcuts, onOpenShortcut)
+                            LoadingBody()
+                        }
+                        is WeekContent.Failed -> Column(Modifier.fillMaxSize()) {
+                            ShortcutRow(shortcuts, onOpenShortcut)
+                            FailedBody(PlannerText.LOAD_FAILED, onRetryLoading)
+                        }
                         is WeekContent.Loaded -> LoadedBody(
+                            shortcuts = shortcuts,
+                            onOpenShortcut = onOpenShortcut,
                             rows = state.plannerRows(),
+                            showsBell = state::showsReminderBell,
                             today = state.today,
                             isTaskPending = state::isTaskPending,
                             pendingReveal = state.pendingReveal,
@@ -296,8 +314,46 @@ private fun WeekRange(selected: WeekStart, current: WeekStart, onCurrentWeek: ()
     }
 }
 
+/**
+ * The shortcut row at the top of the weekly list (S-05, design default for owner review): "Inbox N", "Review N" (only
+ * while unfinished tasks from earlier weeks exist) and "History", as chips that wrap at large text. Each chip is at least
+ * 48 dp high to touch and is spoken with its count in words.
+ */
 @Composable
-private fun LoadingBody() {
+private fun ShortcutRow(shortcuts: List<PlannerShortcut>, onOpen: (PlannerShortcut) -> Unit) {
+    Column(Modifier.widthIn(max = MaxContentWidth).fillMaxWidth()) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            shortcuts.forEach { shortcut ->
+                val icon = when (shortcut) {
+                    is PlannerShortcut.Inbox -> PlannerIcons.Inbox
+                    is PlannerShortcut.Review -> null
+                    PlannerShortcut.History -> PlannerIcons.History
+                }
+                val label = PlannerText.shortcutLabel(shortcut)
+                AssistChip(
+                    onClick = { onOpen(shortcut) },
+                    label = { Text(PlannerText.shortcutText(shortcut)) },
+                    leadingIcon = icon?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(18.dp)) } },
+                    modifier = Modifier.clearAndSetSemantics {
+                        contentDescription = label
+                        role = Role.Button
+                        onClick {
+                            onOpen(shortcut)
+                            true
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LoadingBody() {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
@@ -309,24 +365,28 @@ private fun LoadingBody() {
 }
 
 @Composable
-private fun FailedBody(onRetryLoading: () -> Unit) {
+internal fun FailedBody(text: String, onRetryLoading: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(PlannerText.LOAD_FAILED, textAlign = TextAlign.Center)
+        Text(text, textAlign = TextAlign.Center)
         Button(onClick = onRetryLoading, modifier = Modifier.padding(top = 16.dp)) { Text(PlannerText.TRY_AGAIN) }
     }
 }
 
 /**
- * The week's rows, one lazy item per row so list indices match [rowIndexOf]. Each item draws its own inset divider
- * below the row (outside any sliding content), except the last. Rows are centred within the content width.
+ * The shortcut row as the first lazy item, then the week's rows, one lazy item per row, so a row's list index is its
+ * [rowIndexOf] plus one. Each item draws its own inset divider below the row (outside any sliding content), except the
+ * last. Rows are centred within the content width.
  */
 @Composable
 private fun LoadedBody(
+    shortcuts: List<PlannerShortcut>,
+    onOpenShortcut: (PlannerShortcut) -> Unit,
     rows: List<PlannerRow>,
+    showsBell: (Task) -> Boolean,
     today: LocalDate,
     isTaskPending: (TaskId) -> Boolean,
     pendingReveal: RevealRequest?,
@@ -343,7 +403,7 @@ private fun LoadedBody(
     onToggleOverdue: () -> Unit,
     onRetryDueOverview: () -> Unit,
 ) {
-    KeepAtTopEffect(rows, listState)
+    KeepAtTopEffect(SHORTCUTS_KEY, listState)
     RevealEffect(rows, pendingReveal, listState, snackbarClearancePx, onRevealHandled)
     val snackbarClearance = with(LocalDensity.current) { snackbarClearancePx.toDp() }
     // Read after "Show fewer" recomposes the list, so the toggle is found in the collapsed rows (K-5).
@@ -357,6 +417,18 @@ private fun LoadedBody(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxSize(),
     ) {
+        item(key = SHORTCUTS_KEY) {
+            Column(Modifier.widthIn(max = MaxContentWidth).fillMaxWidth()) {
+                ShortcutRow(shortcuts, onOpenShortcut)
+                if (rows.isNotEmpty()) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        thickness = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                }
+            }
+        }
         itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
             Column(Modifier.widthIn(max = MaxContentWidth).fillMaxWidth()) {
                 when (row) {
@@ -389,6 +461,7 @@ private fun LoadedBody(
                                 showDueLabel = row.showsDueLabel(),
                                 onOpenTask,
                                 onSetCompleted,
+                                showsBell = showsBell(task),
                             )
                         }
                     }
@@ -401,6 +474,7 @@ private fun LoadedBody(
                         showDueLabel = row.showsDueLabel(),
                         onOpenTask,
                         onSetCompleted,
+                        showsBell = showsBell(row.task),
                     )
                     is PlannerRow.DueTodayToggle -> TextButton(
                         onClick = {
@@ -434,13 +508,13 @@ private fun LoadedBody(
  * Keeps a list that is at the very top there when rows appear above its first row (R-10), such as the due overview
  * after saving a task due today; otherwise the list keeps the old first row in place and the new rows sit above the
  * viewport. Runs after composition and before the new rows are measured, so the check sees the previous position.
- * The new first row is compared with the first row of the list's last layout, which the hoisted [listState] keeps
- * while the editor is open, so rows that appeared meanwhile are caught when this screen returns (R-13). A list the
- * user has scrolled keeps its position, and a pending reveal still runs afterwards.
+ * The new first row ([firstKey]) is compared with the first row of the list's last layout, which the hoisted
+ * [listState] keeps while the editor is open, so rows that appeared meanwhile are caught when this screen returns
+ * (R-13). A list the user has scrolled keeps its position, and a pending reveal still runs afterwards. With the
+ * shortcut row always first, new overview rows appear below it, inside the viewport of a list at the top.
  */
 @Composable
-private fun KeepAtTopEffect(rows: List<PlannerRow>, listState: LazyListState) {
-    val firstKey = rows.firstOrNull()?.key
+private fun KeepAtTopEffect(firstKey: Any?, listState: LazyListState) {
     SideEffect {
         val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
         val laidOutFirstKey = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key
@@ -464,8 +538,9 @@ private fun RevealEffect(
     val clearancePx = with(LocalDensity.current) { FabClearance.roundToPx() } + snackbarClearancePx
     val currentClearancePx by rememberUpdatedState(clearancePx)
     if (reveal == null) return
-    val index = rows.rowIndexOf(reveal.taskId) ?: return
-    val key = rows[index].key
+    val rowIndex = rows.rowIndexOf(reveal.taskId) ?: return
+    val key = rows[rowIndex].key
+    val index = rowIndex + 1 // The shortcut row is lazy item 0.
     LaunchedEffect(reveal.id, index) {
         try {
             listState.revealItem(index, key) { currentClearancePx }
@@ -499,9 +574,9 @@ private suspend fun LazyListState.revealCollapsedDueToday(
     toggleKey: Any,
     bottomClearancePx: () -> Int,
 ) {
-    val toggleIndex = rows.indexOfFirst { it.key == toggleKey }
-    if (toggleIndex < 0) return
-    val headerIndex = rows.indexOfFirst { it is PlannerRow.DueTodayHeader }
+    // Lazy item indices: the shortcut row is item 0, so each row's index is one more than its position in [rows].
+    val toggleIndex = rows.indexOfFirst { it.key == toggleKey }.let { if (it < 0) return else it + 1 }
+    val headerIndex = rows.indexOfFirst { it is PlannerRow.DueTodayHeader }.let { if (it < 0) -1 else it + 1 }
     if (headerIndex < 0 || headerIndex > toggleIndex) {
         revealItem(toggleIndex, toggleKey, bottomClearancePx)
         return
@@ -666,19 +741,24 @@ private fun DueFailedRow(onRetry: () -> Unit) {
 
 /**
  * A task row, at least 52 dp high: the square checkbox centred on the category chevron's column, then the wrapping
- * title, the due label when the task has a due date and [showDueLabel] (see [showsDueLabel]) and, when the task has
- * notes, the small notes indicator (T-01). Without the label the row is shorter, with the same checkbox and tap target.
- * A completed task shows a primary checked box and a struck-through title in secondary text. An overdue label is in the
- * error colour, but its "Overdue" wording carries the meaning, so colour is never the only signal (D3).
+ * title (with a small bell when [showsBell], see [hasUpcomingReminder]), the due label when the task has a due date and
+ * [showDueLabel] (see [showsDueLabel]), the category's icon and name when [showCategory] (the Inbox) and, when the task
+ * has notes, the small notes indicator (T-01). [trailing] (the Inbox's Schedule) sits at the end. Without the label the
+ * row is shorter, with the same checkbox and tap target. A completed task shows a primary checked box and a
+ * struck-through title in secondary text. An overdue label is in the error colour, but its "Overdue" wording carries the
+ * meaning, so colour is never the only signal (D3).
  */
 @Composable
-private fun TaskRow(
+internal fun TaskRow(
     task: Task,
     today: LocalDate,
     isPending: Boolean,
     showDueLabel: Boolean,
     onOpenTask: (Task) -> Unit,
     onSetCompleted: (Task, Boolean) -> Unit,
+    showsBell: Boolean = false,
+    showCategory: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(modifier = Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.Top) {
         Checkbox(
@@ -700,14 +780,25 @@ private fun TaskRow(
                 .weight(1f)
                 .heightIn(min = 52.dp)
                 .clickable(onClickLabel = PlannerText.EDIT_LABEL) { onOpenTask(task) }
-                .padding(start = 4.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+                .padding(start = 4.dp, end = if (trailing != null) 4.dp else 16.dp, top = 14.dp, bottom = 14.dp),
         ) {
-            Text(
-                text = task.title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (task.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null,
-            )
+            Row(verticalAlignment = Alignment.Top) {
+                Text(
+                    text = task.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (task.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (showsBell) {
+                    Icon(
+                        imageVector = PlannerIcons.Notifications,
+                        contentDescription = PlannerText.REMINDER_SET_LABEL,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 6.dp, top = 2.dp).size(18.dp),
+                    )
+                }
+            }
             val due = task.dueDate
             if (due != null && showDueLabel) {
                 val isOverdue = !task.isCompleted && due < today
@@ -721,6 +812,22 @@ private fun TaskRow(
                     },
                 )
             }
+            if (showCategory) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = PlannerIcons.forCategory(task.category),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = task.category.displayName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+            }
             if (task.notes != null) {
                 Text(
                     text = PlannerText.NOTES_INDICATOR,
@@ -728,6 +835,9 @@ private fun TaskRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+        if (trailing != null) {
+            Box(Modifier.padding(top = 2.dp, end = 8.dp)) { trailing() }
         }
     }
 }

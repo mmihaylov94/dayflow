@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Dayflow</string>
+    <string name="reminder_channel_name">Reminders</string>
+    <string name="reminder_channel_description">Reminders you set on tasks.</string>
 </resources>

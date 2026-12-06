@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "sequence": 3,
+  "recorded_at": "2026-12-06T07:25:56.767Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "critique",
+    "next_action": "Dispatch dayflow-plan-critic on plans/002-final.md.",
+    "open_items": [
+      "Independent plan critique",
+      "Remote deletion of the two merged branches (denied by permission settings)"
+    ],
+    "summary": "Draft plan returned; owner answered U-5..U-8 (all recommended options); plan 002 final by reference. Independent critique is next."
+  },
+  "evidence": null
+}

@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "sequence": 9,
+  "recorded_at": "2026-12-06T07:41:37.501Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D004",
+    "worker_id": "W-impl-A",
+    "mode": "new",
+    "role": "dayflow-implementer",
+    "runtime_id": null,
+    "profile": {
+      "model": "opus",
+      "effort": "high"
+    },
+    "phase": "implement",
+    "group": "G4",
+    "dependencies": [
+      "D003"
+    ],
+    "ownership": [
+      "composeApp commonMain task/Task.kt, task/TaskResults.kt, task/Reminder.kt",
+      "composeApp commonMain data/*",
+      "schemas/.../3.json",
+      "commonMain reminder/ReminderAccess.kt",
+      "App.kt (parameters only)",
+      "commonTest/testing/FakeTaskOperations.kt",
+      "mechanical compile fixes in planner/* and existing tests"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/004-impl-a-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/004-impl-a-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "98f9e46223f801236929c3beb6818c53c093d79ff5480a5b474bc24ab9eb5c91"
+  }
+}

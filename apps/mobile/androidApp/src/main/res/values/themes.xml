@@ -1,4 +1,12 @@
 <resources>
-    <!-- Launch window and activity theme; Compose draws the content. values-night supplies the dark variant. -->
+    <!-- Activity theme after the splash; Compose draws the content. values-night supplies the dark variant. -->
     <style name="Theme.Dayflow" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- Native splash (core-splashscreen): brand background in light and dark, the supplied splash mark with no icon
+         background, then Theme.Dayflow (its night variant in dark mode). No keep-on-screen condition. -->
+    <style name="Theme.Dayflow.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/dayflow_brand</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/dayflow_splash_mark</item>
+        <item name="postSplashScreenTheme">@style/Theme.Dayflow</item>
+    </style>
 </resources>

@@ -2,7 +2,7 @@
 
 Dayflow is a personal weekly task planner. The first release is a small, offline Android app: choose a week, organize tasks by category, and mark them complete.
 
-**Status:** foundation stage. A minimal Android app in [apps/mobile](apps/mobile) builds and installs ([implementation plan](docs/IMPLEMENTATION_PLAN.md) step 1) and opens on the weekly planner (step 3, in progress). The shared category catalog, task-input validation, week calculations and an offline task repository with Room/SQLite storage exist, with host tests. The weekly planner UI is implemented (week navigation, collapsible category groups, category-first task creation, a task editor, completion, deletion and swipe actions). The planner's refined flows were exercised on an Android 16 emulator on 2026-12-03, and the deletion and swipe flows on 2026-12-04, but a full acceptance-criteria walkthrough and screen-reader checks are still pending. There is no backend. The specifications describe intended behavior, not shipped functionality. The approved Damson/Iris redesign and bottom editor actions in [the design guide](docs/DESIGN.md) are implemented and were checked on an emulator. Retry and editor validation at 200% text in landscape with Gboard (for Category, Gboard closes when focus moves to the read-only field; see P-16) were also checked on the emulator with the [device acceptance harness](#device-acceptance-harness), and the production app was checked by hand to stay left-to-right under an Arabic locale and Force RTL. A spoken TalkBack walkthrough is still outstanding (owner, manual).
+**Status:** foundation stage. A minimal Android app in [apps/mobile](apps/mobile) builds and installs ([implementation plan](docs/IMPLEMENTATION_PLAN.md) step 1) and opens on the weekly planner (step 3, in progress). The shared category catalog, task-input validation, week calculations and an offline task repository with Room/SQLite storage exist, with host tests. The weekly planner UI is implemented (week navigation, collapsible category groups, category-first task creation, a task editor, completion, deletion and swipe actions). Milestone v1.1 is implemented: compact header, deadlines, due overview, recurrence, Inbox, review and rescheduling, completion history, one local reminder per task, and an adaptive and themed launcher icon with a native splash (schema v4). Its host tests pass, and the new flows were checked on Android 8.0 and 16 emulators on 2026-12-06 (time-zone and DST changes and notification denial are host-tested only). The planner's refined flows were exercised on an Android 16 emulator on 2026-12-03, and the deletion and swipe flows on 2026-12-04, but a full acceptance-criteria walkthrough and screen-reader checks are still pending. There is no backend. The specifications describe intended behavior, not shipped functionality. The approved Damson/Iris redesign and bottom editor actions in [the design guide](docs/DESIGN.md) are implemented and were checked on an emulator. Retry and editor validation at 200% text in landscape with Gboard (for Category, Gboard closes when focus moves to the read-only field; see P-16) were also checked on the emulator with the [device acceptance harness](#device-acceptance-harness), and the production app was checked by hand to stay left-to-right under an Arabic locale and Force RTL. A spoken TalkBack walkthrough is still outstanding (owner, manual).
 
 ## First release
 
@@ -23,7 +23,7 @@ Day-specific tasks can use title prefixes such as `[Mon]`. v1 has no separate da
 | [Android design and UX](docs/DESIGN.md) | Approved visual target and design acceptance; redesign implemented, outstanding device checks in the task audit |
 | [Roadmap](docs/ROADMAP.md) | Priorities and version allocation |
 | [Architecture](docs/ARCHITECTURE.md) | Mobile foundation and later connected architecture |
-| [Data model](docs/DATA_MODEL.md) | Implemented local schema v1 and storage rules |
+| [Data model](docs/DATA_MODEL.md) | Implemented local schema v4 and storage rules |
 | [Implementation plan](docs/IMPLEMENTATION_PLAN.md) | Small delivery steps and verification |
 | [Decision log](docs/DECISIONS.md) | Confirmed choices and proposed defaults |
 | [Agent guidance](AGENTS.md) | Scope and development conventions |
@@ -88,7 +88,7 @@ adb shell am start -n app.dayflow/.MainActivity
 .\gradlew.bat :composeApp:checkSharedSources  # shared-code check on its own
 ```
 
-`./gradlew :composeApp:testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric database tests on the JVM host; results are written to `composeApp/build/test-results/testAndroidHostTest/`. See [Running the database tests](#running-the-database-tests). `build`, which runs this command, was last verified on 2026-12-06 on Windows 11 with the JDK 21 daemon toolchain (636 host tests across 41 suites, 0 failures, 0 skipped; lint 0 errors with the two expected warnings, OldTargetApi and MissingApplicationIcon; verified on the prompt 003 snapshot of milestone v1.1, together with `assembleAndroidDeviceTest`).
+`./gradlew :composeApp:testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric database tests on the JVM host; results are written to `composeApp/build/test-results/testAndroidHostTest/`. See [Running the database tests](#running-the-database-tests). `build`, which runs this command, was last verified on 2026-12-06 on Windows 11 with the JDK 21 daemon toolchain (958 host tests across 63 suites, 0 failures, 0 skipped, `docs/tasks/2026-12-06-trial-readiness/follow-ups/F001/evidence/002-host-check.md`; lint 0 errors with 3 warnings: OldTargetApi, and VectorPath and VectorRaster on the supplied splash mark; verified on the trial-readiness snapshot, together with `assembleAndroidDeviceTest`).
 
 If more than one device is connected, add `-s <serial>` to `adb`. For Gradle, set the `ANDROID_SERIAL` environment variable.
 
@@ -116,6 +116,7 @@ Versions are pinned in `gradle/libs.versions.toml`, plus the wrapper, which carr
 | Kotlin (+ Compose compiler plugin) | 2.5.0 | Latest stable |
 | Compose Multiplatform (runtime, foundation, ui, material3) | 1.13.0 | Requires compileSdk 37.1 and minSdk 24 or higher |
 | androidx.activity:activity-compose | 1.13.0 | Requires compileSdk 36 or higher |
+| androidx.core:core-splashscreen | 1.2.0 | Native splash from API 26 to 36 (androidApp only); latest stable 1.x |
 | foojay-resolver-convention | 1.0.0 | Provisions the daemon JDK when it is missing |
 | Room (runtime, compiler, Gradle plugin) | 2.8.5 | Latest stable 2.x; needs compileSdk 34+ and AGP 8.4+. Room 3 was deferred (decision D-18) |
 | KSP | 2.3.14 | Runs the Room compiler (`kspAndroid`). KSP2 is decoupled from the Kotlin version and needs Kotlin Gradle plugin 2.2.10+ |
@@ -135,7 +136,8 @@ Gradle 9.9.x and AGP 9.5.x were newer than these versions but outside Kotlin 2.5
 ### Project layout
 
 - `composeApp`: a Kotlin Multiplatform library (`com.android.kotlin.multiplatform.library`) that contains the shared Compose UI in `src/commonMain`. Test-only device acceptance tests are in `src/androidDeviceTest`.
-- `androidApp`: the Android application module. It holds `MainActivity` and `DayflowApplication`, and uses AGP 9's built-in Kotlin.
+- `androidApp`: the Android application module. It holds `MainActivity` (splash, reminder permissions, open-task intents), `DayflowApplication`, the launcher icon and splash resources, and uses AGP 9's built-in Kotlin.
+- The reminder runtime (alarms, notifications, receivers) is in `composeApp/src/androidMain/.../reminder`.
 - `composeApp/schemas`: the exported Room schema JSON, committed. The build regenerates it, so a schema change shows up in `git status`.
 
 AGP 9 doesn't allow the Kotlin Multiplatform plugin and the Android application plugin in the same module. That is why the app is split into these two modules.
@@ -144,9 +146,11 @@ AGP 9 doesn't allow the Kotlin Multiplatform plugin and the Android application 
 
 The app opens on the current week. Use the arrow buttons to change weeks and "This week" to return. Tasks are grouped under the six category headers, each showing completed/total; tap a header to collapse or expand it. Empty categories start collapsed, and your choices last until the app restarts. To add a task, tap the plus button ("Add task") and choose a category, or tap a header's own plus button. Tap a task to edit its title, category, notes or week (tap "Change", then the arrows), and tap its checkbox to complete or reopen it. Cancel or Back asks before discarding unsaved changes. To delete a task, tap the red trash button under the week in its editor, or swipe its row from right to left; both ask "Are you sure you want to delete?" and deleting cannot be undone. Swipe a row from left to right to complete it, or to reopen it if it is already completed. A swipe counts only when dragged past 40% of the row width. With gesture navigation, a drag that starts at the very edge of the screen may go Back instead.
 
+Above the category list, the shortcut row opens **Inbox** (tasks without a week; "Add to Inbox", "Schedule" and a collapsed Completed section), **Review** (unfinished tasks from earlier weeks; select some and "Move N to…" a chosen week) and **History** (completed tasks, newest first; tap to open). In the editor, **Reminder** sets one notification per task (date, then time). On Android 13 and later Dayflow asks for notification permission once. Without exact-alarm access (the default on Android 14 and later) a notice says reminders may arrive up to an hour late, with **Allow exact timing**. The app needs no network.
+
 ### Local database
 
-Tasks are stored in a Room database. On a device it is `/data/data/app.dayflow/databases/dayflow.db`: app-private and removed on uninstall. `DayflowApplication` still creates the repository lazily, but the planner's first week observation at launch opens the database. Database files (`*.db`, `*.db-journal`, `*.db-shm`, `*.db-wal`) are ignored by Git.
+Tasks are stored in a Room database. On a device it is `/data/data/app.dayflow/databases/dayflow.db`: app-private and removed on uninstall. `DayflowApplication` still creates the repository lazily, but the planner's first week observation at launch opens the database. The schema is version 4; upgrading is non-destructive, and an older APK cannot open a v4 database. The reminder scheduling record is in app-private SharedPreferences. Database files (`*.db`, `*.db-journal`, `*.db-shm`, `*.db-wal`) are ignored by Git.
 
 ### Running the database tests
 
@@ -194,4 +198,4 @@ Put Android code in `composeApp/src/androidMain` or in `androidApp`.
 
 - **Deprecation warning.** `Configuration.setVisible(boolean) ... deprecated` comes from AGP 9.4.1's internals, not from project scripts. It only becomes a problem with Gradle 11.
 - **Strip message.** `Unable to strip ... libandroidx.graphics.path.so` appears because the NDK isn't installed. The library is packaged unstripped, which is harmless.
-- **Lint warnings.** `OldTargetApi` reflects the intentional targetSdk 36. `MissingApplicationIcon` appears because there is no app icon yet.
+- **Lint warnings.** `OldTargetApi` reflects the intentional targetSdk 36. `VectorPath` and `VectorRaster` come from the supplied splash mark, which must not be edited. `MissingApplicationIcon` no longer appears.

@@ -60,14 +60,33 @@ interface TaskDao {
     @Query("$TASK_WITH_SERIES WHERE tasks.completed_at IS NULL AND tasks.due_date <= :date")
     fun observeUnfinishedDueThrough(date: String): Flow<List<TaskWithSeries>>
 
+    /** Inbox rows: no assigned week, finished or not. */
+    @Query("$TASK_WITH_SERIES WHERE tasks.week_start IS NULL")
+    fun observeInbox(): Flow<List<TaskWithSeries>>
+
+    /** Unfinished rows assigned to a week before [weekStart]; Inbox rows (NULL week) never match. */
+    @Query("$TASK_WITH_SERIES WHERE tasks.completed_at IS NULL AND tasks.week_start < :weekStart")
+    fun observeUnfinishedBefore(weekStart: String): Flow<List<TaskWithSeries>>
+
+    @Query("$TASK_WITH_SERIES WHERE tasks.completed_at IS NOT NULL")
+    fun observeCompleted(): Flow<List<TaskWithSeries>>
+
+    /** Unfinished rows with a reminder, any week or the Inbox. */
+    @Query("$TASK_WITH_SERIES WHERE tasks.completed_at IS NULL AND tasks.reminder_at IS NOT NULL")
+    suspend fun findReminderCandidates(): List<TaskWithSeries>
+
+    /** [findReminderCandidates], observed. */
+    @Query("$TASK_WITH_SERIES WHERE tasks.completed_at IS NULL AND tasks.reminder_at IS NOT NULL")
+    fun observeReminderCandidates(): Flow<List<TaskWithSeries>>
+
     @Query(
         """
         UPDATE tasks
         SET title = :title, category_id = :categoryId, notes = :notes, week_start = :weekStart, due_date = :dueDate,
-            updated_at = :updatedAt
+            reminder_at = :reminderAt, updated_at = :updatedAt
         WHERE id = :id AND (
             title IS NOT :title OR category_id IS NOT :categoryId OR notes IS NOT :notes OR week_start IS NOT :weekStart
-            OR due_date IS NOT :dueDate
+            OR due_date IS NOT :dueDate OR reminder_at IS NOT :reminderAt
         )
         """,
     )
@@ -76,8 +95,9 @@ interface TaskDao {
         title: String,
         categoryId: String,
         notes: String?,
-        weekStart: String,
+        weekStart: String?,
         dueDate: String?,
+        reminderAt: String?,
         updatedAt: Long,
     ): Int
 
@@ -86,7 +106,7 @@ interface TaskDao {
         """
         UPDATE tasks
         SET title = :title, category_id = :categoryId, notes = :notes, week_start = :weekStart, due_date = :dueDate,
-            series_id = :seriesId, occurrence_date = :occurrenceDate, updated_at = :updatedAt
+            reminder_at = :reminderAt, series_id = :seriesId, occurrence_date = :occurrenceDate, updated_at = :updatedAt
         WHERE id = :id
         """,
     )
@@ -97,13 +117,15 @@ interface TaskDao {
         notes: String?,
         weekStart: String,
         dueDate: String?,
+        reminderAt: String?,
         seriesId: String,
         occurrenceDate: String,
         updatedAt: Long,
     ): Int
 
+    /** Assigns [weekStart], or the Inbox when null; the same week writes nothing. */
     @Query("UPDATE tasks SET week_start = :weekStart, updated_at = :updatedAt WHERE id = :id AND week_start IS NOT :weekStart")
-    suspend fun updateWeek(id: String, weekStart: String, updatedAt: Long): Int
+    suspend fun updateWeek(id: String, weekStart: String?, updatedAt: Long): Int
 
     @Query(
         "UPDATE tasks SET completed_at = :completedAt, updated_at = :completedAt WHERE id = :id AND completed_at IS NULL",
@@ -111,7 +133,10 @@ interface TaskDao {
     suspend fun markCompleted(id: String, completedAt: Long): Int
 
     @Query(
-        "UPDATE tasks SET completed_at = NULL, updated_at = :updatedAt WHERE id = :id AND completed_at IS NOT NULL",
+        """
+        UPDATE tasks SET completed_at = NULL, updated_at = :updatedAt, reopened_at = :updatedAt
+        WHERE id = :id AND completed_at IS NOT NULL
+        """,
     )
     suspend fun markIncomplete(id: String, updatedAt: Long): Int
 
@@ -148,9 +173,33 @@ interface TaskDao {
     @Query("SELECT * FROM task_series WHERE id = :id")
     suspend fun findSeries(id: String): TaskSeriesEntity?
 
+    /**
+     * Whether a series with a reminder template can still generate occurrences on or after [today]: it repeats
+     * indefinitely or its last date is on or after [today], and it was not ended before its anchor.
+     */
+    @Query(
+        """
+        SELECT EXISTS (
+            SELECT 1 FROM task_series
+            WHERE reminder_offset_days IS NOT NULL AND reminder_time IS NOT NULL
+                AND (until_date IS NULL OR (until_date >= anchor_date AND until_date >= :today))
+        )
+        """,
+    )
+    suspend fun hasActiveReminderTemplate(today: String): Boolean
+
     /** Series with dates left to generate through [through]: their high-water mark is before it and their end. */
     @Query("SELECT * FROM task_series WHERE generated_through < MIN(:through, COALESCE(until_date, :through))")
     suspend fun findSeriesToGenerate(through: String): List<TaskSeriesEntity>
+
+    /** [findSeriesToGenerate] restricted to series with a reminder template (both template columns are set together). */
+    @Query(
+        """
+        SELECT * FROM task_series
+        WHERE generated_through < MIN(:through, COALESCE(until_date, :through)) AND reminder_offset_days IS NOT NULL
+        """,
+    )
+    suspend fun findReminderSeriesToGenerate(through: String): List<TaskSeriesEntity>
 
     @Query("UPDATE task_series SET generated_through = :generatedThrough WHERE id = :id")
     suspend fun updateGeneratedThrough(id: String, generatedThrough: String): Int

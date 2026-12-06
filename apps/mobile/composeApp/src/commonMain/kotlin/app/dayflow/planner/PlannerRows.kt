@@ -3,6 +3,7 @@ package app.dayflow.planner
 import app.dayflow.task.Category
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
+import kotlinx.datetime.LocalDateTime
 
 /** One row of the weekly list. The screen renders [plannerRows] in order, so a row's list index is its position. */
 sealed interface PlannerRow {
@@ -140,3 +141,48 @@ fun WeeklyPlannerUiState.plannerRows(): List<PlannerRow> {
  */
 fun List<PlannerRow>.rowIndexOf(taskId: TaskId): Int? =
     indexOfFirst { it is PlannerRow.TaskItem && it.task.id == taskId }.takeIf { it >= 0 }
+
+/**
+ * One entry of the shortcut row at the top of the weekly list, above the due overview, on every week (S-05, a design
+ * default for owner review).
+ */
+sealed interface PlannerShortcut {
+    /** A stable key, unique within the row. */
+    val key: String
+
+    /** Opens the Inbox. [count] is the number of unfinished Inbox tasks, or null until the Inbox has loaded. */
+    data class Inbox(val count: Int?) : PlannerShortcut {
+        override val key: String get() = "shortcut-inbox"
+    }
+
+    /** Opens the review of unfinished tasks from earlier weeks; listed only while [count] > 0. */
+    data class Review(val count: Int) : PlannerShortcut {
+        override val key: String get() = "shortcut-review"
+    }
+
+    /** Opens the completion history. */
+    data object History : PlannerShortcut {
+        override val key: String get() = "shortcut-history"
+    }
+}
+
+/**
+ * The shortcut row: "Inbox N" ([inbox]'s unfinished tasks, no count while it is not loaded), "Review N" only when
+ * [review] has loaded with at least one task (AC-39), and "History".
+ */
+fun plannerShortcuts(inbox: TaskListState, review: TaskListState): List<PlannerShortcut> = buildList {
+    val inboxCount = (inbox as? TaskListState.Loaded)?.tasks?.count { !it.isCompleted }
+    add(PlannerShortcut.Inbox(inboxCount))
+    val reviewCount = (review as? TaskListState.Loaded)?.tasks?.size ?: 0
+    if (reviewCount > 0) add(PlannerShortcut.Review(reviewCount))
+    add(PlannerShortcut.History)
+}
+
+/** The shortcut row for this state; see [plannerShortcuts]. */
+fun WeeklyPlannerUiState.shortcuts(): List<PlannerShortcut> = plannerShortcuts(inbox, review)
+
+/** Whether a row shows the small bell: the task is unfinished and its reminder is after [now] (local wall-clock). */
+fun Task.hasUpcomingReminder(now: LocalDateTime): Boolean {
+    val reminder = reminderAt ?: return false
+    return !isCompleted && reminder > now
+}

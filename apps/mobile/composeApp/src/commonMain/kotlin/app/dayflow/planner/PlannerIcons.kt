@@ -16,8 +16,9 @@ import app.dayflow.task.Category
  * `images/material/icons/materialicons/<name>/baseline_<name>_24.xml`, outlined icons from
  * `images/material/icons/materialiconsoutlined/<name>/outline_<name>_24.xml`. Icon versions come from that bundle's
  * `icons_metadata.txt` and are noted beside each icon. The one icon missing from that bundle, the outlined `eco` leaf,
- * comes verbatim from the google/material-design-icons repository at a pinned commit, noted beside it. The strings are
- * parsed at runtime by Compose's common path parser, so no icon library is needed.
+ * comes verbatim from the google/material-design-icons repository at a pinned commit, noted beside it. The `inbox`,
+ * `history` and `notifications` icons (plan 003) carry their own source notes. The strings are parsed at runtime by
+ * Compose's common path parser, so no icon library is needed.
  */
 internal object PlannerIcons {
     /** `add`, v21. */
@@ -60,6 +61,46 @@ internal object PlannerIcons {
             "Today",
             "M19,3h-1L18,1h-2v2L8,3L8,1L6,1v2L5,3c-1.11,0 -1.99,0.9 -1.99,2L3,19c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2" +
                 "L21,5c0,-1.1 -0.9,-2 -2,-2zM19,19L5,19L5,8h14v11zM7,10h5v5L7,15z",
+        )
+    }
+
+    /**
+     * `inbox` (filled set): the shortcut row's Inbox. Path data of the baseline Material icon
+     * (google/material-design-icons, `src/content/inbox/materialicons/24px.svg`, Apache License 2.0); the bundle version
+     * was not recorded when it was copied (plan 003, phase 2).
+     */
+    val Inbox: ImageVector by lazy {
+        materialIcon(
+            "Inbox",
+            "M19,3H4.99c-1.11,0 -1.98,0.89 -1.98,2L3,19c0,1.1 0.88,2 1.99,2H19c1.1,0 2,-0.9 2,-2V5c0,-1.11 -0.9,-2 -2,-2z" +
+                "M19,15h-4c0,1.66 -1.35,3 -3,3s-3,-1.34 -3,-3H4.99V5H19v10z",
+        )
+    }
+
+    /**
+     * `history` (filled set): the shortcut row's History. Path data of the baseline Material icon
+     * (google/material-design-icons, `src/action/history/materialicons/24px.svg`, Apache License 2.0); the bundle
+     * version was not recorded when it was copied (plan 003, phase 2).
+     */
+    val History: ImageVector by lazy {
+        materialIcon(
+            "History",
+            "M13,3c-4.97,0 -9,4.03 -9,9L1,12l3.89,3.89 0.07,0.14L9,12L6,12c0,-3.87 3.13,-7 7,-7s7,3.13 7,7 -3.13,7 -7,7" +
+                "c-1.93,0 -3.68,-0.79 -4.94,-2.06l-1.42,1.42C8.27,19.99 10.51,21 13,21c4.97,0 9,-4.03 9,-9s-4.03,-9 -9,-9z" +
+                "M12,8v5l4.28,2.54 0.72,-1.21 -3.5,-2.08L13.5,8L12,8z",
+        )
+    }
+
+    /**
+     * `notifications` (filled set): the bell on rows with an upcoming reminder. Path data of the baseline Material icon
+     * (google/material-design-icons, `src/social/notifications/materialicons/24px.svg`, Apache License 2.0); the bundle
+     * version was not recorded when it was copied (plan 003, phase 2).
+     */
+    val Notifications: ImageVector by lazy {
+        materialIcon(
+            "Notifications",
+            "M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32L13.5,4" +
+                "c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.63,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z",
         )
     }
 

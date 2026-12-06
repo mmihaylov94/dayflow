@@ -1,13 +1,76 @@
 package app.dayflow
 
 import android.app.Application
+import android.content.Intent
+import androidx.core.net.toUri
 import app.dayflow.data.TaskRepository
 import app.dayflow.data.createTaskRepository
+import app.dayflow.reminder.ReminderAlarms
+import app.dayflow.reminder.ReminderHost
+import app.dayflow.reminder.ReminderNotifications
+import app.dayflow.reminder.ReminderReconciler
+import app.dayflow.reminder.ScheduledReminderStore
+import app.dayflow.reminder.openTaskUri
+import app.dayflow.reminder.reconcileSafely
+import app.dayflow.reminder.runReminderChecks
+import app.dayflow.task.ReconcileReason
+import app.dayflow.task.TaskId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
- * Holds the process-wide [TaskRepository]. `MainActivity` passes it to the shared UI. It is built lazily; the planner's
- * first week observation, at launch, opens the database.
+ * Holds the process-wide [TaskRepository] and [ReminderReconciler]. `MainActivity` passes the repository to the shared
+ * UI; the reminder receivers reach the reconciler through [ReminderHost].
+ *
+ * At process start it observes the reminder candidates in the background: the first emission runs the start-up check
+ * ([ReconcileReason.AppStart]) and every later one, after a committed change (edits, completion, reopen, delete, moves,
+ * splits and generation), a [ReconcileReason.DataChanged] check, debounced so a burst of writes runs one check; a
+ * storage error is logged and observed again ([runReminderChecks]). The database opens there, not on the main thread.
  */
-class DayflowApplication : Application() {
+class DayflowApplication : Application(), ReminderHost {
     val taskRepository: TaskRepository by lazy { createTaskRepository(this) }
+
+    override val reminderReconciler: ReminderReconciler by lazy {
+        ReminderReconciler(
+            repository = taskRepository,
+            store = ScheduledReminderStore(this),
+            alarms = ReminderAlarms(this),
+            notifications = reminderNotifications,
+        )
+    }
+
+    private val reminderNotifications: ReminderNotifications by lazy {
+        ReminderNotifications(
+            context = this,
+            smallIcon = R.drawable.ic_stat_dayflow,
+            channelName = getString(R.string.reminder_channel_name),
+            channelDescription = getString(R.string.reminder_channel_description),
+            openTaskIntent = ::openTaskIntent,
+        )
+    }
+
+    /** Background work that outlives activities: reminder checks. */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override fun onCreate() {
+        super.onCreate()
+        appScope.launch {
+            reminderNotifications.ensureChannel()
+            runReminderChecks(taskRepository.observeReminderCandidates(), reminderReconciler::reconcileSafely)
+        }
+    }
+
+    /** Starts a reminder check for [reason] in the background (for example on activity resume). */
+    fun requestReminderCheck(reason: ReconcileReason) {
+        appScope.launch { reminderReconciler.reconcileSafely(reason) }
+    }
+
+    /** Opens [taskId] in `MainActivity` (singleTop): the reminder notification's content intent. */
+    private fun openTaskIntent(taskId: TaskId): Intent =
+        Intent(this, MainActivity::class.java)
+            .setAction(Intent.ACTION_VIEW)
+            .setData(openTaskUri(taskId).toUri())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 }

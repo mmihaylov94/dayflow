@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 58,
+  "recorded_at": "2026-12-06T11:36:46.938Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "follow-up F001 finish (pending publication)",
+    "next_action": "Commit, push to PR #19 (draft), required checks on final head, record publication, mark ready.",
+    "open_items": [
+      "Commit, push, required checks on final head, ready (PR #19)",
+      "Limitation RF-1 (post/mark window); pre-upgrade reopens unrecorded",
+      "Owner review of remaining defaults; spoken TalkBack (deferred); remote deletion of two merged branches"
+    ],
+    "summary": "F001 completed: F1-1 and F1-2 fixed with RED->GREEN regressions; full check 958 tests green on b020ce4e; independent review approve; device observations on API 36; outcome follow-ups/F001/outcomes/001.md."
+  },
+  "evidence": null
+}

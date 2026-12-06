@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "sequence": 35,
+  "recorded_at": "2026-12-06T10:24:56.734Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D015",
+    "worker_id": "W-docs",
+    "mode": "resume",
+    "role": "dayflow-docs-updater",
+    "runtime_id": "a634a130b617dd1bc",
+    "profile": {
+      "model": "sonnet",
+      "effort": "medium"
+    },
+    "phase": "docs",
+    "group": "G11",
+    "dependencies": [
+      "D014"
+    ],
+    "ownership": [
+      "README.md",
+      "AGENTS.md",
+      "CLAUDE.md",
+      "docs/ROADMAP.md",
+      "docs/PRODUCT_SPEC.md",
+      "docs/V1_SPEC.md",
+      "docs/DATA_MODEL.md",
+      "docs/DECISIONS.md",
+      "docs/DESIGN.md",
+      "docs/ARCHITECTURE.md",
+      "docs/IMPLEMENTATION_PLAN.md"
+    ],
+    "snapshot": "FROZEN 0354f278bceb4b3da52d2c923f5e7ea7749a59043f115ab4e444dafd968f0ded",
+    "prompt_path": "agents/015-docs-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/015-docs-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "4908f20588296b2d8b6bfd9c51fd2d007839f9087eb92f0dc6b21a9f98024af4"
+  }
+}

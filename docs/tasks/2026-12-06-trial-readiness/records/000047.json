@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "sequence": 47,
+  "recorded_at": "2026-12-06T11:01:57.875Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D020",
+    "worker_id": "W-test",
+    "mode": "resume",
+    "role": "dayflow-test-writer",
+    "runtime_id": "a3401bfab607c40d6",
+    "profile": {
+      "model": "sonnet",
+      "effort": "high"
+    },
+    "phase": "follow-up F001 tests",
+    "group": "G13",
+    "dependencies": [
+      "D017",
+      "D018"
+    ],
+    "ownership": [
+      "ReminderFollowUpF001Test.kt (additions)",
+      "TaskReopenedAtRepositoryTest.kt"
+    ],
+    "snapshot": "d50d6bb3a0758cef4b0a79c7174b2bf15029f294",
+    "prompt_path": "follow-ups/F001/agents/020-test-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "follow-ups/F001/agents/020-test-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "406c5309106bfc586c775e0c1424a6b881bd40d0ec3769351e0ff417f0da5ecf"
+  }
+}

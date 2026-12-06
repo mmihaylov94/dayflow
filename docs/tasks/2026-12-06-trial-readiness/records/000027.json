@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "sequence": 27,
+  "recorded_at": "2026-12-06T09:01:23.614Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D012",
+    "worker_id": "W-impl-B",
+    "mode": "resume",
+    "role": "dayflow-implementer",
+    "runtime_id": "af6a78f9fb95c3351",
+    "profile": {
+      "model": "opus",
+      "effort": "high"
+    },
+    "phase": "repair",
+    "group": "G8",
+    "dependencies": [
+      "D009"
+    ],
+    "ownership": [
+      "planner/*",
+      "App.kt",
+      "commonTest planner/WeeklyPlannerReviewTest.kt, PlannerRowsShortcutsTest.kt (additions)"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/012-impl-b-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/012-impl-b-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "74af7c55364dd78a188534170ca3b3cf76633971cce3916ce885da042d6196b6"
+  }
+}

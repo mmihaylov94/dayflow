@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "sequence": 40,
+  "recorded_at": "2026-12-06T10:42:07.667Z",
+  "event": {
+    "type": "delivery",
+    "state": "published",
+    "evidence_path": "evidence/004-publication.md",
+    "head_sha": "84fd3de42ec295cfe6c3397aead3c961f316fd02",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/19",
+    "open_items": [
+      "Owner review of PR #19 and of the listed defaults (S-05, copy, late-delivery rules, ±6 window, 50 cap, R1-1 relaxation, C-5 side effect, History 24-hour time)",
+      "Spoken TalkBack (deferred by the owner)",
+      "Limitations R2-1, R2-2, R2-3; Recents reopen observed once, not reproduced",
+      "Remote deletion of feat/2026-12-05-android-redesign and feat/2026-12-05-deadlines-recurrence (denied by session permissions)",
+      "Final agent-audit export after capture stops",
+      "Audit closure commit CI and ready transition: see PR #19 for the final head"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/004-publication.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "736ebd6fc05a34d66a434adad674d85a9db59cbb5fd005e3af66cc982fc7949e"
+  }
+}

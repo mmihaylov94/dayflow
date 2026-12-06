@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "sequence": 8,
+  "recorded_at": "2026-12-06T07:41:13.877Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "implement",
+    "next_action": "Dispatch dayflow-implementer W-impl-A for phase 1.",
+    "open_items": [
+      "Phase 1 implementation (J1)",
+      "Phase 2 implementers A/B and test writer",
+      "Verification wave",
+      "Device route API 26 and 36",
+      "Remote deletion of the two merged branches (denied by permission settings)"
+    ],
+    "summary": "Plan 003 final after critique (C-1..C-14). Phase 1: implementer A alone on schema v3, domain, repository and contracts."
+  },
+  "evidence": null
+}

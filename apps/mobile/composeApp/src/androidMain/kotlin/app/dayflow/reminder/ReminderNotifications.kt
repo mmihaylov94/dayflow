@@ -1,0 +1,82 @@
+package app.dayflow.reminder
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import app.dayflow.planner.formatDueLabel
+import app.dayflow.task.Task
+import app.dayflow.task.TaskId
+import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
+
+/**
+ * Posts and cancels reminder notifications on the "Reminders" channel (high importance). Each notification is tagged
+ * with its task ID, so posting again for a task replaces rather than adds. The app module supplies the resources and
+ * the intent that opens a task ([openTaskIntent]: `MainActivity` with `dayflow://task/{id}`).
+ *
+ * Without notification permission or with notifications turned off, the system drops the post; that is not an error.
+ */
+class ReminderNotifications(
+    private val context: Context,
+    private val smallIcon: Int,
+    private val channelName: String,
+    private val channelDescription: String,
+    private val openTaskIntent: (TaskId) -> Intent,
+) {
+    private val notificationManager: NotificationManager = context.getSystemService(NotificationManager::class.java)
+
+    /** Creates or updates the channel; the user's own channel settings are kept by the system. */
+    fun ensureChannel() {
+        val channel = NotificationChannel(CHANNEL_ID, channelName, NotificationManager.IMPORTANCE_HIGH)
+        channel.description = channelDescription
+        notificationManager.createNotificationChannel(channel)
+    }
+
+    /**
+     * Posts [task]'s reminder. Title: the task title. Text: its due label relative to [today] when it has a due date,
+     * otherwise its category name. [shownAt] is the reminder time shown on the notification.
+     */
+    fun post(task: Task, today: LocalDate, shownAt: Instant) {
+        ensureChannel()
+        val content = PendingIntent.getActivity(
+            context,
+            0,
+            openTaskIntent(task.id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val text = task.dueDate?.let { formatDueLabel(it, today, completed = false) } ?: task.category.displayName
+        val notification = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(smallIcon)
+            .setContentTitle(task.title)
+            .setContentText(text)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setWhen(shownAt.toEpochMilliseconds())
+            .setShowWhen(true)
+            .setContentIntent(content)
+            .setAutoCancel(true)
+            .build()
+        try {
+            notificationManager.notify(task.id.value, NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // Notification permission missing: the reminder is simply not shown.
+        }
+    }
+
+    fun cancel(taskId: TaskId) = notificationManager.cancel(taskId.value, NOTIFICATION_ID)
+
+    /** Tasks whose reminder notification is showing. */
+    fun showingTaskIds(): Set<TaskId> =
+        notificationManager.activeNotifications
+            .filter { it.id == NOTIFICATION_ID && it.tag != null && it.notification.channelId == CHANNEL_ID }
+            .mapTo(mutableSetOf()) { TaskId(it.tag) }
+
+    companion object {
+        const val CHANNEL_ID = "reminders"
+
+        /** Every reminder uses this ID; the tag (task ID) tells them apart. */
+        const val NOTIFICATION_ID = 1
+    }
+}

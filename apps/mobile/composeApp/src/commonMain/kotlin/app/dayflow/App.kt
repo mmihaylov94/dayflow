@@ -6,13 +6,25 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.dayflow.data.TaskOperations
+import app.dayflow.planner.HistoryScreen
+import app.dayflow.planner.InboxScreen
+import app.dayflow.planner.PlannerDestination
+import app.dayflow.planner.PlannerShortcut
 import app.dayflow.planner.PlannerText
+import app.dayflow.planner.ReviewScreen
 import app.dayflow.planner.TaskEditorScreen
 import app.dayflow.planner.WeeklyPlannerScreen
 import app.dayflow.planner.WeeklyPlannerViewModel
+import app.dayflow.planner.reminderNotices
+import app.dayflow.reminder.NoReminderAccess
+import app.dayflow.reminder.PlatformReminderAccess
+import app.dayflow.task.TaskId
 import app.dayflow.theme.DayflowTheme
 import kotlin.time.Clock
 import kotlinx.datetime.TimeZone
@@ -30,16 +42,53 @@ typealias PlatformDateChangeEffect = @Composable (onChange: () -> Unit) -> Unit
 /**
  * Shared root composable. Platform hosts call this with the task store, a back handler and optionally a date-change
  * effect (the default does nothing, so hosts without one still compile); no platform APIs here.
+ *
+ * - [reminderAccess] supplies the platform's notification and exact-alarm state and actions; the default reports full
+ *   access with no-op actions. The planner decides when to ask for notification permission (once, when a reminder time
+ *   is confirmed and permission was never asked) and which notices the editor shows.
+ * - [openTaskRequest] is a task to open from a reminder notification, or null. Each new value is handed to the planner
+ *   once ([WeeklyPlannerViewModel.openTaskFromReminder]), then [onOpenTaskRequestHandled] is called and the host clears
+ *   it.
+ *
+ * The screen under the editor follows the planner's destination: the weekly planner (home), the Inbox, the review or
+ * the history.
  */
 @Composable
-fun App(tasks: TaskOperations, backHandler: PlatformBackHandler, dateChangeEffect: PlatformDateChangeEffect = {}) {
+fun App(
+    tasks: TaskOperations,
+    backHandler: PlatformBackHandler,
+    dateChangeEffect: PlatformDateChangeEffect = {},
+    reminderAccess: PlatformReminderAccess = { NoReminderAccess },
+    openTaskRequest: TaskId? = null,
+    onOpenTaskRequestHandled: () -> Unit = {},
+) {
     DayflowTheme {
         val viewModel = viewModel { WeeklyPlannerViewModel(tasks, Clock.System, TimeZone::currentSystemDefault) }
         val state = viewModel.uiState
         dateChangeEffect(viewModel::onDateMayHaveChanged)
-        // Hoisted so the scroll position and messages survive opening and closing the editor.
+        // Hoisted so the scroll positions and messages survive opening and closing the editor.
         val listState = rememberLazyListState()
+        val inboxListState = rememberLazyListState()
+        val reviewListState = rememberLazyListState()
+        val historyListState = rememberLazyListState()
         val snackbarHostState = remember { SnackbarHostState() }
+
+        val access = reminderAccess()
+        val currentAccess by rememberUpdatedState(access)
+        SideEffect { viewModel.onNotificationAccessChanged(access.notifications) }
+        val notificationRequest = state.notificationRequest
+        LaunchedEffect(notificationRequest?.id) {
+            if (notificationRequest == null) return@LaunchedEffect
+            currentAccess.requestNotifications()
+            viewModel.acknowledgeNotificationRequest(notificationRequest.id)
+        }
+
+        val currentOnOpenTaskRequestHandled by rememberUpdatedState(onOpenTaskRequestHandled)
+        LaunchedEffect(openTaskRequest) {
+            if (openTaskRequest == null) return@LaunchedEffect
+            viewModel.openTaskFromReminder(openTaskRequest)
+            currentOnOpenTaskRequestHandled()
+        }
 
         val message = state.message
         LaunchedEffect(message?.id) {
@@ -89,32 +138,96 @@ fun App(tasks: TaskOperations, backHandler: PlatformBackHandler, dateChangeEffec
                 onSelectRepeat = viewModel::selectRepeat,
                 onChooseSaveScope = viewModel::chooseSaveScope,
                 onDismissScopePrompt = viewModel::dismissScopePrompt,
+                onScheduleWeek = viewModel::scheduleEditorWeek,
+                onMoveToInbox = viewModel::moveEditorToInbox,
+                onOpenReminderPicker = viewModel::openReminderPicker,
+                onPickReminderTime = viewModel::pickReminderTime,
+                onDismissReminderTimePicker = viewModel::dismissReminderTimePicker,
+                onRemoveReminder = viewModel::removeReminder,
+                reminderNotices = reminderNotices(editor.fields.reminderAt, access.notifications, access.exactTiming),
+                onOpenNotificationSettings = { currentAccess.openNotificationSettings() },
+                onAllowExactTiming = { currentAccess.openExactAlarmSettings() },
             )
         } else {
-            WeeklyPlannerScreen(
-                state = state,
-                listState = listState,
-                snackbarHostState = snackbarHostState,
-                onPreviousWeek = viewModel::showPreviousWeek,
-                onNextWeek = viewModel::showNextWeek,
-                onCurrentWeek = viewModel::showCurrentWeek,
-                onRetryLoading = viewModel::retryLoading,
-                onOpenCategoryChooser = viewModel::openCategoryChooser,
-                onChooseCategory = viewModel::chooseCategory,
-                onDismissCategoryChooser = viewModel::dismissCategoryChooser,
-                onAddTaskToCategory = viewModel::startNewTask,
-                onToggleCategory = viewModel::toggleCategory,
-                onRevealHandled = viewModel::acknowledgeReveal,
-                onOpenTask = viewModel::startEditing,
-                onSetCompleted = viewModel::setCompleted,
-                onRequestDelete = viewModel::requestDelete,
-                onDismissDelete = viewModel::dismissDelete,
-                onConfirmDelete = viewModel::confirmDelete,
-                onToggleCompletionBySwipe = viewModel::toggleCompletionBySwipe,
-                onShowAllDue = viewModel::toggleDueTodayExpanded,
-                onToggleOverdue = viewModel::toggleOverdueExpanded,
-                onRetryDueOverview = viewModel::retryDueOverview,
-            )
+            when (state.destination) {
+                PlannerDestination.Week -> WeeklyPlannerScreen(
+                    state = state,
+                    listState = listState,
+                    snackbarHostState = snackbarHostState,
+                    onPreviousWeek = viewModel::showPreviousWeek,
+                    onNextWeek = viewModel::showNextWeek,
+                    onCurrentWeek = viewModel::showCurrentWeek,
+                    onRetryLoading = viewModel::retryLoading,
+                    onOpenCategoryChooser = viewModel::openCategoryChooser,
+                    onChooseCategory = viewModel::chooseCategory,
+                    onDismissCategoryChooser = viewModel::dismissCategoryChooser,
+                    onAddTaskToCategory = viewModel::startNewTask,
+                    onToggleCategory = viewModel::toggleCategory,
+                    onRevealHandled = viewModel::acknowledgeReveal,
+                    onOpenTask = viewModel::startEditing,
+                    onSetCompleted = viewModel::setCompleted,
+                    onRequestDelete = viewModel::requestDelete,
+                    onDismissDelete = viewModel::dismissDelete,
+                    onConfirmDelete = viewModel::confirmDelete,
+                    onToggleCompletionBySwipe = viewModel::toggleCompletionBySwipe,
+                    onShowAllDue = viewModel::toggleDueTodayExpanded,
+                    onToggleOverdue = viewModel::toggleOverdueExpanded,
+                    onRetryDueOverview = viewModel::retryDueOverview,
+                    onOpenShortcut = { shortcut ->
+                        when (shortcut) {
+                            is PlannerShortcut.Inbox -> viewModel.openInbox()
+                            is PlannerShortcut.Review -> viewModel.openReview()
+                            PlannerShortcut.History -> viewModel.openHistory()
+                        }
+                    },
+                )
+                PlannerDestination.Inbox -> InboxScreen(
+                    state = state,
+                    listState = inboxListState,
+                    snackbarHostState = snackbarHostState,
+                    backHandler = backHandler,
+                    onBack = viewModel::returnToWeek,
+                    onRetry = viewModel::retryInbox,
+                    onOpenTask = viewModel::startEditing,
+                    onSetCompleted = viewModel::setCompleted,
+                    onSchedule = viewModel::openScheduleChooser,
+                    onToggleCompleted = viewModel::toggleInboxCompletedExpanded,
+                    onOpenCategoryChooser = viewModel::openCategoryChooser,
+                    onChooseCategory = viewModel::chooseCategory,
+                    onDismissCategoryChooser = viewModel::dismissCategoryChooser,
+                    onChooserPreviousWeek = viewModel::moveChooserToPreviousWeek,
+                    onChooserNextWeek = viewModel::moveChooserToNextWeek,
+                    onChooserSelectWeek = viewModel::selectChooserWeek,
+                    onConfirmMove = viewModel::confirmMove,
+                    onDismissChooser = viewModel::dismissWeekChooser,
+                )
+                PlannerDestination.Review -> ReviewScreen(
+                    state = state,
+                    listState = reviewListState,
+                    snackbarHostState = snackbarHostState,
+                    backHandler = backHandler,
+                    onBack = viewModel::returnToWeek,
+                    onRetry = viewModel::retryReview,
+                    onToggleSelection = viewModel::toggleReviewSelection,
+                    onSelectAll = viewModel::selectAllReview,
+                    onClearSelection = viewModel::clearReviewSelection,
+                    onOpenMoveChooser = viewModel::openMoveChooser,
+                    onChooserPreviousWeek = viewModel::moveChooserToPreviousWeek,
+                    onChooserNextWeek = viewModel::moveChooserToNextWeek,
+                    onChooserSelectWeek = viewModel::selectChooserWeek,
+                    onConfirmMove = viewModel::confirmMove,
+                    onDismissChooser = viewModel::dismissWeekChooser,
+                )
+                PlannerDestination.History -> HistoryScreen(
+                    state = state,
+                    listState = historyListState,
+                    snackbarHostState = snackbarHostState,
+                    backHandler = backHandler,
+                    onBack = viewModel::returnToWeek,
+                    onRetry = viewModel::retryHistory,
+                    onOpenTask = viewModel::startEditing,
+                )
+            }
         }
     }
 }

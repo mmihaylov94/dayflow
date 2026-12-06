@@ -12,6 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 
 class EditorScopeTest {
 
@@ -300,5 +301,41 @@ class EditorScopeTest {
     fun chainActiveAfterIsOffByDefaultAndDoesNotChangeRepeatsAfter() {
         assertEquals(false, Occurrence(SeriesId("s"), occurrenceDate, RepeatRule.WEEKLY, occurrenceDate).chainActiveAfter)
         assertEquals(false, strayChain.repeatsAfter)
+    }
+
+    // Reminders: the reminder is shared by the series through its template, so changing it asks like the other fields
+
+    private val reminder = LocalDateTime.parse("2026-12-11T09:00")
+
+    @Test
+    fun settingChangingOrRemovingAReminderOffersBothScopes() {
+        val withReminder = initial.copy(reminderAt = reminder)
+
+        assertEquals(ScopeChoice.BOTH, saveScopeChoice(occurrence(), initial, withReminder))
+        assertEquals(ScopeChoice.BOTH, saveScopeChoice(occurrence(), withReminder, withReminder.copy(reminderAt = LocalDateTime.parse("2026-12-11T09:30"))))
+        assertEquals(ScopeChoice.BOTH, saveScopeChoice(occurrence(), withReminder, initial))
+    }
+
+    @Test
+    fun anUnchangedReminderAsksNothing() {
+        val withReminder = initial.copy(reminderAt = reminder)
+
+        assertEquals(ScopeChoice.NONE, saveScopeChoice(occurrence(), withReminder, withReminder))
+        assertEquals(ScopeChoice.NONE, saveScopeChoice(occurrence(), withReminder, withReminder.copy(week = otherWeek)))
+    }
+
+    @Test
+    fun aRepeatChangeStillWinsOverAReminderChange() {
+        val edited = initial.copy(reminderAt = reminder, repeat = RepeatRule.DAILY)
+
+        assertEquals(ScopeChoice.FOLLOWING_ONLY, choice(edited))
+    }
+
+    @Test
+    fun aReminderChangeOnATaskWithoutASeriesOrWithAStoppedSeriesAsksNothing() {
+        val edited = initial.copy(reminderAt = reminder)
+
+        assertEquals(ScopeChoice.NONE, choice(edited, occurrence = null))
+        assertEquals(ScopeChoice.NONE, choice(edited, occurrence(until = occurrenceDate)))
     }
 }
