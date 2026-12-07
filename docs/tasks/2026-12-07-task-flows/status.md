@@ -1,26 +1,25 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-07T20:48:20.092Z.
+Recorded through: 2026-12-07T20:55:30.908Z.
 
-Stage: implement
+Stage: Delivery observed: ready
 
-Next: Dispatch W-test for FU1/FU2 failing regressions; capture FU3/FU4 reproduction screenshots.
+Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
 
 Configuration: project dayflow; 1 recorded resolution, latest in record 1 (start; changed: none): [config/001-resolution.json](config/001-resolution.json).
 
 Final outcome (F001, reported completed): [follow-ups/F001/outcomes/001.md](follow-ups/F001/outcomes/001.md). This is not a delivery or acceptance gate.
 
-F001 context and plan saved; audit files committed as 4b54a9a and pushed; PR #23 returned to draft. Reproduction (failing regressions and device/prototype captures) is next.
+Evidence: [evidence/ci/004/readiness.json](evidence/ci/004/readiness.json)
+
+PR: https://github.com/mmihaylov94/dayflow/pull/23
+Observed head: 93600e83b121f093adef87936f2c1c9a06b9146e
 
 Recorded open items:
-- Reproduce FU1-FU4
-- Fix FU1-FU4
-- Configured and device checks
-- Independent review
-- Docs (P-34 items 1, 20, 21, 23)
-- Republish PR #23 with fresh CI evidence
 - Owner review and merge of PR #23 (never merged automatically)
+- Owner decision on R2 / P-34 item 27 and the other P-34 defaults
+- Device checks not run for F001: API 26 and 32, slow or failed checklist load on a device, live 12/24-hour switching, en-GB snackbars and Review headings on Android 16
 - Spoken TalkBack (deferred by the owner)
 
 | Worker | Role | Runtime ID | Reported state | Settings in effect |

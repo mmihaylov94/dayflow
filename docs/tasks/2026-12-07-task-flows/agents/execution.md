@@ -98,3 +98,5 @@ Generated from immutable records. Recording times are not runtime start/finish t
 | 2026-12-07T18:56:58.820Z | result | D041 | completed [records/000091.json](../records/000091.json) · [follow-ups/F001/agents/041-docs-final-result.md](../follow-ups/F001/agents/041-docs-final-result.md) |
 | 2026-12-07T20:48:12.923Z | outcome | — | F001 / completed [records/000092.json](../records/000092.json) · [follow-ups/F001/outcomes/001.md](../follow-ups/F001/outcomes/001.md) |
 | 2026-12-07T20:48:20.092Z | follow-up | — | F001 / finish / completed [records/000093.json](../records/000093.json) · [follow-ups/F001/outcomes/001.md](../follow-ups/F001/outcomes/001.md) |
+| 2026-12-07T20:51:01.765Z | delivery | — | published [records/000094.json](../records/000094.json) · [evidence/ci/003/pr_view.json](../evidence/ci/003/pr_view.json) |
+| 2026-12-07T20:55:30.908Z | delivery | — | ready [records/000095.json](../records/000095.json) · [evidence/ci/004/readiness.json](../evidence/ci/004/readiness.json) |
