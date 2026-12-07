@@ -132,7 +132,7 @@ class WeeklyPlannerRecurrenceTest {
     }
 
     @Test
-    fun everyContentFieldOfAnOccurrenceAsksButAWeekOnlyChangeDoesNot() = runTest {
+    fun everyContentFieldOfAnOccurrenceAsksBeforeSaving() = runTest {
         tasks.seed(recurring())
         val vm = viewModel()
         runCurrent()
@@ -151,14 +151,21 @@ class WeeklyPlannerRecurrenceTest {
             vm.confirmDiscard()
         }
         assertEquals(0, tasks.editCalls)
+    }
 
+    @Test
+    fun aWeekOnlyChangeOfADatedOccurrenceIsBlockedBecauseItsDeadlineWouldLeaveTheWeek() = runTest {
+        tasks.seed(recurring())
+        val vm = viewModel()
+        runCurrent()
         vm.startEditing(vm.shown("rec"))
         vm.moveEditorToNextWeek()
+
         vm.save()
         runCurrent()
 
-        assertNull(vm.uiState.editor)
-        assertEquals(listOf(ChangeScope.THIS_OCCURRENCE), tasks.editScopes)
+        assertNotNull(vm.uiState.editor, "the editor stays open")
+        assertEquals(0, tasks.editCalls, "nothing is written")
     }
 
     @Test
@@ -351,16 +358,29 @@ class WeeklyPlannerRecurrenceTest {
     // Due date and repeat in the editor (D1, D2, R1, AC-20, AC-26)
 
     @Test
-    fun todayAndTomorrowSetTheDueDateAndLeaveTheWeekAlone() = runTest {
+    fun todayAndTomorrowSetTheDueDateInsideTheWeekAndLeaveTheWeekAlone() = runTest {
+        val vm = viewModel()
+        runCurrent()
+        vm.startNewTask(Category.WORK_TASKS)
+
+        vm.setDueToday()
+        assertEquals(date("2026-12-09"), vm.editor().fields.dueDate)
+        vm.setDueTomorrow()
+        assertEquals(date("2026-12-10"), vm.editor().fields.dueDate)
+        assertEquals(thisWeek, vm.editor().fields.week)
+    }
+
+    @Test
+    fun todayAndTomorrowDoNothingWhenTheEditorsWeekExcludesThem() = runTest {
         val vm = viewModel()
         runCurrent()
         vm.startNewTask(Category.WORK_TASKS)
         vm.moveEditorToNextWeek()
 
         vm.setDueToday()
-        assertEquals(date("2026-12-09"), vm.editor().fields.dueDate)
         vm.setDueTomorrow()
-        assertEquals(date("2026-12-10"), vm.editor().fields.dueDate)
+
+        assertNull(vm.editor().fields.dueDate)
         assertEquals(nextWeek, vm.editor().fields.week)
     }
 
@@ -528,6 +548,7 @@ class WeeklyPlannerRecurrenceTest {
         val vm = viewModel()
         runCurrent()
         vm.startEditing((vm.uiState.dueOverview as DueOverviewState.Loaded).dueToday.single())
+        vm.clearDueDate() // the deadline would leave the new week, so the user clears it
         vm.moveEditorToNextWeek()
 
         vm.save()
@@ -588,7 +609,7 @@ class WeeklyPlannerRecurrenceTest {
 
     @Test
     fun changingOnlyTheDueDateFromTheOverviewClosesQuietly() = runTest {
-        tasks.seed(testTask("t", weekStart = nextWeek, dueDate = date("2026-12-09")))
+        tasks.seed(testTask("t", weekStart = thisWeek, dueDate = date("2026-12-09")))
         val vm = viewModel()
         runCurrent()
         vm.startEditing((vm.uiState.dueOverview as DueOverviewState.Loaded).dueToday.single())

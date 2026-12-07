@@ -1,0 +1,31 @@
+{
+  "before_fingerprint": "232adb8ab588124dbe4ba64a9e4876fad14b3112a545006aa19576beb2dd6df2",
+  "after_fingerprint": "47dc4929b17b5add5e4c5ec23cd403f79b303a0352bb2597ffc3be2d1546115a",
+  "unchanged": false,
+  "added": [],
+  "removed": [],
+  "changed": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "README.md",
+    "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskChecklistRepositoryTest.kt",
+    "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskDeadlineWeekRepositoryTest.kt",
+    "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskOperationsParityTest.kt",
+    "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskReminderRepositoryTest.kt",
+    "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskRepository.kt",
+    "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/ChecklistEditorSection.kt",
+    "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/PlannerText.kt",
+    "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/TaskEditorScreen.kt",
+    "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/WeeklyPlannerViewModel.kt",
+    "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerChecklistEditorTest.kt",
+    "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerDeadlineConflictTest.kt",
+    "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/testing/FakeTaskOperations.kt",
+    "docs/ARCHITECTURE.md",
+    "docs/DATA_MODEL.md",
+    "docs/DECISIONS.md",
+    "docs/DESIGN.md",
+    "docs/PRODUCT_SPEC.md",
+    "docs/ROADMAP.md",
+    "docs/V1_SPEC.md"
+  ]
+}

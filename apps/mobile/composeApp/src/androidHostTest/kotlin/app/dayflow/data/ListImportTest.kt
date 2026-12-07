@@ -143,8 +143,10 @@ class ListImportTest {
         val result = import(list.id, setOf(f.nov30Task.id, f.dec7Done.id, f.inboxOpen.id, f.dec14Task.id))
 
         assertEquals(listOf("Inbox open", "Dec 14 task", "Dec 7 done", "Nov 30 task"), result.added.map { it.title })
-        assertEquals(0, result.skippedDuplicates)
+        assertEquals(0, result.skippedAlreadyOnList)
+        assertEquals(0, result.skippedRepeatedInSelection)
         assertEquals(emptySet(), result.missing)
+        assertCountsAddUp(4, result)
         assertEquals(listOf(1, 2, 3, 4), result.added.map { it.position })
         assertEquals(
             listOf("Old idea", "Inbox open", "Dec 14 task", "Dec 7 done", "Nov 30 task"),
@@ -169,37 +171,85 @@ class ListImportTest {
         assertEquals(listOf("Inbox done", "Dec 7 done"), result.added.map { it.title })
     }
 
+    /** The counts count selected tasks (AC-103): every selected task is exactly one of added, skipped or missing. */
+    private fun assertCountsAddUp(selected: Int, result: ItemsImported) {
+        assertEquals(
+            selected,
+            result.added.size + result.skippedAlreadyOnList + result.skippedRepeatedInSelection + result.missing.size,
+            "added + already on the list + repeated in the selection + missing must equal the selected tasks: $result",
+        )
+    }
+
     @Test
-    fun identicalTitlesInOneSelectionCollapseToOneItem() = runTest {
+    fun identicalTitlesInOneSelectionCollapseToOneItemAndTheRepeatIsCounted() = runTest {
         val open = task("Bread", dec7)
         val done = task("Bread", nov30, done = true)
         val other = task("Eggs", dec7)
-        val (list, _) = harness.listWith(ListKind.SHOPPING, name = "Shop")
+        val (list, _) = harness.listWith(ListKind.CHECKLIST, name = "Shop")
 
         val result = import(list.id, setOf(open.id, done.id, other.id))
 
         assertEquals(listOf("Bread", "Eggs"), result.added.map { it.title })
-        assertEquals(0, result.skippedDuplicates, "a collapse within the selection is not 'already on the list'")
+        assertEquals(0, result.skippedAlreadyOnList, "a collapse within the selection is not 'already on the list'")
+        assertEquals(1, result.skippedRepeatedInSelection)
+        assertCountsAddUp(3, result)
         assertEquals(listOf("Bread", "Eggs"), harness.titles(list.id))
     }
 
     @Test
-    fun titlesAlreadyOnTheListAreSkippedAndCounted() = runTest {
+    fun titlesAlreadyOnTheListAreSkippedAndCountedPerSelectedTask() = runTest {
         val bread = task("Bread", dec7)
         val breadAgain = task("Bread", dec14, done = true)
         val eggs = task("Eggs", dec7)
         val milk = task("Milk", dec7)
-        val (list, _) = harness.listWith(ListKind.SHOPPING, "Bread", "Eggs", name = "Shop")
+        val (list, _) = harness.listWith(ListKind.CHECKLIST, "Bread", "Eggs", name = "Shop")
 
         val result = import(list.id, setOf(bread.id, breadAgain.id, eggs.id, milk.id))
 
         assertEquals(listOf("Milk"), result.added.map { it.title })
-        assertEquals(2, result.skippedDuplicates, "Bread and Eggs, each counted once")
+        assertEquals(3, result.skippedAlreadyOnList, "both Bread tasks and Eggs match an item that was on the list")
+        assertEquals(0, result.skippedRepeatedInSelection, "already-on-list takes precedence over repeated-in-selection")
+        assertCountsAddUp(4, result)
         assertEquals(listOf("Bread", "Eggs", "Milk"), harness.titles(list.id))
     }
 
     @Test
-    fun importingTheSameTasksAgainAddsNothingAndReportsThemAllSkipped() = runTest {
+    fun theWorkedExampleCountsOneAlreadyOneRepeatedAndOneMissing() = runTest {
+        // Plan 003 section 10: Bread on the list; selecting Bread, Eggs, Eggs, Milk and a task that was deleted.
+        val bread = task("Bread", dec7)
+        val eggs = task("Eggs", dec7)
+        val eggsAgain = task("Eggs", dec14)
+        val milk = task("Milk", dec7)
+        val deleted = task("Cheese", dec7)
+        tasks.deleteTask(deleted.id)
+        val (list, _) = harness.listWith(ListKind.CHECKLIST, "Bread", name = "Shop")
+
+        val result = import(list.id, setOf(bread.id, eggs.id, eggsAgain.id, milk.id, deleted.id))
+
+        assertEquals(listOf("Eggs", "Milk"), result.added.map { it.title })
+        assertEquals(1, result.skippedAlreadyOnList)
+        assertEquals(1, result.skippedRepeatedInSelection)
+        assertEquals(setOf(deleted.id), result.missing)
+        assertCountsAddUp(5, result)
+        assertEquals(listOf("Bread", "Eggs", "Milk"), harness.titles(list.id))
+    }
+
+    @Test
+    fun twoSelectedTasksWithATitleAlreadyOnTheListAreBothAlreadyOnTheListAndNoneIsRepeated() = runTest {
+        val first = task("Eggs", dec7)
+        val second = task("Eggs", dec14)
+        val (list, _) = harness.listWith(ListKind.CHECKLIST, "Eggs", name = "Shop")
+
+        val result = import(list.id, setOf(first.id, second.id))
+
+        assertEquals(emptyList(), result.added)
+        assertEquals(2, result.skippedAlreadyOnList)
+        assertEquals(0, result.skippedRepeatedInSelection)
+        assertCountsAddUp(2, result)
+    }
+
+    @Test
+    fun importingTheSameTasksAgainAddsNothingAndReportsThemAllAlreadyOnTheList() = runTest {
         val f = fixture()
         val (list, _) = harness.listWith(ListKind.LIST, name = "Ideas")
         import(list.id, f.ids)
@@ -208,7 +258,9 @@ class ListImportTest {
         val again = import(list.id, f.ids)
 
         assertEquals(emptyList(), again.added)
-        assertEquals(7, again.skippedDuplicates)
+        assertEquals(7, again.skippedAlreadyOnList)
+        assertEquals(0, again.skippedRepeatedInSelection)
+        assertCountsAddUp(7, again)
         assertEquals(after, harness.items(list.id))
     }
 
@@ -222,7 +274,7 @@ class ListImportTest {
         val result = import(list.id, setOf(upper.id, lower.id))
 
         assertEquals(setOf("Bread", "bread"), result.added.map { it.title }.toSet())
-        assertEquals(0, result.skippedDuplicates)
+        assertEquals(0, result.skippedAlreadyOnList)
     }
 
     @Test
@@ -235,6 +287,7 @@ class ListImportTest {
 
         assertEquals(listOf("Inbox open"), result.added.map { it.title })
         assertEquals(setOf(ghost), result.missing)
+        assertCountsAddUp(2, result)
     }
 
     @Test
@@ -243,7 +296,7 @@ class ListImportTest {
         val (list, _) = harness.listWith(ListKind.LIST, "Idea", name = "Ideas")
 
         harness.assertNothingWritten("empty import") {
-            assertEquals(ItemsImported(emptyList(), 0, emptySet()), lists.addFromTasks(list.id, emptySet()))
+            assertEquals(ItemsImported(added = emptyList(), skippedAlreadyOnList = 0, skippedRepeatedInSelection = 0, missing = emptySet()), lists.addFromTasks(list.id, emptySet()))
         }
     }
 

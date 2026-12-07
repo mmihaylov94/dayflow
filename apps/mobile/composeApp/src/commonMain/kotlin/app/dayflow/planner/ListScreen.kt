@@ -31,9 +31,9 @@ internal val ListPanelShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.d
 
 /**
  * The frame of the Inbox, review and history screens: the compact plum top bar with Back and [title] (like the
- * editor's), then one rounded Iris list panel, as on the weekly planner. Back, the toolbar arrow and system Back call
- * [onBack]. The panel runs behind the navigation bar while its [content] stays inside the safe insets and above
- * [bottomBar], if any.
+ * editor's), or [header] instead when given (the Inbox tab's Profile header), then one rounded Iris list panel, as on
+ * the weekly planner. The toolbar arrow and system Back call [onBack]. The panel runs behind the navigation bar while
+ * its [content] stays inside the safe insets and above [bottomBar], if any.
  */
 @Composable
 internal fun ListScreen(
@@ -43,18 +43,23 @@ internal fun ListScreen(
     onBack: () -> Unit,
     floatingActionButton: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
+    header: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     backHandler(true, onBack)
     Scaffold(
         containerColor = LocalDayflowColors.current.header,
         topBar = {
-            CompactTopBar(
-                title = title,
-                enabled = true,
-                onBack = onBack,
-                insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-            )
+            if (header != null) {
+                header()
+            } else {
+                CompactTopBar(
+                    title = title,
+                    enabled = true,
+                    onBack = onBack,
+                    insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                )
+            }
         },
         bottomBar = bottomBar,
         floatingActionButton = floatingActionButton,

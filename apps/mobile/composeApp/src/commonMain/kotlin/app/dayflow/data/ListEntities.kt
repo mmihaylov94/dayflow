@@ -7,8 +7,9 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Schema v5 row of the `lists` table. [kind] is the stable `ListKind.id` (`list`, `shopping`, `checklist`), never the
- * enum name or ordinal; it is written once at creation and never updated. Instants are epoch milliseconds UTC.
+ * Schema v5 row of the `lists` table. [kind] is the stable `ListKind.id` (`list`, `checklist`; a stored `shopping`
+ * reads as `checklist`), never the enum name or ordinal; it is written once at creation and never updated. Instants
+ * are epoch milliseconds UTC.
  */
 @Entity(tableName = "lists")
 data class ListEntity(
@@ -49,8 +50,9 @@ data class ListItemEntity(
 )
 
 /**
- * Schema v5 row of the `checklist_trips` table: the one active trip of [listId] (unique). [phase] is the stable
- * `TripPhase.id` (`preparing`, `in_progress`). Finishing deletes the row; there is no trip history.
+ * Schema v5 row of the `checklist_trips` table: the one trip of [listId] (unique) that was in progress before trips
+ * were removed; [phase] was `preparing` or `in_progress`. The entity stays in the schema so its rows are kept unchanged
+ * (C-2), but no query, screen or operation reads or writes it.
  */
 @Entity(tableName = "checklist_trips", indices = [Index(value = ["list_id"], unique = true)])
 data class ChecklistTripEntity(
@@ -63,8 +65,8 @@ data class ChecklistTripEntity(
 
 /**
  * Schema v5 row of the `checklist_trip_items` table: a snapshot row of [tripId] at [position]. [sourceItemId] is the
- * reusable item it was copied from at start, or null for a one-off extra. [skipped] and [boughtAt] are separate; the
- * repository never stores a row that is both.
+ * reusable item it was copied from at start, or null for a one-off extra. Kept unchanged like [ChecklistTripEntity]
+ * (C-2); nothing reads or writes it.
  */
 @Entity(tableName = "checklist_trip_items", indices = [Index("trip_id")])
 data class ChecklistTripItemEntity(
@@ -77,11 +79,10 @@ data class ChecklistTripItemEntity(
     @ColumnInfo(name = "bought_at") val boughtAt: Long?,
 )
 
-/** A `lists` row with its item count and the phase of its active trip, if any. */
+/** A `lists` row with its item count. */
 data class ListSummaryRow(
     @Embedded val list: ListEntity,
     @ColumnInfo(name = "item_count") val itemCount: Int,
-    @ColumnInfo(name = "trip_phase") val tripPhase: String?,
 )
 
 /**

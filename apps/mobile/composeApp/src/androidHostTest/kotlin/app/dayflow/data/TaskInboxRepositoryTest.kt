@@ -5,6 +5,7 @@ import app.dayflow.task.RepeatRule
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputRejected
 import app.dayflow.task.TaskUpdated
+import app.dayflow.task.TasksMoved
 import app.dayflow.task.WeekStart
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -131,14 +132,14 @@ class TaskInboxRepositoryTest {
         val inbox = harness.createInbox(
             title = "Plan the trip",
             notes = "Flights\n\nHotel",
-            due = "2026-12-30",
-            reminder = "2026-12-28T10:00",
+            due = "2026-12-10", // inside the destination week, so the move needs no deadline choice
+            reminder = "2026-12-09T10:00",
         )
         val other = harness.createInbox(title = "Stays")
         val before = harness.rawTasks()
         harness.clock.advanceBy(5.minutes)
 
-        val result = repository.moveTasks(setOf(inbox.id), thisWeek)
+        val result = assertIs<TasksMoved>(repository.moveTasks(setOf(inbox.id), thisWeek))
 
         assertEquals(listOf(inbox.copy(weekStart = thisWeek, updatedAt = harness.clock.now)), result.moved)
         val after = harness.rawTasks()
@@ -151,7 +152,7 @@ class TaskInboxRepositoryTest {
 
     @Test
     fun schedulingThroughTheEditorKeepsTheIdAndCompletion() = runTest {
-        val inbox = harness.createInbox(title = "Plan", due = "2026-12-30", reminder = "2026-12-28T10:00")
+        val inbox = harness.createInbox(title = "Plan", due = "2026-12-10", reminder = "2026-12-09T10:00")
         repository.completeTask(inbox.id)
         val completed = checkNotNull(repository.getTask(inbox.id))
         harness.clock.advanceBy(1.minutes)

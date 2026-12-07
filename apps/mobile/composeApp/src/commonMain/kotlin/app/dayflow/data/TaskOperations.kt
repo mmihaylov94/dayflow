@@ -1,12 +1,17 @@
 package app.dayflow.data
 
+import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.task.ChangeScope
+import app.dayflow.task.ChecklistItemId
+import app.dayflow.task.ChecklistItemResult
 import app.dayflow.task.CreateTaskResult
+import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeleteTaskResult
 import app.dayflow.task.EditTaskResult
 import app.dayflow.task.MoveTasksResult
 import app.dayflow.task.Task
 import app.dayflow.task.TaskChangeResult
+import app.dayflow.task.TaskChecklist
 import app.dayflow.task.TaskCompletedOrder
 import app.dayflow.task.TaskDisplayOrder
 import app.dayflow.task.TaskDraft
@@ -69,11 +74,19 @@ interface TaskOperations {
 
     /**
      * Assigns every task in [ids] to [week], or to the Inbox when null, in one transaction. Only `weekStart` and
-     * `updatedAt` change, and only for tasks not already there; series, occurrence date, due date and reminder stay.
-     * IDs with no task are skipped and reported. With [week] null, a task linked to a series fails the precondition
-     * before anything is written.
+     * `updatedAt` change, and only for tasks not already there; series and occurrence date stay. IDs with no task are
+     * skipped and reported. With [week] null, a task linked to a series fails the precondition before anything is
+     * written.
+     *
+     * [deadlines] resolves the tasks whose due date would fall outside [week] ([app.dayflow.task.deadlineFitsWeek]): a
+     * task whose week changes and whose deadline does not fit needs a valid choice, otherwise the call returns
+     * [app.dayflow.task.DeadlineConflicts] and writes nothing. A move to the Inbox never conflicts.
      */
-    suspend fun moveTasks(ids: Set<TaskId>, week: WeekStart?): MoveTasksResult
+    suspend fun moveTasks(
+        ids: Set<TaskId>,
+        week: WeekStart?,
+        deadlines: Map<TaskId, DeadlineChoice> = emptyMap(),
+    ): MoveTasksResult
 
     suspend fun completeTask(id: TaskId): TaskChangeResult
 
@@ -81,4 +94,16 @@ interface TaskOperations {
 
     /** [scope] applies only when the stored task [Task.isRecurring]; otherwise it is ignored. */
     suspend fun deleteTask(id: TaskId, scope: ChangeScope = ChangeScope.THIS_OCCURRENCE): DeleteTaskResult
+
+    /** The task's checklist with its items in position order; null when no task has [id]. */
+    fun observeTaskChecklist(id: TaskId): Flow<TaskChecklist?>
+
+    /** Every Checklist-kind list as a template for the task editor, oldest first, items in position order. */
+    fun observeChecklistTemplates(): Flow<List<ChecklistTemplate>>
+
+    /**
+     * Ticks or unticks one checklist item immediately, without a scope (U-1, I1, I2): a tick that leaves a non-empty
+     * checklist fully checked completes an unfinished task; an untick on a completed task reopens it.
+     */
+    suspend fun setChecklistItemChecked(id: ChecklistItemId, checked: Boolean): ChecklistItemResult
 }

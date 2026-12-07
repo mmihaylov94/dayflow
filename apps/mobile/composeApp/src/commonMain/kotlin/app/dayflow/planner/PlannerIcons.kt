@@ -16,9 +16,10 @@ import app.dayflow.task.Category
  * `images/material/icons/materialicons/<name>/baseline_<name>_24.xml`, outlined icons from
  * `images/material/icons/materialiconsoutlined/<name>/outline_<name>_24.xml`. Icon versions come from that bundle's
  * `icons_metadata.txt` and are noted beside each icon. The one icon missing from that bundle, the outlined `eco` leaf,
- * comes verbatim from the google/material-design-icons repository at a pinned commit, noted beside it. The `inbox`,
- * `history` and `notifications` icons (plan 003) carry their own source notes. The Lists icons (`checklist`,
- * `more_vert`, `close`) come from the same Android Studio bundle as the others. The strings are parsed at runtime by
+ * comes verbatim from the google/material-design-icons repository at a pinned commit, noted beside it. The `inbox`
+ * and `notifications` icons (plan 003) carry their own source notes. The Lists icons (`more_vert`, `close`) and the
+ * navigation icons (`account_circle`, `calendar_view_week`, `circle`) come from the same Android Studio bundle as the
+ * others. The strings are parsed at runtime by
  * Compose's common path parser, so no icon library is needed.
  */
 internal object PlannerIcons {
@@ -66,7 +67,7 @@ internal object PlannerIcons {
     }
 
     /**
-     * `inbox` (filled set): the shortcut row's Inbox. Path data of the baseline Material icon
+     * `inbox` (filled set): the bottom bar's Inbox. Path data of the baseline Material icon
      * (google/material-design-icons, `src/content/inbox/materialicons/24px.svg`, Apache License 2.0); the bundle version
      * was not recorded when it was copied (plan 003, phase 2).
      */
@@ -75,20 +76,6 @@ internal object PlannerIcons {
             "Inbox",
             "M19,3H4.99c-1.11,0 -1.98,0.89 -1.98,2L3,19c0,1.1 0.88,2 1.99,2H19c1.1,0 2,-0.9 2,-2V5c0,-1.11 -0.9,-2 -2,-2z" +
                 "M19,15h-4c0,1.66 -1.35,3 -3,3s-3,-1.34 -3,-3H4.99V5H19v10z",
-        )
-    }
-
-    /**
-     * `history` (filled set): the shortcut row's History. Path data of the baseline Material icon
-     * (google/material-design-icons, `src/action/history/materialicons/24px.svg`, Apache License 2.0); the bundle
-     * version was not recorded when it was copied (plan 003, phase 2).
-     */
-    val History: ImageVector by lazy {
-        materialIcon(
-            "History",
-            "M13,3c-4.97,0 -9,4.03 -9,9L1,12l3.89,3.89 0.07,0.14L9,12L6,12c0,-3.87 3.13,-7 7,-7s7,3.13 7,7 -3.13,7 -7,7" +
-                "c-1.93,0 -3.68,-0.79 -4.94,-2.06l-1.42,1.42C8.27,19.99 10.51,21 13,21c4.97,0 9,-4.03 9,-9s-4.03,-9 -9,-9z" +
-                "M12,8v5l4.28,2.54 0.72,-1.21 -3.5,-2.08L13.5,8L12,8z",
         )
     }
 
@@ -102,15 +89,6 @@ internal object PlannerIcons {
             "Notifications",
             "M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32L13.5,4" +
                 "c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.63,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z",
-        )
-    }
-
-    /** `checklist`, v3 (outlined set): the shortcut row's Lists. */
-    val Checklist: ImageVector by lazy {
-        materialIcon(
-            "Checklist",
-            "M22,7h-9v2h9V7zM22,15h-9v2h9V15zM5.54,11L2,7.46l1.41,-1.41l2.12,2.12l4.24,-4.24l1.41,1.41L5.54,11z" +
-                "M5.54,19L2,15.46l1.41,-1.41l2.12,2.12l4.24,-4.24l1.41,1.41L5.54,19z",
         )
     }
 
@@ -128,6 +106,36 @@ internal object PlannerIcons {
         materialIcon(
             "Close",
             "M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z",
+        )
+    }
+
+    /** `account_circle`, v17 (outlined set): the Profile button at the top left of Weekly and Inbox. */
+    val Profile: ImageVector by lazy {
+        materialIcon(
+            "AccountCircle",
+            "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM7.07,18.28c0.43,-0.9 3.05,-1.78 " +
+                "4.93,-1.78s4.51,0.88 4.93,1.78C15.57,19.36 13.86,20 12,20s-3.57,-0.64 -4.93,-1.72zM18.36,16.83c-1.43," +
+                "-1.74 -4.9,-2.33 -6.36,-2.33s-4.93,0.59 -6.36,2.33C4.62,15.49 4,13.82 4,12c0,-4.41 3.59,-8 8,-8s8,3.59 " +
+                "8,8c0,1.82 -0.62,3.49 -1.64,4.83zM12,6c-1.94,0 -3.5,1.56 -3.5,3.5S10.06,13 12,13s3.5,-1.56 3.5,-3.5" +
+                "S13.94,6 12,6zM12,11c-0.83,0 -1.5,-0.67 -1.5,-1.5S11.17,8 12,8s1.5,0.67 1.5,1.5S12.83,11 12,11z",
+        )
+    }
+
+    /** `calendar_view_week`, v10 (filled set): the bottom bar's Weekly. */
+    val Weekly: ImageVector by lazy {
+        materialIcon(
+            "CalendarViewWeek",
+            "M20,4H4C2.9,4 2,4.9 2,6v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6C22,4.9 21.1,4 20,4zM13,6h2.5v12H13V6z" +
+                "M11,18H8.5V6H11V18zM4,6h2.5v12H4V6zM20,18h-2.5V6H20V18z",
+        )
+    }
+
+    /** `circle`, v11 (outlined set): the bottom bar's disabled right-hand item ("Unavailable"). */
+    val Unavailable: ImageVector by lazy {
+        materialIcon(
+            "CircleOutline",
+            "M12,2C6.47,2 2,6.47 2,12c0,5.53 4.47,10 10,10s10,-4.47 10,-10C22,6.47 17.53,2 12,2zM12,20c-4.42,0 " +
+                "-8,-3.58 -8,-8c0,-4.42 3.58,-8 8,-8s8,3.58 8,8C20,16.42 16.42,20 12,20z",
         )
     }
 

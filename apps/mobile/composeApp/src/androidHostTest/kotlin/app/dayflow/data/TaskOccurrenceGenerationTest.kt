@@ -86,14 +86,14 @@ class TaskOccurrenceGenerationTest {
 
     @Test
     fun firstOccurrenceKeepsEditorWeekAndKeysOnDueDate() = runTest {
-        val nextWeek = WeekStart.containing(date("2026-12-05")).next()
+        val editorWeek = WeekStart.containing(date("2026-12-09")) // the week rule: the deadline lies inside the chosen week
 
-        val first = harness.create(harness.draft(due = "2026-12-05", repeat = RepeatRule.WEEKLY, week = nextWeek))
+        val first = harness.create(harness.draft(due = "2026-12-09", repeat = RepeatRule.WEEKLY, week = editorWeek))
 
-        assertEquals(nextWeek, first.weekStart)
-        assertEquals(date("2026-12-05"), first.dueDate)
-        assertEquals(date("2026-12-05"), first.occurrence?.occurrenceDate)
-        assertEquals("2026-12-05", harness.series().single().generatedThrough)
+        assertEquals(editorWeek, first.weekStart)
+        assertEquals(date("2026-12-09"), first.dueDate)
+        assertEquals(date("2026-12-09"), first.occurrence?.occurrenceDate)
+        assertEquals("2026-12-09", harness.series().single().generatedThrough)
     }
 
     @Test

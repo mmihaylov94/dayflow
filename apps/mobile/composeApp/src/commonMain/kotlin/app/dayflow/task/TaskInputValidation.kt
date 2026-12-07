@@ -1,12 +1,15 @@
 package app.dayflow.task
 
+import kotlinx.datetime.LocalDate
+
 /** Inclusive title limit, in Unicode code points, measured after trimming outer whitespace. */
 const val TASK_TITLE_MAX_CODE_POINTS: Int = 200
 
 /** Inclusive notes limit, in Unicode code points, measured as stored (nonblank notes only). */
 const val TASK_NOTES_MAX_CODE_POINTS: Int = 10_000
 
-enum class TaskInputField { TITLE, CATEGORY, NOTES }
+/** The editor fields an input error can belong to, in the editor's field order. */
+enum class TaskInputField { TITLE, CATEGORY, NOTES, CHECKLIST, DUE_DATE }
 
 /** A typed validation error tied to its [field]. Message wording belongs to the UI, not shared code. */
 sealed interface TaskInputError {
@@ -30,6 +33,21 @@ sealed interface TaskInputError {
 
     data class NotesTooLong(val codePoints: Int, val maxCodePoints: Int) : TaskInputError {
         override val field: TaskInputField get() = TaskInputField.NOTES
+    }
+
+    /** The checklist item at [index] (draft order) is blank after trimming. */
+    data class ChecklistItemBlank(val index: Int) : TaskInputError {
+        override val field: TaskInputField get() = TaskInputField.CHECKLIST
+    }
+
+    /** The checklist item at [index] (draft order) has more than [maxCodePoints] code points after trimming. */
+    data class ChecklistItemTooLong(val index: Int, val codePoints: Int, val maxCodePoints: Int) : TaskInputError {
+        override val field: TaskInputField get() = TaskInputField.CHECKLIST
+    }
+
+    /** The deadline [due] falls outside the task's [week] ([deadlineFitsWeek]). */
+    data class DueOutsideWeek(val week: WeekStart, val due: LocalDate) : TaskInputError {
+        override val field: TaskInputField get() = TaskInputField.DUE_DATE
     }
 }
 

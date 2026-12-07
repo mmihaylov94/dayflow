@@ -22,7 +22,6 @@ import app.dayflow.lists.ui.ListsViewModel
 import app.dayflow.planner.HistoryScreen
 import app.dayflow.planner.InboxScreen
 import app.dayflow.planner.PlannerDestination
-import app.dayflow.planner.PlannerShortcut
 import app.dayflow.planner.PlannerText
 import app.dayflow.planner.ReviewScreen
 import app.dayflow.planner.TaskEditorScreen
@@ -57,10 +56,11 @@ typealias PlatformDateChangeEffect = @Composable (onChange: () -> Unit) -> Unit
  *   once ([WeeklyPlannerViewModel.openTaskFromReminder]), then [onOpenTaskRequestHandled] is called and the host clears
  *   it.
  *
- * The screen under the editor follows the planner's destination: the weekly planner (home), the Inbox, the review,
- * the history or Lists. Lists has its own [ListsViewModel]; it is reset whenever the destination leaves Lists, and its
- * request to open an already scheduled item's task opens the planner's editor over Lists. Both ViewModels' messages
- * show through the one snackbar host.
+ * The screen under the editor follows the planner's destination: the Weekly tab (home) or the Inbox tab, each with the
+ * bottom bar and the Profile menu, or the review, the history or Lists opened from that menu. Lists has its own
+ * [ListsViewModel]; it is reset whenever the destination leaves Lists, and its request to open an already scheduled
+ * item's task opens the planner's editor over Lists. Both ViewModels' messages show through the one snackbar host;
+ * opening an editor dismisses the visible one (AC-104).
  */
 @Composable
 fun App(
@@ -110,7 +110,7 @@ fun App(
             currentOnOpenTaskRequestHandled()
         }
 
-        // Leaving Lists (Back to the week, a reminder tap, Show on a message) clears its transient state.
+        // Leaving Lists (Back to its tab, a reminder tap, Show on a message) clears its transient state.
         LaunchedEffect(state.destination) {
             if (state.destination != PlannerDestination.Lists) listsViewModel.reset()
         }
@@ -162,6 +162,12 @@ fun App(
             }
         }
 
+        // Opening any editor dismisses the visible snackbar, including a Lists message (the planner clears its own).
+        val isEditorOpen = state.editor != null
+        LaunchedEffect(isEditorOpen) {
+            if (isEditorOpen) snackbarHostState.currentSnackbarData?.dismiss()
+        }
+
         val editor = state.editor
         if (editor != null) {
             TaskEditorScreen(
@@ -202,6 +208,21 @@ fun App(
                 reminderNotices = reminderNotices(editor.fields.reminderAt, access.notifications, access.exactTiming),
                 onOpenNotificationSettings = { currentAccess.openNotificationSettings() },
                 onAllowExactTiming = { currentAccess.openExactAlarmSettings() },
+                templates = state.checklistTemplates,
+                onSelectContentMode = viewModel::selectContentMode,
+                onSelectTemplate = viewModel::selectTemplate,
+                onToggleTemplateItem = viewModel::toggleTemplateItem,
+                onSelectAllTemplateItems = viewModel::selectAllTemplateItems,
+                onClearTemplateItems = viewModel::clearTemplateItems,
+                onNewChecklistItemChange = viewModel::updateNewChecklistItem,
+                onAddChecklistItem = viewModel::addChecklistItem,
+                onRenameChecklistItem = viewModel::renameChecklistItem,
+                onRemoveChecklistItem = viewModel::removeChecklistItem,
+                onAddFromTemplate = viewModel::addFromTemplate,
+                onSetChecklistItemChecked = viewModel::setChecklistItemChecked,
+                onRetryChecklist = viewModel::retryChecklist,
+                onConfirmContentRemoval = viewModel::confirmContentRemoval,
+                onDismissContentRemoval = viewModel::dismissContentRemoval,
             )
         } else {
             when (state.destination) {
@@ -228,21 +249,19 @@ fun App(
                     onShowAllDue = viewModel::toggleDueTodayExpanded,
                     onToggleOverdue = viewModel::toggleOverdueExpanded,
                     onRetryDueOverview = viewModel::retryDueOverview,
-                    onOpenShortcut = { shortcut ->
-                        when (shortcut) {
-                            is PlannerShortcut.Inbox -> viewModel.openInbox()
-                            is PlannerShortcut.Review -> viewModel.openReview()
-                            PlannerShortcut.History -> viewModel.openHistory()
-                            PlannerShortcut.Lists -> viewModel.openLists()
-                        }
-                    },
+                    onSelectTab = viewModel::selectTab,
+                    onOpenProfileMenu = viewModel::openProfileMenu,
+                    onDismissProfileMenu = viewModel::dismissProfileMenu,
+                    onOpenLists = viewModel::openLists,
+                    onOpenHistory = viewModel::openHistory,
+                    onOpenReview = viewModel::openReview,
                 )
                 PlannerDestination.Inbox -> InboxScreen(
                     state = state,
                     listState = inboxListState,
                     snackbarHostState = snackbarHostState,
                     backHandler = backHandler,
-                    onBack = viewModel::returnToWeek,
+                    onBack = viewModel::navigateBack,
                     onRetry = viewModel::retryInbox,
                     onOpenTask = viewModel::startEditing,
                     onSetCompleted = viewModel::setCompleted,
@@ -256,13 +275,25 @@ fun App(
                     onChooserSelectWeek = viewModel::selectChooserWeek,
                     onConfirmMove = viewModel::confirmMove,
                     onDismissChooser = viewModel::dismissWeekChooser,
+                    onChooseConflictDate = viewModel::chooseConflictDate,
+                    onPickConflictDate = viewModel::pickConflictDate,
+                    onDismissConflictDatePicker = viewModel::dismissConflictDatePicker,
+                    onUseSameWeekday = viewModel::useSameWeekdayForConflicts,
+                    onClearConflictDeadlines = viewModel::clearConflictDeadlines,
+                    onCancelConflict = viewModel::cancelConflict,
+                    onSelectTab = viewModel::selectTab,
+                    onOpenProfileMenu = viewModel::openProfileMenu,
+                    onDismissProfileMenu = viewModel::dismissProfileMenu,
+                    onOpenLists = viewModel::openLists,
+                    onOpenHistory = viewModel::openHistory,
+                    onOpenReview = viewModel::openReview,
                 )
                 PlannerDestination.Review -> ReviewScreen(
                     state = state,
                     listState = reviewListState,
                     snackbarHostState = snackbarHostState,
                     backHandler = backHandler,
-                    onBack = viewModel::returnToWeek,
+                    onBack = viewModel::navigateBack,
                     onRetry = viewModel::retryReview,
                     onToggleSelection = viewModel::toggleReviewSelection,
                     onSelectAll = viewModel::selectAllReview,
@@ -273,13 +304,19 @@ fun App(
                     onChooserSelectWeek = viewModel::selectChooserWeek,
                     onConfirmMove = viewModel::confirmMove,
                     onDismissChooser = viewModel::dismissWeekChooser,
+                    onChooseConflictDate = viewModel::chooseConflictDate,
+                    onPickConflictDate = viewModel::pickConflictDate,
+                    onDismissConflictDatePicker = viewModel::dismissConflictDatePicker,
+                    onUseSameWeekday = viewModel::useSameWeekdayForConflicts,
+                    onClearConflictDeadlines = viewModel::clearConflictDeadlines,
+                    onCancelConflict = viewModel::cancelConflict,
                 )
                 PlannerDestination.History -> HistoryScreen(
                     state = state,
                     listState = historyListState,
                     snackbarHostState = snackbarHostState,
                     backHandler = backHandler,
-                    onBack = viewModel::returnToWeek,
+                    onBack = viewModel::navigateBack,
                     onRetry = viewModel::retryHistory,
                     onOpenTask = viewModel::startEditing,
                 )
@@ -290,7 +327,7 @@ fun App(
                     overviewListState = listsOverviewListState,
                     detailListState = listDetailListState,
                     importListState = importListState,
-                    onExit = viewModel::returnToWeek,
+                    onExit = viewModel::navigateBack,
                     onOpenTask = viewModel::openTaskInPlace,
                 )
             }

@@ -47,8 +47,8 @@ import app.dayflow.task.TaskId
 private val OverviewBottomPadding = 96.dp
 
 /**
- * Lists, drawn for the planner's Lists destination from [viewModel]'s state: the overview, a list's detail (or its
- * trip) and "Add from tasks". Back inside Lists goes from the import to the detail and from the detail to the overview;
+ * Lists, drawn for the planner's Lists destination from [viewModel]'s state: the overview, a list's detail and "Add
+ * from tasks". Back inside Lists goes from the import to the detail and from the detail to the overview;
  * Back on the overview calls [onExit] (the planner's return to the week). [onOpenTask] opens a task's editor over Lists
  * ("Open task"). The list states are hoisted by the caller, so scroll positions survive the editor opening over Lists.
  */
@@ -81,52 +81,30 @@ fun ListsDestination(
             onDelete = viewModel::requestDeleteList,
         )
         is ListsScreen.Detail -> {
-            val detail = state.loadedDetail
-            if (detail?.trip != null) {
-                TripScreen(
-                    state = state,
-                    detail = detail,
-                    trip = detail.trip,
-                    listState = detailListState,
-                    snackbarHostState = snackbarHostState,
-                    backHandler = backHandler,
-                    onBack = onBack,
-                    onToggleSkipped = viewModel::toggleSkipped,
-                    onToggleBought = viewModel::toggleBought,
-                    onRemoveExtra = viewModel::removeExtra,
-                    onExtraChange = viewModel::updateExtra,
-                    onAddExtra = viewModel::submitExtra,
-                    onStartShopping = viewModel::startShopping,
-                    onChangeItems = viewModel::changeItems,
-                    onFinish = viewModel::requestFinishTrip,
-                )
-            } else {
-                ListDetailScreen(
-                    state = state,
-                    listState = detailListState,
-                    snackbarHostState = snackbarHostState,
-                    backHandler = backHandler,
-                    onBack = onBack,
-                    onRetry = viewModel::retryDetail,
-                    onToggleChecked = viewModel::toggleChecked,
-                    onToggleDone = viewModel::toggleDoneExpanded,
-                    onEdit = viewModel::requestEditItem,
-                    onDelete = viewModel::requestDeleteItem,
-                    onMove = viewModel::moveItem,
-                    onSchedule = viewModel::requestSchedule,
-                    onOpenTask = onOpenTask,
-                    onAddFromTasks = viewModel::openImport,
-                    onQuickAddChange = viewModel::updateQuickAdd,
-                    onQuickAdd = viewModel::submitQuickAdd,
-                    onStartTrip = viewModel::startTrip,
-                    onChooseCategory = viewModel::chooseScheduleCategory,
-                    onSchedulePreviousWeek = viewModel::moveScheduleToPreviousWeek,
-                    onScheduleNextWeek = viewModel::moveScheduleToNextWeek,
-                    onScheduleSelectWeek = viewModel::selectScheduleWeek,
-                    onConfirmSchedule = viewModel::confirmSchedule,
-                    onDismissSchedule = viewModel::dismissSchedule,
-                )
-            }
+            ListDetailScreen(
+                state = state,
+                listState = detailListState,
+                snackbarHostState = snackbarHostState,
+                backHandler = backHandler,
+                onBack = onBack,
+                onRetry = viewModel::retryDetail,
+                onToggleChecked = viewModel::toggleChecked,
+                onToggleDone = viewModel::toggleDoneExpanded,
+                onEdit = viewModel::requestEditItem,
+                onDelete = viewModel::requestDeleteItem,
+                onMove = viewModel::moveItem,
+                onSchedule = viewModel::requestSchedule,
+                onOpenTask = onOpenTask,
+                onAddFromTasks = viewModel::openImport,
+                onQuickAddChange = viewModel::updateQuickAdd,
+                onQuickAdd = viewModel::submitQuickAdd,
+                onChooseCategory = viewModel::chooseScheduleCategory,
+                onSchedulePreviousWeek = viewModel::moveScheduleToPreviousWeek,
+                onScheduleNextWeek = viewModel::moveScheduleToNextWeek,
+                onScheduleSelectWeek = viewModel::selectScheduleWeek,
+                onConfirmSchedule = viewModel::confirmSchedule,
+                onDismissSchedule = viewModel::dismissSchedule,
+            )
         }
         is ListsScreen.Import -> ImportTasksScreen(
             state = state,
@@ -171,14 +149,10 @@ fun ListsDestination(
     state.deleteItemConfirm?.let {
         DeleteItemDialog(it, onConfirm = viewModel::confirmDeleteItem, onDismiss = viewModel::dismissDeleteItem)
     }
-    state.finishTripConfirm?.let {
-        FinishTripDialog(it, onConfirm = viewModel::confirmFinishTrip, onDismiss = viewModel::dismissFinishTrip)
-    }
 }
 
 /**
- * The overview, titled "Lists": one row per list, oldest first, with its name and "List · 5 items" (plus "· Trip in
- * progress"); a tap opens it and the row's menu offers Rename and Delete. The round plus button "New list" opens the
+ * The overview, titled "Lists": one row per list, oldest first, with its name and "List · 5 items"; a tap opens it and the row's menu offers Rename and Delete. The round plus button "New list" opens the
  * new-list dialog. Stateless.
  */
 @Composable

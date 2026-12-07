@@ -3,14 +3,11 @@ package app.dayflow.lists.ui
 import app.dayflow.lists.ImportCandidateOrder
 import app.dayflow.lists.ListItem
 import app.dayflow.lists.ListKind
-import app.dayflow.lists.Trip
-import app.dayflow.lists.TripItem
-import app.dayflow.lists.TripPhase
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
 
-/** One row of a list's detail (no active trip). The screen renders [listDetailRows] in order. */
+/** One row of a list's detail. The screen renders [listDetailRows] in order. */
 sealed interface ListItemRow {
     /** A stable list key, unique within one list's rows. */
     val key: String
@@ -40,7 +37,7 @@ sealed interface ListItemRow {
 /**
  * A list's rows from [items] (in position order). A [ListKind.LIST] shows its unchecked items, then "Done (N)" when any
  * are checked (a checked unlinked item or a linked item whose task is completed), with those items only while
- * [isDoneExpanded]. A Shopping list or Checklist has no check-off, so it shows every item in order. "No items yet."
+ * [isDoneExpanded]. A Checklist has no check-off, so it shows every item in order. "No items yet."
  * replaces an empty list. Move up/down target the neighbouring item of the same section, so the move is always visible.
  */
 fun listDetailRows(items: List<ListItem>, kind: ListKind, isDoneExpanded: Boolean): List<ListItemRow> = buildList {
@@ -72,49 +69,6 @@ private fun MutableList<ListItemRow>.addSection(section: List<ListItem>) {
         )
     }
 }
-
-/** One row of an active trip. The screen renders [tripRows] in order. */
-sealed interface TripRow {
-    val key: String
-
-    /** A trip item: a usual item's snapshot or a one-off extra. */
-    data class Item(val item: TripItem) : TripRow {
-        override val key: String get() = "trip-${item.id.value}"
-    }
-
-    /** "Bought (N)" (Checklist: "Done (N)") above the bought rows while shopping. */
-    data class BoughtHeader(val count: Int) : TripRow {
-        override val key: String get() = "trip-bought"
-    }
-
-    /** No items to show (an empty trip, or every item skipped while shopping). */
-    data object Empty : TripRow {
-        override val key: String get() = "trip-empty"
-    }
-}
-
-/**
- * A trip's rows. While preparing: every row in order, skipped ones included (a tap skips or includes it). While in
- * progress: only rows that are not skipped; the ones not bought first, then "Bought (N)" and the bought ones, each in
- * trip order (AC-66, AC-67).
- */
-fun tripRows(trip: Trip): List<TripRow> = buildList {
-    when (trip.phase) {
-        TripPhase.PREPARING -> trip.items.forEach { add(TripRow.Item(it)) }
-        TripPhase.IN_PROGRESS -> {
-            val (bought, open) = trip.items.filter { !it.skipped }.partition { it.isBought }
-            open.forEach { add(TripRow.Item(it)) }
-            if (bought.isNotEmpty()) {
-                add(TripRow.BoughtHeader(bought.size))
-                bought.forEach { add(TripRow.Item(it)) }
-            }
-        }
-    }
-    if (isEmpty()) add(TripRow.Empty)
-}
-
-/** The chosen trip items (not skipped) that are not bought yet; finishing asks first while there are any. */
-fun Trip.unboughtCount(): Int = items.count { !it.skipped && !it.isBought }
 
 /** The heading of an import group: the Inbox, or a week. */
 sealed interface ImportGroup {

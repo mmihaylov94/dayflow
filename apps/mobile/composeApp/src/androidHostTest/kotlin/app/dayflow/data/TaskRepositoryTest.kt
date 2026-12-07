@@ -13,6 +13,7 @@ import app.dayflow.task.TaskInputValidationResult
 import app.dayflow.task.TaskNotFound
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
+import app.dayflow.task.TasksMoved
 import app.dayflow.task.WeekStart
 import app.dayflow.task.validateTaskInput
 import app.dayflow.testing.TestClock
@@ -304,10 +305,10 @@ class TaskRepositoryTest {
         val original = create(draft(notes = "Legs"))
         clock.advanceBy(1.minutes)
 
-        val result = repository.moveTask(original.id, otherWeek)
+        val result = repository.moveTasks(setOf(original.id), otherWeek)
 
         val moved = original.copy(weekStart = otherWeek, updatedAt = clock.now)
-        assertEquals(TaskUpdated(moved), result)
+        assertEquals(TasksMoved(listOf(moved), emptySet()), result)
         assertEquals(moved, repository.getTask(original.id))
     }
 
@@ -318,7 +319,7 @@ class TaskRepositoryTest {
         val completed = assertIs<TaskUpdated>(repository.completeTask(original.id)).task
         clock.advanceBy(1.minutes)
 
-        val moved = assertIs<TaskUpdated>(repository.moveTask(original.id, otherWeek)).task
+        val moved = assertIs<TasksMoved>(repository.moveTasks(setOf(original.id), otherWeek)).moved.single()
 
         assertEquals(completed.completedAt, moved.completedAt)
         assertEquals(Category.PERSONAL_DEVELOPMENT, moved.category)
@@ -330,7 +331,7 @@ class TaskRepositoryTest {
         val original = create()
         clock.advanceBy(1.minutes)
 
-        assertEquals(TaskUnchanged(original), repository.moveTask(original.id, week))
+        assertEquals(TasksMoved(listOf(original), emptySet()), repository.moveTasks(setOf(original.id), week))
         assertEquals(original, repository.getTask(original.id))
     }
 
@@ -338,7 +339,7 @@ class TaskRepositoryTest {
     fun moveMissingTaskReturnsNotFound() = runTest {
         val missing = TaskId.random()
 
-        assertEquals(TaskNotFound(missing), repository.moveTask(missing, otherWeek))
+        assertEquals(TasksMoved(emptyList(), setOf(missing)), repository.moveTasks(setOf(missing), otherWeek))
         assertNull(repository.getTask(missing))
         assertEquals(emptyList(), snapshot(otherWeek))
     }
@@ -352,7 +353,7 @@ class TaskRepositoryTest {
         newWeek.awaitMatching { it.isEmpty() }
         clock.advanceBy(1.minutes)
 
-        val moved = assertIs<TaskUpdated>(repository.moveTask(task.id, otherWeek)).task
+        val moved = assertIs<TasksMoved>(repository.moveTasks(setOf(task.id), otherWeek)).moved.single()
 
         oldWeek.awaitMatching { it.isEmpty() }
         newWeek.awaitMatching { it == listOf(moved) }

@@ -8,8 +8,6 @@ import app.dayflow.lists.ListId
 import app.dayflow.lists.ListItem
 import app.dayflow.lists.ListKind
 import app.dayflow.lists.ListSummary
-import app.dayflow.lists.Trip
-import app.dayflow.lists.TripStarted
 import app.dayflow.task.Category
 import app.dayflow.task.Task
 import app.dayflow.task.TaskCreated
@@ -91,10 +89,6 @@ internal class ListHarness(start: Instant = Instant.parse("2026-12-05T09:00:00Z"
 
     suspend fun titles(id: ListId): List<String> = items(id).map { it.title }
 
-    suspend fun trip(id: ListId): Trip? = detail(id)?.trip
-
-    suspend fun startTrip(id: ListId): Trip = assertIs<TripStarted>(lists.startTrip(id)).trip
-
     suspend fun summaries(): List<ListSummary> = awaitMatching(lists.observeLists()) { true }
 
     /** A task in [week] (the week of 7 Dec 2026 by default), or in the Inbox when [week] is null. */
@@ -123,10 +117,12 @@ internal class ListHarness(start: Instant = Instant.parse("2026-12-05T09:00:00Z"
 internal fun List<Task>.brief(): List<String> = map { "${it.title}@${it.weekStart ?: "inbox"}" }
 
 /**
- * After an upgrade to v5 (AC-73): the four list tables exist and are empty, and a list works on the migrated file
+ * After an upgrade from v1 to v4 to the current schema (AC-73, AC-86): the four list tables exist and are empty, the two
+ * checklist tables exist and are empty, every task and series reads mode `notes`, and a list works on the migrated file
  * without touching a single task or series row.
  */
 internal suspend fun DayflowDatabase.assertListTablesAreNewAndUsable(clock: kotlin.time.Clock) {
+    assertV6TablesAreNewAndTasksAreNotes()
     assertEquals(
         listOf("lists", "list_items", "checklist_trips", "checklist_trip_items").associateWith { emptyList<List<String?>>() },
         rawListTables(),

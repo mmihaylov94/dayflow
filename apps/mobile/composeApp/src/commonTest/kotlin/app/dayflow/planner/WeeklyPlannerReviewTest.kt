@@ -60,7 +60,6 @@ class WeeklyPlannerReviewTest {
         vm.openReview()
 
         assertEquals(PlannerDestination.Review, vm.uiState.destination)
-        assertEquals(PlannerShortcut.Review(3), vm.uiState.shortcuts()[1])
         val rows = reviewRows(vm.uiState.review.loadedTasks, vm.uiState.reviewSelection)
         assertEquals(
             listOf(
@@ -76,10 +75,13 @@ class WeeklyPlannerReviewTest {
     }
 
     @Test
-    fun withNothingToReviewTheShortcutIsHidden() = runTest {
+    fun withNothingToReviewTheReviewOpensEmpty() = runTest {
         val vm = loadedViewModel(testTask("now", weekStart = thisWeek))
 
-        assertTrue(vm.uiState.shortcuts().none { it is PlannerShortcut.Review })
+        vm.openReview()
+
+        assertEquals(PlannerDestination.Review, vm.uiState.destination)
+        assertEquals(emptyList(), vm.uiState.review.loadedTasks)
     }
 
     // AC-40: opening, selecting, clearing and Back write nothing
@@ -94,7 +96,7 @@ class WeeklyPlannerReviewTest {
         vm.selectAllReview()
         vm.clearReviewSelection()
         vm.toggleReviewSelection(older)
-        vm.returnToWeek()
+        vm.navigateBack()
         runCurrent()
 
         noWrites()
@@ -156,12 +158,11 @@ class WeeklyPlannerReviewTest {
         vm.openReview()
         vm.selectAllReview()
 
-        vm.returnToWeek()
+        vm.navigateBack()
         assertTrue(vm.uiState.reviewSelection.isEmpty())
         vm.openReview()
 
         assertTrue(vm.uiState.reviewSelection.isEmpty())
-        assertEquals(PlannerShortcut.Review(3), vm.uiState.shortcuts()[1])
     }
 
     @Test
@@ -174,7 +175,6 @@ class WeeklyPlannerReviewTest {
         runCurrent()
 
         assertEquals(setOf("older", "last2"), vm.selection())
-        assertEquals(PlannerShortcut.Review(2), vm.uiState.shortcuts()[1])
     }
 
     @Test
@@ -387,11 +387,12 @@ class WeeklyPlannerReviewTest {
 
     @Test
     fun theMovedIdsAreTheSameTasksWithTheirFieldsIntact() = runTest {
+        // A grandfathered row (due date in the destination week), so the move needs no deadline choice.
         val rich = testTask(
             "rich",
             weekStart = lastWeek,
             notes = "keep me",
-            dueDate = kotlinx.datetime.LocalDate.parse("2026-12-02"),
+            dueDate = kotlinx.datetime.LocalDate.parse("2026-12-09"),
             reminderAt = kotlinx.datetime.LocalDateTime.parse("2026-12-20T09:00"),
         )
         val vm = loadedViewModel(rich)

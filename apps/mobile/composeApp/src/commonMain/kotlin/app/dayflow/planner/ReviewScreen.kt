@@ -66,6 +66,12 @@ fun ReviewScreen(
     onChooserSelectWeek: (WeekStart) -> Unit,
     onConfirmMove: () -> Unit,
     onDismissChooser: () -> Unit,
+    onChooseConflictDate: () -> Unit,
+    onPickConflictDate: (LocalDate) -> Unit,
+    onDismissConflictDatePicker: () -> Unit,
+    onUseSameWeekday: () -> Unit,
+    onClearConflictDeadlines: () -> Unit,
+    onCancelConflict: () -> Unit,
 ) {
     val selectedCount = state.reviewSelection.size
     val review = state.review
@@ -96,6 +102,7 @@ fun ReviewScreen(
                 )
             } else {
                 val rows = reviewRows(review.tasks, state.reviewSelection)
+                val weekdayNames = rememberWeekdayNames()
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
@@ -114,7 +121,7 @@ fun ReviewScreen(
                         Column(Modifier.widthIn(max = ListMaxContentWidth).fillMaxWidth()) {
                             when (row) {
                                 is ReviewRow.WeekHeader -> ReviewWeekHeader(row)
-                                is ReviewRow.Item -> ReviewTaskRow(row, state.today, onToggleSelection)
+                                is ReviewRow.Item -> ReviewTaskRow(row, state.today, weekdayNames, onToggleSelection)
                             }
                             if (index < rows.lastIndex) {
                                 HorizontalDivider(
@@ -131,17 +138,21 @@ fun ReviewScreen(
     }
 
     state.weekChooser?.let { chooser ->
-        WeekChooserSheet(
-            week = chooser.week,
-            isBusy = chooser.isMoving,
-            title = PlannerText.MOVE_TO_WEEK,
-            confirmText = if (chooser.isMoving) PlannerText.MOVING else PlannerText.MOVE,
+        MoveChooser(
+            chooser = chooser,
             currentWeek = state.currentWeek,
+            today = state.today,
             onPreviousWeek = onChooserPreviousWeek,
             onNextWeek = onChooserNextWeek,
             onSelectWeek = onChooserSelectWeek,
             onConfirm = onConfirmMove,
             onDismiss = onDismissChooser,
+            onChooseConflictDate = onChooseConflictDate,
+            onPickConflictDate = onPickConflictDate,
+            onDismissConflictDatePicker = onDismissConflictDatePicker,
+            onUseSameWeekday = onUseSameWeekday,
+            onClearConflictDeadlines = onClearConflictDeadlines,
+            onCancelConflict = onCancelConflict,
         )
     }
 }
@@ -191,12 +202,13 @@ private fun ReviewWeekHeader(header: ReviewRow.WeekHeader) {
 }
 
 /**
- * A review row: the selection checkbox, named "Select {title}" (it never completes the task), then the title, the
- * category, the due label and, for an occurrence of a repeating task, "Repeats daily/weekly". The body toggles the
- * selection as well.
+ * A compact review row (AC-102): the selection checkbox, named "Select {title}" (it never completes the task), then the
+ * title with the deadline's short weekday at the trailing edge ("7 Dec" outside its week), the second line ("Overdue",
+ * "Notes" or "Checklist · 1/3"), the category and, for an occurrence of a repeating task, "Repeats daily/weekly". The
+ * body toggles the selection as well.
  */
 @Composable
-private fun ReviewTaskRow(row: ReviewRow.Item, today: LocalDate, onToggle: (Task) -> Unit) {
+private fun ReviewTaskRow(row: ReviewRow.Item, today: LocalDate, weekdayNames: WeekdayNames, onToggle: (Task) -> Unit) {
     val task = row.task
     Row(modifier = Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.Top) {
         Checkbox(
@@ -218,16 +230,14 @@ private fun ReviewTaskRow(row: ReviewRow.Item, today: LocalDate, onToggle: (Task
                 ) { onToggle(task) }
                 .padding(start = 4.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
         ) {
-            Text(text = task.title, style = MaterialTheme.typography.bodyLarge)
+            CompactTitleLine(
+                task = task,
+                due = compactDueLabel(task, RowDateStyle.WEEKDAY, today, weekdayNames),
+                showsBell = false,
+            )
+            compactDetail(task, today)?.let { CompactDetailLine(it) }
             val secondary = MaterialTheme.colorScheme.onSurfaceVariant
             Text(task.category.displayName, style = MaterialTheme.typography.bodyMedium, color = secondary)
-            task.dueDate?.let { due ->
-                Text(
-                    text = formatDueLabel(due, today, completed = false),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (due < today) MaterialTheme.colorScheme.error else secondary,
-                )
-            }
             task.reviewRepeatLabel()?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = secondary)
             }

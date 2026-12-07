@@ -143,7 +143,7 @@ class WeeklyPlannerHistoryTest {
         runCurrent()
         vm.startEditing(vm.entries().single().task)
         vm.requestCloseEditor()
-        vm.returnToWeek()
+        vm.navigateBack()
 
         assertEquals(0, tasks.completeCalls)
         assertEquals(0, tasks.reopenCalls)
@@ -161,7 +161,7 @@ class WeeklyPlannerHistoryTest {
         vm.openHistory()
         runCurrent()
         assertEquals(listOf("a"), vm.entries().map { it.task.id.value })
-        vm.returnToWeek()
+        vm.navigateBack()
 
         vm.setCompleted(vm.shownTasks().first { it.id.value == "a" }, false)
         runCurrent()
@@ -192,7 +192,7 @@ class WeeklyPlannerHistoryTest {
         val vm = loadedViewModel()
         vm.openHistory()
         runCurrent()
-        vm.returnToWeek()
+        vm.navigateBack()
 
         tasks.completeTask(app.dayflow.task.TaskId("b"))
         runCurrent()

@@ -3,7 +3,6 @@ package app.dayflow.lists.ui
 import app.dayflow.lists.ListId
 import app.dayflow.lists.ListKind
 import app.dayflow.lists.ListTextError
-import app.dayflow.lists.TripPhase
 import app.dayflow.task.Category
 import app.dayflow.task.WeekStart
 import app.dayflow.testing.FakeListOperations
@@ -24,7 +23,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 
-/** [ListsViewModel] against [FakeListOperations] (AC-57 to AC-72). */
+/** [ListsViewModel] against [FakeListOperations] (AC-57 to AC-65, AC-71). */
 class ListsViewModelTest {
 
     /** Wednesday 9 December 2026; the week of Monday 7 December. */
@@ -46,14 +45,13 @@ class ListsViewModelTest {
 
     private val ListsViewModel.state get() = uiState
     private val ListsViewModel.items get() = assertNotNull(uiState.loadedDetail).items
-    private val ListsViewModel.trip get() = assertNotNull(uiState.loadedDetail).trip
 
     // Overview
 
     @Test
     fun theOverviewShowsEveryListWithItsCount() = runTest {
         lists.seedList("Ideas", ListKind.LIST, "a", "b")
-        lists.seedList("Groceries", ListKind.SHOPPING)
+        lists.seedList("Groceries", ListKind.CHECKLIST)
 
         val vm = newViewModel()
 
@@ -82,14 +80,14 @@ class ListsViewModelTest {
         assertEquals(ListKind.LIST, assertNotNull(vm.state.newList).kind, "List is preselected")
 
         vm.updateNewListName("  Usual groceries ")
-        vm.selectNewListKind(ListKind.SHOPPING)
+        vm.selectNewListKind(ListKind.CHECKLIST)
         vm.createList()
         runCurrent()
 
         assertNull(vm.state.newList)
         val created = lists.storedLists.single()
         assertEquals("Usual groceries", created.name)
-        assertEquals(ListKind.SHOPPING, created.kind)
+        assertEquals(ListKind.CHECKLIST, created.kind)
         assertEquals(ListsScreen.Detail(created.id), vm.state.screen)
     }
 
@@ -172,7 +170,7 @@ class ListsViewModelTest {
         assertEquals("Packing", lists.storedLists.single().name)
 
         vm.requestDeleteList(summary)
-        assertEquals(DeleteListConfirmation(summary.list.id, "Old", hasTrip = false, kind = ListKind.CHECKLIST), vm.state.deleteListConfirm)
+        assertEquals(DeleteListConfirmation(summary.list.id, "Old", kind = ListKind.CHECKLIST), vm.state.deleteListConfirm)
         vm.confirmDeleteList()
         runCurrent()
         assertEquals(emptyList(), lists.storedLists)
@@ -180,24 +178,9 @@ class ListsViewModelTest {
     }
 
     @Test
-    fun deletingAListWithATripSaysTheTripIsDiscarded() = runTest {
-        val (vm, id) = opened(ListKind.SHOPPING, "Bread")
-        vm.startTrip()
-        runCurrent()
-        vm.back()
-        val summary = assertIs<ListsOverviewState.Loaded>(vm.state.lists).lists.single()
-        assertEquals(TripPhase.PREPARING, summary.tripPhase)
-
-        vm.requestDeleteList(summary)
-
-        assertTrue(assertNotNull(vm.state.deleteListConfirm).hasTrip)
-        assertEquals(id, summary.list.id)
-    }
-
-    @Test
     fun theDeleteQuestionCarriesTheListsKind() = runTest {
         lists.seedList("Ideas", ListKind.LIST)
-        lists.seedList("Groceries", ListKind.SHOPPING)
+        lists.seedList("Groceries", ListKind.CHECKLIST)
         val vm = newViewModel()
         val overview = assertIs<ListsOverviewState.Loaded>(vm.state.lists).lists
 
@@ -360,8 +343,8 @@ class ListsViewModelTest {
     }
 
     @Test
-    fun aShoppingListHasNoCheckOff() = runTest {
-        val (vm, _) = opened(ListKind.SHOPPING, "Bread")
+    fun aChecklistHasNoCheckOff() = runTest {
+        val (vm, _) = opened(ListKind.CHECKLIST, "Bread")
 
         vm.toggleChecked(vm.items.single())
         runCurrent()
@@ -615,10 +598,8 @@ class ListsViewModelTest {
         assertNull(s.deleteListConfirm)
         assertNull(s.itemEdit)
         assertNull(s.deleteItemConfirm)
-        assertNull(s.finishTripConfirm)
         assertNull(s.schedule)
         assertEquals("", s.quickAdd.text)
-        assertEquals("", s.extra.text)
         assertEquals(emptySet(), s.importSelection)
         assertNull(s.openTaskRequest)
         assertEquals(ListDetailState.Loading, s.detail)
@@ -669,22 +650,6 @@ class ListsViewModelTest {
     }
 
     @Test
-    fun resetClearsTheFinishQuestionAndTheExtraText() = runTest {
-        val (vm, _) = opened(ListKind.SHOPPING, "Bread")
-        vm.startTrip()
-        runCurrent()
-        vm.startShopping()
-        runCurrent()
-        vm.updateExtra("Coffee")
-        vm.requestFinishTrip()
-        assertNotNull(vm.state.finishTripConfirm)
-
-        vm.reset()
-
-        vm.assertTransientStateCleared()
-    }
-
-    @Test
     fun resetClearsTheImportSelectionAndLeavesTheImportScreen() = runTest {
         tasks.seed(testTask("t", title = "Bread", weekStart = thisWeek))
         val (vm, _) = opened(ListKind.LIST)
@@ -699,17 +664,14 @@ class ListsViewModelTest {
     }
 
     @Test
-    fun resetKeepsTheDataAndAListReopensWithItsItemsAndATripResumes() = runTest {
-        val (vm, id) = opened(ListKind.SHOPPING, "Bread", "Eggs")
-        vm.startTrip()
-        runCurrent()
+    fun resetKeepsTheDataAndAListReopensWithItsItems() = runTest {
+        val (vm, id) = opened(ListKind.CHECKLIST, "Bread", "Eggs")
 
         vm.reset()
         vm.openList(id)
         runCurrent()
 
         assertEquals(listOf("Bread", "Eggs"), vm.items.map { it.title })
-        assertEquals(TripPhase.PREPARING, vm.trip?.phase, "the trip comes from storage")
     }
 
     @Test
@@ -800,8 +762,8 @@ class ListsViewModelTest {
         assertEquals(ListsScreen.Detail(id), vm.state.screen)
         assertEquals(listOf("Eggs", "Bread"), vm.items.map { it.title })
         val message = assertIs<ListsMessage.Imported>(vm.state.message)
-        assertEquals(1 to 1, message.added to message.skippedDuplicates)
-        assertEquals("Added 1 item, 1 already on the list", ListsText.messageText(message))
+        assertEquals(1 to 1, message.added to message.alreadyOnList)
+        assertEquals("Added 1 item. Skipped 1: 1 already on the list.", ListsText.messageText(message))
         assertEquals(emptySet(), vm.state.importSelection)
         assertEquals(3, tasks.tasks.size, "importing changes no task")
     }
@@ -818,204 +780,5 @@ class ListsViewModelTest {
         vm.toggleImportSelection(task)
 
         assertEquals(emptySet(), vm.state.importSelection)
-    }
-
-    @Test
-    fun importIsNotOfferedWhileATripIsActive() = runTest {
-        val (vm, _) = opened(ListKind.CHECKLIST, "Passport")
-        vm.startTrip()
-        runCurrent()
-
-        vm.openImport()
-
-        assertIs<ListsScreen.Detail>(vm.state.screen)
-    }
-
-    // Trips (AC-66 to AC-70)
-
-    @Test
-    fun aTripGoesFromPreparationToShoppingToFinishAndRestoresTheList() = runTest {
-        val (vm, id) = opened(ListKind.SHOPPING, "Bread", "Eggs", "Yogurt")
-
-        vm.startTrip()
-        runCurrent()
-        val prepared = assertNotNull(vm.trip)
-        assertEquals(TripPhase.PREPARING, prepared.phase)
-        assertTrue(prepared.items.none { it.skipped })
-
-        vm.toggleSkipped(prepared.items[2])
-        runCurrent()
-        assertTrue(assertNotNull(vm.trip).items[2].skipped)
-
-        vm.updateExtra("Coffee")
-        vm.submitExtra()
-        runCurrent()
-        assertEquals(listOf("Bread", "Eggs", "Yogurt", "Coffee"), assertNotNull(vm.trip).items.map { it.title })
-        assertEquals("", vm.state.extra.text)
-
-        vm.startShopping()
-        runCurrent()
-        assertEquals(TripPhase.IN_PROGRESS, assertNotNull(vm.trip).phase)
-        vm.toggleBought(assertNotNull(vm.trip).items[0])
-        runCurrent()
-        assertTrue(assertNotNull(vm.trip).items[0].isBought)
-
-        // Two chosen rows are still unbought (Eggs and Coffee), so Finish asks first.
-        vm.requestFinishTrip()
-        val confirm = assertNotNull(vm.state.finishTripConfirm)
-        assertEquals(2, confirm.unboughtCount)
-        assertEquals("2 items not bought.", ListsText.unboughtMessage(confirm.kind, confirm.unboughtCount))
-        vm.confirmFinishTrip()
-        runCurrent()
-
-        assertNull(vm.trip)
-        assertEquals(listOf("Bread", "Eggs", "Yogurt"), vm.items.map { it.title })
-        assertEquals(listOf("Bread", "Eggs", "Yogurt"), lists.itemsOf(id).map { it.title })
-    }
-
-    @Test
-    fun finishingWithEverythingBoughtDoesNotAsk() = runTest {
-        val (vm, _) = opened(ListKind.SHOPPING, "Bread")
-        vm.startTrip()
-        runCurrent()
-        vm.startShopping()
-        runCurrent()
-        vm.toggleBought(assertNotNull(vm.trip).items.single())
-        runCurrent()
-
-        vm.requestFinishTrip()
-        runCurrent()
-
-        assertNull(vm.state.finishTripConfirm)
-        assertNull(vm.trip)
-    }
-
-    @Test
-    fun aSkippedRowCannotBeBoughtAndBoughtMarksSurviveChangeItems() = runTest {
-        val (vm, _) = opened(ListKind.SHOPPING, "Bread", "Yogurt")
-        vm.startTrip()
-        runCurrent()
-        vm.toggleSkipped(assertNotNull(vm.trip).items[1])
-        runCurrent()
-        vm.startShopping()
-        runCurrent()
-
-        vm.toggleBought(assertNotNull(vm.trip).items[1])
-        runCurrent()
-        assertTrue("setTripItemBought" !in lists.calls, "a skipped row is never offered for buying")
-        vm.toggleBought(assertNotNull(vm.trip).items[0])
-        runCurrent()
-        vm.changeItems()
-        runCurrent()
-
-        assertEquals(TripPhase.PREPARING, assertNotNull(vm.trip).phase)
-        assertTrue(assertNotNull(vm.trip).items[0].isBought)
-    }
-
-    @Test
-    fun skippingABoughtRowDuringPreparationClearsItsMark() = runTest {
-        val (vm, _) = opened(ListKind.SHOPPING, "Bread")
-        vm.startTrip()
-        runCurrent()
-        vm.startShopping()
-        runCurrent()
-        vm.toggleBought(assertNotNull(vm.trip).items.single())
-        runCurrent()
-        vm.changeItems()
-        runCurrent()
-
-        vm.toggleSkipped(assertNotNull(vm.trip).items.single())
-        runCurrent()
-
-        val row = assertNotNull(vm.trip).items.single()
-        assertTrue(row.skipped)
-        assertFalse(row.isBought)
-    }
-
-    @Test
-    fun anExtraCanBeRemovedButAUsualItemCannot() = runTest {
-        val (vm, _) = opened(ListKind.SHOPPING, "Bread")
-        vm.startTrip()
-        runCurrent()
-        vm.updateExtra("Coffee")
-        vm.submitExtra()
-        runCurrent()
-        val trip = assertNotNull(vm.trip)
-
-        vm.removeExtra(trip.items[0])
-        runCurrent()
-        assertEquals(2, assertNotNull(vm.trip).items.size)
-        vm.removeExtra(trip.items[1])
-        runCurrent()
-
-        assertEquals(listOf("Bread"), assertNotNull(vm.trip).items.map { it.title })
-    }
-
-    @Test
-    fun rapidExtraTapsAddOneExtraAndABlankOneIsRejected() = runTest {
-        val (vm, _) = opened(ListKind.CHECKLIST, "Passport")
-        vm.startTrip()
-        runCurrent()
-        vm.updateExtra("  ")
-        vm.submitExtra()
-        assertEquals(EntryProblem.Rejected(ListTextError.Blank), vm.state.extra.problem)
-
-        val gate = lists.gate("addTripExtra")
-        vm.updateExtra("Umbrella")
-        vm.submitExtra()
-        vm.submitExtra()
-        runCurrent()
-        gate.complete(Unit)
-        runCurrent()
-
-        assertEquals(1, lists.calls.count { it == "addTripExtra" })
-        assertEquals(listOf("Passport", "Umbrella"), assertNotNull(vm.trip).items.map { it.title })
-    }
-
-    @Test
-    fun theReusableItemsAreLockedInTheUiDuringATrip() = runTest {
-        val (vm, _) = opened(ListKind.SHOPPING, "Bread")
-        vm.startTrip()
-        runCurrent()
-        val calls = lists.calls.size
-
-        vm.updateQuickAdd("Milk")
-        vm.submitQuickAdd()
-        vm.requestEditItem(vm.items.single())
-        vm.requestDeleteItem(vm.items.single())
-        vm.moveItem(vm.items.single(), 0)
-        runCurrent()
-
-        assertNull(vm.state.itemEdit)
-        assertNull(vm.state.deleteItemConfirm)
-        assertEquals(calls, lists.calls.size, "no item write was attempted")
-    }
-
-    @Test
-    fun startingATwiceInARowStartsOneTripAndAListWithATripOpensOnIt() = runTest {
-        val (vm, id) = opened(ListKind.SHOPPING, "Bread")
-        val gate = lists.gate("startTrip")
-
-        vm.startTrip()
-        vm.startTrip()
-        runCurrent()
-        gate.complete(Unit)
-        runCurrent()
-        assertEquals(1, lists.calls.count { it == "startTrip" })
-
-        vm.reset()
-        vm.openList(id)
-        runCurrent()
-        assertNotNull(vm.trip, "the list opens straight on its trip")
-    }
-
-    @Test
-    fun aListHasNoTripToStart() = runTest {
-        val (vm, _) = opened(ListKind.LIST, "A")
-
-        vm.startTrip()
-        runCurrent()
-
-        assertTrue("startTrip" !in lists.calls)
     }
 }

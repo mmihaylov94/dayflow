@@ -45,6 +45,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -81,13 +82,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
+import app.dayflow.lists.ChecklistTemplate
+import app.dayflow.lists.ListId
+import app.dayflow.lists.ListItemId
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
+import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.TASK_NOTES_MAX_CODE_POINTS
 import app.dayflow.task.TASK_TITLE_MAX_CODE_POINTS
+import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskInputField
 import app.dayflow.task.WeekStart
+import app.dayflow.task.contains
 import app.dayflow.task.countCodePoints
 import app.dayflow.theme.LocalDayflowColors
 import kotlinx.coroutines.CancellationException
@@ -123,7 +130,7 @@ private val FieldShape = RoundedCornerShape(8.dp)
  * field's error text, shown after the area so the complete error is visible even when the area does not fit, unless
  * the viewport shrinks afterwards, for example when the keyboard opens only after the scroll (P-16).
  */
-private class FieldTarget(
+internal class FieldTarget(
     val focus: FocusRequester,
     val view: BringIntoViewRequester,
     val error: BringIntoViewRequester,
@@ -131,11 +138,12 @@ private class FieldTarget(
 
 /**
  * The full-screen task editor for creating and editing a task: a compact plum top bar with Back and the screen title,
- * the scrolling form (title, category dropdown, notes, assigned week or "No week · Inbox", due date, repeat, reminder,
- * then the delete button at the end of the form when editing a stored task, U-3) and a pinned Cancel/Save row that
- * stays above the navigation bar or the keyboard (A-11, AC-17). Back, Cancel and system Back all request closing.
- * [today] is the planner's local date for the Today and Tomorrow choices. [reminderNotices] (see [reminderNotices])
- * show under the Reminder row. Stateless.
+ * the scrolling form (title, category dropdown, the Notes | Checklist slot with the notes or [ChecklistEditorSection],
+ * assigned week or "No week · Inbox", due date with its conflict notice, repeat, reminder, then the delete button at
+ * the end of the form when editing a stored task, U-3) and a pinned Cancel/Save row that stays above the navigation bar
+ * or the keyboard (A-11, AC-17). Back, Cancel and system Back all request closing. [today] is the planner's local date
+ * for the Today and Tomorrow choices. [reminderNotices] (see [reminderNotices]) show under the Reminder row. [templates]
+ * fill the Template dropdown. Stateless.
  */
 @Composable
 fun TaskEditorScreen(
@@ -176,6 +184,21 @@ fun TaskEditorScreen(
     reminderNotices: List<ReminderNotice>,
     onOpenNotificationSettings: () -> Unit,
     onAllowExactTiming: () -> Unit,
+    templates: List<ChecklistTemplate>,
+    onSelectContentMode: (TaskContentMode) -> Unit,
+    onSelectTemplate: (ListId?) -> Unit,
+    onToggleTemplateItem: (ChecklistItemId) -> Unit,
+    onSelectAllTemplateItems: () -> Unit,
+    onClearTemplateItems: () -> Unit,
+    onNewChecklistItemChange: (String) -> Unit,
+    onAddChecklistItem: () -> Unit,
+    onRenameChecklistItem: (ChecklistItemId, String) -> Unit,
+    onRemoveChecklistItem: (ChecklistItemId) -> Unit,
+    onAddFromTemplate: (ListItemId) -> Unit,
+    onSetChecklistItemChecked: (ChecklistItemId, Boolean) -> Unit,
+    onRetryChecklist: () -> Unit,
+    onConfirmContentRemoval: () -> Unit,
+    onDismissContentRemoval: () -> Unit,
 ) {
     backHandler(true, onRequestClose)
     val fields = editor.fields
@@ -184,6 +207,8 @@ fun TaskEditorScreen(
     val title = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
     val category = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
     val notes = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
+    val checklist = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
+    val dueDate = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
     val focusRequest = editor.focusRequest
     LaunchedEffect(focusRequest) {
         if (focusRequest == null) return@LaunchedEffect
@@ -191,6 +216,8 @@ fun TaskEditorScreen(
             TaskInputField.TITLE -> title
             TaskInputField.CATEGORY -> category
             TaskInputField.NOTES -> notes
+            TaskInputField.CHECKLIST -> checklist
+            TaskInputField.DUE_DATE -> dueDate
         }
         // Focusing the read-only category field does not open its menu.
         target.focus.requestFocus()
@@ -328,43 +355,71 @@ fun TaskEditorScreen(
                         onSelect = onCategorySelect,
                     )
 
+                    ContentModeChoice(fields.contentMode, editable, onSelectContentMode)
+                    if (editor.checklistLoadFailed) {
+                        ChecklistLoadFailedRow(
+                            saveBlocked = editor.showValidation,
+                            enabled = editable,
+                            target = checklist,
+                            onRetry = onRetryChecklist,
+                        )
+                    }
                     val notesError = editor.errorFor(TaskInputField.NOTES)?.let(PlannerText::inputErrorMessage)
                     val notesCount = countCodePoints(fields.notes)
-                    LabeledField(
-                        label = PlannerText.NOTES_OPTIONAL,
-                        isError = notesError != null,
-                        target = notes,
-                        showLabelOnFocus = !isShort,
-                    ) {
-                        OutlinedTextField(
-                            value = fields.notes,
-                            onValueChange = onNotesChange,
-                            readOnly = !editable,
-                            isError = notesError != null,
-                            supportingText = when {
-                                notesError != null -> {
-                                    { Text(notesError, Modifier.bringIntoViewRequester(notes.error)) }
-                                }
-                                notesCount > NOTES_COUNTER_THRESHOLD -> {
-                                    {
-                                        Text(
-                                            "${PlannerText.groupThousands(notesCount)} / " +
-                                                PlannerText.groupThousands(TASK_NOTES_MAX_CODE_POINTS),
-                                        )
-                                    }
-                                }
-                                else -> null
-                            },
-                            minLines = 4,
-                            shape = FieldShape,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(notes.focus)
-                                .semantics {
-                                    hintText = PlannerText.NOTES_OPTIONAL
-                                    if (notesError != null) error(notesError)
-                                },
+                    if (fields.contentMode == TaskContentMode.CHECKLIST) {
+                        ChecklistEditorSection(
+                            editor = editor,
+                            templates = templates,
+                            enabled = editable,
+                            target = checklist,
+                            onSelectTemplate = onSelectTemplate,
+                            onToggleTemplateItem = onToggleTemplateItem,
+                            onSelectAllTemplateItems = onSelectAllTemplateItems,
+                            onClearTemplateItems = onClearTemplateItems,
+                            onNewItemChange = onNewChecklistItemChange,
+                            onAddItem = onAddChecklistItem,
+                            onRenameItem = onRenameChecklistItem,
+                            onRemoveItem = onRemoveChecklistItem,
+                            onAddFromTemplate = onAddFromTemplate,
+                            onTick = onSetChecklistItemChecked,
                         )
+                    } else {
+                        LabeledField(
+                            label = PlannerText.NOTES_OPTIONAL,
+                            isError = notesError != null,
+                            target = notes,
+                            showLabelOnFocus = !isShort,
+                        ) {
+                            OutlinedTextField(
+                                value = fields.notes,
+                                onValueChange = onNotesChange,
+                                readOnly = !editable,
+                                isError = notesError != null,
+                                supportingText = when {
+                                    notesError != null -> {
+                                        { Text(notesError, Modifier.bringIntoViewRequester(notes.error)) }
+                                    }
+                                    notesCount > NOTES_COUNTER_THRESHOLD -> {
+                                        {
+                                            Text(
+                                                "${PlannerText.groupThousands(notesCount)} / " +
+                                                    PlannerText.groupThousands(TASK_NOTES_MAX_CODE_POINTS),
+                                            )
+                                        }
+                                    }
+                                    else -> null
+                                },
+                                minLines = 4,
+                                shape = FieldShape,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(notes.focus)
+                                    .semantics {
+                                        hintText = PlannerText.NOTES_OPTIONAL
+                                        if (notesError != null) error(notesError)
+                                    },
+                            )
+                        }
                     }
 
                     WeekField(
@@ -381,8 +436,12 @@ fun TaskEditorScreen(
 
                     DueDateField(
                         dueDate = fields.dueDate,
+                        week = fields.week,
                         today = today,
                         isRepeating = fields.repeat != null,
+                        conflict = editor.deadlineConflict,
+                        conflictBlocks = editor.showValidation,
+                        target = dueDate,
                         enabled = editable,
                         onToday = onSetDueToday,
                         onTomorrow = onSetDueTomorrow,
@@ -435,11 +494,14 @@ fun TaskEditorScreen(
     }
 
     editor.datePicker?.let { purpose ->
+        // The due-date and first-repeat pickers of a task with a week allow only that week (section 9).
+        val bounds = if (purpose == DatePickerPurpose.Reminder) null else fields.week
         DueDatePickerDialog(
             initial = when (purpose) {
                 DatePickerPurpose.Reminder -> fields.reminderAt?.date ?: fields.dueDate ?: today
-                else -> fields.dueDate ?: today
+                else -> boundedPickerStart(fields.dueDate, bounds, today)
             },
+            bounds = bounds,
             title = when (purpose) {
                 DatePickerPurpose.Due -> PlannerText.CHOOSE_DUE_DATE
                 is DatePickerPurpose.RepeatStart -> PlannerText.CHOOSE_FIRST_DUE_DATE
@@ -463,6 +525,22 @@ fun TaskEditorScreen(
             allowThisOccurrence = prompt.allowThisOccurrence,
             onChoose = onChooseSaveScope,
             onDismiss = onDismissScopePrompt,
+        )
+    }
+
+    editor.contentRemovalPrompt?.let { prompt ->
+        AlertDialog(
+            onDismissRequest = onDismissContentRemoval,
+            text = {
+                Text(
+                    when (prompt) {
+                        ContentRemovalPrompt.Notes -> PlannerText.REMOVE_NOTES
+                        is ContentRemovalPrompt.Checklist -> PlannerText.removeChecklist(prompt.checked, prompt.total)
+                    },
+                )
+            },
+            confirmButton = { TextButton(onClick = onConfirmContentRemoval) { Text(PlannerText.REMOVE_AND_SAVE) } },
+            dismissButton = { TextButton(onClick = onDismissContentRemoval) { Text(PlannerText.KEEP_EDITING) } },
         )
     }
 
@@ -755,15 +833,23 @@ private fun WeekField(
 }
 
 /**
- * The due date, compact like the week field: the "Due date" label, the chosen date with its year or "None", then a
+ * The due date, compact like the week field: the "Due date" label, the chosen date with its year or "None", the
+ * [conflict] notice ("Deadline Fri 11 Dec is outside 14 – 20 Dec 2026.") while the deadline is outside [week], then a
  * wrapping row of Today, Tomorrow and Pick date (single-select chips, the matching one selected) and a Clear text
- * button. The week is independent (D2). Clear is disabled while a repeat is set, because a repeat needs a due date.
+ * button. Changing the week never changes the due date. Today and Tomorrow are disabled outside [week]; Pick date opens
+ * the picker bounded to it, preselected on the same weekday. Clear is disabled while a repeat is set, because a repeat
+ * needs a due date. After a Save attempt ([conflictBlocks]) a conflict that is not grandfathered is shown as the row's
+ * error; [target] is where Save's focus lands.
  */
 @Composable
 private fun DueDateField(
     dueDate: LocalDate?,
+    week: WeekStart?,
     today: LocalDate,
     isRepeating: Boolean,
+    conflict: DeadlineConflictNotice?,
+    conflictBlocks: Boolean,
+    target: FieldTarget,
     enabled: Boolean,
     onToday: () -> Unit,
     onTomorrow: () -> Unit,
@@ -771,12 +857,27 @@ private fun DueDateField(
     onClear: () -> Unit,
 ) {
     val tomorrow = today.plus(1, DateTimeUnit.DAY)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.bringIntoViewRequester(target.view), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(PlannerText.DUE_DATE, style = MaterialTheme.typography.titleSmall)
         Text(
             text = dueDate?.let(::formatEditorDate) ?: PlannerText.NO_DUE_DATE,
             style = MaterialTheme.typography.bodyLarge,
         )
+        if (conflict != null) {
+            val text = PlannerText.deadlineOutsideWeek(conflict.due, conflict.week)
+            val isError = conflictBlocks && !conflict.isGrandfathered
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .bringIntoViewRequester(target.error)
+                    .semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        if (isError) error(text)
+                    },
+            )
+        }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
@@ -785,19 +886,20 @@ private fun DueDateField(
                 selected = dueDate == today,
                 onClick = onToday,
                 label = { Text(PlannerText.TODAY) },
-                enabled = enabled,
+                enabled = enabled && (week == null || week.contains(today)),
             )
             FilterChip(
                 selected = dueDate == tomorrow,
                 onClick = onTomorrow,
                 label = { Text(PlannerText.TOMORROW) },
-                enabled = enabled,
+                enabled = enabled && (week == null || week.contains(tomorrow)),
             )
             FilterChip(
                 selected = dueDate != null && dueDate != today && dueDate != tomorrow,
                 onClick = onPick,
                 label = { Text(PlannerText.PICK_DATE) },
                 enabled = enabled,
+                modifier = Modifier.focusRequester(target.focus),
             )
             TextButton(onClick = onClear, enabled = enabled && dueDate != null && !isRepeating) {
                 Text(PlannerText.CLEAR)
@@ -920,7 +1022,8 @@ private fun ReminderNoticeCard(text: String, action: String, onAction: () -> Uni
 }
 
 /**
- * Material's date picker in a dialog, opened on [initial], with [title] above the calendar, OK and Cancel. The calendar
+ * Material's date picker in a dialog, opened on [initial], with [title] above the calendar, OK and Cancel. With [bounds]
+ * only that Monday–Sunday week can be chosen (section 9) and it opens on [initial]'s month; without, any date. The calendar
  * starts on Monday in every locale on API 26 and later (verified on API 26, 32 and 36):
  * [rememberMondayFirstCalendarLocale] gives the picker alone the device locale with week-data keywords, so names, the
  * headline, digits and the date-entry pattern still follow the device locale. The picker works in UTC midnight
@@ -928,15 +1031,22 @@ private fun ReminderNoticeCard(text: String, action: String, onAction: () -> Uni
  * selection, displayed month and input mode survive rotation. Back and tapping outside cancel.
  */
 @Composable
-private fun DueDatePickerDialog(
+internal fun DueDatePickerDialog(
     initial: LocalDate,
     title: String,
     onPick: (LocalDate) -> Unit,
     onDismiss: () -> Unit,
+    bounds: WeekStart? = null,
 ) {
     val locale = rememberMondayFirstCalendarLocale()
-    val state = rememberSaveable(locale, saver = datePickerStateSaver(locale)) {
-        DatePickerState(locale = locale, initialSelectedDateMillis = datePickerMillis(initial))
+    val selectable = remember(bounds) { weekSelectableDates(bounds) }
+    val state = rememberSaveable(locale, bounds, saver = datePickerStateSaver(locale, selectable)) {
+        DatePickerState(
+            locale = locale,
+            initialSelectedDateMillis = datePickerMillis(initial),
+            initialDisplayedMonthMillis = datePickerMillis(initial),
+            selectableDates = selectable,
+        )
     }
     DatePickerDialog(
         onDismissRequest = onDismiss,
@@ -966,7 +1076,7 @@ private fun DueDatePickerDialog(
  * Saves the picker's selected date, displayed month and input mode, and restores them into a new state for [locale],
  * like Material's own saver for `rememberDatePickerState`.
  */
-private fun datePickerStateSaver(locale: CalendarLocale): Saver<DatePickerState, Any> =
+private fun datePickerStateSaver(locale: CalendarLocale, selectable: SelectableDates): Saver<DatePickerState, Any> =
     listSaver<DatePickerState, Any?>(
         save = { listOf(it.selectedDateMillis, it.displayedMonthMillis, it.displayMode == DisplayMode.Input) },
         restore = { saved ->
@@ -975,6 +1085,15 @@ private fun datePickerStateSaver(locale: CalendarLocale): Saver<DatePickerState,
                 initialSelectedDateMillis = saved[0] as Long?,
                 initialDisplayedMonthMillis = saved[1] as Long?,
                 initialDisplayMode = if (saved[2] as Boolean) DisplayMode.Input else DisplayMode.Picker,
+                selectableDates = selectable,
             )
         },
     )
+
+/** Every date when [week] is null; otherwise only [week]'s Monday to Sunday (and only its years). */
+private fun weekSelectableDates(week: WeekStart?): SelectableDates = object : SelectableDates {
+    override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+        week == null || week.contains(dateFromPickerMillis(utcTimeMillis))
+
+    override fun isSelectableYear(year: Int): Boolean = week == null || year in week.date.year..week.endDate.year
+}

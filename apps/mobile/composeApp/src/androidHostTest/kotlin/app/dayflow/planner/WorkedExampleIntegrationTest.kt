@@ -97,19 +97,19 @@ class WorkedExampleIntegrationTest {
 
         // 1. Capture in the Inbox with notes and a deadline.
         vm.onMain {
-            openInbox()
+            selectTab(PlannerTab.Inbox)
             startNewTask(Category.PERSONAL_DEVELOPMENT)
             updateTitle("Renew passport")
             updateNotes("Bring two photos")
             openDuePicker()
-            pickDate(LocalDate.parse("2026-12-18"))
+            pickDate(LocalDate.parse("2026-12-02"))
             save()
         }
         val captured = vm.awaitState { it.editor == null && it.inbox.loadedTasks.size == 1 }.inbox.loadedTasks.single()
         val id = captured.id
         assertNull(captured.weekStart)
         assertEquals("Bring two photos", captured.notes)
-        assertEquals(LocalDate.parse("2026-12-18"), captured.dueDate)
+        assertEquals(LocalDate.parse("2026-12-02"), captured.dueDate)
         h.reconciler.reconcile(ReconcileReason.DataChanged)
         assertTrue(h.reminderAlarms().isEmpty(), "no reminder yet")
 
@@ -126,7 +126,7 @@ class WorkedExampleIntegrationTest {
         assertEquals(id, inReview.id)
         assertEquals(lastWeek, inReview.weekStart)
         assertEquals("Bring two photos", inReview.notes)
-        assertEquals(LocalDate.parse("2026-12-18"), inReview.dueDate)
+        assertEquals(LocalDate.parse("2026-12-02"), inReview.dueDate)
         assertTrue(scheduled.inbox.loadedTasks.isEmpty())
 
         // 3. Give it a reminder about three minutes ahead, from the review's task.
@@ -146,20 +146,23 @@ class WorkedExampleIntegrationTest {
         val alarmBeforeMove = assertNotNull(h.alarmFor(id))
         assertEquals(instant("2026-12-09T09:04:00Z").toEpochMilliseconds(), alarmBeforeMove.triggerAtTime)
 
-        // 4. Move it to this week in the review: same ID, notes, deadline and reminder.
+        // 4. Move it to this week in the review. Its deadline (Wed 2 Dec) is outside this week, so the user clears it; the
+        // task keeps its ID, notes and reminder (clearing a deadline leaves the reminder alone).
         h.clock.advanceBy(1.minutes) // 09:02
         vm.onMain {
             toggleReviewSelection(reminded.review.loadedTasks.single())
             openMoveChooser()
             confirmMove()
         }
+        vm.awaitState { it.weekChooser?.conflict != null }
+        vm.onMain { clearConflictDeadlines() }
         val moved = vm.awaitState { it.message is PlannerMessage.MovedTasks && it.review.loadedTasks.isEmpty() }
         assertEquals(thisWeek, assertIs<PlannerMessage.MovedTasks>(moved.message).week)
         val inWeek = assertNotNull(vm.awaitState { it.weekTask(id) != null }.weekTask(id))
         assertEquals(id, inWeek.id)
         assertEquals(thisWeek, inWeek.weekStart)
         assertEquals("Bring two photos", inWeek.notes)
-        assertEquals(LocalDate.parse("2026-12-18"), inWeek.dueDate)
+        assertNull(inWeek.dueDate)
         assertEquals(LocalDateTime.parse("2026-12-09T09:04"), inWeek.reminderAt)
         h.reconciler.reconcile(ReconcileReason.DataChanged)
 
@@ -177,7 +180,7 @@ class WorkedExampleIntegrationTest {
         val notification: Notification = assertNotNull(h.notificationOf(id))
         assertEquals(setOf(id), h.notifications.showingTaskIds())
         assertEquals("Renew passport", notification.extras.getString(Notification.EXTRA_TITLE))
-        assertEquals("Due Fri 18 Dec", notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals("Personal Development", notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString(), "no deadline left, so the text is the category")
         assertEquals(ReminderNotifications.CHANNEL_ID, notification.channelId)
         assertEquals(emptyMap(), h.store.scheduled())
         assertEquals(mapOf(id to LocalDateTime.parse("2026-12-09T09:04")), h.store.delivered())

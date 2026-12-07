@@ -3,8 +3,10 @@ package app.dayflow.planner
 import app.dayflow.task.Category
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.TaskInputError
+import app.dayflow.task.WeekStart
 import app.dayflow.task.countCodePoints
 import kotlin.math.absoluteValue
+import kotlinx.datetime.LocalDate
 
 /** Every user-visible planner string (English only; no localization infrastructure in v1). */
 object PlannerText {
@@ -20,13 +22,26 @@ object PlannerText {
     const val SHOW_FEWER = "Show fewer"
     const val DUE_LOAD_FAILED = "Couldn't load due tasks."
     const val RETURN_TO_CURRENT_WEEK = "Return to current week"
-    const val CURRENT_WEEK_SUFFIX = "current week"
+    /** A compact row's second line for an unfinished task past its deadline (error colour). */
+    const val OVERDUE = "Overdue"
 
-    // Shortcut row (top of the weekly list)
+    // Week header relative label (AC-83)
+    const val CURRENT_WEEK = "Current week"
+    const val PREVIOUS_WEEK = "Previous week"
+
+    // Bottom bar (Weekly and Inbox only)
     const val INBOX = "Inbox"
-    const val REVIEW = "Review"
-    const val HISTORY = "History"
-    const val LISTS = "Lists"
+    const val WEEKLY = "Weekly"
+    /** The disabled right-hand bar item's name; it has no destination. */
+    const val UNAVAILABLE = "Unavailable"
+
+    // Profile menu (no counts)
+    const val PROFILE = "Profile"
+    const val MENU_LISTS = "Lists"
+    const val MENU_HISTORY = "Completion history"
+    const val MENU_REVIEW = "Review unfinished tasks"
+    const val MENU_CATEGORIES = "Categories"
+    const val MENU_PROFILE_SETTINGS = "Profile settings"
 
     // Inbox
     const val ADD_TO_INBOX = "Add to Inbox"
@@ -93,6 +108,30 @@ object PlannerText {
     const val REMINDERS_MAY_BE_LATE = "Reminders may arrive up to an hour late."
     const val ALLOW_EXACT_TIMING = "Allow exact timing"
 
+    // Notes | Checklist (the Notes slot, U-2)
+    const val NOTES_MODE = "Notes"
+    const val CHECKLIST_MODE = "Checklist"
+    const val TEMPLATE = "Template"
+    const val NO_TEMPLATE = "None"
+    const val ADD_FROM_TEMPLATE = "Add from template"
+    const val ADD_ITEM_FOR_TASK = "Add item for this task"
+    const val ADD_ITEM_LABEL = "Add item"
+    const val ITEM = "Item"
+    const val CHECKLIST_LOADING = "Loading the checklist…"
+    const val CHECKLIST_LOAD_FAILED = "Couldn't load the checklist."
+    const val CHECKLIST_SAVE_BLOCKED = "Try again before saving."
+    const val ALL_CHECKED_NOTICE =
+        "Every remaining item is checked. You can complete the task from its checkbox after saving."
+    const val ADDING_REOPENS_NOTICE = "Adding items reopens this task."
+    const val REMOVE_NOTES = "Remove the notes?"
+    const val REMOVE_AND_SAVE = "Remove and save"
+
+    // Deadline conflicts (section 9)
+    const val CHOOSE_DATE = "Choose date"
+    const val CLEAR_DEADLINE = "Clear deadline"
+    const val CLEAR_DEADLINES = "Clear deadlines"
+    const val REMINDERS_MOVE = "Reminders move with their deadlines."
+
     // Scope prompts for repeating tasks
     const val SAVE_SCOPE_MESSAGE = "This task repeats. Which occurrences should change?"
     const val SAVE_FOLLOWING_MESSAGE = "Changing the repeat changes this and the following occurrences."
@@ -142,21 +181,61 @@ object PlannerText {
 
     fun addToCategoryLabel(category: Category): String = "Add task to ${category.displayName}"
 
-    /** A shortcut's visible text: "Inbox 3", "Review 2", "History" or "Lists"; the Inbox shows no count until it loads. */
-    fun shortcutText(shortcut: PlannerShortcut): String = when (shortcut) {
-        is PlannerShortcut.Inbox -> shortcut.count?.let { "$INBOX $it" } ?: INBOX
-        is PlannerShortcut.Review -> "$REVIEW ${shortcut.count}"
-        PlannerShortcut.History -> HISTORY
-        PlannerShortcut.Lists -> LISTS
+    /** The week header's relative label under the range: "Current week", "Next week" or "Previous week". */
+    fun relativeWeekLabel(relative: RelativeWeek): String = when (relative) {
+        RelativeWeek.CURRENT -> CURRENT_WEEK
+        RelativeWeek.NEXT -> NEXT_WEEK
+        RelativeWeek.PREVIOUS -> PREVIOUS_WEEK
     }
 
-    /** A shortcut's spoken name, for example "Inbox, 3 tasks" or "Review, 1 task". */
-    fun shortcutLabel(shortcut: PlannerShortcut): String = when (shortcut) {
-        is PlannerShortcut.Inbox -> shortcut.count?.let { "$INBOX, ${taskCount(it)}" } ?: INBOX
-        is PlannerShortcut.Review -> "$REVIEW, ${taskCount(shortcut.count)}"
-        PlannerShortcut.History -> HISTORY
-        PlannerShortcut.Lists -> LISTS
-    }
+    /** The checklist summary heading: "Will attach (3)", matching what Save stores. */
+    fun willAttach(count: Int): String = "Will attach ($count)"
+
+    /** The source template line of an existing checklist task: "From “Usual groceries”". */
+    fun fromTemplate(name: String): String = "From “${shortTitle(name)}”"
+
+    /** An "Add from template" item's button name. */
+    fun addFromTemplateLabel(title: String): String = "Add “${shortTitle(title)}”"
+
+    /** A draft checklist item's remove button name. */
+    fun removeItemLabel(title: String): String = "Remove “${shortTitle(title)}”"
+
+    /** A checklist item's tick name (an immediate write for a stored item). */
+    fun tickLabel(title: String, isChecked: Boolean): String =
+        if (isChecked) "Uncheck “${shortTitle(title)}”" else "Check “${shortTitle(title)}”"
+
+    /** The U-2 question for the checklist: "Remove the checklist? 2 of 5 items are checked." */
+    fun removeChecklist(checked: Int, total: Int): String =
+        if (total == 1) {
+            "Remove the checklist? $checked of 1 item is checked."
+        } else {
+            "Remove the checklist? $checked of $total items are checked."
+        }
+
+    /** The conflict notice and single-task dialog text: "Deadline Fri 11 Dec is outside 14 – 20 Dec 2026." */
+    fun deadlineOutsideWeek(due: LocalDate, week: WeekStart): String =
+        "Deadline ${formatShortDate(due)} is outside ${formatWeekRange(week)}."
+
+    /** The bulk conflict dialog text (U-3): "3 tasks have deadlines outside 14 – 20 Dec 2026." */
+    fun bulkDeadlineConflict(count: Int, week: WeekStart): String =
+        if (count == 1) {
+            "1 task has a deadline outside ${formatWeekRange(week)}."
+        } else {
+            "$count tasks have deadlines outside ${formatWeekRange(week)}."
+        }
+
+    /** The bulk dialog's resolution: "Use the same weekday in 14 – 20 Dec 2026". */
+    fun useSameWeekday(week: WeekStart): String = "Use the same weekday in ${formatWeekRange(week)}"
+
+    /** A compact row's checklist progress: "Checklist · 1/3" (U+00B7, ordinary spaces). */
+    fun checklistProgress(done: Int, total: Int): String = "Checklist · $done/$total"
+
+    /** The spoken checklist progress, for example "Checklist, 1 of 3 items checked". */
+    fun checklistProgressLabel(done: Int, total: Int): String =
+        if (total == 1) "Checklist, $done of 1 item checked" else "Checklist, $done of $total items checked"
+
+    /** A grandfathered deadline outside its task's week (C-1), spoken "Due Monday 7 December, outside this week". */
+    fun dueOutsideWeekLabel(spokenDate: String): String = "Due $spokenDate, outside this week"
 
     /** The Inbox's "Completed (N)" section toggle. */
     fun completedHeader(count: Int): String = "Completed ($count)"
@@ -246,6 +325,10 @@ object PlannerText {
         TaskInputError.CategoryMissing, is TaskInputError.CategoryUnknown -> "Choose a category."
         is TaskInputError.NotesTooLong ->
             "Notes are too long: ${groupThousands(error.codePoints)} of ${groupThousands(error.maxCodePoints)} characters."
+        is TaskInputError.ChecklistItemBlank -> "Enter a title."
+        is TaskInputError.ChecklistItemTooLong ->
+            "Title is too long: ${groupThousands(error.codePoints)} of ${groupThousands(error.maxCodePoints)} characters."
+        is TaskInputError.DueOutsideWeek -> deadlineOutsideWeek(error.due, error.week)
     }
 
     fun messageText(message: PlannerMessage): String = when (message) {
@@ -268,6 +351,7 @@ object PlannerText {
             if (message.taskIds.size == 1) "Couldn't move the task." else "Couldn't move the tasks."
         is PlannerMessage.OpenedTaskMissing -> "This task no longer exists."
         is PlannerMessage.OpenTaskFailed -> "Couldn't open the task."
+        is PlannerMessage.ChecklistTickFailed -> "Couldn't update “${shortTitle(message.title)}”."
     }
 
     fun messageAction(message: PlannerMessage): String? = when (message) {
@@ -280,6 +364,7 @@ object PlannerText {
         is PlannerMessage.MoveFailed -> RETRY
         is PlannerMessage.OpenedTaskMissing -> null
         is PlannerMessage.OpenTaskFailed -> RETRY
+        is PlannerMessage.ChecklistTickFailed -> RETRY
     }
 
     /** "10,234" for 10234. */

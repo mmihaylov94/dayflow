@@ -3,6 +3,8 @@ package app.dayflow.planner
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.Task
+import app.dayflow.task.TaskContentMode
+import app.dayflow.task.checklistStructure
 import kotlinx.datetime.LocalDate
 
 /** Which scopes a recurring edit or delete offers before it is saved (F-10). */
@@ -25,8 +27,9 @@ fun initialRepeat(task: Task): RepeatRule? = task.occurrence?.takeIf { it.repeat
  * FOLLOWING_ONLY: repeat differs from initial.repeat, or a repeat is added to an occurrence that no longer repeats while
  * another active piece of its chain covers it ([Occurrence.chainActiveAfter]): saving replaces that piece's later
  * unfinished occurrences, so the editor confirms first (agent UX default pending owner review, K-4).
- * BOTH: title, category, notes, dueDate or reminder differ (a reminder is shared by the series through its template, so a
- * changed reminder asks like the other series fields).
+ * BOTH: title, category, the stored content (the Notes/Checklist mode, the notes in Notes mode, the checklist structure
+ * in Checklist mode), dueDate or reminder differ (a reminder is shared by the series through its template, so a changed
+ * reminder asks like the other series fields). Ticks are not part of the structure and never ask (section 8).
  *
  * A repeat change wins over other changes, because "This occurrence" cannot change the repeat. Title and notes are
  * compared as they would be saved (C-6): the title trimmed, blank notes as absent, so whitespace-only edits ask nothing.
@@ -38,7 +41,7 @@ fun saveScopeChoice(occurrence: Occurrence?, initial: EditorFields, edited: Edit
     edited.repeat != initial.repeat -> ScopeChoice.FOLLOWING_ONLY
     edited.title.trim() != initial.title.trim() ||
         edited.category != initial.category ||
-        edited.notes.takeUnless { it.isBlank() } != initial.notes.takeUnless { it.isBlank() } ||
+        storedContent(edited) != storedContent(initial) ||
         edited.dueDate != initial.dueDate ||
         edited.reminderAt != initial.reminderAt -> ScopeChoice.BOTH
     else -> ScopeChoice.NONE
@@ -58,3 +61,12 @@ fun repeatRuleDate(occurrence: Occurrence?, initial: EditorFields, edited: Edito
 
 /** BOTH if [task] repeats after this occurrence, else NONE. */
 fun deleteScopeChoice(task: Task): ScopeChoice = if (task.isRecurring) ScopeChoice.BOTH else ScopeChoice.NONE
+
+/**
+ * What Save stores in the Notes slot, compared as saved: the mode, then the notes (blank as absent) in Notes mode or
+ * the checklist structure (trimmed titles in order) in Checklist mode.
+ */
+private fun storedContent(fields: EditorFields): Pair<TaskContentMode, Any?> = when (fields.contentMode) {
+    TaskContentMode.NOTES -> fields.contentMode to fields.notes.takeUnless { it.isBlank() }
+    TaskContentMode.CHECKLIST -> fields.contentMode to checklistStructure(fields.willAttach)
+}

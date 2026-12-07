@@ -27,61 +27,27 @@ value class ListItemId(val value: String) {
     }
 }
 
-/** Stable trip identifier: a canonical lowercase UUID string, generated once and never changed. */
-@JvmInline
-value class TripId(val value: String) {
-    override fun toString(): String = value
-
-    companion object {
-        fun random(): TripId = TripId(Uuid.random().toString())
-    }
-}
-
-/** Stable trip-item identifier: a canonical lowercase UUID string, generated once and never changed. */
-@JvmInline
-value class TripItemId(val value: String) {
-    override fun toString(): String = value
-
-    companion object {
-        fun random(): TripItemId = TripItemId(Uuid.random().toString())
-    }
-}
-
 /**
- * A list's kind, chosen at creation and never changed (U-1). Only [LIST] supports direct check-off and scheduling an
- * item as a task; [SHOPPING] and [CHECKLIST] support trips.
+ * A list's kind, chosen at creation and never changed (U-1). A [LIST] supports direct check-off and scheduling an item
+ * as a task; a [CHECKLIST] is a reusable template that the task editor attaches to tasks, with no check-off.
  *
- * Persist [id] only. Never persist or parse the enum name or ordinal.
+ * Persist [id] only. Never persist or parse the enum name or ordinal. The former `shopping` kind reads as [CHECKLIST].
  */
 enum class ListKind(val id: String) {
     LIST("list"),
-    SHOPPING("shopping"),
     CHECKLIST("checklist"),
     ;
 
     /** Items can be checked off directly and scheduled as tasks. */
     val supportsCheckOff: Boolean get() = this == LIST
 
-    /** The list runs trips (preparation, then shopping, then finish). */
-    val supportsTrips: Boolean get() = this != LIST
-
     companion object {
-        /** Exact, case-sensitive match on [id]; null when unknown. */
-        fun fromId(id: String): ListKind? = entries.firstOrNull { it.id == id }
-    }
-}
+        /** The stored id of the former Shopping list kind, which reads as [CHECKLIST] (14a). */
+        private const val LEGACY_SHOPPING_ID = "shopping"
 
-/**
- * The phase of an active trip. Persist [id] only. Never persist or parse the enum name or ordinal.
- */
-enum class TripPhase(val id: String) {
-    PREPARING("preparing"),
-    IN_PROGRESS("in_progress"),
-    ;
-
-    companion object {
-        /** Exact, case-sensitive match on [id]; null when unknown. */
-        fun fromId(id: String): TripPhase? = entries.firstOrNull { it.id == id }
+        /** Exact, case-sensitive match on [id], with `shopping` read as [CHECKLIST]; null when unknown. */
+        fun fromId(id: String): ListKind? =
+            if (id == LEGACY_SHOPPING_ID) CHECKLIST else entries.firstOrNull { it.id == id }
     }
 }
 
@@ -94,11 +60,10 @@ data class ItemList(
     val updatedAt: Instant,
 )
 
-/** One row of the Lists overview: the list, its item count and the phase of its active trip, if any. */
+/** One row of the Lists overview: the list and its item count. */
 data class ListSummary(
     val list: ItemList,
     val itemCount: Int,
-    val tripPhase: TripPhase?,
 )
 
 /**
@@ -129,38 +94,24 @@ data class ListItem(
     val isChecked: Boolean get() = if (link != null) link.completedAt != null else checkedAt != null
 }
 
-/** A list with its items in position order and its active trip, if any. */
+/** A list with its items in position order. */
 data class ListDetail(
     val list: ItemList,
     val items: List<ListItem>,
-    val trip: Trip?,
 )
 
 /**
- * An active trip on a Shopping list or Checklist. [items] are a snapshot taken at start plus any extras, in position
- * order. Trip changes never touch the list's reusable items.
+ * A Checklist offered as a template in the task editor: the list [listId] named [name], with its [items] in position
+ * order. Attaching copies items into the task; editing or deleting the template never changes task checklists.
  */
-data class Trip(
-    val id: TripId,
-    val phase: TripPhase,
-    val items: List<TripItem>,
+data class ChecklistTemplate(
+    val listId: ListId,
+    val name: String,
+    val items: List<TemplateItem>,
 )
 
-/**
- * One row of a trip. [sourceItemId] is the reusable item it was copied from, or null for a one-off extra. Skipped and
- * bought are separate states, and a row is never both: skipping clears [boughtAt], and a skipped row cannot be bought.
- */
-data class TripItem(
-    val id: TripItemId,
-    val sourceItemId: ListItemId?,
-    val title: String,
-    val skipped: Boolean,
-    val boughtAt: Instant?,
-) {
-    val isExtra: Boolean get() = sourceItemId == null
-
-    val isBought: Boolean get() = boughtAt != null
-}
+/** One item of a [ChecklistTemplate]: the list item [id] and its [title]. */
+data class TemplateItem(val id: ListItemId, val title: String)
 
 /**
  * The order of [app.dayflow.data.ListOperations.observeImportCandidates], which is also the order

@@ -27,7 +27,7 @@ import org.junit.runner.RunWith
 
 /**
  * The compact header's range on a device (AC-18, F-11): on the current week it is a heading named "{range}, current
- * week" with no click action; on any other week it is a button named "{range}, Return to current week" that returns.
+ * week" with no click action; on any other week it is a button named "{range}, Next week, Return to current week" (or without the relative label two weeks away) that returns.
  */
 @RunWith(AndroidJUnit4::class)
 class HeaderSemanticsAcceptanceTest {
@@ -35,8 +35,8 @@ class HeaderSemanticsAcceptanceTest {
     val rule = createAndroidComposeRule<AcceptanceHostActivity>()
 
     private val current = currentWeek()
-    private val currentName = "${describeWeekRange(current)}, current week"
-    private val nextName = "${describeWeekRange(current.next())}, Return to current week"
+    private val currentName = describeWeekHeader(current, current)
+    private val nextName = describeWeekHeader(current.next(), current)
 
     private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
     private val hasNoRole = SemanticsMatcher.keyNotDefined(SemanticsProperties.Role)
@@ -51,7 +51,7 @@ class HeaderSemanticsAcceptanceTest {
         rule.startApp(fake)
         rule.waitForIdle()
 
-        assertEquals(currentName, describeWeekHeader(current, current))
+        assertEquals("${describeWeekRange(current)}, Current week", currentName)
         val range = rule.onNodeWithContentDescription(currentName)
         range.assertIsDisplayed()
         range.assertContentDescriptionEquals(currentName)
@@ -87,7 +87,7 @@ class HeaderSemanticsAcceptanceTest {
         rule.onNodeWithContentDescription(PlannerText.NEXT_WEEK_LABEL).performClick()
         rule.waitForIdle()
 
-        assertEquals(nextName, describeWeekHeader(current.next(), current))
+        assertEquals("${describeWeekRange(current.next())}, Next week, Return to current week", nextName)
         val away = rule.onNodeWithContentDescription(nextName)
         away.assertIsDisplayed()
         away.assertContentDescriptionEquals(nextName)

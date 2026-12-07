@@ -28,16 +28,6 @@ import app.dayflow.lists.ListTextValidationResult
 import app.dayflow.lists.ListUnchanged
 import app.dayflow.lists.ListUpdated
 import app.dayflow.lists.ScheduleResult
-import app.dayflow.lists.TripAlreadyActive
-import app.dayflow.lists.TripFinished
-import app.dayflow.lists.TripItem
-import app.dayflow.lists.TripItemNotFound
-import app.dayflow.lists.TripNotFound
-import app.dayflow.lists.TripPhase
-import app.dayflow.lists.TripResult
-import app.dayflow.lists.TripStarted
-import app.dayflow.lists.TripUnchanged
-import app.dayflow.lists.TripUpdated
 import app.dayflow.lists.validateListText
 import app.dayflow.task.Category
 import app.dayflow.task.Task
@@ -52,13 +42,13 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 
 /**
- * Screen state and actions of Lists: the overview, a list's detail, its trip and "Add from tasks". State is one
+ * Screen state and actions of Lists: the overview, a list's detail and "Add from tasks". State is one
  * immutable [ListsUiState] in Compose snapshot state, written on the ViewModel's (main) dispatcher.
  *
- * Every write goes to [lists] and nothing is shown before storage answers; lists, items and trips change only through
- * the observations. Each write is guarded against duplicate taps (its id joins [ListsUiState.pending], or a dialog's
+ * Every write goes to [lists] and nothing is shown before storage answers; lists and items change only through the
+ * observations. Each write is guarded against duplicate taps (its id joins [ListsUiState.pending], or a dialog's
  * or field's `isSaving` is set, synchronously before the coroutine starts). A failed precondition
- * ([IllegalArgumentException], such as a stale screen during a trip) only clears the guard: Retry could not succeed,
+ * ([IllegalArgumentException], such as a stale screen) only clears the guard: Retry could not succeed,
  * so no message is posted. A storage failure offers Retry: a dialog
  * says so and its Save tries again; any other write posts [ListsMessage.WriteFailed], whose action runs it again.
  *
@@ -89,17 +79,17 @@ class ListsViewModel(
 
     // Navigation
 
-    /** An overview row: opens [id]'s detail (its trip, if one is active) with "Done (N)" collapsed. */
+    /** An overview row: opens [id]'s detail with "Done (N)" collapsed. */
     fun openList(id: ListId) {
         if (uiState.screen != ListsScreen.Overview || hasOpenDialog()) return
         showDetail(id)
     }
 
-    /** "Add from tasks" on a list's detail (no active trip, U-6): shows every task, nothing selected. */
+    /** "Add from tasks" on a list's detail: shows every task, nothing selected. */
     fun openImport() {
         val screen = uiState.screen as? ListsScreen.Detail ?: return
-        val detail = uiState.loadedDetail ?: return
-        if (detail.trip != null || hasOpenDialog()) return
+        uiState.loadedDetail ?: return
+        if (hasOpenDialog()) return
         uiState = uiState.copy(
             screen = ListsScreen.Import(screen.listId),
             importSelection = emptySet(),
@@ -129,7 +119,7 @@ class ListsViewModel(
 
     /**
      * Leaves Lists (disposition 10): the root calls this whenever the planner's destination changes from Lists to
-     * anything else. Clears every dialog, the schedule flow, the import selection, the quick-add and extra text and any
+     * anything else. Clears every dialog, the schedule flow, the import selection, the quick-add text and any
      * open-task request, and returns to the overview. The list overview stays observed; the open list is observed again
      * on the next open. Writes already in flight keep running, and their results may only post a message.
      */
@@ -218,7 +208,7 @@ class ListsViewModel(
         }
     }
 
-    /** An overview row's "Rename": opens the dialog on the list's name. Allowed during a trip. */
+    /** An overview row's "Rename": opens the dialog on the list's name. */
     fun requestRename(summary: ListSummary) {
         if (uiState.screen != ListsScreen.Overview || hasOpenDialog() || uiState.isPending(summary.list.id)) return
         uiState = uiState.copy(rename = RenameListDialog(summary.list.id, summary.list.name))
@@ -268,14 +258,13 @@ class ListsViewModel(
         }
     }
 
-    /** An overview row's "Delete": asks first; the question says scheduled tasks stay and a trip is discarded. */
+    /** An overview row's "Delete": asks first; for a List the question says scheduled tasks stay. */
     fun requestDeleteList(summary: ListSummary) {
         if (uiState.screen != ListsScreen.Overview || hasOpenDialog() || uiState.isPending(summary.list.id)) return
         uiState = uiState.copy(
             deleteListConfirm = DeleteListConfirmation(
                 listId = summary.list.id,
                 name = summary.list.name,
-                hasTrip = summary.tripPhase != null,
                 kind = summary.list.kind,
             ),
         )
@@ -292,7 +281,7 @@ class ListsViewModel(
         perform(ListWrite.DeleteList(confirm.listId, confirm.name))
     }
 
-    // Items (no active trip)
+    // Items
 
     /** The quick-add field's text. Its problem clears as the user types. */
     fun updateQuickAdd(text: String) {
@@ -339,7 +328,7 @@ class ListsViewModel(
         perform(ListWrite.MoveItem(shown.id, shown.title, toIndex))
     }
 
-    /** Tapping an item or its "Edit": opens the title dialog. Ignored during a trip (U-6). */
+    /** Tapping an item or its "Edit": opens the title dialog. */
     fun requestEditItem(item: ListItem) {
         editableDetail() ?: return
         if (hasOpenDialog() || uiState.isPending(item.id)) return
@@ -485,88 +474,6 @@ class ListsViewModel(
         runImport(ListWrite.Import(screen.listId, uiState.importSelection))
     }
 
-    // Trips (Shopping list and Checklist)
-
-    /** "Start shopping trip" / "Start checklist": starts (or resumes) the list's trip, every item selected. */
-    fun startTrip() {
-        val detail = uiState.loadedDetail ?: return
-        if (!detail.list.kind.supportsTrips || detail.trip != null || hasOpenDialog()) return
-        perform(ListWrite.StartTrip(detail.list.id))
-    }
-
-    /** A preparing row's tap: skips it for this trip, or includes it again, by its latest shown state. */
-    fun toggleSkipped(item: TripItem) {
-        val shown = shownTripItem(item) ?: return
-        if (uiState.loadedDetail?.trip?.phase != TripPhase.PREPARING) return
-        perform(ListWrite.SetSkipped(shown.id, shown.title, !shown.skipped))
-    }
-
-    /** An in-progress row's tap: marks it bought (or done), or clears that, by its latest shown state. */
-    fun toggleBought(item: TripItem) {
-        val shown = shownTripItem(item) ?: return
-        if (uiState.loadedDetail?.trip?.phase != TripPhase.IN_PROGRESS || shown.skipped) return
-        perform(ListWrite.SetBought(shown.id, shown.title, !shown.isBought))
-    }
-
-    /** The "Add extra" field's text. */
-    fun updateExtra(text: String) {
-        val entry = uiState.extra
-        uiState = uiState.copy(extra = entry.copy(text = text, problem = clearedRejection(entry.problem)))
-    }
-
-    /** "Add extra": appends a one-off extra to the trip; same guard and feedback as the quick-add. */
-    fun submitExtra() {
-        val trip = uiState.loadedDetail?.trip ?: return
-        val entry = uiState.extra
-        if (entry.isSaving) return
-        val problem = localProblem(entry.text)
-        if (problem != null) {
-            uiState = uiState.copy(extra = entry.copy(problem = problem))
-            return
-        }
-        uiState = uiState.copy(extra = entry.copy(isSaving = true, problem = null))
-        addExtra(ListWrite.AddExtra(trip.id, entry.text))
-    }
-
-    /** An extra's remove button. Usual items cannot be removed from a trip. */
-    fun removeExtra(item: TripItem) {
-        val shown = shownTripItem(item) ?: return
-        if (!shown.isExtra) return
-        perform(ListWrite.RemoveExtra(shown.id, shown.title))
-    }
-
-    /** The preparation's "Start shopping" / "Start": shows only the chosen items and the extras. */
-    fun startShopping() = setPhase(TripPhase.IN_PROGRESS)
-
-    /** "Change items": back to preparation; bought marks are kept. */
-    fun changeItems() = setPhase(TripPhase.PREPARING)
-
-    /**
-     * "Finish trip" / "Finish": asks first only while chosen items are not bought yet ("1 item not bought");
-     * otherwise finishes at once. Finishing restores the list exactly (AC-69).
-     */
-    fun requestFinishTrip() {
-        val detail = uiState.loadedDetail ?: return
-        val trip = detail.trip ?: return
-        if (hasOpenDialog() || uiState.isPending(trip.id)) return
-        val unbought = trip.unboughtCount()
-        if (unbought > 0) {
-            uiState = uiState.copy(finishTripConfirm = FinishTripConfirmation(trip.id, unbought, detail.list.kind))
-        } else {
-            perform(ListWrite.FinishTrip(trip.id))
-        }
-    }
-
-    fun dismissFinishTrip() {
-        if (uiState.finishTripConfirm != null) uiState = uiState.copy(finishTripConfirm = null)
-    }
-
-    fun confirmFinishTrip() {
-        val confirm = uiState.finishTripConfirm ?: return
-        uiState = uiState.copy(finishTripConfirm = null)
-        perform(ListWrite.FinishTrip(confirm.tripId))
-    }
-
     // Messages
 
     /** Clears [message] if it is still the current one, then runs its Retry. Show is handled by the root. */
@@ -590,11 +497,6 @@ class ListsViewModel(
                 uiState = uiState.copy(quickAdd = uiState.quickAdd.copy(isSaving = true, problem = null))
                 addItem(write.listId, write.title)
             }
-            is ListWrite.AddExtra -> {
-                if (uiState.extra.isSaving) return
-                uiState = uiState.copy(extra = uiState.extra.copy(isSaving = true, problem = null))
-                addExtra(write)
-            }
             is ListWrite.Schedule -> schedule(write, token = null)
             is ListWrite.Import -> {
                 if (uiState.isImporting) return
@@ -605,20 +507,14 @@ class ListsViewModel(
         }
     }
 
-    /** The pending key of a write that targets one row; quick-add, extras and import have their own guards. */
+    /** The pending key of a write that targets one row; quick-add and import have their own guards. */
     private fun pendingKey(write: ListWrite): String? = when (write) {
         is ListWrite.SetChecked -> write.itemId.value
         is ListWrite.MoveItem -> write.itemId.value
         is ListWrite.DeleteItem -> write.itemId.value
         is ListWrite.DeleteList -> write.listId.value
-        is ListWrite.StartTrip -> write.listId.value
-        is ListWrite.SetSkipped -> write.tripItemId.value
-        is ListWrite.SetBought -> write.tripItemId.value
-        is ListWrite.RemoveExtra -> write.tripItemId.value
-        is ListWrite.SetPhase -> write.tripId.value
-        is ListWrite.FinishTrip -> write.tripId.value
         is ListWrite.Schedule -> write.itemId.value
-        is ListWrite.AddItem, is ListWrite.AddExtra, is ListWrite.Import -> null
+        is ListWrite.AddItem, is ListWrite.Import -> null
     }
 
     /**
@@ -636,25 +532,12 @@ class ListsViewModel(
                     is ListWrite.MoveItem -> lists.moveItem(write.itemId, write.toIndex)
                     is ListWrite.DeleteItem -> lists.deleteItem(write.itemId)
                     is ListWrite.DeleteList -> lists.deleteList(write.listId)
-                    is ListWrite.StartTrip -> onTripResult(lists.startTrip(write.listId))
-                    is ListWrite.SetSkipped -> onTripResult(lists.setTripItemSkipped(write.tripItemId, write.skipped))
-                    is ListWrite.SetBought -> onTripResult(lists.setTripItemBought(write.tripItemId, write.bought))
-                    is ListWrite.RemoveExtra -> onTripResult(lists.removeTripExtra(write.tripItemId))
-                    is ListWrite.SetPhase -> onTripResult(lists.setTripPhase(write.tripId, write.phase))
-                    is ListWrite.FinishTrip -> {
-                        val result = lists.finishTrip(write.tripId)
-                        // The next trip starts with an empty "Add extra" field.
-                        if (result is TripFinished) {
-                            uiState = uiState.copy(extra = uiState.extra.copy(text = "", problem = null))
-                        }
-                        onTripResult(result)
-                    }
-                    is ListWrite.AddItem, is ListWrite.AddExtra, is ListWrite.Import, is ListWrite.Schedule -> Unit
+                    is ListWrite.AddItem, is ListWrite.Import, is ListWrite.Schedule -> Unit
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IllegalArgumentException) {
-                // A failed precondition (for example a stale screen during a trip): Retry cannot succeed.
+                // A failed precondition (for example a stale screen): Retry cannot succeed.
             } catch (e: Exception) {
                 postMessage { ListsMessage.WriteFailed(it, write) }
             } finally {
@@ -671,14 +554,6 @@ class ListsViewModel(
         }
     }
 
-    private fun onTripResult(result: TripResult) {
-        when (result) {
-            is ListNotFound -> postMessage { ListsMessage.ListMissing(it) }
-            is TripStarted, is TripAlreadyActive, is TripUpdated, is TripUnchanged, is TripFinished,
-            is TripNotFound, is TripItemNotFound, is ListTextRejected -> Unit
-        }
-    }
-
     /** The quick-add's write; `quickAdd.isSaving` is already set. */
     private fun addItem(listId: ListId, title: String) {
         viewModelScope.launch {
@@ -686,7 +561,7 @@ class ListsViewModel(
             try {
                 when (val result = lists.addItem(listId, title)) {
                     is ItemAdded -> if (uiState.screen == ListsScreen.Detail(listId)) {
-                        clearEntryText(title, isExtra = false)
+                        clearEntryText(title)
                     }
                     is ListTextRejected -> problem = EntryProblem.Rejected(result.error)
                     is ListNotFound -> postMessage { ListsMessage.ListMissing(it) }
@@ -695,7 +570,7 @@ class ListsViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IllegalArgumentException) {
-                // A failed precondition (for example a stale screen during a trip): Retry cannot succeed.
+                // A failed precondition (for example a stale screen): Retry cannot succeed.
             } catch (e: Exception) {
                 postMessage { ListsMessage.WriteFailed(it, ListWrite.AddItem(listId, title)) }
             } finally {
@@ -707,38 +582,11 @@ class ListsViewModel(
         }
     }
 
-    /** The extra's write; `extra.isSaving` is already set. */
-    private fun addExtra(write: ListWrite.AddExtra) {
-        viewModelScope.launch {
-            var problem: EntryProblem? = null
-            try {
-                when (val result = lists.addTripExtra(write.tripId, write.title)) {
-                    is TripUpdated -> if (uiState.loadedDetail?.trip?.id == write.tripId) {
-                        clearEntryText(write.title, isExtra = true)
-                    }
-                    is ListTextRejected -> problem = EntryProblem.Rejected(result.error)
-                    else -> Unit
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IllegalArgumentException) {
-                // A failed precondition (for example a stale screen during a trip): Retry cannot succeed.
-            } catch (e: Exception) {
-                postMessage { ListsMessage.WriteFailed(it, write) }
-            } finally {
-                if (uiState.loadedDetail?.trip?.id != write.tripId) problem = null
-                val entry = uiState.extra
-                uiState = uiState.copy(extra = entry.copy(isSaving = false, problem = problem ?: entry.problem))
-            }
-        }
-    }
-
-    /** Clears the quick-add or extra field after a successful add, unless the user has typed something else since. */
-    private fun clearEntryText(added: String, isExtra: Boolean) {
-        val entry = if (isExtra) uiState.extra else uiState.quickAdd
+    /** Clears the quick-add field after a successful add, unless the user has typed something else since. */
+    private fun clearEntryText(added: String) {
+        val entry = uiState.quickAdd
         if (entry.text != added) return
-        val cleared = entry.copy(text = "", problem = null)
-        uiState = if (isExtra) uiState.copy(extra = cleared) else uiState.copy(quickAdd = cleared)
+        uiState = uiState.copy(quickAdd = entry.copy(text = "", problem = null))
     }
 
     /**
@@ -811,7 +659,15 @@ class ListsViewModel(
                         stopCandidates()
                         uiState = uiState.copy(screen = ListsScreen.Detail(write.listId), importSelection = emptySet())
                     }
-                    postMessage { ListsMessage.Imported(it, result.added.size, result.skippedDuplicates) }
+                    postMessage {
+                        ListsMessage.Imported(
+                            id = it,
+                            added = result.added.size,
+                            alreadyOnList = result.skippedAlreadyOnList,
+                            repeatedInSelection = result.skippedRepeatedInSelection,
+                            missing = result.missing.size,
+                        )
+                    }
                 }
                 is ListNotFound -> {
                     if (onImport) {
@@ -824,23 +680,12 @@ class ListsViewModel(
         }
     }
 
-    private fun setPhase(phase: TripPhase) {
-        val trip = uiState.loadedDetail?.trip ?: return
-        if (trip.phase == phase || hasOpenDialog()) return
-        perform(ListWrite.SetPhase(trip.id, phase))
-    }
-
-    private fun shownTripItem(item: TripItem): TripItem? =
-        uiState.loadedDetail?.trip?.items?.firstOrNull { it.id == item.id }
-
-    /** The open list's detail while its reusable items may be edited: loaded, on its detail screen and with no trip. */
-    private fun editableDetail() = uiState.loadedDetail?.takeIf {
-        it.trip == null && uiState.screen is ListsScreen.Detail
-    }
+    /** The open list's detail while its items may be edited: loaded and on its detail screen. */
+    private fun editableDetail() = uiState.loadedDetail?.takeIf { uiState.screen is ListsScreen.Detail }
 
     private fun hasOpenDialog(): Boolean = with(uiState) {
         newList != null || rename != null || deleteListConfirm != null || itemEdit != null ||
-            deleteItemConfirm != null || finishTripConfirm != null || schedule != null
+            deleteItemConfirm != null || schedule != null
     }
 
     private fun showDetail(id: ListId) {
@@ -852,18 +697,16 @@ class ListsViewModel(
         observeDetail(id)
     }
 
-    /** [state] without dialogs, the schedule flow, the import selection and the quick-add and extra text. */
+    /** [state] without dialogs, the schedule flow, the import selection and the quick-add text. */
     private fun clearTransient(state: ListsUiState): ListsUiState = state.copy(
         newList = null,
         rename = null,
         deleteListConfirm = null,
         itemEdit = null,
         deleteItemConfirm = null,
-        finishTripConfirm = null,
         schedule = null,
         importSelection = emptySet(),
         quickAdd = TextEntry(isSaving = state.quickAdd.isSaving),
-        extra = TextEntry(isSaving = state.extra.isSaving),
     )
 
     private fun observeLists() {

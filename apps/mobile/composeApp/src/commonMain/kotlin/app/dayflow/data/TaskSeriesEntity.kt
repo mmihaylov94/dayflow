@@ -25,6 +25,8 @@ import androidx.room.PrimaryKey
  * - [reminderOffsetDays] and [reminderTime] are the reminder template (`ReminderTemplate`): each generated occurrence
  *   gets a reminder at [reminderTime] (`HH:mm`) on its due date plus [reminderOffsetDays] (−6..+6). Both are set or
  *   both are null; the repository enforces that and the range (no SQL CHECK).
+ * - [contentMode] is the template's `TaskContentMode.id`; generated occurrences take it. A checklist template's items
+ *   are in `series_checklist_items`.
  */
 @Entity(tableName = "task_series", indices = [Index("chain_id")])
 data class TaskSeriesEntity(
@@ -42,6 +44,7 @@ data class TaskSeriesEntity(
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     @ColumnInfo(name = "reminder_offset_days") val reminderOffsetDays: Int? = null,
     @ColumnInfo(name = "reminder_time") val reminderTime: String? = null,
+    @ColumnInfo(name = "content_mode", defaultValue = "'notes'") val contentMode: String = CONTENT_MODE_NOTES,
 )
 
 /**
@@ -49,7 +52,8 @@ data class TaskSeriesEntity(
  * and [untilDate] are null when the row has no series. [chainContinues] is whether an active later piece of the row's
  * chain exists: same chain, another series, starting after the row's chain position and not ended before its anchor.
  * [chainActiveAfter] is whether another active piece of the chain covers the row's chain position: it starts on or
- * before it and has no end or ends on or after it.
+ * before it and has no end or ends on or after it. [checklistDone] and [checklistTotal] count the row's checklist
+ * items, ticked and all, from subqueries in the same SELECT, so observed reads re-run after a tick.
  */
 data class TaskWithSeries(
     @Embedded val task: TaskEntity,
@@ -57,4 +61,6 @@ data class TaskWithSeries(
     @ColumnInfo(name = "series_until_date") val untilDate: String?,
     @ColumnInfo(name = "series_chain_continues") val chainContinues: Boolean,
     @ColumnInfo(name = "series_chain_active_after") val chainActiveAfter: Boolean,
+    @ColumnInfo(name = "checklist_done") val checklistDone: Int,
+    @ColumnInfo(name = "checklist_total") val checklistTotal: Int,
 )
