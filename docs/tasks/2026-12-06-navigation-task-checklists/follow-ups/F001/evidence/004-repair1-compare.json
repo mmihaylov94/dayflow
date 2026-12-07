@@ -1,0 +1,14 @@
+{
+  "before_fingerprint": "885ed5f4ae141705cbc39b9026919e0a0a4df1bbe63fc902ae1e424ffb4a2ac6",
+  "after_fingerprint": "46b09717f4697b2983958f0f14a503b3c7bab9b35e8f8ccca08673235defba73",
+  "unchanged": false,
+  "added": [],
+  "removed": [],
+  "changed": [
+    "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskSplitContentUnitTest.kt",
+    "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskRepository.kt",
+    "docs/DATA_MODEL.md",
+    "docs/DECISIONS.md",
+    "docs/V1_SPEC.md"
+  ]
+}

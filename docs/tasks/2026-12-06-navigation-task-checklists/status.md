@@ -1,22 +1,18 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-07T06:20:14.088Z.
+Recorded through: 2026-12-07T07:03:15.770Z.
 
-Stage: Delivery observed: published
+Stage: follow-up F001 verified; committing and publishing
 
-Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
+Next: Commit, push to the PR #22 branch, observe the three required checks on the new head, then mark ready; leave unmerged.
 
-Evidence: [evidence/013-publication.md](evidence/013-publication.md)
-
-PR: https://github.com/mmihaylov94/dayflow/pull/22
-Observed head: 8e86b692d12a6c98410fc756ab41804141e0ba2e
+F1-1 fixed (S-F1-1). RED evidence/001, GREEN and full host check evidence/003 (1408 tests, 0 failures), review gate passed (D038) at 46b09717; prose delta evidence/005. Outcome follow-ups/F001/outcomes/001.md.
 
 Recorded open items:
-- Owner review of PR #22 and of the P-33 defaults, C-1 grandfathering, C-4 reminder shift and C-2 trip retention
-- Spoken TalkBack (deferred by the owner)
+- Owner review of S-F1-2 and the parent P-33, C-1, C-4, C-2 items
+- Spoken TalkBack deferred by the owner
 - Final agent-audit export after capture stops
-- Audit closure commit CI and ready transition: see PR #22 for the final head
 
 | Worker | Role | Runtime ID | Reported state |
 | --- | --- | --- | --- |
