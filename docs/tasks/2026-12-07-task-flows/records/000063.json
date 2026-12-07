@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "sequence": 63,
+  "recorded_at": "2026-12-07T16:54:19.420Z",
+  "event": {
+    "type": "outcome",
+    "follow_up_id": null,
+    "outcome": "completed",
+    "evidence_path": "outcomes/001.md"
+  },
+  "evidence": {
+    "path": "outcomes/001.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "3c5b9eeefafab5b45d08485081741d5a9f43730c97a7863e0e33a432c04a4fe0"
+  }
+}
