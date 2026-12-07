@@ -1,0 +1,243 @@
+{
+  "schema_version": 1,
+  "kind": "kordrun-verification",
+  "task_id": "2026-12-07-task-flows",
+  "project_id": "dayflow",
+  "configuration": {
+    "record_sequence": 1,
+    "resolution_path": "config/001-resolution.json",
+    "resolution_sha256": "6fe420a40cae371da42977c95dbb013725d164c6e1c260b7fcc8cb4c0bb47e50",
+    "project_sha256": "b9320620b95da43cf648986aacd2b8614ae5b8c0824ef6fe535f7454f60a17ba",
+    "shared_label": "shared:0.1.0-dev.0",
+    "shared_sha256": "16f0421ae139b606425244fa916662d53d44ddfda6b9f691481bea86e2e65bde",
+    "platform": "windows"
+  },
+  "content": {
+    "manifest_path": "evidence/004-verification-manifest.json",
+    "fingerprint": "f29460dbab6636c02ad65fe4db93adaa9d17e6654ae1f548bc164200c414de52",
+    "after_manifest_path": null
+  },
+  "shell": "posix",
+  "shell_detail": null,
+  "decisions": {
+    "schema_version": 1,
+    "rules": [
+      {
+        "id": "shared-kotlin",
+        "applies": true,
+        "reason": "Recurrence, series start, split placement, week ranges and ISO week numbers are pure shared Kotlin."
+      },
+      {
+        "id": "storage",
+        "applies": true,
+        "reason": "Schema v7 with AutoMigration 6 to 7, new draft tables and DAO, and repository generation and split changes."
+      },
+      {
+        "id": "shared-ui",
+        "applies": true,
+        "reason": "Header, week picker, Profile, task details, editor, subtasks and ViewModel state changed in shared Compose."
+      },
+      {
+        "id": "gradle-config",
+        "applies": false,
+        "reason": "No Gradle, version catalog, dependency or source-set file changed against origin/main; android-build is added below for lint, schema export and device-test APK compilation instead."
+      },
+      {
+        "id": "workflow-tooling",
+        "applies": false,
+        "reason": "No tools/workflow, .claude or Kordrun configuration file changed against origin/main."
+      },
+      {
+        "id": "prose",
+        "applies": true,
+        "reason": "Specifications, decisions, data model, architecture, README, AGENTS and CLAUDE were updated; reviewed by the coordinator against the code and the reviewer's round 2 check of D-67 and DATA_MODEL."
+      }
+    ],
+    "manual_acceptance": [
+      {
+        "id": "android-ui",
+        "applies": true,
+        "reason": "Android UI feature: device walk 1 is recorded and a final device pass on the repaired build follows, with screenshots in the task evidence."
+      }
+    ],
+    "docs": [
+      {
+        "path": "docs/ROADMAP.md",
+        "applies": true,
+        "reason": "v1.1 gains a fifth part, the task flows."
+      },
+      {
+        "path": "docs/IMPLEMENTATION_PLAN.md",
+        "applies": false,
+        "reason": "It has no section that this change supersedes; verification is in the task audit."
+      },
+      {
+        "path": "docs/DATA_MODEL.md",
+        "applies": true,
+        "reason": "Schema v7, series start, undated repeats and the editor draft."
+      },
+      {
+        "path": "docs/ARCHITECTURE.md",
+        "applies": true,
+        "reason": "WeekRangeFormat, the editor draft store, App slots and navigation changed."
+      },
+      {
+        "path": "docs/DESIGN.md",
+        "applies": true,
+        "reason": "Android UI work; status of the task flows and superseded baseline rows."
+      },
+      {
+        "path": "docs/CI.md",
+        "applies": false,
+        "reason": "No CI or required-check change."
+      },
+      {
+        "path": "docs/CLAUDE_WORKFLOW.md",
+        "applies": false,
+        "reason": "No workflow change."
+      },
+      {
+        "path": "docs/WORKFLOW_EXECUTION.md",
+        "applies": false,
+        "reason": "No workflow change."
+      },
+      {
+        "path": "docs/WORKFLOW_AUDIT_RECORDS.md",
+        "applies": false,
+        "reason": "No audit tooling change."
+      },
+      {
+        "path": "docs/AGENT_AUDIT.md",
+        "applies": false,
+        "reason": "No agent audit change."
+      }
+    ],
+    "additional_commands": [
+      "android-build"
+    ],
+    "extra_args": {}
+  },
+  "selection": {
+    "runner": "single-sequential",
+    "commands": [
+      {
+        "command_id": "android-host-tests",
+        "from_rules": [
+          "shared-kotlin",
+          "storage",
+          "shared-ui"
+        ],
+        "extra_verification": false,
+        "additional": false,
+        "exclusive_group": "gradle",
+        "cwd": "apps/mobile",
+        "argv_sha256": "9a505eac952b459190cae1cc9d6cfa448495a82d30e4752ead22256dd5d660e8"
+      },
+      {
+        "command_id": "android-shared-check",
+        "from_rules": [
+          "shared-kotlin"
+        ],
+        "extra_verification": false,
+        "additional": false,
+        "exclusive_group": "gradle",
+        "cwd": "apps/mobile",
+        "argv_sha256": "38827483585dfabf5a9e22c8729775c2e6dcceb2608c5a6f5a30f64234a74840"
+      },
+      {
+        "command_id": "android-assemble-debug",
+        "from_rules": [
+          "shared-ui"
+        ],
+        "extra_verification": false,
+        "additional": false,
+        "exclusive_group": "gradle",
+        "cwd": "apps/mobile",
+        "argv_sha256": "bc7ff156d295e59fa262186d00c663d269b2c0d5a2ff71cfc48009a4f800a9d2"
+      },
+      {
+        "command_id": "android-build",
+        "from_rules": [],
+        "extra_verification": false,
+        "additional": true,
+        "exclusive_group": "gradle",
+        "cwd": "apps/mobile",
+        "argv_sha256": "c4234c4c1da68cbe285eefc7124fa0d17c349af4cc5b0d6aa5a19563cc72fd64"
+      }
+    ],
+    "review_only": [
+      "prose"
+    ],
+    "exclusive_groups": {
+      "gradle": [
+        "android-host-tests",
+        "android-shared-check",
+        "android-assemble-debug",
+        "android-build"
+      ]
+    }
+  },
+  "results": [
+    {
+      "command_id": "android-host-tests",
+      "sequence": 1,
+      "exit_status": 0,
+      "outcome": "passed",
+      "summary": "Host tests on the combined repaired head: BUILD SUCCESSFUL; JUnit XML 102 suites.",
+      "counts": {
+        "tests": 1630,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "command_id": "android-shared-check",
+      "sequence": 2,
+      "exit_status": 0,
+      "outcome": "passed",
+      "summary": "BUILD SUCCESSFUL.",
+      "counts": null
+    },
+    {
+      "command_id": "android-assemble-debug",
+      "sequence": 3,
+      "exit_status": 0,
+      "outcome": "passed",
+      "summary": "Debug APK built: BUILD SUCCESSFUL.",
+      "counts": null
+    },
+    {
+      "command_id": "android-build",
+      "sequence": 4,
+      "exit_status": 0,
+      "outcome": "passed",
+      "summary": "Full build with lint, release assemble, shared check, host tests and device-test APK compilation: BUILD SUCCESSFUL in 11m 36s.",
+      "counts": null
+    }
+  ],
+  "review_only_results": [
+    {
+      "rule_id": "prose",
+      "outcome": "reviewed",
+      "reviewer": "coordinator; code reviewer (D029) checked D-67 and DATA_MODEL against the code",
+      "note": "Docs applied by the docs updater (D028) from the reviewed draft with repair-round corrections; owner text in DESIGN.md unchanged; unrun device checks marked Not yet run."
+    }
+  ],
+  "manual": [
+    {
+      "id": "android-ui",
+      "status": "satisfied",
+      "evidence_path": "evidence/005-final-device-pass.md"
+    }
+  ],
+  "additional_checks": [
+    {
+      "label": "WeekPickerSemanticsAcceptanceTest on emulator-5554 (Android 16): 9/9 passed",
+      "source": "coordinator",
+      "outcome": "passed",
+      "note": "connectedAndroidDeviceTest with a class filter after the N2 change."
+    }
+  ],
+  "reuse": null
+}
