@@ -47,14 +47,13 @@ import app.dayflow.task.checklistStructure
 import app.dayflow.task.contains
 import app.dayflow.task.deadlineFitsWeek
 import app.dayflow.task.draftReminderFitsTemplate
-import app.dayflow.task.firstSlotOnOrAfter
-import app.dayflow.task.isSlot
 import app.dayflow.task.planCompletion
 import app.dayflow.task.planReopen
 import app.dayflow.task.planTick
 import app.dayflow.task.reminderMinute
 import app.dayflow.task.reminderTemplateFor
 import app.dayflow.task.seriesStart
+import app.dayflow.task.splitPlacement
 import app.dayflow.task.shiftedReminder
 import app.dayflow.task.takesReminderTemplateFromDraft
 import app.dayflow.task.validateTaskDraft
@@ -72,7 +71,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.daysUntil
 import kotlinx.datetime.plus
 
 /**
@@ -544,7 +542,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             repeat != null -> placedInSeries(
                 fields,
                 draft,
-                splitPlacement(repeat, draft, stored, repeating.occurrenceDate),
+                placeSplit(repeat, draft, stored, repeating.occurrenceDate),
                 repeat,
                 takesTemplate = takesReminderTemplateFromDraft(stored, draft, scope),
             )
@@ -638,27 +636,10 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         return Placement(start.slot, start.weekShift)
     }
 
-    /**
-     * As the repository's split (plan revision 003 section B); no today floor. When no new slot is left in the draft's
-     * week, the row moves forward to S's week (decision 003 item 5).
-     */
-    private fun splitPlacement(schedule: RepeatSchedule, draft: TaskDraft, stored: Task, date: LocalDate): Placement {
-        val due = draft.dueDate
-        if (schedule.rule == RepeatRule.WEEKLY) {
-            return Placement(if (due == null || due == stored.dueDate) date else due, 0)
-        }
-        val week = draft.weekStart!!
-        val occurrenceWeek = WeekStart.containing(date)
-        val floor = firstSlotOnOrAfter(schedule, if (week < occurrenceWeek) week.date else maxOf(date, week.date))
-        val placementUnchanged = schedule == stored.occurrence?.schedule && week == stored.weekStart && due == stored.dueDate
-        val slot = when {
-            placementUnchanged -> date
-            week == occurrenceWeek -> floor
-            due != null && due >= floor && isSlot(schedule, due) -> due
-            else -> floor
-        }
-        val weekShift = if (!placementUnchanged && slot > week.endDate) week.date.daysUntil(WeekStart.containing(slot).date) / 7 else 0
-        return Placement(slot, weekShift)
+    /** As the repository's split: the shared [splitPlacement] (plan revision 003 section B, decisions 003 and 004). */
+    private fun placeSplit(schedule: RepeatSchedule, draft: TaskDraft, stored: Task, date: LocalDate): Placement {
+        val placement = splitPlacement(date, stored.occurrence!!.schedule, stored.weekStart, stored.dueDate, schedule, draft.weekStart!!, draft.dueDate)
+        return Placement(placement.slot, placement.weekShift)
     }
 
     /**

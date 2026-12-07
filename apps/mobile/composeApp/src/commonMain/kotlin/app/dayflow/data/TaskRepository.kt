@@ -27,6 +27,7 @@ import app.dayflow.task.Occurrence
 import app.dayflow.task.ReminderTemplate
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
+import app.dayflow.task.SplitPlacement
 import app.dayflow.task.SeriesId
 import app.dayflow.task.Task
 import app.dayflow.task.TaskChangeResult
@@ -55,15 +56,14 @@ import app.dayflow.task.contains
 import app.dayflow.task.deadlineFitsWeek
 import app.dayflow.task.draftReminderFitsTemplate
 import app.dayflow.task.dueOffsetDays
-import app.dayflow.task.firstSlotOnOrAfter
 import app.dayflow.task.generatedDueDate
 import app.dayflow.task.isOccurrenceDate
-import app.dayflow.task.isSlot
 import app.dayflow.task.occurrenceDates
 import app.dayflow.task.planTick
 import app.dayflow.task.reminderMinute
 import app.dayflow.task.reminderTemplateFor
 import app.dayflow.task.seriesStart
+import app.dayflow.task.splitPlacement
 import app.dayflow.task.shiftedReminder
 import app.dayflow.task.takesReminderTemplateFromDraft
 import app.dayflow.task.validateTaskDraft
@@ -77,7 +77,6 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
-import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 
@@ -740,10 +739,11 @@ class TaskRepository internal constructor(
      * 3. A new series N in the same chain, starting at P, is anchored at A, with the draft as template and E as its
      *    last date, so a stop is never undone ([planSplit], plan revision 003 section B). Once per week: A is the
      *    occurrence date D when the due date is unchanged or removed (R-4; this row keeps its own due date), else the
-     *    new due date. Daily and Choose days: A is the first slot F on or after max(D, the draft week's Monday), or
-     *    after that week's Monday when the draft week is earlier than D's, and the row goes to its slot S. When no slot
-     *    is left in the draft's week, S falls k whole weeks later and the row's week, deadline and reminder move by k
-     *    weeks, as on create ([planNewSeries]); rows before D are untouched. The today floor never applies. N's reminder
+     *    new due date. Daily and Choose days: A is the first slot F on or after D when this save keeps the row's week,
+     *    so no unfinished slot after D is lost (decision 004 M1); when the save changes the week, on or after
+     *    max(D, the draft week's Monday), or that week's Monday when it is earlier than D's. The row goes to its slot S.
+     *    When no slot is left in the row's week, S falls k whole weeks later and the row's week, deadline and reminder
+     *    move by k weeks, as on create ([planNewSeries]); rows before D are untouched ([splitPlacement]). The today floor never applies. N's reminder
      *    template is the draft's when the reminder changed in this save (measured from the row's deadline, or S when
      *    undated), else S's (C-2). N's content (mode, notes and checklist template items, one unit, S-F1-1) is the
      *    draft's when the mode, notes or checklist structure changed in this save ([contentChanged]), else a copy of
@@ -769,7 +769,7 @@ class TaskRepository internal constructor(
         val split = planSplit(repeat, details, stored, date)
         val placed = details.shiftedByWeeks(split.weekShift)
         // Measured before any write, so an undated reminder outside its window fails with nothing written.
-        val template = pieceTemplate(stored, details, old, placed.reminderAt, base = placed.dueDate ?: split.rowDate)
+        val template = pieceTemplate(stored, details, old, placed.reminderAt, base = split.reminderBase)
         dao.updateUntil(old.id, date.dayBefore().toStorage(), now)
         dao.deleteUnfinishedAfter(old.id, date.toStorage())
         val cleared = clearChainFrom(old.chainId, position, old.id, stored.id.value, now)
@@ -800,55 +800,23 @@ class TaskRepository internal constructor(
         } else {
             copySeriesItems(from = old.id, to = series.id, now)
         }
-        moveToSeries(stored.id, placed, series.id, split.rowDate, now)
+        moveToSeries(stored.id, placed, series.id, split.slot, now)
         saveChecklist(stored.id, placed, now)
-        adoptFromChain(series, position, split.rowDate)
+        adoptFromChain(series, position, split.slot)
         generate(series, range, now)
     }
 
-    /**
-     * A split piece's anchor, the edited row's occurrence date and the whole weeks its week, deadline and reminder move
-     * forward ([weekShift], decision 003 item 5).
-     */
-    private class SplitPlan(val anchor: LocalDate, val rowDate: LocalDate, val weekShift: Int = 0)
-
-    /**
-     * Plan revision 003 section B for a split of the occurrence on [date] to [schedule]. No today floor.
-     * - Once per week: the v6 rule, A = S = [date] when the deadline is unchanged or removed, else the new deadline.
-     * - Daily and Choose days, W' the draft's week: A is F, the first slot on or after max([date], W'.monday). When W'
-     *   is [date]'s week, S = [date] if it is a slot, else F (both are F); otherwise S is the deadline when it is a slot
-     *   on or after F, else F.
-     * - When W' is earlier than [date]'s week, F is the first slot on or after W'.monday instead, so the row may sit
-     *   before P as the section allows ("the edited row may sit before P"); nothing is generated before P.
-     * - When the save changes neither the schedule, the week nor the deadline (a rename, say, of a row moved to another
-     *   week by "This occurrence"), S = [date]: the row keeps its slot (R-4) and generation still starts at F.
-     * - Otherwise, when S falls after W' (no new slot is left in it, say Fri changed to Tue/Thu on a Friday), the row
-     *   moves forward the k whole weeks from W' to S's week with its deadline and reminder, as on create (decision 003
-     *   item 5).
-     */
-    private fun planSplit(schedule: RepeatSchedule, details: Details, stored: Task, date: LocalDate): SplitPlan {
-        val due = details.dueDate
-        if (schedule.rule == RepeatRule.WEEKLY) {
-            val anchor = if (due == null || due == stored.dueDate) date else due
-            return SplitPlan(anchor, anchor)
-        }
-        val week = checkNotNull(details.weekStart) { "A repeating task needs a week" }
-        val occurrenceWeek = WeekStart.containing(date)
-        val floor = firstSlotOnOrAfter(schedule, if (week < occurrenceWeek) week.date else maxOf(date, week.date))
-        val placementUnchanged = schedule == stored.occurrence?.schedule && week == stored.weekStart && due == stored.dueDate
-        val slot = when {
-            placementUnchanged -> date
-            week == occurrenceWeek -> floor
-            due != null && due >= floor && isSlot(schedule, due) -> due
-            else -> floor
-        }
-        val weekShift = if (!placementUnchanged && slot > week.endDate) {
-            week.date.daysUntil(WeekStart.containing(slot).date) / 7
-        } else {
-            0
-        }
-        return SplitPlan(floor, slot, weekShift)
-    }
+    /** [splitPlacement] for the stored row and the validated draft fields. */
+    private fun planSplit(schedule: RepeatSchedule, details: Details, stored: Task, date: LocalDate): SplitPlacement =
+        splitPlacement(
+            occurrenceDate = date,
+            storedSchedule = checkNotNull(stored.occurrence) { "Task ${stored.id} has no series" }.schedule,
+            storedWeek = stored.weekStart,
+            storedDeadline = stored.dueDate,
+            schedule = schedule,
+            week = checkNotNull(details.weekStart) { "A repeating task needs a week" },
+            deadline = details.dueDate,
+        )
 
     /**
      * Adding a repeat to an occurrence X that already has a series S, which no longer repeats after it (C-13, I-1, R-9,

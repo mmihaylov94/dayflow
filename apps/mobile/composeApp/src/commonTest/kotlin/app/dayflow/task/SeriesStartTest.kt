@@ -175,4 +175,73 @@ class SeriesStartTest {
             seriesStart(monWedFri, week("2026-11-23"), date("2026-12-10"), date("2026-11-27"), null),
         )
     }
+    // Split placement (plan revision 003 section B, decisions 003 and 004)
+
+    private val tueThu = RepeatSchedule(RepeatRule.WEEKDAYS, setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY))
+
+    @Test
+    fun aRenameOfARowMovedToALaterWeekAnchorsAtItsOccurrenceDate() {
+        // Decision 004 M1: Daily Wed 2 Dec moved to the week of 7 Dec by Review, renamed with "This and following".
+        assertEquals(
+            SplitPlacement(anchor = date("2026-12-02"), slot = date("2026-12-02"), weekShift = 0, reminderBase = date("2026-12-02")),
+            splitPlacement(date("2026-12-02"), daily, week("2026-12-07"), null, daily, week("2026-12-07"), null),
+        )
+        assertEquals(
+            SplitPlacement(date("2026-12-02"), date("2026-12-02"), 0, reminderBase = date("2026-12-09")),
+            splitPlacement(date("2026-12-02"), daily, week("2026-12-07"), date("2026-12-09"), daily, week("2026-12-07"), date("2026-12-09")),
+        )
+    }
+
+    @Test
+    fun aScheduleChangeOfAMovedRowFloorsAtItsOccurrenceDateAndNeverRelocates() {
+        // MWF Mon 30 Nov moved to the week of 7 Dec (due Tue 8), changed to Tue/Thu: F = Tue 1, S = Tue 8, k = 0.
+        assertEquals(
+            SplitPlacement(date("2026-12-01"), date("2026-12-08"), 0, date("2026-12-08")),
+            splitPlacement(date("2026-11-30"), monWedFri, week("2026-12-07"), date("2026-12-08"), tueThu, week("2026-12-07"), date("2026-12-08")),
+        )
+        // Undated: S = F = Tue 1, outside the row's week, but the row is not moved because of its earlier move.
+        assertEquals(
+            SplitPlacement(date("2026-12-01"), date("2026-12-01"), 0, date("2026-12-01")),
+            splitPlacement(date("2026-11-30"), monWedFri, week("2026-12-07"), null, tueThu, week("2026-12-07"), null),
+        )
+    }
+
+    @Test
+    fun aFridayChangeToTueThuMovesTheRowAWeekWithItsDeadline() {
+        assertEquals(
+            SplitPlacement(date("2026-12-15"), date("2026-12-15"), 1, date("2026-12-15")),
+            splitPlacement(date("2026-12-11"), monWedFri, week("2026-12-07"), null, tueThu, week("2026-12-07"), null),
+        )
+        assertEquals(
+            SplitPlacement(date("2026-12-15"), date("2026-12-15"), 1, reminderBase = date("2026-12-18")),
+            splitPlacement(date("2026-12-11"), monWedFri, week("2026-12-07"), date("2026-12-11"), tueThu, week("2026-12-07"), date("2026-12-11")),
+        )
+    }
+
+    @Test
+    fun aSaveThatChangesTheWeekKeepsTheDecision003Rules() {
+        // Forward: Fri 11 split into the week of 14 Dec anchors at that week's first slot.
+        assertEquals(
+            SplitPlacement(date("2026-12-14"), date("2026-12-14"), 0, date("2026-12-14")),
+            splitPlacement(date("2026-12-11"), monWedFri, week("2026-12-07"), null, monWedFri, week("2026-12-14"), null),
+        )
+        // Earlier: Thu 10 moved back to the week of 30 Nov with a Tue 1 deadline anchors in that week.
+        assertEquals(
+            SplitPlacement(date("2026-11-30"), date("2026-12-01"), 0, date("2026-12-01")),
+            splitPlacement(date("2026-12-10"), daily, week("2026-12-07"), date("2026-12-10"), daily, week("2026-11-30"), date("2026-12-01")),
+        )
+    }
+
+    @Test
+    fun onceAWeekSplitsKeepTheV6Anchor() {
+        val weekly = RepeatSchedule(RepeatRule.WEEKLY)
+        assertEquals(
+            SplitPlacement(date("2026-12-11"), date("2026-12-11"), 0, date("2026-12-11")),
+            splitPlacement(date("2026-12-11"), weekly, week("2026-12-07"), date("2026-12-11"), weekly, week("2026-12-07"), date("2026-12-11")),
+        )
+        assertEquals(
+            SplitPlacement(date("2026-12-09"), date("2026-12-09"), 0, date("2026-12-09")),
+            splitPlacement(date("2026-12-11"), weekly, week("2026-12-07"), date("2026-12-11"), weekly, week("2026-12-07"), date("2026-12-09")),
+        )
+    }
 }
