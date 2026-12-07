@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 7,
-    "identityHash": "91c3c18ef7812ce81128d6f24ad0c9dc",
+    "identityHash": "cb7f832b266f6dc6d5ce32689c7187e6",
     "entities": [
       {
         "tableName": "tasks",
@@ -652,7 +652,7 @@
       },
       {
         "tableName": "editor_draft",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `target_task_id` TEXT, `new_task_id` TEXT, `editor_return` TEXT NOT NULL, `detail_return` TEXT, `list_id` TEXT, `tab` TEXT NOT NULL, `viewed_week` TEXT NOT NULL, `title` TEXT NOT NULL, `category_id` TEXT NOT NULL, `notes` TEXT NOT NULL, `content_mode` TEXT NOT NULL, `week_start` TEXT, `due_date` TEXT, `repeat_rule` TEXT, `weekdays` TEXT, `reminder_at` TEXT, `more_expanded` INTEGER NOT NULL, `initial_category_id` TEXT NOT NULL, `initial_week_start` TEXT, `updated_at` INTEGER NOT NULL, `checklist_pending` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `target_task_id` TEXT, `new_task_id` TEXT, `editor_return` TEXT NOT NULL, `detail_return` TEXT, `list_id` TEXT, `tab` TEXT NOT NULL, `viewed_week` TEXT NOT NULL, `title` TEXT NOT NULL, `category_id` TEXT NOT NULL, `notes` TEXT NOT NULL, `content_mode` TEXT NOT NULL, `week_start` TEXT, `due_date` TEXT, `repeat_rule` TEXT, `weekdays` TEXT, `reminder_at` TEXT, `more_expanded` INTEGER NOT NULL, `initial_category_id` TEXT NOT NULL, `initial_week_start` TEXT, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -769,13 +769,6 @@
             "columnName": "updated_at",
             "affinity": "INTEGER",
             "notNull": true
-          },
-          {
-            "fieldPath": "checklistPending",
-            "columnName": "checklist_pending",
-            "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -828,7 +821,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '91c3c18ef7812ce81128d6f24ad0c9dc')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'cb7f832b266f6dc6d5ce32689c7187e6')"
     ]
   }
 }

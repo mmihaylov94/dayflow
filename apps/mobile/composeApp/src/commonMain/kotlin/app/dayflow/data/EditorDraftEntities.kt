@@ -8,8 +8,9 @@ import androidx.room.PrimaryKey
 internal const val EDITOR_DRAFT_ID: Int = 1
 
 /**
- * The `editor_draft` table (schema v7): at most one row, with the fixed [id] [EDITOR_DRAFT_ID], written by replacing it.
- * It mirrors [EditorDraft]; every value is a stable id or an ISO-8601 string, never an enum name or ordinal.
+ * The `editor_draft` table (schema v7, [checklistPending] since v8): at most one row, with the fixed [id]
+ * [EDITOR_DRAFT_ID], written by replacing it. It mirrors [EditorDraft]; every value is a stable id or an ISO-8601
+ * string, never an enum name or ordinal.
  *
  * - [targetTaskId] is the edited task, [newTaskId] the id pre-generated for a new task.
  * - [editorReturn] and [detailReturn] are [EditorReturn] ids; [tab] an [EditorDraftTab] id; [listId] a list id.
@@ -17,8 +18,9 @@ internal const val EDITOR_DRAFT_ID: Int = 1
  * - [categoryId] and [initialCategoryId] are `Category` ids; [contentMode] a `TaskContentMode` id; [repeatRule] a
  *   `RepeatRule` id and [weekdays] ascending ISO day numbers joined by commas, kept even while empty is invalid.
  * - [moreExpanded] is stored as 0 or 1; [updatedAt] is epoch milliseconds UTC.
- * - [checklistPending] (`checklist_pending`, 0 or 1, default 0) is [EditorDraft.checklistPending]: the edited task's
- *   checklist was unknown when the draft was written, so the row has no items.
+ * - [checklistPending] (`checklist_pending`, schema v8, 0 or 1, default 0, so a version 7 row reads as not pending) is
+ *   [EditorDraft.checklistPending]: the edited task's checklist was unknown when the draft was written, so the row has
+ *   no items.
  */
 @Entity(tableName = "editor_draft")
 data class EditorDraftEntity(

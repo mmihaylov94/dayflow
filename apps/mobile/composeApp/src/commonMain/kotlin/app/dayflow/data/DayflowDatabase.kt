@@ -44,6 +44,10 @@ import androidx.sqlite.execSQL
  *   `editor_draft_items`. Room generates the 6 -> 7 migration ([AutoMigration]) as two `ALTER TABLE ... ADD COLUMN` and
  *   two `CREATE TABLE` statements; [Migration6To7Spec] then sets `due_offset_days = 0` on every existing series, so each
  *   keeps generating occurrences due on their own date. `tasks` is not rebuilt and the draft tables start empty.
+ * - Version 8: `editor_draft.checklist_pending` (INTEGER NOT NULL DEFAULT 0): the draft was written while the edited
+ *   task's checklist was unknown (F001 FU2). Room generates the 7 -> 8 migration ([AutoMigration]) as one
+ *   `ALTER TABLE ... ADD COLUMN`, so a stored version 7 draft and its items stay and read as not pending. Version 7 was
+ *   published (PR head 0496a0d), so its schema is never changed in place.
  */
 @Database(
     entities = [
@@ -58,7 +62,7 @@ import androidx.sqlite.execSQL
         EditorDraftEntity::class,
         EditorDraftItemEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -67,6 +71,7 @@ import androidx.sqlite.execSQL
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6, spec = Migration5To6Spec::class),
         AutoMigration(from = 6, to = 7, spec = Migration6To7Spec::class),
+        AutoMigration(from = 7, to = 8),
     ],
 )
 @ConstructedBy(DayflowDatabaseConstructor::class)

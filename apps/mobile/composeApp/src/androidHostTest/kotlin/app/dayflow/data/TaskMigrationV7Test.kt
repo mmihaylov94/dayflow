@@ -19,9 +19,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Upgrade from a real schema-v6 database file to v7 (AC-TF35; plan revision 003 sections A to C). The v6 file is built
- * from the committed `schemas/.../6.json` (its create statements, indexes and identity hash), so Room's schema
- * validation of the 6 to 7 auto-migration runs on open.
+ * Upgrade from a real schema-v6 database file to v7, and on to the current v8 (AC-TF35; plan revision 003 sections A to
+ * C; [TaskMigrationV8Test] covers 7 to 8). The v6 file is built from the committed `schemas/.../6.json` (its create
+ * statements, indexes and identity hash), so Room's schema validation of the 6 to 7 auto-migration runs on open.
  *
  * The fixture: a notes task; a completed checklist task with a user tick and a completion tick; an Inbox task; a daily
  * series with a reminder template and three rows; a weekly checklist series with a reminder template and template
@@ -201,7 +201,7 @@ class TaskMigrationV7Test {
     }
 
     @Test
-    fun keepsEveryRowAndColumnOfTheSixTablesAndReachesVersionSeven() = runTest {
+    fun keepsEveryRowAndColumnOfTheSixTablesAndReachesVersionEight() = runTest {
         val (name, database) = upgraded()
 
         tables.forEach { table ->
@@ -212,7 +212,7 @@ class TaskMigrationV7Test {
             )
         }
         databases.close(database)
-        assertEquals(7L, userVersion(name))
+        assertEquals(8L, userVersion(name))
     }
 
     @Test
@@ -284,10 +284,7 @@ class TaskMigrationV7Test {
         val json = schemaFile(7).readText()
 
         assertTrue("\"version\": 7" in json)
-        listOf(
-            "weekdays", "due_offset_days", "editor_draft", "editor_draft_items", "new_task_id", "detail_return",
-            "more_expanded", "checklist_pending",
-        )
+        listOf("weekdays", "due_offset_days", "editor_draft", "editor_draft_items", "new_task_id", "detail_return", "more_expanded")
             .forEach { assertTrue("`$it`" in json || "\"$it\"" in json, "7.json mentions $it") }
     }
 }
