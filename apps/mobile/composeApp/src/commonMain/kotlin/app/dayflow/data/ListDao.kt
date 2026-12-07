@@ -15,9 +15,10 @@ private const val ITEM_WITH_TASK =
     """
 
 /**
- * Focused statements on `lists`, `list_items`, `checklist_trips` and `checklist_trip_items`. Updates that can be
- * no-ops write only when something changes (`IS NOT` is null-safe and case-sensitive) and return the rows changed.
- * `id`, `created_at`, `lists.kind` and `list_items.list_id` are never updated.
+ * Focused statements on `lists` and `list_items`. Updates that can be no-ops write only when something changes
+ * (`IS NOT` is null-safe and case-sensitive) and return the rows changed. `id`, `created_at`, `lists.kind` and
+ * `list_items.list_id` are never updated. The retained trip tables (`checklist_trips`, `checklist_trip_items`) are
+ * never read or written (C-2).
  */
 @Dao
 interface ListDao {
@@ -31,13 +32,16 @@ interface ListDao {
 
     @Query(
         """
-        SELECT lists.*, (SELECT COUNT(*) FROM list_items WHERE list_items.list_id = lists.id) AS item_count,
-            checklist_trips.phase AS trip_phase
-        FROM lists LEFT JOIN checklist_trips ON checklist_trips.list_id = lists.id
+        SELECT lists.*, (SELECT COUNT(*) FROM list_items WHERE list_items.list_id = lists.id) AS item_count
+        FROM lists
         ORDER BY lists.created_at, lists.id
         """,
     )
     fun observeSummaries(): Flow<List<ListSummaryRow>>
+
+    /** Every list, oldest first (createdAt, then id). */
+    @Query("SELECT * FROM lists ORDER BY created_at, id")
+    suspend fun findLists(): List<ListEntity>
 
     @Query("UPDATE lists SET name = :name, updated_at = :updatedAt WHERE id = :id AND name IS NOT :name")
     suspend fun updateListName(id: String, name: String, updatedAt: Long): Int
@@ -100,57 +104,4 @@ interface ListDao {
         """,
     )
     suspend fun detachTask(taskId: String, checkedAt: Long?, updatedAt: Long): Int
-
-    /** Never replaces: a duplicate id or a second trip for the list throws. */
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertTrip(trip: ChecklistTripEntity)
-
-    @Query("SELECT * FROM checklist_trips WHERE id = :id")
-    suspend fun findTrip(id: String): ChecklistTripEntity?
-
-    @Query("SELECT * FROM checklist_trips WHERE list_id = :listId")
-    suspend fun findTripOfList(listId: String): ChecklistTripEntity?
-
-    @Query("UPDATE checklist_trips SET phase = :phase, updated_at = :updatedAt WHERE id = :id AND phase IS NOT :phase")
-    suspend fun updateTripPhase(id: String, phase: String, updatedAt: Long): Int
-
-    @Query("UPDATE checklist_trips SET updated_at = :updatedAt WHERE id = :id")
-    suspend fun touchTrip(id: String, updatedAt: Long): Int
-
-    @Query("DELETE FROM checklist_trips WHERE id = :id")
-    suspend fun deleteTrip(id: String): Int
-
-    @Query("DELETE FROM checklist_trips WHERE list_id = :listId")
-    suspend fun deleteTripsOfList(listId: String): Int
-
-    /** Never replaces: a duplicate id throws. */
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertTripItems(items: List<ChecklistTripItemEntity>)
-
-    @Query("SELECT * FROM checklist_trip_items WHERE id = :id")
-    suspend fun findTripItem(id: String): ChecklistTripItemEntity?
-
-    @Query("SELECT * FROM checklist_trip_items WHERE trip_id = :tripId ORDER BY position, id")
-    suspend fun findTripItems(tripId: String): List<ChecklistTripItemEntity>
-
-    @Query("SELECT COUNT(*) FROM checklist_trip_items WHERE trip_id = :tripId")
-    suspend fun countTripItems(tripId: String): Int
-
-    @Query("UPDATE checklist_trip_items SET skipped = :skipped, bought_at = :boughtAt WHERE id = :id")
-    suspend fun updateTripItemState(id: String, skipped: Boolean, boughtAt: Long?): Int
-
-    /** Moves every row of [tripId] after [position] up one place, closing the gap a removed row leaves. */
-    @Query("UPDATE checklist_trip_items SET position = position - 1 WHERE trip_id = :tripId AND position > :position")
-    suspend fun closeTripItemGap(tripId: String, position: Int): Int
-
-    @Query("DELETE FROM checklist_trip_items WHERE id = :id")
-    suspend fun deleteTripItem(id: String): Int
-
-    @Query("DELETE FROM checklist_trip_items WHERE trip_id = :tripId")
-    suspend fun deleteTripItems(tripId: String): Int
-
-    @Query(
-        "DELETE FROM checklist_trip_items WHERE trip_id IN (SELECT id FROM checklist_trips WHERE list_id = :listId)",
-    )
-    suspend fun deleteTripItemsOfList(listId: String): Int
 }

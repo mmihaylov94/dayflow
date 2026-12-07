@@ -1,0 +1,21 @@
+# F001 context
+
+- **Parent task:** `docs/tasks/2026-12-06-navigation-task-checklists` on branch `feat/2026-12-06-navigation-task-checklists`, PR #22 (open, unmerged).
+- **Observed head at start:** `0751d75933b19b17fb21a1d0383f120d5bf859a3`, equal to `origin/feat/2026-12-06-navigation-task-checklists`. Base `origin/main` is `5292be1`. The working tree was clean.
+- **PR state at start:** ready for review, `mergeStateStatus` CLEAN, with the three required checks passing on `0751d75`. As instructed, the coordinator returned the PR to draft at the start of this round (`gh pr ready 22 --undo`), before any publication.
+- **Previous checkpoint:** delivery "published" (`records/000065.json`, evidence `evidence/013-publication.md`). The task outcome is `outcomes/001.md`.
+- **Session:** the same parent conversation (`6508f563-…`) as the original task, continued after a context compaction. The coordinator's context is the compaction summary plus the records, so it is partly reconstructed. The worker runtime IDs are recorded and were started in this conversation.
+- **Original workers:** all in this conversation, so they should resume with SendMessage. If a resume fails, a replacement is recorded.
+  - W-impl-A `aacd227522bbf547e` (data layer and repository; did the round-1 `TaskRepository` repairs)
+  - W-impl-B `ab0f1c8f932b551af` (UI)
+  - W-tests `ad59d570ca8f847e4` (wrote `TaskChecklistRecurrenceTest`)
+  - W-reviewer `ada11b34d226abd5a`
+  - W-docs `ac7098b5888a170f8`
+- **Finding:** F1-1, an owner review finding on PR #22, is new. No repair round has been spent on it. The original split rule ("finding 3" of critique 003, plan 003 "Series template source") was reviewed in D019/D027 and was not flagged.
+- **Root cause, from reading the code** (coordinator; the RED test confirms it): `TaskRepository.split`, lines 654–672 at `0751d75`.
+  - `contentChanged` compares the draft with the stored occurrence row.
+  - When it is false, the new piece copies the old series' `content_mode` and template items, but `newSeries` always takes `notes` from the draft.
+  - A checklist occurrence of a Notes series has null notes. So a title-only "This and following" edit creates a NOTES piece with null notes, and every regenerated occurrence loses "Bring receipts".
+  - In the reverse case (a Checklist series, a one-off Notes occurrence), the piece keeps CHECKLIST mode and the template items, but takes the occurrence's notes. That makes a series whose mode and notes disagree, and occurrences that carry stray notes.
+- **Recorder capability:** as in the trial-readiness F001, the repository recorder supports only `dispatch`, `result`, `checkpoint` and `delivery`. So this round's start and finish are checkpoints naming F001, and the outcome report is linked from the delivery evidence. The packaged Kordrun runtime is not used for this task (W-1), so `resume`, `bind` and `report --follow-up` are unavailable. `audit-report.mjs` gives the cumulative export only.
+- **Devices:** not needed for this repository-only fix (see plan). The owner's physical phone stays unused.

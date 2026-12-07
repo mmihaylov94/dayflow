@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 42,
+  "recorded_at": "2026-12-07T04:55:09.451Z",
+  "event": {
+    "type": "result",
+    "dispatch_id": "D020",
+    "outcome": "partial",
+    "result_path": "agents/020-docs-updater-result.md",
+    "runtime_id": "ac7098b5888a170f8"
+  },
+  "evidence": {
+    "path": "agents/020-docs-updater-result.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "2eeaeba10ad88393e4d8dc61497ea5b69239c1748e4a1681267ae5abcd18ef76"
+  }
+}

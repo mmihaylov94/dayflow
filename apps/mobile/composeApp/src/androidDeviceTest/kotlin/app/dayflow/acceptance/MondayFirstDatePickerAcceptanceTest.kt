@@ -11,11 +11,18 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import app.dayflow.planner.PlannerText
+import app.dayflow.planner.describeRepeatRule
+import app.dayflow.planner.formatEditorDate
 import app.dayflow.task.Category
 import app.dayflow.task.RepeatRule
 import app.dayflow.testing.FakeTaskOperations
@@ -57,22 +64,39 @@ class MondayFirstDatePickerAcceptanceTest {
 
     private val inDialog = hasAnyAncestor(isDialog())
     private val week = currentWeek()
-    private val dec11 = LocalDate.of(2026, 12, 11)
+
+    // The picker is bounded to the task's week (AC-96), and the app opens on the device's current week, so every date
+    // used below is computed from that week instead of being fixed: the days of the week that share the month of its
+    // last day, the first of them as the task's initial deadline and the last of them as the date the test picks.
+    private val weekDays: List<LocalDate> = (0L..6L).map { LocalDate.parse(week.date.toString()).plusDays(it) }
+    private val visibleDays = weekDays.filter { it.month == weekDays.last().month }
+    private val initial: LocalDate = visibleDays.first()
+    private val target: LocalDate = visibleDays.last()
+
+    /** A day of the visible month outside the week: the 28th, or the 1st when the week contains the 28th. */
+    private val outsideDay: LocalDate = listOf(28, 1).map { initial.withDayOfMonth(it) }.first { it !in weekDays }
+
+    private fun LocalDate.kotlin() = kotlinx.datetime.LocalDate(year, monthValue, dayOfMonth)
 
     /** What differs between the two locales: the day cells' text, the typed digits and the shown entry text. */
     private class Flavour(
         val tag: String,
         val fullDatePattern: String,
-        val dec11Entry: String,
-        val dec11Digits: String,
+        val entryPattern: String,
         val entryHint: String,
     ) {
         val locale: Locale = Locale.forLanguageTag(tag)
         fun fullDate(date: LocalDate): String = DateTimeFormatter.ofPattern(fullDatePattern, locale).format(date)
+
+        /** The date as the text-entry field shows it: `12/11/2026` in en-US, `11/12/2026` in en-GB. */
+        fun entry(date: LocalDate): String = DateTimeFormatter.ofPattern(entryPattern, locale).format(date)
+
+        /** The digits a user types for [date], without separators. */
+        fun digits(date: LocalDate): String = entry(date).replace("/", "")
     }
 
-    private val enUs = Flavour("en-US", "EEEE, MMMM d, yyyy", "12/11/2026", "12112026", "Date, MM/DD/YYYY")
-    private val enGb = Flavour("en-GB", "EEEE, d MMMM yyyy", "11/12/2026", "11122026", "Date, DD/MM/YYYY")
+    private val enUs = Flavour("en-US", "EEEE, MMMM d, yyyy", "MM/dd/yyyy", "Date, MM/DD/YYYY")
+    private val enGb = Flavour("en-GB", "EEEE, d MMMM yyyy", "dd/MM/yyyy", "Date, DD/MM/YYYY")
 
     // The four tests
 
@@ -92,11 +116,39 @@ class MondayFirstDatePickerAcceptanceTest {
     @ForcedLocale("en-GB")
     fun repeatPickerStartsOnMondayInEnGb() = repeatFlow(enGb)
 
+    // AC-96: the picker is bounded to the task's week
+
+    @Test
+    @ForcedLocale("en-US")
+    fun deadlinePickerOffersOnlyTheDaysOfTheTasksWeek() {
+        val fake = FakeTaskOperations().apply {
+            seed(testTask("pick", title = "Pick me", category = Category.WORK_TASKS, weekStart = week, dueDate = initial.kotlin()))
+        }
+        rule.startApp(fake)
+        rule.waitForIdle()
+        guardLocale(enUs)
+
+        openEditorAndPickDate("Pick me")
+        rule.awaitText(PlannerText.CHOOSE_DUE_DATE)
+        rule.waitForIdle()
+
+        weekDays.filter { it.month == initial.month }.forEach {
+            rule.onNode(dayCell(enUs, it)).assertIsEnabled()
+        }
+        rule.onNode(dayCell(enUs, outsideDay)).assertIsNotEnabled()
+        captureScreen("picker-deadline-bounded")
+        rule.onNode(dayCell(enUs, outsideDay)).performClick()
+        rule.waitForIdle()
+        rule.onNode(hasText(PlannerText.OK) and inDialog).performClick()
+        rule.waitForIdle()
+        rule.awaitText(formatEditorDate(initial.kotlin()))
+    }
+
     // Flows
 
     private fun deadlineFlow(flavour: Flavour) {
         val fake = FakeTaskOperations().apply {
-            seed(testTask("pick", title = "Pick me", category = Category.WORK_TASKS, weekStart = week, dueDate = kotlinx.datetime.LocalDate(2026, 12, 1)))
+            seed(testTask("pick", title = "Pick me", category = Category.WORK_TASKS, weekStart = week, dueDate = initial.kotlin()))
         }
         rule.startApp(fake)
         rule.waitForIdle()
@@ -106,29 +158,29 @@ class MondayFirstDatePickerAcceptanceTest {
         rule.awaitText(PlannerText.CHOOSE_DUE_DATE)
         rule.waitForIdle()
         captureScreen("picker-deadline-${flavour.tag}-calendar")
-        assertMondayFirst(flavour, LocalDate.of(2026, 12, 1))
+        assertMondayFirst(flavour, initial.withDayOfMonth(1))
 
-        rule.onNode(dayCell(flavour, dec11)).performClick()
+        rule.onNode(dayCell(flavour, target)).performClick()
         rule.waitForIdle()
         switchToTextInput()
-        assertEquals(flavour.dec11Entry, entryField().editableText(), "text entry shows 11 Dec 2026 in ${flavour.tag}")
+        assertEquals(flavour.entry(target), entryField().editableText(), "text entry shows the picked date in ${flavour.tag}")
         assertEntryHint(flavour)
         captureScreen("picker-deadline-${flavour.tag}-input")
         rule.onNode(hasText(PlannerText.OK) and inDialog).performClick()
         rule.waitForIdle()
 
-        rule.awaitText("Fri 11 Dec 2026")
+        rule.awaitText(formatEditorDate(target.kotlin()))
         rule.onNodeWithText(PlannerText.SAVE).performClick()
         rule.awaitNoText(PlannerText.EDIT_TASK)
-        assertEquals(kotlinx.datetime.LocalDate(2026, 12, 11), rule.onFake(fake) { tasks.single().dueDate }, "saved due date")
+        assertEquals(target.kotlin(), rule.onFake(fake) { tasks.single().dueDate }, "saved due date")
 
         // Reopen: 11 Dec is the selected day and the text entry shows the same date.
         openEditorAndPickDate("Pick me")
         rule.awaitText(PlannerText.CHOOSE_DUE_DATE)
         rule.waitForIdle()
-        assertSelectedDay(flavour, dec11)
+        assertSelectedDay(flavour, target)
         switchToTextInput()
-        assertEquals(flavour.dec11Entry, entryField().editableText(), "reopened text entry in ${flavour.tag}")
+        assertEquals(flavour.entry(target), entryField().editableText(), "reopened text entry in ${flavour.tag}")
         captureScreen("picker-deadline-${flavour.tag}-reopened")
         rule.onNode(hasText(PlannerText.CANCEL) and inDialog).performClick()
     }
@@ -143,7 +195,7 @@ class MondayFirstDatePickerAcceptanceTest {
 
         rule.onNodeWithText("Pick me").performClick()
         rule.awaitText(PlannerText.EDIT_TASK)
-        rule.onNodeWithText("Weekly").performClick()
+        rule.onNodeWithText("Weekly").performScrollTo().performClick()
         rule.awaitText(PlannerText.CHOOSE_FIRST_DUE_DATE)
         rule.waitForIdle()
         captureScreen("picker-repeat-${flavour.tag}-calendar")
@@ -151,28 +203,28 @@ class MondayFirstDatePickerAcceptanceTest {
         assertMondayFirst(flavour, LocalDate.now(ZoneId.systemDefault()).withDayOfMonth(1))
 
         switchToTextInput()
-        entryField().performTextReplacement(flavour.dec11Digits)
+        entryField().performTextReplacement(flavour.digits(target))
         rule.waitForIdle()
-        assertEquals(flavour.dec11Entry, entryField().editableText(), "typed text entry in ${flavour.tag}")
+        assertEquals(flavour.entry(target), entryField().editableText(), "typed text entry in ${flavour.tag}")
         assertEntryHint(flavour)
         captureScreen("picker-repeat-${flavour.tag}-input")
         rule.onNode(hasText(PlannerText.OK) and inDialog).performClick()
         rule.waitForIdle()
 
-        rule.awaitText("Fri 11 Dec 2026")
-        rule.awaitText("Repeats every Friday")
+        rule.awaitText(formatEditorDate(target.kotlin()))
+        rule.awaitText(describeRepeatRule(RepeatRule.WEEKLY, target.kotlin()))
         rule.onNodeWithText(PlannerText.SAVE).performClick()
         rule.awaitNoText(PlannerText.EDIT_TASK)
         val saved = rule.onFake(fake) { tasks.single() }
-        assertEquals(kotlinx.datetime.LocalDate(2026, 12, 11), saved.dueDate, "saved due date")
+        assertEquals(target.kotlin(), saved.dueDate, "saved due date")
         assertEquals(RepeatRule.WEEKLY, saved.occurrence?.rule, "saved repeat")
 
         openEditorAndPickDate("Pick me")
         rule.awaitText(PlannerText.CHOOSE_DUE_DATE)
         rule.waitForIdle()
-        assertSelectedDay(flavour, dec11)
+        assertSelectedDay(flavour, target)
         switchToTextInput()
-        assertEquals(flavour.dec11Entry, entryField().editableText(), "reopened text entry in ${flavour.tag}")
+        assertEquals(flavour.entry(target), entryField().editableText(), "reopened text entry in ${flavour.tag}")
         captureScreen("picker-repeat-${flavour.tag}-reopened")
         rule.onNode(hasText(PlannerText.CANCEL) and inDialog).performClick()
     }
@@ -192,9 +244,9 @@ class MondayFirstDatePickerAcceptanceTest {
 
     /** Opens [title]'s editor, then the date picker through the "Pick date" chip. */
     private fun openEditorAndPickDate(title: String) {
-        rule.onNodeWithText(title).performClick()
+        rule.onAllNodesWithText(title).onFirst().performScrollTo().performClick()
         rule.awaitText(PlannerText.EDIT_TASK)
-        rule.onNodeWithText(PlannerText.PICK_DATE).performClick()
+        rule.onNodeWithText(PlannerText.PICK_DATE).performScrollTo().performClick()
     }
 
     private fun switchToTextInput() {

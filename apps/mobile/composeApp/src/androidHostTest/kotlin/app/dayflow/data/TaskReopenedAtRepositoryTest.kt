@@ -1,11 +1,13 @@
 package app.dayflow.data
 
+import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
+import app.dayflow.task.TasksMoved
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -167,7 +169,8 @@ class TaskReopenedAtRepositoryTest {
         val (task, reopenedAt) = reopenedTask()
         later()
 
-        val result = repository.moveTasks(setOf(task.id), checkNotNull(task.weekStart).next())
+        val next = checkNotNull(task.weekStart).next()
+        val result = assertIs<TasksMoved>(repository.moveTasks(setOf(task.id), next, mapOf(task.id to DeadlineChoice.SetTo(date("2026-12-14")))))
 
         val moved = result.moved.single()
         assertEquals(task.id, moved.id)

@@ -163,7 +163,7 @@ class TaskMigrationV4Test {
         TaskRepository(database, clock).getTask(id(1)) // forces the open and the migration
         databases.close(database)
 
-        assertEquals(5L, userVersion(name))
+        assertEquals(6L, userVersion(name))
         val reopened = databases.open(name)
         assertEquals(taskRows.sortedBy { it[0] }, reopened.v3Tasks())
         assertEquals(seriesRows, reopened.v3Series())
@@ -195,7 +195,7 @@ class TaskMigrationV4Test {
 
         val database = databases.open(name)
 
-        // AC-73: the v3 file reaches v5 with the four Lists tables empty and usable (the Lists migration test covers v4).
+        // AC-73: the v3 file reaches v6 with the Lists and checklist tables empty and usable (the Lists migration test covers v4).
         database.assertListTablesAreNewAndUsable(clock)
     }
 }

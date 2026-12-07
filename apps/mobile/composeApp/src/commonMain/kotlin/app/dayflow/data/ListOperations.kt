@@ -10,10 +10,6 @@ import app.dayflow.lists.ListKind
 import app.dayflow.lists.ListResult
 import app.dayflow.lists.ListSummary
 import app.dayflow.lists.ScheduleResult
-import app.dayflow.lists.TripId
-import app.dayflow.lists.TripItemId
-import app.dayflow.lists.TripPhase
-import app.dayflow.lists.TripResult
 import app.dayflow.lists.validateListText
 import app.dayflow.task.Category
 import app.dayflow.task.Task
@@ -31,22 +27,18 @@ import kotlinx.coroutines.flow.Flow
  * - Storage failures are thrown, never returned as an outcome.
  * - Check order: preconditions, then text rejection, then not-found. Preconditions throw [IllegalArgumentException]
  *   before any write:
- *   - [addItem], [editItem], [deleteItem], [moveItem] and [addFromTasks] on a list with an active trip (U-6);
  *   - [moveItem] with `toIndex` outside `0 until itemCount`;
- *   - [setItemChecked] and [scheduleItem] on a list that is not [ListKind.LIST];
- *   - [startTrip] on a [ListKind.LIST];
- *   - [setTripItemBought] (true) on a skipped trip item;
- *   - [removeTripExtra] on a trip item that is not an extra.
+ *   - [setItemChecked] and [scheduleItem] on a list that is not [ListKind.LIST].
  * - A request that matches the stored state writes nothing and returns the `Unchanged` outcome.
- * - List, item, trip and import operations never change `tasks`, except [scheduleItem] (creates one task) and
+ * - List, item and import operations never change `tasks`, except [scheduleItem] (creates one task) and
  *   [setItemChecked] on a linked item (completes or reopens it).
  * - No implementation reads a time zone.
  */
 interface ListOperations {
-    /** Every list, oldest first (createdAt, then id), with its item count and active trip phase. */
+    /** Every list, oldest first (createdAt, then id), with its item count. */
     fun observeLists(): Flow<List<ListSummary>>
 
-    /** The list with its items in position order and its active trip; null when no list has [id]. */
+    /** The list with its items in position order; null when no list has [id]. */
     fun observeList(id: ListId): Flow<ListDetail?>
 
     /** Every task, unfinished and completed, Inbox and all weeks, in [ImportCandidateOrder]. Reads only. */
@@ -55,10 +47,10 @@ interface ListOperations {
     /** ListCreated | ListTextRejected. */
     suspend fun createList(name: String, kind: ListKind): ListResult
 
-    /** ListUpdated | ListUnchanged | ListTextRejected | ListNotFound. Allowed during a trip. */
+    /** ListUpdated | ListUnchanged | ListTextRejected | ListNotFound. */
     suspend fun renameList(id: ListId, name: String): ListResult
 
-    /** ListDeleted | ListNotFound. Removes the list, its items and any trip; linked tasks are untouched. */
+    /** ListDeleted | ListNotFound. Removes the list and its items; linked tasks are untouched. */
     suspend fun deleteList(id: ListId): ListResult
 
     /** ItemAdded | ListTextRejected | ListNotFound. Appends an unlinked, unchecked item at the end. */
@@ -88,32 +80,9 @@ interface ListOperations {
 
     /**
      * ItemsImported | ListNotFound. In one transaction, appends the trimmed titles of the existing tasks in [taskIds],
-     * in [ImportCandidateOrder], as unlinked items: identical titles collapse to the first, titles already on the list
-     * are skipped and counted, missing IDs are reported. Writes only list items; tasks are untouched.
+     * in [ImportCandidateOrder], as unlinked items, classifying each task as [app.dayflow.lists.ItemsImported]
+     * describes: titles already on the list are skipped first, then titles repeated in the selection; missing IDs are
+     * reported. Writes only list items; tasks are untouched.
      */
     suspend fun addFromTasks(listId: ListId, taskIds: Set<TaskId>): ImportResult
-
-    /**
-     * TripStarted | TripAlreadyActive | ListNotFound. Snapshots every item in list order, none skipped, in
-     * [TripPhase.PREPARING]. An active trip is returned instead of creating a second one.
-     */
-    suspend fun startTrip(listId: ListId): TripResult
-
-    /** TripUpdated | TripUnchanged | TripItemNotFound. Skipping a bought row clears its bought mark in the same write. */
-    suspend fun setTripItemSkipped(id: TripItemId, skipped: Boolean): TripResult
-
-    /** TripUpdated | ListTextRejected | TripNotFound. Appends a one-off extra, not skipped. */
-    suspend fun addTripExtra(tripId: TripId, title: String): TripResult
-
-    /** TripUpdated | TripItemNotFound. Extras only. */
-    suspend fun removeTripExtra(id: TripItemId): TripResult
-
-    /** TripUpdated | TripUnchanged | TripNotFound. Skips and bought marks are kept. */
-    suspend fun setTripPhase(tripId: TripId, phase: TripPhase): TripResult
-
-    /** TripUpdated | TripUnchanged | TripItemNotFound. */
-    suspend fun setTripItemBought(id: TripItemId, bought: Boolean): TripResult
-
-    /** TripFinished | TripNotFound. Deletes the trip and its rows only; the reusable items are untouched. */
-    suspend fun finishTrip(tripId: TripId): TripResult
 }

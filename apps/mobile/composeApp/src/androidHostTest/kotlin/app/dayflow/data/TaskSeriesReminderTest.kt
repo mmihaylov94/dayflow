@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ReconcileReason
 import app.dayflow.task.RepeatRule
@@ -531,21 +532,26 @@ class TaskSeriesReminderTest {
     }
 
     @Test
-    fun movingAnOccurrenceKeepsItsReminder() = runTest {
+    fun movingAnOccurrenceShiftsItsReminderWithItsDeadlineAndNothingIsRegenerated() = runTest {
         fixture()
         val moved = row("2026-12-18")
 
-        repository.moveTasks(setOf(moved.id), weekOf("2026-12-28"))
+        repository.moveTasks(setOf(moved.id), weekOf("2026-12-28"), mapOf(moved.id to DeadlineChoice.SetTo(date("2026-12-29"))))
         harness.prepare("2026-12-12", "2027-01-22")
 
-        assertEquals(at("2026-12-17T18:30"), repository.getTask(moved.id)?.reminderAt)
+        // C-4: the reminder keeps its distance from the deadline (one day before), so it moves 11 days with it.
+        assertEquals(at("2026-12-28T18:30"), repository.getTask(moved.id)?.reminderAt)
         assertEquals(weekOf("2026-12-28"), repository.getTask(moved.id)?.weekStart)
         assertEquals(setOf(evening), templates())
-        assertEquals(moved.id, harness.taskOn("2026-12-18").id, "still exactly one row for that date")
         assertEquals(
-            original + mapOf("2027-01-15" to "2027-01-14T18:30", "2027-01-22" to "2027-01-21T18:30"),
+            listOf(date("2026-12-18")),
+            harness.tasks("2026-11-01", "2027-03-01").mapNotNull { it.occurrence?.occurrenceDate }.filter { it == date("2026-12-18") },
+            "still exactly one row for that occurrence",
+        )
+        assertEquals(
+            original - "2026-12-18" + mapOf("2026-12-29" to "2026-12-28T18:30", "2027-01-15" to "2027-01-14T18:30", "2027-01-22" to "2027-01-21T18:30"),
             reminders(),
-            "the series continued past its high-water mark: one row per date, none regenerated",
+            "the series continued past its high-water mark: one row per occurrence, none regenerated",
         )
     }
 

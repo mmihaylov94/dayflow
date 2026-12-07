@@ -1,10 +1,14 @@
 package app.dayflow.data
 
 import app.dayflow.task.Category
+import app.dayflow.task.ChecklistItem
+import app.dayflow.task.ChecklistItemId
+import app.dayflow.task.ChecklistProgress
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.SeriesId
 import app.dayflow.task.Task
+import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
 import kotlin.time.Clock
@@ -19,13 +23,16 @@ import kotlinx.datetime.LocalTime
  *
  * [repeatRule], [seriesUntil], [chainContinues] and [chainActiveAfter] are the joined series columns
  * ([TaskWithSeries]); a row with a series link needs them, and a broken link (missing series, unknown rule or missing
- * occurrence date) fails loudly too.
+ * occurrence date) fails loudly too. An unknown `content_mode` fails loudly as well. [checklistDone] and
+ * [checklistTotal] are the row's item counts; they become [Task.checklistProgress] for a checklist task only.
  */
 internal fun TaskEntity.toTask(
     repeatRule: String? = null,
     seriesUntil: String? = null,
     chainContinues: Boolean = false,
     chainActiveAfter: Boolean = false,
+    checklistDone: Int = 0,
+    checklistTotal: Int = 0,
 ): Task = Task(
     id = TaskId(id),
     title = title,
@@ -52,9 +59,28 @@ internal fun TaskEntity.toTask(
     },
     reminderAt = reminderAt?.let(::reminderFromStorage),
     reopenedAt = reopenedAt?.let(Instant::fromEpochMilliseconds),
+    contentMode = contentMode(),
+    checklistProgress = ChecklistProgress(checklistDone, checklistTotal).takeIf {
+        contentMode() == TaskContentMode.CHECKLIST
+    },
 )
 
-internal fun TaskWithSeries.toTask(): Task = task.toTask(repeatRule, untilDate, chainContinues, chainActiveAfter)
+internal fun TaskWithSeries.toTask(): Task =
+    task.toTask(repeatRule, untilDate, chainContinues, chainActiveAfter, checklistDone, checklistTotal)
+
+/** The stored content mode; an unknown id can only come from an out-of-band edit and fails loudly. */
+internal fun TaskEntity.contentMode(): TaskContentMode = TaskContentMode.fromId(contentMode)
+    ?: throw IllegalStateException("Task $id has unknown content mode '$contentMode'")
+
+internal fun TaskChecklistItemEntity.toChecklistItem(): ChecklistItem = ChecklistItem(
+    id = ChecklistItemId(id),
+    title = title,
+    position = position,
+    checkedAt = checkedAt?.let(Instant::fromEpochMilliseconds),
+    checkedByCompletion = checkedByCompletion,
+    sourceListId = sourceListId,
+    sourceItemId = sourceItemId,
+)
 
 /** ISO-8601 `yyyy-MM-dd`, as stored in the date columns. */
 internal fun LocalDate.toStorage(): String = toString()

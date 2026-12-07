@@ -41,7 +41,7 @@ import app.dayflow.planner.PlannerText
 internal val ListFieldShape = RoundedCornerShape(8.dp)
 
 /**
- * "New list": a name field and the three kinds as radio buttons, each with one line of help (U-1; the kind cannot be
+ * "New list": a name field and the kinds as radio buttons, each with one line of help (U-1; the kind cannot be
  * changed later). Create reads "Creating…" and everything is read-only while it saves; Back and tapping outside cancel
  * (the ViewModel ignores that while saving).
  */
@@ -257,26 +257,12 @@ internal fun DeleteItemDialog(confirm: DeleteItemConfirmation, onConfirm: () -> 
     )
 }
 
-/** The list delete question: its items go, a List's scheduled tasks stay, a trip in progress is discarded (U-4). */
+/** The list delete question: its items go and a List's scheduled tasks stay (U-4). */
 @Composable
 internal fun DeleteListDialog(confirm: DeleteListConfirmation, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     ConfirmDialog(
-        message = ListsText.deleteListMessage(confirm.name, confirm.hasTrip, confirm.kind),
+        message = ListsText.deleteListMessage(confirm.name, confirm.kind),
         confirmText = PlannerText.DELETE,
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
-    )
-}
-
-/**
- * The finish question while chosen items are not bought: "1 item not bought." with "Finish trip" (Checklist: "1 item
- * not done." with "Finish").
- */
-@Composable
-internal fun FinishTripDialog(confirm: FinishTripConfirmation, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    ConfirmDialog(
-        message = ListsText.unboughtMessage(confirm.kind, confirm.unboughtCount),
-        confirmText = ListsText.finishTrip(confirm.kind),
         onConfirm = onConfirm,
         onDismiss = onDismiss,
     )

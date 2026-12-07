@@ -3,7 +3,6 @@ package app.dayflow.lists.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -23,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
@@ -71,15 +68,12 @@ import app.dayflow.task.WeekStart
 import app.dayflow.theme.DayflowTextStyles
 
 /**
- * A list's detail without an active trip, titled with the list's name. "Add from tasks" at the top, then the items
+ * A list's detail, titled with the list's name. "Add from tasks" at the top, then the items
  * ([listDetailRows]); the quick-add field is pinned at the bottom above the keyboard. A List has square checkboxes, a
  * collapsed "Done (N)" section, swipes (right to left asks to delete, left to right checks or unchecks) and each
- * row's menu offers "Schedule as task" (unlinked items) or "Open task", Edit, Move up, Move down and Delete. A Shopping
- * list or Checklist has no check-off or scheduling and pins its start button under the quick-add (hidden while the
- * keyboard is open). Tapping a row edits
- * its title. Reordering uses Move up/down only (menu and accessibility actions); there is no drag. Stateless.
+ * row's menu offers "Schedule as task" (unlinked items) or "Open task", Edit, Move up, Move down and Delete. A
+ * Checklist has no check-off or scheduling. Tapping a row edits its title. Reordering uses Move up/down only (menu and accessibility actions); there is no drag. Stateless.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ListDetailScreen(
     state: ListsUiState,
@@ -98,7 +92,6 @@ internal fun ListDetailScreen(
     onAddFromTasks: () -> Unit,
     onQuickAddChange: (String) -> Unit,
     onQuickAdd: () -> Unit,
-    onStartTrip: () -> Unit,
     onChooseCategory: (Category) -> Unit,
     onSchedulePreviousWeek: () -> Unit,
     onScheduleNextWeek: () -> Unit,
@@ -121,15 +114,6 @@ internal fun ListDetailScreen(
                         onValueChange = onQuickAddChange,
                         onSubmit = onQuickAdd,
                     )
-                    val kind = detail.list.kind
-                    // With the keyboard open only the field shows, so the list keeps its room (landscape, large text).
-                    if (kind.supportsTrips && !WindowInsets.isImeVisible) {
-                        Button(
-                            onClick = onStartTrip,
-                            enabled = !state.isPending(detail.list.id),
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp),
-                        ) { Text(ListsText.startTrip(kind), textAlign = TextAlign.Center) }
-                    }
                 }
             }
         },
@@ -428,7 +412,7 @@ internal fun PinnedBottom(content: @Composable () -> Unit) {
 }
 
 /**
- * A pinned single-line entry (the quick-add or "Add extra") with a trailing 48 dp plus. The keyboard's Done also adds
+ * A pinned single-line entry (the quick-add) with a trailing 48 dp plus. The keyboard's Done also adds
  * and the field keeps focus for the next entry. A rejection or failure shows under the field; the plus is off while an
  * add waits for storage.
  */

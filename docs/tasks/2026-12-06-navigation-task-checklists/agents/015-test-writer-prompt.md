@@ -1,0 +1,8 @@
+Assignment: D015, dayflow-test-writer, W-tests, resume, implement (finish D009 within budget)
+
+You stopped at the 60-turn limit while about to "apply fixes". Finish only the remaining D009 items, then report; stay well inside your turn budget (stop writing new files by ~40 turns and report).
+Present now: DeadlineRuleTest, TaskMigrationV6Test, TaskDeadlineWeekRepositoryTest, TaskChecklistRepositoryTest, TaskChecklistRecurrenceTest, and edits to the fakes, ListImportTest, ListLinkedTaskTest, the migration tests and TaskDeadlineRepositoryTest.
+Remaining: apply the fixes you were about to make; `ChecklistCompletionReminderTest` (AC-91 with the reconciler); confirm ListLinkedTaskTest has the U-1 cases (AC-92).
+New facts from integrated code (agents/010-implementer-a-result.md): `TaskWithSeries` has `checklistDone/checklistTotal`; ticks write only the item row, not `tasks.updated_at`; createTask is one transaction; draft and input errors are reported together sorted by field; notes are validated only in Notes mode (make the fake match the repository here); `moveTasks` to the Inbox ignores deadline choices; `Clear` on a series row is a conflict. Implementer B renamed planner APIs (agents/011-implementer-b-result.md: `selectTab`, `navigateBack`, `RowDateStyle`, `dateStyle()`, removed shortcuts, `ListsMessage.Imported(...)`); updating planner/view-model tests for those is the next assignment, not this one — but fix `FakeTaskOperations.kt` compile errors now (A reported a return-type mismatch at line 376).
+Still no Gradle runs. Ownership unchanged.
+Return: the full D009 report (files with ACs, assumptions, gaps, suspected product defects), ~400 words plus lists.

@@ -20,7 +20,10 @@ data class TaskUpdated(val task: Task) : EditTaskResult, TaskChangeResult
 /** The request matched the stored task, so nothing was written. [task] is the row as stored. */
 data class TaskUnchanged(val task: Task) : EditTaskResult, TaskChangeResult
 
-/** Input failed [validateTaskInput]; nothing was read or written. [errors] is non-empty, ordered TITLE, CATEGORY, NOTES. */
+/**
+ * Input failed [validateTaskInput] or [validateTaskDraft]; nothing was written. [errors] is non-empty, ordered by
+ * [TaskInputField] (TITLE, CATEGORY, NOTES, CHECKLIST, DUE_DATE).
+ */
 data class TaskInputRejected(val errors: List<TaskInputError>) : CreateTaskResult, EditTaskResult
 
 /** No task with [id] exists. Nothing was created. */
@@ -28,9 +31,30 @@ data class TaskNotFound(val id: TaskId) : EditTaskResult, TaskChangeResult, Dele
 
 data class TaskDeleted(val id: TaskId) : DeleteTaskResult
 
+/** Outcome of moving several tasks to one week or to the Inbox together. */
+sealed interface MoveTasksResult
+
 /**
- * Outcome of moving several tasks to one week or to the Inbox together. [moved] holds every requested task that exists,
- * as stored after the call (each is now in the target week), ordered by [TaskId.value]; a task already there is
- * included unchanged and was not written (D-17). [missing] holds the requested IDs with no task, which were skipped.
+ * The move was written. [moved] holds every requested task that exists, as stored after the call (each is now in the
+ * target week), ordered by [TaskId.value]; a task already there is included unchanged and was not written (D-17).
+ * [missing] holds the requested IDs with no task, which were skipped.
  */
-data class MoveTasksResult(val moved: List<Task>, val missing: Set<TaskId>)
+data class TasksMoved(val moved: List<Task>, val missing: Set<TaskId>) : MoveTasksResult
+
+/**
+ * Nothing was written: [conflicts] are the tasks, as stored, whose deadline would fall outside the destination week
+ * with no valid [DeadlineChoice] given, ordered by [TaskId.value]. [missing] holds the requested IDs with no task.
+ */
+data class DeadlineConflicts(val conflicts: List<Task>, val missing: Set<TaskId>) : MoveTasksResult
+
+/** Outcome of ticking or unticking one item of a task's checklist. */
+sealed interface ChecklistItemResult
+
+/** A real change was saved. [task] (possibly completed or reopened by it) and [item] are as stored after it. */
+data class ChecklistItemUpdated(val task: Task, val item: ChecklistItem) : ChecklistItemResult
+
+/** The item was already in the requested state, so nothing was written. */
+data class ChecklistItemUnchanged(val task: Task, val item: ChecklistItem) : ChecklistItemResult
+
+/** No checklist item with [id] exists. Nothing was written. */
+data class ChecklistItemNotFound(val id: ChecklistItemId) : ChecklistItemResult

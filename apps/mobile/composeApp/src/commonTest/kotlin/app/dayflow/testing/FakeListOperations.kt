@@ -2,6 +2,7 @@ package app.dayflow.testing
 
 import app.dayflow.data.ListOperations
 import app.dayflow.lists.AlreadyScheduled
+import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.lists.ImportCandidateOrder
 import app.dayflow.lists.ImportResult
 import app.dayflow.lists.ItemAdded
@@ -29,19 +30,7 @@ import app.dayflow.lists.ListTextValidationResult
 import app.dayflow.lists.ListUnchanged
 import app.dayflow.lists.ListUpdated
 import app.dayflow.lists.ScheduleResult
-import app.dayflow.lists.Trip
-import app.dayflow.lists.TripAlreadyActive
-import app.dayflow.lists.TripFinished
-import app.dayflow.lists.TripId
-import app.dayflow.lists.TripItem
-import app.dayflow.lists.TripItemId
-import app.dayflow.lists.TripItemNotFound
-import app.dayflow.lists.TripNotFound
-import app.dayflow.lists.TripPhase
-import app.dayflow.lists.TripResult
-import app.dayflow.lists.TripStarted
-import app.dayflow.lists.TripUnchanged
-import app.dayflow.lists.TripUpdated
+import app.dayflow.lists.TemplateItem
 import app.dayflow.lists.validateListText
 import app.dayflow.task.Category
 import app.dayflow.task.Task
@@ -66,8 +55,7 @@ import kotlinx.datetime.LocalDate
 
 /**
  * In-memory [ListOperations] that honours the interface contract and mirrors [app.dayflow.data.ListRepository]'s
- * outcomes, including the trip lock (U-6), skip-clears-bought, the duplicate-scheduling guard, import deduplication and
- * the preconditions that throw [IllegalArgumentException] before any write. `ListOperationsParityTest` runs the same
+ * outcomes, including the duplicate-scheduling guard, import classification and the preconditions that throw [IllegalArgumentException] before any write. `ListOperationsParityTest` runs the same
  * scenarios against this fake and the real repository.
  *
  * Linked tasks live in [tasks]: scheduling creates the task there, checking a linked item completes or reopens it, and a
@@ -92,23 +80,9 @@ class FakeListOperations(
         val linkedTaskId: TaskId?,
     )
 
-    private data class TripRow(val id: TripId, val listId: ListId, val phase: TripPhase)
-
-    private data class TripItemRow(
-        val id: TripItemId,
-        val tripId: TripId,
-        val sourceItemId: ListItemId?,
-        val title: String,
-        val position: Int,
-        val skipped: Boolean,
-        val boughtAt: Instant?,
-    )
-
     private data class State(
         val lists: List<ListRow> = emptyList(),
         val items: List<ItemRow> = emptyList(),
-        val trips: List<TripRow> = emptyList(),
-        val tripItems: List<TripItemRow> = emptyList(),
     )
 
     private val state = MutableStateFlow(State())
@@ -159,9 +133,6 @@ class FakeListOperations(
     /** The reusable items of [listId] in position order. */
     fun itemsOf(listId: ListId): List<ListItem> = detail(state.value, tasks.tasks, listId)?.items.orEmpty()
 
-    /** The active trip of [listId], if any. */
-    fun tripOf(listId: ListId): Trip? = detail(state.value, tasks.tasks, listId)?.trip
-
     /** Every list as stored, oldest first. */
     val storedLists: List<ItemList> get() = state.value.lists.map { it.list }
 
@@ -183,7 +154,6 @@ class FakeListOperations(
                     ListSummary(
                         list = row.list,
                         itemCount = s.items.count { it.listId == row.list.id },
-                        tripPhase = s.trips.firstOrNull { it.listId == row.list.id }?.phase,
                     )
                 }
             }.distinctUntilChanged().collect { emit(it) }
@@ -230,15 +200,7 @@ class FakeListOperations(
 
     override suspend fun deleteList(id: ListId): ListResult = write("deleteList") {
         if (state.value.lists.none { it.list.id == id }) return@write ListNotFound(id)
-        update { s ->
-            val tripIds = s.trips.filter { it.listId == id }.map { it.id }.toSet()
-            s.copy(
-                lists = s.lists.filterNot { it.list.id == id },
-                items = s.items.filterNot { it.listId == id },
-                trips = s.trips.filterNot { it.listId == id },
-                tripItems = s.tripItems.filterNot { it.tripId in tripIds },
-            )
-        }
+        update { s -> s.copy(lists = s.lists.filterNot { it.list.id == id }, items = s.items.filterNot { it.listId == id }) }
         ListDeleted(id)
     }
 
@@ -248,7 +210,6 @@ class FakeListOperations(
 
     override suspend fun editItem(id: ListItemId, title: String): ItemResult = write("editItem") {
         val item = state.value.items.firstOrNull { it.id == id }
-        if (item != null) requireNoTrip(item.listId)
         val text = when (val valid = validateListText(title)) {
             is ListTextValidationResult.Invalid -> return@write ListTextRejected(valid.error)
             is ListTextValidationResult.Valid -> valid.text
@@ -260,9 +221,7 @@ class FakeListOperations(
     }
 
     override suspend fun deleteItem(id: ListItemId): ItemResult = write("deleteItem") {
-        val item = state.value.items.firstOrNull { it.id == id }
-        if (item != null) requireNoTrip(item.listId)
-        if (item == null) return@write ItemNotFound(id)
+        val item = state.value.items.firstOrNull { it.id == id } ?: return@write ItemNotFound(id)
         update { s -> s.copy(items = renumber(s.items.filterNot { it.id == id }, item.listId)) }
         ItemDeleted(id)
     }
@@ -270,7 +229,6 @@ class FakeListOperations(
     override suspend fun moveItem(id: ListItemId, toIndex: Int): ItemResult = write("moveItem") {
         val item = state.value.items.firstOrNull { it.id == id }
         if (item != null) {
-            requireNoTrip(item.listId)
             val count = state.value.items.count { it.listId == item.listId }
             require(toIndex in 0 until count) { "Index $toIndex is outside 0 until $count" }
         }
@@ -291,7 +249,8 @@ class FakeListOperations(
         require(kindOf(item.listId) == ListKind.LIST) { "Only a List supports check-off" }
         val task = item.linkedTaskId?.let { taskId -> tasks.tasks.firstOrNull { it.id == taskId } }
         if (task != null) {
-            val result: TaskChangeResult = if (checked) tasks.completeTask(task.id) else tasks.reopenTask(task.id)
+            // The shared completion path (plan 003 section 13): the task fake plans the checklist ticks (U-1), not the planner call.
+            val result: TaskChangeResult = if (checked) tasks.completeLinked(task.id) else tasks.reopenLinked(task.id)
             return@write when (result) {
                 is TaskUpdated -> ItemUpdated(readItem(item))
                 is TaskUnchanged -> ItemUnchanged(readItem(item))
@@ -323,86 +282,18 @@ class FakeListOperations(
     override suspend fun addFromTasks(listId: ListId, taskIds: Set<TaskId>): ImportResult {
         importRequests += listId to taskIds
         return write("addFromTasks") {
-            val list = state.value.lists.firstOrNull { it.list.id == listId } ?: return@write ListNotFound(listId)
-            requireNoTrip(list.list.id)
+            if (state.value.lists.none { it.list.id == listId }) return@write ListNotFound(listId)
             val stored = tasks.tasks.associateBy { it.id }
             val found = taskIds.mapNotNull { stored[it] }.sortedWith(ImportCandidateOrder)
             val onList = state.value.items.filter { it.listId == listId }.map { it.title }.toSet()
-            val titles = found.map { it.title.trim() }.distinct()
-            val fresh = titles.filterNot { it in onList }
+            val seen = mutableSetOf<String>()
+            val titles = found.map { it.title.trim() }
+            val alreadyOnList = titles.count { it in onList }
+            val fresh = titles.filter { it !in onList && seen.add(it) }
+            val repeated = titles.size - alreadyOnList - fresh.size
             val added = fresh.map { appendItem(listId, it) }
-            ItemsImported(added.map(::readItem), titles.size - fresh.size, taskIds - found.map { it.id }.toSet())
+            ItemsImported(added.map(::readItem), alreadyOnList, repeated, taskIds - found.map { it.id }.toSet())
         }
-    }
-
-    // Trips
-
-    override suspend fun startTrip(listId: ListId): TripResult = write("startTrip") {
-        val list = state.value.lists.firstOrNull { it.list.id == listId } ?: return@write ListNotFound(listId)
-        require(list.list.kind.supportsTrips) { "A ${list.list.kind.id} list has no trips" }
-        state.value.trips.firstOrNull { it.listId == listId }?.let { return@write TripAlreadyActive(tripOf(it, state.value)) }
-        val trip = TripRow(TripId(newId("trip")), listId, TripPhase.PREPARING)
-        update { s ->
-            val snapshot = s.items.filter { it.listId == listId }.sortedBy { it.position }.mapIndexed { index, item ->
-                TripItemRow(TripItemId(newId("trip-item")), trip.id, item.id, item.title, index, skipped = false, boughtAt = null)
-            }
-            s.copy(trips = s.trips + trip, tripItems = s.tripItems + snapshot)
-        }
-        TripStarted(tripOf(trip, state.value))
-    }
-
-    override suspend fun setTripItemSkipped(id: TripItemId, skipped: Boolean): TripResult = write("setTripItemSkipped") {
-        val row = state.value.tripItems.firstOrNull { it.id == id } ?: return@write TripItemNotFound(id)
-        if (row.skipped == skipped) return@write TripUnchanged(tripById(row.tripId))
-        // Skip wins over bought: a skipped row is never also bought.
-        replaceTripItem(row.copy(skipped = skipped, boughtAt = if (skipped) null else row.boughtAt))
-        TripUpdated(tripById(row.tripId))
-    }
-
-    override suspend fun addTripExtra(tripId: TripId, title: String): TripResult = write("addTripExtra") {
-        val text = when (val valid = validateListText(title)) {
-            is ListTextValidationResult.Invalid -> return@write ListTextRejected(valid.error)
-            is ListTextValidationResult.Valid -> valid.text
-        }
-        if (state.value.trips.none { it.id == tripId }) return@write TripNotFound(tripId)
-        update { s ->
-            val position = s.tripItems.filter { it.tripId == tripId }.maxOfOrNull { it.position + 1 } ?: 0
-            s.copy(
-                tripItems = s.tripItems +
-                    TripItemRow(TripItemId(newId("trip-item")), tripId, null, text, position, skipped = false, boughtAt = null),
-            )
-        }
-        TripUpdated(tripById(tripId))
-    }
-
-    override suspend fun removeTripExtra(id: TripItemId): TripResult = write("removeTripExtra") {
-        val row = state.value.tripItems.firstOrNull { it.id == id } ?: return@write TripItemNotFound(id)
-        require(row.sourceItemId == null) { "Only a one-off extra can be removed from a trip" }
-        update { s -> s.copy(tripItems = s.tripItems.filterNot { it.id == id }) }
-        TripUpdated(tripById(row.tripId))
-    }
-
-    override suspend fun setTripPhase(tripId: TripId, phase: TripPhase): TripResult = write("setTripPhase") {
-        val trip = state.value.trips.firstOrNull { it.id == tripId } ?: return@write TripNotFound(tripId)
-        if (trip.phase == phase) return@write TripUnchanged(tripById(tripId))
-        update { s -> s.copy(trips = s.trips.map { if (it.id == tripId) it.copy(phase = phase) else it }) }
-        TripUpdated(tripById(tripId))
-    }
-
-    override suspend fun setTripItemBought(id: TripItemId, bought: Boolean): TripResult = write("setTripItemBought") {
-        val row = state.value.tripItems.firstOrNull { it.id == id } ?: return@write TripItemNotFound(id)
-        require(!(bought && row.skipped)) { "A skipped trip item cannot be bought" }
-        if ((row.boughtAt != null) == bought) return@write TripUnchanged(tripById(row.tripId))
-        replaceTripItem(row.copy(boughtAt = if (bought) clock.now() else null))
-        TripUpdated(tripById(row.tripId))
-    }
-
-    override suspend fun finishTrip(tripId: TripId): TripResult = write("finishTrip") {
-        if (state.value.trips.none { it.id == tripId }) return@write TripNotFound(tripId)
-        update { s ->
-            s.copy(trips = s.trips.filterNot { it.id == tripId }, tripItems = s.tripItems.filterNot { it.tripId == tripId })
-        }
-        TripFinished(tripId)
     }
 
     // Internals
@@ -417,16 +308,29 @@ class FakeListOperations(
 
     private fun update(change: (State) -> State) {
         state.value = change(state.value)
+        publishTemplates()
+    }
+
+    /** Mirrors the repository: every Checklist-kind list, oldest first, is a template for the task editor. */
+    private fun publishTemplates() {
+        val s = state.value
+        tasks.publishTemplates(
+            s.lists.filter { it.list.kind == ListKind.CHECKLIST }
+                .sortedWith(compareBy({ it.list.createdAt }, { it.list.id.value }))
+                .map { row ->
+                    ChecklistTemplate(
+                        listId = row.list.id,
+                        name = row.list.name,
+                        items = s.items.filter { it.listId == row.list.id }.sortedBy { it.position }
+                            .map { TemplateItem(it.id, it.title) },
+                    )
+                },
+        )
     }
 
     private fun newId(prefix: String): String = "$prefix-${(++nextId).toString().padStart(4, '0')}"
 
     private fun kindOf(listId: ListId): ListKind? = state.value.lists.firstOrNull { it.list.id == listId }?.list?.kind
-
-    /** The trip lock (U-6): reusable items of a list with an active trip cannot change. */
-    private fun requireNoTrip(listId: ListId) {
-        require(state.value.trips.none { it.listId == listId }) { "The list has an active trip" }
-    }
 
     private fun createListNow(name: String, kind: ListKind): ListResult {
         val text = when (val valid = validateListText(name)) {
@@ -441,7 +345,6 @@ class FakeListOperations(
 
     private fun addItemNow(listId: ListId, title: String): ItemResult {
         val list = state.value.lists.firstOrNull { it.list.id == listId }
-        if (list != null) requireNoTrip(listId)
         val text = when (val valid = validateListText(title)) {
             is ListTextValidationResult.Invalid -> return ListTextRejected(valid.error)
             is ListTextValidationResult.Valid -> valid.text
@@ -459,10 +362,6 @@ class FakeListOperations(
 
     private fun replaceItem(row: ItemRow) {
         update { s -> s.copy(items = s.items.map { if (it.id == row.id) row else it }) }
-    }
-
-    private fun replaceTripItem(row: TripItemRow) {
-        update { s -> s.copy(tripItems = s.tripItems.map { if (it.id == row.id) row else it }) }
     }
 
     private fun renumber(items: List<ItemRow>, listId: ListId): List<ItemRow> {
@@ -487,18 +386,8 @@ class FakeListOperations(
     private fun detail(s: State, all: List<Task>, id: ListId): ListDetail? {
         val list = s.lists.firstOrNull { it.list.id == id } ?: return null
         val items = s.items.filter { it.listId == id }.sortedBy { it.position }.map { readItem(it, all) }
-        return ListDetail(list.list, items, s.trips.firstOrNull { it.listId == id }?.let { tripOf(it, s) })
+        return ListDetail(list.list, items)
     }
-
-    private fun tripOf(row: TripRow, s: State): Trip = Trip(
-        id = row.id,
-        phase = row.phase,
-        items = s.tripItems.filter { it.tripId == row.id }.sortedBy { it.position }.map {
-            TripItem(it.id, it.sourceItemId, it.title, it.skipped, it.boughtAt)
-        },
-    )
-
-    private fun tripById(id: TripId): Trip = tripOf(checkNotNull(state.value.trips.firstOrNull { it.id == id }), state.value)
 
     private companion object {
         /** A week after every week a test uses, to read every unfinished week-assigned task. */

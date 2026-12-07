@@ -1,16 +1,27 @@
 package app.dayflow.planner
 
+import app.dayflow.lists.ChecklistTemplate
+import app.dayflow.lists.ListId
+import app.dayflow.lists.TemplateItem
 import app.dayflow.reminder.NotificationAccess
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
+import app.dayflow.task.ChecklistDraftItem
+import app.dayflow.task.ChecklistItemId
+import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.Task
+import app.dayflow.task.TaskChecklist
+import app.dayflow.task.TaskContentMode
+import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputError
 import app.dayflow.task.TaskInputField
 import app.dayflow.task.TaskInputValidationResult
 import app.dayflow.task.WeekStart
+import app.dayflow.task.contains
+import app.dayflow.task.validateTaskDraft
 import app.dayflow.task.validateTaskInput
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -56,10 +67,18 @@ data class WeeklyPlannerUiState(
     /** Whether the "Overdue" section is open; it starts collapsed and is reset when the date changes. */
     val isOverdueExpanded: Boolean = false,
     /**
-     * The screen under the editor: the weekly planner (home), the Inbox, the review or the history. Kept for the
-     * ViewModel's lifetime, so it survives rotation; a fresh process opens on [PlannerDestination.Week].
+     * The screen under the editor: the Weekly or Inbox tab, or the review, the history or Lists opened from the Profile
+     * menu. Kept for the ViewModel's lifetime, so it survives rotation; a fresh process opens on
+     * [PlannerDestination.Week].
      */
     val destination: PlannerDestination = PlannerDestination.Week,
+    /**
+     * The bottom bar's tab: the one showing ([destination] Week or Inbox), or, while the review, the history or Lists
+     * shows, the tab it was opened from, which Back returns to. Not kept across process death (D-25).
+     */
+    val tab: PlannerTab = PlannerTab.Week,
+    /** Whether the Profile menu (anchored to the Profile button of Weekly and Inbox) is open. */
+    val isProfileMenuOpen: Boolean = false,
     /** The Inbox (tasks with no week, finished or not, in Inbox order); observed for the ViewModel's lifetime. */
     val inbox: TaskListState = TaskListState.Loading,
     /** Whether the Inbox's "Completed (N)" section is open; it starts collapsed. */
@@ -79,6 +98,8 @@ data class WeeklyPlannerUiState(
      * ViewModel's injected clock and time zone. Refreshed with every list emission, navigation and date check.
      */
     val reminderNow: LocalDateTime = LocalDateTime(today, kotlinx.datetime.LocalTime(0, 0)),
+    /** Every Checklist template, for the editor's template dropdown; observed for the ViewModel's lifetime. */
+    val checklistTemplates: List<ChecklistTemplate> = emptyList(),
 ) {
     /** Whether [task]'s row shows the small bell: an unfinished task whose reminder is after [reminderNow]. */
     fun showsReminderBell(task: Task): Boolean = task.hasUpcomingReminder(reminderNow)
@@ -97,10 +118,17 @@ data class WeeklyPlannerUiState(
 }
 
 /**
- * The screens the planner shows under the editor. The weekly planner is home; system Back returns to it. [Lists] is
- * drawn from the lists ViewModel's own state; the planner only records that it shows.
+ * The screens the planner shows under the editor. [Week] and [Inbox] are the bottom bar's tabs; [Review], [History]
+ * and [Lists] open from the Profile menu and Back returns to the tab they were opened from. [Lists] is drawn from the
+ * lists ViewModel's own state; the planner only records that it shows.
  */
 enum class PlannerDestination { Week, Inbox, Review, History, Lists }
+
+/** The bottom bar's selectable tabs (its right-hand item is disabled and has none). Weekly is home. */
+enum class PlannerTab(val destination: PlannerDestination) {
+    Week(PlannerDestination.Week),
+    Inbox(PlannerDestination.Inbox),
+}
 
 /** A list observed outside the selected week: the Inbox or the review. */
 sealed interface TaskListState {
@@ -130,8 +158,30 @@ sealed interface HistoryState {
 /**
  * The open week chooser: moving [taskIds] (an Inbox task's Schedule, or the review's selection) to [week], which starts
  * on the current week. [isMoving] is set while the move waits for storage; the chooser then ignores further input.
+ * [conflict] is the deadline dialog shown over it after the move returned conflicts (section 9); [isPickingDate] shows
+ * the bounded date picker of the single-task dialog's "Choose date".
  */
-data class WeekChooserState(val taskIds: Set<TaskId>, val week: WeekStart, val isMoving: Boolean = false)
+data class WeekChooserState(
+    val taskIds: Set<TaskId>,
+    val week: WeekStart,
+    val isMoving: Boolean = false,
+    val conflict: MoveConflict? = null,
+    val isPickingDate: Boolean = false,
+    /** The deadline choices confirmed so far for this move; a conflict found later adds to them. */
+    val deadlines: Map<TaskId, DeadlineChoice> = emptyMap(),
+)
+
+/**
+ * Tasks whose deadlines fall outside the chooser's week, as storage reported them. A single-task move ([isBulk] false)
+ * offers Choose date, Clear deadline and Cancel; a bulk move (U-3) offers the same weekday, Clear deadlines and Cancel.
+ */
+data class MoveConflict(val tasks: List<Task>, val isBulk: Boolean) {
+    /** Clear is offered only when no conflicting task belongs to a series (an occurrence needs a date). */
+    val canClear: Boolean get() = tasks.none { it.occurrence != null }
+
+    /** Whether the dialog adds "Reminders move with their deadlines." */
+    val hasReminder: Boolean get() = tasks.any { it.reminderAt != null }
+}
 
 /** A one-shot request to ask for notification permission. [id] is unique per request. */
 data class NotificationRequest(val id: Long)
@@ -174,8 +224,13 @@ data class FieldFocusRequest(val id: Long, val field: TaskInputField)
 
 /**
  * The editor's values. A new task always starts with a category (category-first creation, D-27, superseding D-24).
- * [dueDate], [week] and [reminderAt] are independent; a non-null [repeat] needs a [dueDate] and a [week]. A null [week]
- * is the Inbox ("No week").
+ * A non-null [repeat] needs a [dueDate] and a [week]; a [dueDate] must fall inside a non-null [week] (section 9, except a
+ * grandfathered stored mismatch). A null [week] is the Inbox ("No week").
+ *
+ * The Notes slot holds both modes' content in the draft (U-2); only [contentMode] is stored. The checklist Save stores is
+ * [willAttach]: [checklist] (an existing task's items, renamed or removed in the draft, and items added from its
+ * template), then [template]'s selected items, then [oneOffItems]. Item ids are generated once, so a retried save never
+ * duplicates items.
  */
 data class EditorFields(
     val title: String,
@@ -185,7 +240,38 @@ data class EditorFields(
     val dueDate: LocalDate? = null,
     val repeat: RepeatRule? = null,
     val reminderAt: LocalDateTime? = null,
-)
+    val contentMode: TaskContentMode = TaskContentMode.NOTES,
+    val checklist: List<ChecklistDraftItem> = emptyList(),
+    val template: TemplateDraft? = null,
+    val oneOffItems: List<ChecklistDraftItem> = emptyList(),
+) {
+    /** The checklist Save stores, in order. */
+    val willAttach: List<ChecklistDraftItem>
+        get() = checklist + template?.selectedItems.orEmpty() + oneOffItems
+}
+
+/** The template chosen in the editor's dropdown and its items, each preselected, with ids generated on choosing it. */
+data class TemplateDraft(val listId: ListId, val name: String, val choices: List<TemplateChoice>) {
+    val selectedItems: List<ChecklistDraftItem> get() = choices.filter { it.isSelected }.map { it.item }
+}
+
+/** One item of a [TemplateDraft]: the draft item it attaches and whether it is selected. */
+data class TemplateChoice(val item: ChecklistDraftItem, val isSelected: Boolean = true)
+
+/** The U-2 question Save asks when the mode not being saved holds content. */
+sealed interface ContentRemovalPrompt {
+    /** "Remove the notes?" */
+    data object Notes : ContentRemovalPrompt
+
+    /** "Remove the checklist? [checked] of [total] items are checked." */
+    data class Checklist(val checked: Int, val total: Int) : ContentRemovalPrompt
+}
+
+/**
+ * The editor's deadline outside its week (section 9): [due] is not in [week]. A [isGrandfathered] mismatch is a stored
+ * one (C-1) whose week and due date are unchanged; it is shown but does not block Save.
+ */
+data class DeadlineConflictNotice(val due: LocalDate, val week: WeekStart, val isGrandfathered: Boolean)
 
 sealed interface EditorTarget {
     data object New : EditorTarget
@@ -287,8 +373,93 @@ data class TaskEditorState(
     val reminderError: ReminderError? = null,
     /** Whether the reminder the editor opened with had already passed; shown with "(passed)" while unchanged. */
     val initialReminderPassed: Boolean = false,
+    /** The stored checklist of an existing task, observed live while the editor shows; its ticks are written at once. */
+    val storedChecklist: TaskChecklist? = null,
+    /** False until an existing task's stored checklist has loaded into the draft; checklist edits wait for it. */
+    val isChecklistLoaded: Boolean = true,
+    /** Items whose immediate tick waits for storage; their checkboxes are off meanwhile. */
+    val pendingTicks: Set<ChecklistItemId> = emptySet(),
+    /** The "Add item for this task" field's text, kept when it is rejected. */
+    val newItemText: String = "",
+    /** The "Add item for this task" field's rejection (blank or too long); cleared when the text changes. */
+    val newItemError: TaskInputError? = null,
+    /** The open U-2 question; null while none shows. */
+    val contentRemovalPrompt: ContentRemovalPrompt? = null,
+    /** The stored checklist could not be read; Save waits and the section offers Try again. */
+    val checklistLoadFailed: Boolean = false,
 ) {
-    val hasUnsavedChanges: Boolean get() = fields != initial
+    /**
+     * The template an existing checklist task's items came from (its first item with a source list), for the
+     * "From “{template}”" line; null when there is none or it no longer exists (section 8, 14b).
+     */
+    fun sourceTemplate(templates: List<ChecklistTemplate>): ChecklistTemplate? {
+        val id = storedChecklist?.items?.firstNotNullOfOrNull { it.sourceListId } ?: return null
+        return templates.firstOrNull { it.listId.value == id }
+    }
+
+    /** [sourceTemplate]'s items not yet attached in the draft (no item has them as source), for "Add from template". */
+    fun templateItemsToAdd(templates: List<ChecklistTemplate>): List<TemplateItem> {
+        val template = sourceTemplate(templates) ?: return emptyList()
+        val attached = fields.willAttach.mapNotNullTo(mutableSetOf()) { it.sourceItemId }
+        return template.items.filter { it.id.value !in attached }
+    }
+
+    /** Typed but not yet added item text counts as an unsaved change; ticks never do (they are stored at once). */
+    val hasUnsavedChanges: Boolean get() = fields != initial || newItemText.isNotBlank()
+
+    /** Whether [id] is a stored item of the task (not one added in this draft), so it can be ticked now. */
+    fun isStoredItem(id: ChecklistItemId): Boolean = storedChecklist?.items?.any { it.id == id } == true
+
+    /** Whether the stored item [id] is ticked; draft-only items are never ticked. */
+    fun isItemChecked(id: ChecklistItemId): Boolean =
+        storedChecklist?.items?.firstOrNull { it.id == id }?.isChecked == true
+
+    /** The draft as Save sends it: only the selected mode's content (U-2). */
+    fun toDraft(): TaskDraft {
+        val isChecklist = fields.contentMode == TaskContentMode.CHECKLIST
+        return TaskDraft(
+            title = fields.title,
+            categoryId = fields.category.id,
+            notes = if (isChecklist) null else fields.notes,
+            weekStart = fields.week,
+            dueDate = fields.dueDate,
+            repeat = fields.repeat,
+            reminderAt = fields.reminderAt,
+            contentMode = fields.contentMode,
+            checklist = if (isChecklist) fields.willAttach else emptyList(),
+        )
+    }
+
+    /**
+     * The deadline outside its week, shown under Due date whenever there is one; null when the deadline fits (or there is
+     * no week or no deadline). Grandfathered when an existing task keeps its stored week and due date (C-1).
+     */
+    val deadlineConflict: DeadlineConflictNotice?
+        get() {
+            val week = fields.week ?: return null
+            val due = fields.dueDate ?: return null
+            if (week.contains(due)) return null
+            val stored = task
+            val grandfathered = stored != null && stored.weekStart == week && stored.dueDate == due
+            return DeadlineConflictNotice(due, week, grandfathered)
+        }
+
+    /** I3: an unfinished existing task whose draft keeps only ticked items (at least one) shows the notice. */
+    val showsAllCheckedNotice: Boolean
+        get() {
+            val stored = task ?: return false
+            if (stored.isCompleted || fields.contentMode != TaskContentMode.CHECKLIST) return false
+            val items = fields.willAttach
+            return items.isNotEmpty() && items.all { isItemChecked(it.id) }
+        }
+
+    /** I5: a completed existing task whose draft adds at least one item says that Save reopens it. */
+    val showsReopenNotice: Boolean
+        get() {
+            val stored = task ?: return false
+            if (!stored.isCompleted || fields.contentMode != TaskContentMode.CHECKLIST) return false
+            return fields.willAttach.any { !isStoredItem(it.id) }
+        }
 
     /**
      * Whether "Move to Inbox" is offered: the task has a week, no repeat is set and the task was never part of a series
@@ -309,12 +480,28 @@ data class TaskEditorState(
     val errors: List<TaskInputError>
         get() {
             if (!showValidation) return emptyList()
-            val local = when (val result = validateTaskInput(fields.title, fields.category.id, fields.notes)) {
-                is TaskInputValidationResult.Invalid -> result.errors
-                is TaskInputValidationResult.Valid -> emptyList()
-            }
+            val local = localErrors()
             return local.ifEmpty { rejectedErrors }
         }
+
+    /**
+     * The shared checks of the draft Save would send: [validateTaskInput] (notes only in Notes mode), then
+     * [validateTaskDraft] (checklist item titles, the week-bounded deadline with grandfathering).
+     */
+    fun localErrors(): List<TaskInputError> {
+        val draft = toDraft()
+        val input = when (val result = validateTaskInput(draft.title, draft.categoryId, draft.notes)) {
+            is TaskInputValidationResult.Invalid -> result.errors
+            is TaskInputValidationResult.Valid -> emptyList()
+        }
+        return input + validateTaskDraft(draft, task)
+    }
+
+    /** The error of the checklist item at [index] of [EditorFields.willAttach], or null. */
+    fun checklistItemError(index: Int): TaskInputError? = errors.firstOrNull {
+        (it is TaskInputError.ChecklistItemBlank && it.index == index) ||
+            (it is TaskInputError.ChecklistItemTooLong && it.index == index)
+    }
 
     fun errorFor(field: TaskInputField): TaskInputError? = errors.firstOrNull { it.field == field }
 }
@@ -347,8 +534,21 @@ sealed interface PlannerMessage {
     /** "Moved N tasks to {range}"; with [count] 0 every task was gone. Action (only when [count] > 0): Show [week]. */
     data class MovedTasks(override val id: Long, val count: Int, val week: WeekStart) : PlannerMessage
 
-    /** A move failed. Action: Retry, which moves [taskIds] to [week] again. */
-    data class MoveFailed(override val id: Long, val taskIds: Set<TaskId>, val week: WeekStart) : PlannerMessage
+    /** A move failed. Action: Retry, which moves [taskIds] to [week] again with the same [deadlines] choices. */
+    data class MoveFailed(
+        override val id: Long,
+        val taskIds: Set<TaskId>,
+        val week: WeekStart,
+        val deadlines: Map<TaskId, DeadlineChoice> = emptyMap(),
+    ) : PlannerMessage
+
+    /** "Couldn't update “{title}”." for a failed immediate tick. Action: Retry, which sets [checked] again. */
+    data class ChecklistTickFailed(
+        override val id: Long,
+        val itemId: ChecklistItemId,
+        val title: String,
+        val checked: Boolean,
+    ) : PlannerMessage
 
     /** A reminder's task could not be opened because it no longer exists. */
     data class OpenedTaskMissing(override val id: Long) : PlannerMessage

@@ -7,24 +7,20 @@ import app.dayflow.lists.ListItemId
 import app.dayflow.lists.ListKind
 import app.dayflow.lists.ListSummary
 import app.dayflow.lists.ListTextError
-import app.dayflow.lists.TripId
-import app.dayflow.lists.TripItemId
-import app.dayflow.lists.TripPhase
 import app.dayflow.task.Category
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
 
 /**
- * Everything Lists shows. Kept for the ViewModel's lifetime, so it survives rotation but not process death (D-25); an
- * active trip itself is stored and restored from the database. Nothing here is shown optimistically: lists, items and
- * trips change only when storage emits.
+ * Everything Lists shows. Kept for the ViewModel's lifetime, so it survives rotation but not process death (D-25).
+ * Nothing here is shown optimistically: lists and items change only when storage emits.
  */
 data class ListsUiState(
     val screen: ListsScreen = ListsScreen.Overview,
     /** Every list, observed for the ViewModel's lifetime. */
     val lists: ListsOverviewState = ListsOverviewState.Loading,
-    /** The open list (with its trip), observed while [screen] is its detail or import. */
+    /** The open list, observed while [screen] is its detail or import. */
     val detail: ListDetailState = ListDetailState.Loading,
     /** Whether a List's "Done (N)" section is open; it starts collapsed whenever a list opens. */
     val isDoneExpanded: Boolean = false,
@@ -38,14 +34,10 @@ data class ListsUiState(
     val itemEdit: ItemEditDialog? = null,
     /** The item delete confirmation; null while hidden. */
     val deleteItemConfirm: DeleteItemConfirmation? = null,
-    /** The finish confirmation, asked only while chosen trip items are still unbought; null while hidden. */
-    val finishTripConfirm: FinishTripConfirmation? = null,
     /** The "Schedule as task" flow (category, then week); null while hidden. */
     val schedule: ScheduleFlow? = null,
     /** The pinned quick-add field of a list's detail. */
     val quickAdd: TextEntry = TextEntry(),
-    /** The trip's "Add extra" field. */
-    val extra: TextEntry = TextEntry(),
     /** Import candidates: every task, observed while the import shows. */
     val importCandidates: ImportCandidatesState = ImportCandidatesState.Loading,
     /** The import's selected tasks; nothing is preselected. */
@@ -53,7 +45,7 @@ data class ListsUiState(
     /** An import is waiting for storage; the import ignores further input meanwhile. */
     val isImporting: Boolean = false,
     /**
-     * Ids (list, item, trip or trip item, as their string value) with a write in flight. Their rows and actions are
+     * Ids (list or item, as their string value) with a write in flight. Their rows and actions are
      * off meanwhile, which is also the duplicate-tap guard.
      */
     val pending: Set<String> = emptySet(),
@@ -80,17 +72,13 @@ data class ListsUiState(
     fun isPending(id: ListId): Boolean = id.value in pending
 
     fun isPending(id: ListItemId): Boolean = id.value in pending
-
-    fun isPending(id: TripId): Boolean = id.value in pending
-
-    fun isPending(id: TripItemId): Boolean = id.value in pending
 }
 
 /** What Lists shows. Back goes from [Import] to [Detail], from [Detail] to [Overview], and from there to the week. */
 sealed interface ListsScreen {
     data object Overview : ListsScreen
 
-    /** A list: its items, or its active trip for a Shopping list or Checklist. */
+    /** A list and its items. */
     data class Detail(val listId: ListId) : ListsScreen
 
     /** "Add from tasks" for [listId]. */
@@ -140,7 +128,7 @@ sealed interface EntryProblem {
 /** A single-line text field with its problem and in-flight flag. [isSaving] is the duplicate-tap guard. */
 data class TextEntry(val text: String = "", val problem: EntryProblem? = null, val isSaving: Boolean = false)
 
-/** "New list": a name and one of the three kinds, fixed after creation (U-1). List is preselected. */
+/** "New list": a name and one of the kinds, fixed after creation (U-1). List is preselected. */
 data class NewListDialog(
     val name: String = "",
     val kind: ListKind = ListKind.LIST,
@@ -155,11 +143,8 @@ data class RenameListDialog(
     val isSaving: Boolean = false,
 )
 
-/**
- * The list delete question; [hasTrip] adds that the trip in progress is discarded, and only a [ListKind.LIST] (the
- * only kind with scheduled tasks) says that scheduled tasks stay.
- */
-data class DeleteListConfirmation(val listId: ListId, val name: String, val hasTrip: Boolean, val kind: ListKind)
+/** The list delete question; only a [ListKind.LIST] (the only kind with scheduled tasks) says scheduled tasks stay. */
+data class DeleteListConfirmation(val listId: ListId, val name: String, val kind: ListKind)
 
 data class ItemEditDialog(
     val itemId: ListItemId,
@@ -170,9 +155,6 @@ data class ItemEditDialog(
 
 /** The item delete question; [isLinked] adds that the scheduled task stays in the planner. */
 data class DeleteItemConfirmation(val itemId: ListItemId, val title: String, val isLinked: Boolean)
-
-/** The finish question while [unboughtCount] chosen items are not yet bought (or done). */
-data class FinishTripConfirmation(val tripId: TripId, val unboughtCount: Int, val kind: ListKind)
 
 /** "Schedule as task" (U-3): the category sheet, then the week chooser. [token] identifies one run of the flow. */
 sealed interface ScheduleFlow {
@@ -211,20 +193,6 @@ sealed interface ListWrite {
         ListWrite
 
     data class Import(val listId: ListId, val taskIds: Set<TaskId>) : ListWrite
-
-    data class StartTrip(val listId: ListId) : ListWrite
-
-    data class SetSkipped(val tripItemId: TripItemId, val title: String, val skipped: Boolean) : ListWrite
-
-    data class SetBought(val tripItemId: TripItemId, val title: String, val bought: Boolean) : ListWrite
-
-    data class AddExtra(val tripId: TripId, val title: String) : ListWrite
-
-    data class RemoveExtra(val tripItemId: TripItemId, val title: String) : ListWrite
-
-    data class SetPhase(val tripId: TripId, val phase: TripPhase) : ListWrite
-
-    data class FinishTrip(val tripId: TripId) : ListWrite
 }
 
 /** A snackbar message. [id] is unique per message, so identical failures are still reported separately. */
@@ -238,8 +206,17 @@ sealed interface ListsMessage {
     data class Scheduled(override val id: Long, val week: WeekStart, val category: Category, val taskId: TaskId) :
         ListsMessage
 
-    /** "Added N items", plus ", M already on the list" when [skippedDuplicates] > 0. */
-    data class Imported(override val id: Long, val added: Int, val skippedDuplicates: Int) : ListsMessage
+    /**
+     * The import's counts of selected tasks (plan 003 section 10): [added] items, tasks skipped because their title was
+     * [alreadyOnList] or [repeatedInSelection], and [missing] tasks that no longer exist.
+     */
+    data class Imported(
+        override val id: Long,
+        val added: Int,
+        val alreadyOnList: Int,
+        val repeatedInSelection: Int,
+        val missing: Int,
+    ) : ListsMessage
 
     /** "This item no longer exists." */
     data class ItemMissing(override val id: Long) : ListsMessage

@@ -1,0 +1,15 @@
+Assignment: D005, dayflow-implementer, W-impl-a (Implementer A, data and domain), new, implement (J1 + J1b)
+
+Goal and done condition: Land plan 003's J1 (additive interfaces) and then J1b (breaking changes) exactly as specified in docs/tasks/2026-12-06-navigation-task-checklists/plans/003-final.md section 13 ("J1: additive only" and "J1b: breaking changes"). Done when the whole `composeApp` module, including commonTest, androidHostTest and androidDeviceTest sources, compiles after J1b, with J1b's compile-only fixes in other owners' files listed. Product behaviour beyond what J1b's removals force is NOT part of this assignment (no schema v6, no checklist persistence, no UI features yet); stub new behaviour minimally (e.g. `validateTaskDraft` may return an empty list, new repository methods may be TODO-free minimal implementations or throw `NotImplementedError` only where no existing test path calls them). Existing tests that relied on removed trip behaviour are deleted or trimmed per J1b; do not weaken unrelated assertions.
+
+State: branch feat/2026-12-06-navigation-task-checklists, base 5292be1, no code changes yet. You are the only writer active (decision C-5); no other worker will touch files until you return.
+
+Decisions (binding): plan 003 sections 7, 8, 9, 13 (interfaces); owner answers U-1..U-4 and coordinator decisions C-1..C-5 in decisions.md. AGENTS.md architecture rules (no android.* in shared code, repository boundary, stable IDs, no enum ordinals, no destructive migration).
+
+Read: plans/003-final.md section 13 (and sections 7–10 for the semantics behind the signatures; plans/002-final.md and 001-draft.md only where 003 says "unchanged"). Code under apps/mobile/composeApp/src/{commonMain,commonTest,androidHostTest,androidDeviceTest}/kotlin/app/dayflow/.
+
+Ownership for this assignment: J1/J1b files in plan 003 section 13 (task/TaskChecklist.kt, task/DeadlineRule.kt, task/Task.kt, task/TaskResults.kt, task/TaskInputValidation.kt, data/TaskOperations.kt, data/TaskRepository.kt, data/ListOperations.kt, data/ListRepository.kt, data/ListDao.kt, data/ListMapping.kt, data/ListEntities.kt, lists/ListModels.kt, lists/ListResults.kt) plus compile-only fixes anywhere else in composeApp (including deleting lists/ui/TripScreen.kt, trip-only code in lists/ui, ListTripRepositoryTest.kt, trip cases in fakes/tests, switching `moveTask` callers to `moveTasks`). Do not edit docs or task records.
+
+Checks: you hold the only check slot. Run the compile tasks needed to prove the module (main + all test source sets) compiles, e.g. from apps/mobile `./gradlew :composeApp:compileAndroidHostTest :composeApp:compileAndroidDeviceTest` or the nearest existing task names (look them up; do not guess silently). Optionally run `:composeApp:testAndroidHostTest` once at the end and report the actual result; failures caused by intentionally removed behaviour must be listed, not hidden.
+
+Return: outcome; changed/deleted files grouped as (a) owned J1/J1b files and (b) compile-only fixes in other owners' files; exact commands and results; deviations from plan 003 signatures and why; Room/KSP observations if any; next action.

@@ -1,0 +1,80 @@
+package app.dayflow.planner
+
+import app.dayflow.task.WeekStart
+import app.dayflow.testing.testTask
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlinx.datetime.LocalDate
+
+/** The compact row's deadline (AC-102): the weekday in a week, a date outside it, the year only when it differs. */
+class CompactDueLabelTest {
+
+    private val today = LocalDate.parse("2026-12-09")
+    private val thisWeek = week("2026-12-07")
+    private val names = WeekdayNames.English
+
+    private fun task(due: String?, week: WeekStart? = thisWeek) =
+        testTask("t", weekStart = week, dueDate = due?.let(LocalDate::parse))
+
+    private fun label(task: app.dayflow.task.Task, style: RowDateStyle) = compactDueLabel(task, style, today, names)
+
+    @Test
+    fun aWeeklyRowShowsOnlyTheShortWeekdayAndSpeaksTheFullDate() {
+        val label = label(task("2026-12-11"), RowDateStyle.WEEKDAY)
+
+        assertEquals("Fri", label?.text)
+        assertEquals("Due Friday 11 December", label?.spoken)
+    }
+
+    @Test
+    fun aGrandfatheredDeadlineOutsideTheWeekNeverShowsABareWeekday() {
+        val label = label(task("2026-12-14"), RowDateStyle.WEEKDAY)
+
+        assertEquals("14 Dec", label?.text)
+        assertEquals("Due Monday 14 December, outside this week", label?.spoken)
+    }
+
+    @Test
+    fun aDeadlineOnTheFirstDayOutsideTheWeekIsADateAndOnTheLastDayInsideItIsAWeekday() {
+        assertEquals("Sun", label(task("2026-12-13"), RowDateStyle.WEEKDAY)?.text)
+        assertEquals("6 Dec", label(task("2026-12-06"), RowDateStyle.WEEKDAY)?.text)
+        assertEquals("Mon", label(task("2026-12-07"), RowDateStyle.WEEKDAY)?.text)
+    }
+
+    @Test
+    fun theDateStyleShowsTheWeekdayDayAndMonth() {
+        val label = label(task("2026-12-07", week = null), RowDateStyle.DATE)
+
+        assertEquals("Mon 7 Dec", label?.text)
+        assertEquals("Due Monday 7 December", label?.spoken)
+    }
+
+    @Test
+    fun aDifferentYearIsAddedToEveryDateForm() {
+        assertEquals("Mon 4 Jan 2027", label(task("2027-01-04", week = null), RowDateStyle.DATE)?.text)
+        assertEquals("Due Monday 4 January 2027", label(task("2027-01-04", week = null), RowDateStyle.DATE)?.spoken)
+        assertEquals("1 Jan 2027", label(task("2027-01-01"), RowDateStyle.WEEKDAY)?.text, "outside its week, in another year")
+    }
+
+    @Test
+    fun aWeeklyStyleRowWithoutAWeekFallsBackToTheDateStyle() {
+        assertEquals("Mon 7 Dec", label(task("2026-12-07", week = null), RowDateStyle.WEEKDAY)?.text)
+    }
+
+    @Test
+    fun noDeadlineAndTheNoneStyleShowNothingNotEvenAWeekday() {
+        assertNull(label(task(null), RowDateStyle.WEEKDAY))
+        assertNull(label(task(null), RowDateStyle.DATE))
+        assertNull(label(task("2026-12-09"), RowDateStyle.NONE))
+    }
+
+    @Test
+    fun theStyleOfEachRowKind() {
+        val t = task("2026-12-09")
+
+        assertEquals(RowDateStyle.WEEKDAY, PlannerRow.TaskItem(t).dateStyle())
+        assertEquals(RowDateStyle.DATE, PlannerRow.DueItem(t, DueSection.OVERDUE).dateStyle())
+        assertEquals(RowDateStyle.NONE, PlannerRow.DueItem(t, DueSection.TODAY).dateStyle())
+    }
+}

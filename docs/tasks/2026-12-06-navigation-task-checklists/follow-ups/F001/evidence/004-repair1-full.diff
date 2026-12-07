@@ -1,0 +1,127 @@
+diff --git a/apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskRepository.kt b/apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskRepository.kt
+index e0cbc0c..f958d14 100644
+--- a/apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskRepository.kt
++++ b/apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskRepository.kt
+@@ -105,9 +105,11 @@ import kotlinx.datetime.minus
+  *
+  * Content (U-2): a task stores either notes or its own checklist (`task_checklist_items`), as its `content_mode` says;
+  * a checklist task's notes are null and a notes task has no items. A save writes only the selected mode, removing the
+- * other mode's content in the same transaction. A series stores a content mode and template items
+- * (`series_checklist_items`); each occurrence it generates gets its own unchecked copy with new ids. Every transaction
+- * that deletes task rows ends with the orphan sweep ([TaskChecklistDao.deleteOrphans]).
++ * other mode's content in the same transaction. A series stores its content as one unit: a content mode, notes and
++ * template items (`series_checklist_items`); each occurrence it generates gets that unit, with its own unchecked copy
++ * of the items under new ids. A new series takes the draft's unit, except a split piece when the save left the content
++ * unchanged ([split]). Every transaction that deletes task rows ends with the orphan sweep
++ * ([TaskChecklistDao.deleteOrphans]).
+  *
+  * Completion: every complete and reopen goes through [TaskCompletionWriter] inside this repository's transaction
+  * (U-1, I1 to I5): completing ticks and flags the outstanding items, reopening unticks the flagged ones.
+@@ -299,8 +301,8 @@ class TaskRepository internal constructor(
+      * - [ChangeScope.THIS_OCCURRENCE] updates this row only; its occurrence date and series stay.
+      * - [ChangeScope.THIS_AND_FOLLOWING] without a repeat stops the series at this occurrence and deletes its later
+      *   unfinished occurrences; with a repeat it splits the series (see [split]). When nothing series-wide changed
+-     *   (title, category, notes, due date, reminder and repeat), it only updates this row, so a week-only change saves
+-     *   and no change returns [TaskUnchanged].
++     *   (title, category, notes, content mode, checklist structure, due date, reminder and repeat), it only updates this
++     *   row, so a week-only change saves and no change returns [TaskUnchanged].
+      *
+      * A task that does not repeat (no series, or its series stopped at or before it) is updated in place, keeping any
+      * stopped-series link as history; adding a repeat makes it the first occurrence of a new series (see [restart] when
+@@ -575,7 +577,8 @@ class TaskRepository internal constructor(
+         val now = clock.nowForStorage().toStorage()
+         val occurrence = stored.occurrence?.takeIf { it.repeatsAfter }
+         val storedStructure = checklistStructure(checklistDao.findItems(stored.id.value).map { it.toChecklistItem() })
+-        val contentChanged = details.contentMode != stored.contentMode ||
++        // Content is one unit (S-F1-1): mode, notes (null in checklist mode, as in Details) and checklist structure.
++        val contentChanged = details.contentMode != stored.contentMode || details.notes != stored.notes ||
+             checklistStructure(details.checklist) != storedStructure
+         return when {
+             occurrence == null && repeat == null -> readBack(stored.id, saveRow(stored.id, details, now))
+@@ -628,8 +631,9 @@ class TaskRepository internal constructor(
+      * 3. A new series N in the same chain, starting at P, is anchored at A, with the draft as template and E as its
+      *    last date, so a stop is never undone. A is the occurrence date D when the due date is unchanged (R-4; this row
+      *    keeps its own due date), else the new due date. N's reminder template is the draft's when the reminder changed
+-     *    in this save, else S's (C-2). N's content mode and checklist template items are the draft's when the content
+-     *    mode or checklist structure changed in this save ([contentChanged]), else a copy of S's (finding 3).
++     *    in this save, else S's (C-2). N's content (mode, notes and checklist template items, one unit, S-F1-1) is the
++     *    draft's when the mode, notes or checklist structure changed in this save ([contentChanged]), else a copy of
++     *    S's (finding 3), so the generated occurrences' mode, notes and items always agree.
+      * 4. This row moves to (N, A) with the draft's fields.
+      * 5. Completed occurrences of the chain dated on or after P, and stray unfinished ones past their own series' end,
+      *    move to N ([adoptFromChain]).
+@@ -664,6 +668,7 @@ class TaskRepository internal constructor(
+             startDate = position,
+             template = pieceTemplate(stored, details, old),
+             contentMode = if (contentChanged) details.contentMode.id else old.contentMode,
++            notes = if (contentChanged) details.notes else old.notes,
+         )
+         dao.insertSeries(series)
+         if (contentChanged) {
+@@ -968,8 +973,8 @@ class TaskRepository internal constructor(
+ 
+     /**
+      * A new series; without [chainId] it starts its own chain. Its chain position [startDate] defaults to [anchor].
+-     * [template] is its reminder template, null for none. [contentMode] defaults to the draft's; the caller writes its
+-     * template items right after inserting it.
++     * [template] is its reminder template, null for none. [contentMode] and [notes] default to the draft's; the caller
++     * writes its template items right after inserting it.
+      */
+     private fun newSeries(
+         details: Details,
+@@ -982,6 +987,7 @@ class TaskRepository internal constructor(
+         startDate: LocalDate = anchor,
+         template: ReminderTemplate?,
+         contentMode: String = details.contentMode.id,
++        notes: String? = details.notes,
+     ): TaskSeriesEntity {
+         val id = SeriesId.random().value
+         return TaskSeriesEntity(
+@@ -989,7 +995,7 @@ class TaskRepository internal constructor(
+             chainId = chainId ?: id,
+             title = details.title,
+             categoryId = details.category.id,
+-            notes = details.notes,
++            notes = notes,
+             repeatRule = rule.id,
+             anchorDate = anchor.toStorage(),
+             startDate = startDate.toStorage(),
+diff --git a/docs/DATA_MODEL.md b/docs/DATA_MODEL.md
+index 043dc0e..05e5dc1 100644
+--- a/docs/DATA_MODEL.md
++++ b/docs/DATA_MODEL.md
+@@ -80,7 +80,7 @@ Domain: `app.dayflow.task.TaskChecklist.kt`. Storage: `app.dayflow.data.TaskChec
+ - **Save.** `createTask` writes the task, its items and, for a repeat, the series and its items in one transaction; a failure writes nothing. An edit applies a diff by item id: new ids are inserted unchecked, missing ids deleted, existing ids get only `title` and `position`. A save never writes `checked_at` or `checked_by_completion` for an existing id, so a tick made during the session survives it.
+ - **Ticks.** `setChecklistItemChecked` is stored immediately. Ticking the last item of a non-empty checklist completes an unfinished task, and unticking an item reopens a completed one, both through `TaskCompletionWriter`, the one writer shared with `ListRepository` (a linked List item). A manual complete ticks and flags every outstanding item, and a manual reopen unticks the flagged items and clears every flag; unticking an item of a completed task reopens it and clears every flag without unticking the other items. An empty checklist never auto-completes, and a save that only removes items never completes a task. A save that inserts items into a completed task reopens it.
+ - **Mode (D-54).** Only the selected mode is stored; confirming the removal clears `tasks.notes` or deletes the task's items in the same transaction.
+-- **Series template.** Each new series gets its `content_mode` and items from the draft at create, when a repeat is added to a task with no series, and on re-enabling a repeat. A "This and following" split uses the draft when the mode or items changed, and otherwise copies the old piece's template. A checklist-only change counts as a series change. Generation copies the template only for rows whose insert actually created a row. A split deletes later unfinished occurrences with their ticks.
++- **Series template.** Each new series gets its `content_mode` and items from the draft at create, when a repeat is added to a task with no series, and on re-enabling a repeat. A "This and following" split takes the series' content as one unit (content mode, notes and checklist items). It uses the draft's unit when the save changed the mode, the notes (notes mode) or the checklist structure compared with the stored row, and otherwise copies the old piece's unit. A title-only edit therefore keeps the series' notes, even when this occurrence's own notes were changed earlier with "This occurrence". A checklist-only change counts as a series change. Generation copies the template only for rows whose insert actually created a row. A split deletes later unfinished occurrences with their ticks.
+ - **Orphan sweep.** Every transaction that deletes task rows (delete, stop, split, delete-following, the chain clearing) ends with a delete of `task_checklist_items` whose task no longer exists.
+ - **Progress.** `observeWeek`, `observeInbox`, `observeUnfinishedBefore`, `observeUnfinishedDueThrough` and `observeCompleted` compute `checklistProgress` in their own SQL, so a tick that does not complete the task re-emits them.
+ 
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 065d176..2a2fbdc 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -57,7 +57,7 @@ Updated 2026-12-07. Confirmed decisions come from the project discussion. Propos
+ | D-49 | Navigation. A bottom bar on Weekly and Inbox only: Inbox (left, no badge), Weekly (middle) and a right item that is disabled, named "Unavailable", with no action. A Profile icon at the top left of the header opens a menu: Lists, Completion history, Review unfinished tasks, Categories, Profile settings, with no counts. Categories and Profile settings are disabled entries with no screen; Review is always enabled. Review, History, Lists and the editor show no bar. Back from those screens returns to the tab they were opened from, on the same week. Back from Inbox returns to Weekly. Selecting a tab never changes the selected week. The shortcut chips are removed. No account, settings or category screen is added. | Owner prompt 001 (2026-12-06). Placement details are agent defaults pending owner review (P-33). Implemented in code. Device verification: see the task audit `docs/tasks/2026-12-06-navigation-task-checklists/`. |
+ | D-50 | Relative week label. "Current week", "Next week" or "Previous week" appears under the range for 0, +1 and −1 weeks; two or more weeks away shows the range alone. The accessible name is the range, then the label, then the return action. The arrows and tap-to-return are unchanged. | Owner prompt 001. Implemented. Supersedes the relative-label removal in D-33. |
+ | D-51 | List vs Checklist. List keeps the PR #20 behaviour (check-off, one linked task per item, two-way completion, Move up and Move down, import, safe unlinking). Checklist is a reusable template: rename, delete, add, edit, delete and reorder items, and "Add from tasks"; no check-off, scheduling or trips. The former Shopping list and Checklist kinds both become Checklist. Trips, the trip lock and the trip screen are removed. A template is used only in the task editor, and editing or deleting it never writes to task checklists. A trip in progress before the update cannot be resumed or converted; its rows stay unchanged and are never shown. | Owner prompt 001; owner answer U-4 ("The app is not live yet, so there shouldn't be any"). Keeping the trip rows is a coordinator reading (task decision C-2), open to owner review. Supersedes D-43, D-44, D-48 and the trip wording of D-42. Implemented. |
+-| D-52 | Task checklists. A task holds either notes or its own checklist (Notes \| Checklist choice in the Notes slot). A checklist can start from a Checklist template: items preselected, Select all and Clear, one-off items, "Will attach (N)". Items belong to one task, so two tasks from one template have distinct item IDs and independent progress. Ticks on an existing task are stored at once. A repeating task keeps a series checklist template, and each occurrence gets its own unchecked copy. "This and following" edits the template; a split discards ticks on the deleted future occurrences. | Owner prompt 001. Implemented (schema v6, P-32). |
++| D-52 | Task checklists. A task holds either notes or its own checklist (Notes \| Checklist choice in the Notes slot). A checklist can start from a Checklist template: items preselected, Select all and Clear, one-off items, "Will attach (N)". Items belong to one task, so two tasks from one template have distinct item IDs and independent progress. Ticks on an existing task are stored at once. A repeating task keeps a series checklist template, and each occurrence gets its own unchecked copy. "This and following" edits the template; a split takes content mode, notes and checklist items as one unit (the draft's when the save changed one of them, otherwise the old piece's) and discards ticks on the deleted future occurrences. | Owner prompt 001. Implemented (schema v6, P-32). A split's content rule (mode, notes and items as one unit) is from follow-up F001; keeping the series' notes after a title-only split (S-F1-2) is pending owner review. |
+ | D-53 | Checklist completion (U-1). Ticking the last item of a non-empty checklist completes the task through the normal completion path (History, reminder cancellation, linked List item); unticking an item reopens it. An empty checklist never auto-completes, and removing items never completes a task. A manual complete (checkbox, swipe, due overview, Inbox, or a linked List item) ticks every outstanding item; reopen unticks only the items that completion ticked. A save that adds items to a completed task reopens it. | Owner answer U-1 for the manual paths. The notice wording is a P-33 default. Implemented. |
+ | D-54 | Mode switching (U-2). Both modes stay in the draft while switching. Save asks "Remove the notes?" or "Remove the checklist? N of M items are checked." with Keep editing and Remove and save. Only the selected mode is stored. | Owner answer U-2. Implemented. |
+ | D-55 | Week-bounded deadlines. A task with a week has its due date inside that week; an Inbox task is unrestricted. The rule is enforced at the write boundary (create, an edit that changes the week or due date, and moves). Pickers allow only the task's week. A week change in the editor never changes the due date; a conflict shows inline with Pick date and Clear (not for repeating tasks) and blocks Save. Scheduling one Inbox task, or moving one task, offers Choose date, Clear deadline and Cancel. A bulk Review move with conflicts shows one dialog: "Use the same weekday in {range}", "Clear deadlines" (only when no conflicting task belongs to a series) and Cancel (U-3). Moving an occurrence needs a date in the destination week. **Pending owner review (task decision C-1):** existing v5 mismatches are grandfathered; the upgrade writes nothing, and a write that changes neither week nor due date keeps the mismatch. **Pending owner review (task decision C-4):** a move that sets a new deadline shifts the task's reminder by the same number of days at the same time of day. | Owner prompt 001 and answer U-3. Supersedes the independence in D-34, D-36 and D-37, and "keeps the deadline" in D-38. Implemented. |
+diff --git a/docs/V1_SPEC.md b/docs/V1_SPEC.md
+index fc4f24f..504215e 100644
+--- a/docs/V1_SPEC.md
++++ b/docs/V1_SPEC.md
+@@ -229,7 +229,7 @@ Status: **implemented in code** (D-49 to D-58, P-32, P-33; schema v6), an owner-
+ | AC-86 (migration) | Starting from a v5 fixture (one list of each kind, a linked item with a completed task and one with an unfinished task, a checked unlinked item, a dangling link, a shopping list with an in-progress trip, a checklist with a preparing trip): after the upgrade every list, item and trip-item column is unchanged except that the kinds `shopping` and `checklist` both read `checklist`; the trip rows are byte-identical and no screen or Lists read exposes them; tasks and series are unchanged with `content_mode = 'notes'`; the new tables are empty; upgrades from v1, v2, v3 and v4 through to v6 pass; `6.json` is committed with both trip tables; destructive fallback is off; a file stamped version 7 fails with Room's missing-migration error and keeps every row; a raw `shopping` kind written after the upgrade reads as Checklist. |
+ | AC-87 | Notes \| Checklist sits in the Notes slot. Checklist mode offers a template, every item preselected, toggles, Select all, Clear and one-off items; invalid text is rejected inline and kept. "Will attach (N)" matches what is stored, in order. `createTask` is atomic: a create whose item insert aborts (for example on a reused item id) leaves no task row. An existing task shows "From “{template}”" and offers that template's not-yet-attached items; neither shows once the template is deleted. |
+ | AC-88 | Two tasks made from "Usual groceries" share no item ids. A tick in one changes neither the other nor the template. |
+-| AC-89 (recurrence) | Every generated occurrence, including background ones, gets its own unchecked copy of the series template. The template comes from the draft at each of the four series-creation points (create with a repeat, adding a repeat, re-enabling a repeat, a split that changes mode or items; otherwise a split copies the old piece's template). A "This and following" edit that changes only the checklist updates the template and later unfinished occurrences. After a "This and following" edit that changes only the due date, the new piece's occurrences carry the old template's items. "This occurrence" changes only that row. A split discards ticks on the deleted future occurrences, and their replacements start unchecked. No orphan `task_checklist_items` remain after deletes, split, stop, delete-following or re-enable. |
++| AC-89 (recurrence) | Every generated occurrence, including background ones, gets its own unchecked copy of the series template. The template comes from the draft at each of the four series-creation points (create with a repeat, adding a repeat, re-enabling a repeat, and a split, which takes the series' content mode, notes and checklist items as one unit: the draft's when the save changed the mode, the notes (notes mode) or the checklist, otherwise the old piece's). A "This and following" edit that changes only the checklist updates the template and later unfinished occurrences. After a "This and following" edit that changes only the due date, or only the title, the new piece's occurrences carry the old piece's notes and checklist items, even when this occurrence's notes were changed earlier with "This occurrence". *Keeping the series' notes after a title-only split (task decision S-F1-2) is pending owner review.* "This occurrence" changes only that row. A split discards ticks on the deleted future occurrences, and their replacements start unchecked. No orphan `task_checklist_items` remain after deletes, split, stop, delete-following or re-enable. |
+ | AC-90 | Ticks in an existing task's editor are stored without Save and survive closing, reopening and a force-stop. A tick alone triggers no discard prompt. Tick an item, rename another, then Save: the tick is kept. The row shows "Checklist · 1/3", and a tick that does not complete the task updates the Weekly, Inbox and Review rows. |
+ | AC-91 (auto rules) | Ticking the last unchecked item of a non-empty checklist sets `completed_at` once, adds one History entry, cancels the task's alarm and notification, and shows the linked List item checked. Unticking reopens the task: `reopened_at` is set, the History entry goes and the linked item shows unchecked. An empty checklist never auto-completes. Removing an item in the draft so that every remaining item is ticked does not complete the task on Save; the editor shows "Every remaining item is checked. You can complete the task from its checkbox after saving." and the row shows 3/3, unfinished. |
+ | AC-92 (U-1) | For the checkbox, swipe, due overview, Inbox, and checking or unchecking a linked List item: complete ticks the outstanding items; reopen unticks exactly the items the completion ticked. A completed task has every item checked. A Save that adds items to a completed task reopens it and unticks those items; the editor says "Adding items reopens this task." A retry after an injected failure, and a database reopen, give the state of one successful call. |

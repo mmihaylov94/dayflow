@@ -76,6 +76,8 @@ data class Occurrence(
  * week. [occurrence] is set when the task belongs to a recurring series. [reminderAt] is the optional reminder, a local
  * wall-clock date and time at minute precision, independent of the week and the deadline. [reopenedAt] is when the
  * task was last reopened (its completion cleared), or null if it never was; only a reopen sets it (F1-1).
+ * [contentMode] is what the Notes slot stores (U-2); [checklistProgress] is set for a checklist task and null for a
+ * notes task.
  */
 data class Task(
     val id: TaskId,
@@ -90,6 +92,8 @@ data class Task(
     val occurrence: Occurrence? = null,
     val reminderAt: LocalDateTime? = null,
     val reopenedAt: Instant? = null,
+    val contentMode: TaskContentMode = TaskContentMode.NOTES,
+    val checklistProgress: ChecklistProgress? = null,
 ) {
     /** The persisted catalog key of [category]. */
     val categoryId: String get() = category.id
@@ -106,7 +110,8 @@ data class Task(
 /**
  * Raw task-editor input for create and edit. [title], [categoryId] and [notes] are validated by
  * [validateTaskInput] before anything is stored. A null [weekStart] puts the task in the Inbox. [reminderAt] is stored
- * at minute precision ([reminderMinute]).
+ * at minute precision ([reminderMinute]). [contentMode] selects what is stored in the Notes slot (U-2): [notes] or the
+ * [checklist] items in draft order, which [validateTaskDraft] checks together with the week-bounded deadline.
  *
  * Preconditions, checked by every [app.dayflow.data.TaskOperations] implementation before any write:
  * - a non-null [repeat] requires a non-null [dueDate], which becomes the series anchor, and a non-null [weekStart];
@@ -121,6 +126,8 @@ data class TaskDraft(
     val dueDate: LocalDate? = null,
     val repeat: RepeatRule? = null,
     val reminderAt: LocalDateTime? = null,
+    val contentMode: TaskContentMode = TaskContentMode.NOTES,
+    val checklist: List<ChecklistDraftItem> = emptyList(),
 )
 
 /**

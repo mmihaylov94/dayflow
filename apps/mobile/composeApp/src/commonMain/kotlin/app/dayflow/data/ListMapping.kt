@@ -7,11 +7,6 @@ import app.dayflow.lists.ListItem
 import app.dayflow.lists.ListItemId
 import app.dayflow.lists.ListKind
 import app.dayflow.lists.ListSummary
-import app.dayflow.lists.Trip
-import app.dayflow.lists.TripId
-import app.dayflow.lists.TripItem
-import app.dayflow.lists.TripItemId
-import app.dayflow.lists.TripPhase
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
 import kotlin.time.Instant
@@ -26,8 +21,7 @@ internal fun ListEntity.toItemList(): ItemList = ItemList(
     updatedAt = Instant.fromEpochMilliseconds(updatedAt),
 )
 
-internal fun ListSummaryRow.toSummary(): ListSummary =
-    ListSummary(list.toItemList(), itemCount, tripPhase?.let(::tripPhaseFromStorage))
+internal fun ListSummaryRow.toSummary(): ListSummary = ListSummary(list.toItemList(), itemCount)
 
 /**
  * Maps an item read through its link. A linked item whose task exists takes its check state from the task; a link to
@@ -51,21 +45,3 @@ internal fun ListItemRow.toListItem(): ListItem {
         link = link,
     )
 }
-
-internal fun ChecklistTripEntity.toTrip(items: List<ChecklistTripItemEntity>): Trip = Trip(
-    id = TripId(id),
-    phase = tripPhaseFromStorage(phase),
-    items = items.sortedWith(compareBy({ it.position }, { it.id })).map { it.toTripItem() },
-)
-
-internal fun ChecklistTripItemEntity.toTripItem(): TripItem = TripItem(
-    id = TripItemId(id),
-    sourceItemId = sourceItemId?.let(::ListItemId),
-    title = title,
-    skipped = skipped,
-    boughtAt = boughtAt?.let(Instant::fromEpochMilliseconds),
-)
-
-/** Reads a stored phase; an unknown value can only come from an out-of-band edit and fails loudly. */
-private fun tripPhaseFromStorage(value: String): TripPhase =
-    TripPhase.fromId(value) ?: throw IllegalStateException("Unknown trip phase '$value'")

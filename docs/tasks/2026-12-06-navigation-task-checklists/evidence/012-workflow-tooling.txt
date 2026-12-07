@@ -1,0 +1,15 @@
+Workflow definitions and required files are valid.
+✔ [closure] new delivery requires explicit valid remaining items and does not append on rejection (2881.0334ms)
+✔ [closure] publication reconciles open items without rewriting earlier evidence (3370.9145ms)
+✔ [closure] legacy delivery keeps unreconciled items visible without changing stored history (3524.2789ms)
+✔ [closure] reconciliation never bypasses worker joins or matching-head readiness (3937.8614ms)
+ℹ tests 229
+ℹ suites 0
+ℹ pass 227
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 2
+ℹ todo 0
+ℹ duration_ms 220018.6704
+
+[exited with code 0]

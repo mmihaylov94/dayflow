@@ -61,7 +61,7 @@ class WeeklyPlannerInboxTest {
     @Test
     fun addToInboxOpensAnEditorWithNoWeekAndKeepsNotesAndDeadline() = runTest {
         val vm = loadedViewModel()
-        vm.openInbox()
+        vm.selectTab(PlannerTab.Inbox)
 
         vm.openCategoryChooser()
         vm.chooseCategory(Category.PERSONAL_DEVELOPMENT)
@@ -121,7 +121,6 @@ class WeeklyPlannerInboxTest {
         val vm = loadedViewModel()
 
         assertEquals(setOf("a", "b"), vm.inboxTasks().map { it.id.value }.toSet())
-        assertEquals(PlannerShortcut.Inbox(1), vm.uiState.shortcuts().first())
         val rows = inboxRows(vm.inboxTasks(), vm.uiState.isInboxCompletedExpanded)
         assertEquals(listOf("inbox-a", "inbox-completed"), rows.map { it.key })
 
@@ -141,12 +140,12 @@ class WeeklyPlannerInboxTest {
             "a",
             weekStart = null,
             notes = "Two photos",
-            dueDate = LocalDate.parse("2026-12-20"),
+            dueDate = LocalDate.parse("2026-12-02"),
             category = Category.PERSONAL_DEVELOPMENT,
         )
         tasks.seed(inboxTask)
         val vm = loadedViewModel()
-        vm.openInbox()
+        vm.selectTab(PlannerTab.Inbox)
 
         vm.openScheduleChooser(inboxTask)
         assertEquals(WeekChooserState(setOf(inboxTask.id), thisWeek), vm.uiState.weekChooser)
@@ -160,7 +159,7 @@ class WeeklyPlannerInboxTest {
         assertEquals(inboxTask.id, moved.id)
         assertEquals(lastWeek, moved.weekStart)
         assertEquals("Two photos", moved.notes)
-        assertEquals(LocalDate.parse("2026-12-20"), moved.dueDate)
+        assertEquals(LocalDate.parse("2026-12-02"), moved.dueDate)
         assertEquals(Category.PERSONAL_DEVELOPMENT, moved.category)
         assertNull(vm.uiState.weekChooser)
         assertTrue(vm.inboxTasks().isEmpty())
@@ -172,7 +171,7 @@ class WeeklyPlannerInboxTest {
         val inboxTask = testTask("a", weekStart = null, notes = "n", dueDate = LocalDate.parse("2026-12-20"))
         tasks.seed(inboxTask)
         val vm = loadedViewModel()
-        vm.openInbox()
+        vm.selectTab(PlannerTab.Inbox)
         vm.startEditing(inboxTask)
         assertNull(vm.editor.fields.week)
 
@@ -225,7 +224,6 @@ class WeeklyPlannerInboxTest {
         assertEquals(1, tasks.completeCalls)
         assertNotNull(tasks.tasks.single().completedAt)
         assertEquals(emptyList(), assertIs<DueOverviewState.Loaded>(vm.uiState.dueOverview).dueToday)
-        assertEquals(PlannerShortcut.Inbox(0), vm.uiState.shortcuts().first())
         assertEquals(setOf(inboxTask.id), vm.inboxTasks().filter { it.isCompleted }.map { it.id }.toSet())
         assertTrue(vm.uiState.pendingCompletion.isEmpty())
     }
@@ -350,7 +348,7 @@ class WeeklyPlannerInboxTest {
         val inboxTask = testTask("a", weekStart = null)
         tasks.seed(inboxTask)
         val vm = loadedViewModel()
-        vm.openInbox()
+        vm.selectTab(PlannerTab.Inbox)
         vm.startEditing(inboxTask)
 
         vm.requestDeleteFromEditor()
