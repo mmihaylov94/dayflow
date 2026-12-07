@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 114,
+  "recorded_at": "2026-12-07T22:07:27.217Z",
+  "event": {
+    "type": "result",
+    "dispatch_id": "D050",
+    "outcome": "completed",
+    "result_path": "follow-ups/F002/agents/050-code-reviewer-closure-result.md",
+    "runtime_id": "a0d23a474a20c69a1"
+  },
+  "evidence": {
+    "path": "follow-ups/F002/agents/050-code-reviewer-closure-result.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "a1c342b732290682aa7f4eb59de76126001abf76cf17fef193f2b1dc65fde8b8"
+  }
+}

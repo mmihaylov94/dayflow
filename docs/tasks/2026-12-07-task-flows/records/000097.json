@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "sequence": 97,
+  "recorded_at": "2026-12-07T21:24:39.850Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D042",
+    "worker_id": "W-test",
+    "mode": "resume",
+    "role": "kordrun:test-writer",
+    "runtime_id": "adb6f797408241751",
+    "profile": null,
+    "phase": "reproduce",
+    "group": "F002-repro",
+    "dependencies": [],
+    "ownership": [
+      "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/planner/WeeklyPlannerRepositoryIntegrationTest.kt",
+      "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskSplitReminderTest.kt",
+      "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerEditorMoreTest.kt"
+    ],
+    "snapshot": "7a17448",
+    "prompt_path": "follow-ups/F002/agents/042-test-writer-g1-prompt.md",
+    "reason": null,
+    "profile_evidence": {
+      "schema": 1,
+      "role": "test-writer",
+      "config_record": 1,
+      "configured": {
+        "model": "sonnet",
+        "effort": "high",
+        "max_turns": 60
+      },
+      "effective": {
+        "model": "sonnet",
+        "effort": "high",
+        "max_turns": 60
+      },
+      "installed": {
+        "model": "sonnet",
+        "effort": "high",
+        "max_turns": 60
+      },
+      "requested": null,
+      "in_effect_from": "D012",
+      "in_effect": {
+        "model": {
+          "value": "sonnet",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "high",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 60,
+          "via": "definition"
+        }
+      },
+      "warnings": [],
+      "profile_change": null
+    }
+  },
+  "evidence": {
+    "path": "follow-ups/F002/agents/042-test-writer-g1-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "6923df6f6d08688edb94a36b76fa82ef2be9c43ea2f416fe7114094bd566a85e"
+  }
+}

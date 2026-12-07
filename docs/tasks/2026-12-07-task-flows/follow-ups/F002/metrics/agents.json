@@ -1,0 +1,1386 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-07T22:16:08.146Z",
+  "is_provisional": true,
+  "scope": {
+    "task_path": "docs/tasks/2026-12-07-task-flows",
+    "task_paths": [
+      "docs/tasks/2026-12-07-task-flows"
+    ],
+    "mode": "local_capture",
+    "follow_up": {
+      "id": "F002",
+      "measurement": "observed_time_window_not_exact_round_attribution",
+      "start_inclusive": "2026-12-07T21:22:07.140Z",
+      "end_exclusive": "2026-12-07T22:16:02.880Z",
+      "closed": true,
+      "recorded_elapsed_ms": 3235740,
+      "missing_timestamp_events_excluded": 0,
+      "session_ids": [
+        "20293999-3a61-4831-be3e-0e1ab43483a7"
+      ]
+    }
+  },
+  "coverage": {
+    "bound_sessions": 1,
+    "event_records": 193,
+    "unbound_event_records_excluded": 0,
+    "identical_event_records_discarded": 0,
+    "preserved_sessions": 0
+  },
+  "summary": {
+    "agent_rows": 4,
+    "unidentified_lifecycle_rows": 0,
+    "coordinator_rows": 1,
+    "other_rows": 2,
+    "api_request_count": 193,
+    "tokens": {
+      "input_tokens": 5492,
+      "output_tokens": 138007,
+      "cache_read_tokens": 43816616,
+      "cache_creation_tokens": 1857591
+    },
+    "token_field_coverage": {
+      "input_tokens": 193,
+      "output_tokens": 193,
+      "cache_read_tokens": 193,
+      "cache_creation_tokens": 193
+    },
+    "total_tokens": 45817706,
+    "observed_event_span_ms": 3226104,
+    "api_duration_ms": 1623097,
+    "duplicate_requests_discarded": 0,
+    "conflicting_request_duplicates": 0,
+    "requests_without_identity": 0
+  },
+  "notes": [
+    "Provisional snapshot: late, dropped or disabled telemetry may be missing; a stop hook does not prove complete capture.",
+    "Tokens are sums of observed API requests, including cache tokens. Agent-result final-request token counts are not used.",
+    "Request effort is separate from stop-hook effort settings. Configured/requested profiles are not proof of runtime selection.",
+    "Agent active time, observed event span and API-request time are different measures. Parallel durations are not task wall time.",
+    "Stopped means a lifecycle/result event was observed, not that review or task acceptance passed.",
+    "Follow-up F002: observed requests in the recorded window for explicitly bound parent sessions. This is not exact per-round attribution or active work time.",
+    "Entry requests, boundary-crossing calls, clock differences and delayed/missing telemetry limit this window. Late observations use their event timestamp; missing timestamps are excluded. Cumulative task totals remain authoritative observed totals."
+  ],
+  "agents": [
+    {
+      "task_path": "docs/tasks/2026-12-07-task-flows",
+      "session_id": "20293999-3a61-4831-be3e-0e1ab43483a7",
+      "agent_id": "a00037416d355843f",
+      "scope": "agent",
+      "query_source": "agent:custom",
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [
+        "claude-sonnet-5-5"
+      ],
+      "observed_request_efforts": [
+        "medium"
+      ],
+      "stop_hook_effort_settings": [],
+      "status": "lifecycle_missing",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-07T21:52:20.332Z",
+      "last_observed_at": "2026-12-07T21:56:49.195Z",
+      "observed_span_ms": 268863,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 9,
+      "api_duration_ms": 41718,
+      "tokens": {
+        "input_tokens": 22,
+        "output_tokens": 5887,
+        "cache_read_tokens": 1099225,
+        "cache_creation_tokens": 138107
+      },
+      "token_field_coverage": {
+        "input_tokens": 9,
+        "output_tokens": 9,
+        "cache_read_tokens": 9,
+        "cache_creation_tokens": 9
+      },
+      "total_tokens": 1243241,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "observed_requests_only",
+      "warnings": [
+        "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
+      ],
+      "observation_kind": "agent",
+      "source_generated_at": "2026-12-07T22:16:08.146Z",
+      "source_report_id": "43f6ba25-18a2-4606-b7cf-d85a8667ccf7"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-07-task-flows",
+      "session_id": "20293999-3a61-4831-be3e-0e1ab43483a7",
+      "agent_id": "a0d23a474a20c69a1",
+      "scope": "agent",
+      "query_source": "agent:custom",
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "observed_request_efforts": [
+        "xhigh"
+      ],
+      "stop_hook_effort_settings": [],
+      "status": "lifecycle_missing",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-07T21:52:26.068Z",
+      "last_observed_at": "2026-12-07T22:07:03.213Z",
+      "observed_span_ms": 877145,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 18,
+      "api_duration_ms": 236473,
+      "tokens": {
+        "input_tokens": 38,
+        "output_tokens": 19363,
+        "cache_read_tokens": 4672568,
+        "cache_creation_tokens": 616938
+      },
+      "token_field_coverage": {
+        "input_tokens": 18,
+        "output_tokens": 18,
+        "cache_read_tokens": 18,
+        "cache_creation_tokens": 18
+      },
+      "total_tokens": 5308907,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "observed_requests_only",
+      "warnings": [
+        "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
+      ],
+      "observation_kind": "agent",
+      "source_generated_at": "2026-12-07T22:16:08.146Z",
+      "source_report_id": "43f6ba25-18a2-4606-b7cf-d85a8667ccf7"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-07-task-flows",
+      "session_id": "20293999-3a61-4831-be3e-0e1ab43483a7",
+      "agent_id": "a12f1ee1c47c2483a",
+      "scope": "agent",
+      "query_source": "agent:custom",
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "observed_request_efforts": [
+        "high"
+      ],
+      "stop_hook_effort_settings": [],
+      "status": "lifecycle_missing",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-07T21:31:54.329Z",
+      "last_observed_at": "2026-12-07T21:51:04.819Z",
+      "observed_span_ms": 1150490,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 26,
+      "api_duration_ms": 201807,
+      "tokens": {
+        "input_tokens": 60,
+        "output_tokens": 16413,
+        "cache_read_tokens": 5111691,
+        "cache_creation_tokens": 442928
+      },
+      "token_field_coverage": {
+        "input_tokens": 26,
+        "output_tokens": 26,
+        "cache_read_tokens": 26,
+        "cache_creation_tokens": 26
+      },
+      "total_tokens": 5571092,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "observed_requests_only",
+      "warnings": [
+        "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
+      ],
+      "observation_kind": "agent",
+      "source_generated_at": "2026-12-07T22:16:08.146Z",
+      "source_report_id": "43f6ba25-18a2-4606-b7cf-d85a8667ccf7"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-07-task-flows",
+      "session_id": "20293999-3a61-4831-be3e-0e1ab43483a7",
+      "agent_id": "adb6f797408241751",
+      "scope": "agent",
+      "query_source": "agent:custom",
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [
+        "claude-sonnet-5-5"
+      ],
+      "observed_request_efforts": [
+        "high"
+      ],
+      "stop_hook_effort_settings": [],
+      "status": "lifecycle_missing",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-07T21:24:53.804Z",
+      "last_observed_at": "2026-12-07T22:03:48.455Z",
+      "observed_span_ms": 2334651,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 26,
+      "api_duration_ms": 186490,
+      "tokens": {
+        "input_tokens": 56,
+        "output_tokens": 26487,
+        "cache_read_tokens": 5076239,
+        "cache_creation_tokens": 441319
+      },
+      "token_field_coverage": {
+        "input_tokens": 26,
+        "output_tokens": 26,
+        "cache_read_tokens": 26,
+        "cache_creation_tokens": 26
+      },
+      "total_tokens": 5544101,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "observed_requests_only",
+      "warnings": [
+        "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
+      ],
+      "observation_kind": "agent",
+      "source_generated_at": "2026-12-07T22:16:08.146Z",
+      "source_report_id": "43f6ba25-18a2-4606-b7cf-d85a8667ccf7"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-07-task-flows",
+      "session_id": "20293999-3a61-4831-be3e-0e1ab43483a7",
+      "agent_id": null,
+      "scope": "compaction",
+      "query_source": "compact",
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "observed_request_efforts": [
+        "high"
+      ],
+      "stop_hook_effort_settings": [],
+      "status": "request_observations",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-07T22:05:31.009Z",
+      "last_observed_at": "2026-12-07T22:05:31.009Z",
+      "observed_span_ms": null,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 1,
+      "api_duration_ms": 57044,
+      "tokens": {
+        "input_tokens": 2332,
+        "output_tokens": 6451,
+        "cache_read_tokens": 364949,
+        "cache_creation_tokens": 977
+      },
+      "token_field_coverage": {
+        "input_tokens": 1,
+        "output_tokens": 1,
+        "cache_read_tokens": 1,
+        "cache_creation_tokens": 1
+      },
+      "total_tokens": 374709,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "observed_requests_only",
+      "warnings": [],
+      "observation_kind": "compaction",
+      "source_generated_at": "2026-12-07T22:16:08.146Z",
+      "source_report_id": "43f6ba25-18a2-4606-b7cf-d85a8667ccf7"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-07-task-flows",
+      "session_id": "20293999-3a61-4831-be3e-0e1ab43483a7",
+      "agent_id": null,
+      "scope": "coordinator",
+      "query_source": "sdk",
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "observed_request_efforts": [
+        "high"
+      ],
+      "stop_hook_effort_settings": [],
+      "status": "request_observations",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-07T21:22:12.574Z",
+      "last_observed_at": "2026-12-07T22:15:58.678Z",
+      "observed_span_ms": 3226104,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 109,
+      "api_duration_ms": 870937,
+      "tokens": {
+        "input_tokens": 234,
+        "output_tokens": 63244,
+        "cache_read_tokens": 26252775,
+        "cache_creation_tokens": 216880
+      },
+      "token_field_coverage": {
+        "input_tokens": 109,
+        "output_tokens": 109,
+        "cache_read_tokens": 109,
+        "cache_creation_tokens": 109
+      },
+      "total_tokens": 26533133,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "observed_requests_only",
+      "warnings": [],
+      "observation_kind": "coordinator",
+      "source_generated_at": "2026-12-07T22:16:08.146Z",
+      "source_report_id": "43f6ba25-18a2-4606-b7cf-d85a8667ccf7"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-07-task-flows",
+      "session_id": "20293999-3a61-4831-be3e-0e1ab43483a7",
+      "agent_id": null,
+      "scope": "unattributed",
+      "query_source": "prompt_suggestion",
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "observed_request_efforts": [
+        "high"
+      ],
+      "stop_hook_effort_settings": [],
+      "status": "request_observations",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-07T21:32:19.812Z",
+      "last_observed_at": "2026-12-07T21:50:52.324Z",
+      "observed_span_ms": 1112512,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 4,
+      "api_duration_ms": 28628,
+      "tokens": {
+        "input_tokens": 2750,
+        "output_tokens": 162,
+        "cache_read_tokens": 1239169,
+        "cache_creation_tokens": 442
+      },
+      "token_field_coverage": {
+        "input_tokens": 4,
+        "output_tokens": 4,
+        "cache_read_tokens": 4,
+        "cache_creation_tokens": 4
+      },
+      "total_tokens": 1242523,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "observed_requests_only",
+      "warnings": [
+        "No agent ID or recognized coordinator source; usage is not assigned by timing."
+      ],
+      "observation_kind": "unattributed",
+      "source_generated_at": "2026-12-07T22:16:08.146Z",
+      "source_report_id": "43f6ba25-18a2-4606-b7cf-d85a8667ccf7"
+    }
+  ],
+  "report_id": "43f6ba25-18a2-4606-b7cf-d85a8667ccf7",
+  "provenance": {
+    "sessions": [
+      {
+        "session_id": "20293999-3a61-4831-be3e-0e1ab43483a7",
+        "source_generated_at": "2026-12-07T22:16:08.146Z",
+        "source_report_id": "43f6ba25-18a2-4606-b7cf-d85a8667ccf7",
+        "source_event_ids": [
+          "03f1a3ed-a7fd-41be-ab1b-3570eb3def6b",
+          "04518a62-4399-4028-a882-cfbfdade0732",
+          "0686aef4-c6ec-40d4-b5f7-8db292ccf4bd",
+          "06a3b91e-ffef-4583-ba0f-96244422efed",
+          "06de00ec-76aa-4a97-a583-bb91d22f7c52",
+          "0882374c-e04d-49d7-8cb6-0b917c748cb7",
+          "09856434-0520-4e15-8af3-f1ca83177f74",
+          "09d8793c-c5e2-410e-b6f5-c6374e5f099c",
+          "0af5b975-771e-4fa9-9e70-fb22523aec4c",
+          "0b96d253-0342-4a03-b7ff-a5fa44136796",
+          "0bd03cae-f635-4bd0-9083-f2519d175dda",
+          "0c266bda-bea7-4dce-8d41-1fcb2f176caa",
+          "0da3be2e-e58b-4ae4-a422-7625e13d88d7",
+          "0f596f2c-4576-4830-a751-48999bab3e2d",
+          "10ed5db8-18ab-4e3a-b5bc-36c6c46dd1e6",
+          "119e41da-dbe0-4248-a177-8821ab4ac380",
+          "1202b7c9-1a94-4eb8-bf19-c3cc0f81764b",
+          "12db2d9c-8721-48ec-a75f-a34d750d6164",
+          "145ba546-fc17-4790-9f6d-2ce4eb781995",
+          "15b01513-b677-4251-ba1c-5917d69f520b",
+          "184181f9-9f90-4e46-97c5-c013eb136692",
+          "1b2fd92a-c6a6-483d-9ccc-dde75c4548e1",
+          "1e23f3b5-1750-4206-82c8-e15ae069ada8",
+          "2102214f-d541-43c1-84a8-0b497cbc92a3",
+          "2184b700-9fbd-4f2c-85d9-e12266c6bf8a",
+          "21bb132c-4379-4dfe-b0cd-b7aee43d120a",
+          "23fb667e-d78c-4491-8d3e-49f8fa067b38",
+          "28129185-a51e-43f5-931a-e6477ee204cd",
+          "2a30bdb8-e096-449d-9f2f-e481aa8dd25d",
+          "2c110a1a-5378-4da2-8722-0ecb3b27536a",
+          "2c23f54f-1788-4551-83fd-7fff2eeb41c4",
+          "2cf142c3-cb19-4da4-be0b-4ea374d15395",
+          "2e112742-65a5-4ec5-897f-ec86bf39bfa5",
+          "2fd23e5f-cf85-4041-9ab0-5f2d8d5fa40d",
+          "302e1755-2e22-42a7-9f62-b1d12322c579",
+          "32e1269d-a953-410c-9c8e-510e16650f9b",
+          "3593cbee-216b-4c2b-a29a-31f4db8933d0",
+          "385d70e7-9055-4522-bf43-244d0c5c9ca1",
+          "39c20014-9f9f-4407-8db8-5fe4891d667a",
+          "3ac78b19-680d-4490-b21f-b37aac650718",
+          "3b00eaf1-d36a-45cb-835e-a31a3bc57d0a",
+          "3b5245e1-7a2a-4d78-9b65-0811998c80fc",
+          "3bb99ac1-8c39-408e-bd58-fb90f446db7f",
+          "3bb9a587-9843-41c8-b2a6-c7645f4de032",
+          "3bdf8036-6d23-468f-b796-855c05a8f088",
+          "3cda6241-b06b-4f3b-8c89-5c6a6bf66499",
+          "3e9fe4e0-cffb-4bd5-8618-eb335cff172c",
+          "3fdddeae-65fe-433a-adae-c0a61fe66b50",
+          "4157acc3-0387-4ef2-a2bd-84f6d21b5b4d",
+          "42f7526c-0fbe-496e-aaa4-bc2d205b0061",
+          "44cc5fb2-7305-4877-b5ec-b79513f53374",
+          "44ee1a05-fc2a-49a3-86ff-9e94159f6775",
+          "451c5287-e81b-4989-829d-d3847ed29b2e",
+          "48bf7512-8ea2-40a0-a84f-d58e54f02cbc",
+          "4ac5448a-24a8-440e-b722-4bc2769f6c00",
+          "4b169f8c-11da-4ee5-9d5b-804d5ab12843",
+          "4d8c19a1-a926-42e5-a063-d6b577f66142",
+          "4eead40f-57f7-47c9-bead-377efeda3928",
+          "4fae6059-f6e8-4c86-985d-69a560fb22d1",
+          "531f4bf3-e852-4da2-b0a0-8f9417ea7d25",
+          "536e70c4-d350-4d9f-aa2a-656bcfd5d05b",
+          "546f2e90-18f7-4173-b015-f6051385bc01",
+          "55790cfc-8843-463b-8694-fc0ab179ed7d",
+          "5725e92c-7a4d-43e8-acc4-8894bd9b4c4d",
+          "580b92b4-fd60-4dcc-a581-0bb5819ae077",
+          "5b6447d8-f109-4838-b4cb-338365be3d49",
+          "5c7a561b-3a91-4be4-803a-b2fe1cc82aba",
+          "5cf04f4a-8b62-4907-a36b-78631ec3e86a",
+          "5d223d10-4dfb-4063-855b-86a7996b2f2b",
+          "5f18021c-c54d-44d0-be49-c1b5ab5f44ba",
+          "5f2c989b-c464-4ca3-a022-8915f8d37991",
+          "5f4396fe-9d78-495d-b0fe-7850101c3822",
+          "60203876-7ce6-4dab-b03d-28b4ef6da8da",
+          "61c855e1-42d3-4b05-af54-d9763e2a0299",
+          "6202f6cc-9940-4f5a-a60f-0d0fb31a90e0",
+          "6380c99a-0b77-45ca-8933-4015cc5c9909",
+          "64045142-1964-4836-b03a-7d0d3e5b2596",
+          "64519460-3c0e-48b4-a142-41676572e5b5",
+          "652e028c-3cb9-43fe-8686-446e2b677ca3",
+          "659f94cc-1d55-40ad-86fd-d9e8a066e554",
+          "65dc8614-6b44-4934-bea9-ead8c1765ae4",
+          "6697647c-6660-494e-b19f-07addf739351",
+          "67e7a9c7-b1aa-453f-b503-dc49781ad53d",
+          "697e0801-f2a8-489e-bbe6-1a0b0ea44a3a",
+          "6a57a9ef-0127-44d4-89d8-5c7975d802f3",
+          "6b594805-3472-479c-9d88-02e329a284c4",
+          "6ba6811d-806e-41d1-b202-df8c9e6b41c8",
+          "6c0cb3c3-5503-428e-88d3-2de3a6d1768e",
+          "6da96771-b766-436b-8450-93ac87ca0e44",
+          "6e026a8b-d890-44f3-aaf3-4fb66ee01499",
+          "7006d96c-861c-43db-8b93-26ab3c2e9cb7",
+          "737efb2a-d4a6-4f32-9b09-73df3ccccecc",
+          "7417b610-82c4-4b22-9810-abc3894d5c14",
+          "74f512b5-6a06-4dfb-afcb-b56105777a72",
+          "75e34fe4-c7b1-4ccd-bddd-4c52889c3d1e",
+          "776863f5-5fbf-47aa-9623-d3384ab59351",
+          "783b73b5-6390-4db8-9d46-3191fcfdbf47",
+          "78763325-9c40-4625-b966-9767c1bd593f",
+          "78dd45b5-12d4-4360-bfc8-936385bfbdf5",
+          "79406069-6c32-483a-930e-157004993fd0",
+          "7a21cf92-ec8d-4159-8dbe-fbf3a418ca8f",
+          "7ae8171f-0fe0-4e5f-897f-c259d1d8d8cb",
+          "7bc84dad-8fec-42e6-a0aa-23e3f5ed41c7",
+          "7bcb5722-3480-49ba-91e5-27dc59b0da9c",
+          "7ee09574-0147-4685-89ef-480d370fe865",
+          "80057616-c200-499e-8651-dccd72549988",
+          "866e3c93-0ed6-43ac-a2b9-36ded2572b4b",
+          "86d70801-eea2-466c-a57b-cdc914187c6b",
+          "876271c5-6d10-4533-bbdd-8d31959f2443",
+          "89af1eba-e902-413b-ba9c-b815a85d91c8",
+          "8ba5d211-584e-4df9-9edc-549defb98d23",
+          "8c7370cb-353f-4437-899e-9a8e7bfd7654",
+          "8dc39333-0d1d-457d-8708-70b134acdb9c",
+          "9333bd23-78f2-408f-8ec6-695411b545dd",
+          "96d78b72-dca0-4217-a00d-5da6a156c5a5",
+          "9c58cc7e-01cd-4193-be99-a307d1bf3032",
+          "9cfe9749-5db2-475d-950b-761b67835ac3",
+          "9da0ff90-a14e-45f3-9efa-a81070b61457",
+          "a15ff5da-a1d5-4730-8f1f-725bce0b088e",
+          "a2059fa9-c3ed-4aeb-98c0-538cbf9c74de",
+          "a5627dbf-21ec-4cc1-8d6c-e0887820b4b4",
+          "a63b50a0-cce7-43a8-a720-ac6d2c0e9e04",
+          "a676b93e-8e90-4534-b64d-2cac910ab176",
+          "a69f9383-e0c9-4d52-badc-4820f66a8281",
+          "a6cdcdf3-24db-40fc-8f59-8ca3e84901bf",
+          "a6e67ddf-11cb-4452-bd29-1bf82b144f79",
+          "a830faef-3ebf-4815-a0c3-7d519e1ce11b",
+          "a9683011-ab8e-40b4-8e33-7e7f363fe633",
+          "a96b6ec7-9d7e-4da0-aa08-609de3e007a2",
+          "aa07e00f-13bc-47fe-9dea-6f10e26eaa6a",
+          "ac4b1c24-4956-4417-8a91-3d1de2286f8c",
+          "acbe39db-cbd0-4835-81cc-ebd6bf3c8dd5",
+          "ae55ddc9-2553-4e7f-b4bb-09eb9ca8cbed",
+          "aef22803-0518-487f-ae5e-84d861beb941",
+          "b157e13f-4867-48ff-b79b-9f70016b3156",
+          "b42d1f46-2dcc-4cfe-bd7f-8dd94ef4ddf3",
+          "b4afd0ce-4fad-45ad-903c-a0502d8804d6",
+          "b58695cd-48f5-4749-8728-6380ed3a0b6b",
+          "b6b18b10-4b81-4548-8ca5-4ff0188b1de6",
+          "b6f06e75-ce01-4fc8-b2b4-dbf7c9f2d7bf",
+          "bb318dfc-d3a0-4559-b195-9bbd477f699d",
+          "bb3abb0e-bc52-4833-9247-ea9c33fdbe0e",
+          "bb8ce04a-6f27-4e7e-b7e6-25418cdd919c",
+          "bbc6fc56-d4a1-4480-8686-7142e5885b50",
+          "c0f0311c-16b3-4b93-bd19-32ac00d4ab1a",
+          "c12f7124-113b-48cd-b104-58639cb92816",
+          "c347b378-36b8-4705-be6d-9fb9d2f5f698",
+          "c385a62c-57bd-49b2-9884-18b8846affb1",
+          "c43752f8-cac2-4ee9-aaf0-ac8ac476492b",
+          "c529bf3c-9cc9-4f6d-a6bf-f6edc5175007",
+          "c5f8c5b9-1fc3-4f20-8e30-cb88d216c896",
+          "c61fdf89-f1d4-47a8-96e9-1d3b414e2015",
+          "c7830ca1-867d-438a-9d00-e30487786e45",
+          "c82e11e5-3f35-470c-98f0-6de3546051e4",
+          "cbbb32c8-4191-4ccc-bfec-85d5996e30de",
+          "cbe1a7dd-9b63-410e-980e-923e84210abb",
+          "d1b74816-976a-4eb1-838d-17616d92e2d9",
+          "d7f61501-86fa-487a-8122-cb4463981a00",
+          "dc61a542-536b-4d12-8c94-26786e2a0dcc",
+          "de9ea758-7ec1-40e4-92a1-78cbb967154d",
+          "df96f52c-713d-455e-8730-980955a42f42",
+          "dfa4e2c2-6bbd-4b29-b685-e3fabc19e725",
+          "e1672817-2265-4890-abea-e28f54b22b92",
+          "e424d6ee-50bb-4a9e-a492-aac6897ef8a9",
+          "e61fe369-c0e4-4689-a7ef-4e4a948c4895",
+          "e70c4eb9-3e03-4c6a-955f-cfdaaf25a190",
+          "e7a3bdb4-f2e8-4b10-ba58-bd0537c03f32",
+          "e87b6bd5-748c-482c-9d9d-741c24e4c704",
+          "e907f07a-cc37-4011-ba6d-aa984a883009",
+          "ea23359e-cdcb-477d-b61a-7526c4e5f5b2",
+          "ebedef04-5708-4595-acd5-40ad3169fce3",
+          "ebf62db2-ae57-4512-8fb8-5562c6450bb5",
+          "ec4392d0-72a9-407c-99ac-86e1b4fb3cb8",
+          "ee7380b9-f304-41a7-bb16-a6045cd73715",
+          "eea43899-d8c1-48fe-9480-a37858b538ec",
+          "efb73110-f78c-4db5-9b9e-30af42d834a0",
+          "f0d9eb0d-4768-41e8-a6e8-c05cbc149f05",
+          "f263112e-af26-4092-8ad2-b533f681e513",
+          "f386d932-bfc7-453c-84f0-9a35c6eec8d3",
+          "f38a36d8-a664-4ce9-bb49-7d4140a765b0",
+          "f394b9e1-76ea-4cd7-aaa7-8100ff064692",
+          "f454bf05-ae00-4e48-ae02-5b048b35f440",
+          "f4b3ad0e-8d89-411b-a7cf-f735b14086e4",
+          "f5e17d3a-f750-4d68-890f-1f05441abbb5",
+          "f6e8ca9f-e180-4ecb-bf40-a3b17181974f",
+          "f9f0086c-be6f-4e20-bd17-297bf86ed278",
+          "fae57d89-7782-4a5a-8003-a26b56ad5e62",
+          "fb2c328d-3e3a-4608-abc1-bfcd8efa346d",
+          "fc513463-1c48-4dff-84d6-ed3ce2a11559",
+          "fca793fe-e133-4cf9-acd8-af65a2a98d26",
+          "fd021bec-9c4f-4fe2-b3d8-b8fae23e76dc",
+          "fd5c4670-49ab-4098-9693-40f1174369bd",
+          "ff8f4f3c-6044-4b09-a4ca-4fdceeb8817d"
+        ],
+        "first_observed_at": "2026-12-07T21:22:12.574Z",
+        "last_observed_at": "2026-12-07T22:15:58.678Z"
+      }
+    ],
+    "preserved_session_ids": []
+  },
+  "dispatches": [
+    {
+      "dispatch_id": "D042",
+      "worker_id": "W-test",
+      "mode": "resume",
+      "role": "kordrun:test-writer",
+      "record_sequence": 97,
+      "runtime_id": "adb6f797408241751",
+      "profile_evidence": true,
+      "legacy_profile": null,
+      "config_record": 1,
+      "configured": {
+        "model": "sonnet",
+        "effort": "high",
+        "max_turns": 60
+      },
+      "to_send": null,
+      "in_effect_from": "D012",
+      "in_effect": {
+        "model": {
+          "value": "sonnet",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "high",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 60,
+          "via": "definition"
+        }
+      },
+      "installed_definition_file": {
+        "model": "sonnet",
+        "effort": "high",
+        "max_turns": 60
+      },
+      "warnings": [],
+      "reason": null,
+      "profile_change": null,
+      "hook_configured": null,
+      "sent": {
+        "models": [],
+        "efforts": [],
+        "agent_call_observed": false
+      },
+      "observed": {
+        "models": null,
+        "request_efforts": null,
+        "stop_hook_efforts": null,
+        "requests": null,
+        "requests_label": "observed requests; not proof of cap enforcement"
+      },
+      "observation_attribution": "shared_runtime",
+      "lifecycle_activations": null,
+      "outcome": "completed",
+      "outcome_note": null,
+      "comparisons": {
+        "sent_model": "not applicable (resume sends nothing)",
+        "sent_effort": "not applicable (resume sends nothing)",
+        "observed_model": "unknown (shared runtime telemetry)",
+        "observed_effort": "unknown (shared runtime telemetry)"
+      },
+      "notes": [
+        "runtime ID shared with D012, D015, D017, D030, D034, D048; telemetry is reported once under Shared runtime telemetry, not split by dispatch or time"
+      ]
+    },
+    {
+      "dispatch_id": "D043",
+      "worker_id": "A",
+      "mode": "new",
+      "role": "kordrun:implementer",
+      "record_sequence": 99,
+      "runtime_id": null,
+      "profile_evidence": true,
+      "legacy_profile": null,
+      "config_record": 1,
+      "configured": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "to_send": {
+        "model": {
+          "value": "opus",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "high",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 80,
+          "via": "definition"
+        }
+      },
+      "in_effect_from": null,
+      "in_effect": null,
+      "installed_definition_file": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "warnings": [],
+      "reason": null,
+      "profile_change": null,
+      "hook_configured": null,
+      "sent": {
+        "models": null,
+        "efforts": null,
+        "agent_call_observed": null
+      },
+      "observed": {
+        "models": null,
+        "request_efforts": null,
+        "stop_hook_efforts": null,
+        "requests": null,
+        "requests_label": "observed requests; not proof of cap enforcement"
+      },
+      "observation_attribution": "not_joined",
+      "lifecycle_activations": null,
+      "outcome": "cancelled",
+      "outcome_note": null,
+      "comparisons": {
+        "sent_model": "unknown (no attributable telemetry)",
+        "sent_effort": "unknown (no attributable telemetry)",
+        "observed_model": "unknown (no attributable telemetry)",
+        "observed_effort": "unknown (no attributable telemetry)"
+      },
+      "notes": [
+        "runtime ID not recorded; observations cannot be joined"
+      ]
+    },
+    {
+      "dispatch_id": "D044",
+      "worker_id": "W-impl-A",
+      "mode": "resume",
+      "role": "kordrun:implementer",
+      "record_sequence": 101,
+      "runtime_id": "a12f1ee1c47c2483a",
+      "profile_evidence": true,
+      "legacy_profile": null,
+      "config_record": 1,
+      "configured": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "to_send": null,
+      "in_effect_from": "D006",
+      "in_effect": {
+        "model": {
+          "value": "opus",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "high",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 80,
+          "via": "definition"
+        }
+      },
+      "installed_definition_file": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "warnings": [],
+      "reason": null,
+      "profile_change": null,
+      "hook_configured": null,
+      "sent": {
+        "models": [],
+        "efforts": [],
+        "agent_call_observed": false
+      },
+      "observed": {
+        "models": null,
+        "request_efforts": null,
+        "stop_hook_efforts": null,
+        "requests": null,
+        "requests_label": "observed requests; not proof of cap enforcement"
+      },
+      "observation_attribution": "shared_runtime",
+      "lifecycle_activations": null,
+      "outcome": "completed",
+      "outcome_note": null,
+      "comparisons": {
+        "sent_model": "not applicable (resume sends nothing)",
+        "sent_effort": "not applicable (resume sends nothing)",
+        "observed_model": "unknown (shared runtime telemetry)",
+        "observed_effort": "unknown (shared runtime telemetry)"
+      },
+      "notes": [
+        "runtime ID shared with D006, D007, D008, D011, D013, D021, D026, D031, D038, D045; telemetry is reported once under Shared runtime telemetry, not split by dispatch or time"
+      ]
+    },
+    {
+      "dispatch_id": "D045",
+      "worker_id": "W-impl-A",
+      "mode": "resume",
+      "role": "kordrun:implementer",
+      "record_sequence": 103,
+      "runtime_id": "a12f1ee1c47c2483a",
+      "profile_evidence": true,
+      "legacy_profile": null,
+      "config_record": 1,
+      "configured": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "to_send": null,
+      "in_effect_from": "D006",
+      "in_effect": {
+        "model": {
+          "value": "opus",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "high",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 80,
+          "via": "definition"
+        }
+      },
+      "installed_definition_file": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "warnings": [],
+      "reason": null,
+      "profile_change": null,
+      "hook_configured": null,
+      "sent": {
+        "models": [],
+        "efforts": [],
+        "agent_call_observed": false
+      },
+      "observed": {
+        "models": null,
+        "request_efforts": null,
+        "stop_hook_efforts": null,
+        "requests": null,
+        "requests_label": "observed requests; not proof of cap enforcement"
+      },
+      "observation_attribution": "shared_runtime",
+      "lifecycle_activations": null,
+      "outcome": "completed",
+      "outcome_note": null,
+      "comparisons": {
+        "sent_model": "not applicable (resume sends nothing)",
+        "sent_effort": "not applicable (resume sends nothing)",
+        "observed_model": "unknown (shared runtime telemetry)",
+        "observed_effort": "unknown (shared runtime telemetry)"
+      },
+      "notes": [
+        "runtime ID shared with D006, D007, D008, D011, D013, D021, D026, D031, D038, D044; telemetry is reported once under Shared runtime telemetry, not split by dispatch or time"
+      ]
+    },
+    {
+      "dispatch_id": "D046",
+      "worker_id": "W-review",
+      "mode": "resume",
+      "role": "kordrun:code-reviewer",
+      "record_sequence": 105,
+      "runtime_id": "a0d23a474a20c69a1",
+      "profile_evidence": true,
+      "legacy_profile": null,
+      "config_record": 1,
+      "configured": {
+        "model": "opus",
+        "effort": "xhigh",
+        "max_turns": 40
+      },
+      "to_send": null,
+      "in_effect_from": "D018",
+      "in_effect": {
+        "model": {
+          "value": "opus",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "xhigh",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 40,
+          "via": "definition"
+        }
+      },
+      "installed_definition_file": {
+        "model": "opus",
+        "effort": "xhigh",
+        "max_turns": 40
+      },
+      "warnings": [],
+      "reason": null,
+      "profile_change": null,
+      "hook_configured": null,
+      "sent": {
+        "models": [],
+        "efforts": [],
+        "agent_call_observed": false
+      },
+      "observed": {
+        "models": null,
+        "request_efforts": null,
+        "stop_hook_efforts": null,
+        "requests": null,
+        "requests_label": "observed requests; not proof of cap enforcement"
+      },
+      "observation_attribution": "shared_runtime",
+      "lifecycle_activations": null,
+      "outcome": "completed",
+      "outcome_note": null,
+      "comparisons": {
+        "sent_model": "not applicable (resume sends nothing)",
+        "sent_effort": "not applicable (resume sends nothing)",
+        "observed_model": "unknown (shared runtime telemetry)",
+        "observed_effort": "unknown (shared runtime telemetry)"
+      },
+      "notes": [
+        "runtime ID shared with D018, D020, D025, D029, D035, D040, D050; telemetry is reported once under Shared runtime telemetry, not split by dispatch or time"
+      ]
+    },
+    {
+      "dispatch_id": "D047",
+      "worker_id": "W-docs",
+      "mode": "resume",
+      "role": "kordrun:docs-updater",
+      "record_sequence": 106,
+      "runtime_id": "a00037416d355843f",
+      "profile_evidence": true,
+      "legacy_profile": null,
+      "config_record": 1,
+      "configured": {
+        "model": "sonnet",
+        "effort": "medium",
+        "max_turns": 30
+      },
+      "to_send": null,
+      "in_effect_from": "D019",
+      "in_effect": {
+        "model": {
+          "value": "sonnet",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "medium",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 30,
+          "via": "definition"
+        }
+      },
+      "installed_definition_file": {
+        "model": "sonnet",
+        "effort": "medium",
+        "max_turns": 30
+      },
+      "warnings": [],
+      "reason": null,
+      "profile_change": null,
+      "hook_configured": null,
+      "sent": {
+        "models": [],
+        "efforts": [],
+        "agent_call_observed": false
+      },
+      "observed": {
+        "models": null,
+        "request_efforts": null,
+        "stop_hook_efforts": null,
+        "requests": null,
+        "requests_label": "observed requests; not proof of cap enforcement"
+      },
+      "observation_attribution": "shared_runtime",
+      "lifecycle_activations": null,
+      "outcome": "completed",
+      "outcome_note": null,
+      "comparisons": {
+        "sent_model": "not applicable (resume sends nothing)",
+        "sent_effort": "not applicable (resume sends nothing)",
+        "observed_model": "unknown (shared runtime telemetry)",
+        "observed_effort": "unknown (shared runtime telemetry)"
+      },
+      "notes": [
+        "runtime ID shared with D019, D028, D036, D041, D049; telemetry is reported once under Shared runtime telemetry, not split by dispatch or time"
+      ]
+    },
+    {
+      "dispatch_id": "D048",
+      "worker_id": "W-test",
+      "mode": "resume",
+      "role": "kordrun:test-writer",
+      "record_sequence": 109,
+      "runtime_id": "adb6f797408241751",
+      "profile_evidence": true,
+      "legacy_profile": null,
+      "config_record": 1,
+      "configured": {
+        "model": "sonnet",
+        "effort": "high",
+        "max_turns": 60
+      },
+      "to_send": null,
+      "in_effect_from": "D012",
+      "in_effect": {
+        "model": {
+          "value": "sonnet",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "high",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 60,
+          "via": "definition"
+        }
+      },
+      "installed_definition_file": {
+        "model": "sonnet",
+        "effort": "high",
+        "max_turns": 60
+      },
+      "warnings": [],
+      "reason": null,
+      "profile_change": null,
+      "hook_configured": null,
+      "sent": {
+        "models": [],
+        "efforts": [],
+        "agent_call_observed": false
+      },
+      "observed": {
+        "models": null,
+        "request_efforts": null,
+        "stop_hook_efforts": null,
+        "requests": null,
+        "requests_label": "observed requests; not proof of cap enforcement"
+      },
+      "observation_attribution": "shared_runtime",
+      "lifecycle_activations": null,
+      "outcome": "completed",
+      "outcome_note": null,
+      "comparisons": {
+        "sent_model": "not applicable (resume sends nothing)",
+        "sent_effort": "not applicable (resume sends nothing)",
+        "observed_model": "unknown (shared runtime telemetry)",
+        "observed_effort": "unknown (shared runtime telemetry)"
+      },
+      "notes": [
+        "runtime ID shared with D012, D015, D017, D030, D034, D042; telemetry is reported once under Shared runtime telemetry, not split by dispatch or time"
+      ]
+    },
+    {
+      "dispatch_id": "D049",
+      "worker_id": "W-docs",
+      "mode": "resume",
+      "role": "kordrun:docs-updater",
+      "record_sequence": 110,
+      "runtime_id": "a00037416d355843f",
+      "profile_evidence": true,
+      "legacy_profile": null,
+      "config_record": 1,
+      "configured": {
+        "model": "sonnet",
+        "effort": "medium",
+        "max_turns": 30
+      },
+      "to_send": null,
+      "in_effect_from": "D019",
+      "in_effect": {
+        "model": {
+          "value": "sonnet",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "medium",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 30,
+          "via": "definition"
+        }
+      },
+      "installed_definition_file": {
+        "model": "sonnet",
+        "effort": "medium",
+        "max_turns": 30
+      },
+      "warnings": [],
+      "reason": null,
+      "profile_change": null,
+      "hook_configured": null,
+      "sent": {
+        "models": [],
+        "efforts": [],
+        "agent_call_observed": false
+      },
+      "observed": {
+        "models": null,
+        "request_efforts": null,
+        "stop_hook_efforts": null,
+        "requests": null,
+        "requests_label": "observed requests; not proof of cap enforcement"
+      },
+      "observation_attribution": "shared_runtime",
+      "lifecycle_activations": null,
+      "outcome": "completed",
+      "outcome_note": null,
+      "comparisons": {
+        "sent_model": "not applicable (resume sends nothing)",
+        "sent_effort": "not applicable (resume sends nothing)",
+        "observed_model": "unknown (shared runtime telemetry)",
+        "observed_effort": "unknown (shared runtime telemetry)"
+      },
+      "notes": [
+        "runtime ID shared with D019, D028, D036, D041, D047; telemetry is reported once under Shared runtime telemetry, not split by dispatch or time"
+      ]
+    },
+    {
+      "dispatch_id": "D050",
+      "worker_id": "W-review",
+      "mode": "resume",
+      "role": "kordrun:code-reviewer",
+      "record_sequence": 113,
+      "runtime_id": "a0d23a474a20c69a1",
+      "profile_evidence": true,
+      "legacy_profile": null,
+      "config_record": 1,
+      "configured": {
+        "model": "opus",
+        "effort": "xhigh",
+        "max_turns": 40
+      },
+      "to_send": null,
+      "in_effect_from": "D018",
+      "in_effect": {
+        "model": {
+          "value": "opus",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "xhigh",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 40,
+          "via": "definition"
+        }
+      },
+      "installed_definition_file": {
+        "model": "opus",
+        "effort": "xhigh",
+        "max_turns": 40
+      },
+      "warnings": [],
+      "reason": null,
+      "profile_change": null,
+      "hook_configured": null,
+      "sent": {
+        "models": [],
+        "efforts": [],
+        "agent_call_observed": false
+      },
+      "observed": {
+        "models": null,
+        "request_efforts": null,
+        "stop_hook_efforts": null,
+        "requests": null,
+        "requests_label": "observed requests; not proof of cap enforcement"
+      },
+      "observation_attribution": "shared_runtime",
+      "lifecycle_activations": null,
+      "outcome": "completed",
+      "outcome_note": null,
+      "comparisons": {
+        "sent_model": "not applicable (resume sends nothing)",
+        "sent_effort": "not applicable (resume sends nothing)",
+        "observed_model": "unknown (shared runtime telemetry)",
+        "observed_effort": "unknown (shared runtime telemetry)"
+      },
+      "notes": [
+        "runtime ID shared with D018, D020, D025, D029, D035, D040, D046; telemetry is reported once under Shared runtime telemetry, not split by dispatch or time"
+      ]
+    }
+  ],
+  "dispatch_shared_runtime": [
+    {
+      "runtime_id": "a12f1ee1c47c2483a",
+      "dispatch_ids": [
+        "D006",
+        "D007",
+        "D008",
+        "D011",
+        "D013",
+        "D021",
+        "D026",
+        "D031",
+        "D038",
+        "D044",
+        "D045"
+      ],
+      "in_scope_dispatch_ids": [
+        "D044",
+        "D045"
+      ],
+      "activations": null,
+      "observed": {
+        "models": [
+          "claude-opus-5-5"
+        ],
+        "request_efforts": [
+          "high"
+        ],
+        "stop_hook_efforts": [],
+        "requests": 26
+      },
+      "hook_configured": {
+        "models": [],
+        "efforts": []
+      },
+      "note": "one runtime row used by several dispatches, by a resume or by several activations (for example an automatic continuation); values are not split by dispatch, activation or time, and a recorded dispatch or result does not establish what ran"
+    },
+    {
+      "runtime_id": "adb6f797408241751",
+      "dispatch_ids": [
+        "D012",
+        "D015",
+        "D017",
+        "D030",
+        "D034",
+        "D042",
+        "D048"
+      ],
+      "in_scope_dispatch_ids": [
+        "D042",
+        "D048"
+      ],
+      "activations": null,
+      "observed": {
+        "models": [
+          "claude-sonnet-5-5"
+        ],
+        "request_efforts": [
+          "high"
+        ],
+        "stop_hook_efforts": [],
+        "requests": 26
+      },
+      "hook_configured": {
+        "models": [],
+        "efforts": []
+      },
+      "note": "one runtime row used by several dispatches, by a resume or by several activations (for example an automatic continuation); values are not split by dispatch, activation or time, and a recorded dispatch or result does not establish what ran"
+    },
+    {
+      "runtime_id": "a0d23a474a20c69a1",
+      "dispatch_ids": [
+        "D018",
+        "D020",
+        "D025",
+        "D029",
+        "D035",
+        "D040",
+        "D046",
+        "D050"
+      ],
+      "in_scope_dispatch_ids": [
+        "D046",
+        "D050"
+      ],
+      "activations": null,
+      "observed": {
+        "models": [
+          "claude-opus-5-5"
+        ],
+        "request_efforts": [
+          "xhigh"
+        ],
+        "stop_hook_efforts": [],
+        "requests": 18
+      },
+      "hook_configured": {
+        "models": [],
+        "efforts": []
+      },
+      "note": "one runtime row used by several dispatches, by a resume or by several activations (for example an automatic continuation); values are not split by dispatch, activation or time, and a recorded dispatch or result does not establish what ran"
+    },
+    {
+      "runtime_id": "a00037416d355843f",
+      "dispatch_ids": [
+        "D019",
+        "D028",
+        "D036",
+        "D041",
+        "D047",
+        "D049"
+      ],
+      "in_scope_dispatch_ids": [
+        "D047",
+        "D049"
+      ],
+      "activations": null,
+      "observed": {
+        "models": [
+          "claude-sonnet-5-5"
+        ],
+        "request_efforts": [
+          "medium"
+        ],
+        "stop_hook_efforts": [],
+        "requests": 9
+      },
+      "hook_configured": {
+        "models": [],
+        "efforts": []
+      },
+      "note": "one runtime row used by several dispatches, by a resume or by several activations (for example an automatic continuation); values are not split by dispatch, activation or time, and a recorded dispatch or result does not establish what ran"
+    }
+  ]
+}
