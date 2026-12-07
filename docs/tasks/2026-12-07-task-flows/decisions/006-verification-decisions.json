@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "rules": [
+    {"id": "shared-kotlin", "applies": true, "reason": "Recurrence, series start, split placement, week ranges and ISO week numbers are pure shared Kotlin."},
+    {"id": "storage", "applies": true, "reason": "Schema v7 with AutoMigration 6 to 7, new draft tables and DAO, and repository generation and split changes."},
+    {"id": "shared-ui", "applies": true, "reason": "Header, week picker, Profile, task details, editor, subtasks and ViewModel state changed in shared Compose."},
+    {"id": "gradle-config", "applies": false, "reason": "No Gradle, version catalog, dependency or source-set file changed against origin/main; android-build is added below for lint, schema export and device-test APK compilation instead."},
+    {"id": "workflow-tooling", "applies": false, "reason": "No tools/workflow, .claude or Kordrun configuration file changed against origin/main."},
+    {"id": "prose", "applies": true, "reason": "Specifications, decisions, data model, architecture, README, AGENTS and CLAUDE were updated; reviewed by the coordinator against the code and the reviewer's round 2 check of D-67 and DATA_MODEL."}
+  ],
+  "manual_acceptance": [
+    {"id": "android-ui", "applies": true, "reason": "Android UI feature: device walk 1 is recorded and a final device pass on the repaired build follows, with screenshots in the task evidence."}
+  ],
+  "docs": [
+    {"path": "docs/ROADMAP.md", "applies": true, "reason": "v1.1 gains a fifth part, the task flows."},
+    {"path": "docs/IMPLEMENTATION_PLAN.md", "applies": false, "reason": "It has no section that this change supersedes; verification is in the task audit."},
+    {"path": "docs/DATA_MODEL.md", "applies": true, "reason": "Schema v7, series start, undated repeats and the editor draft."},
+    {"path": "docs/ARCHITECTURE.md", "applies": true, "reason": "WeekRangeFormat, the editor draft store, App slots and navigation changed."},
+    {"path": "docs/DESIGN.md", "applies": true, "reason": "Android UI work; status of the task flows and superseded baseline rows."},
+    {"path": "docs/CI.md", "applies": false, "reason": "No CI or required-check change."},
+    {"path": "docs/CLAUDE_WORKFLOW.md", "applies": false, "reason": "No workflow change."},
+    {"path": "docs/WORKFLOW_EXECUTION.md", "applies": false, "reason": "No workflow change."},
+    {"path": "docs/WORKFLOW_AUDIT_RECORDS.md", "applies": false, "reason": "No audit tooling change."},
+    {"path": "docs/AGENT_AUDIT.md", "applies": false, "reason": "No agent audit change."}
+  ],
+  "additional_commands": ["android-build"]
+}
