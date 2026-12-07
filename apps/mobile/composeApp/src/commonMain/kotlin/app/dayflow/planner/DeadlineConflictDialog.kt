@@ -59,7 +59,7 @@ internal fun MoveConflictDialog(
     val single = conflict.tasks.singleOrNull()?.takeIf { !conflict.isBulk }
     val due = single?.dueDate
     val message = if (single != null && due != null) {
-        PlannerText.deadlineOutsideWeek(due, week, ranges)
+        PlannerText.deadlineOutsideWeek(due, week, ranges, LocalTaskDateFormat.current)
     } else {
         PlannerText.bulkDeadlineConflict(conflict.tasks.size, week, ranges)
     }

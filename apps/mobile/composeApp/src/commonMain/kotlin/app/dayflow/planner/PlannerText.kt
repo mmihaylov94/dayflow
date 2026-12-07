@@ -256,10 +256,13 @@ object PlannerText {
     /** A compact row's undated Daily or Choose-days occurrence: "Scheduled Mon". */
     fun scheduledOn(day: String): String = "Scheduled $day"
 
-    /** The details page's week line: "Dec 7–13, 2026 · Due Thu 10 Dec", "Inbox" or "Inbox · Due Thu 10 Dec". */
+    /**
+     * The details page's week line, [due] already formatted: "Dec 7–13, 2026 · Due Thu, Dec 10" (en-US), "Inbox" or
+     * "Inbox · Due Thu 10 Dec" (en-GB).
+     */
     fun detailWhen(place: String, due: String?): String = if (due == null) place else "$place · ${dueOn(due)}"
 
-    /** The details page's reminder line: "Reminder · Fri 11 Dec 2026, 09:00". */
+    /** The details page's reminder line, [formatted] by the locale: en-GB "Reminder · 11/12/2026, 09:00". */
     fun reminderLine(formatted: String): String = "Reminder · $formatted"
 
     /** The U-2 question for the checklist: "Remove the checklist? 2 of 5 items are checked." */
@@ -270,9 +273,12 @@ object PlannerText {
             "Remove the checklist? $checked of $total items are checked."
         }
 
-    /** The conflict notice and single-task dialog text: "Deadline Fri 11 Dec is outside 14–20 Dec 2026." */
-    fun deadlineOutsideWeek(due: LocalDate, week: WeekStart, ranges: WeekRangeFormat): String =
-        "Deadline ${formatShortDate(due)} is outside ${ranges.format(week)}."
+    /**
+     * The conflict notice and single-task dialog text, the deadline without its year in [dates] and the week in
+     * [ranges]: en-GB "Deadline Fri 11 Dec is outside 14–20 Dec 2026.".
+     */
+    fun deadlineOutsideWeek(due: LocalDate, week: WeekStart, ranges: WeekRangeFormat, dates: TaskDateFormat): String =
+        "Deadline ${dates.weekdayDayMonth(due, withYear = false)} is outside ${ranges.format(week)}."
 
     /** The bulk conflict dialog text (U-3): "3 tasks have deadlines outside 14–20 Dec 2026." */
     fun bulkDeadlineConflict(count: Int, week: WeekStart, ranges: WeekRangeFormat): String =
@@ -372,8 +378,8 @@ object PlannerText {
     fun completionLabel(title: String, isCompleted: Boolean): String =
         if (isCompleted) "Reopen “$title”" else "Mark “$title” complete"
 
-    /** [error]'s message; a deadline outside its week names the week with [ranges]. */
-    fun inputErrorMessage(error: TaskInputError, ranges: WeekRangeFormat): String = when (error) {
+    /** [error]'s message; a deadline outside its week names the deadline with [dates] and the week with [ranges]. */
+    fun inputErrorMessage(error: TaskInputError, ranges: WeekRangeFormat, dates: TaskDateFormat): String = when (error) {
         TaskInputError.TitleBlank -> "Enter a title."
         is TaskInputError.TitleTooLong ->
             "Title is too long: ${groupThousands(error.codePoints)} of ${groupThousands(error.maxCodePoints)} characters."
@@ -386,7 +392,7 @@ object PlannerText {
         // Prototype copy.
         TaskInputError.RepeatNeedsWeek -> "Choose a week for this repeating task."
         TaskInputError.NoWeekdays -> "Choose at least one weekday."
-        is TaskInputError.DueOutsideWeek -> deadlineOutsideWeek(error.due, error.week, ranges)
+        is TaskInputError.DueOutsideWeek -> deadlineOutsideWeek(error.due, error.week, ranges, dates)
     }
 
     /** [message]'s snackbar text; weeks are named with [ranges]. */

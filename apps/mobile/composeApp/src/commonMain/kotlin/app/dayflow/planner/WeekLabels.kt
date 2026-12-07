@@ -14,13 +14,11 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
-import kotlinx.datetime.format.DayOfWeekNames
-import kotlinx.datetime.format.MonthNames
-import kotlinx.datetime.format.Padding
 import kotlinx.datetime.format.char
 
-// Week ranges are locale-aware and come from a WeekRangeFormat (LocalWeekRangeFormat in composables); the other dates
-// in this file keep their fixed English formats (plan revision 001 section 1).
+// Week ranges come from a WeekRangeFormat (LocalWeekRangeFormat in composables) and task dates from a TaskDateFormat
+// (LocalTaskDateFormat), both in the device locale (F001 FU3). Only History's completion time keeps a fixed format,
+// the 24-hour clock (prototype hour12:false).
 
 /** Where a week lies relative to the current one, for the header's label under the range (AC-83). */
 enum class RelativeWeek { CURRENT, NEXT, PREVIOUS }
@@ -48,36 +46,39 @@ fun describeWeekHeader(selected: WeekStart, current: WeekStart, ranges: WeekRang
 }.joinToString(", ")
 
 /**
- * A task row's due label (AC-21, C-4): "Due today"; "Due Fri 11 Dec" for any other date; "Overdue · 4 Dec" for an
- * unfinished task past its date. A [completed] task never shows "Overdue": a past date gets the plain due label.
- * The year is appended (" 2027") only when it differs from [today]'s.
+ * A task row's due label (AC-21, C-4), dates in [dates]: "Due today"; "Due Fri 11 Dec" (en-GB; en-US "Due Fri, Dec 11")
+ * for any other date; "Overdue · 4 Dec" for an unfinished task past its date. A [completed] task never shows "Overdue":
+ * a past date gets the plain due label. The year is added only when it differs from [today]'s.
  */
-fun formatDueLabel(due: LocalDate, today: LocalDate, completed: Boolean): String {
+fun formatDueLabel(due: LocalDate, today: LocalDate, completed: Boolean, dates: TaskDateFormat): String {
     val withYear = due.year != today.year
     return when {
         due == today -> PlannerText.DUE_TODAY
-        due < today && !completed -> PlannerText.overdueSince((if (withYear) DAY_MONTH_YEAR else DAY_MONTH).format(due))
-        else -> PlannerText.dueOn((if (withYear) WEEKDAY_DAY_MONTH_YEAR else WEEKDAY_DAY_MONTH).format(due))
+        due < today && !completed -> PlannerText.overdueSince(dates.dayMonth(due, withYear))
+        else -> PlannerText.dueOn(dates.weekdayDayMonth(due, withYear))
     }
 }
 
-/** A date without the year, for example "Fri 11 Dec": the deadline in conflict notices. */
-fun formatShortDate(date: LocalDate): String = WEEKDAY_DAY_MONTH.format(date)
+/** The editor's due-date value: the locale's full date, for example en-GB "Friday 11 December 2026". */
+fun formatEditorDate(date: LocalDate, dates: TaskDateFormat): String = dates.fullDate(date)
 
-/** The editor's due-date value, always with the year, for example "Fri 11 Dec 2026". */
-fun formatEditorDate(date: LocalDate): String = WEEKDAY_DAY_MONTH_YEAR.format(date)
-
-/** A 24-hour clock time with two-digit hours and minutes, for example "09:00" or "14:32". */
+/** A 24-hour clock time with two-digit hours and minutes, for example "09:00" or "14:32": History's completion time. */
 fun formatClockTime(time: LocalTime): String = HOUR_MINUTE.format(time)
 
-/** The editor's reminder value, for example "Fri 11 Dec 2026, 09:00". */
-fun formatReminder(value: LocalDateTime): String = "${formatEditorDate(value.date)}, ${formatClockTime(value.time)}"
+/**
+ * The editor's and details page's reminder value: the locale's numeric date and the time, on the 12-hour clock unless
+ * [is24Hour] (the system setting, C-11), for example en-GB "11/12/2026, 09:00".
+ */
+fun formatReminder(value: LocalDateTime, dates: TaskDateFormat, is24Hour: Boolean): String = dates.reminder(value, is24Hour)
 
-/** A history date heading: "Today", "Yesterday" relative to [today], otherwise "Fri 4 Dec 2026". */
-fun formatHistoryDate(date: LocalDate, today: LocalDate): String = when (date) {
+/**
+ * A history date heading: "Today", "Yesterday" relative to [today], otherwise the weekday, day and month in [dates]
+ * (prototype), with the year only when it differs from [today]'s: en-GB "Fri 4 Dec", en-US "Fri, Dec 4".
+ */
+fun formatHistoryDate(date: LocalDate, today: LocalDate, dates: TaskDateFormat): String = when (date) {
     today -> PlannerText.TODAY
     today.minus(1, DateTimeUnit.DAY) -> PlannerText.YESTERDAY
-    else -> formatEditorDate(date)
+    else -> dates.weekdayDayMonth(date, withYear = date.year != today.year)
 }
 
 /**
@@ -133,38 +134,8 @@ fun datePickerMillis(date: LocalDate): Long = date.atStartOfDayIn(TimeZone.UTC).
 fun dateFromPickerMillis(millis: Long): LocalDate =
     Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.UTC).date
 
-private val DAY_MONTH = dayMonth(MonthNames.ENGLISH_ABBREVIATED, ' ')
-
-private val DAY_MONTH_YEAR = dayMonthYear(MonthNames.ENGLISH_ABBREVIATED, ' ')
-
-private val WEEKDAY_DAY_MONTH = LocalDate.Format {
-    dayOfWeek(DayOfWeekNames.ENGLISH_ABBREVIATED)
-    char(' ')
-    date(DAY_MONTH)
-}
-
 private val HOUR_MINUTE = LocalTime.Format {
     hour()
     char(':')
     minute()
-}
-
-private val WEEKDAY_DAY_MONTH_YEAR = LocalDate.Format {
-    date(WEEKDAY_DAY_MONTH)
-    char(' ')
-    year()
-}
-
-private fun dayMonth(months: MonthNames, space: Char) = LocalDate.Format {
-    day(Padding.NONE)
-    char(space)
-    monthName(months)
-}
-
-private fun dayMonthYear(months: MonthNames, space: Char) = LocalDate.Format {
-    day(Padding.NONE)
-    char(space)
-    monthName(months)
-    char(space)
-    year()
 }

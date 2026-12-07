@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.FakeEditorDraftStore
 import android.app.Notification
 import app.dayflow.reminder.ReminderAlarmReceiver
@@ -231,7 +232,7 @@ class WorkedExampleIntegrationTest {
         assertEquals(id, entry.task.id)
         assertEquals(LocalDateTime.parse("2026-12-09T09:05"), entry.completedAt)
         val rows = historyRows(listOf(entry))
-        assertEquals("Today", formatHistoryDate(assertIs<HistoryRow.DateHeader>(rows.first()).date, history.today))
+        assertEquals("Today", formatHistoryDate(assertIs<HistoryRow.DateHeader>(rows.first()).date, history.today, EnglishTaskDateFormat))
         assertEquals("Personal Development · 09:05", entry.detailText())
     }
 }

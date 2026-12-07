@@ -6,9 +6,11 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import app.dayflow.planner.AndroidTaskDateFormat
 import app.dayflow.planner.formatDueLabel
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
+import java.util.Locale
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 
@@ -37,7 +39,8 @@ class ReminderNotifications(
 
     /**
      * Posts [task]'s reminder. Title: the task title. Text: its due label relative to [today] when it has a due date,
-     * otherwise its category name. [shownAt] is the reminder time shown on the notification.
+     * the date in the configuration's current locale (F001 FU3), otherwise its category name. [shownAt] is the reminder
+     * time shown on the notification.
      */
     fun post(task: Task, today: LocalDate, shownAt: Instant) {
         ensureChannel()
@@ -47,7 +50,8 @@ class ReminderNotifications(
             openTaskIntent(task.id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val text = task.dueDate?.let { formatDueLabel(it, today, completed = false) } ?: task.category.displayName
+        val text = task.dueDate?.let { formatDueLabel(it, today, completed = false, AndroidTaskDateFormat(currentLocale())) }
+            ?: task.category.displayName
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(smallIcon)
             .setContentTitle(task.title)
@@ -64,6 +68,9 @@ class ReminderNotifications(
             // Notification permission missing: the reminder is simply not shown.
         }
     }
+
+    /** Read at each post, so a locale change applies to the next notification. */
+    private fun currentLocale(): Locale = context.resources.configuration.locales[0]
 
     fun cancel(taskId: TaskId) = notificationManager.cancel(taskId.value, NOTIFICATION_ID)
 

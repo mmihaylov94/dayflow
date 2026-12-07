@@ -750,7 +750,8 @@ internal fun TaskRow(
                 .clickable(onClickLabel = PlannerText.OPEN_LABEL) { onOpenTask(task) }
                 .padding(start = 4.dp, end = if (trailing != null) 4.dp else 16.dp, top = 14.dp, bottom = 14.dp),
         ) {
-            CompactTitleLine(task, compactDueLabel(task, dateStyle, today, weekdayNames), showsBell)
+            val due = compactDueLabel(task, dateStyle, today, weekdayNames, LocalTaskDateFormat.current)
+            CompactTitleLine(task, due, showsBell)
             compactDetail(task, today, weekdayNames)?.let { CompactDetailLine(it) }
             if (showCategory) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

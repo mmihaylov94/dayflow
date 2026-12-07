@@ -22,6 +22,7 @@ import app.dayflow.lists.ui.ListsText
 import app.dayflow.lists.ui.ListsViewModel
 import app.dayflow.planner.HistoryScreen
 import app.dayflow.planner.InboxScreen
+import app.dayflow.planner.LocalTaskDateFormat
 import app.dayflow.planner.LocalWeekRangeFormat
 import app.dayflow.planner.PlannerDestination
 import app.dayflow.planner.PlannerText
@@ -31,6 +32,7 @@ import app.dayflow.planner.TaskEditorScreen
 import app.dayflow.planner.WeeklyPlannerScreen
 import app.dayflow.planner.WeeklyPlannerViewModel
 import app.dayflow.planner.reminderNotices
+import app.dayflow.planner.rememberTaskDateFormat
 import app.dayflow.planner.rememberWeekRangeFormat
 import app.dayflow.reminder.NoReminderAccess
 import app.dayflow.reminder.PlatformReminderAccess
@@ -82,7 +84,8 @@ typealias PlatformStopEffect = @Composable (onStop: () -> Unit) -> Unit
  * opening an editor dismisses the visible one (AC-104).
  *
  * Week ranges everywhere come from the platform's locale formatter ([rememberWeekRangeFormat]), provided once here as
- * [LocalWeekRangeFormat]; snackbar text uses the same instance.
+ * [LocalWeekRangeFormat]; snackbar text uses the same instance. Task dates and reminder times come from
+ * [rememberTaskDateFormat], provided as [LocalTaskDateFormat] (F001 FU3).
  */
 @Composable
 fun App(
@@ -97,7 +100,10 @@ fun App(
     onOpenTaskRequestHandled: () -> Unit = {},
 ) {
     DayflowTheme {
-        CompositionLocalProvider(LocalWeekRangeFormat provides rememberWeekRangeFormat()) {
+        CompositionLocalProvider(
+            LocalWeekRangeFormat provides rememberWeekRangeFormat(),
+            LocalTaskDateFormat provides rememberTaskDateFormat(),
+        ) {
             PlannerRoot(
                 tasks, lists, drafts, backHandler, dateChangeEffect, stopEffect, reminderAccess, openTaskRequest,
                 onOpenTaskRequestHandled,
@@ -302,6 +308,7 @@ private fun PlannerRoot(
     } else if (detail != null) {
         TaskDetailScreen(
             detail = detail,
+            today = state.today,
             snackbarHostState = snackbarHostState,
             backHandler = backHandler,
             onBack = viewModel::closeDetail,

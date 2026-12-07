@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.reminder.NotificationAccess
 import app.dayflow.task.Category
@@ -177,10 +178,16 @@ class WeeklyPlannerReminderTest {
     }
 
     @Test
-    fun theReminderValueUsesTheTwentyFourHourClock() {
-        assertEquals("Fri 11 Dec 2026, 21:05", formatReminder(at("2026-12-11T21:05")))
-        assertEquals("Fri 11 Dec 2026, 09:00", formatReminder(at("2026-12-11T09:00")))
-        assertEquals("Fri 11 Dec 2026, 21:05 (passed)", PlannerText.reminderValue(formatReminder(at("2026-12-11T21:05")), true))
+    fun theReminderValueFollowsTheTwelveOrTwentyFourHourSetting() {
+        val dates = EnglishTaskDateFormat
+        assertEquals("11/12/2026, 21:05", formatReminder(at("2026-12-11T21:05"), dates, is24Hour = true))
+        assertEquals("11/12/2026, 09:00", formatReminder(at("2026-12-11T09:00"), dates, is24Hour = true))
+        assertEquals("11/12/2026, 9:05 pm", formatReminder(at("2026-12-11T21:05"), dates, is24Hour = false))
+        assertEquals("11/12/2026, 9:00 am", formatReminder(at("2026-12-11T09:00"), dates, is24Hour = false))
+        assertEquals(
+            "11/12/2026, 21:05 (passed)",
+            PlannerText.reminderValue(formatReminder(at("2026-12-11T21:05"), dates, is24Hour = true), true),
+        )
     }
 
     // AC-46: the past-time error keeps everything entered

@@ -233,7 +233,7 @@ private fun ReviewTaskRow(row: ReviewRow.Item, today: LocalDate, weekdayNames: W
         ) {
             CompactTitleLine(
                 task = task,
-                due = compactDueLabel(task, RowDateStyle.WEEKDAY, today, weekdayNames),
+                due = compactDueLabel(task, RowDateStyle.WEEKDAY, today, weekdayNames, LocalTaskDateFormat.current),
                 showsBell = false,
             )
             compactDetail(task, today, weekdayNames)?.let { CompactDetailLine(it) }

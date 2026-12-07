@@ -4,6 +4,7 @@ import app.dayflow.task.Category
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputError
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.EnglishWeekRangeFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,16 +15,16 @@ class PlannerTextTest {
 
     @Test
     fun everyInputErrorHasAMessage() {
-        assertEquals("Enter a title.", PlannerText.inputErrorMessage(TaskInputError.TitleBlank, EnglishWeekRangeFormat))
+        assertEquals("Enter a title.", PlannerText.inputErrorMessage(TaskInputError.TitleBlank, EnglishWeekRangeFormat, EnglishTaskDateFormat))
         assertEquals(
             "Title is too long: 201 of 200 characters.",
-            PlannerText.inputErrorMessage(TaskInputError.TitleTooLong(201, 200), EnglishWeekRangeFormat),
+            PlannerText.inputErrorMessage(TaskInputError.TitleTooLong(201, 200), EnglishWeekRangeFormat, EnglishTaskDateFormat),
         )
-        assertEquals("Choose a category.", PlannerText.inputErrorMessage(TaskInputError.CategoryMissing, EnglishWeekRangeFormat))
-        assertEquals("Choose a category.", PlannerText.inputErrorMessage(TaskInputError.CategoryUnknown("gym"), EnglishWeekRangeFormat))
+        assertEquals("Choose a category.", PlannerText.inputErrorMessage(TaskInputError.CategoryMissing, EnglishWeekRangeFormat, EnglishTaskDateFormat))
+        assertEquals("Choose a category.", PlannerText.inputErrorMessage(TaskInputError.CategoryUnknown("gym"), EnglishWeekRangeFormat, EnglishTaskDateFormat))
         assertEquals(
             "Notes are too long: 10,234 of 10,000 characters.",
-            PlannerText.inputErrorMessage(TaskInputError.NotesTooLong(10_234, 10_000), EnglishWeekRangeFormat),
+            PlannerText.inputErrorMessage(TaskInputError.NotesTooLong(10_234, 10_000), EnglishWeekRangeFormat, EnglishTaskDateFormat),
         )
     }
 

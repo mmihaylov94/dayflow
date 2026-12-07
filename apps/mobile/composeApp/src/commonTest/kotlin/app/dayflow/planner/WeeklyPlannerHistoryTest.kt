@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.Occurrence
@@ -43,7 +44,7 @@ class WeeklyPlannerHistoryTest {
     private fun WeeklyPlannerViewModel.rows(): List<HistoryRow> = historyRows(entries())
 
     private fun HistoryRow.describe(): String = when (this) {
-        is HistoryRow.DateHeader -> "# ${formatHistoryDate(date, today)}"
+        is HistoryRow.DateHeader -> "# ${formatHistoryDate(date, today, EnglishTaskDateFormat)}"
         is HistoryRow.Item -> "${entry.task.id.value} ${entry.detailText()}"
     }
 
@@ -68,7 +69,7 @@ class WeeklyPlannerHistoryTest {
                 "early Work Tasks · 07:05",
                 "# Yesterday",
                 "yest Work Tasks · 22:10",
-                "# Fri 4 Dec 2026",
+                "# Fri 4 Dec",
                 "old Work Tasks · 15:00",
             ),
             vm.rows().map { it.describe() },
@@ -235,7 +236,7 @@ class WeeklyPlannerHistoryTest {
         val plain = recurring.copy(occurrence = null)
         fun entry(task: app.dayflow.task.Task) = HistoryEntry(task, LocalDateTime.parse("2026-12-08T10:00"))
 
-        assertEquals("Due Thu 3 Dec", entry(recurring).dueLabel(today))
-        assertNull(entry(plain).dueLabel(today), "only occurrences of repeating tasks carry a due label")
+        assertEquals("Due Thu 3 Dec", entry(recurring).dueLabel(today, EnglishTaskDateFormat))
+        assertNull(entry(plain).dueLabel(today, EnglishTaskDateFormat), "only occurrences of repeating tasks carry a due label")
     }
 }

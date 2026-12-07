@@ -1,13 +1,17 @@
 package app.dayflow.planner
 
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.testTask
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlinx.datetime.LocalDate
 
-/** The compact row's deadline (AC-102): the weekday in a week, a date outside it, the year only when it differs. */
+/**
+ * The compact row's deadline (AC-102): the weekday in a week, a date outside it, the year only when it differs. Dates
+ * come from a [TaskDateFormat] (F001 FU3) and weekdays from [WeekdayNames]; the cases use the en-GB-shaped test instance.
+ */
 class CompactDueLabelTest {
 
     private val today = LocalDate.parse("2026-12-09")
@@ -17,7 +21,7 @@ class CompactDueLabelTest {
     private fun task(due: String?, week: WeekStart? = thisWeek) =
         testTask("t", weekStart = week, dueDate = due?.let(LocalDate::parse))
 
-    private fun label(task: app.dayflow.task.Task, style: RowDateStyle) = compactDueLabel(task, style, today, names)
+    private fun label(task: app.dayflow.task.Task, style: RowDateStyle) = compactDueLabel(task, style, today, names, EnglishTaskDateFormat)
 
     @Test
     fun aWeeklyRowShowsOnlyTheShortWeekdayAndSpeaksTheFullDate() {
@@ -33,6 +37,23 @@ class CompactDueLabelTest {
 
         assertEquals("14 Dec", label?.text)
         assertEquals("Due Monday 14 December, outside this week", label?.spoken)
+    }
+
+    @Test
+    fun datesAndSpokenFormsComeFromTheFormatterAndTheWeekdayFromTheNames() {
+        val dates = app.dayflow.testing.TaggingTaskDateFormat
+        fun tagged(task: app.dayflow.task.Task, style: RowDateStyle) = compactDueLabel(task, style, today, names, dates)
+
+        assertEquals(CompactDueLabel("Fri", "Due spoken(2026-12-11)"), tagged(task("2026-12-11"), RowDateStyle.WEEKDAY))
+        assertEquals(
+            CompactDueLabel("dm(2026-12-14)", "Due spoken(2026-12-14), outside this week"),
+            tagged(task("2026-12-14"), RowDateStyle.WEEKDAY),
+        )
+        assertEquals(CompactDueLabel("wdm(2026-12-07)", "Due spoken(2026-12-07)"), tagged(task("2026-12-07", null), RowDateStyle.DATE))
+        assertEquals(
+            CompactDueLabel("wdm+y(2027-01-04)", "Due spoken+y(2027-01-04)"),
+            tagged(task("2027-01-04", null), RowDateStyle.DATE),
+        )
     }
 
     @Test

@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import app.dayflow.planner.PlannerText
 import app.dayflow.planner.WeekdayNames
 import app.dayflow.planner.describeRepeatChoice
+import app.dayflow.planner.AndroidTaskDateFormat
 import app.dayflow.planner.formatEditorDate
 import app.dayflow.task.Category
 import app.dayflow.task.RepeatRule
@@ -144,7 +145,7 @@ class MondayFirstDatePickerAcceptanceTest {
         rule.waitForIdle()
         rule.onNode(hasText(PlannerText.OK) and inDialog).performClick()
         rule.waitForIdle()
-        rule.awaitText(formatEditorDate(initial.kotlin()))
+        rule.awaitText(formatEditorDate(initial.kotlin(), AndroidTaskDateFormat(enUs.locale)))
     }
 
     // Flows
@@ -172,7 +173,7 @@ class MondayFirstDatePickerAcceptanceTest {
         rule.onNode(hasText(PlannerText.OK) and inDialog).performClick()
         rule.waitForIdle()
 
-        rule.awaitText(formatEditorDate(target.kotlin()))
+        rule.awaitText(formatEditorDate(target.kotlin(), AndroidTaskDateFormat(flavour.locale)))
         rule.onNodeWithText(PlannerText.SAVE).performClick()
         rule.awaitNoText(PlannerText.SAVE)
         backToWeek()
@@ -218,7 +219,7 @@ class MondayFirstDatePickerAcceptanceTest {
         rule.onNode(hasText(PlannerText.OK) and inDialog).performClick()
         rule.waitForIdle()
 
-        rule.awaitText(formatEditorDate(target.kotlin()))
+        rule.awaitText(formatEditorDate(target.kotlin(), AndroidTaskDateFormat(flavour.locale)))
         rule.awaitText(describeRepeatChoice(RepeatRule.WEEKLY, emptySet(), target.kotlin(), WeekdayNames.English))
         rule.onNodeWithText(PlannerText.SAVE).performClick()
         rule.awaitNoText(PlannerText.SAVE)

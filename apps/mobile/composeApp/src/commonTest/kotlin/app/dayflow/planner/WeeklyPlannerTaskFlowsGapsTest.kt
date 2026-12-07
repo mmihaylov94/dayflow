@@ -12,6 +12,7 @@ import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.SeriesId
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskId
+import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.EnglishWeekRangeFormat
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.testing.FakeTaskOperations
@@ -316,7 +317,7 @@ class WeeklyPlannerTaskFlowsGapsTest {
         assertEquals("Weekly · Tue, Sun", describeRepeat(chosen, null, names))
         assertEquals("Weekly · Tue, Sun", describeRepeat(chosen, LocalDate.parse("2026-12-13"), names), "a deadline does not change a chosen-days text")
         assertEquals("Every day", describeRepeat(RepeatSchedule(RepeatRule.DAILY), LocalDate.parse("2026-12-13"), names))
-        assertEquals("Choose at least one weekday.", PlannerText.inputErrorMessage(app.dayflow.task.TaskInputError.NoWeekdays, EnglishWeekRangeFormat))
+        assertEquals("Choose at least one weekday.", PlannerText.inputErrorMessage(app.dayflow.task.TaskInputError.NoWeekdays, EnglishWeekRangeFormat, EnglishTaskDateFormat))
     }
 
     // AC-TF23b: every editor_return value restores its place

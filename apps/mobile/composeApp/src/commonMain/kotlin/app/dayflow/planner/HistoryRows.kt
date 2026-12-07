@@ -38,11 +38,11 @@ fun historyRows(entries: List<HistoryEntry>): List<HistoryRow> = buildList {
 fun HistoryEntry.detailText(): String = PlannerText.historyDetail(task.category, formatClockTime(completedAt.time))
 
 /**
- * A history row's due label: the plain label (never "Overdue", C-4) for an occurrence of a repeating task with a due
- * date, otherwise null.
+ * A history row's due label, the date in [dates]: the plain label (never "Overdue", C-4) for an occurrence of a
+ * repeating task with a due date, otherwise null.
  */
-fun HistoryEntry.dueLabel(today: LocalDate): String? {
+fun HistoryEntry.dueLabel(today: LocalDate, dates: TaskDateFormat): String? {
     val due = task.dueDate ?: return null
     if (task.occurrence == null) return null
-    return formatDueLabel(due, today, completed = true)
+    return formatDueLabel(due, today, completed = true, dates)
 }

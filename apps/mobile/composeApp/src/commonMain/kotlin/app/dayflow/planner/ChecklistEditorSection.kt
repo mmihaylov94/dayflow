@@ -160,7 +160,7 @@ internal fun SubtaskRows(
                         isTrailing = item.id == editor.trailingSubtaskId,
                         isChecked = editor.isItemChecked(item.id),
                         errorText = editor.subtaskError(item.id)?.let {
-                            PlannerText.inputErrorMessage(it, LocalWeekRangeFormat.current)
+                            PlannerText.inputErrorMessage(it, LocalWeekRangeFormat.current, LocalTaskDateFormat.current)
                         },
                         enabled = enabled,
                         target = target.takeIf { item.id == focusId },

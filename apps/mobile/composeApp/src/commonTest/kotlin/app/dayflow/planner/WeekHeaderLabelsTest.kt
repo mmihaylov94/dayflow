@@ -1,6 +1,7 @@
 package app.dayflow.planner
 
 import app.dayflow.task.RepeatRule
+import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.EnglishWeekRangeFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -106,9 +107,9 @@ class WeekHeaderLabelsTest {
     // formatEditorDate
 
     @Test
-    fun theEditorDateAlwaysShowsTheYear() {
-        assertEquals("Fri 11 Dec 2026", formatEditorDate(LocalDate.parse("2026-12-11")))
-        assertEquals("Sat 2 Jan 2027", formatEditorDate(LocalDate.parse("2027-01-02")))
+    fun theEditorDateIsTheLocalesFullDateWithTheYear() {
+        assertEquals("Friday 11 December 2026", formatEditorDate(LocalDate.parse("2026-12-11"), EnglishTaskDateFormat))
+        assertEquals("Saturday 2 January 2027", formatEditorDate(LocalDate.parse("2027-01-02"), EnglishTaskDateFormat))
     }
 
     // Date picker conversion

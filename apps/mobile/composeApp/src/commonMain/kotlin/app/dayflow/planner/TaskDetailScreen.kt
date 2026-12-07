@@ -46,6 +46,7 @@ import app.dayflow.PlatformBackHandler
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.Task
 import app.dayflow.task.TaskContentMode
+import kotlinx.datetime.LocalDate
 
 /** The widest the details content grows; wider windows centre it (DESIGN.md "Adaptation"). */
 private val DetailMaxWidth = 640.dp
@@ -57,11 +58,13 @@ private val DetailMaxWidth = 640.dp
  * line, then the content: Subtasks (or "Task completed") with "n of m" and a progress meter and one check row per subtask
  * (a tick saves at once; strike-through when checked), or Notes. A pinned full-width "Edit task" opens the editor. Back
  * and system Back return to where the page was opened from. A task that no longer exists shows a notice and no Edit.
+ * Dates and the reminder follow the device locale (F001 FU3); the due date shows its year only outside [today]'s year.
  * Stateless.
  */
 @Composable
 fun TaskDetailScreen(
     detail: TaskDetailState,
+    today: LocalDate,
     snackbarHostState: SnackbarHostState,
     backHandler: PlatformBackHandler,
     onBack: () -> Unit,
@@ -121,7 +124,7 @@ fun TaskDetailScreen(
                 when {
                     detail.isMissing -> Text(PlannerText.DETAIL_MISSING, style = MaterialTheme.typography.bodyLarge)
                     task == null -> Text(PlannerText.DETAIL_LOADING, style = MaterialTheme.typography.bodyLarge)
-                    else -> DetailContent(detail, task, onTick, onRetryChecklist)
+                    else -> DetailContent(detail, task, today, onTick, onRetryChecklist)
                 }
             }
         }
@@ -132,12 +135,14 @@ fun TaskDetailScreen(
 private fun DetailContent(
     detail: TaskDetailState,
     task: Task,
+    today: LocalDate,
     onTick: (ChecklistItemId, Boolean) -> Unit,
     onRetryChecklist: () -> Unit,
 ) {
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     val ranges = LocalWeekRangeFormat.current
     val names = rememberWeekdayNames()
+    val dates = LocalTaskDateFormat.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
             imageVector = PlannerIcons.forCategory(task.category),
@@ -160,12 +165,13 @@ private fun DetailContent(
     )
     val place = task.weekStart?.let { ranges.formatForDisplay(it) } ?: PlannerText.NO_WEEK_INBOX
     val spokenPlace = task.weekStart?.let { ranges.describe(it) } ?: PlannerText.NO_WEEK_INBOX
-    val due = task.dueDate?.let(::formatShortDate)
+    val due = task.dueDate?.let { dates.weekdayDayMonth(it, withYear = it.year != today.year) }
+    val spokenDue = task.dueDate?.let { dates.spokenDate(it, withYear = it.year != today.year) }
     Text(
         text = PlannerText.detailWhen(place, due),
         style = MaterialTheme.typography.bodyMedium,
         color = secondary,
-        modifier = Modifier.semantics { contentDescription = PlannerText.detailWhen(spokenPlace, due) },
+        modifier = Modifier.semantics { contentDescription = PlannerText.detailWhen(spokenPlace, spokenDue) },
     )
     describeTaskRepeat(task, names)?.let { line ->
         Text(
@@ -174,9 +180,10 @@ private fun DetailContent(
             color = secondary,
         )
     }
+    val is24Hour = rememberIs24HourFormat()
     task.reminderAt?.let {
         Text(
-            text = PlannerText.reminderLine(formatReminder(it)),
+            text = PlannerText.reminderLine(formatReminder(it, dates, is24Hour)),
             style = MaterialTheme.typography.bodyMedium,
             color = secondary,
         )

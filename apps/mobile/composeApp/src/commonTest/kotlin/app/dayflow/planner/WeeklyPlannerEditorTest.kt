@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.TaskDraft
@@ -147,8 +148,8 @@ class WeeklyPlannerEditorTest {
         val notes = assertNotNull(vm.editor.errorFor(TaskInputField.NOTES))
         assertEquals(TaskInputError.TitleTooLong(201, 200), title)
         assertEquals(TaskInputError.NotesTooLong(10_001, 10_000), notes)
-        assertEquals("Title is too long: 201 of 200 characters.", PlannerText.inputErrorMessage(title, EnglishWeekRangeFormat))
-        assertEquals("Notes are too long: 10,001 of 10,000 characters.", PlannerText.inputErrorMessage(notes, EnglishWeekRangeFormat))
+        assertEquals("Title is too long: 201 of 200 characters.", PlannerText.inputErrorMessage(title, EnglishWeekRangeFormat, EnglishTaskDateFormat))
+        assertEquals("Notes are too long: 10,001 of 10,000 characters.", PlannerText.inputErrorMessage(notes, EnglishWeekRangeFormat, EnglishTaskDateFormat))
         assertEquals("x".repeat(201), vm.editor.fields.title)
     }
 

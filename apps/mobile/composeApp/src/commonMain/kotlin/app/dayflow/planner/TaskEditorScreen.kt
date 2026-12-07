@@ -106,8 +106,6 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.plus
 import kotlinx.datetime.DayOfWeek
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
@@ -189,6 +187,7 @@ fun TaskEditorScreen(
     val editable = !(editor.isSaving || editor.isDeleting)
     val weekdayNames = rememberWeekdayNames()
     val ranges = LocalWeekRangeFormat.current
+    val dates = LocalTaskDateFormat.current
 
     val title = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
     val category = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
@@ -329,7 +328,7 @@ fun TaskEditorScreen(
                     }
                     if (editor.deleteFailed) FailureBanner(PlannerText.DELETE_FAILED, onRetry = actions.onRetryDelete)
 
-                    val titleError = editor.errorFor(TaskInputField.TITLE)?.let { PlannerText.inputErrorMessage(it, ranges) }
+                    val titleError = editor.errorFor(TaskInputField.TITLE)?.let { PlannerText.inputErrorMessage(it, ranges, dates) }
                     LabeledField(
                         label = PlannerText.TITLE,
                         isError = titleError != null,
@@ -359,7 +358,7 @@ fun TaskEditorScreen(
 
                     CategoryDropdown(
                         selected = fields.category,
-                        errorText = editor.errorFor(TaskInputField.CATEGORY)?.let { PlannerText.inputErrorMessage(it, ranges) },
+                        errorText = editor.errorFor(TaskInputField.CATEGORY)?.let { PlannerText.inputErrorMessage(it, ranges, dates) },
                         enabled = editable,
                         target = category,
                         showLabelOnFocus = !isShort,
@@ -387,7 +386,7 @@ fun TaskEditorScreen(
                     } else {
                         NotesField(
                             notes = fields.notes,
-                            errorText = editor.errorFor(TaskInputField.NOTES)?.let { PlannerText.inputErrorMessage(it, ranges) },
+                            errorText = editor.errorFor(TaskInputField.NOTES)?.let { PlannerText.inputErrorMessage(it, ranges, dates) },
                             enabled = editable,
                             target = notes,
                             showLabelOnFocus = !isShort,
@@ -400,7 +399,7 @@ fun TaskEditorScreen(
                         WeekField(
                             week = fields.week,
                             isError = editor.errorFor(TaskInputField.WEEK) != null,
-                            errorText = editor.errorFor(TaskInputField.WEEK)?.let { PlannerText.inputErrorMessage(it, ranges) },
+                            errorText = editor.errorFor(TaskInputField.WEEK)?.let { PlannerText.inputErrorMessage(it, ranges, dates) },
                             target = week,
                             enabled = editable,
                             onOpenPicker = actions.onOpenWeekPicker,
@@ -425,7 +424,7 @@ fun TaskEditorScreen(
                             weekdays = fields.weekdays,
                             ruleDate = repeatRuleDate(editor.occurrence, editor.initial, fields),
                             names = weekdayNames,
-                            errorText = editor.errorFor(TaskInputField.WEEKDAYS)?.let { PlannerText.inputErrorMessage(it, ranges) },
+                            errorText = editor.errorFor(TaskInputField.WEEKDAYS)?.let { PlannerText.inputErrorMessage(it, ranges, dates) },
                             target = weekdays,
                             enabled = editable,
                             onSelect = actions.onSelectRepeat,
@@ -984,11 +983,16 @@ private fun DueDateField(
     Column(Modifier.bringIntoViewRequester(target.view), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(PlannerText.DUE_DATE, style = MaterialTheme.typography.titleSmall)
         Text(
-            text = dueDate?.let(::formatEditorDate) ?: PlannerText.NO_DUE_DATE,
+            text = dueDate?.let { formatEditorDate(it, LocalTaskDateFormat.current) } ?: PlannerText.NO_DUE_DATE,
             style = MaterialTheme.typography.bodyLarge,
         )
         if (conflict != null) {
-            val text = PlannerText.deadlineOutsideWeek(conflict.due, conflict.week, LocalWeekRangeFormat.current)
+            val text = PlannerText.deadlineOutsideWeek(
+                conflict.due,
+                conflict.week,
+                LocalWeekRangeFormat.current,
+                LocalTaskDateFormat.current,
+            )
             val isError = conflictBlocks && !conflict.isGrandfathered
             Text(
                 text = text,
@@ -1033,11 +1037,12 @@ private fun DueDateField(
 }
 
 /**
- * Repeat (AC-TF20): the "Repeat" label and single-select None, Daily and Weekly chips. Weekly adds the "Weekly schedule"
- * choice of Once per week or Choose days; Choose days adds one toggleable chip per weekday, Monday first, each exposing
- * its selected state and the full weekday name. A help line below says what the choice makes (see
- * [describeRepeatChoice]); with Choose days and no day chosen it asks to select days, and after a Save attempt that is
- * the NoWeekdays error. [target] (WEEKDAYS) focuses the first weekday chip.
+ * Repeat (AC-TF20): the "Repeat" label and one row of single-select None, Daily and Weekly pills. Weekly adds the
+ * "Weekly schedule" choice of Once per week or Choose days; Choose days adds one toggleable pill per weekday, Monday
+ * first, each exposing its on/off state and the full weekday name. The pills follow the prototype (F001 FU4, see
+ * [ChoicePillRow] and [WeekdayPillRows]). A help line below says what the choice makes (see [describeRepeatChoice]);
+ * with Choose days and no day chosen it asks to select days, and after a Save attempt that is the NoWeekdays error.
+ * [target] (WEEKDAYS) focuses the first weekday pill.
  */
 @Composable
 private fun RepeatField(
@@ -1055,68 +1060,39 @@ private fun RepeatField(
     val isWeekly = repeat == RepeatRule.WEEKLY || repeat == RepeatRule.WEEKDAYS
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(PlannerText.REPEAT, style = MaterialTheme.typography.titleSmall)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            listOf(null, RepeatRule.DAILY, RepeatRule.WEEKLY).forEach { rule ->
-                FilterChip(
-                    selected = if (rule == RepeatRule.WEEKLY) isWeekly else repeat == rule,
-                    onClick = { onSelect(rule) },
-                    label = { Text(PlannerText.repeatName(rule)) },
-                    enabled = enabled,
-                )
-            }
-        }
+        ChoicePillRow(
+            options = listOf(null, RepeatRule.DAILY, RepeatRule.WEEKLY),
+            label = PlannerText::repeatName,
+            isSelected = { rule -> if (rule == RepeatRule.WEEKLY) isWeekly else repeat == rule },
+            enabled = enabled,
+            onSelect = onSelect,
+        )
         if (isWeekly) {
             Text(
                 text = PlannerText.WEEKLY_SCHEDULE,
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.padding(top = 8.dp),
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilterChip(
-                    selected = repeat == RepeatRule.WEEKLY,
-                    onClick = { onSelectWeeklySchedule(false) },
-                    label = { Text(PlannerText.ONCE_PER_WEEK) },
-                    enabled = enabled,
-                )
-                FilterChip(
-                    selected = repeat == RepeatRule.WEEKDAYS,
-                    onClick = { onSelectWeeklySchedule(true) },
-                    label = { Text(PlannerText.CHOOSE_DAYS) },
-                    enabled = enabled,
-                )
-            }
+            ChoicePillRow(
+                options = listOf(false, true),
+                label = { chooseDays -> if (chooseDays) PlannerText.CHOOSE_DAYS else PlannerText.ONCE_PER_WEEK },
+                isSelected = { chooseDays -> repeat == if (chooseDays) RepeatRule.WEEKDAYS else RepeatRule.WEEKLY },
+                enabled = enabled,
+                onSelect = onSelectWeeklySchedule,
+            )
         }
         if (repeat == RepeatRule.WEEKDAYS) {
-            FlowRow(
+            WeekdayPillRows(
+                days = DayOfWeek.entries,
+                names = names,
+                isSelected = { it in weekdays },
+                enabled = enabled,
+                onToggle = onToggleWeekday,
                 modifier = Modifier
                     .bringIntoViewRequester(target.view)
                     .semantics { contentDescription = PlannerText.REPEAT_WEEKDAYS_GROUP },
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                DayOfWeek.entries.forEachIndexed { index, day ->
-                    val isSelected = day in weekdays
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { onToggleWeekday(day) },
-                        label = { Text(names.short(day)) },
-                        enabled = enabled,
-                        modifier = Modifier
-                            .then(if (index == 0) Modifier.touchFocusTarget(target) else Modifier)
-                            .semantics {
-                                contentDescription = names.full(day)
-                                role = Role.Checkbox
-                                toggleableState = ToggleableState(isSelected)
-                            },
-                    )
-                }
-            }
+                firstModifier = Modifier.touchFocusTarget(target),
+            )
         }
         if (repeat != null) {
             val help = errorText ?: describeRepeatChoice(repeat, weekdays, ruleDate, names)
@@ -1157,7 +1133,9 @@ private fun ReminderField(
     Column(Modifier.bringIntoViewRequester(target.view), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(PlannerText.REMINDER, style = MaterialTheme.typography.titleSmall)
         Text(
-            text = reminderAt?.let { PlannerText.reminderValue(formatReminder(it), isPassed) } ?: PlannerText.NO_REMINDER,
+            text = reminderAt?.let {
+                PlannerText.reminderValue(formatReminder(it, LocalTaskDateFormat.current, rememberIs24HourFormat()), isPassed)
+            } ?: PlannerText.NO_REMINDER,
             style = MaterialTheme.typography.bodyLarge,
         )
         FlowRow(
