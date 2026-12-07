@@ -57,13 +57,18 @@ private val DayGap = 3.dp
 /** Horizontal room a weekday label needs inside its pill, each side. */
 private val DayLabelPadding = 4.dp
 
+/** Horizontal room an option label needs inside its pill, each side (the [Pill] default). */
+private val ChoiceLabelPadding = 8.dp
+
 private val ChoiceLabel = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)
 private val DayLabel = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium)
 
 /**
- * One row of equal-width single-choice pills (Repeat: None, Daily, Weekly; Weekly schedule: Once per week, Choose days),
- * a selectable group: each pill is a radio-style selectable item with its label as its name and its selected state. A
- * label too long for its pill (for example at 200% text) wraps inside the pill, which grows; nothing is clipped.
+ * Equal-width single-choice pills (Repeat: None, Daily, Weekly; Weekly schedule: Once per week, Choose days), one
+ * selectable group: each pill is a radio-style selectable item with its label as its name and its selected state, and a
+ * 48 dp touch target. They share one row when every label's longest word fits its pill at the current font scale (R5);
+ * otherwise they take fewer columns, down to one per row, keeping equal widths ([choiceColumns]). A label may still
+ * wrap between words inside its pill, but a word is never broken.
  */
 @Composable
 internal fun <T> ChoicePillRow(
@@ -74,33 +79,56 @@ internal fun <T> ChoicePillRow(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(ChoiceGap),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        options.forEach { option ->
-            val selected = isSelected(option)
-            Pill(
-                text = label(option),
-                selected = selected,
-                enabled = enabled,
-                pillHeight = ChoicePillHeight,
-                style = ChoiceLabel,
-                interaction = { source ->
-                    selectable(
-                        selected = selected,
-                        enabled = enabled,
-                        role = Role.RadioButton,
-                        interactionSource = source,
-                        indication = null,
-                        onClick = { onSelect(option) },
-                    )
-                },
-            )
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val longestWord = options
+        .flatMap { label(it).split(' ').filter(String::isNotEmpty) }
+        .maxOfOrNull { measurer.measure(it, ChoiceLabel).size.width } ?: 0
+    BoxWithConstraints(modifier.fillMaxWidth().selectableGroup()) {
+        val needed = with(density) { longestWord.toDp() } + ChoiceLabelPadding * 2
+        val columns = choiceColumns(options.size, maxWidth, needed)
+        Column(verticalArrangement = Arrangement.spacedBy(ChoiceGap)) {
+            options.chunked(columns).forEach { rowOptions ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(ChoiceGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    rowOptions.forEach { option ->
+                        val selected = isSelected(option)
+                        Pill(
+                            text = label(option),
+                            selected = selected,
+                            enabled = enabled,
+                            pillHeight = ChoicePillHeight,
+                            style = ChoiceLabel,
+                            horizontalPadding = ChoiceLabelPadding,
+                            interaction = { source ->
+                                selectable(
+                                    selected = selected,
+                                    enabled = enabled,
+                                    role = Role.RadioButton,
+                                    interactionSource = source,
+                                    indication = null,
+                                    onClick = { onSelect(option) },
+                                )
+                            },
+                        )
+                    }
+                    // Keeps a shorter last row's pills as wide as the full rows above.
+                    repeat(columns - rowOptions.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
     }
 }
+
+/**
+ * How many equal-width option pills fit in a row of [width] with 5 dp gaps when each needs [needed] (its longest word and
+ * padding): all [count] if they fit, else the most that do, down to one per row (also when even one does not fit).
+ */
+internal fun choiceColumns(count: Int, width: Dp, needed: Dp): Int =
+    (count downTo 2).firstOrNull { columns -> (width - ChoiceGap * (columns - 1)) / columns >= needed } ?: 1
 
 /**
  * The seven weekday pills, Monday first: each a toggleable item (role Checkbox) named by its full weekday name from
@@ -178,7 +206,7 @@ private fun RowScope.Pill(
     style: TextStyle,
     interaction: Modifier.(MutableInteractionSource) -> Modifier,
     modifier: Modifier = Modifier,
-    horizontalPadding: Dp = 8.dp,
+    horizontalPadding: Dp = ChoiceLabelPadding,
 ) {
     val scheme = MaterialTheme.colorScheme
     val source = remember { MutableInteractionSource() }

@@ -41,7 +41,7 @@ interface TaskDateFormat {
 
     /**
      * A reminder: the locale's numeric date with a four-digit year, then the time without seconds, on the 12-hour clock
-     * unless [is24Hour]: "12/30/2026, 9:00 AM" / "30/12/2026, 09:00" / "30.12.2026 г., 09:00 ч." (24-hour).
+     * unless [is24Hour]: "12/30/2026, 9:00 AM" / "30/12/2026, 09:00" / "30.12.2026 г., 09:00" (24-hour).
      */
     fun reminder(value: LocalDateTime, is24Hour: Boolean): String
 }
