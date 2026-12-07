@@ -1,26 +1,26 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-07T16:54:19.420Z.
+Recorded through: 2026-12-07T17:06:11.133Z.
 
-Stage: review
+Stage: Delivery observed: ready
 
-Next: Join the code review (D018) and docs draft (D019), then run one repair round with the original owners for D1, F1, F2 and the review findings, then one check run on the repaired snapshot.
+Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
 
 Configuration: project dayflow; 1 recorded resolution, latest in record 1 (start; changed: none): [config/001-resolution.json](config/001-resolution.json).
 
 Final outcome (task, reported completed): [outcomes/001.md](outcomes/001.md). This is not a delivery or acceptance gate.
 
-Implementation joined and frozen at c8db9f3 (freeze manifest evidence/003-freeze-manifest.json). The independent reviewer and the read-only docs drafter run in parallel. The configured check runner is deferred until after the repair round: three defects are already known and must be fixed, so running the configured checks now would only be repeated on the repaired snapshot (one route per stable snapshot). Writer-reported checks on c8db9f3: host tests 1600 with 0 failures, shared check, device-test compile; device suite 972 tests with 2 failures by design (D1).
+Evidence: [evidence/ci/002/readiness.json](evidence/ci/002/readiness.json)
+
+PR: https://github.com/mmihaylov94/dayflow/pull/23
+Observed head: 0496a0d2d1d6d0dc4291107c91fc4ab671b786c7
 
 Recorded open items:
-- D1: a refused Save does not focus non-text controls inside More (EditorFocusAcceptanceTest, 2 failing device tests)
-- F1: the header range wraps inside the year at 360 dp and 200% (evidence/002-device-walk-1.md)
-- F2: subtask rows are full outlined fields, not compact inline rows
-- Code review findings (pending)
-- Docs apply after review
-- Final device pass: en-GB, API 26/32, template picker, reminder tap, Saturday relocation, Inbox creation, screenshot comparison
-- PR, three CI checks, ready for review
+- Owner review and merge of PR #23 (never merged automatically)
+- Owner review of the P-34 defaults (25 items), including the R3 reminder behaviour
+- Device checks not run: API 32, en-GB on Android 16, Saturday relocation on a device, landscape with the keyboard open
+- Spoken TalkBack (deferred by the owner)
 
 | Worker | Role | Runtime ID | Reported state | Settings in effect |
 | --- | --- | --- | --- | --- |

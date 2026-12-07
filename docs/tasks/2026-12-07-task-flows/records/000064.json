@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "sequence": 64,
+  "recorded_at": "2026-12-07T17:06:03.984Z",
+  "event": {
+    "type": "delivery",
+    "state": "published",
+    "evidence_path": "evidence/ci/001/pr_view.json",
+    "head_sha": "0496a0d2d1d6d0dc4291107c91fc4ab671b786c7",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/23",
+    "open_items": [
+      "CI readiness on the PR head",
+      "Owner review and merge of PR #23 (never merged automatically)",
+      "Owner review of the P-34 defaults (25 items), including the R3 reminder behaviour",
+      "Device checks not run: API 32, en-GB on Android 16, Saturday relocation on a device, landscape with the keyboard open",
+      "Spoken TalkBack (deferred by the owner)"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/ci/001/pr_view.json",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "e56378329dded29765953d6c5fd8359938c74b2482edf094c2a86b23860b7464"
+  }
+}

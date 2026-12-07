@@ -68,3 +68,5 @@ Generated from immutable records. Recording times are not runtime start/finish t
 | 2026-12-07T16:12:14.335Z | dispatch | D029 / W-review | resume / kordrun:code-reviewer / runtime a0d23a474a20c69a1 · config r1 · nothing sent (resume); in effect from D018 [records/000061.json](../records/000061.json) · [agents/029-code-reviewer-r2-prompt.md](../agents/029-code-reviewer-r2-prompt.md) |
 | 2026-12-07T16:15:00.240Z | result | D029 | completed [records/000062.json](../records/000062.json) · [agents/029-code-reviewer-r2-result.md](../agents/029-code-reviewer-r2-result.md) |
 | 2026-12-07T16:54:19.420Z | outcome | — | task / completed [records/000063.json](../records/000063.json) · [outcomes/001.md](../outcomes/001.md) |
+| 2026-12-07T17:06:03.984Z | delivery | — | published [records/000064.json](../records/000064.json) · [evidence/ci/001/pr_view.json](../evidence/ci/001/pr_view.json) |
+| 2026-12-07T17:06:11.133Z | delivery | — | ready [records/000065.json](../records/000065.json) · [evidence/ci/002/readiness.json](../evidence/ci/002/readiness.json) |
