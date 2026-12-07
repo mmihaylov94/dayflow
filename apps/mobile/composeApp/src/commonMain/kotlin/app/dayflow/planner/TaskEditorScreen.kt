@@ -65,6 +65,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
@@ -136,6 +137,14 @@ private val ShortEditorHeight = 220.dp
 
 /** Outlined fields use 8 dp corners (DESIGN.md "Shape and controls"). */
 private val FieldShape = RoundedCornerShape(8.dp)
+
+/**
+ * Makes this control [target]'s focus target, focusable in touch mode too. Buttons and chips are focusable only with a
+ * keyboard or D-pad by default, so a refused Save's request to focus Week, a weekday, Pick date, Reminder or Try again
+ * would otherwise do nothing (D1).
+ */
+internal fun Modifier.touchFocusTarget(target: FieldTarget): Modifier =
+    focusRequester(target.focus).focusProperties { canFocus = true }
 
 /**
  * Where a focus request lands: the field's focus target, the area (label, field and supporting text) to show and the
@@ -928,7 +937,7 @@ private fun WeekField(
                 enabled = enabled,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
-                    .focusRequester(target.focus)
+                    .touchFocusTarget(target)
                     .semantics {
                         contentDescription = if (week == null) PlannerText.SCHEDULE_WEEK_LABEL else PlannerText.CHANGE_WEEK_LABEL
                         if (errorText != null) error(errorText)
@@ -1014,7 +1023,7 @@ private fun DueDateField(
                 onClick = onPick,
                 label = { Text(PlannerText.PICK_DATE) },
                 enabled = enabled,
-                modifier = Modifier.focusRequester(target.focus),
+                modifier = Modifier.touchFocusTarget(target),
             )
             TextButton(onClick = onClear, enabled = enabled && dueDate != null) {
                 Text(PlannerText.CLEAR)
@@ -1099,7 +1108,7 @@ private fun RepeatField(
                         label = { Text(names.short(day)) },
                         enabled = enabled,
                         modifier = Modifier
-                            .then(if (index == 0) Modifier.focusRequester(target.focus) else Modifier)
+                            .then(if (index == 0) Modifier.touchFocusTarget(target) else Modifier)
                             .semantics {
                                 contentDescription = names.full(day)
                                 role = Role.Checkbox
@@ -1159,14 +1168,14 @@ private fun ReminderField(
                 TextButton(
                     onClick = onSetOrChange,
                     enabled = enabled,
-                    modifier = Modifier.focusRequester(target.focus),
+                    modifier = Modifier.touchFocusTarget(target),
                 ) { Text(PlannerText.SET_REMINDER) }
             } else {
                 TextButton(
                     onClick = onSetOrChange,
                     enabled = enabled,
                     modifier = Modifier
-                        .focusRequester(target.focus)
+                        .touchFocusTarget(target)
                         .semantics { contentDescription = PlannerText.CHANGE_REMINDER_LABEL },
                 ) { Text(PlannerText.CHANGE) }
                 TextButton(

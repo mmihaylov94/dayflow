@@ -1,19 +1,26 @@
 package app.dayflow.planner
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -21,10 +28,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.error
@@ -85,7 +97,7 @@ internal fun ChecklistLoadFailedRow(saveBlocked: Boolean, enabled: Boolean, targ
         TextButton(
             onClick = onRetry,
             enabled = enabled,
-            modifier = Modifier.heightIn(min = 48.dp).focusRequester(target.focus),
+            modifier = Modifier.heightIn(min = 48.dp).touchFocusTarget(target),
         ) { Text(PlannerText.TRY_AGAIN) }
     }
 }
@@ -138,20 +150,23 @@ internal fun SubtaskRows(
         val rows = subtasks + ChecklistDraftItem(editor.trailingSubtaskId, editor.trailingSubtaskText)
         val firstError = subtasks.firstOrNull { editor.subtaskError(it.id) != null }?.id
         val focusId = firstError ?: editor.trailingSubtaskId
-        rows.forEachIndexed { index, item ->
-            key(item.id) {
-                SubtaskRow(
-                    item = item,
-                    number = index + 1,
-                    isTrailing = item.id == editor.trailingSubtaskId,
-                    isChecked = editor.isItemChecked(item.id),
-                    errorText = editor.subtaskError(item.id)?.let {
-                        PlannerText.inputErrorMessage(it, LocalWeekRangeFormat.current)
-                    },
-                    enabled = enabled,
-                    target = target.takeIf { item.id == focusId },
-                    onChange = { onSubtaskChange(item.id, it) },
-                )
+        // Stacked with no gap: each row draws its own divider (prototype `.subinput`).
+        Column {
+            rows.forEachIndexed { index, item ->
+                key(item.id) {
+                    SubtaskRow(
+                        item = item,
+                        number = index + 1,
+                        isTrailing = item.id == editor.trailingSubtaskId,
+                        isChecked = editor.isItemChecked(item.id),
+                        errorText = editor.subtaskError(item.id)?.let {
+                            PlannerText.inputErrorMessage(it, LocalWeekRangeFormat.current)
+                        },
+                        enabled = enabled,
+                        target = target.takeIf { item.id == focusId },
+                        onChange = { onSubtaskChange(item.id, it) },
+                    )
+                }
             }
         }
         if (editor.showsAllCheckedNotice) ChecklistNotice(PlannerText.ALL_CHECKED_NOTICE)
@@ -160,9 +175,11 @@ internal fun SubtaskRows(
 }
 
 /**
- * One subtask row: a single-line field labelled "Subtask N" (its accessible hint), "Add subtask" as the trailing row's
- * placeholder, Next moving on. A checked stored subtask shows a check mark before its field (ticks are made on the
- * task's details page). [target] is set on the row Save focuses.
+ * One compact inline subtask row (prototype `.subinput`, F2): a borderless single-line field at least 48 dp high with a
+ * leading marker (a small ring, or a check mark for a checked stored subtask, whose ticks are made on the details
+ * page). A subtask row has a hairline divider under it and a light tint while focused; the trailing row is a filled,
+ * rounded "Add subtask" field. The field carries "Subtask N" as its accessible hint and Next moves on. [target] is set
+ * on the row Save focuses.
  */
 @Composable
 private fun SubtaskRow(
@@ -176,45 +193,88 @@ private fun SubtaskRow(
     onChange: (String) -> Unit,
 ) {
     val label = PlannerText.subtaskLabel(number)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (isChecked) {
-            Icon(
-                imageVector = PlannerIcons.Check,
-                contentDescription = PlannerText.CHECKED,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(end = 8.dp),
+    val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val isFocused by interaction.collectIsFocusedAsState()
+    val divider = if (errorText != null) colors.error else colors.outlineVariant
+    val rowStyle = when {
+        isTrailing -> Modifier.padding(top = 4.dp).background(colors.surfaceVariant.copy(alpha = 0.6f), ItemFieldShape)
+        isFocused -> Modifier.background(colors.primary.copy(alpha = 0.06f), ItemFieldShape)
+        else -> Modifier.drawBehind {
+            val stroke = 1.dp.toPx()
+            drawLine(divider, Offset(0f, size.height - stroke / 2), Offset(size.width, size.height - stroke / 2), stroke)
+        }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(rowStyle)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isChecked) {
+                Icon(
+                    imageVector = PlannerIcons.Check,
+                    contentDescription = PlannerText.CHECKED,
+                    tint = colors.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            } else {
+                Box(
+                    Modifier
+                        .padding(horizontal = 5.dp)
+                        .size(8.dp)
+                        .border(1.5.dp, if (isTrailing) colors.outlineVariant else colors.outline, CircleShape),
+                )
+            }
+            // The value overload, as the OutlinedTextField it replaces uses: the shared ViewModel owns each title as a
+            // String, and a TextFieldState mirror would need a two-way sync that could race the IME (Compose 1.13
+            // deprecates this overload in favour of TextFieldState).
+            @Suppress("DEPRECATION")
+            BasicTextField(
+                value = item.title,
+                onValueChange = onChange,
+                readOnly = !enabled,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                cursorBrush = SolidColor(colors.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                interactionSource = interaction,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp)
+                    .then(
+                        if (target != null) {
+                            Modifier.focusRequester(target.focus).bringIntoViewRequester(target.view)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .semantics {
+                        hintText = label
+                        if (errorText != null) error(errorText)
+                    },
+                decorationBox = { field ->
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+                        if (isTrailing && item.title.isEmpty()) {
+                            Text(PlannerText.ADD_SUBTASK, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                        }
+                        field()
+                    }
+                },
             )
         }
-        OutlinedTextField(
-            value = item.title,
-            onValueChange = onChange,
-            readOnly = !enabled,
-            isError = errorText != null,
-            placeholder = if (isTrailing) {
-                { Text(PlannerText.ADD_SUBTASK) }
-            } else {
-                null
-            },
-            supportingText = errorText?.let {
-                { Text(it, if (target != null) Modifier.bringIntoViewRequester(target.error) else Modifier) }
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            shape = ItemFieldShape,
-            modifier = Modifier
-                .weight(1f)
-                .then(
-                    if (target != null) {
-                        Modifier.focusRequester(target.focus).bringIntoViewRequester(target.view)
-                    } else {
-                        Modifier
-                    },
-                )
-                .semantics {
-                    hintText = label
-                    if (errorText != null) error(errorText)
-                },
-        )
+        if (errorText != null) {
+            Text(
+                text = errorText,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.error,
+                modifier = Modifier
+                    .padding(start = 12.dp, top = 4.dp, bottom = 4.dp)
+                    .then(if (target != null) Modifier.bringIntoViewRequester(target.error) else Modifier),
+            )
+        }
     }
 }
 
