@@ -366,5 +366,68 @@ class WeeklyPlannerEditorMoreTest {
         assertEquals(0, tasks.editCalls, "nothing is written")
     }
 
+    // F002 G1: a "This and following" split of a dated row measures an explicit reminder from the deadline the row has after
+    // the split. Fri 11 Dec's dated Daily row (due Fri 11 Dec) changed to Tue and Thu goes to Tue 15 Dec (week of 14 Dec)
+    // and its deadline to Fri 18 Dec (clock Wed 9 Dec 2026).
+
+    private fun datedFridayRow() = testTask(
+        "dated-friday",
+        title = "Stretch",
+        weekStart = thisWeek,
+        dueDate = LocalDate.parse("2026-12-11"),
+        occurrence = Occurrence(SeriesId("series-dated"), LocalDate.parse("2026-12-11"), RepeatRule.DAILY, null),
+    )
+
+    private fun TestScope.datedSplit(reminder: String?): Pair<WeeklyPlannerViewModel, Task> {
+        val task = datedFridayRow()
+        val vm = openAsTueThu(task)
+        reminder?.let { vm.pickReminder(it.substringBefore("T")) }
+        saveFollowing(vm)
+        return vm to task
+    }
+
+    private fun TestScope.assertDatedSplitSaved(reminder: String?) {
+        val (vm, task) = datedSplit(reminder)
+
+        assertNull(vm.uiState.editor, "saved")
+        val saved = tasks.tasks.single { it.id == task.id }
+        assertEquals(LocalDate.parse("2026-12-15"), saved.occurrence?.occurrenceDate)
+        assertEquals(week("2026-12-14"), saved.weekStart)
+        assertEquals(LocalDate.parse("2026-12-18"), saved.dueDate)
+        assertEquals(reminder?.let(LocalDateTime::parse), saved.reminderAt, "as entered")
+        assertEquals(listOf(ChangeScope.THIS_AND_FOLLOWING), tasks.editScopes)
+        assertEquals(reminder?.let(LocalDateTime::parse), tasks.savedDrafts.single().reminderAt, "editTask got the entered reminder")
+    }
+
+    private fun TestScope.assertDatedSplitRefused(reminder: String) {
+        val (vm, task) = datedSplit(reminder)
+
+        assertEquals(ReminderError.OUTSIDE_WINDOW, vm.editor.reminderError, "the due-date window error: the split is dated")
+        assertNull(vm.editor.failure, "a reminder error, not a storage error")
+        assertEquals(TaskInputField.REMINDER, vm.editor.focusRequest?.field)
+        assertTrue(vm.editor.moreExpanded)
+        assertEquals(0, tasks.editCalls, "nothing is written")
+        assertEquals(task, tasks.tasks.single { it.id == task.id })
+    }
+
+    @Test
+    fun aDatedSplitWithoutAReminderSavesOnTuesdayWithTheMovedDeadline() = runTest { assertDatedSplitSaved(null) }
+
+    @Test
+    fun aDatedSplitReminderOnTheMovedDeadlineIsSavedAsEntered() = runTest { assertDatedSplitSaved("2026-12-18T09:00") }
+
+    @Test
+    fun aDatedSplitReminderSixDaysAfterTheMovedDeadlineIsSavedAsEntered() = runTest { assertDatedSplitSaved("2026-12-24T09:00") }
+
+    @Test
+    fun aDatedSplitReminderSevenDaysBeforeTheMovedDeadlineIsRefusedWithTheDueDateError() = runTest {
+        assertDatedSplitRefused("2026-12-11T09:00")
+    }
+
+    @Test
+    fun aDatedSplitReminderSevenDaysAfterTheMovedDeadlineIsRefusedWithTheDueDateError() = runTest {
+        assertDatedSplitRefused("2026-12-25T09:00")
+    }
+
     private infix fun <T> Set<T>.xor(other: Set<T>): Set<T> = (this - other) + (other - this)
 }

@@ -3,9 +3,16 @@ package app.dayflow.planner
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.data.TaskRepository
 import app.dayflow.data.TestDatabases
+import app.dayflow.data.DayflowDatabase
 import app.dayflow.data.awaitMatching
+import app.dayflow.data.rawRows
 import app.dayflow.task.Category
+import app.dayflow.task.ChangeScope
+import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
+import app.dayflow.task.Task
 import app.dayflow.task.TaskCreated
+import app.dayflow.task.TaskInputField
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
@@ -31,7 +38,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -246,4 +255,112 @@ class WeeklyPlannerRepositoryIntegrationTest {
         assertNull(shown.recordedExpansion(Category.SHOPPING))
         assertNotNull(shown.plannerRows().rowIndexOf(task.id))
     }
+
+    // F002 G1: a "This and following" split of a dated row measures an explicit reminder from the deadline the row has
+    // after the split. Clock Wed 9 Dec 2026: Fri 11 Dec's dated Daily row (due Fri 11 Dec) is changed to Tue and Thu, so
+    // it goes to Tue 15 Dec (week of 14 Dec) and its deadline to Fri 18 Dec.
+
+    private val tueThu = setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY)
+
+    private suspend fun datedFriday(database: DayflowDatabase): Task {
+        val repository = TaskRepository(database, clock)
+        repository.createTask(
+            TaskDraft("Stretch", Category.FITNESS.id, null, thisWeek, LocalDate.parse("2026-12-11"), RepeatSchedule(RepeatRule.DAILY)),
+            LocalDate.parse("2026-12-09"),
+            TaskId.random(),
+        )
+        repository.prepareOccurrences(LocalDate.parse("2026-12-09"), LocalDate.parse("2026-12-27"))
+        return awaitMatching(repository.observeWeek(thisWeek)) { true }
+            .single { it.occurrence?.occurrenceDate == LocalDate.parse("2026-12-11") }
+            .also { assertEquals(LocalDate.parse("2026-12-11"), it.dueDate) }
+    }
+
+    /** The rows of the weeks of 7, 14 and 21 Dec as the repository reads them. */
+    private suspend fun TaskRepository.threeWeeks(): List<List<Task>> =
+        listOf(thisWeek, thisWeek.next(), thisWeek.next().next()).map { awaitMatching(observeWeek(it)) { true } }
+
+    /** Every stored row and series, as raw columns. */
+    private suspend fun DayflowDatabase.everything() =
+        rawRows("SELECT * FROM tasks ORDER BY id") + rawRows("SELECT * FROM task_series ORDER BY id")
+
+    /** Changes [row] to Weekly, Tuesday and Thursday with [reminder] explicitly picked and saves "This and following". */
+    private suspend fun WeeklyPlannerViewModel.splitToTueThu(row: Task, reminder: String?) = onMain {
+        startEditing(row)
+        selectRepeat(RepeatRule.WEEKLY)
+        selectWeeklySchedule(chooseDays = true)
+        val current = assertNotNull(uiState.editor).fields.weekdays
+        ((current - tueThu) + (tueThu - current)).forEach(::toggleRepeatWeekday)
+        assertEquals(tueThu, assertNotNull(uiState.editor).fields.weekdays)
+        reminder?.let {
+            val at = LocalDateTime.parse(it)
+            openReminderPicker()
+            pickDate(at.date)
+            pickReminderTime(at.time)
+        }
+        save()
+        assertNotNull(assertNotNull(uiState.editor).scopePrompt, "a repeating row asks which occurrences change")
+        chooseSaveScope(ChangeScope.THIS_AND_FOLLOWING)
+    }
+
+    private suspend fun assertSplitSaved(reminder: String?) {
+        val name = databases.newName()
+        val database = databases.open(name)
+        val row = datedFriday(database)
+        val (vm, scope) = newViewModel(TaskRepository(database, clock))
+        vm.awaitState { it.content is WeekContent.Loaded }
+
+        vm.splitToTueThu(row, reminder)
+        val saved = vm.awaitState { it.editor == null || it.editor.reminderError != null || it.editor.failure != null }
+        assertNull(saved.editor, "saved: the editor closes (reminder error ${saved.editor?.reminderError}, failure ${saved.editor?.failure})")
+
+        vm.awaitState { it.message != null } // the save finished and its follow-up work was started
+        delay(300.milliseconds)
+        val expectedReminder = reminder?.let(LocalDateTime::parse)
+        scope.cancel()
+        databases.close(database)
+        val reopened = TaskRepository(databases.open(name), clock)
+        val reloaded = assertNotNull(reopened.getTask(row.id))
+        assertEquals(LocalDate.parse("2026-12-15"), reloaded.occurrence?.occurrenceDate)
+        assertEquals(WeekStart.containing(LocalDate.parse("2026-12-14")), reloaded.weekStart)
+        assertEquals(LocalDate.parse("2026-12-18"), reloaded.dueDate)
+        assertEquals(expectedReminder, reloaded.reminderAt, "exactly as entered, after a reload")
+        val inItsWeek = awaitMatching(reopened.observeWeek(WeekStart.containing(LocalDate.parse("2026-12-14")))) { true }
+        assertEquals(expectedReminder, inItsWeek.single { it.id == row.id }.reminderAt)
+    }
+
+    private suspend fun assertSplitRefused(reminder: String) {
+        val database = databases.open(databases.newName())
+        val row = datedFriday(database)
+        val before = database.everything()
+        val repository = TaskRepository(database, clock)
+        val weeksBefore = repository.threeWeeks()
+        val (vm, _) = newViewModel(repository)
+        vm.awaitState { it.content is WeekContent.Loaded }
+
+        vm.splitToTueThu(row, reminder)
+
+        val state = vm.awaitState { it.editor == null || it.editor.reminderError != null }
+        val editor = assertNotNull(state.editor, "the editor stays open")
+        assertEquals(ReminderError.OUTSIDE_WINDOW, editor.reminderError, "the due-date window error, since the split is dated")
+        assertEquals(TaskInputField.REMINDER, editor.focusRequest?.field)
+        assertTrue(editor.moreExpanded)
+        assertNull(editor.failure, "a reminder error, not a storage error")
+        assertEquals(before, database.everything(), "nothing was written")
+        assertEquals(weeksBefore, repository.threeWeeks())
+    }
+
+    @Test
+    fun datedSplitNoReminder() = runTest { assertSplitSaved(reminder = null) }
+
+    @Test
+    fun datedSplitReminderDec18Saved() = runTest { assertSplitSaved("2026-12-18T09:00") }
+
+    @Test
+    fun datedSplitReminderDec24Saved() = runTest { assertSplitSaved("2026-12-24T09:00") }
+
+    @Test
+    fun datedSplitReminderDec11Refused() = runTest { assertSplitRefused("2026-12-11T09:00") }
+
+    @Test
+    fun datedSplitReminderDec25Refused() = runTest { assertSplitRefused("2026-12-25T09:00") }
 }
