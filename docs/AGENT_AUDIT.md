@@ -5,8 +5,10 @@ and how many tokens were observed. It collects no dollar or credit amounts.
 
 ## What is captured
 
-Repository hooks automatically record session/agent lifecycle and Agent-result metadata in ignored
-`.dayflow/agent-audit/`. A local receiver adds per-request token measurements; reports sum the observed requests. The receiver is
+The lifecycle hook of the user-level Kordrun plugin records session/agent lifecycle and Agent-result
+metadata for sessions bound to a task, in ignored `.dayflow/agent-audit/` or the user audit store of
+a registered repository (see [Capture through the Kordrun plugin](#capture-through-the-kordrun-plugin)).
+A local receiver adds per-request token measurements; reports sum the observed requests. The receiver is
 either the [background collector](#background-collector-windows) (Windows) or the
 [manual receiver](#manual-receiver-alternative). Nothing is
 sent to an external analytics service by these helpers. Only allowlisted metadata is saved; prompts,
@@ -29,6 +31,26 @@ Totals include input, output, cache-read and cache-write tokens. A grand total i
 all four fields are present for every observed request; otherwise known fields remain partial subtotals.
 The report's `stopped` state means a stop/result was observed. It does not mean the task passed review,
 acceptance checks, or complete telemetry capture.
+
+### Capture through the Kordrun plugin
+
+Until 2026-12-06 this repository's `.claude/settings.json` installed `agent-audit.mjs hook` on six
+lifecycle events and recorded the lifecycle events of every session in this repository. It now installs no hooks (only
+`autoMemoryEnabled: false`), and `validate.mjs` rejects a `hooks` key or any `agent-audit.mjs` reference
+in tracked `.claude/settings*.json` files. Lifecycle capture comes from the hook of the installed
+user-level Kordrun plugin (version as in [CLAUDE_WORKFLOW.md](CLAUDE_WORKFLOW.md#new-tasks-the-kordrun-plugin)):
+
+- `/kordrun:task` and `/kordrun:bug` bind their session through the Kordrun runtime before delegation.
+- In-flight historical tasks started with `/dayflow-*` or `start-task.mjs` are captured after their
+  skill runs `agent-audit.mjs bind`; the event format and `configured_*` source (`.claude/agents/`) are
+  those of the former repository hook.
+- Lifecycle events before `bind` are not captured, and sessions never bound to a task record no
+  lifecycle events. This is a known gap of the migration. Without the plugin installed, no lifecycle
+  events are captured at all.
+- Existing stores, reports and committed task snapshots are kept as they are; nothing is migrated.
+- Kordrun refuses to start or bind while `.claude/settings.json` or `.claude/settings.local.json`
+  (including an untracked local file) still enables `agent-audit.mjs` hooks, so capture is never
+  duplicated. Remove such a local hook rather than re-adding it to project settings.
 
 ## Background collector (Windows)
 
@@ -77,7 +99,10 @@ The default port is 4320, chosen to coexist with the manual receiver on 4319; th
 Hooks and exports find the data directory from `DAYFLOW_AUDIT_HOME` (if an absolute path), else the
 default. `install` therefore refuses a `--data-dir` that differs from that directory, and `status`
 notes a mismatch. For a non-default data directory, set a **user-level** (persistent) `DAYFLOW_AUDIT_HOME`
-to it before starting Claude and VS Code; an install-shell-only variable is not enough.
+to it before starting Claude and VS Code; an install-shell-only variable is not enough. With the
+Kordrun version required in [CLAUDE_WORKFLOW.md](CLAUDE_WORKFLOW.md#new-tasks-the-kordrun-plugin), the
+plugin hook resolves the same directory, accepting `KORDRUN_AUDIT_HOME` before `DAYFLOW_AUDIT_HOME` and
+keeping the existing Dayflow default while it exists; see Kordrun's documentation.
 
 ### What is collected, retained and discarded
 
@@ -86,14 +111,20 @@ account identity, e-mail and cost fields are discarded.
 
 | Session | Handling |
 | --- | --- |
-| In a registered repository whose checked-in `.claude/settings.json` runs the Dayflow audit hooks | Attributed and retained. |
-| Anything else (other projects, unregistered repositories, worktrees without collector-aware hook code) | Unknown: kept at most 24 hours and capped at 20,000 events or 50 MB (oldest deleted first); only counts are reported. |
+| In a registered repository and registered by a hook event or `bind` (for Dayflow since the migration: bound to a task) | Attributed and retained. |
+| Anything else (other projects, unregistered repositories, sessions never bound to a task) | Unknown: kept at most 24 hours and capped at 20,000 events or 50 MB (oldest deleted first); only counts are reported. |
 
-Only projects with checked-in Dayflow hooks are attributed; no user-level hook is installed. Telemetry
-requests carry no project path, so attribution comes from the hook event. A worktree whose checkout
-lacks the collector-aware hook code (`tools/workflow/audit-store.mjs` with its layout marker) cannot
-be routed: its sessions stay unknown and are deleted. `register` and `status` list each worktree as
-`routing` or `no routing` and warn about the latter. The legacy per-checkout store
+The collector installs no hook. Telemetry requests carry no project path, so attribution comes from a
+hook event or `bind`. Dayflow sessions that are never bound to a task are therefore now deleted as
+unknown; previously the repository hook registered every Dayflow session. The collector itself is
+unchanged: `register` still checks the checked-in settings for the former hook and warns that this
+checkout "does not run the Dayflow audit hook"; for Dayflow that warning is expected and only means
+that unbound sessions are not attributed. `register` and `status` list each worktree as `routing` or
+`no routing` (warning about the latter), depending on whether its checkout contains the collector-aware
+store code (`tools/workflow/audit-store.mjs` with its layout marker). That code mattered for the former
+repository hook. The Kordrun plugin hook routes bound sessions through the plugin's own packaged store
+code, so they are attributed and retained whatever that label shows; the label now only describes the
+checkout. The legacy per-checkout store
 `.dayflow/agent-audit` is still read and not migrated; reports deduplicate across stores by event ID
 and request/client ID. `bind` with an unreadable user store binds in the checkout and warns; the
 session is registered when capture can read the store.
@@ -110,7 +141,7 @@ and whether Claude then reads it is not verified.
 
 Settings `env` values win over the same process variables, so setup **overrides the manual 4319
 `serve`/`env`/`run` method** and applies to all Claude CLI and VS Code sessions of the account.
-Sessions outside registered, hooked repositories are deleted as unknown within 24 hours. To exclude a
+Sessions that no hook event or `bind` registered in a registered repository are deleted as unknown within 24 hours. To exclude a
 repository, set `OTEL_LOGS_EXPORTER=none` in its local settings and restart Claude. Opt-out and
 capture resumption were verified on the owner's Windows setup on 2026-12-04; see the acceptance record below.
 
@@ -164,7 +195,7 @@ Use this where the collector is not installed (non-Windows or a one-off session)
 with `telemetry setup`: after setup, user settings override these process variables.
 
 The helpers require Node.js 22+ and use its built-in modules; no package installation is needed.
-Lifecycle hooks work without a receiver. Per-request token capture needs telemetry enabled **before Claude
+Lifecycle capture through the Kordrun plugin hook works without a receiver. Per-request token capture needs telemetry enabled **before Claude
 starts**. Claude ignores exporter settings in project/local settings, so this repository does not put
 them there or silently change your user settings.
 
@@ -214,11 +245,17 @@ mean capture needs checking; they do not mean the agent used no tokens.
 
 ## Associate a session with a task
 
-The feature and bug skills bind their actual `${CLAUDE_SESSION_ID}` to the task before delegation:
+New tasks use `/kordrun:task` or `/kordrun:bug`, which bind the actual session with the Kordrun runtime
+before delegation (see Kordrun's plugin workflow documentation). The historical `/dayflow-task` and
+`/dayflow-bug` skills, kept only for in-flight tasks, bind their actual `${CLAUDE_SESSION_ID}` to the
+task before delegation:
 
 ~~~text
 node tools/workflow/agent-audit.mjs bind docs/tasks/YYYY-MM-DD-task --session ACTUAL_SESSION_ID
 ~~~
+
+Binding opts that session into the Kordrun plugin hook's capture; earlier events of the session are
+not captured.
 
 The binding is immutable and checks the task's branch. A resumed task in a new session gets another
 binding to the same task. Never copy a reserved/generated ID or guess the session from the current

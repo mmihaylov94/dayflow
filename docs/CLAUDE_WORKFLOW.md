@@ -1,7 +1,37 @@
 # Claude development workflows
 
-Use one bounded task per conversation. These repository tools replace Worca for new Dayflow work;
-they add nothing to the Android app.
+Use one bounded task per conversation. The workflow tooling replaces Worca for Dayflow work; it adds
+nothing to the Android app.
+
+## New tasks: the Kordrun plugin
+
+New full workflows use `/kordrun:task` for features and `/kordrun:bug` for diagnosis-first bug fixes,
+from the user-level [Kordrun](https://github.com/mmihaylov94/kordrun) plugin. Install it once per
+computer and user as described in Kordrun's
+[user workflows guide](https://github.com/mmihaylov94/kordrun/blob/main/docs/USER_WORKFLOWS.md).
+Use the Kordrun version from the Kordrun pull request linked in the Dayflow pull request that
+activated this configuration, or later; earlier versions were not verified with it. Start a fresh
+conversation and paste the command and the full request together as one message.
+
+The plugin reads the root [`kordrun.config.json`](../kordrun.config.json): task root, branch prefixes
+and base, Gradle and workflow commands per platform, verification rules, manual acceptance, reading
+list, required CI check names, role profiles and concurrency caps. The runtime renders configured
+commands for the coordinator; it does not run them. A change to `kordrun.config.json` is a workflow
+tooling change, not prose-only: run the [workflow checks](#maintaining-the-workflow), which compare the
+file's profiles with the validator and agent definitions.
+
+Project settings install no hooks. Lifecycle capture comes from the Kordrun plugin's own hook, which
+records only sessions bound to a task; see the [agent audit guide](AGENT_AUDIT.md). The validator
+rejects `hooks` or any `agent-audit.mjs` reference in tracked `.claude/settings*.json` files.
+
+## In-flight historical tasks
+
+The repository-local `/dayflow-task`, `/dayflow-bug` and other `/dayflow-*` skills, the seven
+`dayflow-*` agents and `tools/workflow/start-task.mjs` remain only to finish tasks already started with
+them. Do not start new tasks with them. Their sessions are captured by the installed Kordrun plugin's
+hook after the skill binds the session to the task (`agent-audit.mjs bind`); lifecycle events before
+`bind` are not captured. This is a known gap. The rest of this guide describes that repository-local
+workflow.
 
 ## Start in the VS Code extension
 
@@ -185,7 +215,7 @@ after it joins. No nested agent trees. A turn-limited partial result is never a 
 
 ## Execution and token measurements
 
-The [agent audit guide](AGENT_AUDIT.md) explains automatic lifecycle hooks, local token capture,
+The [agent audit guide](AGENT_AUDIT.md) explains lifecycle capture through the Kordrun plugin hook, local token capture,
 JSON/CSV exports and cross-task comparisons. It separates requested profiles from observed models
 and effort, and marks missing capture explicitly. No dollars or credits are collected. Use
 `/dayflow-audit <task-dir>` to export or inspect a task, `/dayflow-audit --all` for locally captured
@@ -277,8 +307,8 @@ The same command runs in the [Workflow tooling CI](CI.md#workflow-tooling-ci) on
 Real scheduled-task and real-Claude collector checks are opt-in; see the [audit guide](AGENT_AUDIT.md#maintenance).
 
 Tests use temporary Git repositories and a fake Claude launcher. They do not consume model calls or
-publish. The validator checks this project's frontmatter, files and role profiles, not every Claude
-feature. These checks do not prove a real Claude multi-agent session obeys the instructions; that
+publish. The validator checks this project's frontmatter, files, role profiles and hook-free settings,
+not every Claude feature; the tests also check that its profiles equal `kordrun.config.json`. These checks do not prove a real Claude multi-agent session obeys the instructions; that
 still needs acceptance testing. GitHub branch rules can enforce merge gates separately.
 
 See [WORKFLOW_SOURCES.md](WORKFLOW_SOURCES.md) for the original source review.
