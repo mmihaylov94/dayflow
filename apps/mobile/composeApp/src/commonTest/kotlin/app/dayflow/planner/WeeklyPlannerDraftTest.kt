@@ -6,6 +6,7 @@ import app.dayflow.data.EditorReturn
 import app.dayflow.lists.ListId
 import app.dayflow.task.Category
 import app.dayflow.task.ChecklistDraftItem
+import app.dayflow.task.ChecklistItem
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskId
@@ -495,60 +496,242 @@ class WeeklyPlannerDraftTest {
         assertNull(drafts.stored)
     }
 
-    // Review m1: no draft for a stored checklist that has not loaded
+    // F001 FU2: a draft of an existing checklist task while its checklist is pending or failed. The edits of the available
+    // fields are written and recovered; the unloaded checklist is never treated as empty, so no stored item is lost.
+
+    private val stockedAt = Instant.parse("2026-12-08T10:00:00Z")
+
+    /** A checklist task with an order that is not the id order, two ticked items (one by completion) and two open ones. */
+    private val stock = testTask("s", title = "Groceries", weekStart = thisWeek)
+
+    private fun seedStock(): List<ChecklistItem> {
+        tasks.seedChecklistTask(
+            stock,
+            listOf(
+                testChecklistItem("m5", "Milk"),
+                testChecklistItem("b2", "Bread", checkedAt = stockedAt),
+                testChecklistItem("e7", "Eggs"),
+                testChecklistItem("a1", "Apples", checkedAt = stockedAt, checkedByCompletion = true),
+            ),
+        )
+        return tasks.checklistOf(stock.id)
+    }
+
+    private val stockIds = listOf("m5", "b2", "e7", "a1")
+
+    private fun WeeklyPlannerViewModel.openStock() = startEditing(stock.copy(contentMode = TaskContentMode.CHECKLIST))
+
+    private fun WeeklyPlannerViewModel.assertStoredRowsAndTicks() {
+        assertTrue(editor.isChecklistLoaded, "the checklist has loaded")
+        assertEquals(stockIds, editor.fields.subtasks.map { it.id.value }, "the stored items, in their order, with their ids")
+        assertEquals(listOf("Milk", "Bread", "Eggs", "Apples"), editor.fields.subtasks.map { it.title })
+        assertEquals(listOf(false, true, false, true), stockIds.map { editor.isItemChecked(ChecklistItemId(it)) })
+    }
 
     @Test
-    fun noDraftIsWrittenWhileAStoredChecklistIsLoadingAndARestoreThenKeepsEveryItem() = runTest {
-        seedShopping()
+    fun aTitleChangeWhileTheChecklistIsLoadingIsWrittenAfterTheDebounce() = runTest {
+        seedStock()
+        val drafts = FakeEditorDraftStore()
+        val vm = process(drafts)
+        runCurrent()
+        tasks.checklistLoadGate = CompletableDeferred()
+        vm.openStock()
+        vm.updateTitle("Weekly shop")
+        settle()
+
+        assertFalse(vm.editor.isChecklistLoaded, "still loading")
+        assertEquals("Weekly shop", drafts.stored?.title, "the title change is written although the items are unknown")
+    }
+
+    @Test
+    fun aTitleChangeWhileTheChecklistIsLoadingIsWrittenByAFlush() = runTest {
+        seedStock()
+        val drafts = FakeEditorDraftStore()
+        val vm = process(drafts)
+        runCurrent()
+        tasks.checklistLoadGate = CompletableDeferred()
+        vm.openStock()
+        vm.updateTitle("Weekly shop")
+        vm.flushDraft()
+        runCurrent()
+
+        assertFalse(vm.editor.isChecklistLoaded, "still loading")
+        assertEquals("Weekly shop", drafts.stored?.title, "the stop flush writes the title at once")
+    }
+
+    @Test
+    fun aRestartWhileTheChecklistWasLoadingRestoresTheTitleThenTheStoredItemsAndSaveKeepsThem() = runTest {
+        val original = seedStock()
         val drafts = FakeEditorDraftStore()
         val first = childScope()
         val vm = process(drafts, first)
         runCurrent()
         tasks.checklistLoadGate = CompletableDeferred()
-        vm.startEditing(shopping.copy(contentMode = TaskContentMode.CHECKLIST))
+        vm.openStock()
         vm.updateTitle("Weekly shop")
         vm.flushDraft()
         settle()
-        assertEquals(0, drafts.saveCalls, "nothing is written while the items are unknown")
+        first.cancel() // The process dies with the checklist still unknown.
+
+        val restarted = process(drafts)
+        settle()
+        assertNotNull(restarted.uiState.editor, "the draft was written, so the editor is restored")
+        assertEquals("Weekly shop", restarted.editor.fields.title)
+        assertFalse(restarted.editor.isChecklistLoaded, "the load is still pending after the restart")
+        assertEquals(0, tasks.editCalls)
 
         tasks.checklistLoadGate?.complete(Unit)
         settle()
-        val written = assertNotNull(drafts.stored, "the load schedules the write")
-        assertEquals(listOf("Bread", "Eggs"), written.items.map { it.title })
+        assertEquals("Weekly shop", restarted.editor.fields.title, "the load keeps the restored title")
+        restarted.assertStoredRowsAndTicks()
 
-        first.cancel() // The process dies.
-        tasks.checklistLoadGate = null
-        val restarted = process(drafts)
-        settle()
-        assertEquals("Weekly shop", restarted.editor.fields.title)
         restarted.save()
         settle()
 
-        assertEquals(listOf("Bread", "Eggs"), tasks.checklistOf(shopping.id).map { it.title }, "no stored item was deleted")
-        assertEquals("Weekly shop", tasks.tasks.single { it.id == shopping.id }.title)
+        assertNull(restarted.uiState.editor, "saved")
+        assertEquals("Weekly shop", tasks.tasks.single { it.id == stock.id }.title)
+        assertEquals(original, tasks.checklistOf(stock.id), "ids, titles, order and every ticked state are unchanged")
+        assertNull(drafts.stored, "a saved editor leaves no draft")
     }
 
     @Test
-    fun aChecklistThatFailedToLoadWritesNoDraftSoARestartDeletesNothing() = runTest {
-        seedShopping()
+    fun aTitleChangeAfterTheChecklistFailedToLoadIsRecoveredAfterARestartAndSaveKeepsTheItems() = runTest {
+        val original = seedStock()
         val drafts = FakeEditorDraftStore()
         val first = childScope()
         val vm = process(drafts, first)
         runCurrent()
         tasks.checklistLoadFailures.add(RuntimeException("disk"))
-        vm.startEditing(shopping.copy(contentMode = TaskContentMode.CHECKLIST))
+        vm.openStock()
         settle()
         assertTrue(vm.editor.checklistLoadFailed)
         vm.updateTitle("Weekly shop")
         vm.flushDraft()
         settle()
-        assertNull(drafts.stored)
-
+        assertEquals("Weekly shop", drafts.stored?.title, "the title change is written although the items failed to load")
         first.cancel()
+
         val restarted = process(drafts)
         settle()
-        assertNull(restarted.uiState.editor, "nothing to restore")
-        assertEquals(listOf("Bread", "Eggs"), tasks.checklistOf(shopping.id).map { it.title })
+        assertNotNull(restarted.uiState.editor, "the editor is restored")
+        assertEquals("Weekly shop", restarted.editor.fields.title)
+        restarted.assertStoredRowsAndTicks()
+        assertEquals(original, tasks.checklistOf(stock.id), "nothing stored changed")
+        assertEquals(0, tasks.editCalls)
+
+        restarted.save()
+        settle()
+        assertEquals("Weekly shop", tasks.tasks.single { it.id == stock.id }.title)
+        assertEquals(original, tasks.checklistOf(stock.id))
+    }
+
+    @Test
+    fun retryAfterAFailedLoadLoadsTheItemsAndTheNextDraftCarriesThem() = runTest {
+        val original = seedStock()
+        val drafts = FakeEditorDraftStore()
+        val vm = process(drafts)
+        runCurrent()
+        tasks.checklistLoadFailures.add(RuntimeException("disk"))
+        vm.openStock()
+        settle()
+        vm.updateTitle("Weekly shop")
+        settle()
+        assertTrue(vm.editor.checklistLoadFailed)
+
+        vm.retryChecklist()
+        settle()
+
+        assertFalse(vm.editor.checklistLoadFailed)
+        vm.assertStoredRowsAndTicks()
+        val written = assertNotNull(drafts.stored, "a complete draft is written after the load")
+        assertEquals("Weekly shop", written.title)
+        assertEquals(stockIds, written.items.map { it.id.value }, "the draft carries the stored items in their order")
+        assertEquals(original, tasks.checklistOf(stock.id))
+    }
+
+    @Test
+    fun saveWhileTheChecklistIsLoadingPerformsNoWrite() = runTest {
+        val original = seedStock()
+        val drafts = FakeEditorDraftStore()
+        val vm = process(drafts)
+        runCurrent()
+        tasks.checklistLoadGate = CompletableDeferred()
+        vm.openStock()
+        vm.updateTitle("Weekly shop")
+        vm.save()
+        settle()
+
+        assertEquals(0, tasks.editCalls, "Save waits while loading")
+        assertEquals("Weekly shop", vm.editor.fields.title, "the editor and the edit stay")
+        assertEquals(original, tasks.checklistOf(stock.id))
+        assertEquals("Groceries", tasks.tasks.single { it.id == stock.id }.title)
+    }
+
+    @Test
+    fun saveAfterAFailedLoadPerformsNoWrite() = runTest {
+        val original = seedStock()
+        val drafts = FakeEditorDraftStore()
+        val vm = process(drafts)
+        runCurrent()
+        tasks.checklistLoadFailures.add(RuntimeException("disk"))
+        vm.openStock()
+        settle()
+        vm.updateTitle("Weekly shop")
+        vm.save()
+        settle()
+
+        assertTrue(vm.editor.checklistLoadFailed)
+        assertEquals(0, tasks.editCalls, "Save writes nothing after a failed load")
+        assertEquals(original, tasks.checklistOf(stock.id))
+        assertEquals("Groceries", tasks.tasks.single { it.id == stock.id }.title)
+    }
+
+    @Test
+    fun discardWhileTheChecklistIsLoadingClearsTheDraftAndLeavesTheTaskAndItemsIntact() = runTest {
+        val original = seedStock()
+        val drafts = FakeEditorDraftStore()
+        val vm = process(drafts)
+        runCurrent()
+        tasks.checklistLoadGate = CompletableDeferred()
+        vm.openStock()
+        vm.updateTitle("Weekly shop")
+        vm.flushDraft()
+        settle()
+        assertEquals("Weekly shop", drafts.stored?.title, "there is a draft to discard")
+
+        vm.requestCloseEditor()
+        vm.confirmDiscard()
+        settle()
+
+        assertNull(vm.uiState.editor)
+        assertNull(drafts.stored, "Discard clears the draft")
+        assertEquals("Groceries", tasks.tasks.single { it.id == stock.id }.title)
+        assertEquals(original, tasks.checklistOf(stock.id))
+        assertEquals(0, tasks.editCalls)
+    }
+
+    @Test
+    fun discardAfterAFailedLoadClearsTheDraftAndLeavesTheTaskAndItemsIntact() = runTest {
+        val original = seedStock()
+        val drafts = FakeEditorDraftStore()
+        val vm = process(drafts)
+        runCurrent()
+        tasks.checklistLoadFailures.add(RuntimeException("disk"))
+        vm.openStock()
+        settle()
+        vm.updateTitle("Weekly shop")
+        vm.flushDraft()
+        settle()
+        assertEquals("Weekly shop", drafts.stored?.title, "there is a draft to discard")
+
+        vm.requestCloseEditor()
+        vm.confirmDiscard()
+        settle()
+
+        assertNull(vm.uiState.editor)
+        assertNull(drafts.stored)
+        assertEquals("Groceries", tasks.tasks.single { it.id == stock.id }.title)
+        assertEquals(original, tasks.checklistOf(stock.id))
         assertEquals(0, tasks.editCalls)
     }
 

@@ -188,16 +188,20 @@ class WeeklyPlannerEditorMoreTest {
         assertEquals(LocalDateTime.parse("2026-11-25T09:00"), tasks.tasks.single().reminderAt)
     }
 
-    @Test
-    fun aSplitThatMovesTheRowAWeekMeasuresTheReminderMovedWithIt() = runTest {
-        // Fri 11 Dec's undated Daily row changed to Tue and Thu: no slot is left in its week, so the row goes to Tue 15 Dec
-        // and its week and reminder move one week.
-        val task = testTask(
-            "friday",
-            title = "Stretch",
-            weekStart = thisWeek,
-            occurrence = Occurrence(SeriesId("series-friday"), LocalDate.parse("2026-12-11"), RepeatRule.DAILY, null),
-        )
+    // F001 FU1: an explicitly picked reminder is kept as entered on a "This and following" split that moves the row; an
+    // inherited one moves with the occurrence. Fri 11 Dec's undated Daily row changed to Tue and Thu goes to Tue 15 Dec in
+    // the week of 14 Dec (no Tue/Thu slot is left in its own week).
+
+    private fun fridayRow(reminder: LocalDateTime? = null) = testTask(
+        "friday",
+        title = "Stretch",
+        weekStart = thisWeek,
+        occurrence = Occurrence(SeriesId("series-friday"), LocalDate.parse("2026-12-11"), RepeatRule.DAILY, null),
+        reminderAt = reminder,
+    )
+
+    /** Opens [task] and changes it to Weekly, Choose days, Tuesday and Thursday; nothing else. */
+    private fun TestScope.openAsTueThu(task: Task): WeeklyPlannerViewModel {
         tasks.seed(task)
         val vm = loadedViewModel()
         vm.startEditing(task)
@@ -206,24 +210,93 @@ class WeeklyPlannerEditorMoreTest {
         val days = setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY)
         (vm.editor.fields.weekdays xor days).forEach(vm::toggleRepeatWeekday)
         assertEquals(days, vm.editor.fields.weekdays)
+        return vm
+    }
 
-        // Tue 15 Dec moves to Tue 22 Dec, 7 days after the row's new day: storage would refuse it.
-        saveReminderForFollowing(vm, task, on = "2026-12-15")
-        assertEquals(ReminderError.OUTSIDE_OCCURRENCE_WINDOW, vm.editor.reminderError)
-        assertNull(vm.editor.failure)
-        assertEquals(0, tasks.editCalls)
+    private fun WeeklyPlannerViewModel.pickReminder(on: String) {
+        openReminderPicker()
+        pickDate(LocalDate.parse(on))
+        pickReminderTime(LocalTime(9, 0))
+    }
 
-        // Fri 11 Dec moves to Fri 18 Dec, 3 days after Tue 15 Dec.
-        vm.openReminderPicker()
-        vm.pickDate(LocalDate.parse("2026-12-11"))
-        vm.pickReminderTime(LocalTime(9, 0))
+    private fun TestScope.saveFollowing(vm: WeeklyPlannerViewModel) {
         vm.save()
+        assertNotNull(vm.editor.scopePrompt, "a repeating row asks which occurrences change")
         vm.chooseSaveScope(ChangeScope.THIS_AND_FOLLOWING)
         runCurrent()
+    }
+
+    @Test
+    fun anExplicitlyPickedReminderOnTheRowsNewDayIsSavedAsEntered() = runTest {
+        val task = fridayRow()
+        val vm = openAsTueThu(task)
+        vm.pickReminder("2026-12-15")
+
+        saveFollowing(vm)
+
+        assertNull(vm.uiState.editor, "saved, not refused as outside the occurrence window")
+        val saved = tasks.tasks.single { it.id == task.id }
+        assertEquals(LocalDate.parse("2026-12-15"), saved.occurrence?.occurrenceDate)
+        assertEquals(week("2026-12-14"), saved.weekStart)
+        assertEquals(LocalDateTime.parse("2026-12-15T09:00"), saved.reminderAt)
+    }
+
+    @Test
+    fun anExplicitReminderThatReplacesADifferentStoredOneIsSavedAsEntered() = runTest {
+        val task = fridayRow(reminder = LocalDateTime.parse("2026-12-10T18:00"))
+        val vm = openAsTueThu(task)
+        vm.pickReminder("2026-12-15")
+
+        saveFollowing(vm)
+
         assertNull(vm.uiState.editor, "saved")
         val saved = tasks.tasks.single { it.id == task.id }
         assertEquals(LocalDate.parse("2026-12-15"), saved.occurrence?.occurrenceDate)
-        assertEquals(LocalDateTime.parse("2026-12-18T09:00"), saved.reminderAt)
+        assertEquals(LocalDateTime.parse("2026-12-15T09:00"), saved.reminderAt)
+    }
+
+    @Test
+    fun anExplicitlyPickedReminderOnTheOldDayStaysThereInsteadOfMovingAWeek() = runTest {
+        val task = fridayRow()
+        val vm = openAsTueThu(task)
+        vm.pickReminder("2026-12-11")
+
+        saveFollowing(vm)
+
+        assertNull(vm.uiState.editor, "saved")
+        val saved = tasks.tasks.single { it.id == task.id }
+        assertEquals(LocalDate.parse("2026-12-15"), saved.occurrence?.occurrenceDate)
+        assertEquals(LocalDateTime.parse("2026-12-11T09:00"), saved.reminderAt, "as entered, not moved to Fri 18 Dec")
+    }
+
+    @Test
+    fun anExplicitReminderOutsideTheWindowMeasuredFromTheNewDayIsStillRefusedWithNothingWritten() = runTest {
+        val task = fridayRow()
+        val vm = openAsTueThu(task)
+        vm.pickReminder("2026-12-23") // 8 days after Tue 15 Dec.
+
+        saveFollowing(vm)
+
+        assertEquals(ReminderError.OUTSIDE_OCCURRENCE_WINDOW, vm.editor.reminderError)
+        assertNull(vm.editor.failure, "a reminder error, not a storage error")
+        assertEquals(TaskInputField.REMINDER, vm.editor.focusRequest?.field)
+        assertTrue(vm.editor.moreExpanded)
+        assertEquals(0, tasks.editCalls, "nothing is written")
+        assertNull(tasks.tasks.single { it.id == task.id }.reminderAt)
+    }
+
+    @Test
+    fun anInheritedReminderMovesWithTheUndatedRowToItsNewDay() = runTest {
+        val task = fridayRow(reminder = LocalDateTime.parse("2026-12-11T09:00"))
+        val vm = openAsTueThu(task)
+
+        saveFollowing(vm)
+
+        assertNull(vm.uiState.editor, "saved")
+        val saved = tasks.tasks.single { it.id == task.id }
+        assertEquals(LocalDate.parse("2026-12-15"), saved.occurrence?.occurrenceDate)
+        assertEquals(week("2026-12-14"), saved.weekStart)
+        assertEquals(LocalDateTime.parse("2026-12-15T09:00"), saved.reminderAt, "9:00 on the row's day, not Fri 18 Dec")
     }
 
     private infix fun <T> Set<T>.xor(other: Set<T>): Set<T> = (this - other) + (other - this)
