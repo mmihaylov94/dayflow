@@ -36,12 +36,12 @@ import kotlinx.datetime.LocalDate
  * - A change that matches the stored task returns [TaskUnchanged] (D-17); [moveTasks] writes nothing for a task already
  *   in the target week.
  * - Preconditions throw [IllegalArgumentException] before any write:
- *   - a draft with a repeat but no due date, or with a repeat but no week;
- *   - a draft whose repeat is [app.dayflow.task.RepeatRule.WEEKDAYS], until schema v7 can store its days (slice A1);
+ *   - a draft with a repeat but no week (a repeat's due date is optional);
  *   - [ChangeScope.THIS_OCCURRENCE] with a changed repeat on a task that [Task.isRecurring];
  *   - an edit or [moveTasks] that would leave a task linked to a series ([Task.occurrence] != null) with no week;
  *   - a save that takes the series reminder template from the draft ([takesReminderTemplateFromDraft]) with a reminder
- *     outside the template window ([draftReminderFitsTemplate]).
+ *     outside the template window ([draftReminderFitsTemplate]), measured from the deadline or, for an undated repeat,
+ *     from the edited row's occurrence date.
  * - No implementation reads a time zone; "today" is always passed in.
  * - A null week means the Inbox. A task linked to a series always has a week.
  */

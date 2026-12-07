@@ -29,14 +29,26 @@ internal fun buildDayflowDatabase(context: Context, name: String = DAYFLOW_DATAB
 fun createTaskRepository(context: Context, clock: Clock = Clock.System): TaskRepository =
     TaskRepository(buildDayflowDatabase(context), clock)
 
-/** The app's repositories, sharing one [DayflowDatabase] instance. */
-class DayflowStorage internal constructor(val tasks: TaskRepository, val lists: ListRepository)
+/**
+ * The app's repositories and the task-editor draft store ([EditorDraftStore], plan revision 003 section D), sharing one
+ * [DayflowDatabase] instance.
+ */
+class DayflowStorage internal constructor(
+    val tasks: TaskRepository,
+    val lists: ListRepository,
+    val drafts: EditorDraftStore,
+)
 
 /**
- * Creates the app's [DayflowStorage]: one database instance shared by [TaskRepository] and [ListRepository]. Call it
- * once per process and hold the result: each call opens a separate database instance. `DayflowApplication` does that.
+ * Creates the app's [DayflowStorage]: one database instance shared by [TaskRepository], [ListRepository] and the
+ * [RoomEditorDraftStore]. Call it once per process and hold the result: each call opens a separate database instance
+ * (and a separate draft-store lock). `DayflowApplication` does that.
  */
 fun createDayflowStorage(context: Context, clock: Clock = Clock.System): DayflowStorage {
     val database = buildDayflowDatabase(context)
-    return DayflowStorage(tasks = TaskRepository(database, clock), lists = ListRepository(database, clock))
+    return DayflowStorage(
+        tasks = TaskRepository(database, clock),
+        lists = ListRepository(database, clock),
+        drafts = RoomEditorDraftStore(database),
+    )
 }

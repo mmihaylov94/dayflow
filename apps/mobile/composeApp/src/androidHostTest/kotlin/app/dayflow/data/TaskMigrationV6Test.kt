@@ -452,11 +452,11 @@ class TaskMigrationV6Test {
         TaskRepository(database, clock).getTask(TaskId(id(1))) // forces the open and the migration
         databases.close(database)
 
-        assertEquals(6L, userVersion(name))
+        assertEquals(7L, userVersion(name))
         val reopened = databases.open(name)
         assertEquals(sorted(taskRows), reopened.rows("tasks", taskColumns))
         assertEquals(sorted(tripItemRows), reopened.rows("checklist_trip_items", tripItemColumns))
-        assertEquals(6L, userVersion(name))
+        assertEquals(7L, userVersion(name))
     }
 
     @Test
@@ -486,8 +486,8 @@ class TaskMigrationV6Test {
         val first = databases.open(name)
         TaskRepository(first, clock).getTask(TaskId(id(1)))
         databases.close(first)
-        // current schema version (6) + 1: a file written by a newer app version than this build knows
-        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 7") }
+        // current schema version (7) + 1: a file written by a newer app version than this build knows
+        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 8") }
 
         val newer = databases.open(name)
         val failure = assertFailsWith<IllegalStateException> {
@@ -497,8 +497,8 @@ class TaskMigrationV6Test {
 
         val reasons = generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.toList()
         assertTrue(
-            reasons.any { it.contains("from 7 to 6") && it.contains("migration", ignoreCase = true) },
-            "expected Room's missing-migration failure from 7 to 6 but got $reasons",
+            reasons.any { it.contains("from 8 to 7") && it.contains("migration", ignoreCase = true) },
+            "expected Room's missing-migration failure from 8 to 7 but got $reasons",
         )
         AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { connection ->
             fun count(sql: String) = connection.prepare(sql).use { statement ->
@@ -510,7 +510,7 @@ class TaskMigrationV6Test {
             assertEquals(itemRows.size.toLong(), count("SELECT COUNT(*) FROM list_items"))
             assertEquals(tripRows.size.toLong(), count("SELECT COUNT(*) FROM checklist_trips"))
             assertEquals(tripItemRows.size.toLong(), count("SELECT COUNT(*) FROM checklist_trip_items"))
-            assertEquals(7L, count("PRAGMA user_version"))
+            assertEquals(8L, count("PRAGMA user_version"))
         }
     }
 

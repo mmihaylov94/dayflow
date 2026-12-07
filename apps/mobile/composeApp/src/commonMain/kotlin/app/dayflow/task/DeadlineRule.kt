@@ -17,11 +17,13 @@ fun deadlineFitsWeek(week: WeekStart?, due: LocalDate?): Boolean = week == null 
 
 /**
  * The draft checks beyond [validateTaskInput], used at the write boundary by every
- * [app.dayflow.data.TaskOperations] implementation. Pure; ordered CHECKLIST, then DUE_DATE.
+ * [app.dayflow.data.TaskOperations] implementation. Pure; ordered CHECKLIST, WEEK, then DUE_DATE.
  *
  * - In [TaskContentMode.CHECKLIST], each item title follows the task title rule: trimmed, nonblank and at most
  *   [TASK_TITLE_MAX_CODE_POINTS] code points ([TaskInputError.ChecklistItemBlank],
  *   [TaskInputError.ChecklistItemTooLong]). Notes-mode drafts store no checklist, so their items are not checked.
+ * - A repeat needs a week ([TaskInputError.RepeatNeedsWeek]). The write boundary also refuses such a draft as a
+ *   precondition before validating, so this error is what the editor reports before saving.
  * - The due date must fit the week ([deadlineFitsWeek]), else [TaskInputError.DueOutsideWeek]. Grandfathering (C-1):
  *   an edit of [stored] that changes neither the week nor the due date keeps an existing mismatch.
  */
@@ -37,6 +39,7 @@ fun validateTaskDraft(draft: TaskDraft, stored: Task?): List<TaskInputError> = b
             }
         }
     }
+    if (draft.repeat != null && draft.weekStart == null) add(TaskInputError.RepeatNeedsWeek)
     val grandfathered = stored != null && stored.weekStart == draft.weekStart && stored.dueDate == draft.dueDate
     val week = draft.weekStart
     val due = draft.dueDate

@@ -109,8 +109,14 @@ class TaskSeriesReminderTest {
         harness.create(harness.reminderDraft("2026-12-11T08:00", due = "2026-12-11", repeat = RepeatRule.DAILY))
         harness.prepare("2026-12-11", "2026-12-14")
 
+        // Plan revision 003 section A: created on Sat 5 Dec for the week of 7 Dec, the series starts on Mon 7 Dec and its
+        // first week is generated at once, each day with its own reminder.
         assertEquals(
             mapOf(
+                "2026-12-07" to "2026-12-07T08:00",
+                "2026-12-08" to "2026-12-08T08:00",
+                "2026-12-09" to "2026-12-09T08:00",
+                "2026-12-10" to "2026-12-10T08:00",
                 "2026-12-11" to "2026-12-11T08:00",
                 "2026-12-12" to "2026-12-12T08:00",
                 "2026-12-13" to "2026-12-13T08:00",

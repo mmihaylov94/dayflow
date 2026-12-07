@@ -1,7 +1,10 @@
 package app.dayflow.data
 
+import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
+import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskDeleted
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputError
@@ -25,7 +28,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Deadlines on stored tasks: the due field, the cross-week due query and the repeat precondition (D1, D2, O2, AC-24).
+ * Deadlines on stored tasks: the due field, the cross-week due query and the repeat precondition (D1, D2, O2, AC-24;
+ * since plan revision 003 section A a repeat needs a week, not a deadline).
  * Since plan 003 a deadline of a task with a week lies in that week (AC-95), so the cross-week reads use an Inbox task
  * or a grandfathered raw row ([insertLegacyRow]); the rule itself is covered by [TaskDeadlineWeekRepositoryTest].
  */
@@ -219,17 +223,25 @@ class TaskDeadlineRepositoryTest {
 
     // Preconditions (C-8)
 
+    /** A repeating draft with no week (the Inbox), [due] optional. Since plan revision 003 a repeat needs only a week. */
+    private fun weeklessRepeat(title: String = "Water plants", due: String? = null, rule: RepeatRule = RepeatRule.WEEKLY, categoryId: String? = Category.RANDOM.id) =
+        TaskDraft(title, categoryId, null, null, due?.let(::date), RepeatSchedule(rule))
+
     @Test
-    fun aRepeatWithoutADueDateThrowsAndWritesNothing() = runTest {
+    fun aRepeatWithoutAWeekThrowsAndWritesNothing() = runTest {
         var idCalls = 0
         harness.idFactory = { idCalls++; TaskId.random() }
 
         assertFailsWith<IllegalArgumentException> {
-            repository.createTask(harness.draft(repeat = RepeatRule.WEEKLY, week = thisWeek), harness.clock.today(), TaskId.random())
+            repository.createTask(weeklessRepeat(), harness.clock.today(), TaskId.random())
+        }
+        assertFailsWith<IllegalArgumentException> {
+            repository.createTask(weeklessRepeat(due = "2026-12-05"), harness.clock.today(), TaskId.random())
         }
 
         assertEquals(0, idCalls)
         assertEquals(emptyList(), harness.tasks())
+        assertEquals(emptyList(), harness.inbox())
         assertEquals(emptyList(), harness.series())
     }
 
@@ -238,15 +250,15 @@ class TaskDeadlineRepositoryTest {
         val missing = TaskId.random()
 
         assertFailsWith<IllegalArgumentException> {
-            repository.editTask(missing, harness.draft(repeat = RepeatRule.DAILY, week = thisWeek), today = harness.clock.today())
+            repository.editTask(missing, weeklessRepeat(rule = RepeatRule.DAILY), today = harness.clock.today())
         }
         assertFailsWith<IllegalArgumentException> {
-            repository.createTask(harness.draft(title = "   ", repeat = RepeatRule.DAILY, week = thisWeek), harness.clock.today(), TaskId.random())
+            repository.createTask(weeklessRepeat(title = "   ", rule = RepeatRule.DAILY), harness.clock.today(), TaskId.random())
         }
         assertFailsWith<IllegalArgumentException> {
             repository.editTask(
                 missing,
-                harness.draft(title = "   ", categoryId = null, repeat = RepeatRule.DAILY, week = thisWeek),
+                weeklessRepeat(title = "   ", categoryId = null, rule = RepeatRule.DAILY),
                 ChangeScope.THIS_AND_FOLLOWING,
                 harness.clock.today(),
             )
@@ -254,15 +266,16 @@ class TaskDeadlineRepositoryTest {
     }
 
     @Test
-    fun anEditWithARepeatButNoDueDateLeavesTheTaskUntouched() = runTest {
-        val task = harness.create(harness.draft(due = "2026-12-05", week = thisWeek))
+    fun anEditWithARepeatButNoWeekLeavesTheTaskUntouched() = runTest {
+        val task = harness.createInbox(title = "Pay rent", due = "2026-12-05")
         harness.clock.advanceBy(1.minutes)
 
         assertFailsWith<IllegalArgumentException> {
-            repository.editTask(task.id, harness.draft(title = "Changed", repeat = RepeatRule.WEEKLY, week = thisWeek), today = harness.clock.today())
+            repository.editTask(task.id, weeklessRepeat(title = "Changed", due = "2026-12-05"), today = harness.clock.today())
         }
 
         assertEquals(task, repository.getTask(task.id))
+        assertEquals(emptyList(), harness.series())
     }
 
     @Test
