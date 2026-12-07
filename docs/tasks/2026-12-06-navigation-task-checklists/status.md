@@ -1,18 +1,22 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-07T06:12:19.796Z.
+Recorded through: 2026-12-07T06:20:14.088Z.
 
-Stage: Verified; committing and publishing
+Stage: Delivery observed: published
 
-Next: Commit the task branch, push, open the PR to main, observe the three required checks on the head and mark the PR ready if they pass; leave it unmerged.
+Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
 
-Code gate passed (D028) on 47dc4929 with D026 build (1402 tests); prose deltas reviewed (D029, reviews/003-final-review.md); device acceptance on API 26 and 36 recorded in evidence/007-device-acceptance.md; workflow tooling 227/229 pass, 2 skipped; outcome in outcomes/001.md.
+Evidence: [evidence/013-publication.md](evidence/013-publication.md)
+
+PR: https://github.com/mmihaylov94/dayflow/pull/22
+Observed head: 8e86b692d12a6c98410fc756ab41804141e0ba2e
 
 Recorded open items:
-- Owner review: P-33 defaults, C-1 grandfathering, C-4 reminder shift, C-2 trip retention
-- Spoken TalkBack deferred by the owner
-- AC-105 stale-state and time-zone/DST/notification-denial behaviour host-tested only
+- Owner review of PR #22 and of the P-33 defaults, C-1 grandfathering, C-4 reminder shift and C-2 trip retention
+- Spoken TalkBack (deferred by the owner)
+- Final agent-audit export after capture stops
+- Audit closure commit CI and ready transition: see PR #22 for the final head
 
 | Worker | Role | Runtime ID | Reported state |
 | --- | --- | --- | --- |
