@@ -51,6 +51,7 @@ internal fun WeekChooserSheet(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val ranges = LocalWeekRangeFormat.current
     val isMoving by rememberUpdatedState(isBusy)
     val enabled = !isBusy
     ModalBottomSheet(
@@ -95,12 +96,12 @@ internal fun WeekChooserSheet(
                     Icon(PlannerIcons.ChevronLeft, contentDescription = PlannerText.PREVIOUS_WEEK_LABEL)
                 }
                 Text(
-                    text = formatWeekRangeForDisplay(week),
+                    text = ranges.formatForDisplay(week),
                     style = MaterialTheme.typography.bodyLarge,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .weight(1f)
-                        .semantics { contentDescription = describeWeekRange(week) },
+                        .semantics { contentDescription = ranges.describe(week) },
                 )
                 IconButton(onClick = onNextWeek, enabled = enabled) {
                     Icon(PlannerIcons.ChevronRight, contentDescription = PlannerText.NEXT_WEEK_LABEL)

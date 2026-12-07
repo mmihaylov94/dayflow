@@ -6,6 +6,7 @@ import app.dayflow.task.Occurrence
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.SeriesId
 import app.dayflow.task.Task
+import app.dayflow.testing.EnglishWeekRangeFormat
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
 import app.dayflow.testing.testTask
@@ -101,7 +102,7 @@ class WeeklyPlannerInboxTest {
         val stored = tasks.tasks.single()
         val message = assertIs<PlannerMessage.SavedToInbox>(vm.uiState.message)
         assertEquals(stored.id, message.taskId)
-        assertEquals("Saved to Inbox.", PlannerText.messageText(message))
+        assertEquals("Saved to Inbox.", PlannerText.messageText(message, EnglishWeekRangeFormat))
         assertEquals("Show", PlannerText.messageAction(message))
         assertEquals(PlannerDestination.Week, vm.uiState.destination)
 

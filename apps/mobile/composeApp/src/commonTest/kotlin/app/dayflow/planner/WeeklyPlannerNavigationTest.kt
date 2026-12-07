@@ -6,7 +6,6 @@ import app.dayflow.testing.TestClock
 import app.dayflow.testing.testTask
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -17,8 +16,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.TimeZone
 
 /**
- * Bottom-bar navigation (AC-78 to AC-81): Weekly and Inbox are tabs, the Profile menu opens Review, History and Lists,
- * Back returns to the tab the screen was opened from, and the selected week survives all of it.
+ * Bottom-bar navigation (AC-TF9, AC-TF10): Inbox, Weekly and Profile are tabs, the Profile page opens Review, History
+ * and Lists, Back from those returns to Profile and Back from Profile to the last of Weekly and Inbox, and the selected
+ * week survives all of it.
  */
 class WeeklyPlannerNavigationTest {
 
@@ -39,7 +39,17 @@ class WeeklyPlannerNavigationTest {
 
         assertEquals(PlannerDestination.Week, vm.uiState.destination)
         assertEquals(PlannerTab.Week, vm.uiState.tab)
-        assertFalse(vm.uiState.isProfileMenuOpen)
+        assertEquals(PlannerTab.Week, vm.uiState.listTab)
+        assertNull(vm.uiState.weekPicker)
+    }
+
+    @Test
+    fun theBarOrderIsInboxWeeklyProfile() {
+        assertEquals(listOf(PlannerTab.Inbox, PlannerTab.Week, PlannerTab.Profile), PlannerTab.entries)
+        assertEquals(
+            listOf(PlannerDestination.Inbox, PlannerDestination.Week, PlannerDestination.Profile),
+            PlannerTab.entries.map { it.destination },
+        )
     }
 
     @Test
@@ -75,46 +85,45 @@ class WeeklyPlannerNavigationTest {
     }
 
     @Test
-    fun theProfileMenuOpensOnBothTabsAndBackClosesItWithoutNavigating() = runTest {
+    fun theProfileTabShowsTheProfilePageAndKeepsTheSelectedWeek() = runTest {
         val vm = vm()
-        vm.openProfileMenu()
-        assertTrue(vm.uiState.isProfileMenuOpen)
+        vm.showNextWeek()
+        runCurrent()
+        val viewed = vm.uiState.selectedWeek
 
+        vm.selectTab(PlannerTab.Profile)
+
+        assertEquals(PlannerDestination.Profile, vm.uiState.destination)
+        assertEquals(PlannerTab.Profile, vm.uiState.tab)
+        assertEquals(PlannerTab.Week, vm.uiState.listTab, "Back returns to Weekly")
+        assertEquals(viewed, vm.uiState.selectedWeek)
+    }
+
+    @Test
+    fun backFromProfileReturnsToTheLastOfWeeklyAndInbox() = runTest {
+        val vm = vm()
+        vm.selectTab(PlannerTab.Profile)
         vm.navigateBack()
-        assertFalse(vm.uiState.isProfileMenuOpen)
         assertEquals(PlannerDestination.Week, vm.uiState.destination)
 
         vm.selectTab(PlannerTab.Inbox)
-        vm.openProfileMenu()
-        assertTrue(vm.uiState.isProfileMenuOpen)
-        vm.dismissProfileMenu()
-        assertFalse(vm.uiState.isProfileMenuOpen)
+        vm.selectTab(PlannerTab.Profile)
+        assertEquals(PlannerTab.Inbox, vm.uiState.listTab)
+        vm.navigateBack()
+
         assertEquals(PlannerDestination.Inbox, vm.uiState.destination)
+        assertEquals(PlannerTab.Inbox, vm.uiState.tab)
     }
 
     @Test
-    fun selectingATabClosesTheProfileMenu() = runTest {
-        val vm = vm()
-        vm.openProfileMenu()
-
-        vm.selectTab(PlannerTab.Inbox)
-
-        assertFalse(vm.uiState.isProfileMenuOpen)
-        assertEquals(PlannerDestination.Inbox, vm.uiState.destination)
-    }
-
-    @Test
-    fun theProfileMenuDoesNotOpenOverAnEditorOrAnOpenedScreen() = runTest {
+    fun theProfileTabIsIgnoredOverAnEditor() = runTest {
         val vm = vm()
         vm.startNewTask(Category.WORK_TASKS)
-        vm.openProfileMenu()
-        assertFalse(vm.uiState.isProfileMenuOpen, "not over the editor")
-        vm.requestCloseEditor()
 
-        vm.openReview()
-        vm.openProfileMenu()
+        vm.selectTab(PlannerTab.Profile)
 
-        assertFalse(vm.uiState.isProfileMenuOpen, "not on Review")
+        assertEquals(PlannerDestination.Week, vm.uiState.destination)
+        assertNotNull(vm.uiState.editor)
     }
 
     @Test
@@ -130,7 +139,7 @@ class WeeklyPlannerNavigationTest {
     }
 
     @Test
-    fun backFromReviewHistoryAndListsReturnsToTheTabTheyWereOpenedFromOnTheSameWeek() = runTest {
+    fun backFromReviewHistoryAndListsReturnsToProfileThenToTheListTabOnTheSameWeek() = runTest {
         val vm = vm(testTask("i", weekStart = null))
         vm.showNextWeek()
         runCurrent()
@@ -141,17 +150,21 @@ class WeeklyPlannerNavigationTest {
             PlannerDestination.Lists to { it.openLists() },
         )
 
-        for (tab in PlannerTab.entries) {
+        for (listTab in listOf(PlannerTab.Week, PlannerTab.Inbox)) {
             for ((destination, open) in opens) {
-                vm.selectTab(tab)
+                vm.selectTab(listTab)
+                vm.selectTab(PlannerTab.Profile)
                 open(vm)
                 assertEquals(destination, vm.uiState.destination)
-                assertEquals(tab, vm.uiState.tab, "$destination remembers its origin")
+                assertEquals(PlannerTab.Profile, vm.uiState.tab, "$destination belongs to the Profile tab")
 
                 vm.navigateBack()
                 runCurrent()
+                assertEquals(PlannerDestination.Profile, vm.uiState.destination, "$destination back to Profile")
 
-                assertEquals(tab.destination, vm.uiState.destination, "$destination back to $tab")
+                vm.navigateBack()
+                runCurrent()
+                assertEquals(listTab.destination, vm.uiState.destination, "Profile back to $listTab")
                 assertEquals(viewed, vm.uiState.selectedWeek, "the week is unchanged")
             }
         }

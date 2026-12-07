@@ -4,6 +4,7 @@ import app.dayflow.task.Category
 import app.dayflow.task.TaskInputError
 import app.dayflow.task.TaskInputField
 import app.dayflow.task.TaskInputRejected
+import app.dayflow.testing.EnglishWeekRangeFormat
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
 import app.dayflow.testing.testTask
@@ -146,7 +147,7 @@ class WeeklyPlannerValidationFocusTest {
         assertEquals(TaskInputField.CATEGORY, vm.focusRequest.field)
         val shown = assertNotNull(vm.editor.errorFor(TaskInputField.CATEGORY))
         assertEquals(rejection, shown)
-        assertEquals("Choose a category.", PlannerText.inputErrorMessage(shown))
+        assertEquals("Choose a category.", PlannerText.inputErrorMessage(shown, EnglishWeekRangeFormat))
         assertNull(vm.editor.errorFor(TaskInputField.TITLE))
         assertEquals(EditorFields("Buy milk", Category.SHOPPING, "", thisWeek), vm.editor.fields)
         assertTrue(tasks.tasks.isEmpty())

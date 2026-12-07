@@ -5,6 +5,7 @@ import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputError
 import app.dayflow.task.TaskInputRejected
+import app.dayflow.testing.EnglishWeekRangeFormat
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
 import app.dayflow.testing.testTask
@@ -472,7 +473,7 @@ class WeeklyPlannerExpansionTest {
         assertEquals(nextWeek, message.week)
         assertEquals(created.id, message.taskId)
         assertEquals(Category.FITNESS, message.category)
-        assertEquals("Saved to 14 – 20 Dec 2026.", PlannerText.messageText(message))
+        assertEquals("Saved to 14–20 Dec 2026.", PlannerText.messageText(message, EnglishWeekRangeFormat))
         assertEquals("Show", PlannerText.messageAction(message))
     }
 

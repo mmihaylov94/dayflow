@@ -218,7 +218,7 @@ internal fun ChecklistEditorSection(
             )
         }
 
-        val newItemError = editor.newItemError?.let(PlannerText::inputErrorMessage)
+        val newItemError = editor.newItemError?.let { PlannerText.inputErrorMessage(it, LocalWeekRangeFormat.current) }
         OutlinedTextField(
             value = editor.newItemText,
             onValueChange = onNewItemChange,
@@ -281,7 +281,7 @@ private fun DraftItemRow(
 ) {
     val isChecked = editor.isItemChecked(item.id)
     val canTick = enabled && editor.isStoredItem(item.id) && item.id !in editor.pendingTicks
-    val errorText = editor.checklistItemError(index)?.let(PlannerText::inputErrorMessage)
+    val errorText = editor.checklistItemError(index)?.let { PlannerText.inputErrorMessage(it, LocalWeekRangeFormat.current) }
     Row(verticalAlignment = Alignment.Top) {
         Checkbox(
             checked = isChecked,

@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "sequence": 19,
+  "recorded_at": "2026-12-07T12:13:24.568Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D009",
+    "worker_id": "W-impl-B",
+    "mode": "new",
+    "role": "kordrun:implementer",
+    "runtime_id": null,
+    "profile": null,
+    "phase": "implement",
+    "group": "G4",
+    "dependencies": [],
+    "ownership": [
+      "planner/",
+      "lists/ListsText.kt",
+      "lists/ImportTasksScreen.kt",
+      "App.kt",
+      "androidMain WeekRangeFormat actual",
+      "commonTest testing English double",
+      "planner tests"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/009-implementer-b-b1-prompt.md",
+    "reason": null,
+    "profile_evidence": {
+      "schema": 1,
+      "role": "implementer",
+      "config_record": 1,
+      "configured": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "effective": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "installed": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "requested": {
+        "model": {
+          "value": "opus",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "high",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 80,
+          "via": "definition"
+        }
+      },
+      "in_effect_from": null,
+      "in_effect": null,
+      "warnings": [],
+      "profile_change": null
+    }
+  },
+  "evidence": {
+    "path": "agents/009-implementer-b-b1-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "26bfb30dfae9b748f32cc89858b17c6480ecd06a9d14caef07d7247efd664f3f"
+  }
+}

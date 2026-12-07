@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "sequence": 23,
+  "recorded_at": "2026-12-07T12:44:34.952Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D011",
+    "worker_id": "W-impl-A",
+    "mode": "resume",
+    "role": "kordrun:implementer",
+    "runtime_id": "a12f1ee1c47c2483a",
+    "profile": null,
+    "phase": "implement",
+    "group": "G4",
+    "dependencies": [],
+    "ownership": [
+      "same as D008"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/011-implementer-a-resume-prompt.md",
+    "reason": null,
+    "profile_evidence": {
+      "schema": 1,
+      "role": "implementer",
+      "config_record": 1,
+      "configured": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "effective": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "installed": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "requested": null,
+      "in_effect_from": "D006",
+      "in_effect": {
+        "model": {
+          "value": "opus",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "high",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 80,
+          "via": "definition"
+        }
+      },
+      "warnings": [],
+      "profile_change": null
+    }
+  },
+  "evidence": {
+    "path": "agents/011-implementer-a-resume-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "2127ab2c016c4bd898f6db9d0998156cd5d83695a6229ddd0eb188a3f72584e4"
+  }
+}

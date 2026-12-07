@@ -26,6 +26,7 @@ import app.dayflow.task.validateTaskDraft
 import app.dayflow.task.validateTaskInput
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.YearMonth
 
 /**
  * Everything the weekly planner shows. Invariants: `content.week == selectedWeek` and
@@ -68,18 +69,23 @@ data class WeeklyPlannerUiState(
     /** Whether the "Overdue" section is open; it starts collapsed and is reset when the date changes. */
     val isOverdueExpanded: Boolean = false,
     /**
-     * The screen under the editor: the Weekly or Inbox tab, or the review, the history or Lists opened from the Profile
-     * menu. Kept for the ViewModel's lifetime, so it survives rotation; a fresh process opens on
+     * The screen under the editor: the Weekly, Inbox or Profile tab, or the review, the history or Lists opened from the
+     * Profile page. Kept for the ViewModel's lifetime, so it survives rotation; a fresh process opens on
      * [PlannerDestination.Week].
      */
     val destination: PlannerDestination = PlannerDestination.Week,
     /**
-     * The bottom bar's tab: the one showing ([destination] Week or Inbox), or, while the review, the history or Lists
-     * shows, the tab it was opened from, which Back returns to. Not kept across process death (D-25).
+     * The bottom bar's selected tab: [destination]'s own tab, or [PlannerTab.Profile] while the review, the history or
+     * Lists shows (they open from the Profile page). Not kept across process death (D-25).
      */
     val tab: PlannerTab = PlannerTab.Week,
-    /** Whether the Profile menu (anchored to the Profile button of Weekly and Inbox) is open. */
-    val isProfileMenuOpen: Boolean = false,
+    /**
+     * The last of Weekly and Inbox that showed ([PlannerTab.Week] or [PlannerTab.Inbox], never Profile): Back from the
+     * Profile page returns there.
+     */
+    val listTab: PlannerTab = PlannerTab.Week,
+    /** The Weekly header's week picker; null while hidden. */
+    val weekPicker: WeekPickerState? = null,
     /** The Inbox (tasks with no week, finished or not, in Inbox order); observed for the ViewModel's lifetime. */
     val inbox: TaskListState = TaskListState.Loading,
     /** Whether the Inbox's "Completed (N)" section is open; it starts collapsed. */
@@ -119,17 +125,41 @@ data class WeeklyPlannerUiState(
 }
 
 /**
- * The screens the planner shows under the editor. [Week] and [Inbox] are the bottom bar's tabs; [Review], [History]
- * and [Lists] open from the Profile menu and Back returns to the tab they were opened from. [Lists] is drawn from the
- * lists ViewModel's own state; the planner only records that it shows.
+ * The screens the planner shows under the editor. [Week], [Inbox] and [Profile] are the bottom bar's tabs; [Review],
+ * [History] and [Lists] open from the Profile page and Back returns to it (prototype `closePage`). [Lists] is drawn from
+ * the lists ViewModel's own state; the planner only records that it shows.
  */
-enum class PlannerDestination { Week, Inbox, Review, History, Lists }
+enum class PlannerDestination { Week, Inbox, Profile, Review, History, Lists }
 
-/** The bottom bar's selectable tabs (its right-hand item is disabled and has none). Weekly is home. */
+/** The bottom bar's tabs, in bar order: Inbox, Weekly, Profile (AC-TF9). Weekly is home. */
 enum class PlannerTab(val destination: PlannerDestination) {
-    Week(PlannerDestination.Week),
     Inbox(PlannerDestination.Inbox),
+    Week(PlannerDestination.Week),
+    Profile(PlannerDestination.Profile),
 }
+
+/** The tab [this] destination belongs to: its own, or Profile for the screens opened from the Profile page. */
+val PlannerDestination.tab: PlannerTab
+    get() = when (this) {
+        PlannerDestination.Week -> PlannerTab.Week
+        PlannerDestination.Inbox -> PlannerTab.Inbox
+        PlannerDestination.Profile, PlannerDestination.Review, PlannerDestination.History, PlannerDestination.Lists ->
+            PlannerTab.Profile
+    }
+
+/** What the week picker's confirm button does; it also names the button ([PlannerText.SHOW_WEEK] or "Use week"). */
+enum class WeekPickerPurpose {
+    /** From the Weekly header: Show week navigates the planner to the chosen week. */
+    Browse,
+}
+
+/**
+ * The open week picker (AC-TF5, AC-TF6): [selected] is the chosen week, [month] the month whose Monday-first grid shows.
+ * It opens on the viewed week and its month; the month arrows change only [month]; a row, This week or Next week change
+ * [selected] (This week and Next week also show that week's month). Cancel or Back closes it and keeps the original
+ * week; only the confirm button acts on [selected].
+ */
+data class WeekPickerState(val purpose: WeekPickerPurpose, val selected: WeekStart, val month: YearMonth)
 
 /** A list observed outside the selected week: the Inbox or the review. */
 sealed interface TaskListState {

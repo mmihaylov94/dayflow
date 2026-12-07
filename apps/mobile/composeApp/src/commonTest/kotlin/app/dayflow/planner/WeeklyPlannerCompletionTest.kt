@@ -1,6 +1,7 @@
 package app.dayflow.planner
 
 import app.dayflow.task.Category
+import app.dayflow.testing.EnglishWeekRangeFormat
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
 import app.dayflow.testing.testTask
@@ -304,7 +305,7 @@ class WeeklyPlannerCompletionTest {
         assertEquals(done.id, message.taskId)
         assertEquals("Call bank", message.title)
         assertFalse(message.completed)
-        assertEquals("Couldn't reopen “Call bank”.", PlannerText.messageText(message))
+        assertEquals("Couldn't reopen “Call bank”.", PlannerText.messageText(message, EnglishWeekRangeFormat))
         assertEquals("Retry", PlannerText.messageAction(message))
         assertTrue(vm.shownTasks().single { it.id == done.id }.isCompleted)
         assertTrue(vm.uiState.pendingCompletion.isEmpty())

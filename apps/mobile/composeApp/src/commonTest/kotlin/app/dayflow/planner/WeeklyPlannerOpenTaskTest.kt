@@ -4,6 +4,7 @@ import app.dayflow.data.TaskOperations
 import app.dayflow.task.Category
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
+import app.dayflow.testing.EnglishWeekRangeFormat
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
 import app.dayflow.testing.testTask
@@ -117,7 +118,7 @@ class WeeklyPlannerOpenTaskTest {
 
         assertNull(vm.uiState.editor)
         val message = assertIs<PlannerMessage.OpenedTaskMissing>(vm.uiState.message)
-        assertEquals("This task no longer exists.", PlannerText.messageText(message))
+        assertEquals("This task no longer exists.", PlannerText.messageText(message, EnglishWeekRangeFormat))
         assertNull(PlannerText.messageAction(message))
         assertEquals(PlannerDestination.Week, vm.uiState.destination)
         assertEquals(0, tasks.editCalls + tasks.createCalls + tasks.deleteCalls)
@@ -151,7 +152,7 @@ class WeeklyPlannerOpenTaskTest {
         assertNull(vm.uiState.editor)
         val message = assertIs<PlannerMessage.OpenTaskFailed>(vm.uiState.message)
         assertEquals(weekTask.id, message.taskId)
-        assertEquals("Couldn't open the task.", PlannerText.messageText(message))
+        assertEquals("Couldn't open the task.", PlannerText.messageText(message, EnglishWeekRangeFormat))
         assertEquals("Retry", PlannerText.messageAction(message))
 
         failing = false

@@ -21,7 +21,6 @@ object PlannerText {
     /** Collapses "Due today" back to its three-row preview. */
     const val SHOW_FEWER = "Show fewer"
     const val DUE_LOAD_FAILED = "Couldn't load due tasks."
-    const val RETURN_TO_CURRENT_WEEK = "Return to current week"
     /** A compact row's second line for an unfinished task past its deadline (error colour). */
     const val OVERDUE = "Overdue"
 
@@ -29,19 +28,34 @@ object PlannerText {
     const val CURRENT_WEEK = "Current week"
     const val PREVIOUS_WEEK = "Previous week"
 
-    // Bottom bar (Weekly and Inbox only)
+    // Week header button and week picker (AC-TF1, AC-TF2, AC-TF5 to AC-TF7)
+    /** The end of the header range button's accessible name: "{range}, Current week, choose week". */
+    const val CHOOSE_WEEK_ACTION = "choose week"
+    /** The week picker's title and the header range button's click label. */
+    const val CHOOSE_WEEK = "Choose week"
+    /** The week picker's confirm button when browsing the planner. */
+    const val SHOW_WEEK = "Show week"
+    /** The week picker's confirm button in the editor (slice B2). */
+    const val USE_WEEK = "Use week"
+    /** The week picker's ISO week number column heading. */
+    const val WEEK_NUMBER_COLUMN = "Wk"
+    const val PREVIOUS_MONTH_LABEL = "Previous month"
+    const val NEXT_MONTH_LABEL = "Next month"
+
+    // Bottom bar (Weekly, Inbox and Profile)
     const val INBOX = "Inbox"
     const val WEEKLY = "Weekly"
-    /** The disabled right-hand bar item's name; it has no destination. */
-    const val UNAVAILABLE = "Unavailable"
-
-    // Profile menu (no counts)
     const val PROFILE = "Profile"
+
+    // Profile page (no counts). Categories, Profile settings and Log out are visible but disabled: no accounts.
+    /** The Profile card's name: Dayflow has no accounts, so a fixed local name (owner decision Q1). */
+    const val PROFILE_NAME_FALLBACK = "Dayflow user"
     const val MENU_LISTS = "Lists"
     const val MENU_HISTORY = "Completion history"
     const val MENU_REVIEW = "Review unfinished tasks"
     const val MENU_CATEGORIES = "Categories"
     const val MENU_PROFILE_SETTINGS = "Profile settings"
+    const val LOG_OUT = "Log out"
 
     // Inbox
     const val ADD_TO_INBOX = "Add to Inbox"
@@ -188,6 +202,12 @@ object PlannerText {
         RelativeWeek.PREVIOUS -> PREVIOUS_WEEK
     }
 
+    /** The week picker's selected-week line, for example "Selected week: Dec 7–13, 2026". */
+    fun selectedWeek(range: String): String = "Selected week: $range"
+
+    /** A week picker row's accessible name, for example "Week 53, 28 December 2026 to 3 January 2027". */
+    fun weekRowLabel(weekNumber: Int, spokenRange: String): String = "Week $weekNumber, $spokenRange"
+
     /** The checklist summary heading: "Will attach (3)", matching what Save stores. */
     fun willAttach(count: Int): String = "Will attach ($count)"
 
@@ -212,20 +232,21 @@ object PlannerText {
             "Remove the checklist? $checked of $total items are checked."
         }
 
-    /** The conflict notice and single-task dialog text: "Deadline Fri 11 Dec is outside 14 – 20 Dec 2026." */
-    fun deadlineOutsideWeek(due: LocalDate, week: WeekStart): String =
-        "Deadline ${formatShortDate(due)} is outside ${formatWeekRange(week)}."
+    /** The conflict notice and single-task dialog text: "Deadline Fri 11 Dec is outside 14–20 Dec 2026." */
+    fun deadlineOutsideWeek(due: LocalDate, week: WeekStart, ranges: WeekRangeFormat): String =
+        "Deadline ${formatShortDate(due)} is outside ${ranges.format(week)}."
 
-    /** The bulk conflict dialog text (U-3): "3 tasks have deadlines outside 14 – 20 Dec 2026." */
-    fun bulkDeadlineConflict(count: Int, week: WeekStart): String =
+    /** The bulk conflict dialog text (U-3): "3 tasks have deadlines outside 14–20 Dec 2026." */
+    fun bulkDeadlineConflict(count: Int, week: WeekStart, ranges: WeekRangeFormat): String =
         if (count == 1) {
-            "1 task has a deadline outside ${formatWeekRange(week)}."
+            "1 task has a deadline outside ${ranges.format(week)}."
         } else {
-            "$count tasks have deadlines outside ${formatWeekRange(week)}."
+            "$count tasks have deadlines outside ${ranges.format(week)}."
         }
 
-    /** The bulk dialog's resolution: "Use the same weekday in 14 – 20 Dec 2026". */
-    fun useSameWeekday(week: WeekStart): String = "Use the same weekday in ${formatWeekRange(week)}"
+    /** The bulk dialog's resolution: "Use the same weekday in 14–20 Dec 2026". */
+    fun useSameWeekday(week: WeekStart, ranges: WeekRangeFormat): String =
+        "Use the same weekday in ${ranges.format(week)}"
 
     /** A compact row's checklist progress: "Checklist · 1/3" (U+00B7, ordinary spaces). */
     fun checklistProgress(done: Int, total: Int): String = "Checklist · $done/$total"
@@ -321,7 +342,8 @@ object PlannerText {
     fun completionLabel(title: String, isCompleted: Boolean): String =
         if (isCompleted) "Reopen “$title”" else "Mark “$title” complete"
 
-    fun inputErrorMessage(error: TaskInputError): String = when (error) {
+    /** [error]'s message; a deadline outside its week names the week with [ranges]. */
+    fun inputErrorMessage(error: TaskInputError, ranges: WeekRangeFormat): String = when (error) {
         TaskInputError.TitleBlank -> "Enter a title."
         is TaskInputError.TitleTooLong ->
             "Title is too long: ${groupThousands(error.codePoints)} of ${groupThousands(error.maxCodePoints)} characters."
@@ -334,10 +356,11 @@ object PlannerText {
         // Prototype copy; slice 0 adds the errors, slice B2 reports them.
         TaskInputError.RepeatNeedsWeek -> "Choose a week for this repeating task."
         TaskInputError.NoWeekdays -> "Choose at least one weekday."
-        is TaskInputError.DueOutsideWeek -> deadlineOutsideWeek(error.due, error.week)
+        is TaskInputError.DueOutsideWeek -> deadlineOutsideWeek(error.due, error.week, ranges)
     }
 
-    fun messageText(message: PlannerMessage): String = when (message) {
+    /** [message]'s snackbar text; weeks are named with [ranges]. */
+    fun messageText(message: PlannerMessage, ranges: WeekRangeFormat): String = when (message) {
         is PlannerMessage.CompletionFailed ->
             if (message.completed) {
                 "Couldn't mark “${shortTitle(message.title)}” complete."
@@ -346,12 +369,12 @@ object PlannerText {
             }
         is PlannerMessage.TaskMissing -> "“${shortTitle(message.title)}” no longer exists."
         is PlannerMessage.DeletionFailed -> "Couldn't delete “${shortTitle(message.title)}”."
-        is PlannerMessage.SavedToWeek -> "Saved to ${formatWeekRange(message.week)}."
+        is PlannerMessage.SavedToWeek -> "Saved to ${ranges.format(message.week)}."
         is PlannerMessage.SavedToInbox -> "Saved to Inbox."
         is PlannerMessage.MovedTasks -> when (message.count) {
             0 -> "Those tasks no longer exist."
-            1 -> "Moved 1 task to ${formatWeekRange(message.week)}"
-            else -> "Moved ${message.count} tasks to ${formatWeekRange(message.week)}"
+            1 -> "Moved 1 task to ${ranges.format(message.week)}"
+            else -> "Moved ${message.count} tasks to ${ranges.format(message.week)}"
         }
         is PlannerMessage.MoveFailed ->
             if (message.taskIds.size == 1) "Couldn't move the task." else "Couldn't move the tasks."

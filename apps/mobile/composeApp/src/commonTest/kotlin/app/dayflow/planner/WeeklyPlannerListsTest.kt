@@ -5,6 +5,7 @@ import app.dayflow.data.TaskOperations
 import app.dayflow.task.Category
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
+import app.dayflow.testing.EnglishWeekRangeFormat
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
 import app.dayflow.testing.testTask
@@ -65,6 +66,11 @@ class WeeklyPlannerListsTest {
 
         assertEquals(PlannerDestination.Lists, vm.uiState.destination)
         assertEquals(viewed, vm.uiState.selectedWeek, "opening Lists does not move the viewed week")
+
+        vm.navigateBack()
+
+        assertEquals(PlannerDestination.Profile, vm.uiState.destination, "Back from Lists returns to Profile")
+        assertEquals(nextWeek, vm.uiState.selectedWeek)
 
         vm.navigateBack()
 
@@ -139,7 +145,7 @@ class WeeklyPlannerListsTest {
         runCurrent()
 
         assertNull(vm.uiState.editor)
-        assertEquals("This task no longer exists.", PlannerText.messageText(assertIs<PlannerMessage.OpenedTaskMissing>(vm.uiState.message)))
+        assertEquals("This task no longer exists.", PlannerText.messageText(assertIs<PlannerMessage.OpenedTaskMissing>(vm.uiState.message), EnglishWeekRangeFormat))
         assertEquals(PlannerDestination.Lists, vm.uiState.destination)
         assertEquals(0, tasks.editCalls + tasks.createCalls + tasks.deleteCalls)
     }
@@ -193,7 +199,7 @@ class WeeklyPlannerListsTest {
         runCurrent()
 
         assertNull(vm.uiState.editor, "nothing opens over a screen the request did not come from")
-        assertEquals(PlannerDestination.Week, vm.uiState.destination)
+        assertEquals(PlannerDestination.Profile, vm.uiState.destination)
     }
 
     @Test

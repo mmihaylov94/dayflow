@@ -3,6 +3,7 @@ package app.dayflow.planner
 import app.dayflow.task.Category
 import app.dayflow.task.Task
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.EnglishWeekRangeFormat
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
 import app.dayflow.testing.testTask
@@ -104,12 +105,12 @@ class WeeklyPlannerWeekNavigationTest {
         assertEquals(WeekContent.Loading(week("2027-01-04")), vm.uiState.content)
         runCurrent()
         assertEquals(listOf(january), vm.shownTasks())
-        assertEquals("4 – 10 Jan 2027", formatWeekRange(vm.uiState.selectedWeek))
+        assertEquals("4–10 Jan 2027", EnglishWeekRangeFormat.format(vm.uiState.selectedWeek))
 
         vm.showPreviousWeek()
         runCurrent()
         assertEquals(week("2026-12-28"), vm.loaded().week)
-        assertEquals("28 Dec 2026 – 3 Jan 2027", formatWeekRange(vm.uiState.selectedWeek))
+        assertEquals("28 Dec 2026 – 3 Jan 2027", EnglishWeekRangeFormat.format(vm.uiState.selectedWeek))
     }
 
     @Test

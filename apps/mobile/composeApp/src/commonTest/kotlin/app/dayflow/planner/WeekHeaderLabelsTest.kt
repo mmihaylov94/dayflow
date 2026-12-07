@@ -1,6 +1,7 @@
 package app.dayflow.planner
 
 import app.dayflow.task.RepeatRule
+import app.dayflow.testing.EnglishWeekRangeFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Instant
@@ -13,23 +14,25 @@ class WeekHeaderLabelsTest {
 
     private val current = week("2026-12-21")
 
-    // describeWeekHeader (F-11)
+    private fun header(week: app.dayflow.task.WeekStart) = describeWeekHeader(week, current, EnglishWeekRangeFormat)
+
+    // describeWeekHeader (AC-TF2): the range button opens the week picker on every week
 
     @Test
-    fun theCurrentWeekIsNamedByItsRangeAndCurrentWeek() {
-        assertEquals("21 to 27 December 2026, Current week", describeWeekHeader(current, current))
+    fun theCurrentWeekIsNamedByItsRangeCurrentWeekAndTheChooseAction() {
+        assertEquals("21 to 27 December 2026, Current week, choose week", header(current))
     }
 
     @Test
-    fun theNeighbouringWeeksAreLabelledNextAndPreviousAndOfferTheReturnAction() {
-        assertEquals("28 December 2026 to 3 January 2027, Next week, Return to current week", describeWeekHeader(current.next(), current))
-        assertEquals("14 to 20 December 2026, Previous week, Return to current week", describeWeekHeader(current.previous(), current))
+    fun theNeighbouringWeeksAreLabelledNextAndPreviousAndOfferTheChooseAction() {
+        assertEquals("28 December 2026 to 3 January 2027, Next week, choose week", header(current.next()))
+        assertEquals("14 to 20 December 2026, Previous week, choose week", header(current.previous()))
     }
 
     @Test
-    fun aWeekTwoOrMoreWeeksAwayHasOnlyItsRangeAndTheReturnAction() {
-        assertEquals("4 to 10 January 2027, Return to current week", describeWeekHeader(current.next().next(), current))
-        assertEquals("7 to 13 December 2026, Return to current week", describeWeekHeader(current.previous().previous(), current))
+    fun aWeekTwoOrMoreWeeksAwayHasOnlyItsRangeAndTheChooseAction() {
+        assertEquals("4 to 10 January 2027, choose week", header(current.next().next()))
+        assertEquals("7 to 13 December 2026, choose week", header(current.previous().previous()))
     }
 
     @Test
@@ -37,13 +40,13 @@ class WeekHeaderLabelsTest {
         val names = (-3..3).map { offset ->
             var w = current
             repeat(kotlin.math.abs(offset)) { w = if (offset < 0) w.previous() else w.next() }
-            describeWeekHeader(w, current)
+            header(w)
         }
 
-        assertEquals(1, names.count { it.endsWith(", Current week") })
+        assertEquals(1, names.count { it.contains(", Current week") })
         assertEquals(1, names.count { it.contains(", Next week") })
         assertEquals(1, names.count { it.contains(", Previous week") })
-        assertEquals(6, names.count { it.endsWith(", Return to current week") })
+        assertEquals(7, names.count { it.endsWith(", choose week") })
     }
 
     // describeRepeatRule

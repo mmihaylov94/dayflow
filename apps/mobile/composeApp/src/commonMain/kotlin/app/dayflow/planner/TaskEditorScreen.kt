@@ -320,7 +320,7 @@ fun TaskEditorScreen(
                     }
                     if (editor.deleteFailed) FailureBanner(PlannerText.DELETE_FAILED, onRetry = onRetryDelete)
 
-                    val titleError = editor.errorFor(TaskInputField.TITLE)?.let(PlannerText::inputErrorMessage)
+                    val titleError = editor.errorFor(TaskInputField.TITLE)?.let { PlannerText.inputErrorMessage(it, LocalWeekRangeFormat.current) }
                     LabeledField(
                         label = PlannerText.TITLE,
                         isError = titleError != null,
@@ -350,7 +350,7 @@ fun TaskEditorScreen(
 
                     CategoryDropdown(
                         selected = fields.category,
-                        errorText = editor.errorFor(TaskInputField.CATEGORY)?.let(PlannerText::inputErrorMessage),
+                        errorText = editor.errorFor(TaskInputField.CATEGORY)?.let { PlannerText.inputErrorMessage(it, LocalWeekRangeFormat.current) },
                         enabled = editable,
                         target = category,
                         showLabelOnFocus = !isShort,
@@ -366,7 +366,7 @@ fun TaskEditorScreen(
                             onRetry = onRetryChecklist,
                         )
                     }
-                    val notesError = editor.errorFor(TaskInputField.NOTES)?.let(PlannerText::inputErrorMessage)
+                    val notesError = editor.errorFor(TaskInputField.NOTES)?.let { PlannerText.inputErrorMessage(it, LocalWeekRangeFormat.current) }
                     val notesCount = countCodePoints(fields.notes)
                     if (fields.contentMode == TaskContentMode.CHECKLIST) {
                         ChecklistEditorSection(
@@ -796,8 +796,9 @@ private fun WeekField(
         }
         return
     }
-    val range = formatWeekRangeForDisplay(week)
-    val rangeModifier = Modifier.semantics { contentDescription = describeWeekRange(week) }
+    val ranges = LocalWeekRangeFormat.current
+    val range = ranges.formatForDisplay(week)
+    val rangeModifier = Modifier.semantics { contentDescription = ranges.describe(week) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(PlannerText.WEEK, style = MaterialTheme.typography.titleSmall)
         if (controlsOpen) {
@@ -866,7 +867,7 @@ private fun DueDateField(
             style = MaterialTheme.typography.bodyLarge,
         )
         if (conflict != null) {
-            val text = PlannerText.deadlineOutsideWeek(conflict.due, conflict.week)
+            val text = PlannerText.deadlineOutsideWeek(conflict.due, conflict.week, LocalWeekRangeFormat.current)
             val isError = conflictBlocks && !conflict.isGrandfathered
             Text(
                 text = text,

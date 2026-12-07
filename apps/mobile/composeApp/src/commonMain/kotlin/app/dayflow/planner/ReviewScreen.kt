@@ -176,19 +176,20 @@ private fun SelectionActions(hasSelection: Boolean, allSelected: Boolean, onSele
 /** A week group's heading: the range and the number of tasks, spoken as one heading. */
 @Composable
 private fun ReviewWeekHeader(header: ReviewRow.WeekHeader) {
+    val ranges = LocalWeekRangeFormat.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clearAndSetSemantics {
                 heading()
-                contentDescription = PlannerText.reviewWeekLabel(describeWeekRange(header.week), header.count)
+                contentDescription = PlannerText.reviewWeekLabel(ranges.describe(header.week), header.count)
             }
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = formatWeekRangeForDisplay(header.week),
+            text = ranges.formatForDisplay(header.week),
             style = DayflowTextStyles.categoryName,
             modifier = Modifier.weight(1f),
         )

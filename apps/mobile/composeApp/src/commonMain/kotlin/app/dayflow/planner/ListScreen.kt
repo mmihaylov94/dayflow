@@ -19,6 +19,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
 import app.dayflow.theme.LocalDayflowColors
@@ -30,10 +31,11 @@ internal val ListMaxContentWidth = 640.dp
 internal val ListPanelShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 
 /**
- * The frame of the Inbox, review and history screens: the compact plum top bar with Back and [title] (like the
- * editor's), or [header] instead when given (the Inbox tab's Profile header), then one rounded Iris list panel, as on
- * the weekly planner. The toolbar arrow and system Back call [onBack]. The panel runs behind the navigation bar while
- * its [content] stays inside the safe insets and above [bottomBar], if any.
+ * The frame of the Inbox, Profile, review and history screens: the compact plum top bar with Back and [title] (like the
+ * editor's), or [header] instead when given (the Inbox tab's title-only header), then one Iris list panel, by default
+ * with rounded upper corners as on the weekly planner ([panelShape]). The toolbar arrow and system Back call [onBack].
+ * The panel runs behind the navigation bar while its [content] stays inside the safe insets and above [bottomBar], if
+ * any.
  */
 @Composable
 internal fun ListScreen(
@@ -44,6 +46,7 @@ internal fun ListScreen(
     floatingActionButton: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     header: (@Composable () -> Unit)? = null,
+    panelShape: Shape = ListPanelShape,
     content: @Composable () -> Unit,
 ) {
     backHandler(true, onBack)
@@ -67,7 +70,7 @@ internal fun ListScreen(
     ) { innerPadding ->
         Surface(
             color = MaterialTheme.colorScheme.surface,
-            shape = ListPanelShape,
+            shape = panelShape,
             modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding()),
         ) {
             val sides = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)

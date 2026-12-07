@@ -55,9 +55,11 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
+import kotlinx.datetime.yearMonth
 
 /**
  * Screen state and actions of the weekly planner. State is one immutable [WeeklyPlannerUiState] in Compose snapshot
@@ -72,8 +74,8 @@ import kotlinx.datetime.todayIn
  * every date check and after a save whose result repeats (F-3). Generation runs beside the week and due observations
  * and its failures are ignored (F-4): the next trigger retries.
  *
- * Beside the weekly planner (home) the ViewModel holds the other destinations: the Inbox tab and, from the Profile menu,
- * the review, the history and Lists ([PlannerTab], [WeeklyPlannerUiState.tab]). The Inbox and the review are observed
+ * Beside the weekly planner (home) the ViewModel holds the other destinations: the Inbox and Profile tabs and, from the
+ * Profile page, the review, the history and Lists ([PlannerTab], [WeeklyPlannerUiState.tab]). The Inbox and the review are observed
  * for its lifetime, the history only while it shows. Opening, selecting in and leaving the review writes nothing and
  * generates nothing (AC-40).
  */
@@ -150,59 +152,91 @@ class WeeklyPlannerViewModel(
     // Destinations
 
     /**
-     * The bottom bar's Inbox or Weekly: shows that tab. The selected week never changes (AC-79). Ignored while an editor
-     * or a dialog is open; closes the Profile menu.
+     * The bottom bar's Inbox, Weekly or Profile: shows that tab. The selected week never changes (AC-79, AC-TF9). Ignored
+     * while an editor or a dialog is open.
      */
     fun selectTab(tab: PlannerTab) = navigate(tab.destination)
 
     /**
-     * The Profile button on Weekly and Inbox: opens the Profile menu. Ignored on other screens and while an editor or a
-     * dialog is open.
-     */
-    fun openProfileMenu() {
-        if (uiState.editor != null || uiState.deleteConfirmation != null) return
-        if (uiState.destination != uiState.tab.destination) return
-        uiState = uiState.copy(isProfileMenuOpen = true)
-    }
-
-    /** Back or a tap outside the Profile menu: closes it without navigating (AC-80). */
-    fun dismissProfileMenu() {
-        if (uiState.isProfileMenuOpen) uiState = uiState.copy(isProfileMenuOpen = false)
-    }
-
-    /**
-     * The Profile menu's "Review unfinished tasks", always enabled: shows the review with nothing selected, its empty
-     * state when nothing is unfinished. Writes and generates nothing (AC-40). Back returns to the tab it was opened from.
+     * The Profile page's "Review unfinished tasks", always enabled: shows the review with nothing selected, its empty
+     * state when nothing is unfinished. Writes and generates nothing (AC-40). Back returns to the Profile page.
      */
     fun openReview() = navigate(PlannerDestination.Review)
 
-    /** The Profile menu's "Completion history": shows the completed tasks, observed from now until the history is left. */
+    /** The Profile page's "Completion history": shows the completed tasks, observed from now until the history is left. */
     fun openHistory() = navigate(PlannerDestination.History)
 
     /**
-     * The Profile menu's "Lists": shows Lists (AC-57). What Lists shows is the lists ViewModel's state; the planner only
-     * records the destination, so Back returns to the tab it was opened from, on the same week. Ignored while an editor
-     * or a dialog is open.
+     * The Profile page's "Lists": shows Lists (AC-57). What Lists shows is the lists ViewModel's state; the planner only
+     * records the destination, so Back returns to the Profile page, on the same week. Ignored while an editor or a dialog
+     * is open.
      */
     fun openLists() = navigate(PlannerDestination.Lists)
 
     /**
-     * Back (toolbar or system) outside the editor (AC-81): an open Profile menu closes; the review, the history and
-     * Lists' overview return to the tab they were opened from; the Inbox tab returns to Weekly. On Weekly it does
-     * nothing (the platform handles Back there). The selected week never changes. Ignored while an editor is open.
+     * Back (toolbar or system) outside the editor (AC-TF10): an open week picker closes, keeping the week; the review,
+     * the history and Lists' overview return to the Profile page; the Profile page returns to the last of Weekly and
+     * Inbox ([WeeklyPlannerUiState.listTab]); the Inbox tab returns to Weekly. On Weekly it does nothing (the platform
+     * handles Back there). The selected week never changes. Ignored while an editor is open.
      */
     fun navigateBack() {
         if (uiState.editor != null) return
-        if (uiState.isProfileMenuOpen) {
-            dismissProfileMenu()
+        if (uiState.weekPicker != null) {
+            dismissWeekPicker()
             return
         }
         when (uiState.destination) {
             PlannerDestination.Week -> Unit
             PlannerDestination.Inbox -> navigate(PlannerDestination.Week)
+            PlannerDestination.Profile -> navigate(uiState.listTab.destination)
             PlannerDestination.Review, PlannerDestination.History, PlannerDestination.Lists ->
-                navigate(uiState.tab.destination)
+                navigate(PlannerDestination.Profile)
         }
+    }
+
+    // Week picker (the Weekly header's range button)
+
+    /**
+     * The Weekly header's range button, on every week (AC-TF1): opens the week picker on the viewed week and its month.
+     * Ignored away from Weekly and while an editor, a dialog or a sheet is open.
+     */
+    fun openWeekPicker() {
+        if (uiState.destination != PlannerDestination.Week || uiState.editor != null) return
+        if (uiState.deleteConfirmation != null || uiState.isCategoryChooserOpen || uiState.weekPicker != null) return
+        syncToday()
+        val week = uiState.selectedWeek
+        uiState = uiState.copy(weekPicker = WeekPickerState(WeekPickerPurpose.Browse, week, week.date.yearMonth))
+    }
+
+    /** The picker's previous-month arrow: shows the month before; the selected week stays. */
+    fun showPickerPreviousMonth() = updatePicker { it.copy(month = it.month.minus(1, DateTimeUnit.MONTH)) }
+
+    /** The picker's next-month arrow: shows the month after; the selected week stays. */
+    fun showPickerNextMonth() = updatePicker { it.copy(month = it.month.plus(1, DateTimeUnit.MONTH)) }
+
+    /** A picker row (any of its seven days, adjacent-month days included): selects that Monday-to-Sunday week. */
+    fun selectPickerWeek(week: WeekStart) = updatePicker { it.copy(selected = week) }
+
+    /** The picker's "This week" (current week) and "Next week": selects that week and shows its Monday's month. */
+    fun selectPickerShortcut(next: Boolean) {
+        if (uiState.weekPicker == null) return
+        syncToday()
+        val week = if (next) uiState.currentWeek.next() else uiState.currentWeek
+        updatePicker { it.copy(selected = week, month = week.date.yearMonth) }
+    }
+
+    /** The picker's "Show week": closes it and shows the selected week on Weekly. */
+    fun confirmWeekPicker() {
+        val picker = uiState.weekPicker ?: return
+        uiState = uiState.copy(weekPicker = null)
+        when (picker.purpose) {
+            WeekPickerPurpose.Browse -> showWeek(picker.selected)
+        }
+    }
+
+    /** Cancel, Back or a tap outside the picker: closes it; the viewed week stays as it was (AC-TF6). */
+    fun dismissWeekPicker() {
+        if (uiState.weekPicker != null) uiState = uiState.copy(weekPicker = null)
     }
 
     /**
@@ -443,7 +477,7 @@ class WeeklyPlannerViewModel(
         if (syncToday()) {
             val current = uiState.currentWeek
             val nothingOpen = uiState.editor == null && uiState.deleteConfirmation == null &&
-                !uiState.isCategoryChooserOpen && uiState.weekChooser == null
+                !uiState.isCategoryChooserOpen && uiState.weekChooser == null && uiState.weekPicker == null
             if (uiState.selectedWeek == oldCurrent && current != oldCurrent && nothingOpen) {
                 uiState = uiState.copy(
                     selectedWeek = current,
@@ -1377,20 +1411,22 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * Shows [destination] under the editor. A tab destination (Weekly or Inbox) also becomes [WeeklyPlannerUiState.tab];
-     * the review, the history and Lists keep the tab they were opened from. The selected week never changes. Leaving the
-     * review clears its selection; the history is observed only while it shows. The Profile menu, the category chooser
-     * and the week chooser close (a running move keeps its chooser).
+     * Shows [destination] under the editor. Its tab ([PlannerDestination.tab]) becomes [WeeklyPlannerUiState.tab]: its
+     * own for Weekly, Inbox and Profile, Profile for the review, the history and Lists. Weekly and Inbox also become
+     * [WeeklyPlannerUiState.listTab]. The selected week never changes. Leaving the review clears its selection; the
+     * history is observed only while it shows. The week picker, the category chooser and the week chooser close (a
+     * running move keeps its chooser).
      */
     private fun setDestination(destination: PlannerDestination) {
         val old = uiState.destination
-        if (uiState.isProfileMenuOpen) uiState = uiState.copy(isProfileMenuOpen = false)
+        if (uiState.weekPicker != null) uiState = uiState.copy(weekPicker = null)
         if (destination == old) return
         val chooser = uiState.weekChooser?.takeIf { it.isMoving }
-        val tab = PlannerTab.entries.firstOrNull { it.destination == destination } ?: uiState.tab
+        val tab = destination.tab
         uiState = uiState.copy(
             destination = destination,
             tab = tab,
+            listTab = if (tab == PlannerTab.Profile) uiState.listTab else tab,
             reminderNow = localNow(),
             reviewSelection = emptySet(),
             isCategoryChooserOpen = false,
@@ -1472,6 +1508,11 @@ class WeeklyPlannerViewModel(
         return completed.mapNotNull { task ->
             task.completedAt?.let { HistoryEntry(task, it.toLocalDateTime(zone)) }
         }
+    }
+
+    private inline fun updatePicker(change: (WeekPickerState) -> WeekPickerState) {
+        val picker = uiState.weekPicker ?: return
+        uiState = uiState.copy(weekPicker = change(picker))
     }
 
     private inline fun updateChooser(change: (WeekChooserState) -> WeekChooserState) {
@@ -1617,7 +1658,7 @@ class WeeklyPlannerViewModel(
         // Opening any editor dismisses the visible snackbar (AC-104); the root also dismisses a Lists message.
         uiState = uiState.copy(
             isCategoryChooserOpen = false,
-            isProfileMenuOpen = false,
+            weekPicker = null,
             message = null,
             editor = TaskEditorState(
                 target = target,

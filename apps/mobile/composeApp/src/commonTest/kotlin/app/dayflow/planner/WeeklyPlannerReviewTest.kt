@@ -2,6 +2,7 @@ package app.dayflow.planner
 
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
+import app.dayflow.testing.EnglishWeekRangeFormat
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
 import app.dayflow.testing.testTask
@@ -102,7 +103,7 @@ class WeeklyPlannerReviewTest {
         noWrites()
         assertEquals(prepared, tasks.preparedRequests, "the review generates no occurrences")
         assertEquals(listOf(older, last1, last2).toSet(), tasks.tasks.toSet())
-        assertEquals(PlannerDestination.Week, vm.uiState.destination)
+        assertEquals(PlannerDestination.Profile, vm.uiState.destination, "Back from Review returns to Profile")
         assertEquals(thisWeek, vm.uiState.selectedWeek)
     }
 
@@ -225,7 +226,7 @@ class WeeklyPlannerReviewTest {
         assertTrue(vm.uiState.reviewSelection.isEmpty())
         val message = assertIs<PlannerMessage.MovedTasks>(vm.uiState.message)
         assertEquals(2, message.count)
-        assertEquals("Moved 2 tasks to ${formatWeekRange(thisWeek.next())}", PlannerText.messageText(message))
+        assertEquals("Moved 2 tasks to ${EnglishWeekRangeFormat.format(thisWeek.next())}", PlannerText.messageText(message, EnglishWeekRangeFormat))
         assertEquals("Show", PlannerText.messageAction(message))
         assertEquals(thisWeek.next(), tasks.tasks.single { it.id == older.id }.weekStart)
         assertEquals(PlannerDestination.Review, vm.uiState.destination)
@@ -241,7 +242,7 @@ class WeeklyPlannerReviewTest {
         vm.confirmMove()
         runCurrent()
 
-        assertEquals("Moved 1 task to ${formatWeekRange(thisWeek)}", PlannerText.messageText(assertNotNull(vm.uiState.message)))
+        assertEquals("Moved 1 task to ${EnglishWeekRangeFormat.format(thisWeek)}", PlannerText.messageText(assertNotNull(vm.uiState.message), EnglishWeekRangeFormat))
         assertEquals(thisWeek, tasks.tasks.single { it.id == last1.id }.weekStart)
     }
 
@@ -310,7 +311,7 @@ class WeeklyPlannerReviewTest {
         assertNull(vm.uiState.weekChooser)
         assertEquals(setOf("older", "last1", "last2"), vm.selection())
         val failed = assertIs<PlannerMessage.MoveFailed>(vm.uiState.message)
-        assertEquals("Couldn't move the tasks.", PlannerText.messageText(failed))
+        assertEquals("Couldn't move the tasks.", PlannerText.messageText(failed, EnglishWeekRangeFormat))
         assertEquals("Retry", PlannerText.messageAction(failed))
         assertEquals(3, vm.uiState.review.loadedTasks.size, "nothing moved")
 
@@ -334,7 +335,7 @@ class WeeklyPlannerReviewTest {
         vm.confirmMove()
         runCurrent()
 
-        assertEquals("Couldn't move the task.", PlannerText.messageText(assertNotNull(vm.uiState.message)))
+        assertEquals("Couldn't move the task.", PlannerText.messageText(assertNotNull(vm.uiState.message), EnglishWeekRangeFormat))
     }
 
     @Test
@@ -380,7 +381,7 @@ class WeeklyPlannerReviewTest {
 
         val message = assertIs<PlannerMessage.MovedTasks>(vm.uiState.message)
         assertEquals(0, message.count)
-        assertEquals("Those tasks no longer exist.", PlannerText.messageText(message))
+        assertEquals("Those tasks no longer exist.", PlannerText.messageText(message, EnglishWeekRangeFormat))
         assertNull(PlannerText.messageAction(message))
         assertNull(vm.uiState.weekChooser)
     }
@@ -425,7 +426,7 @@ class WeeklyPlannerReviewTest {
         assertEquals(1, tasks.moveCalls)
         val message = assertIs<PlannerMessage.MovedTasks>(vm.uiState.message)
         assertEquals(1, message.count)
-        assertEquals("Moved 1 task to ${formatWeekRange(lastWeek)}", PlannerText.messageText(message))
+        assertEquals("Moved 1 task to ${EnglishWeekRangeFormat.format(lastWeek)}", PlannerText.messageText(message, EnglishWeekRangeFormat))
         assertEquals(lastWeek, tasks.tasks.single { it.id == older.id }.weekStart)
         assertNull(vm.uiState.weekChooser)
         assertTrue(vm.uiState.reviewSelection.isEmpty())

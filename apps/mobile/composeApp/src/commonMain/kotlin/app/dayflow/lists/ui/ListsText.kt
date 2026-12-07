@@ -5,7 +5,7 @@ import app.dayflow.lists.ListKind
 import app.dayflow.lists.ListSummary
 import app.dayflow.lists.ListTextError
 import app.dayflow.planner.PlannerText
-import app.dayflow.planner.formatWeekRange
+import app.dayflow.planner.WeekRangeFormat
 
 /** Every user-visible Lists string (English only). */
 object ListsText {
@@ -83,9 +83,9 @@ object ListsText {
     /** An item row's menu button name. */
     fun itemActionsLabel(title: String): String = "More actions for “${PlannerText.shortTitle(title)}”"
 
-    /** A linked item's line: "Scheduled · 14 – 20 Dec 2026" or "Scheduled · Inbox". */
-    fun scheduledLabel(link: LinkedTask): String =
-        link.weekStart?.let { "Scheduled · ${formatWeekRange(it)}" } ?: SCHEDULED_INBOX
+    /** A linked item's line: "Scheduled · 14–20 Dec 2026" or "Scheduled · Inbox"; the week is named with [ranges]. */
+    fun scheduledLabel(link: LinkedTask, ranges: WeekRangeFormat): String =
+        link.weekStart?.let { "Scheduled · ${ranges.format(it)}" } ?: SCHEDULED_INBOX
 
     /** A List item's checkbox name. */
     fun checkLabel(title: String, isChecked: Boolean): String =
@@ -136,9 +136,10 @@ object ListsText {
 
     // Messages
 
-    fun messageText(message: ListsMessage): String = when (message) {
+    /** [message]'s snackbar text; weeks are named with [ranges]. */
+    fun messageText(message: ListsMessage, ranges: WeekRangeFormat): String = when (message) {
         is ListsMessage.WriteFailed -> writeFailedText(message.write)
-        is ListsMessage.Scheduled -> "Scheduled in ${formatWeekRange(message.week)}"
+        is ListsMessage.Scheduled -> "Scheduled in ${ranges.format(message.week)}"
         is ListsMessage.Imported -> importedText(message)
         is ListsMessage.ItemMissing -> ITEM_MISSING
         is ListsMessage.ListMissing -> LIST_MISSING
