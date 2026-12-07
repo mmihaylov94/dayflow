@@ -1,19 +1,28 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-07T11:07:01.180Z.
+Recorded through: 2026-12-07T11:47:01.170Z.
 
-Stage: Initialized; configuration recorded
+Stage: implement
 
-Next: Begin the workflow from prompts/001.md.
+Next: Dispatch implementer A for slice 0.
 
 Configuration: project dayflow; 1 recorded resolution, latest in record 1 (start; changed: none): [config/001-resolution.json](config/001-resolution.json).
 
 Final outcome: not recorded for task.
 
-Recorded open items: none.
+Plan revision 003 finalized after one independent critique (all findings accepted, none disputed). Implementation starts with slice 0 (contracts) by implementer A.
+
+Recorded open items:
+- Slice 0 contracts (A) and coordinator review (freeze F0)
+- A1 storage/domain in parallel with B1 navigation/picker/Profile/ranges
+- B2 details/editor/subtasks/draft/recurrence UI
+- Tests per slice
+- Verification, independent review, docs, device acceptance, PR and CI
 
 | Worker | Role | Runtime ID | Reported state | Settings in effect |
 | --- | --- | --- | --- | --- |
+| W-planner | kordrun:planner | af792e8c3b3963c7b | completed | model opus (to send, runtime-computed), effort high (to send, runtime-computed), maxTurns 30 (installed definition file) — from D001, config r1 |
+| W-critic | kordrun:plan-critic | a4a0677c121d6815a | completed | model opus (to send, runtime-computed), effort xhigh (to send, runtime-computed), maxTurns 25 (installed definition file) — from D004, config r1 |
 
 Full history: [execution ledger](agents/execution.md). Token/runtime measurements are separate; missing telemetry is unavailable.

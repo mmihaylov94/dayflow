@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 8,
+  "recorded_at": "2026-12-07T11:33:54.357Z",
+  "event": {
+    "type": "result",
+    "dispatch_id": "D003",
+    "outcome": "completed",
+    "result_path": "agents/003-planner-result.md",
+    "runtime_id": "af792e8c3b3963c7b"
+  },
+  "evidence": {
+    "path": "agents/003-planner-result.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "7818adc1ca698bd37e6c90fa62d352fb8940e7196a137cb4dd3cf4360d23a09a"
+  }
+}

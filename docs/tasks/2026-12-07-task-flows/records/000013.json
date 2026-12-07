@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "sequence": 13,
+  "recorded_at": "2026-12-07T11:47:01.170Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "implement",
+    "next_action": "Dispatch implementer A for slice 0.",
+    "open_items": [
+      "Slice 0 contracts (A) and coordinator review (freeze F0)",
+      "A1 storage/domain in parallel with B1 navigation/picker/Profile/ranges",
+      "B2 details/editor/subtasks/draft/recurrence UI",
+      "Tests per slice",
+      "Verification, independent review, docs, device acceptance, PR and CI"
+    ],
+    "summary": "Plan revision 003 finalized after one independent critique (all findings accepted, none disputed). Implementation starts with slice 0 (contracts) by implementer A."
+  },
+  "evidence": null
+}
