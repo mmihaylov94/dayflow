@@ -194,15 +194,31 @@ class SeriesStartTest {
 
     @Test
     fun aScheduleChangeOfAMovedRowFloorsAtItsOccurrenceDateAndNeverRelocates() {
-        // MWF Mon 30 Nov moved to the week of 7 Dec (due Tue 8), changed to Tue/Thu: F = Tue 1, S = Tue 8, k = 0.
+        // MWF Mon 30 Nov moved to the week of 7 Dec (due Tue 8), changed to Tue/Thu: Mon 30 is no Tue/Thu slot, so
+        // S = F = Tue 1 (decision 005 R1), k = 0, and the deadline Tue 8 is kept as entered.
         assertEquals(
-            SplitPlacement(date("2026-12-01"), date("2026-12-08"), 0, date("2026-12-08")),
+            SplitPlacement(date("2026-12-01"), date("2026-12-01"), 0, date("2026-12-08")),
             splitPlacement(date("2026-11-30"), monWedFri, week("2026-12-07"), date("2026-12-08"), tueThu, week("2026-12-07"), date("2026-12-08")),
         )
         // Undated: S = F = Tue 1, outside the row's week, but the row is not moved because of its earlier move.
         assertEquals(
             SplitPlacement(date("2026-12-01"), date("2026-12-01"), 0, date("2026-12-01")),
             splitPlacement(date("2026-11-30"), monWedFri, week("2026-12-07"), null, tueThu, week("2026-12-07"), null),
+        )
+    }
+
+    @Test
+    fun aMovedRowWhoseDeadlineChangesStaysOnItsOccurrenceDate() {
+        // Decision 005 R1: Daily Wed 2 moved to the week of 7 Dec, deadline Wed 9 changed to Thu 10.
+        assertEquals(
+            SplitPlacement(date("2026-12-02"), date("2026-12-02"), 0, reminderBase = date("2026-12-10")),
+            splitPlacement(date("2026-12-02"), daily, week("2026-12-07"), date("2026-12-09"), daily, week("2026-12-07"), date("2026-12-10")),
+        )
+        // Choose days with D a slot of the new schedule: MWF Mon 30 Nov changed to Mon/Thu, deadline Tue 8 to Thu 10.
+        val monThu = RepeatSchedule(RepeatRule.WEEKDAYS, setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY))
+        assertEquals(
+            SplitPlacement(date("2026-11-30"), date("2026-11-30"), 0, date("2026-12-10")),
+            splitPlacement(date("2026-11-30"), monWedFri, week("2026-12-07"), date("2026-12-08"), monThu, week("2026-12-07"), date("2026-12-10")),
         )
     }
 

@@ -91,6 +91,7 @@ class TaskSplitMovedRowTest {
 
         assertEquals(date("2026-12-02"), renamed.occurrence?.occurrenceDate)
         assertEquals(thisWeek, renamed.weekStart, "no relocation")
+        assertEquals(listOf(renamed.id), rows().filter { it.occurrence!!.occurrenceDate == date("2026-12-02") }.map { it.id }, "no second Wed 2 row")
         assertEquals(days("2026-11-30", "2026-12-13", RepeatSchedule(RepeatRule.DAILY)), rows().map { it.occurrence!!.occurrenceDate })
         val later = rows().filter { it.occurrence!!.occurrenceDate > date("2026-12-02") }
         assertTrue(later.all { !it.isCompleted && it.title == "Yoga" }, "Thu 3 to Sun 13 are still there, renamed")
@@ -125,6 +126,50 @@ class TaskSplitMovedRowTest {
     }
 
     @Test
+    fun changingTheDeadlineOfADailyRowMovedByReviewKeepsItOnItsOccurrenceDate() = runTest {
+        // Decision 005 R1: Daily Wed 2 moved to the week of 7 Dec with deadline Wed 9, then the deadline changed to Thu 10.
+        series(RepeatSchedule(RepeatRule.DAILY), due = "2026-11-30")
+        val wednesday = onDate("2026-12-02")
+        moveToThisWeek(wednesday, deadline = "2026-12-09")
+
+        val changed = assertIs<TaskUpdated>(
+            repository.editTask(wednesday.id, draft("2026-12-07", RepeatSchedule(RepeatRule.DAILY), due = "2026-12-10"), ChangeScope.THIS_AND_FOLLOWING, today),
+        ).task
+
+        assertEquals(date("2026-12-02"), changed.occurrence?.occurrenceDate)
+        assertEquals(thisWeek, changed.weekStart)
+        assertEquals(date("2026-12-10"), changed.dueDate, "the deadline as entered")
+        assertEquals(listOf(changed.id), rows().filter { it.occurrence!!.occurrenceDate == date("2026-12-02") }.map { it.id }, "no second Wed 2 row")
+        val thursday10 = onDate("2026-12-10")
+        assertTrue(thursday10.id != changed.id && !thursday10.isCompleted, "Thu 10 is its own generated row")
+        assertEquals(date("2026-12-10"), thursday10.dueDate)
+        assertEquals(days("2026-11-30", "2026-12-13", RepeatSchedule(RepeatRule.DAILY)), rows().map { it.occurrence!!.occurrenceDate })
+        assertTrue(rows().filter { it.id != changed.id }.all { it.dueDate == it.occurrence!!.occurrenceDate })
+        assertNoDuplicateOccurrence()
+    }
+
+    @Test
+    fun aDatedChooseDaysRowMovedByReviewWhoseDateIsASlotStaysOnIt() = runTest {
+        // MWF Mon 30 Nov moved to the week of 7 Dec (due Tue 8), changed to Mon/Thu with deadline Thu 10: Mon 30 is a
+        // Mon/Thu slot, so the row stays on it with the new deadline; Thu 3, Mon 7 and Thu 10 are generated.
+        series(mwf, due = "2026-11-30")
+        val monday = onDate("2026-11-30")
+        moveToThisWeek(monday, deadline = "2026-12-08")
+        val monThu = RepeatSchedule(RepeatRule.WEEKDAYS, setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY))
+
+        val changed = assertIs<TaskUpdated>(
+            repository.editTask(monday.id, draft("2026-12-07", monThu, due = "2026-12-10"), ChangeScope.THIS_AND_FOLLOWING, today),
+        ).task
+
+        assertEquals(date("2026-11-30"), changed.occurrence?.occurrenceDate)
+        assertEquals(thisWeek, changed.weekStart)
+        assertEquals(date("2026-12-10"), changed.dueDate)
+        assertEquals(days("2026-11-30", "2026-12-13", monThu), rows().map { it.occurrence!!.occurrenceDate })
+        assertTrue(rows().filter { it.id != changed.id }.all { it.dueDate == it.occurrence!!.occurrenceDate && !it.isCompleted })
+        assertNoDuplicateOccurrence()
+    }
+
+    @Test
     fun renamingAnUndatedChooseDaysRowMovedByReviewKeepsWednesdayAndFriday() = runTest {
         series(mwf)
         val monday = onDate("2026-11-30")
@@ -151,14 +196,16 @@ class TaskSplitMovedRowTest {
             repository.editTask(monday.id, draft("2026-12-07", tueThu, due = "2026-12-08"), ChangeScope.THIS_AND_FOLLOWING, today),
         ).task
 
-        // F is the first Tue/Thu on or after D (Mon 30 Nov), Tue 1 Dec; the row takes its deadline's slot, Tue 8, which is
-        // in its week, so it is not relocated.
-        assertEquals(date("2026-12-08"), changed.occurrence?.occurrenceDate)
+        // Decision 005 R1: the save keeps the moved row's week, and Mon 30 Nov is no Tue/Thu slot, so the row goes to
+        // F = Tue 1 Dec, the first Tue/Thu on or after D. It keeps its week and the deadline Tue 8 as entered, and Tue 8
+        // is generated as its own row instead of being taken over.
+        assertEquals(date("2026-12-01"), changed.occurrence?.occurrenceDate)
         assertEquals(thisWeek, changed.weekStart)
         assertEquals(date("2026-12-08"), changed.dueDate)
         assertEquals("2026-12-01", h.seriesOf(changed).anchorDate)
         assertEquals(days("2026-12-01", "2026-12-13", tueThu), rows().map { it.occurrence!!.occurrenceDate })
-        assertTrue(rows().all { it.dueDate == it.occurrence!!.occurrenceDate && !it.isCompleted })
+        assertTrue(rows().filter { it.id != changed.id }.all { it.dueDate == it.occurrence!!.occurrenceDate && !it.isCompleted })
+        assertEquals(2, rows().count { it.dueDate == date("2026-12-08") }, "the moved row and the generated Tue 8")
         assertNoDuplicateOccurrence()
     }
 

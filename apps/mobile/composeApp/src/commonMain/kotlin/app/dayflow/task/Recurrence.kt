@@ -194,8 +194,10 @@ data class SplitPlacement(val anchor: LocalDate, val slot: LocalDate, val weekSh
  *   of [schedule] on or after D, whichever week the row was moved to earlier, so no unfinished slot after D is lost.
  * - **Week changed by this save:** F is the first slot on or after max(D, W'.monday), or on or after W'.monday when W'
  *   is earlier than D's week (decision 003 item 3).
- * - **S:** D when the save changes neither the schedule, the week nor the deadline (R-4, decision 003 item 4); F when W'
- *   is D's week; otherwise the deadline when it is a slot on or after F, else F.
+ * - **S:** D when the save changes neither the schedule, the week nor the deadline (R-4, decision 003 item 4). When the
+ *   save keeps the row's week and that week is not D's (a row moved earlier, decision 005 R1), D if it is a slot of
+ *   [schedule], else F, whatever the deadline: the row never takes over another date and D is never recreated, and it
+ *   keeps the deadline as entered. F when W' is D's week; otherwise the deadline when it is a slot on or after F, else F.
  * - **k:** when S falls after W' because no slot of [schedule] is left in the row's week (for example Fri changed to
  *   Tue/Thu on a Friday), the whole weeks from W' to S's week (decision 003 item 5), but only when W' is D's week or the
  *   save changed the week. A row moved to another week earlier is never relocated because of that move; k = 0 then.
@@ -222,8 +224,10 @@ fun splitPlacement(
     }
     val floor = firstSlotOnOrAfter(schedule, from)
     val placementUnchanged = !weekChanged && schedule == storedSchedule && deadline == storedDeadline
+    val movedRowKeepsItsWeek = !weekChanged && week != occurrenceWeek
     val slot = when {
         placementUnchanged -> occurrenceDate
+        movedRowKeepsItsWeek -> if (isSlot(schedule, occurrenceDate)) occurrenceDate else floor
         week == occurrenceWeek -> floor
         deadline != null && deadline >= floor && isSlot(schedule, deadline) -> deadline
         else -> floor
