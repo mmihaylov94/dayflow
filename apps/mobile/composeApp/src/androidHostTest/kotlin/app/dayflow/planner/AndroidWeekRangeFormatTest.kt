@@ -77,7 +77,50 @@ class AndroidWeekRangeFormatTest {
         assertFalse(' ' in display.substring(0, dash), "no breakable space before the dash: $display")
         assertFalse(' ' in display.substring(dash + 1).trimStart(), "no breakable space inside the second date: $display")
         assertEquals("28 Dec 2026 $EN_DASH 3 Jan 2027", display.spaces())
-        assertEquals("7${EN_DASH}13${NBSP}Dec${NBSP}2026", gb.formatForDisplay(sameMonth))
+        assertEquals("7${EN_DASH}${ZWSP}13${NBSP}Dec${NBSP}2026", gb.formatForDisplay(sameMonth))
+        assertEquals("Dec${NBSP}7${EN_DASH}${ZWSP}13,${NBSP}2026", us.formatForDisplay(sameMonth))
+    }
+
+    /**
+     * F1: at 360 dp with 200% text the same-month range broke inside the year. The platform line breaker (ICU, as used
+     * by text layout) must find exactly one break opportunity in the display form, directly after the dash and any
+     * space that follows it, in en-US and en-GB, for a same-month, cross-month and cross-year week.
+     */
+    @Test
+    fun theDisplayFormsOnlyLineBreakOpportunityIsAfterTheDash() {
+        listOf(us to Locale.US, gb to Locale.UK).forEach { (format, locale) ->
+            listOf(sameMonth, crossMonth, crossYear).forEach { week ->
+                val display = format.formatForDisplay(week)
+                val dash = display.indexOf(EN_DASH)
+                var afterDash = dash + 1
+                while (afterDash < display.length && (display[afterDash] == ZWSP || display[afterDash].isWhitespace())) afterDash++
+
+                assertEquals(listOf(afterDash), lineBreaks(display, locale), "breaks in \"$display\" ($locale)")
+            }
+        }
+    }
+
+    @Test
+    fun onlyTheDisplayFormCarriesTheZeroWidthBreak() {
+        listOf(us, gb).forEach { format ->
+            listOf(sameMonth, crossMonth, crossYear).forEach { week ->
+                assertFalse(ZWSP in format.format(week), "plain text of $week")
+                assertFalse(ZWSP in format.describe(week), "spoken text of $week")
+            }
+        }
+    }
+
+    /** The internal line break opportunities ICU finds in [text], as indices of the first character after each. */
+    private fun lineBreaks(text: String, locale: Locale): List<Int> {
+        val breaker = android.icu.text.BreakIterator.getLineInstance(locale)
+        breaker.setText(text)
+        val breaks = mutableListOf<Int>()
+        var position = breaker.next()
+        while (position != android.icu.text.BreakIterator.DONE && position < text.length) {
+            breaks += position
+            position = breaker.next()
+        }
+        return breaks
     }
 
     @Test
@@ -182,6 +225,7 @@ class AndroidWeekRangeFormatTest {
     private companion object {
         val EN_DASH = Char(0x2013)
         val NBSP = Char(0x00A0)
+        val ZWSP = Char(0x200B)
         val PLATFORM_SPACES = setOf(Char(0x2009), Char(0x202F), NBSP)
     }
 }

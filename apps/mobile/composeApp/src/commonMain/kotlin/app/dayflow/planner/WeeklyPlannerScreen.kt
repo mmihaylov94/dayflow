@@ -290,8 +290,10 @@ private fun WeekHeader(
 /**
  * The header's centred week range with "Current week", "Next week" or "Previous week" beneath it in the same target
  * ([relativeWeek]; none two or more weeks away). On every week the two lines form one fully rounded button, at least
- * 48 dp high, with no icon, that opens the week picker (AC-TF1). It is a heading spoken as "{spoken range}[, {label}],
- * choose week" ([describeWeekHeader]) with the click label "Choose week".
+ * 48 dp high, with no icon, that opens the week picker (AC-TF1). It is a heading and a button spoken as "{spoken range}[,
+ * {label}], choose week" ([describeWeekHeader]). The name already says what the button does, so the click action has no
+ * label and "choose week" is spoken once (N1). The semantics are set before [clickable] so they replace its own click
+ * action rather than adding a second one.
  */
 @Composable
 private fun WeekRange(selected: WeekStart, current: WeekStart, onOpenWeekPicker: () -> Unit, modifier: Modifier) {
@@ -299,16 +301,16 @@ private fun WeekRange(selected: WeekStart, current: WeekStart, onOpenWeekPicker:
     val label = describeWeekHeader(selected, current, ranges)
     val target = modifier
         .clip(RangeShape)
-        .clickable(onClickLabel = PlannerText.CHOOSE_WEEK, role = Role.Button, onClick = onOpenWeekPicker)
         .clearAndSetSemantics {
             heading()
             contentDescription = label
             role = Role.Button
-            onClick(label = PlannerText.CHOOSE_WEEK) {
+            onClick {
                 onOpenWeekPicker()
                 true
             }
         }
+        .clickable(role = Role.Button, onClick = onOpenWeekPicker)
     val relative = relativeWeek(selected, current)
     Column(
         modifier = target.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 4.dp),

@@ -30,7 +30,8 @@ import org.junit.runner.RunWith
 
 /**
  * The compact header's range on a device (AC-TF5, AC-TF6): on every week it is a heading and a button named
- * "{spoken range}[, relative label], choose week" with the click label "Choose week". It opens the week picker on the
+ * "{spoken range}[, relative label], choose week", whose click action has no label, so "choose week" is spoken once
+ * (N1). It opens the week picker on the
  * viewed week; Show week moves to the selected week and Cancel keeps the original week.
  *
  * Names are computed with the platform formatter in the activity's locale, as the app does.
@@ -50,9 +51,13 @@ class HeaderSemanticsAcceptanceTest {
 
     private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
     private val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
-    private val chooseLabel = SemanticsMatcher("click label is ${PlannerText.CHOOSE_WEEK}") {
-        it.config.getOrNull(SemanticsActions.OnClick)?.label == PlannerText.CHOOSE_WEEK
+    private val unlabelledClick = SemanticsMatcher("one click action with no label") {
+        val click = it.config.getOrNull(SemanticsActions.OnClick)
+        click != null && click.label == null
     }
+
+    private fun assertSaysChooseWeekOnce(name: String) =
+        assertEquals(1, Regex(PlannerText.CHOOSE_WEEK_ACTION, RegexOption.IGNORE_CASE).findAll(name).count(), name)
 
     private fun start(): FakeTaskOperations {
         val fake = FakeTaskOperations()
@@ -67,13 +72,14 @@ class HeaderSemanticsAcceptanceTest {
 
         val name = headerName(current)
         assertEquals("${ranges.describe(current)}, Current week, choose week", name)
+        assertSaysChooseWeekOnce(name)
         val range = rule.onNodeWithContentDescription(name)
         range.assertIsDisplayed()
         range.assertContentDescriptionEquals(name)
         range.assertHasClickAction()
         range.assert(isButton)
         range.assert(isHeading)
-        range.assert(chooseLabel)
+        range.assert(unlabelledClick)
         range.assertHeightIsAtLeast(48.dp)
         captureScreen("header-current-week")
     }
@@ -86,11 +92,12 @@ class HeaderSemanticsAcceptanceTest {
 
         val name = headerName(current.next())
         assertEquals("${ranges.describe(current.next())}, Next week, choose week", name)
+        assertSaysChooseWeekOnce(name)
         val range = rule.onNodeWithContentDescription(name)
         range.assertHasClickAction()
         range.assert(isButton)
         range.assert(isHeading)
-        range.assert(chooseLabel)
+        range.assert(unlabelledClick)
         range.assertHeightIsAtLeast(48.dp)
 
         range.performClick()

@@ -21,6 +21,10 @@ internal expect fun rememberWeekRangeFormat(): WeekRangeFormat
 private const val NO_BREAK_SPACE = '\u00A0'
 private const val NARROW_NO_BREAK_SPACE = '\u202F'
 private const val THIN_SPACE = '\u2009'
+private const val ZERO_WIDTH_SPACE = '\u200B'
+
+/** Spaces after the dash that already let a line break there. */
+private val BREAKABLE_SPACES = setOf(' ', THIN_SPACE)
 
 /** The spaces a formatter may put around the interval dash (owner decision Q3 names the first three). */
 private val SEPARATOR_SPACES = setOf(' ', THIN_SPACE, NARROW_NO_BREAK_SPACE, NO_BREAK_SPACE)
@@ -60,7 +64,10 @@ internal fun speakRangeDash(text: String): String {
 /**
  * [text] for on-screen use where it may wrap: every space becomes non-breaking except those after the interval dash, so
  * a line can break only after the dash ("28 Dec 2026 –" / "3 Jan 2027"; same-month "7–" / "13 Dec 2026"). A thin space
- * becomes a narrow no-break space, keeping its width. Without a dash, the text is returned unchanged.
+ * becomes a narrow no-break space, keeping its width. When no breakable space follows the dash, as in a same-month range
+ * after [joinRangeDash], a zero-width space is added after it: line breakers keep a dash between digits together, so
+ * without it a narrow line breaks inside the year (F1). Only this display form gains the character; [joinRangeDash],
+ * [speakRangeDash] and the formatter's plain and spoken text do not. Without a dash, the text is returned unchanged.
  */
 internal fun rangeForDisplay(text: String): String {
     val separator = findRangeSeparator(text) ?: return text
@@ -76,6 +83,7 @@ internal fun rangeForDisplay(text: String): String {
                     else -> c
                 },
             )
+            if (index == dash && text.getOrNull(dash + 1) !in BREAKABLE_SPACES) append(ZERO_WIDTH_SPACE)
         }
     }
 }

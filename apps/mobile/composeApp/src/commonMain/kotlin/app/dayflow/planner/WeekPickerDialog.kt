@@ -204,7 +204,8 @@ private fun WeekRow(week: WeekStart, month: YearMonth, isSelected: Boolean, labe
             .heightIn(min = 48.dp)
             .clip(RowShape)
             .background(if (isSelected) scheme.primary else Color.Transparent)
-            .selectable(selected = isSelected, role = Role.Button, onClick = onSelect)
+            // One semantics declaration (N2): it comes before selectable, so it replaces selectable's own role, state
+            // and click action instead of declaring the click a second time; selectable keeps the touch handling.
             .clearAndSetSemantics {
                 contentDescription = label
                 role = Role.Button
@@ -213,7 +214,8 @@ private fun WeekRow(week: WeekStart, month: YearMonth, isSelected: Boolean, labe
                     onSelect()
                     true
                 }
-            },
+            }
+            .selectable(selected = isSelected, role = Role.Button, onClick = onSelect),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CompositionLocalProvider(LocalContentColor provides content) {
