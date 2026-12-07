@@ -735,6 +735,117 @@ class WeeklyPlannerDraftTest {
         assertEquals(0, tasks.editCalls)
     }
 
+    // F001 FU2, finishing pass: the Notes | Subtasks choice while the checklist is unknown, and a pending draft whose load
+    // fails again after a restart.
+
+    @Test
+    fun theContentModeCannotBeChangedWhileTheChecklistIsLoadingAndWorksAfterTheLoad() = runTest {
+        seedStock()
+        val drafts = FakeEditorDraftStore()
+        val vm = process(drafts)
+        runCurrent()
+        tasks.checklistLoadGate = CompletableDeferred()
+        vm.openStock()
+        settle()
+        assertFalse(vm.editor.isChecklistLoaded)
+        assertEquals(TaskContentMode.CHECKLIST, vm.editor.fields.contentMode)
+        val written = drafts.saveCalls
+        val stored = drafts.stored
+
+        vm.selectContentMode(TaskContentMode.NOTES)
+        settle()
+
+        assertEquals(TaskContentMode.CHECKLIST, vm.editor.fields.contentMode, "ignored while the checklist is loading")
+        assertFalse(vm.editor.hasUnsavedChanges)
+        assertEquals(written, drafts.saveCalls, "no draft change")
+        assertEquals(stored, drafts.stored)
+
+        tasks.checklistLoadGate?.complete(Unit)
+        settle()
+        assertTrue(vm.editor.isChecklistLoaded)
+        vm.selectContentMode(TaskContentMode.NOTES)
+        assertEquals(TaskContentMode.NOTES, vm.editor.fields.contentMode, "works after a successful load")
+        settle()
+        assertEquals(TaskContentMode.NOTES, drafts.stored?.contentMode)
+    }
+
+    @Test
+    fun theContentModeCannotBeChangedAfterAFailedLoadAndWorksAfterARetry() = runTest {
+        seedStock()
+        val drafts = FakeEditorDraftStore()
+        val vm = process(drafts)
+        runCurrent()
+        tasks.checklistLoadFailures.add(RuntimeException("disk"))
+        vm.openStock()
+        settle()
+        assertTrue(vm.editor.checklistLoadFailed)
+        val written = drafts.saveCalls
+        val stored = drafts.stored
+
+        vm.selectContentMode(TaskContentMode.NOTES)
+        settle()
+
+        assertEquals(TaskContentMode.CHECKLIST, vm.editor.fields.contentMode, "ignored after a failed load")
+        assertFalse(vm.editor.hasUnsavedChanges)
+        assertEquals(written, drafts.saveCalls, "no draft change")
+        assertEquals(stored, drafts.stored)
+
+        vm.retryChecklist()
+        settle()
+        assertTrue(vm.editor.isChecklistLoaded)
+        vm.selectContentMode(TaskContentMode.NOTES)
+        assertEquals(TaskContentMode.NOTES, vm.editor.fields.contentMode, "works after a successful retry")
+    }
+
+    @Test
+    fun aPendingDraftWhoseLoadFailsAgainStaysPendingAndARetryRestoresTheStoredItems() = runTest {
+        val original = seedStock()
+        val drafts = FakeEditorDraftStore()
+        val first = childScope()
+        val vm = process(drafts, first)
+        runCurrent()
+        tasks.checklistLoadGate = CompletableDeferred()
+        vm.openStock()
+        vm.updateTitle("Weekly shop")
+        vm.flushDraft()
+        settle()
+        assertEquals(true, drafts.stored?.checklistPending, "the draft was written pending")
+        first.cancel()
+
+        tasks.checklistLoadGate = null
+        tasks.checklistLoadFailures.add(RuntimeException("disk")) // The restored editor's load fails.
+        val restarted = process(drafts)
+        settle()
+
+        assertNotNull(restarted.uiState.editor, "restored")
+        assertEquals("Weekly shop", restarted.editor.fields.title, "the title is kept")
+        assertTrue(restarted.editor.checklistLoadFailed)
+        assertFalse(restarted.editor.isChecklistLoaded)
+        assertEquals(true, drafts.stored?.checklistPending, "still pending, never an empty checklist")
+        assertEquals(emptyList(), drafts.stored?.items)
+        assertEquals("Weekly shop", drafts.stored?.title)
+
+        restarted.save()
+        settle()
+        assertEquals(0, tasks.editCalls, "Save stays held")
+        assertEquals("Weekly shop", restarted.editor.fields.title)
+        assertEquals(original, tasks.checklistOf(stock.id))
+
+        restarted.retryChecklist()
+        settle()
+        assertFalse(restarted.editor.checklistLoadFailed)
+        assertEquals("Weekly shop", restarted.editor.fields.title)
+        restarted.assertStoredRowsAndTicks()
+        assertEquals(false, drafts.stored?.checklistPending, "a complete draft follows the load")
+        assertEquals(stockIds, drafts.stored?.items?.map { it.id.value })
+
+        restarted.save()
+        settle()
+        assertNull(restarted.uiState.editor, "saved")
+        assertEquals("Weekly shop", tasks.tasks.single { it.id == stock.id }.title)
+        assertEquals(original, tasks.checklistOf(stock.id), "ids, titles, order and ticked states are unchanged")
+    }
+
     // Re-review R4: a stored checklist update after the load (a tick) does not push back a pending draft write
 
     @Test

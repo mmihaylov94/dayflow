@@ -299,5 +299,53 @@ class WeeklyPlannerEditorMoreTest {
         assertEquals(LocalDateTime.parse("2026-12-15T09:00"), saved.reminderAt, "9:00 on the row's day, not Fri 18 Dec")
     }
 
+    // F001 FU1, adding a repeat: an undated one-off in an earlier week that gets a Daily repeat starts its series at the first
+    // slot on or after today, k weeks later, and an unchanged reminder moves k weeks with the row. The editor checks it after
+    // the move, as storage does, so it no longer refuses a reminder that storage would accept.
+
+    private fun oneOffInAnEarlierWeek(reminder: String) = testTask(
+        "earlier",
+        title = "Stretch",
+        weekStart = week("2026-11-30"), // The clock is Wed 9 Dec: the series starts Wed 9 Dec, k = 1.
+        reminderAt = LocalDateTime.parse(reminder),
+    )
+
+    @Test
+    fun anUnchangedReminderOfAnUndatedOneOffIsCheckedAfterTheMoveWhenARepeatIsAdded() = runTest {
+        // Mon 30 Nov 09:00 is 9 days before Wed 9 Dec (outside the window if checked unmoved), but moved to Mon 7 Dec it
+        // is 2 days before.
+        val task = oneOffInAnEarlierWeek("2026-11-30T09:00")
+        tasks.seed(task)
+        val vm = loadedViewModel()
+        vm.startEditing(task)
+        vm.selectRepeat(RepeatRule.DAILY)
+
+        vm.save()
+        runCurrent()
+
+        assertNull(vm.uiState.editor, "saved")
+        val saved = tasks.tasks.single { it.id == task.id }
+        assertEquals(LocalDate.parse("2026-12-09"), saved.occurrence?.occurrenceDate)
+        assertEquals(week("2026-12-07"), saved.weekStart)
+        assertEquals(LocalDateTime.parse("2026-12-07T09:00"), saved.reminderAt, "moved one week with the row")
+    }
+
+    @Test
+    fun anUnchangedReminderStillOutsideTheWindowAfterTheMoveIsRefusedAsAReminderError() = runTest {
+        // Mon 23 Nov 09:00 moves to Mon 30 Nov, 9 days before Wed 9 Dec.
+        val task = oneOffInAnEarlierWeek("2026-11-23T09:00")
+        tasks.seed(task)
+        val vm = loadedViewModel()
+        vm.startEditing(task)
+        vm.selectRepeat(RepeatRule.DAILY)
+
+        vm.save()
+        runCurrent()
+
+        assertEquals(ReminderError.OUTSIDE_OCCURRENCE_WINDOW, vm.editor.reminderError)
+        assertNull(vm.editor.failure, "a reminder error, not a storage error")
+        assertEquals(0, tasks.editCalls, "nothing is written")
+    }
+
     private infix fun <T> Set<T>.xor(other: Set<T>): Set<T> = (this - other) + (other - this)
 }
