@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="10" failures="1" errors="0" skipped="0" time="0.000" timestamp="2026-12-07T20:34:25" hostname="localhost">
+  <testsuite name="app.dayflow.acceptance.EditorFocusAcceptanceTest" tests="10" failures="1" errors="0" skipped="0" time="123.255" timestamp="2026-12-07T20:34:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="titleIsFocusedWithTheKeyboardAfterACategorysPlus" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="11.797" />
+    <testcase name="aRefusedSaveThatNeedsAWeekFocusesTheWeekControl" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="14.491" />
+    <testcase name="aRefusedSaveWithNoWeekdayInCollapsedMoreOpensMoreAndShowsTheError" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="14.972" />
+    <testcase name="aRefusedSaveThatNeedsAWeekOpensMoreAndShowsTheError" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="13.155" />
+    <testcase name="aRefusedSaveWithNoWeekdayFocusesTheFirstWeekdayChip" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="12.653" />
+    <testcase name="cancelAndSaveStayInsideA360DpWindowAboveTheKeyboardAtTwoHundredPercent" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="9.514" />
+    <testcase name="titleIsFocusedWithTheKeyboardAfterTheAddButtonAndACategory" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="10.446" />
+    <testcase name="aRefusedSaveWithAReminderOutsideItsWindowFocusesTheReminderControl" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="24.072" />
+    <testcase name="aRefusedSaveWithADeadlineOutsideTheWeekFocusesPickDate" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="8.282">
+      <failure>java.lang.AssertionError: Action performScrollTo() failed.
+Reason: Expected exactly '1' node but could not find any node that satisfies: ((Text + InputText + EditableText contains 'Today' (ignoreCase: false)) &amp;&amp; (Selected is defined))
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performScrollTo(Actions.kt:84)
+	at app.dayflow.acceptance.EditorFocusAcceptanceTest.saveADeadlineOutsideTheWeek(EditorFocusAcceptanceTest.kt:215)
+	at app.dayflow.acceptance.EditorFocusAcceptanceTest.aRefusedSaveWithADeadlineOutsideTheWeekFocusesPickDate(EditorFocusAcceptanceTest.kt:271)
+</failure>
+    </testcase>
+    <testcase name="editTaskFromTheDetailsPageOpensWithNothingFocusedAndNoKeyboard" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="3.873" />
+  </testsuite>
+</testsuites>

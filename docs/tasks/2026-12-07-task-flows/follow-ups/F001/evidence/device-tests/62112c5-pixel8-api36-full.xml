@@ -1,0 +1,1395 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="1022" failures="2" errors="0" skipped="0" time="0.000" timestamp="2026-12-07T18:41:25" hostname="localhost">
+  <testsuite name="app.dayflow.acceptance.CompactRowAcceptanceTest" tests="4" failures="0" errors="0" skipped="0" time="22.301" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="aTwoHundredCodePointTitleWrapsWhileTheWeekdayStaysWholeAtFontScaleTwo" classname="app.dayflow.acceptance.CompactRowAcceptanceTest" time="9.839" />
+    <testcase name="aRowWithoutADeadlineShowsNoDateAtAll" classname="app.dayflow.acceptance.CompactRowAcceptanceTest" time="4.599" />
+    <testcase name="aGrandfatheredDeadlineOutsideTheWeekShowsItsDateNotABareWeekday" classname="app.dayflow.acceptance.CompactRowAcceptanceTest" time="4.075" />
+    <testcase name="aDateStyleDeadlineWithAYearAlsoStaysWholeAtFontScaleTwo" classname="app.dayflow.acceptance.CompactRowAcceptanceTest" time="3.788" />
+  </testsuite>
+  <testsuite name="app.dayflow.acceptance.EditorFocusAcceptanceTest" tests="10" failures="0" errors="0" skipped="0" time="183.868" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="titleIsFocusedWithTheKeyboardAfterACategorysPlus" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="18.804" />
+    <testcase name="aRefusedSaveThatNeedsAWeekFocusesTheWeekControl" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="24.331" />
+    <testcase name="aRefusedSaveWithNoWeekdayInCollapsedMoreOpensMoreAndShowsTheError" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="24.004" />
+    <testcase name="aRefusedSaveThatNeedsAWeekOpensMoreAndShowsTheError" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="16.846" />
+    <testcase name="aRefusedSaveWithNoWeekdayFocusesTheFirstWeekdayChip" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="18.383" />
+    <testcase name="cancelAndSaveStayInsideA360DpWindowAboveTheKeyboardAtTwoHundredPercent" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="9.804" />
+    <testcase name="titleIsFocusedWithTheKeyboardAfterTheAddButtonAndACategory" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="10.437" />
+    <testcase name="aRefusedSaveWithAReminderOutsideItsWindowFocusesTheReminderControl" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="29.923" />
+    <testcase name="aRefusedSaveWithADeadlineOutsideTheWeekFocusesPickDate" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="23.428" />
+    <testcase name="editTaskFromTheDetailsPageOpensWithNothingFocusedAndNoKeyboard" classname="app.dayflow.acceptance.EditorFocusAcceptanceTest" time="7.908" />
+  </testsuite>
+  <testsuite name="app.dayflow.acceptance.EditorValidationAcceptanceTest" tests="2" failures="2" errors="0" skipped="0" time="6.925" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="v1_notesTooLong_errorVisibleAndActionsReachableWithGboard" classname="app.dayflow.acceptance.EditorValidationAcceptanceTest" time="4.469">
+      <failure>java.lang.AssertionError: font_scale must be 2.0 but is 1.0
+	at app.dayflow.acceptance.EditorValidationAcceptanceTest.requireWorstCaseEnvironment(EditorValidationAcceptanceTest.kt:63)
+	at app.dayflow.acceptance.EditorValidationAcceptanceTest.v1_notesTooLong_errorVisibleAndActionsReachableWithGboard(EditorValidationAcceptanceTest.kt:161)
+</failure>
+    </testcase>
+    <testcase name="v2_categoryRejected_errorVisibleAndActionsReachable" classname="app.dayflow.acceptance.EditorValidationAcceptanceTest" time="2.456">
+      <failure>java.lang.AssertionError: font_scale must be 2.0 but is 1.0
+	at app.dayflow.acceptance.EditorValidationAcceptanceTest.requireWorstCaseEnvironment(EditorValidationAcceptanceTest.kt:63)
+	at app.dayflow.acceptance.EditorValidationAcceptanceTest.v2_categoryRejected_errorVisibleAndActionsReachable(EditorValidationAcceptanceTest.kt:212)
+</failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="app.dayflow.acceptance.HarnessSmokeTest" tests="1" failures="0" errors="0" skipped="0" time="4.634" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="showsSeededTaskFromFake" classname="app.dayflow.acceptance.HarnessSmokeTest" time="4.634" />
+  </testsuite>
+  <testsuite name="app.dayflow.acceptance.HeaderSemanticsAcceptanceTest" tests="4" failures="0" errors="0" skipped="0" time="31.801" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="theCurrentWeekRangeIsAChooseWeekButton" classname="app.dayflow.acceptance.HeaderSemanticsAcceptanceTest" time="5.100" />
+    <testcase name="cancelKeepsTheOriginalWeek" classname="app.dayflow.acceptance.HeaderSemanticsAcceptanceTest" time="9.064" />
+    <testcase name="nextWeekThenShowWeekMovesToThatWeek" classname="app.dayflow.acceptance.HeaderSemanticsAcceptanceTest" time="8.804" />
+    <testcase name="anotherWeeksRangeIsAlsoAChooseWeekButtonAndOpensThePickerOnThatWeek" classname="app.dayflow.acceptance.HeaderSemanticsAcceptanceTest" time="8.833" />
+  </testsuite>
+  <testsuite name="app.dayflow.acceptance.MondayFirstDatePickerAcceptanceTest" tests="5" failures="0" errors="0" skipped="0" time="127.047" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="deadlinePickerOffersOnlyTheDaysOfTheTasksWeek" classname="app.dayflow.acceptance.MondayFirstDatePickerAcceptanceTest" time="13.175" />
+    <testcase name="deadlinePickerStartsOnMondayInEnGb" classname="app.dayflow.acceptance.MondayFirstDatePickerAcceptanceTest" time="28.627" />
+    <testcase name="deadlinePickerStartsOnMondayInEnUs" classname="app.dayflow.acceptance.MondayFirstDatePickerAcceptanceTest" time="30.014" />
+    <testcase name="repeatPickerStartsOnMondayInEnGb" classname="app.dayflow.acceptance.MondayFirstDatePickerAcceptanceTest" time="26.796" />
+    <testcase name="repeatPickerStartsOnMondayInEnUs" classname="app.dayflow.acceptance.MondayFirstDatePickerAcceptanceTest" time="28.435" />
+  </testsuite>
+  <testsuite name="app.dayflow.acceptance.NavigationSemanticsAcceptanceTest" tests="5" failures="0" errors="0" skipped="0" time="27.599" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="theProfileTabShowsTheProfilePageWithItsRows" classname="app.dayflow.acceptance.NavigationSemanticsAcceptanceTest" time="4.711" />
+    <testcase name="reviewIsEnabledWithNoUnfinishedTasksAndOpensItsEmptyState" classname="app.dayflow.acceptance.NavigationSemanticsAcceptanceTest" time="7.136" />
+    <testcase name="backFromReviewReturnsToProfileThenToTheTabProfileWasOpenedFromThenToWeekly" classname="app.dayflow.acceptance.NavigationSemanticsAcceptanceTest" time="4.700" />
+    <testcase name="tappingCategoriesProfileSettingsOrLogOutChangesNothing" classname="app.dayflow.acceptance.NavigationSemanticsAcceptanceTest" time="5.496" />
+    <testcase name="weeklyIsSelectedOnLaunchAndTheTabsSwitchBetweenWeeklyAndInbox" classname="app.dayflow.acceptance.NavigationSemanticsAcceptanceTest" time="5.556" />
+  </testsuite>
+  <testsuite name="app.dayflow.acceptance.ProfileSemanticsAcceptanceTest" tests="6" failures="0" errors="0" skipped="0" time="37.199" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="theRowsAreInTheOrderListsHistoryReviewCategoriesSettingsLogOut" classname="app.dayflow.acceptance.ProfileSemanticsAcceptanceTest" time="5.867" />
+    <testcase name="theLocalNameIsShown" classname="app.dayflow.acceptance.ProfileSemanticsAcceptanceTest" time="3.980" />
+    <testcase name="everyRowIsReachableAndWholeAt360DpAndTwoHundredPercentFontScale" classname="app.dayflow.acceptance.ProfileSemanticsAcceptanceTest" time="9.206" />
+    <testcase name="theDisabledRowsAreButtonsAnnouncedAsDisabledWithNoClickAction" classname="app.dayflow.acceptance.ProfileSemanticsAcceptanceTest" time="6.658" />
+    <testcase name="logOutIsDisabledAndIsTheLastRowBelowEveryOther" classname="app.dayflow.acceptance.ProfileSemanticsAcceptanceTest" time="5.643" />
+    <testcase name="theEnabledRowsAreButtonsWithAClickAction" classname="app.dayflow.acceptance.ProfileSemanticsAcceptanceTest" time="5.845" />
+  </testsuite>
+  <testsuite name="app.dayflow.acceptance.RepeatPillsAcceptanceTest" tests="2" failures="0" errors="0" skipped="0" time="38.857" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="theRepeatAndScheduleOptionsAreOneRowEachWithTheChoiceSelected" classname="app.dayflow.acceptance.RepeatPillsAcceptanceTest" time="18.573" />
+    <testcase name="theSevenWeekdayPillsShareOneRowMondayToSundayWithMonWedFriOn" classname="app.dayflow.acceptance.RepeatPillsAcceptanceTest" time="20.284" />
+  </testsuite>
+  <testsuite name="app.dayflow.acceptance.RetryAcceptanceTest" tests="6" failures="0" errors="0" skipped="0" time="78.180" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="r4a_deleteFromEditorRetriedOnce" classname="app.dayflow.acceptance.RetryAcceptanceTest" time="18.273" />
+    <testcase name="r1_loadFailureRetriedOnce" classname="app.dayflow.acceptance.RetryAcceptanceTest" time="9.952" />
+    <testcase name="r4b_deleteFromListRetriedOnce" classname="app.dayflow.acceptance.RetryAcceptanceTest" time="11.467" />
+    <testcase name="r3_saveOnEditRetriedOnce" classname="app.dayflow.acceptance.RetryAcceptanceTest" time="15.600" />
+    <testcase name="r2_saveOnCreateRetriedOnce" classname="app.dayflow.acceptance.RetryAcceptanceTest" time="15.397" />
+    <testcase name="r5_completionRetriedOnce" classname="app.dayflow.acceptance.RetryAcceptanceTest" time="7.491" />
+  </testsuite>
+  <testsuite name="app.dayflow.acceptance.SubtaskImeAcceptanceTest" tests="4" failures="0" errors="0" skipped="0" time="49.417" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="imeNextMovesToTheNextRowAndTypingThereAppendsOneMore" classname="app.dayflow.acceptance.SubtaskImeAcceptanceTest" time="13.732" />
+    <testcase name="clearingARowAddsNoRowAndLeavesItBlank" classname="app.dayflow.acceptance.SubtaskImeAcceptanceTest" time="12.011" />
+    <testcase name="focusAndTheCaretStayInTheTypedRowWhileTheTextContinues" classname="app.dayflow.acceptance.SubtaskImeAcceptanceTest" time="12.029" />
+    <testcase name="theFirstCharacterTurnsTheTrailingRowIntoASubtaskAndAddsExactlyOneEmptyRow" classname="app.dayflow.acceptance.SubtaskImeAcceptanceTest" time="11.645" />
+  </testsuite>
+  <testsuite name="app.dayflow.acceptance.TaskDetailSemanticsAcceptanceTest" tests="5" failures="0" errors="0" skipped="0" time="36.062" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="eachSubtaskIsAToggleableCheckboxNamedByItsTitleAndATickIsStoredAtOnce" classname="app.dayflow.acceptance.TaskDetailSemanticsAcceptanceTest" time="7.406" />
+    <testcase name="backReturnsToTheWeekAndEditOpensTheEditorWithTheTask" classname="app.dayflow.acceptance.TaskDetailSemanticsAcceptanceTest" time="10.197" />
+    <testcase name="aNotesTaskShowsItsNotesWithNoCheckboxes" classname="app.dayflow.acceptance.TaskDetailSemanticsAcceptanceTest" time="3.915" />
+    <testcase name="aRowTapOpensDetailsWithLabelledBackAndEditActions" classname="app.dayflow.acceptance.TaskDetailSemanticsAcceptanceTest" time="5.698" />
+    <testcase name="theLastTickCompletesTheTaskAndAnUntickReopensIt" classname="app.dayflow.acceptance.TaskDetailSemanticsAcceptanceTest" time="8.846" />
+  </testsuite>
+  <testsuite name="app.dayflow.acceptance.WeekPickerSemanticsAcceptanceTest" tests="9" failures="0" errors="0" skipped="0" time="87.769" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="theMonthArrowsBrowseWithoutChangingTheSelectionAndAMonthsEdgeRowIsSelectable" classname="app.dayflow.acceptance.WeekPickerSemanticsAcceptanceTest" time="13.338" />
+    <testcase name="theMonthArrowsTheShortcutsAndTheButtonsHaveLabelsAndAreBigEnough" classname="app.dayflow.acceptance.WeekPickerSemanticsAcceptanceTest" time="5.525" />
+    <testcase name="eachWeekRowIsOneSelectableButtonNamedWithItsNumberAndRange" classname="app.dayflow.acceptance.WeekPickerSemanticsAcceptanceTest" time="6.887" />
+    <testcase name="theShortcutsSelectTheirWeekAndCancelKeepsTheOriginalWeek" classname="app.dayflow.acceptance.WeekPickerSemanticsAcceptanceTest" time="12.830" />
+    <testcase name="systemBackClosesThePickerAndKeepsTheWeek" classname="app.dayflow.acceptance.WeekPickerSemanticsAcceptanceTest" time="11.554" />
+    <testcase name="theSheetFitsA360DpWindowAtTwoHundredPercentFontScale" classname="app.dayflow.acceptance.WeekPickerSemanticsAcceptanceTest" time="11.025" />
+    <testcase name="tappingARowMovesTheSelectionAndTheSelectedWeekLineButNotTheWeek" classname="app.dayflow.acceptance.WeekPickerSemanticsAcceptanceTest" time="9.813" />
+    <testcase name="showWeekMovesToTheSelectedWeekFromAnotherMonthsGrid" classname="app.dayflow.acceptance.WeekPickerSemanticsAcceptanceTest" time="9.566" />
+    <testcase name="theViewedWeekIsTheOnlySelectedRowAndTheSelectedWeekLineSpeaksIt" classname="app.dayflow.acceptance.WeekPickerSemanticsAcceptanceTest" time="7.231" />
+  </testsuite>
+  <testsuite name="app.dayflow.acceptance.WeekdayChipSemanticsAcceptanceTest" tests="4" failures="0" errors="0" skipped="0" time="62.642" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="theChipsAreOneGroupRunningMondayFirst" classname="app.dayflow.acceptance.WeekdayChipSemanticsAcceptanceTest" time="14.283" />
+    <testcase name="togglingAChipFlipsOnlyThatChipAndItsStateIsExposed" classname="app.dayflow.acceptance.WeekdayChipSemanticsAcceptanceTest" time="16.729" />
+    <testcase name="oncePerWeekHidesTheChipsAndChooseDaysKeepsTheChoice" classname="app.dayflow.acceptance.WeekdayChipSemanticsAcceptanceTest" time="17.269" />
+    <testcase name="eachWeekdayIsOneToggleableCheckboxNamedWithTheFullDayAndStartsOff" classname="app.dayflow.acceptance.WeekdayChipSemanticsAcceptanceTest" time="14.361" />
+  </testsuite>
+  <testsuite name="app.dayflow.data.TaskMappingTest" tests="9" failures="0" errors="0" skipped="0" time="0.029" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="weekdaysAreStoredAsAscendingIsoNumbersAndReadBack" classname="app.dayflow.data.TaskMappingTest" time="0.000" />
+    <testcase name="unknownStoredCategoryIdFailsLoudly" classname="app.dayflow.data.TaskMappingTest" time="0.000" />
+    <testcase name="entityStoresInstantsAsEpochMillis" classname="app.dayflow.data.TaskMappingTest" time="0.000" />
+    <testcase name="nowForStorageTruncatesToMilliseconds" classname="app.dayflow.data.TaskMappingTest" time="0.000" />
+    <testcase name="entityStoresCategoryIdNotNameOrOrdinal" classname="app.dayflow.data.TaskMappingTest" time="0.000" />
+    <testcase name="roundTripPreservesAllFields" classname="app.dayflow.data.TaskMappingTest" time="0.000" />
+    <testcase name="entityStoresWeekStartAsIsoMondayText" classname="app.dayflow.data.TaskMappingTest" time="0.007" />
+    <testcase name="malformedWeekdaysFailLoudly" classname="app.dayflow.data.TaskMappingTest" time="0.009" />
+    <testcase name="aSeriesRowReadsItsWeekdaysIntoTheOccurrence" classname="app.dayflow.data.TaskMappingTest" time="0.013" />
+  </testsuite>
+  <testsuite name="app.dayflow.lists.ListValidationTest" tests="9" failures="0" errors="0" skipped="0" time="0.096" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="outerWhitespaceIsTrimmed" classname="app.dayflow.lists.ListValidationTest" time="0.013" />
+    <testcase name="theLimitIsCountedOnTheTrimmedText" classname="app.dayflow.lists.ListValidationTest" time="0.006" />
+    <testcase name="innerWhitespaceAndLineBreaksAreKept" classname="app.dayflow.lists.ListValidationTest" time="0.007" />
+    <testcase name="theLimitCountsCodePointsNotUtf16Units" classname="app.dayflow.lists.ListValidationTest" time="0.010" />
+    <testcase name="blankTextIsRejected" classname="app.dayflow.lists.ListValidationTest" time="0.011" />
+    <testcase name="theLimitIsTwoHundredCodePoints" classname="app.dayflow.lists.ListValidationTest" time="0.005" />
+    <testcase name="theSameTextIsAcceptedOrRejectedLikeATaskTitle" classname="app.dayflow.lists.ListValidationTest" time="0.028" />
+    <testcase name="ordinaryTextIsValid" classname="app.dayflow.lists.ListValidationTest" time="0.007" />
+    <testcase name="textAtTheLimitIsValidAndOneOverIsRejected" classname="app.dayflow.lists.ListValidationTest" time="0.009" />
+  </testsuite>
+  <testsuite name="app.dayflow.lists.ui.ListsRowsTest" tests="21" failures="0" errors="0" skipped="0" time="0.201" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="noCandidatesShowTheEmptyRow" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.020" />
+    <testcase name="spokenNamesMatchTheAcceptanceExamples" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.009" />
+    <testcase name="theDeleteQuestionPromisesScheduledTasksOnlyForPlainLists" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.008" />
+    <testcase name="importGroupsAreInboxFirstThenWeeksNewestFirstUnfinishedBeforeCompleted" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.021" />
+    <testcase name="aTitleAlreadyOnTheListIsMarkedByExactTrimmedCaseSensitiveMatch" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.008" />
+    <testcase name="importRowKeysAreUnique" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.006" />
+    <testcase name="aChecklistNeverSaysShoppingOrBought" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.006" />
+    <testcase name="moveUpAndDownTargetTheNeighbourInTheSameSection" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.012" />
+    <testcase name="anExpandedDoneSectionListsTheCheckedItemsAfterItsHeader" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.007" />
+    <testcase name="noDoneHeaderAppearsWhenNothingIsChecked" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.006" />
+    <testcase name="aRowAlreadyOnTheListCanStillBeSelected" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.009" />
+    <testcase name="theGroupingDoesNotDependOnTheInputOrder" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.007" />
+    <testcase name="nothingIsPreselectedAndTheSelectionIsMarked" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.009" />
+    <testcase name="tiesInsideAGroupGoByCreationTimeThenId" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.007" />
+    <testcase name="theImportSnackbarReportsEveryCountOfTheSelection" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.008" />
+    <testcase name="overviewRowsNameTheKindAndCount" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.012" />
+    <testcase name="rowKeysAreUniqueInEveryState" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.006" />
+    <testcase name="aListShowsUncheckedItemsInOrderAndACollapsedDoneSection" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.013" />
+    <testcase name="aChecklistShowsEveryItemInOrderWithNoDoneSection" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.012" />
+    <testcase name="anEmptyListShowsOnlyTheEmptyRow" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.008" />
+    <testcase name="aLinkedItemIsDoneExactlyWhenItsTaskIsCompleted" classname="app.dayflow.lists.ui.ListsRowsTest" time="0.007" />
+  </testsuite>
+  <testsuite name="app.dayflow.lists.ui.ListsViewModelTest" tests="42" failures="0" errors="0" skipped="0" time="1.132" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="aBlankNameStaysInTheDialogWithItsErrorAndWritesNothing" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.030" />
+    <testcase name="confirmingTwiceSchedulesOnce" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.051" />
+    <testcase name="aFailedScheduleOffersRetryWhichSchedulesTheItem" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.024" />
+    <testcase name="aMissingListShowsAMissingDetail" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.020" />
+    <testcase name="confirmingWhileTheItemHasAnotherWriteInFlightLeavesTheSheetUsable" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.027" />
+    <testcase name="tappingCreateTwiceCreatesOneList" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.020" />
+    <testcase name="aSelectionCanBeToggledOff" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.029" />
+    <testcase name="schedulingAnItemThatWasDeletedMeanwhileSaysSo" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.025" />
+    <testcase name="aLinkedItemOffersNoScheduleFlow" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.022" />
+    <testcase name="aFailedOverviewOffersRetry" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.012" />
+    <testcase name="cancellingTheCategorySheetSchedulesNothing" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.019" />
+    <testcase name="aChecklistHasNoCheckOff" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.027" />
+    <testcase name="anyOtherFailureOfAMoveStillOffersRetry" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.040" />
+    <testcase name="resetClearsTheImportSelectionAndLeavesTheImportScreen" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.023" />
+    <testcase name="resetKeepsTheDataAndAListReopensWithItsItems" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.076" />
+    <testcase name="deletingAnItemAsksFirstAndNamesALinkedTask" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.027" />
+    <testcase name="backGoesFromImportToDetailToOverviewAndThenDoesNothing" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.027" />
+    <testcase name="aStorageFailureKeepsTheDialogAndSaveTriesAgain" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.022" />
+    <testcase name="aWriteInFlightAcrossResetOnlyPostsAMessage" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.020" />
+    <testcase name="aTooLongNameIsRejectedInline" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.013" />
+    <testcase name="rapidAddTapsCreateOneItem" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.025" />
+    <testcase name="renamingAndDeletingAListWorkFromTheOverview" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.021" />
+    <testcase name="aFailedDetailOffersRetry" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.022" />
+    <testcase name="theDeleteQuestionCarriesTheListsKind" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.012" />
+    <testcase name="resetClosesTheScheduleFlowAndTheQuickAddAndReturnsToTheOverview" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.023" />
+    <testcase name="anAlreadyScheduledItemClosesTheFlowAndAsksToOpenTheExistingTask" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.029" />
+    <testcase name="aFailedPreconditionOfAnyRowWriteIsDroppedWithoutAMessage" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.023" />
+    <testcase name="anInvalidTitleIsRejectedInlineAndTheTextIsKept" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.019" />
+    <testcase name="aCheckedItemCanBeScheduledToo" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.023" />
+    <testcase name="aFailedPreconditionIsDroppedWithoutAMessageAndFreesTheRow" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.024" />
+    <testcase name="theOpenTaskRequestIsDroppedWhenTheFlowWasLeftBeforeTheAnswer" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.027" />
+    <testcase name="aFailedAddOffersRetryAndKeepsTheText" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.027" />
+    <testcase name="creatingAListTakesANameAndAKindAndOpensIt" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.022" />
+    <testcase name="importShowsEveryTaskNothingSelectedAndAddsTheSelectionOnce" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.034" />
+    <testcase name="theOverviewShowsEveryListWithItsCount" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.013" />
+    <testcase name="aDoubleTapOnACheckboxWritesOnce" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.029" />
+    <testcase name="resetClosesEveryDialog" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.034" />
+    <testcase name="moveUpAndDownReorderTheItems" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.027" />
+    <testcase name="checkingAnItemMovesItToDoneAndUncheckingBringsItBack" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.027" />
+    <testcase name="scheduleAsTaskGoesCategoryThenWeekAndCreatesOneTask" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.046" />
+    <testcase name="editingAnItemSavesTheNewTitleOrShowsTheRejection" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.044" />
+    <testcase name="quickAddAppendsAnItemAndClearsTheField" classname="app.dayflow.lists.ui.ListsViewModelTest" time="0.027" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.CompactDueLabelTest" tests="11" failures="0" errors="0" skipped="0" time="0.095" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="datesAndSpokenFormsComeFromTheFormatterAndTheWeekdayFromTheNames" classname="app.dayflow.planner.CompactDueLabelTest" time="0.013" />
+    <testcase name="oncePerWeekAndDatedOccurrencesShowNoScheduledDay" classname="app.dayflow.planner.CompactDueLabelTest" time="0.006" />
+    <testcase name="aDifferentYearIsAddedToEveryDateForm" classname="app.dayflow.planner.CompactDueLabelTest" time="0.011" />
+    <testcase name="aWeeklyStyleRowWithoutAWeekFallsBackToTheDateStyle" classname="app.dayflow.planner.CompactDueLabelTest" time="0.008" />
+    <testcase name="aWeeklyRowShowsOnlyTheShortWeekdayAndSpeaksTheFullDate" classname="app.dayflow.planner.CompactDueLabelTest" time="0.007" />
+    <testcase name="noDeadlineAndTheNoneStyleShowNothingNotEvenAWeekday" classname="app.dayflow.planner.CompactDueLabelTest" time="0.010" />
+    <testcase name="aDeadlineOnTheFirstDayOutsideTheWeekIsADateAndOnTheLastDayInsideItIsAWeekday" classname="app.dayflow.planner.CompactDueLabelTest" time="0.007" />
+    <testcase name="theDateStyleShowsTheWeekdayDayAndMonth" classname="app.dayflow.planner.CompactDueLabelTest" time="0.007" />
+    <testcase name="anUndatedDailyOrChosenDayOccurrenceShowsItsScheduledDay" classname="app.dayflow.planner.CompactDueLabelTest" time="0.010" />
+    <testcase name="theStyleOfEachRowKind" classname="app.dayflow.planner.CompactDueLabelTest" time="0.008" />
+    <testcase name="aGrandfatheredDeadlineOutsideTheWeekNeverShowsABareWeekday" classname="app.dayflow.planner.CompactDueLabelTest" time="0.008" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.DueLabelTest" tests="11" failures="0" errors="0" skipped="0" time="0.083" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="theYearFollowsTodayAcrossNewYear" classname="app.dayflow.planner.DueLabelTest" time="0.009" />
+    <testcase name="completionDoesNotChangeTheLabelOfCurrentAndFutureDeadlines" classname="app.dayflow.planner.DueLabelTest" time="0.008" />
+    <testcase name="aCompletedTaskStillShowsItsDeadlineAsDueText" classname="app.dayflow.planner.DueLabelTest" time="0.005" />
+    <testcase name="everyWeekdayHasItsThreeLetterName" classname="app.dayflow.planner.DueLabelTest" time="0.005" />
+    <testcase name="todayIsDueToday" classname="app.dayflow.planner.DueLabelTest" time="0.008" />
+    <testcase name="aFutureDateShowsWeekdayDayAndMonth" classname="app.dayflow.planner.DueLabelTest" time="0.008" />
+    <testcase name="theYearIsAddedOnlyWhenItDiffersFromTodaysYear" classname="app.dayflow.planner.DueLabelTest" time="0.008" />
+    <testcase name="tomorrowHasNoSpecialWordingAndDaysAreNotPadded" classname="app.dayflow.planner.DueLabelTest" time="0.005" />
+    <testcase name="everyDateComesFromTheFormatterWithTheYearOnlyWhenItDiffers" classname="app.dayflow.planner.DueLabelTest" time="0.008" />
+    <testcase name="aPastDateIsOverdueWithDayAndMonthOnly" classname="app.dayflow.planner.DueLabelTest" time="0.008" />
+    <testcase name="aCompletedTaskIsNeverOverdue" classname="app.dayflow.planner.DueLabelTest" time="0.011" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.EditorScopeTest" tests="32" failures="0" errors="0" skipped="0" time="0.298" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="aWeekOnlyChangeAsksNothing" classname="app.dayflow.planner.EditorScopeTest" time="0.051" />
+    <testcase name="theRuleTextWithoutADueDateDescribesNothing" classname="app.dayflow.planner.EditorScopeTest" time="0.000" />
+    <testcase name="aTaskThatDoesNotRepeatAfterItsOccurrenceUsesTheEditedDueDate" classname="app.dayflow.planner.EditorScopeTest" time="0.009" />
+    <testcase name="anUnchangedReminderAsksNothing" classname="app.dayflow.planner.EditorScopeTest" time="0.007" />
+    <testcase name="aWeekChangeAlongsideAContentChangeStillOffersBothScopes" classname="app.dayflow.planner.EditorScopeTest" time="0.006" />
+    <testcase name="aTaskThatIsNotAnOccurrenceNeverAsksEvenWhenEverythingChanges" classname="app.dayflow.planner.EditorScopeTest" time="0.007" />
+    <testcase name="aStrayRowWithoutANewRepeatStillAsksNothing" classname="app.dayflow.planner.EditorScopeTest" time="0.009" />
+    <testcase name="aReminderChangeOnATaskWithoutASeriesOrWithAStoppedSeriesAsksNothing" classname="app.dayflow.planner.EditorScopeTest" time="0.007" />
+    <testcase name="chainActiveAfterIsOffByDefaultAndDoesNotChangeRepeatsAfter" classname="app.dayflow.planner.EditorScopeTest" time="0.009" />
+    <testcase name="theRuleTextFollowsTheDueDateOnceTheUserChangesIt" classname="app.dayflow.planner.EditorScopeTest" time="0.008" />
+    <testcase name="whitespaceInsideAValueOrAroundARealChangeStillCounts" classname="app.dayflow.planner.EditorScopeTest" time="0.008" />
+    <testcase name="deletingATaskThatDoesNotRepeatOrWhoseSeriesStoppedAsksNothing" classname="app.dayflow.planner.EditorScopeTest" time="0.005" />
+    <testcase name="changingTheRepeatOffersOnlyThisAndFollowing" classname="app.dayflow.planner.EditorScopeTest" time="0.010" />
+    <testcase name="anOccurrenceOfAStoppedSeriesNeverAsks" classname="app.dayflow.planner.EditorScopeTest" time="0.007" />
+    <testcase name="deletingAnOccurrenceOfAContinuingSeriesOffersBothScopes" classname="app.dayflow.planner.EditorScopeTest" time="0.009" />
+    <testcase name="aChangedTitleCategoryNotesOrDueDateOffersBothScopes" classname="app.dayflow.planner.EditorScopeTest" time="0.007" />
+    <testcase name="nothingChangedAsksNothing" classname="app.dayflow.planner.EditorScopeTest" time="0.009" />
+    <testcase name="initialRepeatIsTheRuleWhileTheSeriesContinuesAfterThisOccurrence" classname="app.dayflow.planner.EditorScopeTest" time="0.007" />
+    <testcase name="repeatIsComparedWithTheInitialEditorRepeat" classname="app.dayflow.planner.EditorScopeTest" time="0.008" />
+    <testcase name="whitespaceOnlyEditsOfTitleOrNotesAskNothing" classname="app.dayflow.planner.EditorScopeTest" time="0.010" />
+    <testcase name="reEnablingARepeatWhenNoOtherPieceIsActiveAsksNothing" classname="app.dayflow.planner.EditorScopeTest" time="0.008" />
+    <testcase name="anOccurrenceWhoseSeriesEndsOnItsNextDateStillAsks" classname="app.dayflow.planner.EditorScopeTest" time="0.009" />
+    <testcase name="anOccurrenceBeforeASplitBoundaryStillShowsItsRepeatAndOffersScopes" classname="app.dayflow.planner.EditorScopeTest" time="0.006" />
+    <testcase name="aCaseOnlyTitleChangeIsAChange" classname="app.dayflow.planner.EditorScopeTest" time="0.015" />
+    <testcase name="theRuleTextUsesTheOccurrenceDateWhileTheDueDateIsUnchanged" classname="app.dayflow.planner.EditorScopeTest" time="0.009" />
+    <testcase name="aRepeatChangeWinsOverOtherFieldChanges" classname="app.dayflow.planner.EditorScopeTest" time="0.008" />
+    <testcase name="aRepeatChangeStillWinsOverAReminderChange" classname="app.dayflow.planner.EditorScopeTest" time="0.005" />
+    <testcase name="aChainContinuingOccurrenceUsesItsOccurrenceDateForTheRuleText" classname="app.dayflow.planner.EditorScopeTest" time="0.014" />
+    <testcase name="settingChangingOrRemovingAReminderOffersBothScopes" classname="app.dayflow.planner.EditorScopeTest" time="0.004" />
+    <testcase name="reEnablingARepeatOnAStrayRowOffersOnlyThisAndFollowing" classname="app.dayflow.planner.EditorScopeTest" time="0.008" />
+    <testcase name="aStrayRowStillOpensWithRepeatNoneAndNoSeriesWideChange" classname="app.dayflow.planner.EditorScopeTest" time="0.010" />
+    <testcase name="initialRepeatIsNoneForAStoppedSeriesOrATaskThatNeverRepeated" classname="app.dayflow.planner.EditorScopeTest" time="0.009" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.PlannerIconsTest" tests="4" failures="0" errors="0" skipped="0" time="0.024" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="everyCategoryHasItsOwnIcon" classname="app.dayflow.planner.PlannerIconsTest" time="0.010" />
+    <testcase name="categoryIconsAre24DpWithContent" classname="app.dayflow.planner.PlannerIconsTest" time="0.005" />
+    <testcase name="backArrowMirrorsInRightToLeftLayouts" classname="app.dayflow.planner.PlannerIconsTest" time="0.006" />
+    <testcase name="controlIconsAre24Dp" classname="app.dayflow.planner.PlannerIconsTest" time="0.003" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.PlannerRowsDueTest" tests="14" failures="0" errors="0" skipped="0" time="0.098" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="dueTodayComesBeforeOverdueAndTheFlagsAreIndependent" classname="app.dayflow.planner.PlannerRowsDueTest" time="0.010" />
+    <testcase name="theDateStyleIsWeekdayOnCategoryRowsDateWhenOverdueAndNoneUnderDueToday" classname="app.dayflow.planner.PlannerRowsDueTest" time="0.006" />
+    <testcase name="theToggleKeepsOneStableKeyWhenItFlips" classname="app.dayflow.planner.PlannerRowsDueTest" time="0.009" />
+    <testcase name="overviewKeysNeverCollideWithTheSameTasksCategoryRow" classname="app.dayflow.planner.PlannerRowsDueTest" time="0.005" />
+    <testcase name="upToThreeTasksDueTodayAreListedWithoutShowAll" classname="app.dayflow.planner.PlannerRowsDueTest" time="0.007" />
+    <testcase name="overdueIsOneCollapsedRowUntilExpanded" classname="app.dayflow.planner.PlannerRowsDueTest" time="0.006" />
+    <testcase name="fourDueTodayShowThreeAndTheCollapsedToggleThenFourAndTheExpandedToggle" classname="app.dayflow.planner.PlannerRowsDueTest" time="0.006" />
+    <testcase name="nothingShowsWhileHiddenOrWhenBothSectionsAreEmpty" classname="app.dayflow.planner.PlannerRowsDueTest" time="0.005" />
+    <testcase name="theToggleLabelsAreShowAllWithTheTotalAndShowFewer" classname="app.dayflow.planner.PlannerRowsDueTest" time="0.006" />
+    <testcase name="threeOrFewerDueTodayHaveNoToggleEvenWhenTheFlagIsSet" classname="app.dayflow.planner.PlannerRowsDueTest" time="0.008" />
+    <testcase name="expandingShowsEveryTaskDueTodayThenShowFewer" classname="app.dayflow.planner.PlannerRowsDueTest" time="0.009" />
+    <testcase name="rowIndexOfMatchesOnlyTheCategoryRowNotTheOverviewRow" classname="app.dayflow.planner.PlannerRowsDueTest" time="0.007" />
+    <testcase name="aFailedLoadIsOneRetryRow" classname="app.dayflow.planner.PlannerRowsDueTest" time="0.007" />
+    <testcase name="moreThanThreeShowTheFirstThreeThenShowAllWithTheTotal" classname="app.dayflow.planner.PlannerRowsDueTest" time="0.007" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.PlannerRowsTest" tests="11" failures="0" errors="0" skipped="0" time="0.099" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="emptyWeekHasOneEmptyWeekRowThenSixCollapsedHeadersInCatalogOrder" classname="app.dayflow.planner.PlannerRowsTest" time="0.011" />
+    <testcase name="collapsedCategoryContributesOnlyItsHeaderWithItsCounts" classname="app.dayflow.planner.PlannerRowsTest" time="0.008" />
+    <testcase name="tasksInsideAGroupFollowDisplayOrder" classname="app.dayflow.planner.PlannerRowsTest" time="0.006" />
+    <testcase name="rowIndexOfFindsTheTaskRow" classname="app.dayflow.planner.PlannerRowsTest" time="0.006" />
+    <testcase name="rowKeysAreUniqueWithinAWeek" classname="app.dayflow.planner.PlannerRowsTest" time="0.011" />
+    <testcase name="stateRowsAreEmptyUntilTheWeekLoads" classname="app.dayflow.planner.PlannerRowsTest" time="0.007" />
+    <testcase name="manuallyExpandedEmptyCategoryShowsOnlyItsHeader" classname="app.dayflow.planner.PlannerRowsTest" time="0.004" />
+    <testcase name="stateRowsUseOnlyTheSelectedWeeksChoices" classname="app.dayflow.planner.PlannerRowsTest" time="0.007" />
+    <testcase name="expandedCategoriesListTheirTasksDirectlyUnderTheirHeaderAndEmptyOnesAddNoRows" classname="app.dayflow.planner.PlannerRowsTest" time="0.011" />
+    <testcase name="headersCountCompletedAndTotalTasksPerCategory" classname="app.dayflow.planner.PlannerRowsTest" time="0.008" />
+    <testcase name="rowIndexOfIsNullForCollapsedOrAbsentTasks" classname="app.dayflow.planner.PlannerRowsTest" time="0.020" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.PlannerTextTest" tests="12" failures="0" errors="0" skipped="0" time="0.097" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="deletionFailureMessageNamesTheShortenedTitleAndOffersRetry" classname="app.dayflow.planner.PlannerTextTest" time="0.013" />
+    <testcase name="headerExpansionStateAndActionDescribeTheCurrentStateAndWhatATapDoes" classname="app.dayflow.planner.PlannerTextTest" time="0.011" />
+    <testcase name="deletionTextIsExact" classname="app.dayflow.planner.PlannerTextTest" time="0.004" />
+    <testcase name="headerAddButtonNamesItsCategory" classname="app.dayflow.planner.PlannerTextTest" time="0.005" />
+    <testcase name="shortTitleTruncatesByCodePointWithoutSplittingSurrogates" classname="app.dayflow.planner.PlannerTextTest" time="0.005" />
+    <testcase name="headerLabelSpeaksCategoryAndCountInWords" classname="app.dayflow.planner.PlannerTextTest" time="0.007" />
+    <testcase name="headerCountShowsCompletedOverTotal" classname="app.dayflow.planner.PlannerTextTest" time="0.006" />
+    <testcase name="messagesQuoteShortenedTitles" classname="app.dayflow.planner.PlannerTextTest" time="0.006" />
+    <testcase name="groupsThousands" classname="app.dayflow.planner.PlannerTextTest" time="0.009" />
+    <testcase name="everyMessageHasTextAndExpectedAction" classname="app.dayflow.planner.PlannerTextTest" time="0.013" />
+    <testcase name="editorBackAndNotesIndicatorLabelsAreExact" classname="app.dayflow.planner.PlannerTextTest" time="0.010" />
+    <testcase name="everyInputErrorHasAMessage" classname="app.dayflow.planner.PlannerTextTest" time="0.008" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.TaskDateDisplayOnlyTest" tests="1" failures="0" errors="0" skipped="0" time="0.024" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="aLocaleChangeChangesTheDueAndReminderTextButNotTheStoredTaskOrTheDraft" classname="app.dayflow.planner.TaskDateDisplayOnlyTest" time="0.024" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.TaskGroupingTest" tests="4" failures="0" errors="0" skipped="0" time="0.036" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="alwaysReturnsSixGroupsInCatalogOrder" classname="app.dayflow.planner.TaskGroupingTest" time="0.012" />
+    <testcase name="emptyInputGivesSixEmptyGroups" classname="app.dayflow.planner.TaskGroupingTest" time="0.007" />
+    <testcase name="unsortedInputIsSortedWithinGroups" classname="app.dayflow.planner.TaskGroupingTest" time="0.009" />
+    <testcase name="groupsKeepDisplayOrderIncompleteFirstThenCreatedAtThenId" classname="app.dayflow.planner.TaskGroupingTest" time="0.008" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeekHeaderLabelsTest" tests="13" failures="0" errors="0" skipped="0" time="0.175" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="aWeeklyChoiceNamesTheWeekdayOfTheDueDate" classname="app.dayflow.planner.WeekHeaderLabelsTest" time="0.013" />
+    <testcase name="aPickerValueIsReadAsItsUtcDateWhateverTheTimeOfDay" classname="app.dayflow.planner.WeekHeaderLabelsTest" time="0.009" />
+    <testcase name="theEditorDateIsTheLocalesFullDateWithTheYear" classname="app.dayflow.planner.WeekHeaderLabelsTest" time="0.008" />
+    <testcase name="aWeekTwoOrMoreWeeksAwayHasOnlyItsRangeAndTheChooseAction" classname="app.dayflow.planner.WeekHeaderLabelsTest" time="0.013" />
+    <testcase name="theNeighbouringWeeksAreLabelledNextAndPreviousAndOfferTheChooseAction" classname="app.dayflow.planner.WeekHeaderLabelsTest" time="0.010" />
+    <testcase name="theDetailsLineNamesAOncePerWeekSeriesByItsOccurrenceDay" classname="app.dayflow.planner.WeekHeaderLabelsTest" time="0.007" />
+    <testcase name="thePickerValueIsUtcMidnightOfTheDate" classname="app.dayflow.planner.WeekHeaderLabelsTest" time="0.012" />
+    <testcase name="dailyAndChosenDaysHelp" classname="app.dayflow.planner.WeekHeaderLabelsTest" time="0.011" />
+    <testcase name="noRoundTripIsOffByOneForDatesAroundDaylightSavingAndTheDateLine" classname="app.dayflow.planner.WeekHeaderLabelsTest" time="0.010" />
+    <testcase name="aRepeatInPlainWords" classname="app.dayflow.planner.WeekHeaderLabelsTest" time="0.007" />
+    <testcase name="onlyTheCurrentWeekAndItsTwoNeighboursCarryARelativeLabel" classname="app.dayflow.planner.WeekHeaderLabelsTest" time="0.012" />
+    <testcase name="everyDateRoundTripsThroughThePickerAcrossYearsAndLeapDays" classname="app.dayflow.planner.WeekHeaderLabelsTest" time="0.053" />
+    <testcase name="theCurrentWeekIsNamedByItsRangeCurrentWeekAndTheChooseAction" classname="app.dayflow.planner.WeekHeaderLabelsTest" time="0.010" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeekLabelsTest" tests="10" failures="0" errors="0" skipped="0" time="0.277" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="theTestDoubleHasTheEnGbShapes" classname="app.dayflow.planner.WeekLabelsTest" time="0.016" />
+    <testcase name="textWithoutADashIsLeftAlone" classname="app.dayflow.planner.WeekLabelsTest" time="0.011" />
+    <testcase name="aThinSpaceBeforeTheDashBecomesNarrowNoBreakAndTheOneAfterStaysBreakable" classname="app.dayflow.planner.WeekLabelsTest" time="0.006" />
+    <testcase name="theDisplayFormBreaksOnlyAfterTheDash" classname="app.dayflow.planner.WeekLabelsTest" time="0.007" />
+    <testcase name="aHyphenCountsOnlyWithSpacesAroundIt" classname="app.dayflow.planner.WeekLabelsTest" time="0.006" />
+    <testcase name="theSpokenSeparatorIsTo" classname="app.dayflow.planner.WeekLabelsTest" time="0.009" />
+    <testcase name="theSeparatorIncludesTheSpacesOnBothSides" classname="app.dayflow.planner.WeekLabelsTest" time="0.005" />
+    <testcase name="theDisplayFormMatchesThePlainRangeWithAtMostOneBreakableSpaceAfterTheDash" classname="app.dayflow.planner.WeekLabelsTest" time="0.199" />
+    <testcase name="aSameMonthDashLosesTheSpacesAroundItWhateverTheirKind" classname="app.dayflow.planner.WeekLabelsTest" time="0.012" />
+    <testcase name="aJoinedDashGetsAZeroWidthBreakOnlyInTheDisplayForm" classname="app.dayflow.planner.WeekLabelsTest" time="0.006" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeekdayColumnsTest" tests="3" failures="0" errors="0" skipped="0" time="0.032" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="theGapsAreCountedOnlyBetweenPills" classname="app.dayflow.planner.WeekdayColumnsTest" time="0.013" />
+    <testcase name="sevenFitInOneRowAtTheDefaultFont" classname="app.dayflow.planner.WeekdayColumnsTest" time="0.011" />
+    <testcase name="largeTextWrapsToRowsOfFourThenFewer" classname="app.dayflow.planner.WeekdayColumnsTest" time="0.008" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" tests="34" failures="0" errors="0" skipped="0" time="1.342" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="savingNotesModeWithAChecklistAsksHowManyAreCheckedAndRemovingKeepsOnlyTheNotes" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.076" />
+    <testcase name="theLastTickCompletesTheTaskOnTheDetailsPageAndAnUntickReopensIt" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.035" />
+    <testcase name="cancelLeavesTheSavedChecklistIntact" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.034" />
+    <testcase name="deletingFromTheEditorClosesTheDetailsPageAndClearsTheFailedTickMessage" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.044" />
+    <testcase name="confirmingTheNotesRemovalSavesOnlyTheSubtasks" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.041" />
+    <testcase name="keepingOnlyTickedItemsShowsTheI3NoticeAndSavingDoesNotCompleteTheTask" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.040" />
+    <testcase name="aMessageOtherThanAFailedTickSurvivesClosingTheDetailsPage" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.031" />
+    <testcase name="savingATaskThatWasDeletedMeanwhileReportsTaskMissingAndKeepsTheEdits" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.044" />
+    <testcase name="aTickThatFailsAfterAnotherTaskOpenedPostsNoMessage" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.051" />
+    <testcase name="aSaveFromTheDetailsPageThatPostsItsOwnMessageReplacesTheFailedTickMessage" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.053" />
+    <testcase name="aTooLongRowIsRefusedOnSaveAndFocusesTheSubtasks" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.034" />
+    <testcase name="tryAgainReloadsTheChecklistAndSaveThenWorks" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.059" />
+    <testcase name="aFailedTickOffersRetryAndTheRetryTicksOnce" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.068" />
+    <testcase name="addingAnItemToACompletedTaskShowsTheI5NoticeAndSaveReopensIt" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.047" />
+    <testcase name="theTemplateSheetIsOfferedOnlyForANewTaskWithTemplates" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.033" />
+    <testcase name="selectAllClearAndCancelInTheSheet" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.026" />
+    <testcase name="typingInTheTrailingRowKeepsItsIdAndAddsANewEmptyRow" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.033" />
+    <testcase name="saveAfterALoadFailureInSubtasksModeIsBlockedAndFocusesTheChecklist" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.033" />
+    <testcase name="aRetriedSaveAfterAFailureCreatesTheChecklistWithTheSameItemIds" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.035" />
+    <testcase name="saveWhileTheChecklistIsStillLoadingWaitsSilently" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.024" />
+    <testcase name="aRowTypedAndClearedAgainIsNotAnUnsavedChange" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.050" />
+    <testcase name="openingAnotherTaskFromAReminderClearsTheFailedTickMessage" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.041" />
+    <testcase name="aTickOnTheDetailsPageIsStoredAtOnce" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.038" />
+    <testcase name="usingATemplateTwiceCopiesItAgainWithFreshIds" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.031" />
+    <testcase name="aSecondTickOnAnItemWaitsWhileTheFirstIsInFlight" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.032" />
+    <testcase name="clearedRowsAreDroppedOnSave" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.036" />
+    <testcase name="savingSubtasksModeWithNotesAsksToRemoveTheNotesAndKeepEditingChangesNothing" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.027" />
+    <testcase name="aTickThatFailsAfterTheDetailsPageClosedPostsNoMessage" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.029" />
+    <testcase name="theTemplateSheetCopiesTheChosenItemsWithNewIdsAfterTheRows" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.040" />
+    <testcase name="backFromTheDetailsPageClearsTheFailedTickMessage" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.037" />
+    <testcase name="withNothingInTheOtherModeSaveAsksNothing" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.029" />
+    <testcase name="retainedIdsKeepTheirChecksOnSave" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.040" />
+    <testcase name="theEditorDoesNotTick" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.040" />
+    <testcase name="saveAfterALoadFailureInNotesModeIsBlockedAndFocusesTheChecklist" classname="app.dayflow.planner.WeeklyPlannerChecklistEditorTest" time="0.031" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerCompletionTest" tests="22" failures="0" errors="0" skipped="0" time="0.675" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="checkboxAndSwipeShareTheInFlightGuard" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.036" />
+    <testcase name="repeatedSwipesWhilePendingSendOneRequest" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.028" />
+    <testcase name="swipingAStaleIncompleteRowOfACompletedTaskReopensIt" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.035" />
+    <testcase name="swipingAnIncompleteTaskCompletesIt" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.053" />
+    <testcase name="swipeCompletionFailureShowsRetryableMessageAndKeepsState" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.067" />
+    <testcase name="repeatedIdenticalFailureIsReportedAgain" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.023" />
+    <testcase name="completionFailureShowsRetryableMessageAndKeepsState" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.022" />
+    <testcase name="swipeWhileTheListLagsFollowsTheShownState" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.030" />
+    <testcase name="completingShowsStoredCompletion" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.033" />
+    <testcase name="missingTaskShowsMessage" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.022" />
+    <testcase name="swipingATaskThatIsNotShownMakesNoCall" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.026" />
+    <testcase name="checkboxReopensATaskCompletedBySwipe" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.039" />
+    <testcase name="swipingAStaleCompletedRowOfAReopenedTaskCompletesIt" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.028" />
+    <testcase name="reopeningClearsCompletion" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.022" />
+    <testcase name="swipeReopenFailureKeepsTheTaskCompletedAndRetryReopens" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.030" />
+    <testcase name="messageShownDoesNotClearNewerMessage" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.026" />
+    <testcase name="repeatedTogglesWhilePendingSendOneRequest" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.028" />
+    <testcase name="swipingACompletedTaskReopensIt" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.037" />
+    <testcase name="retryActionRepeatsTheOperation" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.024" />
+    <testcase name="swipingTheSameTaskTwiceCompletesThenReopens" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.024" />
+    <testcase name="completionIsNotShownBeforeStorageConfirms" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.022" />
+    <testcase name="taskIsPendingWhileItsCompletionIsPending" classname="app.dayflow.planner.WeeklyPlannerCompletionTest" time="0.020" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerCreationTest" tests="9" failures="0" errors="0" skipped="0" time="0.251" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="headerPlusOpensEditorForItsCategoryWithoutChangingAnyExpansion" classname="app.dayflow.planner.WeeklyPlannerCreationTest" time="0.036" />
+    <testcase name="addTaskOpensChooserWithoutOpeningEditorOrCallingRepository" classname="app.dayflow.planner.WeeklyPlannerCreationTest" time="0.015" />
+    <testcase name="chooserDoesNotOpenWhileAnEditorIsOpen" classname="app.dayflow.planner.WeeklyPlannerCreationTest" time="0.023" />
+    <testcase name="chooserPathAlsoLeavesExpansionUnchanged" classname="app.dayflow.planner.WeeklyPlannerCreationTest" time="0.029" />
+    <testcase name="choosingCategoryOnNextWeekOpensEditorInNextWeekAndSavesThere" classname="app.dayflow.planner.WeeklyPlannerCreationTest" time="0.031" />
+    <testcase name="changingANewTasksCategoryInTheEditorIsAnUnsavedChangeAndIsStored" classname="app.dayflow.planner.WeeklyPlannerCreationTest" time="0.027" />
+    <testcase name="dismissingChooserOpensNoEditorAndCreatesNothing" classname="app.dayflow.planner.WeeklyPlannerCreationTest" time="0.020" />
+    <testcase name="everyCategoryCanBeChosen" classname="app.dayflow.planner.WeeklyPlannerCreationTest" time="0.042" />
+    <testcase name="choosingCategoryOpensCleanEditorForItInViewedWeekAndClosesChooser" classname="app.dayflow.planner.WeeklyPlannerCreationTest" time="0.028" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" tests="21" failures="0" errors="0" skipped="0" time="0.606" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="cancelReturnsToTheChooserAndWritesNothing" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.047" />
+    <testcase name="aDeadlineThatFitsTheChosenWeekSchedulesWithoutAnyDialog" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.022" />
+    <testcase name="aBulkConflictOffersTheSameWeekdayAndEveryDeadlineMovesToItsWeekday" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.033" />
+    <testcase name="movingTheWeekAwayFromTheDeadlineThenDiscardingLeavesTheStoredTaskUnchanged" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.022" />
+    <testcase name="schedulingIntoAWeekThatExcludesTheDeadlineOpensTheSingleTaskDialogAndWritesNothing" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.024" />
+    <testcase name="aSeriesTaskInTheSelectionRemovesClearAndTheDialogCannotClearIt" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.026" />
+    <testcase name="aDeadlineInTheNextWeekShowsTheInlineConflictAndBlocksSaveUntilFixed" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.032" />
+    <testcase name="aChoiceFromRoundOneIsAppliedInRoundTwoToATaskThatNowFits" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.037" />
+    <testcase name="todayAndTomorrowAreOfferedOnlyInsideTheEditorsWeek" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.024" />
+    <testcase name="savingAGrandfatheredTaskDeletedElsewhereSaysItNoLongerExistsNotDueOutsideTheWeek" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.024" />
+    <testcase name="theSingleTaskDialogsChooseDateIsNotOfferedForABulkConflict" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.023" />
+    <testcase name="clearDeadlineSchedulesTheTaskWithoutOneAndKeepsItsReminder" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.021" />
+    <testcase name="anInboxTaskCanTakeTodayOrTomorrowBecauseItHasNoWeek" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.022" />
+    <testcase name="cancellingTheBulkDialogWritesNothingAndTheSelectionSurvives" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.032" />
+    <testcase name="aTaskWithNoDeadlineOrNoWeekNeverShowsAConflict" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.026" />
+    <testcase name="theThirtyNovemberWeekWithMondaySeventhDecemberIsAConflict" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.049" />
+    <testcase name="aGrandfatheredMismatchIsShownButDoesNotBlockSave" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.029" />
+    <testcase name="onlyTheTasksWhoseDeadlineFitsMoveWithoutBeingListedInTheDialog" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.029" />
+    <testcase name="clearDeadlinesInABulkMoveClearsEveryConflictingDeadline" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.030" />
+    <testcase name="onASundayTomorrowIsOutsideTheWeekAndDoesNothing" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.019" />
+    <testcase name="chooseDateMovesTheTaskWithItsDeadlineAndTheReminderFollows" classname="app.dayflow.planner.WeeklyPlannerDeadlineConflictTest" time="0.035" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerDeletionTest" tests="49" failures="0" errors="0" skipped="0" time="1.229" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="listDeleteLeavesTheWeekAndExpansionChoicesUnchanged" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.047" />
+    <testcase name="completedEditorDeleteClosesEditorAndRemovesTheTaskWithoutMovingTheWeek" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.021" />
+    <testcase name="failedDeleteIsNoLongerPendingEvenWhileEmissionsAreHeld" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.029" />
+    <testcase name="confirmingWithoutAskingFirstDoesNothing" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.024" />
+    <testcase name="deletingACompletedTaskUpdatesTheHeaderCounts" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.019" />
+    <testcase name="dismissingTheEditorConfirmationKeepsEditsAndTask" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.028" />
+    <testcase name="failedDeleteMessageDoesNotRetryWhileTheTaskIsAlreadyBeingDeleted" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.032" />
+    <testcase name="saveIsIgnoredWhileDeleting" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.030" />
+    <testcase name="editorDeleteLeavesTheTaskPendingUntilTheListDropsIt" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.020" />
+    <testcase name="taskWithAPendingDeleteCannotBeOpenedForEditing" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.026" />
+    <testcase name="listDeleteStaysPendingAfterStorageConfirmsUntilTheListDropsTheTask" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.021" />
+    <testcase name="listDeleteOfATaskStorageAlreadyLostStaysPendingWhileTheListStillShowsIt" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.017" />
+    <testcase name="repeatedRequestsAndConfirmsWhilePendingSendOneRequest" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.021" />
+    <testcase name="failedDeleteMessageDoesNotRetryOnceAnEditorIsOpen" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.019" />
+    <testcase name="deleteIsIgnoredWhileSaving" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.019" />
+    <testcase name="confirmingTheDialogReopenedAfterAFailureCannotStartASecondDeleteWhileTheRetryRuns" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.036" />
+    <testcase name="startingASaveClearsAFailedDeleteSoRetryCannotRunDuringIt" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.020" />
+    <testcase name="pendingDeleteBlocksCompletionFromEveryEntryPoint" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.016" />
+    <testcase name="deferredDeletionRetryIsNotOfferedAgainOnceTheTasksDeleteIsPendingUntilTheListDropsIt" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.026" />
+    <testcase name="invalidSaveAfterAFailedDeleteLeavesTheFailureAndNeverStarts" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.018" />
+    <testcase name="requestingDeleteAsksFirstAndLeavesTheTaskListed" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.017" />
+    <testcase name="deferredDeletionRetryIsDroppedWhenTheCompletionFindsTheTaskGone" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.022" />
+    <testcase name="deleteStillInFlightStaysPendingWhenTheWeekChangesAndBack" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.027" />
+    <testcase name="deletionRetryDuringAPendingCompletionDeletesNothingAndIsOfferedAgainWhenItFinishes" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.029" />
+    <testcase name="confirmingTheEditorDeleteDialogIsIgnoredWhileASaveIsRunning" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.057" />
+    <testcase name="listDeleteOfATaskTheListAlreadyLacksIsNotPendingAfterwards" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.021" />
+    <testcase name="editorDeleteOfATaskTheListAlreadyLacksLeavesNothingPending" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.039" />
+    <testcase name="confirmingDeletesTheOriginalTaskEvenWithABlankTitleAndMovedWeek" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.023" />
+    <testcase name="failedEditorDeleteKeepsEditorEditsAndTaskThenRetryDeletes" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.030" />
+    <testcase name="onlyAnExistingTaskCanBeDeletedFromTheEditor" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.022" />
+    <testcase name="deletionRetryIsNotDeferredByAnotherTasksPendingCompletion" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.020" />
+    <testcase name="retryWhileTheRetryRunsSendsOneRequest" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.021" />
+    <testcase name="retryDoesNothingUnlessADeleteFailed" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.019" />
+    <testcase name="dismissingTheListConfirmationKeepsTheTask" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.016" />
+    <testcase name="failedListDeleteKeepsTheTaskAndRetryDeletesWithoutAskingAgain" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.020" />
+    <testcase name="editorDeleteLeavesTheWeekAndExpansionChoicesUnchanged" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.025" />
+    <testcase name="deleteRequestIsIgnoredWhileTheTasksCompletionIsPending" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.026" />
+    <testcase name="completionRetryIsIgnoredWhileTheTasksDeleteIsPending" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.026" />
+    <testcase name="repeatedConfirmsWhileTheDeleteRunsSendOneRequest" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.038" />
+    <testcase name="editorStaysOpenAndLockedWhileTheDeleteRuns" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.020" />
+    <testcase name="listDeleteIsIgnoredWhileTheEditorIsOpen" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.016" />
+    <testcase name="deferredDeletionRetryIsOfferedAgainAfterAFailedCompletion" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.019" />
+    <testcase name="deferredDeletionRetryIsNotOfferedAgainWhenTheTasksDeleteStartedMeanwhile" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.021" />
+    <testcase name="taskAlreadyGoneClosesEditorWithoutAnError" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.021" />
+    <testcase name="confirmingTwiceSendsOneRequest" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.027" />
+    <testcase name="deletingTheOnlyTaskShowsTheEmptyWeek" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.023" />
+    <testcase name="deferredDeletionRetryIsOfferedOnlyOnce" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.024" />
+    <testcase name="confirmedDeleteKeepsTheTaskListedAndPendingUntilStorageConfirms" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.037" />
+    <testcase name="requestingAnotherTaskWhileTheDialogIsShownKeepsTheFirstDialog" classname="app.dayflow.planner.WeeklyPlannerDeletionTest" time="0.034" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerDraftTest" tests="37" failures="0" errors="0" skipped="0" time="0.933" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="aDetailsDraftWithoutAnOriginFallsBackToItsTab" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.030" />
+    <testcase name="aTitleChangeWhileTheChecklistIsLoadingIsWrittenAfterTheDebounce" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.015" />
+    <testcase name="aCleanEditorClosesAndClearsItsDraftOnAReminderTap" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.021" />
+    <testcase name="aRestartWhileTheChecklistWasLoadingRestoresTheTitleThenTheStoredItemsAndSaveKeepsThem" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.029" />
+    <testcase name="anUnreadableDraftIsKeptAndTheAppStartsNormally" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.020" />
+    <testcase name="keepEditingAfterAReminderTapKeepsTheRestoredDraft" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.016" />
+    <testcase name="aReminderTapWaitsForTheRestoreAndThenAsksBeforeDiscardingTheRestoredEditor" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.018" />
+    <testcase name="flushDraftWritesAtOnceAndTheDebouncedWriteThenAddsNothing" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.016" />
+    <testcase name="saveCancelsThePendingWriteAndClearsTheDraftAfterTheTaskIsStored" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.020" />
+    <testcase name="theContentModeCannotBeChangedAfterAFailedLoadAndWorksAfterARetry" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.027" />
+    <testcase name="retryAfterAFailedLoadLoadsTheItemsAndTheNextDraftCarriesThem" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.026" />
+    <testcase name="aRestoredEditKeepsItsOwnSubtasksOverTheStoredChecklist" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.015" />
+    <testcase name="aPendingDraftWhoseLoadFailsAgainStaysPendingAndARetryRestoresTheStoredItems" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.034" />
+    <testcase name="aTitleChangeWhileTheChecklistIsLoadingIsWrittenByAFlush" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.018" />
+    <testcase name="discardAfterAFailedLoadClearsTheDraftAndLeavesTheTaskAndItemsIntact" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.024" />
+    <testcase name="aDraftWriteStalledInStorageIsCancelledBySave" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.023" />
+    <testcase name="theDraftRecordsAnOpenList" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.027" />
+    <testcase name="anEditDraftRestoresOverItsOriginWithTheStoredBaseline" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.019" />
+    <testcase name="theContentModeCannotBeChangedWhileTheChecklistIsLoadingAndWorksAfterTheLoad" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.028" />
+    <testcase name="aTickAfterTheChecklistLoadedDoesNotDelayThePendingDraftWrite" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.027" />
+    <testcase name="aTitleChangeAfterTheChecklistFailedToLoadIsRecoveredAfterARestartAndSaveKeepsTheItems" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.067" />
+    <testcase name="aStaleDraftFoundAfterAnEditorOpenedKeepsThatEditorsPendingWrite" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.023" />
+    <testcase name="discardWhileTheChecklistIsLoadingClearsTheDraftAndLeavesTheTaskAndItemsIntact" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.027" />
+    <testcase name="aNewTaskDraftWhoseTaskWasAlreadySavedIsDropped" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.027" />
+    <testcase name="aFailedSaveKeepsTheDraft" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.019" />
+    <testcase name="saveAfterAFailedLoadPerformsNoWrite" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.030" />
+    <testcase name="anEditDraftWhoseTaskIsGoneIsDropped" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.019" />
+    <testcase name="anEditorOpenedWhileAStaleDraftIsBeingDroppedWritesAfterTheDrop" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.022" />
+    <testcase name="aNewTaskDraftRestoresWithItsIdAndFocusesTitle" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.034" />
+    <testcase name="theDraftIsWrittenOnceAfterTheDebounce" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.035" />
+    <testcase name="aStaleDraftFoundAfterAnEditorWroteKeepsThatDraft" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.038" />
+    <testcase name="theDraftRecordsTheDetailsPageAndItsOrigin" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.019" />
+    <testcase name="discardAndBackClearTheDraftAfterThePendingWrite" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.017" />
+    <testcase name="aDraftFromTheDetailsPageRestoresThePageUnderTheEditorAndItsOrigin" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.018" />
+    <testcase name="aListDetailDraftAsksListsToOpenTheList" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.046" />
+    <testcase name="saveWhileTheChecklistIsLoadingPerformsNoWrite" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.016" />
+    <testcase name="aTickDuringAStopFlushLetsTheFlushFinish" classname="app.dayflow.planner.WeeklyPlannerDraftTest" time="0.023" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerDueOverviewTest" tests="19" failures="0" errors="0" skipped="0" time="0.395" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="afterTheToggleDisappearsAFourthTaskStartsAsTheThreeRowPreview" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.033" />
+    <testcase name="theOverviewShowsAtMostThreeTasksDueTodayThenShowAllAndOverdueStartsCollapsed" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.017" />
+    <testcase name="theExpandedFlagSurvivesOpeningAndClosingTheEditor" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.019" />
+    <testcase name="anOverviewTaskCountsAsShownForTheSwipeToggle" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.023" />
+    <testcase name="overviewHoldsUnfinishedTasksDueTodayAndOverdueFromAnyWeekInDueOrder" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.024" />
+    <testcase name="aTaskAssignedToNextWeekAndDueTodayIsInTheOverviewButNotInThisWeeksCounts" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.015" />
+    <testcase name="reopeningPutsATaskBackInTheOverviewAndFutureOnesStayOut" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.019" />
+    <testcase name="sectionsWithNothingInThemAreHidden" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.028" />
+    <testcase name="completingWhileExpandedUpdatesTheCountAndDropsTheToggleAtThree" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.021" />
+    <testcase name="aFailedDueQueryShowsOneRetryRowWhileTheWeekStillLoadsAndRetryRecovers" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.012" />
+    <testcase name="aNewDayCollapsesTheOverviewEvenWhenFourAreDueOnTheNewDay" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.021" />
+    <testcase name="showAllAndOverdueExpandInlineAndCollapseAgain" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.020" />
+    <testcase name="otherWeeksShowNoOverviewAndTheCurrentWeekShowsItAgain" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.027" />
+    <testcase name="retryDoesNothingWhileTheOverviewHasNotFailed" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.017" />
+    <testcase name="theOverviewRowsKeepThePendingGuardAgainstDoubleCompletion" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.022" />
+    <testcase name="completingFromTheOverviewMakesOneStorageCallAndUpdatesBothPlaces" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.016" />
+    <testcase name="completingFromTheListRemovesTheTaskFromTheOverview" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.019" />
+    <testcase name="aNewDayResetsTheExpansionFlagsAndRecomputesTheSections" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.022" />
+    <testcase name="showFewerReturnsToTheThreeRowPreviewOnTheSameScreen" classname="app.dayflow.planner.WeeklyPlannerDueOverviewTest" time="0.020" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerEditorMoreTest" tests="14" failures="0" errors="0" skipped="0" time="0.394" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="aSplitReminderWithinTheMovedRowsOwnDayIsSaved" classname="app.dayflow.planner.WeeklyPlannerEditorMoreTest" time="0.035" />
+    <testcase name="anUndatedRepeatsReminderOutsideTheOccurrenceWindowIsRefusedBeforeWriting" classname="app.dayflow.planner.WeeklyPlannerEditorMoreTest" time="0.041" />
+    <testcase name="anExplicitReminderOutsideTheWindowMeasuredFromTheNewDayIsStillRefusedWithNothingWritten" classname="app.dayflow.planner.WeeklyPlannerEditorMoreTest" time="0.026" />
+    <testcase name="anExplicitlyPickedReminderOnTheRowsNewDayIsSavedAsEntered" classname="app.dayflow.planner.WeeklyPlannerEditorMoreTest" time="0.037" />
+    <testcase name="aTitleErrorWithAnErrorInsideMoreFocusesTitleAndStillOpensMore" classname="app.dayflow.planner.WeeklyPlannerEditorMoreTest" time="0.020" />
+    <testcase name="moreStartsCollapsedAndTogglingItIsNotAnUnsavedChange" classname="app.dayflow.planner.WeeklyPlannerEditorMoreTest" time="0.026" />
+    <testcase name="anUnchangedReminderStillOutsideTheWindowAfterTheMoveIsRefusedAsAReminderError" classname="app.dayflow.planner.WeeklyPlannerEditorMoreTest" time="0.024" />
+    <testcase name="anExplicitlyPickedReminderOnTheOldDayStaysThereInsteadOfMovingAWeek" classname="app.dayflow.planner.WeeklyPlannerEditorMoreTest" time="0.039" />
+    <testcase name="aDeadlineOutsideTheWeekOpensMoreAndFocusesTheDueDate" classname="app.dayflow.planner.WeeklyPlannerEditorMoreTest" time="0.019" />
+    <testcase name="aTitleErrorAloneLeavesMoreCollapsed" classname="app.dayflow.planner.WeeklyPlannerEditorMoreTest" time="0.016" />
+    <testcase name="anUnchangedReminderOfAnUndatedOneOffIsCheckedAfterTheMoveWhenARepeatIsAdded" classname="app.dayflow.planner.WeeklyPlannerEditorMoreTest" time="0.023" />
+    <testcase name="anInheritedReminderMovesWithTheUndatedRowToItsNewDay" classname="app.dayflow.planner.WeeklyPlannerEditorMoreTest" time="0.036" />
+    <testcase name="anExplicitReminderThatReplacesADifferentStoredOneIsSavedAsEntered" classname="app.dayflow.planner.WeeklyPlannerEditorMoreTest" time="0.027" />
+    <testcase name="aSplitReminderOutsideTheMovedRowsOwnDayIsRefusedAsAReminderErrorNotAStorageError" classname="app.dayflow.planner.WeeklyPlannerEditorMoreTest" time="0.025" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerEditorTest" tests="30" failures="0" errors="0" skipped="0" time="0.742" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="cancelWithChangesAsksBeforeDiscarding" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.038" />
+    <testcase name="dayPrefixTitleIsSavedAsPlainText" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.055" />
+    <testcase name="cancelIsIgnoredWhileSaving" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.019" />
+    <testcase name="noErrorsBeforeFirstSave" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.025" />
+    <testcase name="failedSaveReportsNoSuccess" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.019" />
+    <testcase name="editorWeekMovesToAdjacentWeeks" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.032" />
+    <testcase name="startingEditorWhileOneIsOpenKeepsExistingEditor" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.016" />
+    <testcase name="retryAfterFailureCreatesExactlyOneTask" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.024" />
+    <testcase name="editOfMissingTaskShowsNonRetryableErrorAndKeepsContent" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.027" />
+    <testcase name="fieldsCannotChangeWhileSaving" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.023" />
+    <testcase name="editStartsWithTaskValues" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.021" />
+    <testcase name="errorsFollowFieldChangesAfterFailedSave" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.026" />
+    <testcase name="invalidSaveDoesNotCallRepository" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.025" />
+    <testcase name="categoryAddStartsWithCategoryInViewedWeek" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.020" />
+    <testcase name="editUpdatesSameTaskWithoutDuplicate" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.026" />
+    <testcase name="discardClosesWithoutSaving" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.021" />
+    <testcase name="saveFailureKeepsContentAndShowsRetryableError" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.028" />
+    <testcase name="overLimitTitleAndNotesShowErrorsWithCounts" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.035" />
+    <testcase name="savedToWeekShowActionSelectsThatWeek" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.021" />
+    <testcase name="keepEditingKeepsContent" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.018" />
+    <testcase name="validCreateStoresTaskInEditorWeekAndCategoryAndCloses" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.023" />
+    <testcase name="unchangedEditClosesEditor" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.019" />
+    <testcase name="editMovingWeekLeavesViewedWeekAndOffersShow" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.022" />
+    <testcase name="repeatedSaveTapsWhileSavingCreateOneTask" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.022" />
+    <testcase name="repositoryRejectionShowsReturnedFieldErrors" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.023" />
+    <testcase name="categoryAddPreselectsCategory" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.020" />
+    <testcase name="emptyTitleShowsTitleErrorAndKeepsContent" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.013" />
+    <testcase name="cancelWithoutChangesClosesImmediately" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.019" />
+    <testcase name="saveAfterSuccessIsIgnored" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.029" />
+    <testcase name="multilineNotesRoundTripAndBlankNotesAreAbsent" classname="app.dayflow.planner.WeeklyPlannerEditorTest" time="0.033" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerEditorWeekPickerTest" tests="6" failures="0" errors="0" skipped="0" time="0.130" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="thePickerIsIgnoredWhileSaving" classname="app.dayflow.planner.WeeklyPlannerEditorWeekPickerTest" time="0.027" />
+    <testcase name="moveToInboxClosesThePickerAndRemovesTheWeek" classname="app.dayflow.planner.WeeklyPlannerEditorWeekPickerTest" time="0.021" />
+    <testcase name="pickerOpensOnTheDraftWeekInEditorMode" classname="app.dayflow.planner.WeeklyPlannerEditorWeekPickerTest" time="0.021" />
+    <testcase name="anInboxTaskPickerOpensOnTheCurrentWeek" classname="app.dayflow.planner.WeeklyPlannerEditorWeekPickerTest" time="0.019" />
+    <testcase name="useWeekSetsOnlyTheDraftWeek" classname="app.dayflow.planner.WeeklyPlannerEditorWeekPickerTest" time="0.022" />
+    <testcase name="openingOrDismissingThePickerIsNotAnUnsavedChange" classname="app.dayflow.planner.WeeklyPlannerEditorWeekPickerTest" time="0.020" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerExpansionTest" tests="27" failures="0" errors="0" skipped="0" time="0.815" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="manuallyExpandedEmptyCategoryStaysExpandedWithOnlyItsHeader" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.040" />
+    <testcase name="reselectingTheViewedWeekKeepsThePendingReveal" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.023" />
+    <testcase name="selectingAnotherWeekDropsThePendingReveal" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.028" />
+    <testcase name="choicesAreKeptPerWeekAcrossNavigation" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.061" />
+    <testcase name="newViewModelStartsWithDefaultsOnly" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.024" />
+    <testcase name="choicesSurviveOpeningAndClosingTheEditorAndChooser" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.022" />
+    <testcase name="editMovedToAnotherWeekAndCategoryCarriesTheSavedCategory" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.019" />
+    <testcase name="revealSurvivesLaterEmissionsUntilHandled" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.021" />
+    <testcase name="unchangedEditIntoViewedWeekExpandsCategoryAndRevealsTask" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.028" />
+    <testcase name="revealIsClearedOnlyByAcknowledgingTheCurrentId" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.054" />
+    <testcase name="showForTheAlreadySelectedWeekStillExpandsAndReveals" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.034" />
+    <testcase name="editMovingTaskToCollapsedCategoryInSameWeekExpandsItAndRevealsTask" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.031" />
+    <testcase name="showSelectsTheWeekClearsTheChoiceThereAndRevealsOnceLoaded" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.034" />
+    <testcase name="saveToAnotherWeekLeavesViewedWeekAloneAndOffersShowForTheTask" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.027" />
+    <testcase name="manualCollapseSurvivesCompletionReopenOtherSavesAndSeeding" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.041" />
+    <testcase name="failedSaveSetsNoRevealAndKeepsChoices" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.026" />
+    <testcase name="headersShowCountsFromStorageIncludingEmptyAndCollapsed" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.024" />
+    <testcase name="countsChangeOnlyWhenStorageEmits" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.025" />
+    <testcase name="toggleRecordsTheOppositeOfWhatIsShownEvenWhenItMatchesTheDefault" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.028" />
+    <testcase name="saveIntoManuallyCollapsedCategoryExpandsItAndRevealsTheTask" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.028" />
+    <testcase name="withoutChoicesEmptyCategoriesAreCollapsedAndPopulatedOnesExpanded" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.029" />
+    <testcase name="togglingAnyCategoryDropsThePendingReveal" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.034" />
+    <testcase name="togglingWithoutPendingRevealOnlyRecordsTheChoice" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.023" />
+    <testcase name="taskAddedFromOutsideExpandsCategoryWithoutRecordingChoice" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.022" />
+    <testcase name="lastTaskMovingToAnotherWeekCollapsesCategoryWithoutChoice" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.028" />
+    <testcase name="lastTaskMovingToAnotherCategoryCollapsesOldAndExpandsNew" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.025" />
+    <testcase name="saveIntoUntouchedEmptyCategoryThenMovingItsOnlyTaskAwayCollapsesIt" classname="app.dayflow.planner.WeeklyPlannerExpansionTest" time="0.036" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerGenerationTest" tests="17" failures="0" errors="0" skipped="0" time="0.527" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="theTimerRestartsAfterEachFiringForTheFollowingMidnight" classname="app.dayflow.planner.WeeklyPlannerGenerationTest" time="0.029" />
+    <testcase name="theTimerFiresAtLocalMidnightUpdatesTodayAndTheOverviewAndPreparesAgain" classname="app.dayflow.planner.WeeklyPlannerGenerationTest" time="0.028" />
+    <testcase name="theDateChangeLeavesEveryTasksWeekAndDeadlineAlone" classname="app.dayflow.planner.WeeklyPlannerGenerationTest" time="0.028" />
+    <testcase name="aSlowPrepareDoesNotDelayTheWeekOrTheDueOverview" classname="app.dayflow.planner.WeeklyPlannerGenerationTest" time="0.023" />
+    <testcase name="aDateCheckWithTheSameDateOnlyPreparesAndLeavesTheOverviewAlone" classname="app.dayflow.planner.WeeklyPlannerGenerationTest" time="0.027" />
+    <testcase name="midnightOnSundayMovesAViewOnTheCurrentWeekToTheNewOne" classname="app.dayflow.planner.WeeklyPlannerGenerationTest" time="0.028" />
+    <testcase name="aFailingPrepareStillLoadsTheWeekAndTheDueOverviewAndTheNextTriggerTriesAgain" classname="app.dayflow.planner.WeeklyPlannerGenerationTest" time="0.031" />
+    <testcase name="startUpPreparesThroughTheEndOfNextWeek" classname="app.dayflow.planner.WeeklyPlannerGenerationTest" time="0.024" />
+    <testcase name="theViewFollowsTheNewCurrentWeekOnlyWhileNoEditorDialogOrSheetIsOpen" classname="app.dayflow.planner.WeeklyPlannerGenerationTest" time="0.074" />
+    <testcase name="savingATaskThatDoesNotRepeatPreparesNothing" classname="app.dayflow.planner.WeeklyPlannerGenerationTest" time="0.023" />
+    <testcase name="aViewOnAnotherWeekStaysThereWhenTheCurrentWeekChanges" classname="app.dayflow.planner.WeeklyPlannerGenerationTest" time="0.030" />
+    <testcase name="aTimeZoneChangeMovesTodayAndRestartsTheDueQuery" classname="app.dayflow.planner.WeeklyPlannerGenerationTest" time="0.026" />
+    <testcase name="everyWeekSelectionPreparesThroughTheSelectedWeekIncludingTheSameWeekAgain" classname="app.dayflow.planner.WeeklyPlannerGenerationTest" time="0.028" />
+    <testcase name="aFarFutureWeekIsCappedAtTheHorizon" classname="app.dayflow.planner.WeeklyPlannerGenerationTest" time="0.028" />
+    <testcase name="savingANewRecurringTaskPreparesOnceAfterTheSave" classname="app.dayflow.planner.WeeklyPlannerGenerationTest" time="0.036" />
+    <testcase name="splittingASeriesPreparesButStoppingItDoesNot" classname="app.dayflow.planner.WeeklyPlannerGenerationTest" time="0.036" />
+    <testcase name="aFailedSaveDoesNotPrepare" classname="app.dayflow.planner.WeeklyPlannerGenerationTest" time="0.028" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerHistoryTest" tests="10" failures="0" errors="0" skipped="0" time="0.266" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="entriesAreGroupedUnderTodayYesterdayAndAFullDateNewestFirst" classname="app.dayflow.planner.WeeklyPlannerHistoryTest" time="0.034" />
+    <testcase name="aTaskCompletedWhileTheHistoryShowsAppearsAtTheTop" classname="app.dayflow.planner.WeeklyPlannerHistoryTest" time="0.024" />
+    <testcase name="tappingAnEntryOpensItsEditorAndClosingReturnsToTheHistory" classname="app.dayflow.planner.WeeklyPlannerHistoryTest" time="0.022" />
+    <testcase name="theGroupingFollowsTheDeviceTimeZoneAndAZoneChangeReexpressesTheTimes" classname="app.dayflow.planner.WeeklyPlannerHistoryTest" time="0.029" />
+    <testcase name="anOccurrenceEntryShowsAPlainDueLabelAndNeverOverdue" classname="app.dayflow.planner.WeeklyPlannerHistoryTest" time="0.009" />
+    <testcase name="theHistoryStopsUpdatingOnceLeftAndIsFreshWhenOpenedAgain" classname="app.dayflow.planner.WeeklyPlannerHistoryTest" time="0.028" />
+    <testcase name="completionTimesUseTheTwentyFourHourClock" classname="app.dayflow.planner.WeeklyPlannerHistoryTest" time="0.026" />
+    <testcase name="deletingAnEntrysTaskFromItsEditorRemovesItFromTheHistory" classname="app.dayflow.planner.WeeklyPlannerHistoryTest" time="0.038" />
+    <testcase name="openingTheHistoryOrAnEntryNeverCompletesOrReopensAnything" classname="app.dayflow.planner.WeeklyPlannerHistoryTest" time="0.024" />
+    <testcase name="reopeningATaskFromTheWeekViewRemovesItsEntryTheNextTimeTheHistoryOpens" classname="app.dayflow.planner.WeeklyPlannerHistoryTest" time="0.032" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerInboxTest" tests="16" failures="0" errors="0" skipped="0" time="0.443" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="moveToInboxIsUnavailableWhileARepeatIsSet" classname="app.dayflow.planner.WeeklyPlannerInboxTest" time="0.044" />
+    <testcase name="theInboxListsUnfinishedBeforeCompletedAndItsCountsFollow" classname="app.dayflow.planner.WeeklyPlannerInboxTest" time="0.027" />
+    <testcase name="theOverviewIsShownOnlyOnTheCurrentWeekEvenForInboxTasks" classname="app.dayflow.planner.WeeklyPlannerInboxTest" time="0.030" />
+    <testcase name="aRepeatOnAnInboxTaskNeedsAWeekAndSavesOnceOneIsChosen" classname="app.dayflow.planner.WeeklyPlannerInboxTest" time="0.037" />
+    <testcase name="moveToInboxIsUnavailableForATaskOfASeriesEvenAfterItStopped" classname="app.dayflow.planner.WeeklyPlannerInboxTest" time="0.031" />
+    <testcase name="aDueInboxTaskIsInDueTodayAndOverdueButInNoCategoryCount" classname="app.dayflow.planner.WeeklyPlannerInboxTest" time="0.022" />
+    <testcase name="anInboxTaskDueTodayCanBeCompletedFromTheOverview" classname="app.dayflow.planner.WeeklyPlannerInboxTest" time="0.029" />
+    <testcase name="deletingAnInboxTaskFromItsEditorLeavesTheInboxEmpty" classname="app.dayflow.planner.WeeklyPlannerInboxTest" time="0.028" />
+    <testcase name="moveToInboxIsOfferedForAPlainWeekTaskAndRemovesTheWeek" classname="app.dayflow.planner.WeeklyPlannerInboxTest" time="0.023" />
+    <testcase name="addToInboxOpensAnEditorWithNoWeekAndKeepsNotesAndDeadline" classname="app.dayflow.planner.WeeklyPlannerInboxTest" time="0.033" />
+    <testcase name="addTaskFromTheWeekStillOpensAnEditorInTheViewedWeekWithAWeek" classname="app.dayflow.planner.WeeklyPlannerInboxTest" time="0.021" />
+    <testcase name="scheduleOpensTheChooserOnTheCurrentWeekAndMovesTheSameTask" classname="app.dayflow.planner.WeeklyPlannerInboxTest" time="0.024" />
+    <testcase name="scheduleFromTheEditorAssignsTheCurrentWeekAndSavesIt" classname="app.dayflow.planner.WeeklyPlannerInboxTest" time="0.025" />
+    <testcase name="savingToTheInboxFromTheWeekOffersSavedToInboxWithShow" classname="app.dayflow.planner.WeeklyPlannerInboxTest" time="0.029" />
+    <testcase name="choosingARepeatOnAnInboxTaskWithADueDateLeavesItWithoutAWeekUntilOneIsChosen" classname="app.dayflow.planner.WeeklyPlannerInboxTest" time="0.022" />
+    <testcase name="aRepeatOnATaskThatAlreadyHasAWeekKeepsThatWeek" classname="app.dayflow.planner.WeeklyPlannerInboxTest" time="0.018" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerListsTest" tests="12" failures="0" errors="0" skipped="0" time="0.263" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="anInboxTaskAlsoOpensInPlaceRatherThanShowingTheInbox" classname="app.dayflow.planner.WeeklyPlannerListsTest" time="0.030" />
+    <testcase name="openingATaskInPlaceChangesNoTask" classname="app.dayflow.planner.WeeklyPlannerListsTest" time="0.021" />
+    <testcase name="aFailedReadOffersRetryWhichOpensTheTaskInPlace" classname="app.dayflow.planner.WeeklyPlannerListsTest" time="0.023" />
+    <testcase name="aMissingTaskShowsTheMessageAndOpensNothing" classname="app.dayflow.planner.WeeklyPlannerListsTest" time="0.021" />
+    <testcase name="aColdLaunchOpensTheWeeklyPlannerNotLists" classname="app.dayflow.planner.WeeklyPlannerListsTest" time="0.024" />
+    <testcase name="openTaskInPlaceOpensTheDetailsPageOverListsWithoutNavigating" classname="app.dayflow.planner.WeeklyPlannerListsTest" time="0.017" />
+    <testcase name="theEditorDoesNotOpenIfTheUserLeftListsWhileTheTaskWasRead" classname="app.dayflow.planner.WeeklyPlannerListsTest" time="0.022" />
+    <testcase name="showTaskInWeekLeavesListsAndRevealsTheTaskUnderItsCategory" classname="app.dayflow.planner.WeeklyPlannerListsTest" time="0.024" />
+    <testcase name="closingTheEditorAndTheDetailsPageLeavesTheUserOnLists" classname="app.dayflow.planner.WeeklyPlannerListsTest" time="0.028" />
+    <testcase name="openingListsRecordsTheDestinationAndBackReturnsToTheSameWeek" classname="app.dayflow.planner.WeeklyPlannerListsTest" time="0.019" />
+    <testcase name="listsDoesNotOpenWhileTheEditorIsOpen" classname="app.dayflow.planner.WeeklyPlannerListsTest" time="0.015" />
+    <testcase name="anEditorThatIsAlreadyOpenIsNeitherReplacedNorQuestioned" classname="app.dayflow.planner.WeeklyPlannerListsTest" time="0.019" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerNavigationTest" tests="16" failures="0" errors="0" skipped="0" time="0.398" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="backFromReviewHistoryAndListsReturnsToProfileThenToTheListTabOnTheSameWeek" classname="app.dayflow.planner.WeeklyPlannerNavigationTest" time="0.039" />
+    <testcase name="backFromProfileReturnsToTheLastOfWeeklyAndInbox" classname="app.dayflow.planner.WeeklyPlannerNavigationTest" time="0.021" />
+    <testcase name="theBarOrderIsInboxWeeklyProfile" classname="app.dayflow.planner.WeeklyPlannerNavigationTest" time="0.010" />
+    <testcase name="aPickedWeekSurvivesInboxWeeklyProfileListsHistoryReviewAndEveryBack" classname="app.dayflow.planner.WeeklyPlannerNavigationTest" time="0.029" />
+    <testcase name="aFreshLaunchShowsWeeklyWithItsTabSelected" classname="app.dayflow.planner.WeeklyPlannerNavigationTest" time="0.018" />
+    <testcase name="theProfileTabShowsTheProfilePageAndKeepsTheSelectedWeek" classname="app.dayflow.planner.WeeklyPlannerNavigationTest" time="0.019" />
+    <testcase name="theBarSwitchesBetweenWeeklyAndInboxAndKeepsTheSelectedWeek" classname="app.dayflow.planner.WeeklyPlannerNavigationTest" time="0.018" />
+    <testcase name="navigationIsIgnoredWhileTheEditorIsOpen" classname="app.dayflow.planner.WeeklyPlannerNavigationTest" time="0.022" />
+    <testcase name="reviewIsAlwaysEnabledAndOpensItsEmptyStateWithNothingUnfinished" classname="app.dayflow.planner.WeeklyPlannerNavigationTest" time="0.015" />
+    <testcase name="backFromTheInboxTabGoesToWeeklyAndBackOnWeeklyDoesNothing" classname="app.dayflow.planner.WeeklyPlannerNavigationTest" time="0.023" />
+    <testcase name="backWithThePickerOpenOnlyClosesItEvenAfterTheInboxTab" classname="app.dayflow.planner.WeeklyPlannerNavigationTest" time="0.025" />
+    <testcase name="theProfilePageHasNoDestinationOrStateForCategoriesProfileSettingsOrLogOut" classname="app.dayflow.planner.WeeklyPlannerNavigationTest" time="0.028" />
+    <testcase name="theProfileTabIsIgnoredOverAnEditor" classname="app.dayflow.planner.WeeklyPlannerNavigationTest" time="0.030" />
+    <testcase name="theWeekPickerClosesWhenAnotherTabOrPageIsOpenedAndDoesNotReopenOnReturn" classname="app.dayflow.planner.WeeklyPlannerNavigationTest" time="0.033" />
+    <testcase name="theDisabledProfileRowsAndTheNameFallbackHaveTheirLabels" classname="app.dayflow.planner.WeeklyPlannerNavigationTest" time="0.010" />
+    <testcase name="addTaskFromTheInboxIsUnassignedAndFromWeeklyUsesTheDisplayedWeek" classname="app.dayflow.planner.WeeklyPlannerNavigationTest" time="0.058" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerOpenTaskTest" tests="12" failures="0" errors="0" skipped="0" time="0.296" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="anInboxTaskShowsTheInboxWithItsDetailsOpen" classname="app.dayflow.planner.WeeklyPlannerOpenTaskTest" time="0.030" />
+    <testcase name="aDirtyNewTaskEditorAlsoAsksFirst" classname="app.dayflow.planner.WeeklyPlannerOpenTaskTest" time="0.022" />
+    <testcase name="aMissingTaskShowsTheMessageAndOpensNothing" classname="app.dayflow.planner.WeeklyPlannerOpenTaskTest" time="0.017" />
+    <testcase name="aCleanEditorOnAnotherTaskIsReplaced" classname="app.dayflow.planner.WeeklyPlannerOpenTaskTest" time="0.026" />
+    <testcase name="anExistingWeekTaskShowsItsWeekWithItsDetailsOpen" classname="app.dayflow.planner.WeeklyPlannerOpenTaskTest" time="0.032" />
+    <testcase name="theTaskAlreadyOpenStaysAsItIsEvenWithUnsavedChanges" classname="app.dayflow.planner.WeeklyPlannerOpenTaskTest" time="0.018" />
+    <testcase name="aDirtyEditorAsksToDiscardAndOpensTheTaskOnlyAfterDiscard" classname="app.dayflow.planner.WeeklyPlannerOpenTaskTest" time="0.029" />
+    <testcase name="keepEditingCancelsTheOpenAndALaterDiscardDoesNotResurrectIt" classname="app.dayflow.planner.WeeklyPlannerOpenTaskTest" time="0.024" />
+    <testcase name="anEditorThatIsSavingIsLeftAlone" classname="app.dayflow.planner.WeeklyPlannerOpenTaskTest" time="0.021" />
+    <testcase name="aTaskDeletedAfterTheNotificationIsTreatedAsMissing" classname="app.dayflow.planner.WeeklyPlannerOpenTaskTest" time="0.021" />
+    <testcase name="aFailedReadOffersRetryWhichOpensTheTask" classname="app.dayflow.planner.WeeklyPlannerOpenTaskTest" time="0.029" />
+    <testcase name="aTapFromTheReviewHistoryOrAnOpenSheetStillShowsTheTask" classname="app.dayflow.planner.WeeklyPlannerOpenTaskTest" time="0.027" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerRecurrenceTest" tests="36" failures="0" errors="0" skipped="0" time="0.954" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="editingFromTheOverviewWithoutChangingTheWeekClosesQuietlyAndKeepsTheBrowsedWeek" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.038" />
+    <testcase name="movingTheWeekKeepsTheDueDateAndClearingTheDueDateKeepsTheWeek" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.019" />
+    <testcase name="aFailedEditorDeleteIsRetriedWithTheSameScope" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.026" />
+    <testcase name="changingContentOfAnOccurrenceAsksAndRecordsTheChosenScope" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.034" />
+    <testcase name="aTaskThatNeverRepeatedSavesWithoutAQuestion" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.019" />
+    <testcase name="deletingFromTheEditorUsesTheScopeOnlyForARepeatingTask" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.025" />
+    <testcase name="aTaskThatDoesNotRepeatDeletesWithThisOccurrenceWhateverIsPassed" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.028" />
+    <testcase name="aWeekOnlyTaskStaysQuickToCreate" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.023" />
+    <testcase name="aStrayRowEditedWithoutARepeatSavesWithoutAQuestion" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.024" />
+    <testcase name="movingAnOverviewTaskToAnotherWeekOffersSavedTo" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.028" />
+    <testcase name="movingAnOverviewTaskIntoTheBrowsedWeekRevealsItWithNoMessage" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.027" />
+    <testcase name="aNewTaskNeverAsksEvenWithARepeat" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.032" />
+    <testcase name="weeklyOffersOncePerWeekOrChosenDays" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.026" />
+    <testcase name="choosingARepeatWithoutADueDateSetsOnlyTheRepeat" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.017" />
+    <testcase name="choosingARepeatWithADueDateAppliesItAtOnce" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.024" />
+    <testcase name="todayAndTomorrowDoNothingWhenTheEditorsWeekExcludesThem" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.027" />
+    <testcase name="deletingAnOccurrenceFromTheListOffersBothScopesAndPassesTheChosenOne" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.030" />
+    <testcase name="changingOnlyTheDueDateFromTheOverviewClosesQuietly" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.025" />
+    <testcase name="aWeekOnlyChangeOfADatedOccurrenceIsBlockedBecauseItsDeadlineWouldLeaveTheWeek" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.020" />
+    <testcase name="aRepeatChangeAlongsideContentChangesStillOffersOnlyThisAndFollowing" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.015" />
+    <testcase name="changingTheRepeatOffersOnlyThisAndFollowingAndIgnoresThisOccurrence" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.021" />
+    <testcase name="aStoppedOccurrenceSavesWithoutAScopeQuestion" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.022" />
+    <testcase name="reEnablingARepeatOnAStrayRowAsksBeforeReplacingTheFollowingOccurrences" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.029" />
+    <testcase name="chooseDaysWithNoDaySelectedIsRefusedOnSave" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.031" />
+    <testcase name="dismissingTheQuestionSavesNothingAndKeepsEveryEdit" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.022" />
+    <testcase name="aNewTaskSavedToAnotherWeekOffersSavedTo" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.022" />
+    <testcase name="clearWorksWhileARepeatIsSet" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.018" />
+    <testcase name="everyContentFieldOfAnOccurrenceAsksBeforeSaving" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.046" />
+    <testcase name="anOccurrenceOpensWithItsRuleAndAStoppedOneOpensWithRepeatNone" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.021" />
+    <testcase name="theDueAndRepeatActionsAreIgnoredWhileSaving" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.038" />
+    <testcase name="aFailedScopedDeleteIsRetriedWithTheSameScope" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.042" />
+    <testcase name="editingATaskInTheBrowsedWeekRevealsItAsBefore" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.020" />
+    <testcase name="todayAndTomorrowSetTheDueDateInsideTheWeekAndLeaveTheWeekAlone" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.026" />
+    <testcase name="reEnablingARepeatOnAStoppedRowWithNoActivePieceAsksNothing" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.029" />
+    <testcase name="saveWithNothingChangedOrOnlyWhitespaceAddedAsksNothing" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.035" />
+    <testcase name="pickDateOpensThePickerAndTheConfirmedDateBecomesTheDueDate" classname="app.dayflow.planner.WeeklyPlannerRecurrenceTest" time="0.025" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerReminderTest" tests="25" failures="0" errors="0" skipped="0" time="0.607" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="anUnchangedReminderThatAlreadyPassedDoesNotBlockSaving" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.028" />
+    <testcase name="aPastTimeShowsTheErrorAtOnceKeepsItAndSaveRefusesIt" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.022" />
+    <testcase name="changingAPassedReminderToAnotherPastTimeIsRefusedAndNoLongerShowsPassed" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.021" />
+    <testcase name="theReminderValueFollowsTheTwelveOrTwentyFourHourSetting" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.006" />
+    <testcase name="changingAReminderStoresTheNewTimeAndRemovingItClearsIt" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.028" />
+    <testcase name="notificationsOffAndNoExactTimingAreSeparateNotices" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.010" />
+    <testcase name="anInboxTaskCanHaveAReminder" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.023" />
+    <testcase name="neverAskedIsNotARefusal" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.005" />
+    <testcase name="changingAnOccurrencesReminderAsksTheScopeAndOnlyThisAndFollowingChecksTheWindow" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.028" />
+    <testcase name="theRequestHappensOnceEvenWhenAccessStaysNotRequested" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.032" />
+    <testcase name="aPastReminderIsReportedTogetherWithTheFieldErrors" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.014" />
+    <testcase name="noRequestWhenAllowedOrDeniedOrForAPastTimeOrWithoutAReminder" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.057" />
+    <testcase name="aRepeatingTasksReminderMoreThanSixDaysFromItsDueDateIsRefusedAndKeptUntilFixed" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.031" />
+    <testcase name="cancellingEitherPickerLeavesTheReminderAsItWas" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.027" />
+    <testcase name="aStaleAcknowledgementDoesNotClearANewerRequest" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.023" />
+    <testcase name="savingOtherChangesKeepsTheTasksReminder" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.031" />
+    <testcase name="pastIsJudgedInTheDeviceTimeZone" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.021" />
+    <testcase name="aFutureMinuteIsAcceptedAndPickingItClearsTheError" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.027" />
+    <testcase name="removingAPastReminderClearsItsError" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.025" />
+    <testcase name="noticesAppearOnlyWhileAReminderIsSet" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.013" />
+    <testcase name="openingATaskThatHasAReminderAsksNothing" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.028" />
+    <testcase name="confirmingAFutureTimeAsksForPermissionOnceWhenNeverAsked" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.018" />
+    <testcase name="theReminderIsIndependentOfTheDueDateAndTheWeek" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.023" />
+    <testcase name="aReminderSixDaysFromTheDueDateOfARepeatingTaskIsAccepted" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.038" />
+    <testcase name="theReminderIsChosenInTwoStepsAtMinutePrecisionAndSavedWithTheTask" classname="app.dayflow.planner.WeeklyPlannerReminderTest" time="0.028" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerReviewTest" tests="20" failures="0" errors="0" skipped="0" time="0.465" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="retryWhileAMoveIsStillWaitingStartsNoSecondMove" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.036" />
+    <testcase name="movingOneTaskUsesTheSingularAndKeepsTheOtherSelection" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.024" />
+    <testcase name="leavingTheReviewClearsTheSelectionAndOpeningItAgainStartsEmpty" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.018" />
+    <testcase name="aTaskThatLeavesTheReviewLeavesTheSelection" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.023" />
+    <testcase name="moveMakesOneCallForTheSelectionAndOffersShow" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.027" />
+    <testcase name="selectAllAndClearAffectOnlyTheSelection" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.018" />
+    <testcase name="tappingARowTogglesItsSelection" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.024" />
+    <testcase name="theReviewListsUnfinishedTasksOfEarlierWeeksOldestWeekFirstWithNothingSelected" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.020" />
+    <testcase name="openingSelectingClearingAndGoingBackWriteAndGenerateNothing" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.016" />
+    <testcase name="theMovedIdsAreTheSameTasksWithTheirFieldsIntact" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.023" />
+    <testcase name="tasksDeletedBeforeTheMoveAreReportedAsGoneWithoutShow" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.024" />
+    <testcase name="aFailedSingleMoveSaysTheTask" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.035" />
+    <testcase name="aDoubleTapOnMoveMakesOneCallAndTheChooserIgnoresInputWhileMoving" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.019" />
+    <testcase name="movingOnlyTasksAlreadyInTheWeekShowsNoMovedMessage" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.028" />
+    <testcase name="theMoveChooserNeedsASelectionAndOpensOnTheCurrentWeek" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.015" />
+    <testcase name="withNothingToReviewTheReviewOpensEmpty" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.042" />
+    <testcase name="aFailedMoveClosesTheChooserKeepsTheSelectionAndRetryMovesAgain" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.019" />
+    <testcase name="movedCountsOnlyTasksWhoseWeekChanged" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.020" />
+    <testcase name="aTaskNotInTheReviewCannotBeSelectedAndSelectionOutsideTheReviewIsIgnored" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.015" />
+    <testcase name="showOpensTheWeekTheTasksWereMovedTo" classname="app.dayflow.planner.WeeklyPlannerReviewTest" time="0.019" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerShowGuardTest" tests="5" failures="0" errors="0" skipped="0" time="0.102" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="aMovedTasksMessagesShowIsIgnoredWhileAnEditorIsOpen" classname="app.dayflow.planner.WeeklyPlannerShowGuardTest" time="0.018" />
+    <testcase name="aSavedToWeekMessagesShowIsIgnoredWhileAnEditorIsOpenAndTheMessageIsConsumed" classname="app.dayflow.planner.WeeklyPlannerShowGuardTest" time="0.024" />
+    <testcase name="showTaskInWeekIsIgnoredWhileAnEditorIsOpen" classname="app.dayflow.planner.WeeklyPlannerShowGuardTest" time="0.020" />
+    <testcase name="openingATaskInPlaceIsIgnoredWhileAnEditorIsOpen" classname="app.dayflow.planner.WeeklyPlannerShowGuardTest" time="0.017" />
+    <testcase name="showTaskInWeekWithNoEditorOpensTheWeekAndRevealsTheTask" classname="app.dayflow.planner.WeeklyPlannerShowGuardTest" time="0.023" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerTaskDetailTest" tests="14" failures="0" errors="0" skipped="0" time="0.329" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="editTaskOpensTheEditorWithNoFocusAndMoreCollapsed" classname="app.dayflow.planner.WeeklyPlannerTaskDetailTest" time="0.025" />
+    <testcase name="aReminderSaveFromTheDetailsPageReturnsToItWithTheReminder" classname="app.dayflow.planner.WeeklyPlannerTaskDetailTest" time="0.024" />
+    <testcase name="aRecurringThisAndFollowingSaveFromTheDetailsPageReturnsToIt" classname="app.dayflow.planner.WeeklyPlannerTaskDetailTest" time="0.027" />
+    <testcase name="aNewTaskAsksForTitleFocusOnceAndAnEditDoesNot" classname="app.dayflow.planner.WeeklyPlannerTaskDetailTest" time="0.023" />
+    <testcase name="aMovedWeekReturnsToTheDetailsPageWithSavedToAndShow" classname="app.dayflow.planner.WeeklyPlannerTaskDetailTest" time="0.027" />
+    <testcase name="aMovedDeadlineDoesNotRenameAOncePerWeekSeries" classname="app.dayflow.planner.WeeklyPlannerTaskDetailTest" time="0.028" />
+    <testcase name="saveReturnsToTheUpdatedDetailsPage" classname="app.dayflow.planner.WeeklyPlannerTaskDetailTest" time="0.029" />
+    <testcase name="aCompletionElsewhereRefreshesTheDetailsPage" classname="app.dayflow.planner.WeeklyPlannerTaskDetailTest" time="0.023" />
+    <testcase name="aTaskDeletedMeanwhileShowsAsMissingOnTheDetailsPage" classname="app.dayflow.planner.WeeklyPlannerTaskDetailTest" time="0.025" />
+    <testcase name="whileTheDetailsPageShowsOtherEntriesAreIgnored" classname="app.dayflow.planner.WeeklyPlannerTaskDetailTest" time="0.015" />
+    <testcase name="aRowTapOpensTheDetailsPageAndBackReturnsToTheSameWeek" classname="app.dayflow.planner.WeeklyPlannerTaskDetailTest" time="0.021" />
+    <testcase name="movingToTheInboxFromTheDetailsPageOffersSavedToInbox" classname="app.dayflow.planner.WeeklyPlannerTaskDetailTest" time="0.023" />
+    <testcase name="cancelReturnsToTheUnchangedDetailsPage" classname="app.dayflow.planner.WeeklyPlannerTaskDetailTest" time="0.021" />
+    <testcase name="theInboxAndTheHistoryStayTheOrigin" classname="app.dayflow.planner.WeeklyPlannerTaskDetailTest" time="0.018" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerTaskFlowsGapsTest" tests="15" failures="0" errors="0" skipped="0" time="0.498" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="theOccurrenceLineForDailyDatedChooseDaysAndOncePerWeek" classname="app.dayflow.planner.WeeklyPlannerTaskFlowsGapsTest" time="0.014" />
+    <testcase name="aDetailsDraftRestoresThePageOverEachOfItsOrigins" classname="app.dayflow.planner.WeeklyPlannerTaskFlowsGapsTest" time="0.070" />
+    <testcase name="aManualReopenAfterTheLastTickLeavesTheLastItemActionableAndEarlierTicksStay" classname="app.dayflow.planner.WeeklyPlannerTaskFlowsGapsTest" time="0.030" />
+    <testcase name="savingWithBothDraftsAsksAndKeepEditingKeepsBothThenConfirmingSavesTheChosenMode" classname="app.dayflow.planner.WeeklyPlannerTaskFlowsGapsTest" time="0.025" />
+    <testcase name="anUndatedChooseDaysOccurrenceReadsWeeklyDaysAndThisOccurrence" classname="app.dayflow.planner.WeeklyPlannerTaskFlowsGapsTest" time="0.007" />
+    <testcase name="saveStoresTrimmedNonBlankRowsInOrderKeepsRetainedIdsAndFlagsAndDropsClearedRows" classname="app.dayflow.planner.WeeklyPlannerTaskFlowsGapsTest" time="0.031" />
+    <testcase name="aDeletedListLeavesTheListsOverviewWithTheRestoredEditorOnTop" classname="app.dayflow.planner.WeeklyPlannerTaskFlowsGapsTest" time="0.018" />
+    <testcase name="manualCompleteTicksTheOutstandingItemsOnTheDetailsPageAndReopenUnticksExactlyThose" classname="app.dayflow.planner.WeeklyPlannerTaskFlowsGapsTest" time="0.022" />
+    <testcase name="aStoredChecklistComesBackWhenSwitchingBackFromNotesBeforeSaving" classname="app.dayflow.planner.WeeklyPlannerTaskFlowsGapsTest" time="0.022" />
+    <testcase name="switchingModesKeepsTheNotesAndTheSubtasksOfANewTask" classname="app.dayflow.planner.WeeklyPlannerTaskFlowsGapsTest" time="0.029" />
+    <testcase name="everyEditorReturnRestoresItsDestinationTheViewedWeekAndAnEditorToDiscard" classname="app.dayflow.planner.WeeklyPlannerTaskFlowsGapsTest" time="0.085" />
+    <testcase name="theLastTickOnTheDetailsPageCompletesTheTaskAndHistoryListsItUntilAnUntick" classname="app.dayflow.planner.WeeklyPlannerTaskFlowsGapsTest" time="0.051" />
+    <testcase name="theRepeatDescriptionsNeedNoDeadlineForAnyScheduleAndSortTheChosenDays" classname="app.dayflow.planner.WeeklyPlannerTaskFlowsGapsTest" time="0.008" />
+    <testcase name="cancelAndBackLeaveTheStoredTaskAndItemsExactlyAsTheyWere" classname="app.dayflow.planner.WeeklyPlannerTaskFlowsGapsTest" time="0.070" />
+    <testcase name="aNewTaskReturnRestoresWithNoTargetAndItsOwnTask" classname="app.dayflow.planner.WeeklyPlannerTaskFlowsGapsTest" time="0.016" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerValidationFocusTest" tests="12" failures="0" errors="0" skipped="0" time="0.311" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="successfulSaveIssuesNoRequest" classname="app.dayflow.planner.WeeklyPlannerValidationFocusTest" time="0.042" />
+    <testcase name="repositoryRejectionRequestsFocusOnTheFirstRejectedField" classname="app.dayflow.planner.WeeklyPlannerValidationFocusTest" time="0.023" />
+    <testcase name="blankTitleWithLongNotesRequestsTitleFocusWithoutSavingAndKeepsContent" classname="app.dayflow.planner.WeeklyPlannerValidationFocusTest" time="0.024" />
+    <testcase name="notesOverLimitAloneRequestsNotesFocus" classname="app.dayflow.planner.WeeklyPlannerValidationFocusTest" time="0.030" />
+    <testcase name="missingTaskIssuesNoRequest" classname="app.dayflow.planner.WeeklyPlannerValidationFocusTest" time="0.025" />
+    <testcase name="whitespaceTitleRequestsTitleFocusAndKeepsTheTypedText" classname="app.dayflow.planner.WeeklyPlannerValidationFocusTest" time="0.021" />
+    <testcase name="titleAndNotesErrorsRequestTitleFocus" classname="app.dayflow.planner.WeeklyPlannerValidationFocusTest" time="0.023" />
+    <testcase name="acknowledgingClearsOnlyTheCurrentRequest" classname="app.dayflow.planner.WeeklyPlannerValidationFocusTest" time="0.024" />
+    <testcase name="categoryUnknownRejectionRequestsCategoryFocusAndShowsCategoryError" classname="app.dayflow.planner.WeeklyPlannerValidationFocusTest" time="0.027" />
+    <testcase name="everyFailedSaveIssuesANewRequestIdEvenForTheSameField" classname="app.dayflow.planner.WeeklyPlannerValidationFocusTest" time="0.025" />
+    <testcase name="storageErrorIssuesNoRequest" classname="app.dayflow.planner.WeeklyPlannerValidationFocusTest" time="0.022" />
+    <testcase name="rejectedEditRequestsFocusToo" classname="app.dayflow.planner.WeeklyPlannerValidationFocusTest" time="0.025" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerWeekNavigationTest" tests="15" failures="0" errors="0" skipped="0" time="0.268" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="selectingAlreadySelectedWeekKeepsContent" classname="app.dayflow.planner.WeeklyPlannerWeekNavigationTest" time="0.024" />
+    <testcase name="tasksStayInTheirWeekWhenCurrentWeekChanges" classname="app.dayflow.planner.WeeklyPlannerWeekNavigationTest" time="0.020" />
+    <testcase name="nextAndPreviousCrossYearBoundary" classname="app.dayflow.planner.WeeklyPlannerWeekNavigationTest" time="0.020" />
+    <testcase name="selectedWeekIsKeptAcrossEditorOpenAndClose" classname="app.dayflow.planner.WeeklyPlannerWeekNavigationTest" time="0.017" />
+    <testcase name="startsLoadingThenShowsLoadedContent" classname="app.dayflow.planner.WeeklyPlannerWeekNavigationTest" time="0.015" />
+    <testcase name="loadFailureShowsFailedAndRetryReloads" classname="app.dayflow.planner.WeeklyPlannerWeekNavigationTest" time="0.018" />
+    <testcase name="opensOnCurrentWeekInDeviceTimeZone" classname="app.dayflow.planner.WeeklyPlannerWeekNavigationTest" time="0.020" />
+    <testcase name="switchingWeeksStopsObservingPreviousWeek" classname="app.dayflow.planner.WeeklyPlannerWeekNavigationTest" time="0.019" />
+    <testcase name="emptyWeekIsReportedEmpty" classname="app.dayflow.planner.WeeklyPlannerWeekNavigationTest" time="0.014" />
+    <testcase name="lateEmissionFromPreviousWeekIsNeverShown" classname="app.dayflow.planner.WeeklyPlannerWeekNavigationTest" time="0.013" />
+    <testcase name="showCurrentWeekUsesClockAtTimeOfTap" classname="app.dayflow.planner.WeeklyPlannerWeekNavigationTest" time="0.016" />
+    <testcase name="navigationStillWorksAfterLoadFailure" classname="app.dayflow.planner.WeeklyPlannerWeekNavigationTest" time="0.021" />
+    <testcase name="rapidNavigationAwayAndBackShowsTheWeek" classname="app.dayflow.planner.WeeklyPlannerWeekNavigationTest" time="0.015" />
+    <testcase name="showCurrentWeekReturnsFromDistantWeek" classname="app.dayflow.planner.WeeklyPlannerWeekNavigationTest" time="0.019" />
+    <testcase name="loadedWeekShowsSixCategoryGroups" classname="app.dayflow.planner.WeeklyPlannerWeekNavigationTest" time="0.017" />
+  </testsuite>
+  <testsuite name="app.dayflow.planner.WeeklyPlannerWeekPickerTest" tests="26" failures="0" errors="0" skipped="0" time="0.502" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="theMonthArrowsGoBackAcrossTheYearBoundaryToo" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.026" />
+    <testcase name="reopeningAfterCancelStartsFromTheViewedWeekNotTheDiscardedSelection" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.015" />
+    <testcase name="itOpensOnTheViewedWeekAndItsMonth" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.033" />
+    <testcase name="cancelAndBackKeepTheOriginalWeek" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.018" />
+    <testcase name="itOpensOnAViewedWeekInAnotherMonthNotOnTheCurrentMonth" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.018" />
+    <testcase name="changingTabsClosesThePickerAndKeepsTheWeek" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.046" />
+    <testcase name="theWeekNumbersMatchAnIndependentIsoCalculationFor2015To2035" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.040" />
+    <testcase name="december2026ShowsWeeks49To53EndingInTheWeekThatCrossesTheYear" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.011" />
+    <testcase name="theSelectedWeekSurvivesBrowsingToAnotherMonthAndIsWhatShowWeekNavigatesTo" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.019" />
+    <testcase name="pickerActionsWithNoPickerOpenChangeNothing" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.014" />
+    <testcase name="everyRowStartsOnMondayAndTheGridCoversTheWholeMonth" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.026" />
+    <testcase name="showWeekNavigatesToTheSelectedWeekAndCloses" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.021" />
+    <testcase name="withNoPickerOpenTheViewFollowsTheNewCurrentWeekAfterMidnight" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.019" />
+    <testcase name="everyRowIsAMondayToSundayWeekAndTheEdgeRowsReachIntoTheNeighbouringMonths" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.005" />
+    <testcase name="anOpenPickerHoldsTheViewWhenAMidnightMakesANewCurrentWeek" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.021" />
+    <testcase name="aRowSelectsItsWeekIncludingAdjacentMonthDays" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.020" />
+    <testcase name="reopeningAfterShowWeekStartsFromTheNewWeek" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.017" />
+    <testcase name="itOpensOnlyOnWeeklyWithNothingElseOpen" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.022" />
+    <testcase name="thisWeekReturnsFromAFarWeekToTheCurrentWeek" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.012" />
+    <testcase name="thisWeekAndNextWeekSelectAndShowTheirMonth" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.014" />
+    <testcase name="aMonthWhoseFirstDayIsMondayHasNoLeadingRowAndOneEndingOnSundayHasNoTrailingRow" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.006" />
+    <testcase name="weekNumbersOf2020Have53WeeksAnd2021Has52" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.015" />
+    <testcase name="nextWeekFromWeek53ThenShowWeekNavigatesToWeek1" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.019" />
+    <testcase name="monthArrowsOnlyChangeTheShownMonthAcrossTheYear" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.025" />
+    <testcase name="aSecondOpenWhileThePickerIsOpenKeepsItsSelection" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.014" />
+    <testcase name="january2027StartsWithWeek53ThenWeek1" classname="app.dayflow.planner.WeeklyPlannerWeekPickerTest" time="0.006" />
+  </testsuite>
+  <testsuite name="app.dayflow.task.CategoryTest" tests="3" failures="0" errors="0" skipped="0" time="0.023" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="fromIdResolvesEveryCatalogId" classname="app.dayflow.task.CategoryTest" time="0.010" />
+    <testcase name="catalogContainsExactlySixCategoriesInSpecifiedOrder" classname="app.dayflow.task.CategoryTest" time="0.007" />
+    <testcase name="fromIdRejectsUnknownIds" classname="app.dayflow.task.CategoryTest" time="0.006" />
+  </testsuite>
+  <testsuite name="app.dayflow.task.DayBoundaryTest" tests="8" failures="0" errors="0" skipped="0" time="0.077" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="londonAutumnBackDayIsTwentyFiveHoursLong" classname="app.dayflow.task.DayBoundaryTest" time="0.010" />
+    <testcase name="londonSpringForwardDayIsTwentyThreeHoursLong" classname="app.dayflow.task.DayBoundaryTest" time="0.008" />
+    <testcase name="aZoneWhoseMidnightIsSkippedResolvesToTheFirstValidInstantOfThatDay" classname="app.dayflow.task.DayBoundaryTest" time="0.015" />
+    <testcase name="exactlyAtMidnightWaitsAFullDayNotZero" classname="app.dayflow.task.DayBoundaryTest" time="0.011" />
+    <testcase name="keepsSubSecondPrecision" classname="app.dayflow.task.DayBoundaryTest" time="0.006" />
+    <testcase name="theZoneDecidesWhereMidnightIs" classname="app.dayflow.task.DayBoundaryTest" time="0.010" />
+    <testcase name="theWaitAlwaysEndsExactlyWhereTheNextLocalDayStarts" classname="app.dayflow.task.DayBoundaryTest" time="0.012" />
+    <testcase name="countsDownToTheNextMidnightInTheGivenZone" classname="app.dayflow.task.DayBoundaryTest" time="0.005" />
+  </testsuite>
+  <testsuite name="app.dayflow.task.DeadlineRuleTest" tests="23" failures="0" errors="0" skipped="0" time="0.178" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="theReminderShiftsByTheSameNumberOfDaysAndKeepsItsTime" classname="app.dayflow.task.DeadlineRuleTest" time="0.009" />
+    <testcase name="aMoveToTheSameDueDateOrWithoutADueDateLeavesTheReminderAlone" classname="app.dayflow.task.DeadlineRuleTest" time="0.007" />
+    <testcase name="aGrandfatheredMismatchIsKeptByAnEditThatChangesNeitherWeekNorDueDate" classname="app.dayflow.task.DeadlineRuleTest" time="0.008" />
+    <testcase name="anEditThatChangesTheDueDateMustFit" classname="app.dayflow.task.DeadlineRuleTest" time="0.009" />
+    <testcase name="aGrandfatheredMismatchStopsBeingKeptOnceTheWeekOrTheDueDateChanges" classname="app.dayflow.task.DeadlineRuleTest" time="0.007" />
+    <testcase name="anEditThatChangesTheWeekMustFit" classname="app.dayflow.task.DeadlineRuleTest" time="0.004" />
+    <testcase name="mondaySeventhDecemberDoesNotFitTheWeekOf30NovemberButFitsTheWeekOf7December" classname="app.dayflow.task.DeadlineRuleTest" time="0.003" />
+    <testcase name="withoutAReminderNothingIsInvented" classname="app.dayflow.task.DeadlineRuleTest" time="0.004" />
+    <testcase name="checklistItemsFollowTheTitleRuleAndAreReportedByIndex" classname="app.dayflow.task.DeadlineRuleTest" time="0.009" />
+    <testcase name="theRuleHoldsAcrossAYearBoundary" classname="app.dayflow.task.DeadlineRuleTest" time="0.008" />
+    <testcase name="theShiftKeepsTheOffsetFromTheDeadline" classname="app.dayflow.task.DeadlineRuleTest" time="0.010" />
+    <testcase name="anInboxTaskOrATaskWithoutADeadlineAlwaysFits" classname="app.dayflow.task.DeadlineRuleTest" time="0.006" />
+    <testcase name="theShiftCrossesMonthAndYearBoundaries" classname="app.dayflow.task.DeadlineRuleTest" time="0.010" />
+    <testcase name="theLimitCountsCodePointsNotUtf16Units" classname="app.dayflow.task.DeadlineRuleTest" time="0.008" />
+    <testcase name="anEmptyChecklistIsValidAndNotesDraftsStoreNoItemsSoTheirItemsAreNotChecked" classname="app.dayflow.task.DeadlineRuleTest" time="0.011" />
+    <testcase name="theReminderShiftsBackwardsAndKeepsMinutes" classname="app.dayflow.task.DeadlineRuleTest" time="0.007" />
+    <testcase name="createRejectsADeadlineOutsideItsWeek" classname="app.dayflow.task.DeadlineRuleTest" time="0.010" />
+    <testcase name="theWeekIsMondayToSundayInclusive" classname="app.dayflow.task.DeadlineRuleTest" time="0.012" />
+    <testcase name="createAcceptsEveryDayOfTheWeekAndAnyDateInTheInbox" classname="app.dayflow.task.DeadlineRuleTest" time="0.010" />
+    <testcase name="theWeekEdgesAreInclusive" classname="app.dayflow.task.DeadlineRuleTest" time="0.006" />
+    <testcase name="anItemAtTheLimitAfterTrimmingIsAccepted" classname="app.dayflow.task.DeadlineRuleTest" time="0.008" />
+    <testcase name="theErrorsAreOnTheDueDateField" classname="app.dayflow.task.DeadlineRuleTest" time="0.003" />
+    <testcase name="checklistErrorsComeBeforeDueDateErrors" classname="app.dayflow.task.DeadlineRuleTest" time="0.009" />
+  </testsuite>
+  <testsuite name="app.dayflow.task.IsoWeekNumberTest" tests="6" failures="0" errors="0" skipped="0" time="0.054" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="weekOf28December2026IsWeek53" classname="app.dayflow.task.IsoWeekNumberTest" time="0.011" />
+    <testcase name="firstWeekOf2026StartsInDecember2025" classname="app.dayflow.task.IsoWeekNumberTest" time="0.011" />
+    <testcase name="year2021EndsWithWeek52" classname="app.dayflow.task.IsoWeekNumberTest" time="0.014" />
+    <testcase name="year2020HasWeek53" classname="app.dayflow.task.IsoWeekNumberTest" time="0.009" />
+    <testcase name="weekOf4January2027IsWeek1" classname="app.dayflow.task.IsoWeekNumberTest" time="0.004" />
+    <testcase name="december2026RowsAreWeeks49To53" classname="app.dayflow.task.IsoWeekNumberTest" time="0.005" />
+  </testsuite>
+  <testsuite name="app.dayflow.task.OccurrenceTest" tests="9" failures="0" errors="0" skipped="0" time="0.061" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="aSeriesWithNoEndRepeatsAfterEveryOccurrence" classname="app.dayflow.task.OccurrenceTest" time="0.008" />
+    <testcase name="theNextGridDateIsFoundAcrossTheYearBoundary" classname="app.dayflow.task.OccurrenceTest" time="0.003" />
+    <testcase name="aTaskIsRecurringExactlyWhenItsOccurrenceRepeatsAfter" classname="app.dayflow.task.OccurrenceTest" time="0.044" />
+    <testcase name="aSeriesStoppedAtOrBeforeTheOccurrenceDoesNotRepeatAfterIt" classname="app.dayflow.task.OccurrenceTest" time="0.000" />
+    <testcase name="aStoppedChainDoesNotRepeatAfterItsLastOccurrence" classname="app.dayflow.task.OccurrenceTest" time="0.000" />
+    <testcase name="chainContinuingChangesNothingForASeriesThatAlreadyRepeats" classname="app.dayflow.task.OccurrenceTest" time="0.000" />
+    <testcase name="theNextGridDateOfTheRuleDecidesWhetherASeriesEndingLaterStillRepeats" classname="app.dayflow.task.OccurrenceTest" time="0.000" />
+    <testcase name="chainContinuesIsOffByDefault" classname="app.dayflow.task.OccurrenceTest" time="0.000" />
+    <testcase name="aLaterActivePieceOfTheChainKeepsAnEndedSeriesRepeating" classname="app.dayflow.task.OccurrenceTest" time="0.006" />
+  </testsuite>
+  <testsuite name="app.dayflow.task.RecurrenceTest" tests="21" failures="0" errors="0" skipped="0" time="0.169" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="generationThroughIsCappedAt366DaysAfterToday" classname="app.dayflow.task.RecurrenceTest" time="0.022" />
+    <testcase name="generationThroughForAPastWeekStillCoversNextWeek" classname="app.dayflow.task.RecurrenceTest" time="0.010" />
+    <testcase name="weeklySeriesKeepsOneOccurrencePerSaturdayAcrossTheEuropeanClockChangeOf28March2027" classname="app.dayflow.task.RecurrenceTest" time="0.008" />
+    <testcase name="usingTheCatchUpFloorAsAfterStartsSixDaysBeforeToday" classname="app.dayflow.task.RecurrenceTest" time="0.009" />
+    <testcase name="aSundayWeeklySeriesAnchoredOnTheClockChangeDayStaysOnSunday" classname="app.dayflow.task.RecurrenceTest" time="0.009" />
+    <testcase name="returnsNothingWhenNoGridDateFallsInTheRange" classname="app.dayflow.task.RecurrenceTest" time="0.013" />
+    <testcase name="neverReturnsDatesBeforeTheAnchorWhateverAfterIs" classname="app.dayflow.task.RecurrenceTest" time="0.006" />
+    <testcase name="catchUpFloorIsSevenDaysBeforeToday" classname="app.dayflow.task.RecurrenceTest" time="0.004" />
+    <testcase name="generationThroughOnTheCurrentWeekReachesTheEndOfNextWeek" classname="app.dayflow.task.RecurrenceTest" time="0.006" />
+    <testcase name="anAfterThatIsNotOnTheGridStillStartsAtTheNextGridDate" classname="app.dayflow.task.RecurrenceTest" time="0.005" />
+    <testcase name="includesTheAnchorWhenAfterIsBeforeIt" classname="app.dayflow.task.RecurrenceTest" time="0.007" />
+    <testcase name="weeklyKeepsTheAnchorWeekdayAndSkipsOtherDays" classname="app.dayflow.task.RecurrenceTest" time="0.007" />
+    <testcase name="aWeeklySeriesAbsentForAMonthCatchesUpAtMostOneOccurrence" classname="app.dayflow.task.RecurrenceTest" time="0.006" />
+    <testcase name="dailyYieldsEveryDayAscendingAcrossMonthYearAndLeapDay" classname="app.dayflow.task.RecurrenceTest" time="0.006" />
+    <testcase name="excludesAfterAndIncludesThrough" classname="app.dayflow.task.RecurrenceTest" time="0.005" />
+    <testcase name="generationThroughFollowsAFutureSelectedWeek" classname="app.dayflow.task.RecurrenceTest" time="0.008" />
+    <testcase name="resultIsStableWhenCalledAgainWithTheSameArguments" classname="app.dayflow.task.RecurrenceTest" time="0.010" />
+    <testcase name="generationThroughCapBoundaryIsInclusiveAndSelectedWeeksBelowItAreNotShortened" classname="app.dayflow.task.RecurrenceTest" time="0.006" />
+    <testcase name="generationThroughCrossesTheYearBoundary" classname="app.dayflow.task.RecurrenceTest" time="0.007" />
+    <testcase name="weeklySeriesAnchoredOnSaturday26December2026GivesOne2January2027AndItLandsInTheWeekOf28December" classname="app.dayflow.task.RecurrenceTest" time="0.007" />
+    <testcase name="aSingleDayRangeOnTheGridReturnsThatDay" classname="app.dayflow.task.RecurrenceTest" time="0.008" />
+  </testsuite>
+  <testsuite name="app.dayflow.task.ReminderTest" tests="44" failures="0" errors="0" skipped="0" time="0.472" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="aReminderRecordedAsDeliveredIsNotScheduledAgainAfterAWestwardZoneChange" classname="app.dayflow.task.ReminderTest" time="0.027" />
+    <testcase name="aLondonTimeSkippedByTheSpringChangeFiresTheGapLaterAtHalfPastTwoBst" classname="app.dayflow.task.ReminderTest" time="0.013" />
+    <testcase name="theSameRulesApplyInAnotherZone" classname="app.dayflow.task.ReminderTest" time="0.007" />
+    <testcase name="aTemplateAppliedToTheDueDateItCameFromGivesTheOriginalReminder" classname="app.dayflow.task.ReminderTest" time="0.007" />
+    <testcase name="theTemplateWindowIsSixDaysEitherWayInclusiveAndNullBeyond" classname="app.dayflow.task.ReminderTest" time="0.000" />
+    <testcase name="aLondonTimeThatOccursTwiceInAutumnUsesTheEarlierOne" classname="app.dayflow.task.ReminderTest" time="0.006" />
+    <testcase name="onlyBootTimeZoneAndTimeChangesDeliverAMissedReminder" classname="app.dayflow.task.ReminderTest" time="0.012" />
+    <testcase name="aReminderThatWasChangedSinceItWasScheduledIsNotDeliveredLate" classname="app.dayflow.task.ReminderTest" time="0.008" />
+    <testcase name="theWindowConstantsAreSixDaysFiftyAlarmsAndTwentyFourHours" classname="app.dayflow.task.ReminderTest" time="0.009" />
+    <testcase name="aTemplateAppliedToADueDateGivesThatDaysReminderAcrossMonthAndYearBoundaries" classname="app.dayflow.task.ReminderTest" time="0.009" />
+    <testcase name="anEarlierReminderPushesTheLastAlarmOutAndAFinishedOneLetsTheNextBackIn" classname="app.dayflow.task.ReminderTest" time="0.050" />
+    <testcase name="creatingARepeatingTaskAndAddingARepeatToATaskThatNeverHadOneTakeTheDraftsTemplate" classname="app.dayflow.task.ReminderTest" time="0.009" />
+    <testcase name="aCompletedDeletedChangedOrReminderlessTaskHasItsAlarmCancelled" classname="app.dayflow.task.ReminderTest" time="0.008" />
+    <testcase name="aFutureReminderIsScheduledAtItsResolvedInstantInTheCurrentZone" classname="app.dayflow.task.ReminderTest" time="0.005" />
+    <testcase name="theScheduleIsEarliestFirstWithTiesByTaskId" classname="app.dayflow.task.ReminderTest" time="0.009" />
+    <testcase name="everyOtherReasonKeepsAMissedReminderPendingAndLeavesItsAlarmAlone" classname="app.dayflow.task.ReminderTest" time="0.011" />
+    <testcase name="theScheduledRecordIsExactlyTheRemindersToHaveAlarmsFor" classname="app.dayflow.task.ReminderTest" time="0.008" />
+    <testcase name="aDraftReminderFitsTheTemplateWhenItIsWithinSixDaysOfTheDueDateOrHasNothingToMeasure" classname="app.dayflow.task.ReminderTest" time="0.006" />
+    <testcase name="aReminderRecordedAsDeliveredIsNotDeliveredLateEither" classname="app.dayflow.task.ReminderTest" time="0.007" />
+    <testcase name="aTemplateIsTheDayOffsetAndTimeOfAReminderFromItsDueDate" classname="app.dayflow.task.ReminderTest" time="0.004" />
+    <testcase name="missedRemindersAreDeliveredEarliestFirst" classname="app.dayflow.task.ReminderTest" time="0.007" />
+    <testcase name="theMissedWindowIsMeasuredAtTheCurrentZonesInstant" classname="app.dayflow.task.ReminderTest" time="0.008" />
+    <testcase name="reminderMinuteDropsSecondsAndNanosecondsOnly" classname="app.dayflow.task.ReminderTest" time="0.009" />
+    <testcase name="aMissedReminderOlderThanTheWindowIsDroppedForEveryReason" classname="app.dayflow.task.ReminderTest" time="0.013" />
+    <testcase name="thisAndFollowingTakesATemplateOnlyWhenTheReminderItselfChanged" classname="app.dayflow.task.ReminderTest" time="0.009" />
+    <testcase name="theSameWallClockResolvesToDifferentInstantsInDifferentZones" classname="app.dayflow.task.ReminderTest" time="0.005" />
+    <testcase name="aReminderAtExactlyNowIsAlreadyPastButOneSecondAheadIsStillScheduled" classname="app.dayflow.task.ReminderTest" time="0.007" />
+    <testcase name="timesOutsideTheChangeKeepTheirWallClockOnBothSides" classname="app.dayflow.task.ReminderTest" time="0.008" />
+    <testcase name="addingARepeatAgainToAStoppedSeriesAlwaysTakesTheDraftsReminderWhateverTheScope" classname="app.dayflow.task.ReminderTest" time="0.007" />
+    <testcase name="aMissedReminderOfACompletedTaskIsNotDelivered" classname="app.dayflow.task.ReminderTest" time="0.009" />
+    <testcase name="aGroupOfRemindersAtOneInstantIsNeverCutAtTheCap" classname="app.dayflow.task.ReminderTest" time="0.025" />
+    <testcase name="aReminderAtMostTwentyFourHoursLateIsDeliveredAndOlderOnesAreDropped" classname="app.dayflow.task.ReminderTest" time="0.013" />
+    <testcase name="aDraftWithoutARepeatNeverTakesATemplate" classname="app.dayflow.task.ReminderTest" time="0.011" />
+    <testcase name="aTemplateTakesTheTimeToTheMinute" classname="app.dayflow.task.ReminderTest" time="0.008" />
+    <testcase name="aDeliveredRecordDoesNotStopAChangedReminderOfTheSameTask" classname="app.dayflow.task.ReminderTest" time="0.020" />
+    <testcase name="theReminderComparisonIsAtMinutePrecision" classname="app.dayflow.task.ReminderTest" time="0.011" />
+    <testcase name="aCustomLimitIsHonoured" classname="app.dayflow.task.ReminderTest" time="0.009" />
+    <testcase name="aPastReminderThatWasNeverScheduledIsNeverDeliveredWhateverTheReason" classname="app.dayflow.task.ReminderTest" time="0.005" />
+    <testcase name="theOffsetIsCountedInCalendarDaysNotHours" classname="app.dayflow.task.ReminderTest" time="0.010" />
+    <testcase name="noMoreThanFiftyAlarmsAreScheduledAndTheEarliestWin" classname="app.dayflow.task.ReminderTest" time="0.022" />
+    <testcase name="completedTasksAndTasksWithoutAReminderAreNeverScheduled" classname="app.dayflow.task.ReminderTest" time="0.007" />
+    <testcase name="aTemplateRejectsAnOffsetBeyondSixDaysAndATimeWithSeconds" classname="app.dayflow.task.ReminderTest" time="0.004" />
+    <testcase name="aTaskIsInAtMostOneOfScheduleCancelAndForgetAndEveryDeliveryIsAlsoCancelled" classname="app.dayflow.task.ReminderTest" time="0.022" />
+    <testcase name="thisOccurrenceNeverTakesATemplate" classname="app.dayflow.task.ReminderTest" time="0.008" />
+  </testsuite>
+  <testsuite name="app.dayflow.task.SeriesStartTest" tests="25" failures="0" errors="0" skipped="0" time="0.174" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="onSaturdayADatedSeriesMovesOneWeekWithItsDeadline" classname="app.dayflow.task.SeriesStartTest" time="0.010" />
+    <testcase name="aSaveThatChangesTheWeekKeepsTheDecision003Rules" classname="app.dayflow.task.SeriesStartTest" time="0.008" />
+    <testcase name="aWeekdayGridHasOnlyTheSelectedDaysOnOrAfterItsAnchor" classname="app.dayflow.task.SeriesStartTest" time="0.007" />
+    <testcase name="aDeadlineOnAnUnselectedDayKeepsItsOffset" classname="app.dayflow.task.SeriesStartTest" time="0.007" />
+    <testcase name="repeatsAfterUsesTheWeekdayGrid" classname="app.dayflow.task.SeriesStartTest" time="0.003" />
+    <testcase name="theNextWeekdayOccurrenceSkipsUnselectedDaysAndWeekends" classname="app.dayflow.task.SeriesStartTest" time="0.007" />
+    <testcase name="aWeekdayOccurrenceIsOnTheGridOnlyOnSelectedDaysFromTheAnchor" classname="app.dayflow.task.SeriesStartTest" time="0.005" />
+    <testcase name="aPastDeadlineIsKeptAndTheRowGoesToTheFirstSlotFromToday" classname="app.dayflow.task.SeriesStartTest" time="0.007" />
+    <testcase name="onceAWeekSplitsKeepTheV6Anchor" classname="app.dayflow.task.SeriesStartTest" time="0.004" />
+    <testcase name="aDailySeriesStartsTodayInTheCurrentWeek" classname="app.dayflow.task.SeriesStartTest" time="0.006" />
+    <testcase name="anInheritedSplitReminderKeepsItsOffsetFromItsBase" classname="app.dayflow.task.SeriesStartTest" time="0.006" />
+    <testcase name="undatedMonWedFriCreatedOnMondayStartsThatMonday" classname="app.dayflow.task.SeriesStartTest" time="0.007" />
+    <testcase name="anExplicitlyPickedSplitReminderIsKeptAsEntered" classname="app.dayflow.task.SeriesStartTest" time="0.009" />
+    <testcase name="undatedOnThursdayStartsOnFridayAndOnSaturdayMovesToNextMonday" classname="app.dayflow.task.SeriesStartTest" time="0.008" />
+    <testcase name="aRenameOfARowMovedToALaterWeekAnchorsAtItsOccurrenceDate" classname="app.dayflow.task.SeriesStartTest" time="0.006" />
+    <testcase name="aDatedChooseDaysSeriesPlacesTheRowOnItsDeadline" classname="app.dayflow.task.SeriesStartTest" time="0.003" />
+    <testcase name="aGeneratedDeadlineIsTheOccurrencePlusTheOffsetClampedToItsSunday" classname="app.dayflow.task.SeriesStartTest" time="0.007" />
+    <testcase name="aFridayChangeToTueThuMovesTheRowAWeekWithItsDeadline" classname="app.dayflow.task.SeriesStartTest" time="0.010" />
+    <testcase name="theOffsetIsZeroOnASelectedDayAndMeasuredFromTheLatestEarlierSlotOtherwise" classname="app.dayflow.task.SeriesStartTest" time="0.011" />
+    <testcase name="onceAWeekHasNoSlots" classname="app.dayflow.task.SeriesStartTest" time="0.009" />
+    <testcase name="aScheduleChangeOfAMovedRowFloorsAtItsOccurrenceDateAndNeverRelocates" classname="app.dayflow.task.SeriesStartTest" time="0.009" />
+    <testcase name="aRestartIsRaisedToTheChainPosition" classname="app.dayflow.task.SeriesStartTest" time="0.005" />
+    <testcase name="aWeekEntirelyBeforeTodayMovesToTheFirstSlotFromTodayByWholeWeeks" classname="app.dayflow.task.SeriesStartTest" time="0.007" />
+    <testcase name="aMovedRowWhoseDeadlineChangesStaysOnItsOccurrenceDate" classname="app.dayflow.task.SeriesStartTest" time="0.005" />
+    <testcase name="aSeriesStartKeepsAnExplicitUndatedReminderAndMovesTheOthersWithTheRow" classname="app.dayflow.task.SeriesStartTest" time="0.008" />
+  </testsuite>
+  <testsuite name="app.dayflow.task.SeriesStartYearBoundaryTest" tests="6" failures="0" errors="0" skipped="0" time="0.052" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="aWeekThatStraddlesTheYearEndKeepsItsDaysInOneWeek" classname="app.dayflow.task.SeriesStartYearBoundaryTest" time="0.011" />
+    <testcase name="onSaturdayOfWeek52AnUndatedSeriesMovesToMondayOfWeek53" classname="app.dayflow.task.SeriesStartYearBoundaryTest" time="0.008" />
+    <testcase name="aDatedSeriesMovesItsDeadlineOverTheYearEnd" classname="app.dayflow.task.SeriesStartYearBoundaryTest" time="0.010" />
+    <testcase name="anUndatedDailySeriesStartsTodayOnTheLastDayOfAWeekAndOnTheFirstOfTheNext" classname="app.dayflow.task.SeriesStartYearBoundaryTest" time="0.006" />
+    <testcase name="onSundayOfWeek53AnUndatedSeriesMovesToMondayOfWeek1" classname="app.dayflow.task.SeriesStartYearBoundaryTest" time="0.010" />
+    <testcase name="aDatedDailySeriesInAFutureWeekIsOffsetZero" classname="app.dayflow.task.SeriesStartYearBoundaryTest" time="0.007" />
+  </testsuite>
+  <testsuite name="app.dayflow.task.TaskChecklistPlanTest" tests="8" failures="0" errors="0" skipped="0" time="0.049" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="aTickThatLeavesItemsOutstandingChangesOnlyThatItem" classname="app.dayflow.task.TaskChecklistPlanTest" time="0.009" />
+    <testcase name="completingAnEmptyChecklistChangesNoItems" classname="app.dayflow.task.TaskChecklistPlanTest" time="0.006" />
+    <testcase name="completingAndReopeningTwiceIsStable" classname="app.dayflow.task.TaskChecklistPlanTest" time="0.007" />
+    <testcase name="theLastTickCompletesAndFlagsOnlyTheCompletingItem" classname="app.dayflow.task.TaskChecklistPlanTest" time="0.007" />
+    <testcase name="anUntickClearsTheItemEveryFlagAndReopens" classname="app.dayflow.task.TaskChecklistPlanTest" time="0.003" />
+    <testcase name="aRequestMatchingTheItemsStateOrAnUnknownIdChangesNothing" classname="app.dayflow.task.TaskChecklistPlanTest" time="0.006" />
+    <testcase name="aReopenUnticksTheFlaggedItemsAndKeepsTheHandMadeTicks" classname="app.dayflow.task.TaskChecklistPlanTest" time="0.006" />
+    <testcase name="aManualCompletionTicksAndFlagsOnlyTheOutstandingItems" classname="app.dayflow.task.TaskChecklistPlanTest" time="0.005" />
+  </testsuite>
+  <testsuite name="app.dayflow.task.TaskInputValidationTest" tests="28" failures="0" errors="0" skipped="0" time="0.246" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="countCodePointsCountsCombinedEmojiByCodePoint" classname="app.dayflow.task.TaskInputValidationTest" time="0.010" />
+    <testcase name="allFieldErrorsAreReportedTogetherInFieldOrder" classname="app.dayflow.task.TaskInputValidationTest" time="0.010" />
+    <testcase name="blankNotesOverTheLimitAreAbsentNotAnError" classname="app.dayflow.task.TaskInputValidationTest" time="0.028" />
+    <testcase name="titleInternalWhitespaceAndLineBreaksArePreserved" classname="app.dayflow.task.TaskInputValidationTest" time="0.007" />
+    <testcase name="errorInOneFieldDoesNotHideErrorsInOthers" classname="app.dayflow.task.TaskInputValidationTest" time="0.010" />
+    <testcase name="countCodePointsOfEmptyStringIsZero" classname="app.dayflow.task.TaskInputValidationTest" time="0.011" />
+    <testcase name="notesOf10001CodePointsAreRejected" classname="app.dayflow.task.TaskInputValidationTest" time="0.008" />
+    <testcase name="missingCategoryIsRejected" classname="app.dayflow.task.TaskInputValidationTest" time="0.006" />
+    <testcase name="notesOf10000CodePointsAreValid" classname="app.dayflow.task.TaskInputValidationTest" time="0.007" />
+    <testcase name="longWhitespaceOnlyTitleReportsBlankNotTooLong" classname="app.dayflow.task.TaskInputValidationTest" time="0.006" />
+    <testcase name="errorFieldsMatchTheirVariants" classname="app.dayflow.task.TaskInputValidationTest" time="0.003" />
+    <testcase name="notesLengthIncludesLineBreaksAndOuterWhitespace" classname="app.dayflow.task.TaskInputValidationTest" time="0.008" />
+    <testcase name="blankNotesAreTreatedAsAbsent" classname="app.dayflow.task.TaskInputValidationTest" time="0.006" />
+    <testcase name="titleLimitCountsCodePointsNotUtf16Units" classname="app.dayflow.task.TaskInputValidationTest" time="0.010" />
+    <testcase name="titleLengthIsMeasuredAfterTrimming" classname="app.dayflow.task.TaskInputValidationTest" time="0.004" />
+    <testcase name="notesLimitCountsCodePointsNotUtf16Units" classname="app.dayflow.task.TaskInputValidationTest" time="0.010" />
+    <testcase name="validInputReturnsNormalizedValues" classname="app.dayflow.task.TaskInputValidationTest" time="0.007" />
+    <testcase name="countCodePointsCountsSurrogatePairOnce" classname="app.dayflow.task.TaskInputValidationTest" time="0.005" />
+    <testcase name="titleOf201CodePointsIsRejected" classname="app.dayflow.task.TaskInputValidationTest" time="0.007" />
+    <testcase name="countCodePointsCountsAsciiAndBmpCharactersOnce" classname="app.dayflow.task.TaskInputValidationTest" time="0.014" />
+    <testcase name="titleOf200CodePointsIsValid" classname="app.dayflow.task.TaskInputValidationTest" time="0.011" />
+    <testcase name="unknownCategoryIdsAreRejectedWithTheRawId" classname="app.dayflow.task.TaskInputValidationTest" time="0.010" />
+    <testcase name="absentNotesAreNull" classname="app.dayflow.task.TaskInputValidationTest" time="0.010" />
+    <testcase name="multilineNotesArePreservedExactly" classname="app.dayflow.task.TaskInputValidationTest" time="0.008" />
+    <testcase name="whitespaceOnlyTitleIsRejected" classname="app.dayflow.task.TaskInputValidationTest" time="0.008" />
+    <testcase name="countCodePointsCountsUnpairedSurrogatesIndividually" classname="app.dayflow.task.TaskInputValidationTest" time="0.006" />
+    <testcase name="titleOuterWhitespaceIsTrimmed" classname="app.dayflow.task.TaskInputValidationTest" time="0.007" />
+    <testcase name="emptyTitleIsRejected" classname="app.dayflow.task.TaskInputValidationTest" time="0.009" />
+  </testsuite>
+  <testsuite name="app.dayflow.task.TaskOrderingDueDateTest" tests="10" failures="0" errors="0" skipped="0" time="0.078" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="completingATaskMovesItBehindTheUnfinishedAndReopeningRestoresItsPlace" classname="app.dayflow.task.TaskOrderingDueDateTest" time="0.012" />
+    <testcase name="equalDeadlinesAreBrokenByCreatedAtThenById" classname="app.dayflow.task.TaskOrderingDueDateTest" time="0.004" />
+    <testcase name="orderIsIndependentOfInputOrder" classname="app.dayflow.task.TaskOrderingDueDateTest" time="0.010" />
+    <testcase name="datedUnfinishedComeBeforeUndatedUnfinishedBeforeCompleted" classname="app.dayflow.task.TaskOrderingDueDateTest" time="0.007" />
+    <testcase name="categoryOrderStillComesFirst" classname="app.dayflow.task.TaskOrderingDueDateTest" time="0.009" />
+    <testcase name="completedTasksKeepTheCreatedAtThenIdOrder" classname="app.dayflow.task.TaskOrderingDueDateTest" time="0.007" />
+    <testcase name="aCompletedTaskWithAnOverdueDeadlineSortsWithTheCompletedNotAmongTheDatedUnfinished" classname="app.dayflow.task.TaskOrderingDueDateTest" time="0.008" />
+    <testcase name="completedTasksIgnoreTheirDeadlineAndKeepCreationOrder" classname="app.dayflow.task.TaskOrderingDueDateTest" time="0.006" />
+    <testcase name="undatedUnfinishedKeepTheCreatedAtThenIdOrder" classname="app.dayflow.task.TaskOrderingDueDateTest" time="0.007" />
+    <testcase name="datedUnfinishedAreOrderedByEarliestDeadlineWhateverTheirCreationOrder" classname="app.dayflow.task.TaskOrderingDueDateTest" time="0.008" />
+  </testsuite>
+  <testsuite name="app.dayflow.task.TaskOrderingTest" tests="6" failures="0" errors="0" skipped="0" time="0.046" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="ordersByCreatedAtWithinCompletionGroup" classname="app.dayflow.task.TaskOrderingTest" time="0.009" />
+    <testcase name="ordersIncompleteBeforeCompleteWithinCategory" classname="app.dayflow.task.TaskOrderingTest" time="0.005" />
+    <testcase name="orderIsIndependentOfInputOrder" classname="app.dayflow.task.TaskOrderingTest" time="0.008" />
+    <testcase name="breaksCreatedAtTiesById" classname="app.dayflow.task.TaskOrderingTest" time="0.004" />
+    <testcase name="completedTasksAreOrderedByCreatedAtNotCompletedAt" classname="app.dayflow.task.TaskOrderingTest" time="0.008" />
+    <testcase name="ordersByCategoryCatalogOrder" classname="app.dayflow.task.TaskOrderingTest" time="0.012" />
+  </testsuite>
+  <testsuite name="app.dayflow.task.TaskTest" tests="4" failures="0" errors="0" skipped="0" time="0.032" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="categoryIdExposesCatalogId" classname="app.dayflow.task.TaskTest" time="0.009" />
+    <testcase name="isCompletedIsDerivedFromCompletedAt" classname="app.dayflow.task.TaskTest" time="0.005" />
+    <testcase name="randomTaskIdIsCanonicalLowercaseUuid" classname="app.dayflow.task.TaskTest" time="0.007" />
+    <testcase name="randomTaskIdsDiffer" classname="app.dayflow.task.TaskTest" time="0.011" />
+  </testsuite>
+  <testsuite name="app.dayflow.task.WeekStartTest" tests="13" failures="0" errors="0" skipped="0" time="0.121" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="containingIsIdempotentForMonday" classname="app.dayflow.task.WeekStartTest" time="0.007" />
+    <testcase name="nextAndPreviousCrossLeapFebruary" classname="app.dayflow.task.WeekStartTest" time="0.008" />
+    <testcase name="containingCrossesMonthBoundary" classname="app.dayflow.task.WeekStartTest" time="0.007" />
+    <testcase name="nextAndPreviousCrossYearBoundary" classname="app.dayflow.task.WeekStartTest" time="0.009" />
+    <testcase name="compareToFollowsDate" classname="app.dayflow.task.WeekStartTest" time="0.004" />
+    <testcase name="currentUsesLocalDateOfInjectedTimeZone" classname="app.dayflow.task.WeekStartTest" time="0.014" />
+    <testcase name="containingCrossesYearBoundary" classname="app.dayflow.task.WeekStartTest" time="0.005" />
+    <testcase name="containingHandlesLeapDays" classname="app.dayflow.task.WeekStartTest" time="0.006" />
+    <testcase name="containingNormalizesEveryWeekdayToMonday" classname="app.dayflow.task.WeekStartTest" time="0.006" />
+    <testcase name="currentChangesAtLocalMidnightBetweenSundayAndMonday" classname="app.dayflow.task.WeekStartTest" time="0.006" />
+    <testcase name="endDateIsSunday" classname="app.dayflow.task.WeekStartTest" time="0.009" />
+    <testcase name="toStringIsIsoDate" classname="app.dayflow.task.WeekStartTest" time="0.008" />
+    <testcase name="nextThenPreviousStayOnMondays" classname="app.dayflow.task.WeekStartTest" time="0.032" />
+  </testsuite>
+  <testsuite name="app.dayflow.theme.DayflowThemeTest" tests="15" failures="0" errors="0" skipped="0" time="0.131" timestamp="2026-12-07T18:41:25" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="contrastHelperMatchesKnownWcagValues" classname="app.dayflow.theme.DayflowThemeTest" time="0.014" />
+    <testcase name="snackbarAndBannerRolesDifferFromTheMaterialBaseline" classname="app.dayflow.theme.DayflowThemeTest" time="0.007" />
+    <testcase name="categoryNameIs18Over24SemiBold" classname="app.dayflow.theme.DayflowThemeTest" time="0.007" />
+    <testcase name="darkPaletteMatchesDesignTable" classname="app.dayflow.theme.DayflowThemeTest" time="0.007" />
+    <testcase name="lightControlsMeetNonTextContrast" classname="app.dayflow.theme.DayflowThemeTest" time="0.010" />
+    <testcase name="darkSchemeMapsPaletteOntoMaterialRoles" classname="app.dayflow.theme.DayflowThemeTest" time="0.007" />
+    <testcase name="darkTextPairsMeetNormalTextContrast" classname="app.dayflow.theme.DayflowThemeTest" time="0.010" />
+    <testcase name="inversePrimaryIsTheOtherThemesPrimary" classname="app.dayflow.theme.DayflowThemeTest" time="0.006" />
+    <testcase name="darkControlsMeetNonTextContrast" classname="app.dayflow.theme.DayflowThemeTest" time="0.010" />
+    <testcase name="lightSchemeMapsPaletteOntoMaterialRoles" classname="app.dayflow.theme.DayflowThemeTest" time="0.012" />
+    <testcase name="countIs14Over20MediumWithTabularNumerals" classname="app.dayflow.theme.DayflowThemeTest" time="0.008" />
+    <testcase name="darkInverseAndErrorContainerRolesAreExplicit" classname="app.dayflow.theme.DayflowThemeTest" time="0.008" />
+    <testcase name="lightInverseAndErrorContainerRolesAreExplicit" classname="app.dayflow.theme.DayflowThemeTest" time="0.007" />
+    <testcase name="lightTextPairsMeetNormalTextContrast" classname="app.dayflow.theme.DayflowThemeTest" time="0.009" />
+    <testcase name="lightPaletteMatchesDesignTable" classname="app.dayflow.theme.DayflowThemeTest" time="0.009" />
+  </testsuite>
+</testsuites>
