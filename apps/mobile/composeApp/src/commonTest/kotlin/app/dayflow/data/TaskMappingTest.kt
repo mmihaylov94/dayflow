@@ -1,6 +1,8 @@
 package app.dayflow.data
 
 import app.dayflow.task.Category
+import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
@@ -10,6 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 
 class TaskMappingTest {
@@ -106,5 +109,32 @@ class TaskMappingTest {
         val now = clock.nowForStorage()
         assertEquals(Instant.fromEpochSeconds(1_796_634_000L, 123_000_000), now)
         assertEquals(now, Instant.fromEpochMilliseconds(now.toStorage()))
+    }
+    // Schedules (schema v7): weekdays are ascending ISO day numbers; a malformed value fails loudly, as an unknown rule does.
+
+    @Test
+    fun weekdaysAreStoredAsAscendingIsoNumbersAndReadBack() {
+        val days = setOf(DayOfWeek.FRIDAY, DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)
+        assertEquals("1,3,5", days.toWeekdaysStorage())
+        assertEquals(null, emptySet<DayOfWeek>().toWeekdaysStorage())
+        assertEquals(days, weekdaysFromStorage("1,3,5", "test"))
+        assertEquals(emptySet(), weekdaysFromStorage(null, "test"))
+    }
+
+    @Test
+    fun aSeriesRowReadsItsWeekdaysIntoTheOccurrence() {
+        val row = entity().copy(seriesId = "s1", occurrenceDate = "2026-12-09")
+        val task = row.toTask(repeatRule = "weekdays", seriesWeekdays = "1,3,5")
+        assertEquals(RepeatSchedule(RepeatRule.WEEKDAYS, setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)), task.occurrence?.schedule)
+        assertEquals(RepeatSchedule(RepeatRule.DAILY), row.toTask(repeatRule = "daily").occurrence?.schedule)
+    }
+
+    @Test
+    fun malformedWeekdaysFailLoudly() {
+        listOf("", "0", "8", "1,,3", "3,1", "1,1", "mon", " 1").forEach { value ->
+            assertFailsWith<IllegalStateException>(value) { weekdaysFromStorage(value, "Series s1") }
+        }
+        val row = entity().copy(seriesId = "s1", occurrenceDate = "2026-12-09")
+        assertFailsWith<IllegalStateException> { row.toTask(repeatRule = "weekdays", seriesWeekdays = "5,1") }
     }
 }

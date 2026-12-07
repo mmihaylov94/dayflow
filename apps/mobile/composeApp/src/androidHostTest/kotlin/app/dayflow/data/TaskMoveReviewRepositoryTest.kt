@@ -426,7 +426,7 @@ class TaskMoveReviewRepositoryTest {
 
     @Test
     fun aDailySeriesMoveLeavesTheOtherDaysAlone() = runTest {
-        harness.createDaily("2026-11-30")
+        harness.createDaily("2026-11-30", today = "2026-11-30")
         harness.prepare("2026-11-30", "2026-12-06")
         val missed = harness.taskOn("2026-12-02")
         val daysBefore = occurrenceDatesIn()

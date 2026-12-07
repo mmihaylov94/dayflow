@@ -578,7 +578,12 @@ class TaskSeriesOperationsTest {
         ).task
 
         assertEquals(done.completedAt, recurring.completedAt)
-        assertEquals(1, allTasks().size)
+        // Plan revision 003 section A: the new daily series completes its first week (Sat 5 to Sun 6 Dec) at once; the
+        // generated 6 Dec occurrence is a separate, unfinished row.
+        assertEquals(2, allTasks().size)
+        val generated = allTasks().single { it.id != one.id }
+        assertEquals(date("2026-12-06"), generated.occurrence?.occurrenceDate)
+        assertNull(generated.completedAt)
     }
 
     @Test

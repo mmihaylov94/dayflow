@@ -124,8 +124,10 @@ class TaskOperationsParityTest {
         refused("create repeat reminder -7") {
             ops.createTask(draft("G", nextWeek, due = "2026-12-20", reminder = "2026-12-13T08:00", repeat = RepeatRule.DAILY), clock.today(), TaskId.random())
         }
+        // Once per week: a Daily series would generate the rest of its first week (plan revision 003 section A), which
+        // the fake's row-level recurrence does not model; the window rule is the same for every rule.
         refused("create repeat reminder +6 is accepted") {
-            ops.createTask(draft("H", nextWeek, due = "2026-12-20", reminder = "2026-12-26T08:00", repeat = RepeatRule.DAILY), clock.today(), TaskId.random())
+            ops.createTask(draft("H", nextWeek, due = "2026-12-20", reminder = "2026-12-26T08:00", repeat = RepeatRule.WEEKLY), clock.today(), TaskId.random())
         }
         refused("this and following reminder out of window") {
             ops.editTask(e.id, draft("F weekly", current, due = "2026-12-11", reminder = "2026-12-01T08:00", repeat = RepeatRule.WEEKLY), ChangeScope.THIS_AND_FOLLOWING, clock.today())

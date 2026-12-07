@@ -198,7 +198,7 @@ class TaskOccurrenceGenerationTest {
 
     @Test
     fun generatedPastOccurrencesAppearInTheDueQuery() = runTest {
-        harness.createDaily("2026-12-01")
+        harness.createDaily("2026-12-01", today = "2026-12-01") // the series existed from 1 Dec
         harness.prepare(today = "2026-12-03", through = "2026-12-06")
 
         val due = awaitMatching(repository.observeUnfinishedDueThrough(date("2026-12-03"))) { true }
@@ -234,7 +234,7 @@ class TaskOccurrenceGenerationTest {
 
     @Test
     fun deletedOccurrenceIsNeverGeneratedAgain() = runTest {
-        harness.createDaily("2026-12-01")
+        harness.createDaily("2026-12-01", today = "2026-12-01")
         harness.prepare(today = "2026-12-01", through = "2026-12-06")
         repository.deleteTask(harness.taskOn("2026-12-03").id)
         repository.deleteTask(harness.taskOn("2026-12-06").id)
@@ -297,7 +297,7 @@ class TaskOccurrenceGenerationTest {
 
     @Test
     fun dailyCatchUpAfterLongAbsenceKeepsEarlierStoredRows() = runTest {
-        harness.createDaily("2026-11-01")
+        harness.createDaily("2026-11-01", today = "2026-11-01") // created on 1 Nov, a Sunday: its first week is that day
         harness.prepare(today = "2026-11-01", through = "2026-11-03") // rows stored before the absence
 
         harness.prepare(today = "2026-12-05", through = "2026-12-07")
@@ -321,7 +321,7 @@ class TaskOccurrenceGenerationTest {
 
     @Test
     fun sevenDaysAgoIsOutsideAndSixDaysAgoInsideTheWindow() = runTest {
-        harness.createDaily("2026-11-01")
+        harness.createDaily("2026-11-01", today = "2026-11-01")
 
         harness.prepare(today = "2026-12-05", through = "2026-12-05")
 

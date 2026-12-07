@@ -94,7 +94,7 @@ data class Occurrence(
      * from a later one with nothing active after it (F-5).
      */
     val repeatsAfter: Boolean
-        get() = seriesUntil == null || nextOccurrenceDate(rule, occurrenceDate) <= seriesUntil || chainContinues
+        get() = seriesUntil == null || nextOccurrenceDate(schedule, occurrenceDate) <= seriesUntil || chainContinues
 }
 
 /**
@@ -141,12 +141,13 @@ data class Task(
  * at minute precision ([reminderMinute]). [contentMode] selects what is stored in the Notes slot (U-2): [notes] or the
  * [checklist] items in draft order, which [validateTaskDraft] checks together with the week-bounded deadline.
  *
+ * A repeat's deadline is optional (schema v7): an undated repeat generates undated occurrences ([seriesStart]).
+ *
  * Preconditions, checked by every [app.dayflow.data.TaskOperations] implementation before any write:
- * - a non-null [repeat] requires a non-null [dueDate], which becomes the series anchor, and a non-null [weekStart]
- *   (schema v7, slice A1, drops the due date requirement);
- * - until slice A1 makes generation schedule-aware, [repeat] is not [RepeatRule.WEEKDAYS];
+ * - a non-null [repeat] requires a non-null [weekStart];
  * - when the save takes the series reminder template from the draft ([takesReminderTemplateFromDraft]), [reminderAt]
- *   is within the template window ([draftReminderFitsTemplate]).
+ *   is within the template window of its base: the deadline ([draftReminderFitsTemplate]) or, for an undated repeat,
+ *   the edited row's occurrence date ([reminderTemplateFor]).
  */
 data class TaskDraft(
     val title: String,

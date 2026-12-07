@@ -227,7 +227,7 @@ class TaskMigrationV3Test {
         opened.repository.getTask(id(1)) // forces the open and the migration
         databases.close(opened.database)
 
-        assertEquals(6L, userVersion(name))
+        assertEquals(7L, userVersion(name))
         val reopened = open(name)
         assertEquals(taskRows.sortedBy { it[0] }, reopened.database.v2Tasks())
     }
@@ -411,16 +411,16 @@ class TaskMigrationV3Test {
     fun aNewerDatabaseVersionIsNotWiped() = runTest {
         val name = databases.newName()
         createV2Database(name)
-        // current schema version (6) + 1: a file written by a newer app version than this build knows (AC-73)
-        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 7") }
+        // current schema version (7) + 1: a file written by a newer app version than this build knows (AC-73)
+        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 8") }
 
         val database = databases.open(name)
         val failure = assertFailsWith<IllegalStateException> { TaskRepository(database, clock).getTask(id(1)) }
         // Room's missing-migration (downgrade) failure, not some other error: it names the two versions.
         val reasons = generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.toList()
         assertTrue(
-            reasons.any { it.contains("from 7 to 6") && it.contains("migration", ignoreCase = true) },
-            "expected Room's missing-migration failure from 7 to 6 but got $reasons",
+            reasons.any { it.contains("from 8 to 7") && it.contains("migration", ignoreCase = true) },
+            "expected Room's missing-migration failure from 8 to 7 but got $reasons",
         )
         databases.close(database)
 
@@ -440,7 +440,7 @@ class TaskMigrationV3Test {
 
         val database = databases.open(name)
 
-        // AC-73: the v2 file reaches v6 with the Lists and checklist tables empty and usable (the Lists migration test covers v4).
+        // AC-73: the v2 file reaches v7 with the Lists and checklist tables empty and usable (the Lists migration test covers v4).
         database.assertListTablesAreNewAndUsable(clock)
     }
 }
