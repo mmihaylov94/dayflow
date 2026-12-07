@@ -177,9 +177,9 @@ internal fun SubtaskRows(
 /**
  * One compact inline subtask row (prototype `.subinput`, F2): a borderless single-line field at least 48 dp high with a
  * leading marker (a small ring, or a check mark for a checked stored subtask, whose ticks are made on the details
- * page). A subtask row has a hairline divider under it and a light tint while focused; the trailing row is a filled,
- * rounded "Add subtask" field. The field carries "Subtask N" as its accessible hint and Next moves on. [target] is set
- * on the row Save focuses.
+ * page). A subtask row has a hairline divider under it (red with an error, focused or not) and a light tint while
+ * focused; the trailing row is a filled, rounded "Add subtask" field. The field carries "Subtask N" as its accessible
+ * hint and Next moves on. [target] is set on the row Save focuses.
  */
 @Composable
 private fun SubtaskRow(
@@ -197,13 +197,17 @@ private fun SubtaskRow(
     val interaction = remember { MutableInteractionSource() }
     val isFocused by interaction.collectIsFocusedAsState()
     val divider = if (errorText != null) colors.error else colors.outlineVariant
-    val rowStyle = when {
-        isTrailing -> Modifier.padding(top = 4.dp).background(colors.surfaceVariant.copy(alpha = 0.6f), ItemFieldShape)
-        isFocused -> Modifier.background(colors.primary.copy(alpha = 0.06f), ItemFieldShape)
-        else -> Modifier.drawBehind {
-            val stroke = 1.dp.toPx()
-            drawLine(divider, Offset(0f, size.height - stroke / 2), Offset(size.width, size.height - stroke / 2), stroke)
-        }
+    // A subtask row always keeps its divider, so an error's red line stays while the row is focused (R5); the focus
+    // tint is drawn under it.
+    val rowStyle = if (isTrailing) {
+        Modifier.padding(top = 4.dp).background(colors.surfaceVariant.copy(alpha = 0.6f), ItemFieldShape)
+    } else {
+        Modifier
+            .then(if (isFocused) Modifier.background(colors.primary.copy(alpha = 0.06f), ItemFieldShape) else Modifier)
+            .drawBehind {
+                val stroke = 1.dp.toPx()
+                drawLine(divider, Offset(0f, size.height - stroke / 2), Offset(size.width, size.height - stroke / 2), stroke)
+            }
     }
     Column(Modifier.fillMaxWidth()) {
         Row(

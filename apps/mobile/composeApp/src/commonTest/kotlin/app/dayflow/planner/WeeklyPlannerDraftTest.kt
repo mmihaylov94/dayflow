@@ -552,6 +552,54 @@ class WeeklyPlannerDraftTest {
         assertEquals(0, tasks.editCalls)
     }
 
+    // Re-review R4: a stored checklist update after the load (a tick) does not push back a pending draft write
+
+    @Test
+    fun aTickAfterTheChecklistLoadedDoesNotDelayThePendingDraftWrite() = runTest {
+        seedShopping()
+        val drafts = FakeEditorDraftStore()
+        val vm = process(drafts)
+        runCurrent()
+        vm.startEditing(shopping.copy(contentMode = TaskContentMode.CHECKLIST))
+        settle()
+        assertTrue(vm.editor.isChecklistLoaded)
+        val written = drafts.saveCalls
+
+        vm.updateTitle("Weekly shop")
+        advanceTimeBy(DRAFT_DEBOUNCE.inWholeMilliseconds - 100)
+        tasks.setChecklistItemChecked(ChecklistItemId("x1"), checked = true)
+        runCurrent()
+        assertTrue(vm.editor.isItemChecked(ChecklistItemId("x1")), "the tick reached the editor")
+        advanceTimeBy(101)
+        runCurrent()
+
+        assertEquals(written + 1, drafts.saveCalls, "written one debounce after the title change")
+        assertEquals("Weekly shop", drafts.stored?.title)
+    }
+
+    @Test
+    fun aTickDuringAStopFlushLetsTheFlushFinish() = runTest {
+        seedShopping()
+        val drafts = FakeEditorDraftStore()
+        val vm = process(drafts)
+        runCurrent()
+        vm.startEditing(shopping.copy(contentMode = TaskContentMode.CHECKLIST))
+        settle()
+        vm.updateTitle("Weekly shop")
+        drafts.saveGate = CompletableDeferred()
+        vm.flushDraft()
+        runCurrent()
+        val flushes = drafts.saveCalls
+
+        tasks.setChecklistItemChecked(ChecklistItemId("x1"), checked = true)
+        runCurrent()
+        drafts.saveGate?.complete(Unit)
+        runCurrent() // No time passes: the flush is not cancelled and rescheduled.
+
+        assertEquals("Weekly shop", drafts.stored?.title, "the flush wrote at once")
+        assertEquals(flushes, drafts.saveCalls, "no second write")
+    }
+
     // Review m4: dropping a stale draft leaves an editor opened meanwhile alone
 
     @Test

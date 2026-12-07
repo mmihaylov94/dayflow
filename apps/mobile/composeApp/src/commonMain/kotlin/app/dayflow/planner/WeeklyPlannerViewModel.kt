@@ -1976,10 +1976,12 @@ class WeeklyPlannerViewModel(
         checklistJob = viewModelScope.launch {
             try {
                 tasks.observeTaskChecklist(id).collect { checklist ->
+                    var firstLoad = false
                     updateEditorFor(target) { editor ->
                         if (editor.isChecklistLoaded) {
                             editor.copy(storedChecklist = checklist)
                         } else {
+                            firstLoad = true
                             val drafts = checklist?.items.orEmpty().map {
                                 ChecklistDraftItem(it.id, it.title, it.sourceListId, it.sourceItemId)
                             }
@@ -1991,8 +1993,10 @@ class WeeklyPlannerViewModel(
                             )
                         }
                     }
-                    // The draft waits for the items (see currentDraft); unchanged content is not written again.
-                    scheduleDraftWrite()
+                    // The draft waits for the items (see currentDraft), so their first load writes it. Later updates
+                    // only refresh ticks, which the draft does not hold: rescheduling would cancel a pending write or
+                    // stop flush and delay it by another debounce (R4).
+                    if (firstLoad) scheduleDraftWrite()
                 }
             } catch (e: CancellationException) {
                 throw e
