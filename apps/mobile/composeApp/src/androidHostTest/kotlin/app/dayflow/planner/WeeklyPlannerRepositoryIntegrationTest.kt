@@ -33,8 +33,10 @@ import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -61,9 +63,12 @@ class WeeklyPlannerRepositoryIntegrationTest {
 
     @AfterTest
     fun tearDown() {
-        scopes.forEach { it.cancel() }
+        runBlocking { scopes.forEach { it.stop() } }
         databases.closeAndDeleteAll()
     }
+
+    /** Cancels the ViewModel scope and waits for every coroutine in it to finish, so none can touch a closed database. */
+    private suspend fun CoroutineScope.stop() = coroutineContext.job.cancelAndJoin()
 
     private suspend fun newViewModel(repository: TaskRepository): Pair<WeeklyPlannerViewModel, CoroutineScope> {
         val scope = CoroutineScope(SupervisorJob() + main).also { scopes += it }
@@ -117,7 +122,7 @@ class WeeklyPlannerRepositoryIntegrationTest {
         assertTrue(saved.isExpanded(Category.PERSONAL_DEVELOPMENT))
         assertNotNull(saved.plannerRows().rowIndexOf(created.id))
 
-        scope.cancel()
+        scope.stop()
         databases.close(database)
         val (reopened, _) = newViewModel(TaskRepository(databases.open(name), clock))
 
@@ -158,7 +163,7 @@ class WeeklyPlannerRepositoryIntegrationTest {
         assertEquals(thisWeek, afterEditor.selectedWeek)
         assertEquals(listOf(kept), afterEditor.tasksIn(Category.FITNESS))
 
-        scope.cancel()
+        scope.stop()
         databases.close(database)
         val reopened = TaskRepository(databases.open(name), clock)
 
@@ -192,7 +197,7 @@ class WeeklyPlannerRepositoryIntegrationTest {
         assertFalse(reopened.tasksIn(Category.WORK_TASKS)!!.single { it.id == first.id }.isCompleted)
         assertNull(reopened.message)
 
-        scope.cancel()
+        scope.stop()
         databases.close(database)
         val afterRestart = awaitMatching(TaskRepository(databases.open(name), clock).observeWeek(thisWeek)) { true }
 
@@ -313,10 +318,10 @@ class WeeklyPlannerRepositoryIntegrationTest {
         val saved = vm.awaitState { it.editor == null || it.editor.reminderError != null || it.editor.failure != null }
         assertNull(saved.editor, "saved: the editor closes (reminder error ${saved.editor?.reminderError}, failure ${saved.editor?.failure})")
 
-        vm.awaitState { it.message != null } // the save finished and its follow-up work was started
-        delay(300.milliseconds)
+        // The save finished: the editor is closed and its saved message is set, which happens after storage returned.
+        vm.awaitState { it.editor == null && it.message != null }
         val expectedReminder = reminder?.let(LocalDateTime::parse)
-        scope.cancel()
+        scope.stop()
         databases.close(database)
         val reopened = TaskRepository(databases.open(name), clock)
         val reloaded = assertNotNull(reopened.getTask(row.id))
