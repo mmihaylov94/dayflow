@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-07T07:03:18.681Z",
+  "generated_at": "2026-12-07T07:07:57.765Z",
   "is_provisional": true,
   "scope": {
     "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -11,32 +11,32 @@
   },
   "coverage": {
     "bound_sessions": 1,
-    "event_records": 1253,
+    "event_records": 1263,
     "unbound_event_records_excluded": 3,
     "identical_event_records_discarded": 0,
     "preserved_sessions": 0
   },
   "summary": {
-    "agent_rows": 41,
-    "unidentified_lifecycle_rows": 34,
+    "agent_rows": 42,
+    "unidentified_lifecycle_rows": 35,
     "coordinator_rows": 1,
     "other_rows": 3,
-    "api_request_count": 1131,
+    "api_request_count": 1140,
     "tokens": {
-      "input_tokens": 42869,
-      "output_tokens": 1315934,
-      "cache_read_tokens": 212341671,
-      "cache_creation_tokens": 7919158
+      "input_tokens": 43393,
+      "output_tokens": 1319910,
+      "cache_read_tokens": 214267496,
+      "cache_creation_tokens": 7930823
     },
     "token_field_coverage": {
-      "input_tokens": 1131,
-      "output_tokens": 1131,
-      "cache_read_tokens": 1131,
-      "cache_creation_tokens": 1131
+      "input_tokens": 1140,
+      "output_tokens": 1140,
+      "cache_read_tokens": 1140,
+      "cache_creation_tokens": 1140
     },
-    "total_tokens": 221619632,
-    "observed_event_span_ms": 46405888,
-    "api_duration_ms": 11793317,
+    "total_tokens": 223561622,
+    "observed_event_span_ms": 46684856,
+    "api_duration_ms": 11848536,
     "duplicate_requests_discarded": 0,
     "conflicting_request_duplicates": 0,
     "requests_without_identity": 0
@@ -101,8 +101,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -155,8 +155,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -209,8 +209,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -263,8 +263,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -317,8 +317,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -371,8 +371,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -425,8 +425,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -479,8 +479,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -533,8 +533,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -587,8 +587,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -641,8 +641,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -695,8 +695,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -749,8 +749,62 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
+    },
+    {
+      "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
+      "session_id": "6508f563-55ba-4055-be1c-0a04f063342e",
+      "agent_id": "a7f65973a658eb1fa",
+      "scope": "agent",
+      "query_source": null,
+      "agent_types": [],
+      "configured_models": [],
+      "configured_efforts": [],
+      "requested_models": [],
+      "requested_efforts": [],
+      "observed_models": [],
+      "observed_request_efforts": [],
+      "stop_hook_effort_settings": [
+        "high"
+      ],
+      "status": "stopped",
+      "activations": 0,
+      "completed_activations": 0,
+      "first_observed_at": "2026-12-07T07:04:05.310Z",
+      "last_observed_at": "2026-12-07T07:04:05.310Z",
+      "observed_span_ms": null,
+      "active_duration_ms": null,
+      "observed_closed_interval_ms": null,
+      "reported_completed_calls": 0,
+      "reported_run_duration_ms": null,
+      "reported_tool_count": null,
+      "api_request_count": 0,
+      "api_duration_ms": null,
+      "tokens": {
+        "input_tokens": null,
+        "output_tokens": null,
+        "cache_read_tokens": null,
+        "cache_creation_tokens": null
+      },
+      "token_field_coverage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0
+      },
+      "total_tokens": null,
+      "duplicate_requests_discarded": 0,
+      "conflicting_request_duplicates": 0,
+      "requests_without_identity": 0,
+      "coverage": "unavailable",
+      "warnings": [
+        "No per-request token telemetry captured; token values are unavailable.",
+        "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
+      ],
+      "observation_kind": "unidentified_lifecycle",
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -803,8 +857,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -857,8 +911,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -911,8 +965,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -972,8 +1026,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1026,8 +1080,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1080,8 +1134,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1134,8 +1188,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1188,8 +1242,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1242,8 +1296,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1296,8 +1350,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1359,8 +1413,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1422,8 +1476,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1483,8 +1537,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1537,8 +1591,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1600,8 +1654,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1663,8 +1717,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1724,8 +1778,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "agent",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1778,8 +1832,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1832,8 +1886,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1886,8 +1940,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1940,8 +1994,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -1994,8 +2048,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -2048,8 +2102,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -2102,8 +2156,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -2156,8 +2210,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -2210,8 +2264,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -2264,8 +2318,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -2318,8 +2372,8 @@
         "Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed."
       ],
       "observation_kind": "unidentified_lifecycle",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -2371,8 +2425,8 @@
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "compaction",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -2396,36 +2450,36 @@
       "activations": 0,
       "completed_activations": 0,
       "first_observed_at": "2026-12-06T18:12:14.750Z",
-      "last_observed_at": "2026-12-07T07:03:15.305Z",
-      "observed_span_ms": 46260555,
+      "last_observed_at": "2026-12-07T07:07:54.273Z",
+      "observed_span_ms": 46539523,
       "active_duration_ms": null,
       "observed_closed_interval_ms": null,
       "reported_completed_calls": 0,
       "reported_run_duration_ms": null,
       "reported_tool_count": null,
-      "api_request_count": 381,
-      "api_duration_ms": 2858142,
+      "api_request_count": 389,
+      "api_duration_ms": 2908018,
       "tokens": {
-        "input_tokens": 848,
-        "output_tokens": 236104,
-        "cache_read_tokens": 77598242,
-        "cache_creation_tokens": 779453
+        "input_tokens": 866,
+        "output_tokens": 240075,
+        "cache_read_tokens": 79307190,
+        "cache_creation_tokens": 791084
       },
       "token_field_coverage": {
-        "input_tokens": 381,
-        "output_tokens": 381,
-        "cache_read_tokens": 381,
-        "cache_creation_tokens": 381
+        "input_tokens": 389,
+        "output_tokens": 389,
+        "cache_read_tokens": 389,
+        "cache_creation_tokens": 389
       },
-      "total_tokens": 78614647,
+      "total_tokens": 80339215,
       "duplicate_requests_discarded": 0,
       "conflicting_request_duplicates": 0,
       "requests_without_identity": 0,
       "coverage": "observed_requests_only",
       "warnings": [],
       "observation_kind": "coordinator",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -2479,8 +2533,8 @@
         "No agent ID or recognized coordinator source; usage is not assigned by timing."
       ],
       "observation_kind": "unattributed",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     },
     {
       "task_path": "docs/tasks/2026-12-06-navigation-task-checklists",
@@ -2504,28 +2558,28 @@
       "activations": 0,
       "completed_activations": 0,
       "first_observed_at": "2026-12-06T18:15:01.568Z",
-      "last_observed_at": "2026-12-07T07:01:34.631Z",
-      "observed_span_ms": 45993063,
+      "last_observed_at": "2026-12-07T07:04:05.135Z",
+      "observed_span_ms": 46143567,
       "active_duration_ms": null,
       "observed_closed_interval_ms": null,
       "reported_completed_calls": 0,
       "reported_run_duration_ms": null,
       "reported_tool_count": null,
-      "api_request_count": 28,
-      "api_duration_ms": 80923,
+      "api_request_count": 29,
+      "api_duration_ms": 86266,
       "tokens": {
-        "input_tokens": 16581,
-        "output_tokens": 203,
-        "cache_read_tokens": 5689876,
-        "cache_creation_tokens": 3060
+        "input_tokens": 17087,
+        "output_tokens": 208,
+        "cache_read_tokens": 5906753,
+        "cache_creation_tokens": 3094
       },
       "token_field_coverage": {
-        "input_tokens": 28,
-        "output_tokens": 28,
-        "cache_read_tokens": 28,
-        "cache_creation_tokens": 28
+        "input_tokens": 29,
+        "output_tokens": 29,
+        "cache_read_tokens": 29,
+        "cache_creation_tokens": 29
       },
-      "total_tokens": 5709720,
+      "total_tokens": 5927142,
       "duplicate_requests_discarded": 0,
       "conflicting_request_duplicates": 0,
       "requests_without_identity": 0,
@@ -2534,17 +2588,17 @@
         "No agent ID or recognized coordinator source; usage is not assigned by timing."
       ],
       "observation_kind": "unattributed",
-      "source_generated_at": "2026-12-07T07:03:18.681Z",
-      "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1"
+      "source_generated_at": "2026-12-07T07:07:57.765Z",
+      "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893"
     }
   ],
-  "report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1",
+  "report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893",
   "provenance": {
     "sessions": [
       {
         "session_id": "6508f563-55ba-4055-be1c-0a04f063342e",
-        "source_generated_at": "2026-12-07T07:03:18.681Z",
-        "source_report_id": "02cd3c52-279d-428e-a062-3743ee1cd7d1",
+        "source_generated_at": "2026-12-07T07:07:57.765Z",
+        "source_report_id": "93899c78-4984-41a7-abbd-89b9f3cf3893",
         "source_event_ids": [
           "008346c4-f3c7-4f26-99c2-b12351a02bed",
           "0084d41b-d233-4d76-b144-904108ec2b6e",
@@ -2635,6 +2689,7 @@
           "100aedd8-7a7a-49c5-8d52-2e6c80f429ee",
           "1035e582-0af4-402a-8430-c9e897ae878a",
           "1056e0bf-49e4-492d-8044-90b0a9b7349c",
+          "10577719-2756-40dd-9585-0423cdff4916",
           "108772c6-ab37-42ba-94b7-93f97b174bea",
           "10b0e69a-caba-4a1b-99ab-77e3789d88b4",
           "110e959c-ea68-4d4c-a3a7-d465497bac25",
@@ -2644,6 +2699,7 @@
           "11c0529b-28d2-4269-bfe3-2437652c1ceb",
           "11c3edfb-4277-4a07-85f9-2b103baed6c1",
           "11cb5683-2fbd-4395-b6e5-d1235dfb69e4",
+          "1205dbeb-c780-4224-bc98-09a91483e0d7",
           "121db5bf-f440-4f6b-9ece-f6a0150a3c68",
           "127946e6-7b70-4dbd-a76c-044aae60ba71",
           "12cd6d1d-497f-48f0-9541-47df8e5eaffe",
@@ -2680,6 +2736,7 @@
           "1916d7e2-eac1-424e-a94c-624aa5b2c282",
           "192885dc-b408-4ef4-ac72-c87bbe594811",
           "193ea2de-8d4b-492e-bc74-5318bf9bfafc",
+          "19669235-4bc6-4d83-89bc-df1f966f5ebb",
           "199e6cb6-8a09-480e-af94-264bec8b3593",
           "19b081c9-508e-4914-8b8b-1adea5ec42e0",
           "19b3e94c-90cf-4113-8957-3811f896ded9",
@@ -2693,6 +2750,7 @@
           "1b4cc7aa-f028-473c-a2f2-c66c5ce5b3c5",
           "1b4fb4bc-063d-4bb2-a6fc-9e882e1706d6",
           "1bb2b43e-ace4-4bcb-9975-3bc09b734c67",
+          "1bccd4f3-41a7-4c5a-a2d6-dc90698d7038",
           "1c4e7786-c23a-4f4c-b60a-d9f71ad5b4f4",
           "1c654573-0f57-4135-8d2e-4c9a32841f9d",
           "1c9e3533-c093-4136-9e7f-26bfe4a7e753",
@@ -2932,6 +2990,7 @@
           "4764b392-ef20-46ac-aafd-60e5919e9a93",
           "4782edd3-5718-41ed-bd84-555099e30426",
           "483ce003-1fb9-4136-8f65-bdd50646f44e",
+          "484f93b7-b79c-4aa0-9846-bc5cee126655",
           "4878db89-f72d-4ecc-bb2d-e528984e6b29",
           "4895b642-be91-4966-9feb-39a8bdf94fc7",
           "48b4865a-a079-4e9b-86e1-1f2951b3ddc1",
@@ -2969,6 +3028,7 @@
           "4edb4108-29a1-4a9d-ba19-ca6bd8fbd00f",
           "4ee4ede4-755e-4da2-94c9-c0850f92edff",
           "4f0b181f-dc39-4ab3-9b91-e6d76296ca3f",
+          "4f72c660-01d3-45c5-bcbf-3641b18905a8",
           "4f810adf-09db-4085-9919-abba6d10e5f0",
           "5022ede8-5761-4525-a4f5-9249ed63349c",
           "50cdcfdb-a14d-4a05-8769-eccdb320cf6a",
@@ -2982,6 +3042,7 @@
           "534643b0-ddfd-473c-90d1-e6d36a818e45",
           "542e1441-7eaa-4fe5-8b20-1d3db8f7ec57",
           "54777a8b-0afd-4ebd-874e-e4fe164c12db",
+          "54b2dd08-8e1d-412f-b3a0-1deb6bfbbec8",
           "54bb6f3f-cd40-4f07-bc85-77712c758482",
           "54f22384-e8c5-4de0-bd5e-410cb44abe45",
           "5524ab97-563c-4f99-b6c2-df610c9d01ac",
@@ -3313,6 +3374,7 @@
           "98a43077-594a-4f58-8585-d9f1920e64af",
           "98b095fe-0df8-4f72-8e62-518f2b2df09d",
           "992540c7-29f0-4d17-8d9e-8ae14fd67845",
+          "99519b95-3196-4e54-bc0d-591fd5961acb",
           "99601305-d9ef-4a33-8fc3-73b5d3d7d1d4",
           "9968ef69-bdd3-44f9-836e-9940d2a3a62e",
           "99f410dd-9db7-4778-9074-9b3e440fd13f",
@@ -3430,6 +3492,7 @@
           "b197ce34-b6ed-4f74-b579-f29b8c20f8e0",
           "b26340a4-e009-4c0f-8da7-3c9c85dd136c",
           "b2afec37-57c5-4e27-8e5c-a25436224b69",
+          "b30d4607-91fd-4436-bedb-feb52e1637aa",
           "b34e075a-1948-4975-9106-3963239fb48e",
           "b364b253-27ba-45ed-975e-c53df71c0cd4",
           "b3696ec9-3c80-4a99-8c7d-a6df5d49ff99",
@@ -3463,6 +3526,7 @@
           "b8340666-8c2c-4400-81e4-b79292cfb325",
           "b85b083e-f1c2-41ed-920e-e712b18ad8ca",
           "b8c16f9c-e091-457d-9bc6-540d91904b0f",
+          "b922ab86-104c-4797-b253-fed2067da8ce",
           "b9926e47-0b59-4279-a05b-51cfcc50465d",
           "b9965119-7053-49c7-9911-0bf631ed9742",
           "ba0550bc-47d6-4e2a-9339-cb3dce2b5fa4",
@@ -3801,7 +3865,7 @@
           "ffeff847-58ce-4892-a2b2-46875b45d5ff"
         ],
         "first_observed_at": "2026-12-06T18:09:49.417Z",
-        "last_observed_at": "2026-12-07T07:03:15.305Z"
+        "last_observed_at": "2026-12-07T07:07:54.273Z"
       }
     ],
     "preserved_session_ids": []

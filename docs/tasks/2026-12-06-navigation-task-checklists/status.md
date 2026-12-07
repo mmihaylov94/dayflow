@@ -1,13 +1,16 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-07T07:03:15.770Z.
+Recorded through: 2026-12-07T07:07:55.138Z.
 
-Stage: follow-up F001 verified; committing and publishing
+Stage: Delivery observed: published
 
-Next: Commit, push to the PR #22 branch, observe the three required checks on the new head, then mark ready; leave unmerged.
+Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
 
-F1-1 fixed (S-F1-1). RED evidence/001, GREEN and full host check evidence/003 (1408 tests, 0 failures), review gate passed (D038) at 46b09717; prose delta evidence/005. Outcome follow-ups/F001/outcomes/001.md.
+Evidence: [follow-ups/F001/evidence/006-publication.md](follow-ups/F001/evidence/006-publication.md)
+
+PR: https://github.com/mmihaylov94/dayflow/pull/22
+Observed head: 2636acee502fa2ea8e1ed0de713dcd5479db0e2d
 
 Recorded open items:
 - Owner review of S-F1-2 and the parent P-33, C-1, C-4, C-2 items

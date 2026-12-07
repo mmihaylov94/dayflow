@@ -1,10 +1,10 @@
 # Agent execution and token snapshot
 
-Generated: 2026-12-07T07:03:18.681Z. Report: 02cd3c52-279d-428e-a062-3743ee1cd7d1. **Provisional.**
+Generated: 2026-12-07T07:07:57.765Z. Report: 93899c78-4984-41a7-abbd-89b9f3cf3893. **Provisional.**
 
-Observed API requests: 1131. Total tokens with all fields present: 221619632.
+Observed API requests: 1140. Total tokens with all fields present: 223561622.
 
-Observed event span: 46405888 ms. API-request time: 11793317 ms. These are not summed agent/task wall time.
+Observed event span: 46684856 ms. API-request time: 11848536 ms. These are not summed agent/task wall time.
 
 | Task / role | Runtime models | Request effort | Active ms | Requests | Input | Output | Cache read | Cache write | State | Source |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
@@ -16,13 +16,13 @@ Observed event span: 46405888 ms. API-request time: 11793317 ms. These are not s
 | docs/tasks/2026-12-06-navigation-task-checklists / dayflow-test-writer | claude-sonnet-5-5 | high | unavailable | 293 | 6276 | 391423 | 52787457 | 2124502 | stopped | agent:custom |
 | docs/tasks/2026-12-06-navigation-task-checklists / dayflow-code-reviewer | claude-opus-5-5 | xhigh | 994472 | 82 | 174 | 82086 | 15596381 | 1690307 | stopped | agent:custom |
 | docs/tasks/2026-12-06-navigation-task-checklists / compaction | claude-opus-5-5 | high | unavailable | 2 | 6571 | 11930 | 657904 | 0 | request_observations | compact |
-| docs/tasks/2026-12-06-navigation-task-checklists / coordinator | claude-opus-5-5 | high | unavailable | 381 | 848 | 236104 | 77598242 | 779453 | request_observations | sdk |
+| docs/tasks/2026-12-06-navigation-task-checklists / coordinator | claude-opus-5-5 | high | unavailable | 389 | 866 | 240075 | 79307190 | 791084 | request_observations | sdk |
 | docs/tasks/2026-12-06-navigation-task-checklists / unattributed | claude-haiku-5-5 | medium | unavailable | 2 | 6995 | 244 | 0 | 0 | request_observations | generate_session_title |
-| docs/tasks/2026-12-06-navigation-task-checklists / unattributed | claude-opus-5-5 | high | unavailable | 28 | 16581 | 203 | 5689876 | 3060 | request_observations | prompt_suggestion |
+| docs/tasks/2026-12-06-navigation-task-checklists / unattributed | claude-opus-5-5 | high | unavailable | 29 | 17087 | 208 | 5906753 | 3094 | request_observations | prompt_suggestion |
 
 ## Unidentified lifecycle observations
 
-34 stop-only rows have no role, start, completed-call evidence or captured API requests. They do not establish additional dispatched workers. Token usage and active duration are unavailable, not zero. The original agent rows remain in JSON/CSV; agent_rows is an observation count, not a workflow worker count.
+35 stop-only rows have no role, start, completed-call evidence or captured API requests. They do not establish additional dispatched workers. Token usage and active duration are unavailable, not zero. The original agent rows remain in JSON/CSV; agent_rows is an observation count, not a workflow worker count.
 
 | Task | Session | Observed agent ID | Last observed | Tokens / active duration |
 | --- | --- | --- | --- | --- |
@@ -39,6 +39,7 @@ Observed event span: 46405888 ms. API-request time: 11793317 ms. These are not s
 | docs/tasks/2026-12-06-navigation-task-checklists | 6508f563-55ba-4055-be1c-0a04f063342e | a5235197cb07bb303 | 2026-12-06T21:38:37.706Z | unavailable |
 | docs/tasks/2026-12-06-navigation-task-checklists | 6508f563-55ba-4055-be1c-0a04f063342e | a5b37bad8e67ac363 | 2026-12-07T05:03:18.126Z | unavailable |
 | docs/tasks/2026-12-06-navigation-task-checklists | 6508f563-55ba-4055-be1c-0a04f063342e | a61e0e1631bbfa4b0 | 2026-12-06T18:15:01.774Z | unavailable |
+| docs/tasks/2026-12-06-navigation-task-checklists | 6508f563-55ba-4055-be1c-0a04f063342e | a7f65973a658eb1fa | 2026-12-07T07:04:05.310Z | unavailable |
 | docs/tasks/2026-12-06-navigation-task-checklists | 6508f563-55ba-4055-be1c-0a04f063342e | a813fa5a223235bb5 | 2026-12-07T06:52:41.522Z | unavailable |
 | docs/tasks/2026-12-06-navigation-task-checklists | 6508f563-55ba-4055-be1c-0a04f063342e | a882b0df50164b5db | 2026-12-06T19:21:02.676Z | unavailable |
 | docs/tasks/2026-12-06-navigation-task-checklists | 6508f563-55ba-4055-be1c-0a04f063342e | a9723ea03c34008fb | 2026-12-07T06:48:53.056Z | unavailable |
@@ -95,6 +96,8 @@ Missing token fields remain unavailable; known fields can be partial subtotals. 
 - a5b37bad8e67ac363: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - a61e0e1631bbfa4b0: No per-request token telemetry captured; token values are unavailable.
 - a61e0e1631bbfa4b0: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
+- a7f65973a658eb1fa: No per-request token telemetry captured; token values are unavailable.
+- a7f65973a658eb1fa: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - a813fa5a223235bb5: No per-request token telemetry captured; token values are unavailable.
 - a813fa5a223235bb5: Lifecycle timing is incomplete or ambiguous; no complete active-duration total is claimed.
 - a882b0df50164b5db: No per-request token telemetry captured; token values are unavailable.

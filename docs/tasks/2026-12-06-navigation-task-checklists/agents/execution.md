@@ -90,5 +90,7 @@ Generated from immutable records. Recording times are not runtime start/finish t
 | 2026-12-07T07:01:17.152Z | dispatch | D038 / W-reviewer | resume / dayflow-code-reviewer / runtime ada11b34d226abd5a [records/000083.json](../records/000083.json) · [follow-ups/F001/agents/038-code-reviewer-prompt.md](../follow-ups/F001/agents/038-code-reviewer-prompt.md) |
 | 2026-12-07T07:02:26.120Z | result | D038 | completed [records/000084.json](../records/000084.json) · [follow-ups/F001/agents/038-code-reviewer-result.md](../follow-ups/F001/agents/038-code-reviewer-result.md) |
 | 2026-12-07T07:03:15.770Z | checkpoint | — | follow-up F001 verified; committing and publishing [records/000085.json](../records/000085.json) |
+| 2026-12-07T07:07:54.753Z | delivery | — | published [records/000086.json](../records/000086.json) · [follow-ups/F001/evidence/006-publication.md](../follow-ups/F001/evidence/006-publication.md) |
+| 2026-12-07T07:07:55.138Z | checkpoint | — | follow-up F001 finish (completed) [records/000087.json](../records/000087.json) |
 
 Preserved handwritten history (not reconstructed as measured events): [records/legacy/status.md](../records/legacy/status.md).
