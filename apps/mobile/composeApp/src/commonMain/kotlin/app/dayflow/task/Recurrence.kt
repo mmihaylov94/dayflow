@@ -179,12 +179,14 @@ fun seriesStart(
  * The edited row's reminder when a Daily or Choose-days series starts [weekShift] (k) whole weeks after the draft's week
  * ([seriesStart]: a create, a repeat added to a task that never had a series, or a restart), from the draft's [reminder]
  * and the stored row's [storedReminder] (null on create). Null without a reminder; minute precision. Pure, so storage
- * and the editor's pre-check agree (F001 FU1).
- * - **Dated** ([deadline] set): it moves k weeks with the deadline and keeps its offset from it (plan revision 003
- *   section A), whether or not it changed in this save.
- * - **Undated, explicit** (it differs from [storedReminder]; on create every reminder is explicit): kept exactly as
- *   entered, never moved by k weeks. The series template is measured from the row's slot S.
- * - **Undated, inherited** (unchanged in this save): it moves k weeks, as before.
+ * and the editor's pre-check agree (F001 FU1, refined by review repair R3). The time is always the one entered; only
+ * the date can move.
+ * - **Dated** ([deadline] set): the date moves k weeks with the deadline and keeps its offset from it (plan revision
+ *   003 section A), whether or not it changed in this save.
+ * - **Undated, explicit date** (no [storedReminder], as on every create, or a date that differs from its date): kept
+ *   exactly as entered, never moved by k weeks. The series template is measured from the row's slot S.
+ * - **Undated, inherited date** (the same date as [storedReminder]: unchanged, or only the time changed): the date moves
+ *   k weeks, as before, at the entered time.
  *
  * Once per week never moves the row (k = 0), so its reminder is always kept.
  */
@@ -195,9 +197,19 @@ fun startReminder(
     storedReminder: LocalDateTime?,
 ): LocalDateTime? {
     val entered = reminder?.let(::reminderMinute) ?: return null
-    val explicit = entered != storedReminder
-    return if (deadline == null && explicit) entered else entered.plusDays(weekShift * DAYS_IN_WEEK)
+    return if (deadline == null && hasExplicitDate(entered, storedReminder)) {
+        entered
+    } else {
+        entered.plusDays(weekShift * DAYS_IN_WEEK)
+    }
 }
+
+/**
+ * Whether the reminder [entered] in this save has an explicitly picked date (R3): there is no [storedReminder], or its
+ * date differs from the stored one's. A change of time alone leaves the date inherited.
+ */
+private fun hasExplicitDate(entered: LocalDateTime, storedReminder: LocalDateTime?): Boolean =
+    storedReminder == null || entered.date != storedReminder.date
 
 /**
  * Where a "This and following" split with a repeat puts the edited row ([splitPlacement]).
@@ -228,8 +240,8 @@ data class SplitPlacement(val anchor: LocalDate, val slot: LocalDate, val weekSh
  * - **k:** when S falls after W' because no slot of [schedule] is left in the row's week (for example Fri changed to
  *   Tue/Thu on a Friday), the whole weeks from W' to S's week (decision 003 item 5), but only when W' is D's week or the
  *   save changed the week. A row moved to another week earlier is never relocated because of that move; k = 0 then.
- *   The row's week and deadline move by k weeks; its reminder follows [splitReminder] (F001 FU1): an explicitly picked
- *   one stays as entered, an inherited one keeps its offset from its base.
+ *   The row's week and deadline move by k weeks; its reminder follows [splitReminder] (F001 FU1, R3): a date picked in
+ *   this save stays as entered, the stored date keeps its offset from its base; the time is always the one entered.
  * - **Reminder base:** the series template is measured from the deadline moved by k weeks, or from S when undated.
  */
 fun splitPlacement(
@@ -272,14 +284,18 @@ fun splitPlacement(
  * The edited row's reminder after a "This and following" split of the occurrence on [occurrenceDate] (D) placed by
  * [placement], from the draft's [reminder] and [deadline] and the stored row's [storedReminder] (F001 FU1). Null without a
  * reminder; minute precision. Pure: the repository's split and the editor's pre-check both use it, and both then measure
- * the result against [SplitPlacement.reminderBase] when the save takes the series template from the draft.
- * - **Explicit** (it differs from [storedReminder], so it was picked in this save): kept exactly as entered, never moved
- *   by the split's k weeks. It becomes the new piece's template, measured from [SplitPlacement.reminderBase] (the
- *   deadline moved k weeks, or S when undated); outside that window the save is refused.
- * - **Inherited** (unchanged in this save): it keeps its offset from its base. Dated, the base is the deadline, which
- *   moves k weeks, so the reminder moves k weeks. Undated, the base is the occurrence date, so it moves by the days from
- *   D to the new slot S (an undated Fri 11 Dec 09:00 row changed to Tue/Thu goes to Tue 15 Dec 09:00). The new piece
- *   keeps the old series' template.
+ * the result against [SplitPlacement.reminderBase] when the save takes the series template from the draft (whenever
+ * the reminder changed in this save, its time included). The time is always the one entered; only the date can move
+ * (review repair R3).
+ * - **Explicit date** (no [storedReminder], or a date that differs from its date, so the date was picked in this save):
+ *   kept exactly as entered, never moved by the split's k weeks. It becomes the new piece's template, measured from
+ *   [SplitPlacement.reminderBase] (the deadline moved k weeks, or S when undated); outside that window the save is
+ *   refused.
+ * - **Inherited date** (the same date as [storedReminder]: unchanged, or only the time changed): it keeps its offset
+ *   from its base. Dated, the base is the deadline, which moves k weeks, so the date moves k weeks. Undated, the base is
+ *   the occurrence date, so it moves by the days from D to the new slot S (an undated Fri 11 Dec 09:00 row changed to
+ *   Tue/Thu goes to Tue 15 Dec 09:00, or to Tue 15 Dec 10:00 when only the time was changed to 10:00). An unchanged
+ *   reminder leaves the new piece with the old series' template; a time-only change gives it the moved reminder's.
  */
 fun splitReminder(
     placement: SplitPlacement,
@@ -289,7 +305,7 @@ fun splitReminder(
     storedReminder: LocalDateTime?,
 ): LocalDateTime? {
     val entered = reminder?.let(::reminderMinute) ?: return null
-    if (entered != storedReminder) return entered
+    if (hasExplicitDate(entered, storedReminder)) return entered
     val days = if (deadline != null) placement.weekShift * DAYS_IN_WEEK else occurrenceDate.daysUntil(placement.slot)
     return entered.plusDays(days)
 }

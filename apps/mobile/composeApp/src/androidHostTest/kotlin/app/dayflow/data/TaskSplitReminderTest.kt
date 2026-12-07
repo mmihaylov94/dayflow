@@ -21,11 +21,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * F001 FU1: the reminder of a "This and following" split that moves the row to a later week. An explicitly picked
- * reminder (it differs from the stored row's in this save) is kept as entered and is the series template, measured from
- * the row's new occurrence date (undated) or moved deadline; an inherited one keeps its offset from its base, so an
- * undated row's moves by the days from D to the new occurrence date S. The dated inherited case (moves k weeks with its
- * deadline) is `TaskWeekdayScheduleTest.aDatedFridayChangeToTueThuMovesTheRowWithItsDeadlineAndReminder`.
+ * F001 FU1: the reminder of a "This and following" split that moves the row to a later week. A reminder whose date was
+ * picked in this save (there is no stored reminder, or its date differs from the stored one's) is kept as entered and is
+ * the series template, measured from the row's new occurrence date (undated) or moved deadline. An inherited date (the
+ * stored one, unchanged or with only the time changed, review repair R3) keeps its offset from its base, so an undated
+ * row's moves by the days from D to the new occurrence date S, at the entered time. The dated inherited case (moves k
+ * weeks with its deadline) is `TaskWeekdayScheduleTest.aDatedFridayChangeToTueThuMovesTheRowWithItsDeadlineAndReminder`.
  *
  * Fixture: an undated Daily series "Stretch" created on Mon 7 Dec 2026 (clock) with the reminder 09:00 on the row's own
  * day (template offset 0), generated through Sun 13 Dec. Fri 11 Dec's row is changed to Tue and Thu, which leaves no
@@ -153,6 +154,37 @@ class TaskSplitReminderTest {
 
         assertEquals(at("2026-12-17T09:00"), rowOn("2026-12-17").reminderAt)
         h.assertChainInvariant("after the inherited reminder split")
+    }
+
+    // Review repair R3: only the time changed
+
+    @Test
+    fun aReminderWhoseTimeAloneChangedMovesWithTheRowAtTheNewTime() = runTest {
+        val friday = friday() // stored: Fri 11 Dec 09:00
+
+        val saved = splitToTueThu(friday, reminder = "2026-12-11T10:00")
+        h.prepare(today = "2026-12-07", through = "2026-12-20")
+
+        assertEquals(date("2026-12-15"), saved.occurrence?.occurrenceDate)
+        assertEquals(at("2026-12-15T10:00"), repository.getTask(friday.id)?.reminderAt, "the new time on the new day, not Fri 11")
+        assertEquals(at("2026-12-17T10:00"), rowOn("2026-12-17").reminderAt, "the template takes the new time")
+        assertTrue(at("2026-12-15T10:00") in alarms() && at("2026-12-11T10:00") !in alarms(), "alarms: ${alarms()}")
+        h.assertChainInvariant("after the time-only split")
+    }
+
+    @Test
+    fun anOldDayPickedOverADifferentStoredDateIsKeptAndMeasuredFromTheNewDay() = runTest {
+        // The series reminds the evening before, so Fri 11's stored reminder is Thu 10 Dec 18:00.
+        val friday = friday(seriesReminder = "2026-12-06T18:00")
+        assertEquals(at("2026-12-10T18:00"), friday.reminderAt)
+
+        val saved = splitToTueThu(friday, reminder = "2026-12-11T09:00")
+        h.prepare(today = "2026-12-07", through = "2026-12-20")
+
+        assertEquals(date("2026-12-15"), saved.occurrence?.occurrenceDate)
+        assertEquals(at("2026-12-11T09:00"), repository.getTask(friday.id)?.reminderAt, "a newly picked date, kept as entered")
+        // The template is 4 days before the row's day, so Thu 17 Dec gets Sun 13 Dec.
+        assertEquals(at("2026-12-13T09:00"), rowOn("2026-12-17").reminderAt)
     }
 
     // The dated inherited case (a deadline moving k weeks moves the reminder k weeks) is covered by

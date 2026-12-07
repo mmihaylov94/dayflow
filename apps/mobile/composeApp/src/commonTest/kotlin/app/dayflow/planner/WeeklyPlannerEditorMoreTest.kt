@@ -299,6 +299,25 @@ class WeeklyPlannerEditorMoreTest {
         assertEquals(LocalDateTime.parse("2026-12-15T09:00"), saved.reminderAt, "9:00 on the row's day, not Fri 18 Dec")
     }
 
+    @Test
+    fun aReminderWhoseTimeAloneChangedMovesWithTheRowAtTheNewTime() = runTest {
+        // Review repair R3: the stored date with a new time is an inherited date, so it moves to the row's new day.
+        val task = fridayRow(reminder = LocalDateTime.parse("2026-12-11T09:00"))
+        val vm = openAsTueThu(task)
+        vm.openReminderPicker()
+        vm.pickDate(LocalDate.parse("2026-12-11"))
+        vm.pickReminderTime(LocalTime(10, 0))
+        assertEquals(LocalDateTime.parse("2026-12-11T10:00"), vm.editor.fields.reminderAt, "only the time changed")
+
+        saveFollowing(vm)
+
+        assertNull(vm.uiState.editor, "saved, not refused")
+        val saved = tasks.tasks.single { it.id == task.id }
+        assertEquals(LocalDate.parse("2026-12-15"), saved.occurrence?.occurrenceDate)
+        assertEquals(week("2026-12-14"), saved.weekStart)
+        assertEquals(LocalDateTime.parse("2026-12-15T10:00"), saved.reminderAt, "10:00 on the row's new day, not Fri 11")
+    }
+
     // F001 FU1, adding a repeat: an undated one-off in an earlier week that gets a Daily repeat starts its series at the first
     // slot on or after today, k weeks later, and an unchanged reminder moves k weeks with the row. The editor checks it after
     // the move, as storage does, so it no longer refuses a reminder that storage would accept.

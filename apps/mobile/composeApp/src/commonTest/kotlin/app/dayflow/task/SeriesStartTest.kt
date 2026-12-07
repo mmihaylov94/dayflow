@@ -303,6 +303,30 @@ class SeriesStartTest {
     }
 
     @Test
+    fun aSplitReminderWhoseTimeAloneChangedMovesItsDateAtTheNewTime() {
+        val friday = date("2026-12-11")
+        // R3: the date is the stored one, so it is inherited and moves D to S; the time is the one entered.
+        assertEquals(at("2026-12-15T10:00"), splitReminder(undatedFriday, friday, null, at("2026-12-11T10:00"), at("2026-12-11T09:00")))
+        // Dated: the inherited date moves k weeks with the deadline.
+        val dated = splitPlacement(friday, monWedFri, week("2026-12-07"), friday, tueThu, week("2026-12-07"), friday)
+        assertEquals(at("2026-12-17T19:30"), splitReminder(dated, friday, friday, at("2026-12-10T19:30"), at("2026-12-10T18:00")))
+        // A different date with a different time is explicit: kept as entered.
+        assertEquals(at("2026-12-11T10:00"), splitReminder(undatedFriday, friday, null, at("2026-12-11T10:00"), at("2026-12-10T09:00")))
+    }
+
+    @Test
+    fun aSeriesStartReminderWhoseTimeAloneChangedMovesItsDateAtTheNewTime() {
+        // Undated, the stored date with a new time: the date moves k weeks with the row, at the entered time.
+        assertEquals(at("2026-12-18T10:00"), startReminder(1, null, at("2026-12-11T10:00"), at("2026-12-11T18:00")))
+        // Dated: moves with the deadline, at the entered time.
+        assertEquals(at("2026-12-17T07:15"), startReminder(1, date("2026-12-11"), at("2026-12-10T07:15"), at("2026-12-10T18:00")))
+        // No stored reminder (a create): the date is explicit and kept.
+        assertEquals(at("2026-12-11T10:00"), startReminder(1, null, at("2026-12-11T10:00"), null))
+        // Without a move, only the time changes.
+        assertEquals(at("2026-12-11T10:00"), startReminder(0, null, at("2026-12-11T10:00"), at("2026-12-11T18:00")))
+    }
+
+    @Test
     fun aSeriesStartKeepsAnExplicitUndatedReminderAndMovesTheOthersWithTheRow() {
         // Create (no stored reminder, so explicit) of an undated series that starts a week later: kept.
         assertEquals(at("2026-12-15T09:00"), startReminder(1, null, at("2026-12-15T09:00"), null))

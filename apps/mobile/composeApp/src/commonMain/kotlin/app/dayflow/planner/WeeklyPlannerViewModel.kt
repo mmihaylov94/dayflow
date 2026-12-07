@@ -1150,15 +1150,16 @@ class WeeklyPlannerViewModel(
     /**
      * Whether the draft's reminder fits the template window measured from the base date storage will use (A1 notes for
      * B2), so a save storage would refuse is refused here with the Reminder error instead; true without a reminder.
-     * - A "This and following" split uses [splitPlacement] and [splitReminder], as storage does (F001 FU1). Only a
-     *   reminder picked in this save reaches this check, and it is kept exactly as entered, never moved by the split's
-     *   k weeks; it is measured from the row's deadline moved k weeks or, undated, its new occurrence date S. (An
-     *   inherited reminder keeps its offset from its base and the old series' template, so it is not checked.)
+     * - A "This and following" split uses [splitPlacement] and [splitReminder], as storage does (F001 FU1, R3). Only a
+     *   reminder changed in this save reaches this check. Its time is the one entered; a newly picked date is kept as
+     *   entered, never moved by the split's k weeks, while the stored date with only the time changed moves with the row.
+     *   It is measured from the row's deadline moved k weeks or, undated, its new occurrence date S. (An unchanged
+     *   reminder keeps its offset from its base and the old series' template, so it is not checked.)
      * - Otherwise a due date is the base: a dated reminder moves with the deadline, so its offset is the one
      *   [draftReminderFitsTemplate] checked. An undated Daily or Choose-days series starts at [seriesStart]'s slot (a
      *   restart from the row's chain position), and Once per week stays on the row's date, or the week's Monday for a
-     *   new series; the reminder is placed there by [startReminder] (kept as entered when picked in this save, as on
-     *   every create; moved with the row's k weeks when inherited).
+     *   new series; the reminder is placed there by [startReminder] (a newly picked date, as on every create, is kept as
+     *   entered; the stored date, even with a new time, moves with the row's k weeks).
      */
     private fun reminderFitsStorageBase(editor: TaskEditorState, draft: TaskDraft, scope: ChangeScope, today: LocalDate): Boolean {
         val reminder = draft.reminderAt ?: return true

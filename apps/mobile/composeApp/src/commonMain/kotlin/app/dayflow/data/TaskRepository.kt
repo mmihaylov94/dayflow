@@ -696,7 +696,7 @@ class TaskRepository internal constructor(
                 if (previous == null) {
                     // Adding a repeat to a task that never had a series: a new chain started where the series-start rule
                     // puts it, with the draft's reminder as its template; the row may move forward whole weeks, and
-                    // its reminder with it unless it is undated and was picked in this save ([startReminder]).
+                    // its reminder with it unless it is undated with a date picked in this save ([startReminder]).
                     val plan = planNewSeries(schedule, details.weekStart, details.dueDate, today, null, null)
                     val placed = details.placed(
                         plan.weekShift,
@@ -751,9 +751,10 @@ class TaskRepository internal constructor(
      *    max(D, the draft week's Monday), or that week's Monday when it is earlier than D's. The row goes to its slot S.
      *    When no slot is left in the row's week, S falls k whole weeks later and the row's week and deadline move by k
      *    weeks, as on create ([planNewSeries]); rows before D are untouched ([splitPlacement]). The today floor never
-     *    applies. The row's reminder follows [splitReminder] (F001 FU1): one picked in this save (it differs from the
-     *    stored row's) is kept exactly as entered, never moved by k weeks; an inherited one keeps its offset from its
-     *    base, so it moves k weeks with a deadline or, undated, by the days from D to S. N's reminder template is the
+     *    applies. The row's reminder follows [splitReminder] (F001 FU1, R3): its time is the one entered; a date picked
+     *    in this save (it differs from the stored reminder's date) is kept exactly as entered, never moved by k weeks;
+     *    the stored date (unchanged, or with only the time changed) keeps its offset from its base, so it moves k weeks
+     *    with a deadline or, undated, by the days from D to S. N's reminder template is the
      *    draft's when the reminder changed in this save (the entered reminder measured from the deadline moved k weeks,
      *    or S when undated, and refused with nothing written outside that window), else S's (C-2). N's content (mode, notes and checklist template items, one unit, S-F1-1) is the
      *    draft's when the mode, notes or checklist structure changed in this save ([contentChanged]), else a copy of
