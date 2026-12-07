@@ -55,6 +55,7 @@ import app.dayflow.task.reminderTemplateFor
 import app.dayflow.task.seriesStart
 import app.dayflow.task.splitPlacement
 import app.dayflow.task.splitReminder
+import app.dayflow.task.splitsRecurringSeries
 import app.dayflow.task.startReminder
 import app.dayflow.task.shiftedReminder
 import app.dayflow.task.takesReminderTemplateFromDraft
@@ -701,8 +702,15 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         require(task.occurrence == null) { "Task ${task.id} belongs to a series and needs a week" }
     }
 
+    /**
+     * As the repository: the draft's deadline window, except for a split ([splitsRecurringSeries], F002 G1), which
+     * [placedInSeries] measures from [Placement.reminderBase] (the deadline moved k weeks, or S) before anything is stored.
+     */
     private fun requireTemplateInWindow(stored: Task?, draft: TaskDraft, scope: ChangeScope) {
-        require(!takesReminderTemplateFromDraft(stored, draft, scope) || draftReminderFitsTemplate(draft)) {
+        require(
+            !takesReminderTemplateFromDraft(stored, draft, scope) || splitsRecurringSeries(stored, draft, scope) ||
+                draftReminderFitsTemplate(draft),
+        ) {
             "A repeating task's reminder must be within 6 days of its due date"
         }
     }

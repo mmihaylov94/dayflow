@@ -146,8 +146,11 @@ data class Task(
  * Preconditions, checked by every [app.dayflow.data.TaskOperations] implementation before any write:
  * - a non-null [repeat] requires a non-null [weekStart];
  * - when the save takes the series reminder template from the draft ([takesReminderTemplateFromDraft]), [reminderAt]
- *   is within the template window of its base: the deadline ([draftReminderFitsTemplate]) or, for an undated repeat,
- *   the edited row's occurrence date ([reminderTemplateFor]).
+ *   is within the template window of its base ([reminderTemplateFor]). For a create, an added repeat or a restart the
+ *   base is the deadline ([draftReminderFitsTemplate]) or, for an undated repeat, the edited row's occurrence date. For
+ *   a "This and following" split ([splitsRecurringSeries]) only the placed reminder ([splitReminder]) is measured, from
+ *   [SplitPlacement.reminderBase]: the deadline moved k weeks or, undated, the row's new occurrence date, never the
+ *   draft's unmoved deadline (F002 G1).
  */
 data class TaskDraft(
     val title: String,

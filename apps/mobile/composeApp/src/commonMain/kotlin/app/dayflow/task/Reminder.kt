@@ -66,8 +66,19 @@ fun reminderTemplateFor(dueDate: LocalDate, reminderAt: LocalDateTime): Reminder
 }
 
 /**
+ * Whether saving [draft] over [stored] with [scope] splits a recurring series: "This and following" with a repeat on a
+ * recurring task. When such a save takes the reminder template from the draft, the window is measured only from the
+ * split's placement ([splitPlacement], [splitReminder], within ±[MAX_REMINDER_OFFSET_DAYS] days of
+ * [SplitPlacement.reminderBase]: the deadline moved k weeks or, undated, the new slot S), never from the draft's
+ * unmoved deadline ([draftReminderFitsTemplate] does not apply; F002 G1).
+ */
+fun splitsRecurringSeries(stored: Task?, draft: TaskDraft, scope: ChangeScope): Boolean =
+    draft.repeat != null && stored != null && stored.isRecurring && scope == ChangeScope.THIS_AND_FOLLOWING
+
+/**
  * Whether saving [draft] over [stored] (null for a new task) with [scope] takes the series reminder template from the
- * draft's reminder and due date, so the draft's reminder must be within the window ([draftReminderFitsTemplate]):
+ * draft's reminder and due date, so the draft's reminder must be within the window: [draftReminderFitsTemplate] for a
+ * create, an added repeat or a restart; the split's placement for a split ([splitsRecurringSeries]):
  * - creating a repeating task, adding a repeat to a task that never had a series, or adding a repeat again to a task
  *   whose series no longer repeats after it (a restart, R1-3): the row may have been edited since its series stopped,
  *   so its own reminder is the current one;
@@ -88,7 +99,7 @@ fun takesReminderTemplateFromDraft(stored: Task?, draft: TaskDraft, scope: Chang
  * Whether [draft]'s reminder can become a series template measured from its deadline: it has no reminder, or no due
  * date, or its reminder is within ±[MAX_REMINDER_OFFSET_DAYS] days of the due date. An undated repeat measures from
  * the edited row's occurrence date instead, which depends on today ([seriesStart]); the write boundary checks that one
- * against [reminderTemplateFor] before writing.
+ * against [reminderTemplateFor] before writing. Not for a split ([splitsRecurringSeries]), whose deadline may move.
  */
 fun draftReminderFitsTemplate(draft: TaskDraft): Boolean {
     val reminder = draft.reminderAt ?: return true

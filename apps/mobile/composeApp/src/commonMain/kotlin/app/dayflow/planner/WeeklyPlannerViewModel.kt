@@ -48,6 +48,7 @@ import app.dayflow.task.resolveReminderInstant
 import app.dayflow.task.seriesStart
 import app.dayflow.task.splitPlacement
 import app.dayflow.task.splitReminder
+import app.dayflow.task.splitsRecurringSeries
 import app.dayflow.task.startReminder
 import app.dayflow.task.takesReminderTemplateFromDraft
 import kotlin.time.Clock
@@ -1069,6 +1070,10 @@ class WeeklyPlannerViewModel(
      * where a new Daily or Choose-days series starts). When the save takes the series reminder template from the draft
      * and the reminder is more than 6 days from its base date (the due date, or without one the day the row is scheduled,
      * [reminderFitsStorageBase]), nothing is written and the Reminder row shows the error, More open and Reminder focused.
+     * A "This and following" split ([splitsRecurringSeries]) is measured only from its placement, the deadline moved k
+     * weeks or, undated, the new slot S (F002 G1): refused with [ReminderError.OUTSIDE_WINDOW] when dated and
+     * [ReminderError.OUTSIDE_OCCURRENCE_WINDOW] when undated. Every other save checks the draft's own deadline first
+     * ([draftReminderFitsTemplate], [ReminderError.OUTSIDE_WINDOW]).
      *
      * The pending draft write is cancelled and joined before the task write, and the draft is cleared only after the
      * save succeeded, so a debounced write never re-creates it (AC-TF23a); a failed save keeps it.
@@ -1080,10 +1085,13 @@ class WeeklyPlannerViewModel(
         val today = uiState.today
         val draft = editor.toDraft()
         if (takesReminderTemplateFromDraft(editor.task, draft, scope)) {
+            // A split's window is measured only from its placement, never the unmoved deadline (F002 G1).
+            val split = splitsRecurringSeries(editor.task, draft, scope)
             val error = when {
-                !draftReminderFitsTemplate(draft) -> ReminderError.OUTSIDE_WINDOW
-                !reminderFitsStorageBase(editor, draft, scope, today) -> ReminderError.OUTSIDE_OCCURRENCE_WINDOW
-                else -> null
+                !split && !draftReminderFitsTemplate(draft) -> ReminderError.OUTSIDE_WINDOW
+                reminderFitsStorageBase(editor, draft, scope, today) -> null
+                split && draft.dueDate != null -> ReminderError.OUTSIDE_WINDOW
+                else -> ReminderError.OUTSIDE_OCCURRENCE_WINDOW
             }
             if (error != null) {
                 updateEditor {
@@ -1153,8 +1161,9 @@ class WeeklyPlannerViewModel(
      * - A "This and following" split uses [splitPlacement] and [splitReminder], as storage does (F001 FU1, R3). Only a
      *   reminder changed in this save reaches this check. Its time is the one entered; a newly picked date is kept as
      *   entered, never moved by the split's k weeks, while the stored date with only the time changed moves with the row.
-     *   It is measured from the row's deadline moved k weeks or, undated, its new occurrence date S. (An unchanged
-     *   reminder keeps its offset from its base and the old series' template, so it is not checked.)
+     *   It is measured from the row's deadline moved k weeks or, undated, its new occurrence date S, and this is the
+     *   split's only window check: the draft's unmoved deadline is not checked (F002 G1). (An unchanged reminder keeps
+     *   its offset from its base and the old series' template, so it is not checked.)
      * - Otherwise a due date is the base: a dated reminder moves with the deadline, so its offset is the one
      *   [draftReminderFitsTemplate] checked. An undated Daily or Choose-days series starts at [seriesStart]'s slot (a
      *   restart from the row's chain position), and Once per week stays on the row's date, or the week's Monday for a
@@ -1167,7 +1176,7 @@ class WeeklyPlannerViewModel(
         val week = draft.weekStart ?: return true
         val stored = editor.task
         val occurrence = stored?.occurrence
-        if (stored != null && occurrence != null && stored.isRecurring && scope == ChangeScope.THIS_AND_FOLLOWING) {
+        if (splitsRecurringSeries(stored, draft, scope) && stored != null && occurrence != null) {
             val placement = splitPlacement(
                 occurrenceDate = occurrence.occurrenceDate,
                 storedSchedule = occurrence.schedule,

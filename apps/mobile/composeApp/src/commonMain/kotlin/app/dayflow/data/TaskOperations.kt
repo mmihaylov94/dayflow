@@ -40,8 +40,11 @@ import kotlinx.datetime.LocalDate
  *   - [ChangeScope.THIS_OCCURRENCE] with a changed repeat on a task that [Task.isRecurring];
  *   - an edit or [moveTasks] that would leave a task linked to a series ([Task.occurrence] != null) with no week;
  *   - a save that takes the series reminder template from the draft ([takesReminderTemplateFromDraft]) with a reminder
- *     outside the template window ([draftReminderFitsTemplate]), measured from the deadline or, for an undated repeat,
- *     from the edited row's occurrence date.
+ *     outside the ±6-day template window. A create, an added repeat or a restart measures it from the draft's deadline
+ *     ([draftReminderFitsTemplate]) or, for an undated repeat, from the edited row's occurrence date. A "This and
+ *     following" split ([app.dayflow.task.splitsRecurringSeries]) measures only the placed reminder
+ *     ([app.dayflow.task.splitReminder]) from [app.dayflow.task.SplitPlacement.reminderBase], the deadline moved k weeks
+ *     or, undated, the row's new occurrence date, never from the draft's unmoved deadline (F002 G1).
  * - No implementation reads a time zone; "today" is always passed in.
  * - A null week means the Inbox. A task linked to a series always has a week.
  */
