@@ -77,4 +77,37 @@ class CompactDueLabelTest {
         assertEquals(RowDateStyle.DATE, PlannerRow.DueItem(t, DueSection.OVERDUE).dateStyle())
         assertEquals(RowDateStyle.NONE, PlannerRow.DueItem(t, DueSection.TODAY).dateStyle())
     }
+
+    // "Scheduled Mon" for an undated weekday occurrence (slice B2, prototype line 260)
+
+    private fun occurrenceTask(rule: app.dayflow.task.RepeatRule, date: String, dueDate: LocalDate? = null) = testTask(
+        "o",
+        weekStart = WeekStart.containing(LocalDate.parse(date)),
+        dueDate = dueDate,
+        occurrence = app.dayflow.task.Occurrence(
+            app.dayflow.task.SeriesId("s"),
+            LocalDate.parse(date),
+            rule,
+            seriesUntil = null,
+            weekdays = if (rule == app.dayflow.task.RepeatRule.WEEKDAYS) setOf(kotlinx.datetime.DayOfWeek.MONDAY) else emptySet(),
+        ),
+    )
+
+    @Test
+    fun anUndatedDailyOrChosenDayOccurrenceShowsItsScheduledDay() {
+        val today = LocalDate.parse("2026-12-09")
+        val daily = compactDetail(occurrenceTask(app.dayflow.task.RepeatRule.DAILY, "2026-12-10"), today, WeekdayNames.English)
+        assertEquals("Scheduled Thu", daily?.scheduled)
+        assertEquals("Scheduled Thursday", daily?.scheduledSpoken)
+        val chosen = compactDetail(occurrenceTask(app.dayflow.task.RepeatRule.WEEKDAYS, "2026-12-14"), today, WeekdayNames.English)
+        assertEquals("Scheduled Mon", chosen?.scheduled)
+    }
+
+    @Test
+    fun oncePerWeekAndDatedOccurrencesShowNoScheduledDay() {
+        val today = LocalDate.parse("2026-12-09")
+        assertNull(compactDetail(occurrenceTask(app.dayflow.task.RepeatRule.WEEKLY, "2026-12-10"), today, WeekdayNames.English))
+        val dated = occurrenceTask(app.dayflow.task.RepeatRule.DAILY, "2026-12-10", dueDate = LocalDate.parse("2026-12-10"))
+        assertNull(compactDetail(dated, today, WeekdayNames.English)?.scheduled)
+    }
 }

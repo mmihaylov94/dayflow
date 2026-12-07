@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.Occurrence
@@ -24,6 +25,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.DayOfWeek
+import app.dayflow.task.TaskInputField
+import app.dayflow.task.TaskInputError
 
 /** The repeat, scope and deadline parts of the editor and the delete dialogs (R1, R3, R4, AC-20, AC-26, AC-28, AC-29). */
 class WeeklyPlannerRecurrenceTest {
@@ -34,7 +38,7 @@ class WeeklyPlannerRecurrenceTest {
     private val nextWeek = thisWeek.next()
     private val tasks = FakeTaskOperations(clock)
 
-    private fun TestScope.viewModel() = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, backgroundScope)
+    private fun TestScope.viewModel() = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope)
 
     private fun date(text: String) = LocalDate.parse(text)
 
@@ -247,6 +251,7 @@ class WeeklyPlannerRecurrenceTest {
         vm.startNewTask(Category.FITNESS)
         vm.updateTitle("Run")
         vm.selectRepeat(RepeatRule.WEEKLY)
+        vm.openDuePicker()
         vm.pickDate(date("2026-12-12"))
 
         vm.save()
@@ -438,34 +443,70 @@ class WeeklyPlannerRecurrenceTest {
     }
 
     @Test
-    fun choosingARepeatWithoutADueDateAsksForTheFirstDateAndCancellingLeavesNone() = runTest {
+    fun choosingARepeatWithoutADueDateSetsOnlyTheRepeat() = runTest {
+        // Slice B2 (D-67): a repeat needs a week, not a deadline, so no first-date picker opens.
         val vm = viewModel()
         runCurrent()
         vm.startNewTask(Category.WORK_TASKS)
 
         vm.selectRepeat(RepeatRule.WEEKLY)
-        assertEquals(DatePickerPurpose.RepeatStart(RepeatRule.WEEKLY), vm.editor().datePicker)
-        assertNull(vm.editor().fields.repeat)
-        vm.dismissDatePicker()
 
         assertNull(vm.editor().datePicker)
-        assertNull(vm.editor().fields.repeat)
+        assertEquals(RepeatRule.WEEKLY, vm.editor().fields.repeat)
         assertNull(vm.editor().fields.dueDate)
+        assertTrue(vm.editor().hasUnsavedChanges)
+        vm.selectRepeat(null)
         assertFalse(vm.editor().hasUnsavedChanges)
     }
 
     @Test
-    fun confirmingTheFirstDateSetsTheDueDateAndTheRepeatTogether() = runTest {
+    fun weeklyOffersOncePerWeekOrChosenDays() = runTest {
         val vm = viewModel()
         runCurrent()
         vm.startNewTask(Category.WORK_TASKS)
+        vm.selectRepeat(RepeatRule.WEEKLY)
+
+        vm.selectWeeklySchedule(chooseDays = true)
+        assertEquals(RepeatRule.WEEKDAYS, vm.editor().fields.repeat)
+        assertNull(vm.editor().fields.schedule, "no day chosen yet")
+        vm.toggleRepeatWeekday(DayOfWeek.MONDAY)
+        vm.toggleRepeatWeekday(DayOfWeek.FRIDAY)
+        vm.toggleRepeatWeekday(DayOfWeek.WEDNESDAY)
+        vm.toggleRepeatWeekday(DayOfWeek.FRIDAY)
+        assertEquals(setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY), vm.editor().fields.weekdays)
+        assertEquals(RepeatSchedule(RepeatRule.WEEKDAYS, setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)), vm.editor().fields.schedule)
+
         vm.selectRepeat(RepeatRule.DAILY)
+        vm.selectRepeat(RepeatRule.WEEKLY)
+        assertEquals(RepeatRule.WEEKLY, vm.editor().fields.repeat, "Daily then Weekly starts at Once per week")
+        vm.selectWeeklySchedule(chooseDays = true)
+        assertEquals(setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY), vm.editor().fields.weekdays, "the chosen days are kept")
+        vm.selectWeeklySchedule(chooseDays = false)
+        assertEquals(RepeatSchedule(RepeatRule.WEEKLY), vm.editor().fields.schedule)
+    }
 
-        vm.pickDate(date("2026-12-12"))
+    @Test
+    fun chooseDaysWithNoDaySelectedIsRefusedOnSave() = runTest {
+        val vm = viewModel()
+        runCurrent()
+        vm.startNewTask(Category.WORK_TASKS)
+        vm.updateTitle("Stretch")
+        vm.selectRepeat(RepeatRule.WEEKLY)
+        vm.selectWeeklySchedule(chooseDays = true)
 
-        assertEquals(date("2026-12-12"), vm.editor().fields.dueDate)
-        assertEquals(RepeatRule.DAILY, vm.editor().fields.repeat)
-        assertNull(vm.editor().datePicker)
+        vm.save()
+        runCurrent()
+
+        assertTrue(TaskInputError.NoWeekdays in vm.editor().errors)
+        assertEquals(TaskInputField.WEEKDAYS, vm.editor().focusRequest?.field)
+        assertTrue(vm.editor().moreExpanded, "the refused field inside More is shown")
+        assertTrue(tasks.tasks.isEmpty())
+
+        vm.toggleRepeatWeekday(DayOfWeek.TUESDAY)
+        vm.save()
+        runCurrent()
+        assertNull(vm.uiState.editor)
+        assertEquals(setOf(DayOfWeek.TUESDAY), tasks.tasks.single().occurrence?.weekdays)
     }
 
     @Test
@@ -485,7 +526,8 @@ class WeeklyPlannerRecurrenceTest {
     }
 
     @Test
-    fun clearIsIgnoredWhileARepeatIsSetAndWorksOnceItIsNone() = runTest {
+    fun clearWorksWhileARepeatIsSet() = runTest {
+        // Slice B2 (D-67): a repeat needs a week, not a deadline, so Clear is no longer blocked by a repeat.
         val vm = viewModel()
         runCurrent()
         vm.startNewTask(Category.WORK_TASKS)
@@ -493,12 +535,8 @@ class WeeklyPlannerRecurrenceTest {
         vm.selectRepeat(RepeatRule.WEEKLY)
 
         vm.clearDueDate()
-        assertEquals(date("2026-12-09"), vm.editor().fields.dueDate)
-        assertEquals(RepeatRule.WEEKLY, vm.editor().fields.repeat)
-
-        vm.selectRepeat(null)
-        vm.clearDueDate()
         assertNull(vm.editor().fields.dueDate)
+        assertEquals(RepeatRule.WEEKLY, vm.editor().fields.repeat)
     }
 
     @Test

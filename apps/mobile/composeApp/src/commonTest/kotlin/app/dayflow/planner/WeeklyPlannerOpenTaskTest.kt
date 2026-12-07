@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.data.TaskOperations
 import app.dayflow.task.Category
 import app.dayflow.task.Task
@@ -24,7 +25,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 
-/** Opening the task a reminder notification was tapped for (AC-47). */
+/** Opening the task a reminder notification was tapped for (AC-47); slice B2 (D-64) opens its details page. */
 class WeeklyPlannerOpenTaskTest {
 
     /** Wednesday 9 December 2026; the week of Monday 7 December. */
@@ -46,10 +47,12 @@ class WeeklyPlannerOpenTaskTest {
 
     private fun TestScope.loadedViewModel(operations: TaskOperations = tasks): WeeklyPlannerViewModel {
         tasks.seed(weekTask, inboxTask, otherTask)
-        return WeeklyPlannerViewModel(operations, clock, { TimeZone.UTC }, backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(operations, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
     }
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
+
+    private val WeeklyPlannerViewModel.detail: TaskDetailState get() = assertNotNull(uiState.detail)
 
     private fun TestScope.open(vm: WeeklyPlannerViewModel, task: Task) {
         vm.openTaskFromReminder(task.id)
@@ -57,7 +60,7 @@ class WeeklyPlannerOpenTaskTest {
     }
 
     @Test
-    fun anExistingWeekTaskShowsItsWeekWithItsEditorOpen() = runTest {
+    fun anExistingWeekTaskShowsItsWeekWithItsDetailsOpen() = runTest {
         val vm = loadedViewModel()
         assertEquals(thisWeek, vm.uiState.selectedWeek)
 
@@ -65,6 +68,10 @@ class WeeklyPlannerOpenTaskTest {
 
         assertEquals(PlannerDestination.Week, vm.uiState.destination)
         assertEquals(thisWeek.next(), vm.uiState.selectedWeek)
+        assertNull(vm.uiState.editor)
+        assertEquals(weekTask, vm.detail.task)
+
+        vm.editFromDetail()
         assertEquals(EditorTarget.Existing(weekTask.id), vm.editor.target)
         assertEquals(
             EditorFields(
@@ -84,14 +91,14 @@ class WeeklyPlannerOpenTaskTest {
     }
 
     @Test
-    fun anInboxTaskShowsTheInboxWithItsEditorOpen() = runTest {
+    fun anInboxTaskShowsTheInboxWithItsDetailsOpen() = runTest {
         val vm = loadedViewModel()
 
         open(vm, inboxTask)
 
         assertEquals(PlannerDestination.Inbox, vm.uiState.destination)
-        assertEquals(EditorTarget.Existing(inboxTask.id), vm.editor.target)
-        assertNull(vm.editor.fields.week)
+        assertEquals(inboxTask.id, vm.detail.taskId)
+        assertNull(vm.detail.task?.weekStart)
         assertEquals(thisWeek, vm.uiState.selectedWeek, "the viewed week is left alone")
     }
 
@@ -106,7 +113,10 @@ class WeeklyPlannerOpenTaskTest {
 
         assertEquals(PlannerDestination.Week, vm.uiState.destination)
         assertFalse(vm.uiState.isCategoryChooserOpen)
-        assertEquals(EditorTarget.Existing(otherTask.id), vm.editor.target)
+        assertEquals(otherTask.id, vm.detail.taskId)
+
+        vm.closeDetail()
+        assertEquals(PlannerDestination.Week, vm.uiState.destination, "Back returns to the task's week")
     }
 
     @Test
@@ -117,6 +127,7 @@ class WeeklyPlannerOpenTaskTest {
         runCurrent()
 
         assertNull(vm.uiState.editor)
+        assertNull(vm.uiState.detail)
         val message = assertIs<PlannerMessage.OpenedTaskMissing>(vm.uiState.message)
         assertEquals("This task no longer exists.", PlannerText.messageText(message, EnglishWeekRangeFormat))
         assertNull(PlannerText.messageAction(message))
@@ -159,7 +170,7 @@ class WeeklyPlannerOpenTaskTest {
         vm.onMessageAction(message)
         runCurrent()
 
-        assertEquals(EditorTarget.Existing(weekTask.id), vm.editor.target)
+        assertEquals(weekTask.id, vm.detail.taskId)
         assertNull(vm.uiState.message)
     }
 
@@ -170,8 +181,8 @@ class WeeklyPlannerOpenTaskTest {
 
         open(vm, weekTask)
 
-        assertEquals(EditorTarget.Existing(weekTask.id), vm.editor.target)
-        assertFalse(vm.editor.isConfirmingDiscard)
+        assertNull(vm.uiState.editor, "a clean editor on another task closes")
+        assertEquals(weekTask.id, vm.detail.taskId)
     }
 
     @Test
@@ -189,8 +200,8 @@ class WeeklyPlannerOpenTaskTest {
 
         vm.confirmDiscard()
 
-        assertEquals(EditorTarget.Existing(weekTask.id), vm.editor.target)
-        assertEquals("Water plants", vm.editor.fields.title)
+        assertNull(vm.uiState.editor)
+        assertEquals("Water plants", vm.detail.task?.title)
         assertEquals(thisWeek.next(), vm.uiState.selectedWeek)
         assertEquals(0, tasks.editCalls, "the discarded edit was never saved")
         assertEquals("Other", tasks.tasks.first { it.id == otherTask.id }.title)
@@ -211,6 +222,7 @@ class WeeklyPlannerOpenTaskTest {
         vm.confirmDiscard()
 
         assertNull(vm.uiState.editor, "the cancelled tap does not open the task later")
+        assertNull(vm.uiState.detail)
         assertEquals(thisWeek, vm.uiState.selectedWeek)
     }
 
@@ -225,7 +237,8 @@ class WeeklyPlannerOpenTaskTest {
         assertTrue(vm.editor.isConfirmingDiscard)
         assertEquals(EditorTarget.New, vm.editor.target)
         vm.confirmDiscard()
-        assertEquals(EditorTarget.Existing(inboxTask.id), vm.editor.target)
+        assertNull(vm.uiState.editor)
+        assertEquals(inboxTask.id, vm.detail.taskId)
         assertEquals(PlannerDestination.Inbox, vm.uiState.destination)
     }
 

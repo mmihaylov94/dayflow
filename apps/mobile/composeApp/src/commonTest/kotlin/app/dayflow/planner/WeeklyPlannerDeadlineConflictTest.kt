@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RepeatRule
@@ -42,7 +43,7 @@ class WeeklyPlannerDeadlineConflictTest {
 
     private fun TestScope.vm(vararg seeded: Task): WeeklyPlannerViewModel {
         tasks.seed(*seeded)
-        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
     }
 
     private val WeeklyPlannerViewModel.editor get() = assertNotNull(uiState.editor)

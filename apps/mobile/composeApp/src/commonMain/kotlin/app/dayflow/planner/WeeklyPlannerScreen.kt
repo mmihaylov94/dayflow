@@ -745,11 +745,11 @@ internal fun TaskRow(
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 52.dp)
-                .clickable(onClickLabel = PlannerText.EDIT_LABEL) { onOpenTask(task) }
+                .clickable(onClickLabel = PlannerText.OPEN_LABEL) { onOpenTask(task) }
                 .padding(start = 4.dp, end = if (trailing != null) 4.dp else 16.dp, top = 14.dp, bottom = 14.dp),
         ) {
             CompactTitleLine(task, compactDueLabel(task, dateStyle, today, weekdayNames), showsBell)
-            compactDetail(task, today)?.let { CompactDetailLine(it) }
+            compactDetail(task, today, weekdayNames)?.let { CompactDetailLine(it) }
             if (showCategory) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -813,19 +813,26 @@ internal fun CompactTitleLine(task: Task, due: CompactDueLabel?, showsBell: Bool
     }
 }
 
-/** A compact row's second line: "Overdue" in the error colour, then "Notes" or "Checklist · 1/3" in secondary text. */
+/**
+ * A compact row's second line: "Overdue" in the error colour, then "Scheduled Mon", then "Notes" or "Checklist · 1/3" in
+ * secondary text, joined by " · ".
+ */
 @Composable
 internal fun CompactDetailLine(detail: CompactDetail) {
     val error = MaterialTheme.colorScheme.error
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     val text = buildAnnotatedString {
         if (detail.isOverdue) withStyle(SpanStyle(color = error)) { append(PlannerText.OVERDUE) }
-        if (detail.content != null) {
-            if (detail.isOverdue) append(" · ")
-            append(detail.content)
+        listOfNotNull(detail.scheduled, detail.content).forEachIndexed { index, part ->
+            if (detail.isOverdue || index > 0) append(" · ")
+            append(part)
         }
     }
-    val spoken = listOfNotNull(PlannerText.OVERDUE.takeIf { detail.isOverdue }, detail.contentSpoken).joinToString(", ")
+    val spoken = listOfNotNull(
+        PlannerText.OVERDUE.takeIf { detail.isOverdue },
+        detail.scheduledSpoken,
+        detail.contentSpoken,
+    ).joinToString(", ")
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,

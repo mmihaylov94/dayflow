@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.Occurrence
@@ -32,7 +33,7 @@ class WeeklyPlannerGenerationTest {
     private val tasks = FakeTaskOperations(clock)
     private var zone: TimeZone = TimeZone.UTC
 
-    private fun TestScope.viewModel() = WeeklyPlannerViewModel(tasks, clock, { zone }, backgroundScope)
+    private fun TestScope.viewModel() = WeeklyPlannerViewModel(tasks, clock, { zone }, FakeEditorDraftStore(), backgroundScope)
 
     private fun date(text: String) = LocalDate.parse(text)
 

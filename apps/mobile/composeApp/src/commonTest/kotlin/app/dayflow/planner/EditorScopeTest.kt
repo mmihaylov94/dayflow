@@ -220,7 +220,10 @@ class EditorScopeTest {
         val date = repeatRuleDate(occurrence(), movedInitial, movedInitial.copy(title = "Renamed"))
 
         assertEquals(occurrenceDate, date)
-        assertEquals("Repeats every Saturday", describeRepeatRule(RepeatRule.WEEKLY, checkNotNull(date)))
+        assertEquals(
+            "Repeats every Saturday.",
+            describeRepeatChoice(RepeatRule.WEEKLY, emptySet(), checkNotNull(date), WeekdayNames.English),
+        )
     }
 
     @Test

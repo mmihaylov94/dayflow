@@ -2,7 +2,7 @@ package app.dayflow.planner
 
 import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.lists.ListId
-import app.dayflow.lists.TemplateItem
+import app.dayflow.lists.ListItemId
 import app.dayflow.reminder.NotificationAccess
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
@@ -24,6 +24,7 @@ import app.dayflow.task.WeekStart
 import app.dayflow.task.contains
 import app.dayflow.task.validateTaskDraft
 import app.dayflow.task.validateTaskInput
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.YearMonth
@@ -105,8 +106,18 @@ data class WeeklyPlannerUiState(
      * ViewModel's injected clock and time zone. Refreshed with every list emission, navigation and date check.
      */
     val reminderNow: LocalDateTime = LocalDateTime(today, kotlinx.datetime.LocalTime(0, 0)),
-    /** Every Checklist template, for the editor's template dropdown; observed for the ViewModel's lifetime. */
+    /** Every Checklist template, for a new task's template sheet; observed for the ViewModel's lifetime. */
     val checklistTemplates: List<ChecklistTemplate> = emptyList(),
+    /**
+     * The task details page (AC-TF15), shown over [destination] (its origin) and under the editor it opens; null while
+     * hidden. Back returns to [destination] on the same week.
+     */
+    val detail: TaskDetailState? = null,
+    /**
+     * A one-shot request for Lists to open a list, from a restored editor draft whose return was a list's detail; the
+     * root opens it only when the list still exists (else Lists shows its overview). Cleared by its id.
+     */
+    val listOpenRequest: ListOpenRequest? = null,
 ) {
     /** Whether [task]'s row shows the small bell: an unfinished task whose reminder is after [reminderNow]. */
     fun showsReminderBell(task: Task): Boolean = task.hasUpcomingReminder(reminderNow)
@@ -151,7 +162,30 @@ val PlannerDestination.tab: PlannerTab
 enum class WeekPickerPurpose {
     /** From the Weekly header: Show week navigates the planner to the chosen week. */
     Browse,
+
+    /** From the editor's Week row: Use week sets only the draft's week; Move to Inbox shows when allowed. */
+    Editor,
 }
+
+/**
+ * The task details page (AC-TF15, AC-TF24): [task] as last read, saved or listed (null until the first read; [isMissing]
+ * once it no longer exists), and its stored [checklist], observed while the page shows. A subtask tick is written at
+ * once; [pendingTicks] are the items whose tick waits for storage.
+ */
+data class TaskDetailState(
+    val taskId: TaskId,
+    val task: Task?,
+    val checklist: TaskChecklist? = null,
+    val checklistLoadFailed: Boolean = false,
+    val isMissing: Boolean = false,
+    val pendingTicks: Set<ChecklistItemId> = emptySet(),
+) {
+    /** The checklist items in position order, or empty while none is loaded. */
+    val items get() = checklist?.items?.sortedBy { it.position }.orEmpty()
+}
+
+/** Asks Lists to open [listId]; [id] is unique per request. */
+data class ListOpenRequest(val id: Long, val listId: ListId)
 
 /**
  * The open week picker (AC-TF5, AC-TF6): [selected] is the chosen week, [month] the month whose Monday-first grid shows.
@@ -255,13 +289,14 @@ data class FieldFocusRequest(val id: Long, val field: TaskInputField)
 
 /**
  * The editor's values. A new task always starts with a category (category-first creation, D-27, superseding D-24).
- * A non-null [repeat] needs a [dueDate] and a [week]; a [dueDate] must fall inside a non-null [week] (section 9, except a
- * grandfathered stored mismatch). A null [week] is the Inbox ("No week").
+ * A non-null [repeat] needs a [week] (the deadline is optional, D-67); [RepeatRule.WEEKLY] is "Once per week" and
+ * [RepeatRule.WEEKDAYS] "Choose days" with [weekdays], which are kept while another repeat is chosen so switching back
+ * restores them. A [dueDate] must fall inside a non-null [week] (section 9, except a grandfathered stored mismatch). A
+ * null [week] is the Inbox ("No week").
  *
- * The Notes slot holds both modes' content in the draft (U-2); only [contentMode] is stored. The checklist Save stores is
- * [willAttach]: [checklist] (an existing task's items, renamed or removed in the draft, and items added from its
- * template), then [template]'s selected items, then [oneOffItems]. Item ids are generated once, so a retried save never
- * duplicates items.
+ * The Notes slot holds both modes' content in the draft (U-2); only [contentMode] is stored. [subtasks] are the inline
+ * rows in order, the trailing empty row excluded; a cleared row stays until Save, which stores only [savedSubtasks].
+ * Row ids are generated once, so a retried save never duplicates items and retained ids keep their ticks.
  */
 data class EditorFields(
     val title: String,
@@ -272,22 +307,36 @@ data class EditorFields(
     val repeat: RepeatRule? = null,
     val reminderAt: LocalDateTime? = null,
     val contentMode: TaskContentMode = TaskContentMode.NOTES,
-    val checklist: List<ChecklistDraftItem> = emptyList(),
-    val template: TemplateDraft? = null,
-    val oneOffItems: List<ChecklistDraftItem> = emptyList(),
+    val subtasks: List<ChecklistDraftItem> = emptyList(),
+    val weekdays: Set<DayOfWeek> = emptySet(),
 ) {
-    /** The checklist Save stores, in order. */
-    val willAttach: List<ChecklistDraftItem>
-        get() = checklist + template?.selectedItems.orEmpty() + oneOffItems
+    /** The subtasks Save stores: the nonblank rows in order, titles trimmed. */
+    val savedSubtasks: List<ChecklistDraftItem>
+        get() = subtasks.filter { it.title.isNotBlank() }.map { it.copy(title = it.title.trim()) }
+
+    /** The repeat Save stores, or null for none and for "Choose days" with no day selected (refused by validation). */
+    val schedule: RepeatSchedule?
+        get() = when (val rule = repeat) {
+            null -> null
+            RepeatRule.WEEKDAYS -> if (weekdays.isEmpty()) null else RepeatSchedule(rule, weekdays)
+            else -> RepeatSchedule(rule)
+        }
+
+    /**
+     * These values as they count for unsaved changes: cleared rows are dropped and the kept [weekdays] count only while
+     * "Choose days" is selected.
+     */
+    internal fun comparable(): EditorFields = copy(
+        subtasks = subtasks.filter { it.title.isNotBlank() },
+        weekdays = if (repeat == RepeatRule.WEEKDAYS) weekdays else emptySet(),
+    )
 }
 
-/** The template chosen in the editor's dropdown and its items, each preselected, with ids generated on choosing it. */
-data class TemplateDraft(val listId: ListId, val name: String, val choices: List<TemplateChoice>) {
-    val selectedItems: List<ChecklistDraftItem> get() = choices.filter { it.isSelected }.map { it.item }
-}
-
-/** One item of a [TemplateDraft]: the draft item it attaches and whether it is selected. */
-data class TemplateChoice(val item: ChecklistDraftItem, val isSelected: Boolean = true)
+/**
+ * A new task's template sheet ("Use a checklist template", AC-TF18): [listId] is the chosen template and [selected] its
+ * chosen items, all preselected when a template is chosen. Confirming copies them into rows with new ids.
+ */
+data class TemplatePickerState(val listId: ListId, val selected: Set<ListItemId>)
 
 /** The U-2 question Save asks when the mode not being saved holds content. */
 sealed interface ContentRemovalPrompt {
@@ -314,9 +363,6 @@ sealed interface DatePickerPurpose {
     /** The due date (Pick date). */
     data object Due : DatePickerPurpose
 
-    /** The first due date a repeat needs; picking a date sets it and [rule], cancelling leaves Repeat unchanged. */
-    data class RepeatStart(val rule: RepeatRule) : DatePickerPurpose
-
     /** The reminder's date; picking one opens the time picker, cancelling leaves the reminder unchanged. */
     data object Reminder : DatePickerPurpose
 }
@@ -328,6 +374,12 @@ enum class ReminderError {
 
     /** The save takes a repeating series' reminder template, and the reminder is more than 6 days from the due date. */
     OUTSIDE_WINDOW,
+
+    /**
+     * The save takes the reminder template of a repeat without a due date, and the reminder is more than 6 days from the
+     * day the task is scheduled on (its occurrence date).
+     */
+    OUTSIDE_OCCURRENCE_WINDOW,
 }
 
 /** A notice under the editor's Reminder row about how reminders will be delivered. */
@@ -376,8 +428,6 @@ data class TaskEditorState(
     val isConfirmingDiscard: Boolean,
     /** Errors from a repository rejection; emptied when the next save starts. */
     val rejectedErrors: List<TaskInputError>,
-    /** Whether the inline previous/next week buttons are showing (U-03). Not an unsaved change. */
-    val isWeekControlsOpen: Boolean,
     /** The field to bring into view and focus after a failed save; cleared by its id. */
     val focusRequest: FieldFocusRequest?,
     /** Whether the delete confirmation dialog is showing. */
@@ -404,53 +454,52 @@ data class TaskEditorState(
     val reminderError: ReminderError? = null,
     /** Whether the reminder the editor opened with had already passed; shown with "(passed)" while unchanged. */
     val initialReminderPassed: Boolean = false,
-    /** The stored checklist of an existing task, observed live while the editor shows; its ticks are written at once. */
+    /** The stored checklist of an existing task, observed while the editor shows (its ticks decide I3 and U-2). */
     val storedChecklist: TaskChecklist? = null,
-    /** False until an existing task's stored checklist has loaded into the draft; checklist edits wait for it. */
+    /** False until an existing task's stored checklist has loaded into the draft; subtask edits wait for it. */
     val isChecklistLoaded: Boolean = true,
-    /** Items whose immediate tick waits for storage; their checkboxes are off meanwhile. */
-    val pendingTicks: Set<ChecklistItemId> = emptySet(),
-    /** The "Add item for this task" field's text, kept when it is rejected. */
-    val newItemText: String = "",
-    /** The "Add item for this task" field's rejection (blank or too long); cleared when the text changes. */
-    val newItemError: TaskInputError? = null,
     /** The open U-2 question; null while none shows. */
     val contentRemovalPrompt: ContentRemovalPrompt? = null,
     /** The stored checklist could not be read; Save waits and the section offers Try again. */
     val checklistLoadFailed: Boolean = false,
     /**
      * The ID generated when a new-task editor opened, passed to every create attempt of this editor (so a retried save
-     * reuses it); null for an existing task.
+     * reuses it) and kept in its recoverable draft; null for an existing task.
      */
     val newTaskId: TaskId? = null,
-) {
+    /** Whether More (Week, Due date, Repeat, Reminder and Delete) is open. Not an unsaved change. */
+    val moreExpanded: Boolean = false,
+    /** Opened by the details page's Edit task: Save and closing return to the details page. */
+    val fromDetail: Boolean = false,
+    /** The id the trailing empty subtask row gets when typing makes it a row; pre-generated so its key never changes. */
+    val trailingSubtaskId: ChecklistItemId = ChecklistItemId.random(),
+    /** Blank text typed into the trailing row (only nonblank text makes it a row). Not an unsaved change. */
+    val trailingSubtaskText: String = "",
+    /** A new task's open template sheet; null while hidden. */
+    val templatePicker: TemplatePickerState? = null,
     /**
-     * The template an existing checklist task's items came from (its first item with a source list), for the
-     * "From “{template}”" line; null when there is none or it no longer exists (section 8, 14b).
+     * Whether the screen should focus Title and open the keyboard once (every new-task entry, AC-TF14a); cleared when
+     * done. An edit opens with no focus and the keyboard closed.
      */
-    fun sourceTemplate(templates: List<ChecklistTemplate>): ChecklistTemplate? {
-        val id = storedChecklist?.items?.firstNotNullOfOrNull { it.sourceListId } ?: return null
-        return templates.firstOrNull { it.listId.value == id }
-    }
+    val requestsTitleFocus: Boolean = false,
+    /** Restored from a recoverable draft after the app restarted (a reminder tap then asks before discarding it). */
+    val isRestored: Boolean = false,
+) {
+    /** Unsaved changes: the fields differ from those the editor opened with, cleared rows aside. */
+    val hasUnsavedChanges: Boolean get() = fields.comparable() != initial.comparable()
 
-    /** [sourceTemplate]'s items not yet attached in the draft (no item has them as source), for "Add from template". */
-    fun templateItemsToAdd(templates: List<ChecklistTemplate>): List<TemplateItem> {
-        val template = sourceTemplate(templates) ?: return emptyList()
-        val attached = fields.willAttach.mapNotNullTo(mutableSetOf()) { it.sourceItemId }
-        return template.items.filter { it.id.value !in attached }
-    }
-
-    /** Typed but not yet added item text counts as an unsaved change; ticks never do (they are stored at once). */
-    val hasUnsavedChanges: Boolean get() = fields != initial || newItemText.isNotBlank()
-
-    /** Whether [id] is a stored item of the task (not one added in this draft), so it can be ticked now. */
+    /** Whether [id] is a stored item of the task (not one added in this draft). */
     fun isStoredItem(id: ChecklistItemId): Boolean = storedChecklist?.items?.any { it.id == id } == true
 
     /** Whether the stored item [id] is ticked; draft-only items are never ticked. */
     fun isItemChecked(id: ChecklistItemId): Boolean =
         storedChecklist?.items?.firstOrNull { it.id == id }?.isChecked == true
 
-    /** The draft as Save sends it: only the selected mode's content (U-2). */
+    /** Whether "Use a checklist template" is offered: only a new task, and only when a template exists (AC-TF18/19). */
+    fun offersTemplates(templates: List<ChecklistTemplate>): Boolean =
+        target == EditorTarget.New && templates.isNotEmpty()
+
+    /** The draft as Save sends it: only the selected mode's content (U-2), the nonblank subtasks trimmed. */
     fun toDraft(): TaskDraft {
         val isChecklist = fields.contentMode == TaskContentMode.CHECKLIST
         return TaskDraft(
@@ -459,10 +508,10 @@ data class TaskEditorState(
             notes = if (isChecklist) null else fields.notes,
             weekStart = fields.week,
             dueDate = fields.dueDate,
-            repeat = fields.repeat?.let { RepeatSchedule(it) },
+            repeat = fields.schedule,
             reminderAt = fields.reminderAt,
             contentMode = fields.contentMode,
-            checklist = if (isChecklist) fields.willAttach else emptyList(),
+            checklist = if (isChecklist) fields.savedSubtasks else emptyList(),
         )
     }
 
@@ -485,7 +534,7 @@ data class TaskEditorState(
         get() {
             val stored = task ?: return false
             if (stored.isCompleted || fields.contentMode != TaskContentMode.CHECKLIST) return false
-            val items = fields.willAttach
+            val items = fields.savedSubtasks
             return items.isNotEmpty() && items.all { isItemChecked(it.id) }
         }
 
@@ -494,7 +543,7 @@ data class TaskEditorState(
         get() {
             val stored = task ?: return false
             if (!stored.isCompleted || fields.contentMode != TaskContentMode.CHECKLIST) return false
-            return fields.willAttach.any { !isStoredItem(it.id) }
+            return fields.savedSubtasks.any { !isStoredItem(it.id) }
         }
 
     /**
@@ -521,8 +570,10 @@ data class TaskEditorState(
         }
 
     /**
-     * The shared checks of the draft Save would send: [validateTaskInput] (notes only in Notes mode), then
-     * [validateTaskDraft] (checklist item titles, the week-bounded deadline with grandfathering).
+     * The checks of the draft Save would send, in the order of AC-TF17 once sorted by field: [validateTaskInput] (notes
+     * only in Notes mode), a repeat without a week ([TaskInputError.RepeatNeedsWeek]), "Choose days" without a day
+     * ([TaskInputError.NoWeekdays], checked here because no schedule can be built without one), then
+     * [validateTaskDraft] (subtask titles, the week-bounded deadline with grandfathering).
      */
     fun localErrors(): List<TaskInputError> {
         val draft = toDraft()
@@ -530,13 +581,21 @@ data class TaskEditorState(
             is TaskInputValidationResult.Invalid -> result.errors
             is TaskInputValidationResult.Valid -> emptyList()
         }
-        return input + validateTaskDraft(draft, task)
+        val repeat = buildList {
+            if (fields.repeat != null && fields.week == null) add(TaskInputError.RepeatNeedsWeek)
+            if (fields.repeat == RepeatRule.WEEKDAYS && fields.weekdays.isEmpty()) add(TaskInputError.NoWeekdays)
+        }
+        return (input + repeat + validateTaskDraft(draft, task)).distinct()
     }
 
-    /** The error of the checklist item at [index] of [EditorFields.willAttach], or null. */
-    fun checklistItemError(index: Int): TaskInputError? = errors.firstOrNull {
-        (it is TaskInputError.ChecklistItemBlank && it.index == index) ||
-            (it is TaskInputError.ChecklistItemTooLong && it.index == index)
+    /** The error of the subtask row [id] (its index among [EditorFields.savedSubtasks]), or null. */
+    fun subtaskError(id: ChecklistItemId): TaskInputError? {
+        val index = fields.savedSubtasks.indexOfFirst { it.id == id }
+        if (index < 0) return null
+        return errors.firstOrNull {
+            (it is TaskInputError.ChecklistItemBlank && it.index == index) ||
+                (it is TaskInputError.ChecklistItemTooLong && it.index == index)
+        }
     }
 
     fun errorFor(field: TaskInputField): TaskInputError? = errors.firstOrNull { it.field == field }

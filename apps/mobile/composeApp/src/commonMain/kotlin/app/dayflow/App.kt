@@ -38,6 +38,13 @@ import app.dayflow.task.TaskId
 import app.dayflow.theme.DayflowTheme
 import kotlin.time.Clock
 import kotlinx.datetime.TimeZone
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filter
+import app.dayflow.planner.TaskEditorActions
+import app.dayflow.planner.TaskDetailScreen
+import app.dayflow.lists.ui.ListsOverviewState
+import app.dayflow.data.EditorDraftStore
+import androidx.compose.runtime.snapshotFlow
 
 /** Delivers system Back to shared code; each platform host supplies its own (Android: `BackHandler`). */
 typealias PlatformBackHandler = @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit
@@ -50,8 +57,15 @@ typealias PlatformBackHandler = @Composable (enabled: Boolean, onBack: () -> Uni
 typealias PlatformDateChangeEffect = @Composable (onChange: () -> Unit) -> Unit
 
 /**
- * Shared root composable. Platform hosts call this with the task and list stores, a back handler and optionally a
- * date-change effect (the default does nothing, so hosts without one still compile); no platform APIs here.
+ * Lets the platform tell shared code that the app went to the background (Android: lifecycle ON_STOP), so the planner
+ * writes a pending editor draft at once ([WeeklyPlannerViewModel.flushDraft]) instead of after its debounce.
+ */
+typealias PlatformStopEffect = @Composable (onStop: () -> Unit) -> Unit
+
+/**
+ * Shared root composable. Platform hosts call this with the task and list stores, the editor draft store, a back
+ * handler and optionally a date-change effect and a stop effect (the defaults do nothing, so hosts without them still
+ * compile); no platform APIs here.
  *
  * - [reminderAccess] supplies the platform's notification and exact-alarm state and actions; the default reports full
  *   access with no-op actions. The planner decides when to ask for notification permission (once, when a reminder time
@@ -63,7 +77,8 @@ typealias PlatformDateChangeEffect = @Composable (onChange: () -> Unit) -> Unit
  * The screen under the editor follows the planner's destination: the Weekly tab (home), the Inbox tab or the Profile
  * tab, each with the bottom bar, or the review, the history or Lists opened from the Profile page. Lists has its own
  * [ListsViewModel]; it is reset whenever the destination leaves Lists, and its request to open an already scheduled
- * item's task opens the planner's editor over Lists. Both ViewModels' messages show through the one snackbar host;
+ * item's task opens the task's details page over Lists. A task's details page ([TaskDetailScreen]) shows above the
+ * destination and below the editor. Both ViewModels' messages show through the one snackbar host;
  * opening an editor dismisses the visible one (AC-104).
  *
  * Week ranges everywhere come from the platform's locale formatter ([rememberWeekRangeFormat]), provided once here as
@@ -73,15 +88,20 @@ typealias PlatformDateChangeEffect = @Composable (onChange: () -> Unit) -> Unit
 fun App(
     tasks: TaskOperations,
     lists: ListOperations,
+    drafts: EditorDraftStore,
     backHandler: PlatformBackHandler,
     dateChangeEffect: PlatformDateChangeEffect = {},
+    stopEffect: PlatformStopEffect = {},
     reminderAccess: PlatformReminderAccess = { NoReminderAccess },
     openTaskRequest: TaskId? = null,
     onOpenTaskRequestHandled: () -> Unit = {},
 ) {
     DayflowTheme {
         CompositionLocalProvider(LocalWeekRangeFormat provides rememberWeekRangeFormat()) {
-            PlannerRoot(tasks, lists, backHandler, dateChangeEffect, reminderAccess, openTaskRequest, onOpenTaskRequestHandled)
+            PlannerRoot(
+                tasks, lists, drafts, backHandler, dateChangeEffect, stopEffect, reminderAccess, openTaskRequest,
+                onOpenTaskRequestHandled,
+            )
         }
     }
 }
@@ -91,18 +111,21 @@ fun App(
 private fun PlannerRoot(
     tasks: TaskOperations,
     lists: ListOperations,
+    drafts: EditorDraftStore,
     backHandler: PlatformBackHandler,
     dateChangeEffect: PlatformDateChangeEffect,
+    stopEffect: PlatformStopEffect,
     reminderAccess: PlatformReminderAccess,
     openTaskRequest: TaskId?,
     onOpenTaskRequestHandled: () -> Unit,
 ) {
     val ranges = LocalWeekRangeFormat.current
-    val viewModel = viewModel { WeeklyPlannerViewModel(tasks, Clock.System, TimeZone::currentSystemDefault) }
+    val viewModel = viewModel { WeeklyPlannerViewModel(tasks, Clock.System, TimeZone::currentSystemDefault, drafts) }
     val listsViewModel = viewModel { ListsViewModel(lists, Clock.System, TimeZone::currentSystemDefault) }
     val state = viewModel.uiState
     val listsState = listsViewModel.uiState
     dateChangeEffect(viewModel::onDateMayHaveChanged)
+    stopEffect(viewModel::flushDraft)
     // Hoisted so the scroll positions and messages survive opening and closing the editor.
     val listState = rememberLazyListState()
     val inboxListState = rememberLazyListState()
@@ -187,6 +210,23 @@ private fun PlannerRoot(
         }
     }
 
+    // The list Lists shows, kept in the editor draft's return context (lists or list_detail).
+    LaunchedEffect(listsState.openListId) { viewModel.onOpenListChanged(listsState.openListId) }
+
+    // A restored draft that returns to a list detail asks to open that list once Lists has loaded; a list that no
+    // longer exists leaves Lists on its overview (the return-context fallback).
+    val listOpenRequest = state.listOpenRequest
+    LaunchedEffect(listOpenRequest?.id) {
+        if (listOpenRequest == null) return@LaunchedEffect
+        val loaded = snapshotFlow { listsViewModel.uiState.lists }
+            .filter { it !is ListsOverviewState.Loading }
+            .first()
+        if (loaded is ListsOverviewState.Loaded && loaded.lists.any { it.list.id == listOpenRequest.listId }) {
+            listsViewModel.openList(listOpenRequest.listId)
+        }
+        viewModel.acknowledgeListOpenRequest(listOpenRequest.id)
+    }
+
     // Opening any editor dismisses the visible snackbar, including a Lists message (the planner clears its own).
     val isEditorOpen = state.editor != null
     LaunchedEffect(isEditorOpen) {
@@ -194,60 +234,80 @@ private fun PlannerRoot(
     }
 
     val editor = state.editor
+    val detail = state.detail
     if (editor != null) {
         TaskEditorScreen(
             editor = editor,
             today = state.today,
+            weekPicker = state.weekPicker,
             snackbarHostState = snackbarHostState,
             backHandler = backHandler,
-            onTitleChange = viewModel::updateTitle,
-            onCategorySelect = viewModel::selectCategory,
-            onNotesChange = viewModel::updateNotes,
-            onShowWeekControls = viewModel::showWeekControls,
-            onPreviousWeek = viewModel::moveEditorToPreviousWeek,
-            onNextWeek = viewModel::moveEditorToNextWeek,
-            onSave = viewModel::save,
-            onFocusRequestHandled = viewModel::acknowledgeFocusRequest,
-            onRequestClose = viewModel::requestCloseEditor,
-            onConfirmDiscard = viewModel::confirmDiscard,
-            onDismissDiscard = viewModel::dismissDiscardPrompt,
-            onRequestDelete = viewModel::requestDeleteFromEditor,
-            onDismissDelete = viewModel::dismissEditorDelete,
-            onConfirmDelete = viewModel::confirmEditorDelete,
-            onRetryDelete = viewModel::retryEditorDelete,
-            onSetDueToday = viewModel::setDueToday,
-            onSetDueTomorrow = viewModel::setDueTomorrow,
-            onOpenDuePicker = viewModel::openDuePicker,
-            onPickDate = viewModel::pickDate,
-            onDismissDatePicker = viewModel::dismissDatePicker,
-            onClearDueDate = viewModel::clearDueDate,
-            onSelectRepeat = viewModel::selectRepeat,
-            onChooseSaveScope = viewModel::chooseSaveScope,
-            onDismissScopePrompt = viewModel::dismissScopePrompt,
-            onScheduleWeek = viewModel::scheduleEditorWeek,
-            onMoveToInbox = viewModel::moveEditorToInbox,
-            onOpenReminderPicker = viewModel::openReminderPicker,
-            onPickReminderTime = viewModel::pickReminderTime,
-            onDismissReminderTimePicker = viewModel::dismissReminderTimePicker,
-            onRemoveReminder = viewModel::removeReminder,
             reminderNotices = reminderNotices(editor.fields.reminderAt, access.notifications, access.exactTiming),
-            onOpenNotificationSettings = { currentAccess.openNotificationSettings() },
-            onAllowExactTiming = { currentAccess.openExactAlarmSettings() },
             templates = state.checklistTemplates,
-            onSelectContentMode = viewModel::selectContentMode,
-            onSelectTemplate = viewModel::selectTemplate,
-            onToggleTemplateItem = viewModel::toggleTemplateItem,
-            onSelectAllTemplateItems = viewModel::selectAllTemplateItems,
-            onClearTemplateItems = viewModel::clearTemplateItems,
-            onNewChecklistItemChange = viewModel::updateNewChecklistItem,
-            onAddChecklistItem = viewModel::addChecklistItem,
-            onRenameChecklistItem = viewModel::renameChecklistItem,
-            onRemoveChecklistItem = viewModel::removeChecklistItem,
-            onAddFromTemplate = viewModel::addFromTemplate,
-            onSetChecklistItemChecked = viewModel::setChecklistItemChecked,
-            onRetryChecklist = viewModel::retryChecklist,
-            onConfirmContentRemoval = viewModel::confirmContentRemoval,
-            onDismissContentRemoval = viewModel::dismissContentRemoval,
+            actions = TaskEditorActions(
+                onTitleChange = viewModel::updateTitle,
+                onCategorySelect = viewModel::selectCategory,
+                onNotesChange = viewModel::updateNotes,
+                onTitleFocusHandled = viewModel::acknowledgeTitleFocus,
+                onToggleMore = viewModel::toggleMore,
+                onOpenWeekPicker = viewModel::openEditorWeekPicker,
+                onPickerPreviousMonth = viewModel::showPickerPreviousMonth,
+                onPickerNextMonth = viewModel::showPickerNextMonth,
+                onPickerSelectWeek = viewModel::selectPickerWeek,
+                onPickerThisWeek = { viewModel.selectPickerShortcut(next = false) },
+                onPickerNextWeek = { viewModel.selectPickerShortcut(next = true) },
+                onConfirmWeekPicker = viewModel::confirmWeekPicker,
+                onDismissWeekPicker = viewModel::dismissWeekPicker,
+                onMoveToInbox = viewModel::moveEditorToInbox,
+                onSave = viewModel::save,
+                onFocusRequestHandled = viewModel::acknowledgeFocusRequest,
+                onRequestClose = viewModel::requestCloseEditor,
+                onConfirmDiscard = viewModel::confirmDiscard,
+                onDismissDiscard = viewModel::dismissDiscardPrompt,
+                onRequestDelete = viewModel::requestDeleteFromEditor,
+                onDismissDelete = viewModel::dismissEditorDelete,
+                onConfirmDelete = viewModel::confirmEditorDelete,
+                onRetryDelete = viewModel::retryEditorDelete,
+                onSetDueToday = viewModel::setDueToday,
+                onSetDueTomorrow = viewModel::setDueTomorrow,
+                onOpenDuePicker = viewModel::openDuePicker,
+                onPickDate = viewModel::pickDate,
+                onDismissDatePicker = viewModel::dismissDatePicker,
+                onClearDueDate = viewModel::clearDueDate,
+                onSelectRepeat = viewModel::selectRepeat,
+                onSelectWeeklySchedule = viewModel::selectWeeklySchedule,
+                onToggleWeekday = viewModel::toggleRepeatWeekday,
+                onChooseSaveScope = viewModel::chooseSaveScope,
+                onDismissScopePrompt = viewModel::dismissScopePrompt,
+                onOpenReminderPicker = viewModel::openReminderPicker,
+                onPickReminderTime = viewModel::pickReminderTime,
+                onDismissReminderTimePicker = viewModel::dismissReminderTimePicker,
+                onRemoveReminder = viewModel::removeReminder,
+                onOpenNotificationSettings = { currentAccess.openNotificationSettings() },
+                onAllowExactTiming = { currentAccess.openExactAlarmSettings() },
+                onSelectContentMode = viewModel::selectContentMode,
+                onSubtaskChange = viewModel::updateSubtask,
+                onOpenTemplatePicker = viewModel::openTemplatePicker,
+                onSelectPickerTemplate = viewModel::selectPickerTemplate,
+                onToggleTemplatePickerItem = viewModel::toggleTemplatePickerItem,
+                onSelectAllTemplatePickerItems = viewModel::selectAllTemplatePickerItems,
+                onClearTemplatePickerItems = viewModel::clearTemplatePickerItems,
+                onConfirmTemplatePicker = viewModel::confirmTemplatePicker,
+                onDismissTemplatePicker = viewModel::dismissTemplatePicker,
+                onRetryChecklist = viewModel::retryChecklist,
+                onConfirmContentRemoval = viewModel::confirmContentRemoval,
+                onDismissContentRemoval = viewModel::dismissContentRemoval,
+            ),
+        )
+    } else if (detail != null) {
+        TaskDetailScreen(
+            detail = detail,
+            snackbarHostState = snackbarHostState,
+            backHandler = backHandler,
+            onBack = viewModel::closeDetail,
+            onEdit = viewModel::editFromDetail,
+            onTick = viewModel::setChecklistItemChecked,
+            onRetryChecklist = viewModel::retryDetailChecklist,
         )
     } else {
         when (state.destination) {
@@ -272,7 +332,7 @@ private fun PlannerRoot(
                 onAddTaskToCategory = viewModel::startNewTask,
                 onToggleCategory = viewModel::toggleCategory,
                 onRevealHandled = viewModel::acknowledgeReveal,
-                onOpenTask = viewModel::startEditing,
+                onOpenTask = viewModel::openTask,
                 onSetCompleted = viewModel::setCompleted,
                 onRequestDelete = viewModel::requestDelete,
                 onDismissDelete = viewModel::dismissDelete,
@@ -290,7 +350,7 @@ private fun PlannerRoot(
                 backHandler = backHandler,
                 onBack = viewModel::navigateBack,
                 onRetry = viewModel::retryInbox,
-                onOpenTask = viewModel::startEditing,
+                onOpenTask = viewModel::openTask,
                 onSetCompleted = viewModel::setCompleted,
                 onSchedule = viewModel::openScheduleChooser,
                 onToggleCompleted = viewModel::toggleInboxCompletedExpanded,
@@ -349,7 +409,7 @@ private fun PlannerRoot(
                 backHandler = backHandler,
                 onBack = viewModel::navigateBack,
                 onRetry = viewModel::retryHistory,
-                onOpenTask = viewModel::startEditing,
+                onOpenTask = viewModel::openTask,
             )
             PlannerDestination.Lists -> ListsDestination(
                 viewModel = listsViewModel,

@@ -1,0 +1,1 @@
+Continue slice B2 from where you stopped (turn limit): write the new ChecklistEditorSection.kt and carry on with the remaining scope from your brief. If you approach the limit again, stop at a compiling state and report precisely what is done and what remains. Return the full report the brief asks for when finished.

@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.Task
 import app.dayflow.task.WeekStart
@@ -28,7 +29,7 @@ class WeeklyPlannerDueOverviewTest {
     private val nextWeek = thisWeek.next()
     private val tasks = FakeTaskOperations(clock)
 
-    private fun TestScope.viewModel() = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, backgroundScope)
+    private fun TestScope.viewModel() = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope)
 
     private fun date(text: String) = LocalDate.parse(text)
 
@@ -135,12 +136,12 @@ class WeeklyPlannerDueOverviewTest {
         assertEquals(listOf<PlannerRow>(PlannerRow.OverdueHeader(1, isExpanded = false)), vm.rows().dueRows())
 
         val other = FakeTaskOperations(clock).apply { seed(due("t1", "2026-12-09")) }
-        val onlyToday = WeeklyPlannerViewModel(other, clock, { TimeZone.UTC }, backgroundScope)
+        val onlyToday = WeeklyPlannerViewModel(other, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope)
         runCurrent()
         assertTrue(onlyToday.rows().dueRows().none { it is PlannerRow.OverdueHeader })
         assertEquals(PlannerRow.DueTodayHeader(1), onlyToday.rows().first())
 
-        val empty = WeeklyPlannerViewModel(FakeTaskOperations(clock), clock, { TimeZone.UTC }, backgroundScope)
+        val empty = WeeklyPlannerViewModel(FakeTaskOperations(clock), clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope)
         runCurrent()
         assertEquals(emptyList(), empty.rows().dueRows())
         assertEquals(PlannerRow.EmptyWeek, empty.rows().first())

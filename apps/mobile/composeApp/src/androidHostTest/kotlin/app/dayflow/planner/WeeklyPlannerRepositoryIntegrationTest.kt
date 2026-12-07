@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.data.TaskRepository
 import app.dayflow.data.TestDatabases
 import app.dayflow.data.awaitMatching
@@ -57,7 +58,7 @@ class WeeklyPlannerRepositoryIntegrationTest {
 
     private suspend fun newViewModel(repository: TaskRepository): Pair<WeeklyPlannerViewModel, CoroutineScope> {
         val scope = CoroutineScope(SupervisorJob() + main).also { scopes += it }
-        return withContext(main) { WeeklyPlannerViewModel(repository, clock, { TimeZone.UTC }, scope) } to scope
+        return withContext(main) { WeeklyPlannerViewModel(repository, clock, { TimeZone.UTC }, FakeEditorDraftStore(), scope) } to scope
     }
 
     private suspend fun <T> WeeklyPlannerViewModel.onMain(action: WeeklyPlannerViewModel.() -> T): T =

@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
@@ -28,7 +29,7 @@ class WeeklyPlannerNavigationTest {
 
     private fun TestScope.vm(vararg seeded: app.dayflow.task.Task): WeeklyPlannerViewModel {
         tasks.seed(*seeded)
-        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
     }
 
     private val WeeklyPlannerViewModel.editor get() = assertNotNull(uiState.editor)

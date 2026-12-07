@@ -1,9 +1,12 @@
 package app.dayflow.planner
 
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
+import app.dayflow.task.Task
 import app.dayflow.task.WeekStart
 import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -77,9 +80,39 @@ fun formatHistoryDate(date: LocalDate, today: LocalDate): String = when (date) {
     else -> formatEditorDate(date)
 }
 
-/** The plain-language rule shown under Repeat, for example "Repeats every Saturday" for a weekly rule due on Saturday. */
-fun describeRepeatRule(rule: RepeatRule, dueDate: LocalDate): String =
-    PlannerText.repeatRuleText(rule, FULL_WEEKDAY.format(dueDate))
+/**
+ * A repeat in plain words (AC-TF27b), with locale weekday [names]: "Every day"; "Weekly · Mon, Wed, Fri" for chosen
+ * days; for Once per week, "Once per week" without a [deadline] or "Weekly · Fri" (the deadline's weekday, which a dated
+ * series keeps) with one. Replaces the deadline-only `describeRepeatRule`.
+ */
+fun describeRepeat(schedule: RepeatSchedule, deadline: LocalDate?, names: WeekdayNames): String = when (schedule.rule) {
+    RepeatRule.DAILY -> PlannerText.EVERY_DAY
+    RepeatRule.WEEKDAYS -> PlannerText.weeklyOn(schedule.weekdays.sorted().map(names::short))
+    RepeatRule.WEEKLY -> deadline?.let { PlannerText.weeklyOn(listOf(names.short(it.dayOfWeek))) } ?: PlannerText.ONCE_PER_WEEK
+}
+
+/**
+ * The help line under the editor's Repeat choices (prototype copy): Daily "One task for each day of the week."; Once per
+ * week "One task in the week, on any day." without a deadline, or "Repeats every Saturday." from [ruleDate] (see
+ * [repeatRuleDate]); Choose days "Repeats on Mon, Wed, Fri." or, with no day yet, "Select the days this task repeats."
+ */
+fun describeRepeatChoice(rule: RepeatRule, weekdays: Set<DayOfWeek>, ruleDate: LocalDate?, names: WeekdayNames): String =
+    when (rule) {
+        RepeatRule.DAILY -> PlannerText.DAILY_HELP
+        RepeatRule.WEEKLY -> ruleDate?.let { PlannerText.repeatsEvery(names.full(it.dayOfWeek)) } ?: PlannerText.ONCE_PER_WEEK_HELP
+        RepeatRule.WEEKDAYS ->
+            if (weekdays.isEmpty()) PlannerText.CHOOSE_DAYS_HELP else PlannerText.repeatsOn(weekdays.sorted().map(names::short))
+    }
+
+/**
+ * The details page's occurrence line suffix (prototype `detail`): the weekday a Daily or Choose-days occurrence is
+ * scheduled on, for example "Mon"; null for Once per week and a task outside a series.
+ */
+fun occurrenceDay(task: Task, names: WeekdayNames): String? {
+    val occurrence = task.occurrence ?: return null
+    if (occurrence.rule == RepeatRule.WEEKLY) return null
+    return names.short(occurrence.occurrenceDate.dayOfWeek)
+}
 
 /** The date picker's selection for [date]: UTC midnight in epoch milliseconds, as Material's date picker expects. */
 fun datePickerMillis(date: LocalDate): Long = date.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
@@ -103,8 +136,6 @@ private val HOUR_MINUTE = LocalTime.Format {
     char(':')
     minute()
 }
-
-private val FULL_WEEKDAY = LocalDate.Format { dayOfWeek(DayOfWeekNames.ENGLISH_FULL) }
 
 private val WEEKDAY_DAY_MONTH_YEAR = LocalDate.Format {
     date(WEEKDAY_DAY_MONTH)

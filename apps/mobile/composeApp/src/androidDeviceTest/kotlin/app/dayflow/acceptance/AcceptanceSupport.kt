@@ -9,6 +9,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -23,6 +27,7 @@ import app.dayflow.App
 import app.dayflow.planner.PlannerText
 import app.dayflow.task.Category
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.testing.FakeListOperations
 import app.dayflow.testing.FakeTaskOperations
 import kotlin.math.abs
@@ -51,6 +56,7 @@ fun AndroidComposeTestRule<*, AcceptanceHostActivity>.startApp(fake: FakeTaskOpe
         App(
             tasks = fake,
             lists = FakeListOperations(tasks = fake),
+            drafts = FakeEditorDraftStore(),
             backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
         )
     }
@@ -269,6 +275,24 @@ fun ComposeTestRule.openNewTaskEditor(category: Category) {
     awaitText(PlannerText.CHOOSE_CATEGORY)
     onNodeWithText(category.displayName).performClick()
     awaitText(PlannerText.NEW_TASK)
+    waitForIdle()
+}
+
+/**
+ * Opens [title]'s details page from its row, then its editor through the pinned "Edit task" button (slice B2: a row tap
+ * opens the details page, AC-TF13).
+ */
+fun ComposeTestRule.openEditorFromRow(title: String) {
+    onAllNodesWithText(title).onFirst().performScrollTo().performClick()
+    awaitText(PlannerText.TASK_DETAILS)
+    onNode(hasText(PlannerText.EDIT_TASK) and hasClickAction()).performClick()
+    awaitText(PlannerText.SAVE)
+    waitForIdle()
+}
+
+/** Opens the editor's More section (Week, Due date, Repeat, Reminder, Delete task), collapsed by default. */
+fun ComposeTestRule.expandMore() {
+    onNodeWithText(PlannerText.MORE).performScrollTo().performClick()
     waitForIdle()
 }
 

@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.Occurrence
@@ -38,7 +39,7 @@ class WeeklyPlannerInboxTest {
     private val tasks = FakeTaskOperations(clock)
 
     private fun TestScope.loadedViewModel(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
 
@@ -176,10 +177,10 @@ class WeeklyPlannerInboxTest {
         vm.startEditing(inboxTask)
         assertNull(vm.editor.fields.week)
 
-        vm.scheduleEditorWeek()
+        vm.scheduleEditorWeekWithPicker()
 
         assertEquals(thisWeek, vm.editor.fields.week)
-        assertTrue(vm.editor.isWeekControlsOpen)
+        assertNull(vm.uiState.weekPicker)
         vm.moveEditorToNextWeek()
         vm.save()
         runCurrent()
@@ -244,31 +245,41 @@ class WeeklyPlannerInboxTest {
     // AC-38: repeat and "Move to Inbox"
 
     @Test
-    fun choosingARepeatOnAnInboxTaskWithoutADueDateAsksForOneAndTakesThatWeek() = runTest {
+    fun aRepeatOnAnInboxTaskNeedsAWeekAndSavesOnceOneIsChosen() = runTest {
+        // Slice B2 (D-67): choosing a repeat no longer asks for a first due date or assigns its week; Save asks for a
+        // week instead (RepeatNeedsWeek, focusing Week inside More), and the deadline stays optional.
         val inboxTask = testTask("a", weekStart = null)
         tasks.seed(inboxTask)
         val vm = loadedViewModel()
         vm.startEditing(inboxTask)
 
         vm.selectRepeat(RepeatRule.WEEKLY)
-        assertEquals(DatePickerPurpose.RepeatStart(RepeatRule.WEEKLY), vm.editor.datePicker)
+        assertNull(vm.editor.datePicker)
         assertNull(vm.editor.fields.week)
-        vm.pickDate(LocalDate.parse("2026-12-24"))
+        assertNull(vm.editor.fields.dueDate)
 
-        assertEquals(RepeatRule.WEEKLY, vm.editor.fields.repeat)
-        assertEquals(LocalDate.parse("2026-12-24"), vm.editor.fields.dueDate)
-        assertEquals(week("2026-12-21"), vm.editor.fields.week)
+        vm.save()
+        runCurrent()
+        assertTrue(app.dayflow.task.TaskInputError.RepeatNeedsWeek in vm.editor.errors)
+        assertEquals(app.dayflow.task.TaskInputField.WEEK, vm.editor.focusRequest?.field)
+        assertTrue(vm.editor.moreExpanded)
+        assertEquals(0, tasks.editCalls)
 
+        vm.openEditorWeekPicker()
+        vm.selectPickerWeek(week("2026-12-21"))
+        vm.confirmWeekPicker()
         vm.save()
         runCurrent()
 
         val stored = tasks.tasks.single()
         assertEquals(week("2026-12-21"), stored.weekStart)
         assertEquals(RepeatRule.WEEKLY, stored.occurrence?.rule)
+        assertNull(stored.dueDate)
     }
 
     @Test
-    fun choosingARepeatOnAnInboxTaskWithADueDateTakesTheWeekOfThatDate() = runTest {
+    fun choosingARepeatOnAnInboxTaskWithADueDateLeavesItWithoutAWeekUntilOneIsChosen() = runTest {
+        // Slice B2: the week is no longer taken from the due date; Save asks for one (RepeatNeedsWeek).
         val inboxTask = testTask("a", weekStart = null, dueDate = LocalDate.parse("2026-12-30"))
         tasks.seed(inboxTask)
         val vm = loadedViewModel()
@@ -278,7 +289,11 @@ class WeeklyPlannerInboxTest {
 
         assertNull(vm.editor.datePicker)
         assertEquals(RepeatRule.DAILY, vm.editor.fields.repeat)
-        assertEquals(week("2026-12-28"), vm.editor.fields.week)
+        assertNull(vm.editor.fields.week)
+        vm.save()
+        runCurrent()
+        assertEquals(app.dayflow.task.TaskInputField.WEEK, vm.editor.focusRequest?.field)
+        assertEquals(0, tasks.editCalls)
     }
 
     @Test

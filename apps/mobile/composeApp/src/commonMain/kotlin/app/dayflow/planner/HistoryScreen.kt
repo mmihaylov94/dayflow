@@ -108,7 +108,7 @@ private fun HistoryTaskRow(entry: HistoryEntry, today: LocalDate, onOpenTask: (T
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .clickable(onClickLabel = PlannerText.EDIT_LABEL) { onOpenTask(entry.task) }
+            .clickable(onClickLabel = PlannerText.OPEN_LABEL) { onOpenTask(entry.task) }
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Text(entry.task.title, style = MaterialTheme.typography.bodyLarge)

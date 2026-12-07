@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.testing.EnglishWeekRangeFormat
@@ -35,7 +36,7 @@ class WeeklyPlannerReviewTest {
 
     private fun TestScope.loadedViewModel(vararg seeded: Task = arrayOf(older, last1, last2)): WeeklyPlannerViewModel {
         tasks.seed(*seeded)
-        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
     }
 
     private fun WeeklyPlannerViewModel.selection(): Set<String> = uiState.reviewSelection.mapTo(mutableSetOf()) { it.value }

@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.Task
 import app.dayflow.testing.FakeTaskOperations
@@ -35,7 +36,7 @@ class WeeklyPlannerDeletionTest {
     /** A view model over the fake seeded with [task] and any [extra] tasks. */
     private fun TestScope.loadedViewModel(vararg extra: Task): WeeklyPlannerViewModel {
         tasks.seed(task, *extra)
-        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
     }
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
@@ -148,9 +149,11 @@ class WeeklyPlannerDeletionTest {
         vm.updateNotes("Another notes")
         vm.selectCategory(Category.FITNESS)
         vm.moveEditorToNextWeek()
-        vm.showWeekControls()
+        vm.openEditorWeekPicker()
+        vm.toggleMore()
         runCurrent()
 
+        assertNull(vm.uiState.weekPicker)
         assertEquals(deleting, vm.editor, "the editor changes nothing while a delete is running")
         assertEquals(0, tasks.editCalls)
         assertEquals(listOf(task), tasks.tasks)

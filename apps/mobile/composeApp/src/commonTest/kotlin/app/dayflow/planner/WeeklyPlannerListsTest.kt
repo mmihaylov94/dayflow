@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeEditorDraftStore
 import androidx.compose.ui.unit.dp
 import app.dayflow.data.TaskOperations
 import app.dayflow.task.Category
@@ -41,10 +42,12 @@ class WeeklyPlannerListsTest {
 
     private fun TestScope.loadedViewModel(operations: TaskOperations = tasks): WeeklyPlannerViewModel {
         tasks.seed(weekTask, inboxTask, otherTask)
-        return WeeklyPlannerViewModel(operations, clock, { TimeZone.UTC }, backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(operations, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
     }
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
+
+    private val WeeklyPlannerViewModel.detail: TaskDetailState get() = assertNotNull(uiState.detail)
 
     // AC-57: the Lists chip
 
@@ -88,10 +91,10 @@ class WeeklyPlannerListsTest {
         assertEquals(PlannerDestination.Week, vm.uiState.destination)
     }
 
-    // AC-63: the task editor over Lists
+    // AC-63: the task over Lists (slice B2: its details page, then Edit task)
 
     @Test
-    fun openTaskInPlaceOpensTheEditorOverListsWithoutNavigating() = runTest {
+    fun openTaskInPlaceOpensTheDetailsPageOverListsWithoutNavigating() = runTest {
         val vm = loadedViewModel()
         vm.openLists()
 
@@ -100,6 +103,11 @@ class WeeklyPlannerListsTest {
 
         assertEquals(PlannerDestination.Lists, vm.uiState.destination, "the list stays underneath")
         assertEquals(thisWeek, vm.uiState.selectedWeek, "the viewed week is left alone")
+        assertNull(vm.uiState.editor)
+        assertEquals(weekTask.id, vm.detail.taskId)
+        assertEquals("Write roadmap", vm.detail.task?.title)
+
+        vm.editFromDetail()
         assertEquals(EditorTarget.Existing(weekTask.id), vm.editor.target)
         assertEquals("Write roadmap", vm.editor.fields.title)
         assertEquals(Category.WORK_TASKS, vm.editor.fields.category)
@@ -118,21 +126,25 @@ class WeeklyPlannerListsTest {
         runCurrent()
 
         assertEquals(PlannerDestination.Lists, vm.uiState.destination)
-        assertEquals(EditorTarget.Existing(inboxTask.id), vm.editor.target)
-        assertNull(vm.editor.fields.week)
+        assertEquals(inboxTask.id, vm.detail.taskId)
+        assertNull(vm.detail.task?.weekStart)
     }
 
     @Test
-    fun closingTheEditorLeavesTheUserOnLists() = runTest {
+    fun closingTheEditorAndTheDetailsPageLeavesTheUserOnLists() = runTest {
         val vm = loadedViewModel()
         vm.openLists()
         vm.openTaskInPlace(weekTask.id)
         runCurrent()
+        vm.editFromDetail()
 
         vm.requestCloseEditor()
         runCurrent()
-
         assertNull(vm.uiState.editor)
+        assertEquals(weekTask.id, vm.detail.taskId, "Cancel returns to the details page")
+
+        vm.closeDetail()
+        assertNull(vm.uiState.detail)
         assertEquals(PlannerDestination.Lists, vm.uiState.destination)
     }
 
@@ -145,6 +157,7 @@ class WeeklyPlannerListsTest {
         runCurrent()
 
         assertNull(vm.uiState.editor)
+        assertNull(vm.uiState.detail)
         assertEquals("This task no longer exists.", PlannerText.messageText(assertIs<PlannerMessage.OpenedTaskMissing>(vm.uiState.message), EnglishWeekRangeFormat))
         assertEquals(PlannerDestination.Lists, vm.uiState.destination)
         assertEquals(0, tasks.editCalls + tasks.createCalls + tasks.deleteCalls)
@@ -165,7 +178,7 @@ class WeeklyPlannerListsTest {
         vm.openTaskInPlace(weekTask.id)
         runCurrent()
 
-        assertNull(vm.uiState.editor)
+        assertNull(vm.uiState.detail)
         val message = assertIs<PlannerMessage.OpenTaskFailed>(vm.uiState.message)
         assertEquals(weekTask.id, message.taskId)
         assertEquals("Retry", PlannerText.messageAction(message))
@@ -174,7 +187,7 @@ class WeeklyPlannerListsTest {
         vm.onMessageAction(message)
         runCurrent()
 
-        assertEquals(EditorTarget.Existing(weekTask.id), vm.editor.target)
+        assertEquals(weekTask.id, vm.detail.taskId)
         assertEquals(PlannerDestination.Lists, vm.uiState.destination, "Retry also opens in place, not through the week")
         assertEquals(thisWeek, vm.uiState.selectedWeek)
         assertNull(vm.uiState.message)
@@ -199,6 +212,7 @@ class WeeklyPlannerListsTest {
         runCurrent()
 
         assertNull(vm.uiState.editor, "nothing opens over a screen the request did not come from")
+        assertNull(vm.uiState.detail)
         assertEquals(PlannerDestination.Profile, vm.uiState.destination)
     }
 

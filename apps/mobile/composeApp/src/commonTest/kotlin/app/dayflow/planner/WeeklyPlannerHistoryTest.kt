@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RepeatRule
@@ -32,7 +33,7 @@ class WeeklyPlannerHistoryTest {
     private var zone: TimeZone = TimeZone.UTC
 
     private fun TestScope.loadedViewModel(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { zone }, backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { zone }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
 
     private fun done(id: String, at: String, week: app.dayflow.task.WeekStart? = thisWeek, category: Category = Category.WORK_TASKS) =
         testTask(id, weekStart = week, completedAt = Instant.parse(at), category = category)

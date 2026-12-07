@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeEditorDraftStore
 import android.app.Notification
 import app.dayflow.reminder.ReminderAlarmReceiver
 import app.dayflow.reminder.ReminderAlarms
@@ -92,7 +93,7 @@ class WorkedExampleIntegrationTest {
     @Test
     fun captureScheduleRemindMoveFireOpenCompleteAndFindInHistory() = runTest {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
-        val vm = withContext(main) { WeeklyPlannerViewModel(h.repository, h.clock, { TimeZone.UTC }, scope) }
+        val vm = withContext(main) { WeeklyPlannerViewModel(h.repository, h.clock, { TimeZone.UTC }, FakeEditorDraftStore(), scope) }
         vm.awaitState { it.content is WeekContent.Loaded && it.inbox is TaskListState.Loaded && it.review is TaskListState.Loaded }
 
         // 1. Capture in the Inbox with notes and a deadline.
@@ -185,15 +186,20 @@ class WorkedExampleIntegrationTest {
         assertEquals(emptyMap(), h.store.scheduled())
         assertEquals(mapOf(id to LocalDateTime.parse("2026-12-09T09:04")), h.store.delivered())
 
-        // 7. Tapping the notification opens the task's editor through the open-task path.
+        // 7. Tapping the notification opens the task's details page through the open-task path (D-64), and Edit task
+        // opens its editor.
         val link = shadowOf(notification.contentIntent).savedIntent.dataString
         val opened = assertNotNull(openTaskIdFrom(link, savedStateIsNull = true, launchedFromHistory = false))
         assertEquals(id, opened)
         vm.onMain { openTaskFromReminder(opened) }
+        val viewing = vm.awaitState { it.detail?.task != null }
+        assertEquals(id, viewing.detail?.taskId)
+        assertEquals(PlannerDestination.Week, viewing.destination)
+        assertEquals(thisWeek, viewing.selectedWeek)
+        assertEquals("Bring two photos", viewing.detail?.task?.notes)
+        vm.onMain { editFromDetail() }
         val editing = vm.awaitState { it.editor != null }
         assertEquals(EditorTarget.Existing(id), editing.editor?.target)
-        assertEquals(PlannerDestination.Week, editing.destination)
-        assertEquals(thisWeek, editing.selectedWeek)
         assertEquals("Bring two photos", editing.editor?.fields?.notes)
         assertEquals(LocalDateTime.parse("2026-12-09T09:04"), editing.editor?.fields?.reminderAt)
         assertEquals(false, editing.editor?.hasUnsavedChanges)
@@ -202,6 +208,7 @@ class WorkedExampleIntegrationTest {
         h.clock.advanceBy(1.minutes) // 09:05
         vm.onMain {
             requestCloseEditor()
+            closeDetail()
             setCompleted(checkNotNull(uiState.weekTask(id)), true)
         }
         vm.awaitState { it.weekTask(id)?.isCompleted == true && it.pendingCompletion.isEmpty() }

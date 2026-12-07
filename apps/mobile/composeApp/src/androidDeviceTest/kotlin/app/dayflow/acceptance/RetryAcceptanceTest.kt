@@ -152,8 +152,7 @@ class RetryAcceptanceTest {
         }
         start(fake)
 
-        rule.onNodeWithText("Alpha task").performClick()
-        rule.awaitText(PlannerText.EDIT_TASK)
+        rule.openEditorFromRow("Alpha task")
         rule.editorField("Title").performTextReplacement("Alpha renamed")
         rule.waitForIdle()
         rule.onNodeWithText(PlannerText.SAVE).performClick()
@@ -183,6 +182,10 @@ class RetryAcceptanceTest {
             rule.onFake(fake) { tasks.toList() },
             "stored task after Retry",
         )
+        // Save returns to the updated details page; Back returns to the week.
+        rule.awaitText(PlannerText.TASK_DETAILS)
+        rule.onNodeWithContentDescription(PlannerText.BACK).performClick()
+        rule.awaitNoText(PlannerText.TASK_DETAILS)
         rule.onNodeWithText("Alpha renamed").assertIsDisplayed()
         rule.onNodeWithText("Alpha task").assertDoesNotExist()
         captureScreen("r3-after-retry")
@@ -198,9 +201,9 @@ class RetryAcceptanceTest {
         }
         start(fake)
 
-        rule.onNodeWithText("Alpha task").performClick()
-        rule.awaitText(PlannerText.EDIT_TASK)
-        rule.onNodeWithContentDescription(PlannerText.DELETE_TASK_LABEL).performScrollTo().performClick()
+        rule.openEditorFromRow("Alpha task")
+        rule.expandMore()
+        rule.onNodeWithText(PlannerText.DELETE_TASK).performScrollTo().performClick()
         rule.awaitText(PlannerText.DELETE_CONFIRM_MESSAGE)
         rule.onNodeWithText(PlannerText.DELETE).performClick()
         rule.awaitText(PlannerText.DELETE_FAILED)

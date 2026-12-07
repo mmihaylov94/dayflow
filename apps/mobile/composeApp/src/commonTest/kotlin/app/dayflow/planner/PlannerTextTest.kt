@@ -70,7 +70,7 @@ class PlannerTextTest {
     @Test
     fun deletionTextIsExact() {
         assertEquals("Are you sure you want to delete?", PlannerText.DELETE_CONFIRM_MESSAGE)
-        assertEquals("Delete task", PlannerText.DELETE_TASK_LABEL)
+        assertEquals("Delete task", PlannerText.DELETE_TASK)
         assertEquals("Cancel", PlannerText.CANCEL)
         assertEquals("Delete", PlannerText.DELETE)
         assertEquals("Couldn't delete the task. Your changes are still here.", PlannerText.DELETE_FAILED)

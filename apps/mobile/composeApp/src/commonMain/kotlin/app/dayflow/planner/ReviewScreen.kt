@@ -236,7 +236,7 @@ private fun ReviewTaskRow(row: ReviewRow.Item, today: LocalDate, weekdayNames: W
                 due = compactDueLabel(task, RowDateStyle.WEEKDAY, today, weekdayNames),
                 showsBell = false,
             )
-            compactDetail(task, today)?.let { CompactDetailLine(it) }
+            compactDetail(task, today, weekdayNames)?.let { CompactDetailLine(it) }
             val secondary = MaterialTheme.colorScheme.onSurfaceVariant
             Text(task.category.displayName, style = MaterialTheme.typography.bodyMedium, color = secondary)
             task.reviewRepeatLabel()?.let {

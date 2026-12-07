@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
@@ -26,7 +27,7 @@ class WeeklyPlannerShowGuardTest {
 
     private fun TestScope.vm(): WeeklyPlannerViewModel {
         tasks.seed(target, other)
-        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
     }
 
     @Test

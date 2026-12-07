@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
@@ -39,7 +40,7 @@ class WeeklyPlannerExpansionTest {
     private val tasks = FakeTaskOperations(clock)
 
     private fun TestScope.newViewModel(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
 
     private fun WeeklyPlannerViewModel.header(category: Category): PlannerRow.Header =
         uiState.plannerRows().filterIsInstance<PlannerRow.Header>().single { it.category == category }

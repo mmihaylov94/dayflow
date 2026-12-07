@@ -13,6 +13,7 @@ import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -21,7 +22,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import app.dayflow.planner.PlannerText
-import app.dayflow.planner.describeRepeatRule
+import app.dayflow.planner.WeekdayNames
+import app.dayflow.planner.describeRepeatChoice
 import app.dayflow.planner.formatEditorDate
 import app.dayflow.task.Category
 import app.dayflow.task.RepeatRule
@@ -41,7 +43,8 @@ import org.junit.runner.RunWith
 
 /**
  * The date picker's calendar starts on Monday in en-US and en-GB, in both flows that open it (prompt 003, plan 004):
- * choosing a task deadline and choosing the first date of a repeat. Names, the full-date text of each day, the date-entry
+ * choosing a task deadline, and choosing one while a repeat is set (slice B2 removed the repeat's own first-date
+ * picker). Names, the full-date text of each day, the date-entry
  * order (`12/11/2026` in en-US, `11/12/2026` in en-GB) stay the locale's own, and choosing, saving and reopening keeps
  * 2026-12-11.
  *
@@ -171,7 +174,8 @@ class MondayFirstDatePickerAcceptanceTest {
 
         rule.awaitText(formatEditorDate(target.kotlin()))
         rule.onNodeWithText(PlannerText.SAVE).performClick()
-        rule.awaitNoText(PlannerText.EDIT_TASK)
+        rule.awaitNoText(PlannerText.SAVE)
+        backToWeek()
         assertEquals(target.kotlin(), rule.onFake(fake) { tasks.single().dueDate }, "saved due date")
 
         // Reopen: 11 Dec is the selected day and the text entry shows the same date.
@@ -193,10 +197,13 @@ class MondayFirstDatePickerAcceptanceTest {
         rule.waitForIdle()
         guardLocale(flavour)
 
-        rule.onNodeWithText("Pick me").performClick()
-        rule.awaitText(PlannerText.EDIT_TASK)
+        // Slice B2 (D-67): choosing a repeat no longer opens a first-date picker; the deadline is optional and set with
+        // the same Pick date chip, so this flow checks the picker opened while a repeat is chosen.
+        rule.openEditorFromRow("Pick me")
+        rule.expandMore()
         rule.onNodeWithText("Weekly").performScrollTo().performClick()
-        rule.awaitText(PlannerText.CHOOSE_FIRST_DUE_DATE)
+        rule.onNodeWithText(PlannerText.PICK_DATE).performScrollTo().performClick()
+        rule.awaitText(PlannerText.CHOOSE_DUE_DATE)
         rule.waitForIdle()
         captureScreen("picker-repeat-${flavour.tag}-calendar")
         // The picker opens on today's month.
@@ -212,9 +219,10 @@ class MondayFirstDatePickerAcceptanceTest {
         rule.waitForIdle()
 
         rule.awaitText(formatEditorDate(target.kotlin()))
-        rule.awaitText(describeRepeatRule(RepeatRule.WEEKLY, target.kotlin()))
+        rule.awaitText(describeRepeatChoice(RepeatRule.WEEKLY, emptySet(), target.kotlin(), WeekdayNames.English))
         rule.onNodeWithText(PlannerText.SAVE).performClick()
-        rule.awaitNoText(PlannerText.EDIT_TASK)
+        rule.awaitNoText(PlannerText.SAVE)
+        backToWeek()
         val saved = rule.onFake(fake) { tasks.single() }
         assertEquals(target.kotlin(), saved.dueDate, "saved due date")
         assertEquals(RepeatRule.WEEKLY, saved.occurrence?.rule, "saved repeat")
@@ -242,11 +250,18 @@ class MondayFirstDatePickerAcceptanceTest {
         }
     }
 
-    /** Opens [title]'s editor, then the date picker through the "Pick date" chip. */
+    /** Opens [title]'s editor from its details page, then More, then the date picker through the "Pick date" chip. */
     private fun openEditorAndPickDate(title: String) {
-        rule.onAllNodesWithText(title).onFirst().performScrollTo().performClick()
-        rule.awaitText(PlannerText.EDIT_TASK)
+        rule.openEditorFromRow(title)
+        rule.expandMore()
         rule.onNodeWithText(PlannerText.PICK_DATE).performScrollTo().performClick()
+    }
+
+    /** From the details page a saved edit returns to, Back to the week. */
+    private fun backToWeek() {
+        rule.awaitText(PlannerText.TASK_DETAILS)
+        rule.onNodeWithContentDescription(PlannerText.BACK).performClick()
+        rule.awaitNoText(PlannerText.TASK_DETAILS)
     }
 
     private fun switchToTextInput() {

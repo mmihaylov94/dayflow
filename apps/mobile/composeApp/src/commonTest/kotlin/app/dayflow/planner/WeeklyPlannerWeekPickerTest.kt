@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.WeekStart
 import app.dayflow.task.isoWeekNumber
@@ -34,7 +35,7 @@ class WeeklyPlannerWeekPickerTest {
     private val tasks = FakeTaskOperations(clock)
 
     private fun TestScope.vm(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
 
     private val WeeklyPlannerViewModel.picker get() = assertNotNull(uiState.weekPicker)
 

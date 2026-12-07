@@ -8,6 +8,8 @@ import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
+import kotlinx.datetime.DayOfWeek
+import app.dayflow.task.RepeatSchedule
 
 /** Header wording, repeat wording and the date picker's UTC-midnight conversion (AC-18, AC-26, AC-20). */
 class WeekHeaderLabelsTest {
@@ -49,19 +51,40 @@ class WeekHeaderLabelsTest {
         assertEquals(7, names.count { it.endsWith(", choose week") })
     }
 
-    // describeRepeatRule
+    // describeRepeat and describeRepeatChoice (slice B2: replace describeRepeatRule)
+
+    private val names = WeekdayNames.English
 
     @Test
-    fun aWeeklyRuleNamesTheWeekdayOfTheDueDate() {
-        assertEquals("Repeats every Saturday", describeRepeatRule(RepeatRule.WEEKLY, LocalDate.parse("2026-12-26")))
-        assertEquals("Repeats every Monday", describeRepeatRule(RepeatRule.WEEKLY, LocalDate.parse("2026-12-28")))
-        assertEquals("Repeats every Sunday", describeRepeatRule(RepeatRule.WEEKLY, LocalDate.parse("2027-03-28")))
+    fun aRepeatInPlainWords() {
+        assertEquals("Every day", describeRepeat(RepeatSchedule(RepeatRule.DAILY), null, names))
+        assertEquals(
+            "Weekly · Mon, Wed, Fri",
+            describeRepeat(
+                RepeatSchedule(RepeatRule.WEEKDAYS, setOf(DayOfWeek.FRIDAY, DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)),
+                null,
+                names,
+            ),
+        )
+        assertEquals("Once per week", describeRepeat(RepeatSchedule(RepeatRule.WEEKLY), null, names))
+        assertEquals("Weekly · Sat", describeRepeat(RepeatSchedule(RepeatRule.WEEKLY), LocalDate.parse("2026-12-26"), names))
     }
 
     @Test
-    fun aDailyRuleIgnoresTheWeekday() {
-        assertEquals("Repeats daily", describeRepeatRule(RepeatRule.DAILY, LocalDate.parse("2026-12-26")))
-        assertEquals("Repeats daily", describeRepeatRule(RepeatRule.DAILY, LocalDate.parse("2026-12-27")))
+    fun aWeeklyChoiceNamesTheWeekdayOfTheDueDate() {
+        assertEquals("Repeats every Saturday.", describeRepeatChoice(RepeatRule.WEEKLY, emptySet(), LocalDate.parse("2026-12-26"), names))
+        assertEquals("Repeats every Monday.", describeRepeatChoice(RepeatRule.WEEKLY, emptySet(), LocalDate.parse("2026-12-28"), names))
+        assertEquals("One task in the week, on any day.", describeRepeatChoice(RepeatRule.WEEKLY, emptySet(), null, names))
+    }
+
+    @Test
+    fun dailyAndChosenDaysHelp() {
+        assertEquals("One task for each day of the week.", describeRepeatChoice(RepeatRule.DAILY, emptySet(), LocalDate.parse("2026-12-26"), names))
+        assertEquals("Select the days this task repeats.", describeRepeatChoice(RepeatRule.WEEKDAYS, emptySet(), null, names))
+        assertEquals(
+            "Repeats on Tue, Thu.",
+            describeRepeatChoice(RepeatRule.WEEKDAYS, setOf(DayOfWeek.THURSDAY, DayOfWeek.TUESDAY), null, names),
+        )
     }
 
     // formatEditorDate
