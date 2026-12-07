@@ -456,7 +456,10 @@ data class TaskEditorState(
     val initialReminderPassed: Boolean = false,
     /** The stored checklist of an existing task, observed while the editor shows (its ticks decide I3 and U-2). */
     val storedChecklist: TaskChecklist? = null,
-    /** False until an existing task's stored checklist has loaded into the draft; subtask edits wait for it. */
+    /**
+     * False until an existing task's stored checklist has loaded into the draft (also while it failed to load,
+     * [checklistLoadFailed]); subtask edits, the Notes | Subtasks choice and Save wait for it.
+     */
     val isChecklistLoaded: Boolean = true,
     /** The open U-2 question; null while none shows. */
     val contentRemovalPrompt: ContentRemovalPrompt? = null,
@@ -484,7 +487,20 @@ data class TaskEditorState(
     val requestsTitleFocus: Boolean = false,
     /** Restored from a recoverable draft after the app restarted (a reminder tap then asks before discarding it). */
     val isRestored: Boolean = false,
+    /**
+     * The subtask rows came from a restored draft that held them, so the stored checklist's load keeps them and only
+     * brings the ticks. False for every other editor, including one restored from a draft whose checklist was unknown
+     * ([app.dayflow.data.EditorDraft.checklistPending]): its rows come from the load.
+     */
+    val subtasksFromDraft: Boolean = false,
 ) {
+    /**
+     * Whether the subtask rows are unknown: an existing task's stored checklist is loading or failed to load, and no
+     * restored draft supplied them (F001 FU2). A draft written now records the checklist as pending, never as empty.
+     */
+    val isChecklistUnknown: Boolean
+        get() = target is EditorTarget.Existing && !isChecklistLoaded && !subtasksFromDraft
+
     /** Unsaved changes: the fields differ from those the editor opened with, cleared rows aside. */
     val hasUnsavedChanges: Boolean get() = fields.comparable() != initial.comparable()
 

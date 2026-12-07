@@ -744,8 +744,14 @@ class WeeklyPlannerViewModel(
 
     // Notes | Subtasks (section 8)
 
-    /** The Notes | Subtasks choice. Both modes' content stays in the draft; Save stores only [mode] (U-2). */
-    fun selectContentMode(mode: TaskContentMode) = updateFields { it.copy(contentMode = mode) }
+    /**
+     * The Notes | Subtasks choice. Both modes' content stays in the draft; Save stores only [mode] (U-2). Ignored until
+     * an existing task's checklist has loaded: while it is unknown the choice cannot be changed (F001 FU2).
+     */
+    fun selectContentMode(mode: TaskContentMode) {
+        if (uiState.editor?.isChecklistLoaded == false) return
+        updateFields { it.copy(contentMode = mode) }
+    }
 
     /**
      * A subtask row's text (AC-TF20). For the trailing empty row ([TaskEditorState.trailingSubtaskId]) the first
@@ -1973,9 +1979,12 @@ class WeeklyPlannerViewModel(
 
     /**
      * Observes [id]'s stored checklist while its editor is open. The first emission becomes the draft's rows (and the
-     * initial values, so loading is not an unsaved change), except in an editor restored from a draft, which keeps its
-     * own rows; later ones only refresh the ticks. A failure lets the section offer Try again, with Save waiting, so a
-     * draft without the stored items can never delete them.
+     * initial values, so loading is not an unsaved change), with the stored ids, order and ticks, except in an editor
+     * restored from a draft that held its own rows ([TaskEditorState.subtasksFromDraft]), which keeps them. A draft
+     * restored with its checklist unknown takes the stored rows here, over its restored title, notes and other fields.
+     * Later emissions only refresh the ticks. The first load schedules a draft write, which is then complete (no pending
+     * checklist). A failure lets the section offer Try again, with Save waiting and the rows still unknown, so a draft
+     * without the stored items can never delete them.
      */
     private fun observeChecklist(id: TaskId) {
         checklistJob?.cancel()
@@ -1996,13 +2005,13 @@ class WeeklyPlannerViewModel(
                                 storedChecklist = checklist,
                                 isChecklistLoaded = true,
                                 initial = editor.initial.copy(subtasks = drafts),
-                                fields = if (editor.isRestored) editor.fields else editor.fields.copy(subtasks = drafts),
+                                fields = if (editor.subtasksFromDraft) editor.fields else editor.fields.copy(subtasks = drafts),
                             )
                         }
                     }
-                    // The draft waits for the items (see currentDraft), so their first load writes it. Later updates
-                    // only refresh ticks, which the draft does not hold: rescheduling would cancel a pending write or
-                    // stop flush and delay it by another debounce (R4).
+                    // The first load writes a complete draft over a pending one (see currentDraft). Later updates only
+                    // refresh ticks, which the draft does not hold: rescheduling would cancel a pending write or stop
+                    // flush and delay it by another debounce (R4).
                     if (firstLoad) scheduleDraftWrite()
                 }
             } catch (e: CancellationException) {
@@ -2256,14 +2265,14 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * The open editor as a draft with its return context; null without an editor, and while a stored task's checklist
-     * has not loaded.
+     * The open editor as a draft with its return context; null without an editor. While a stored task's checklist is
+     * loading or failed to load ([TaskEditorState.isChecklistUnknown]), the draft keeps every other field and marks its
+     * checklist pending with no items (F001 FU2): the rows are unknown, never empty, so a restore takes them from the
+     * stored checklist and a Save cannot delete them. The first successful load writes a complete draft.
      */
     private fun currentDraft(): EditorDraft? {
         val editor = uiState.editor ?: return null
-        // A stored task's checklist that has not loaded (or failed to) is not in the rows yet: a draft written now would
-        // restore with no items and its Save would delete them all (m1). The load schedules the write instead.
-        if (editor.target is EditorTarget.Existing && !editor.isChecklistLoaded) return null
+        val checklistPending = editor.isChecklistUnknown
         val fields = editor.fields
         val origin = returnFor(uiState.destination)
         return EditorDraft(
@@ -2291,7 +2300,8 @@ class WeeklyPlannerViewModel(
             initialCategory = editor.initial.category,
             initialWeekStart = editor.initial.week,
             updatedAt = clock.now(),
-            items = fields.subtasks,
+            items = if (checklistPending) emptyList() else fields.subtasks,
+            checklistPending = checklistPending,
         )
     }
 
@@ -2343,7 +2353,9 @@ class WeeklyPlannerViewModel(
      * Reopens [draft]'s editor with its return context: the viewed week and tab, then the screen it returns to (a list's
      * detail asks Lists to open the list, which shows its overview when the list is gone; unknown values are Weekly),
      * the details page when the editor came from it, then the editor. An edit takes its initial values from [task] and
-     * opens with no focus; a new task takes the draft's baseline and focuses Title (AC-TF14a).
+     * opens with no focus; a new task takes the draft's baseline and focuses Title (AC-TF14a). An edit whose draft
+     * marked its checklist pending ([EditorDraft.checklistPending]) restores its fields at once and its subtask rows
+     * from the stored checklist when that loads ([observeChecklist]).
      */
     private fun applyDraft(draft: EditorDraft, task: Task?) {
         showWeek(draft.viewedWeek)
@@ -2408,8 +2420,10 @@ class WeeklyPlannerViewModel(
             moreExpanded = draft.moreExpanded,
             isRestored = true,
         )
-        if (task.contentMode == TaskContentMode.CHECKLIST) {
-            updateEditor { it.copy(isChecklistLoaded = false) }
+        // A draft written while the checklist was unknown has no rows of its own: they come from the stored checklist
+        // when it loads, and stay unknown (not empty) until then (F001 FU2). A draft that held rows keeps them.
+        if (task.contentMode == TaskContentMode.CHECKLIST || draft.checklistPending) {
+            updateEditor { it.copy(isChecklistLoaded = false, subtasksFromDraft = !draft.checklistPending) }
             observeChecklist(task.id)
         }
     }

@@ -365,7 +365,7 @@ fun TaskEditorScreen(
                         onSelect = actions.onCategorySelect,
                     )
 
-                    ContentModeChoice(fields.contentMode, editable, actions.onSelectContentMode)
+                    ContentModeChoice(fields.contentMode, editable && editor.isChecklistLoaded, actions.onSelectContentMode)
                     if (editor.checklistLoadFailed) {
                         ChecklistLoadFailedRow(
                             saveBlocked = editor.showValidation,

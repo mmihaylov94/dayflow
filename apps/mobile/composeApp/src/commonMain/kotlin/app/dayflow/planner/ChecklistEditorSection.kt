@@ -51,7 +51,10 @@ import app.dayflow.task.TaskContentMode
 
 private val ItemFieldShape = RoundedCornerShape(8.dp)
 
-/** The Notes | Checklist segmented choice that takes the Notes slot (section 8); switching keeps both drafts (U-2). */
+/**
+ * The Notes | Checklist segmented choice that takes the Notes slot (section 8); switching keeps both drafts (U-2). The
+ * caller disables it while an existing task's checklist is loading or failed to load (F001 FU2).
+ */
 @Composable
 internal fun ContentModeChoice(mode: TaskContentMode, enabled: Boolean, onSelect: (TaskContentMode) -> Unit) {
     val modes = listOf(
@@ -107,7 +110,9 @@ internal fun ChecklistLoadFailedRow(saveBlocked: Boolean, enabled: Boolean, targ
  * "Add subtask" row; typing into it turns it into a subtask (keeping its id, so the field and its IME composition stay)
  * and a new empty row follows. There is no plus button; Enter or Next moves to the next row. Clearing a row leaves it
  * blank, and Save drops blank rows. A new task with templates available shows "Use a checklist template" first. The I3
- * or I5 notice shows below. [target] focuses the first row with an error, otherwise the trailing row.
+ * or I5 notice shows below. [target] focuses the first row with an error, otherwise the trailing row. While an existing
+ * task's checklist is loading only "Loading the checklist…" shows, and after a failure nothing (Try again is above), so
+ * no row can be edited while the rows are unknown (F001 FU2).
  *
  * Every row, the trailing one included, is emitted from one keyed loop, so a row that becomes a subtask moves within the
  * same group instead of being recreated.

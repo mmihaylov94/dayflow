@@ -84,6 +84,7 @@ internal fun EditorDraft.toEntity(): EditorDraftEntity = EditorDraftEntity(
     initialCategoryId = initialCategory.id,
     initialWeekStart = initialWeekStart.toStorage(),
     updatedAt = updatedAt.toStorage(),
+    checklistPending = checklistPending,
 )
 
 /** The draft this row and its [items] (in position order) hold, or null when a value cannot be read. */
@@ -112,6 +113,7 @@ internal fun EditorDraftEntity.toDraftOrNull(items: List<EditorDraftItemEntity>)
         items = items.sortedBy { it.position }.map {
             ChecklistDraftItem(ChecklistItemId(it.itemId), it.title, it.sourceListId, it.sourceItemId)
         },
+        checklistPending = checklistPending,
     )
 } catch (e: IllegalArgumentException) {
     null // a malformed date or reminder (kotlinx-datetime parse failures are IllegalArgumentException)

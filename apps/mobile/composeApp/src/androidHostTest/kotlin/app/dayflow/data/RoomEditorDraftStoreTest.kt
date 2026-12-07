@@ -95,6 +95,30 @@ class RoomEditorDraftStoreTest {
     }
 
     @Test
+    fun aDraftWithAPendingChecklistLoadsBackPendingWithNoItems() = runTest {
+        val pending = edit.copy(contentMode = TaskContentMode.CHECKLIST, notes = "", checklistPending = true)
+        store.save(full)
+
+        store.save(pending)
+
+        assertEquals(pending, store.load())
+        assertEquals(listOf(listOf<String?>("1")), database.rawRows("SELECT checklist_pending FROM editor_draft"))
+        assertEquals(listOf(listOf<String?>("0")), database.rawRows("SELECT COUNT(*) FROM editor_draft_items"))
+
+        store.save(edit)
+        assertEquals(edit, store.load(), "a complete draft replaces the pending one")
+        assertEquals(listOf(listOf<String?>("0")), database.rawRows("SELECT checklist_pending FROM editor_draft"))
+    }
+
+    @Test
+    fun aPendingRowWithItemsWrittenOutOfBandLoadsAsNoDraft() = runTest {
+        store.save(full.copy(targetTaskId = edit.targetTaskId, newTaskId = null))
+        database.rawExecute("UPDATE editor_draft SET checklist_pending = 1")
+
+        assertNull(store.load(), "an unknown checklist never comes with items")
+    }
+
+    @Test
     fun aDraftSurvivesReopeningTheDatabase() = runTest {
         store.save(full)
         databases.close(database)

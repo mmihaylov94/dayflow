@@ -284,7 +284,10 @@ class TaskMigrationV7Test {
         val json = schemaFile(7).readText()
 
         assertTrue("\"version\": 7" in json)
-        listOf("weekdays", "due_offset_days", "editor_draft", "editor_draft_items", "new_task_id", "detail_return", "more_expanded")
+        listOf(
+            "weekdays", "due_offset_days", "editor_draft", "editor_draft_items", "new_task_id", "detail_return",
+            "more_expanded", "checklist_pending",
+        )
             .forEach { assertTrue("`$it`" in json || "\"$it\"" in json, "7.json mentions $it") }
     }
 }

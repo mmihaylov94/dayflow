@@ -80,6 +80,9 @@ enum class EditorDraftTab(val id: String) {
  * - [moreExpanded] is whether the editor's More section was open.
  * - [initialCategory] and [initialWeekStart] are a new task's baseline for discard detection.
  * - [updatedAt] is when the draft was last written.
+ * - [checklistPending] means the edited task's stored checklist had not loaded (or failed to) when the draft was written
+ *   (F001 FU2): the subtask rows are unknown, not empty, so [items] is empty and a restore takes the rows from the
+ *   stored checklist when it loads. Only an edit ([targetTaskId] set) can be pending.
  */
 data class EditorDraft(
     val targetTaskId: TaskId?,
@@ -103,4 +106,11 @@ data class EditorDraft(
     val initialWeekStart: WeekStart?,
     val updatedAt: Instant,
     val items: List<ChecklistDraftItem>,
-)
+    val checklistPending: Boolean = false,
+) {
+    init {
+        require(!checklistPending || (items.isEmpty() && targetTaskId != null)) {
+            "A draft with an unknown checklist is an edit and holds no items"
+        }
+    }
+}

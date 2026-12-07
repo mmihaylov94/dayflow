@@ -17,6 +17,8 @@ internal const val EDITOR_DRAFT_ID: Int = 1
  * - [categoryId] and [initialCategoryId] are `Category` ids; [contentMode] a `TaskContentMode` id; [repeatRule] a
  *   `RepeatRule` id and [weekdays] ascending ISO day numbers joined by commas, kept even while empty is invalid.
  * - [moreExpanded] is stored as 0 or 1; [updatedAt] is epoch milliseconds UTC.
+ * - [checklistPending] (`checklist_pending`, 0 or 1, default 0) is [EditorDraft.checklistPending]: the edited task's
+ *   checklist was unknown when the draft was written, so the row has no items.
  */
 @Entity(tableName = "editor_draft")
 data class EditorDraftEntity(
@@ -41,6 +43,7 @@ data class EditorDraftEntity(
     @ColumnInfo(name = "initial_category_id") val initialCategoryId: String,
     @ColumnInfo(name = "initial_week_start") val initialWeekStart: String?,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "checklist_pending", defaultValue = "0") val checklistPending: Boolean = false,
 )
 
 /** One subtask row of the draft, in [position] order; [itemId] is the draft item's stable id. */
