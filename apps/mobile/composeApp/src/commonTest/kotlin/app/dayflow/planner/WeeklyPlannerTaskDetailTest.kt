@@ -17,6 +17,13 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalDate
+import app.dayflow.task.SeriesId
+import app.dayflow.task.RepeatRule
+import app.dayflow.task.Occurrence
+import app.dayflow.task.ChangeScope
 
 /**
  * A task's details page (AC-TF13, AC-TF14, AC-TF15, AC-TF15a; slice B2): a row tap on Weekly, the Inbox or the history
@@ -208,5 +215,74 @@ class WeeklyPlannerTaskDetailTest {
 
         vm.startEditing(weekTask)
         assertFalse(vm.editor.requestsTitleFocus)
+    }
+
+    // Review m5: the production path (row, details, Edit task) for a recurring and a reminder save
+
+    private fun weeklySeries(id: String, on: String) = testTask(
+        id,
+        title = "Stretch",
+        weekStart = thisWeek,
+        dueDate = LocalDate.parse(on),
+        occurrence = Occurrence(SeriesId("series-$id"), LocalDate.parse(on), RepeatRule.WEEKLY, null),
+    )
+
+    @Test
+    fun aRecurringThisAndFollowingSaveFromTheDetailsPageReturnsToIt() = runTest {
+        val series = weeklySeries("rec", "2026-12-11")
+        tasks.seed(series)
+        val vm = loadedViewModel()
+        vm.openTask(series)
+        vm.editFromDetail()
+        vm.updateTitle("Stretch well")
+
+        vm.save()
+        assertNotNull(vm.editor.scopePrompt, "a repeating row asks which occurrences change")
+        vm.chooseSaveScope(ChangeScope.THIS_AND_FOLLOWING)
+        runCurrent()
+
+        assertNull(vm.uiState.editor)
+        assertEquals(listOf(ChangeScope.THIS_AND_FOLLOWING), tasks.editScopes)
+        assertEquals("Stretch well", vm.detail.task?.title)
+        assertEquals(series.id, vm.detail.taskId)
+        assertNull(vm.uiState.message, "no Saved message when the week did not change")
+    }
+
+    @Test
+    fun aReminderSaveFromTheDetailsPageReturnsToItWithTheReminder() = runTest {
+        val vm = loadedViewModel()
+        vm.openTask(weekTask)
+        vm.editFromDetail()
+        vm.toggleMore()
+        vm.openReminderPicker()
+        vm.pickDate(LocalDate.parse("2026-12-10"))
+        vm.pickReminderTime(LocalTime(9, 30))
+
+        vm.save()
+        runCurrent()
+
+        assertNull(vm.uiState.editor)
+        assertEquals(LocalDateTime.parse("2026-12-10T09:30"), vm.detail.task?.reminderAt)
+        assertEquals(LocalDateTime.parse("2026-12-10T09:30"), tasks.tasks.single { it.id == weekTask.id }.reminderAt)
+    }
+
+    // Review m3: Once per week is named by the series weekday, not a moved deadline
+
+    @Test
+    fun aMovedDeadlineDoesNotRenameAOncePerWeekSeries() = runTest {
+        val series = weeklySeries("rec", "2026-12-11")
+        tasks.seed(series)
+        val vm = loadedViewModel()
+        vm.openTask(series)
+        vm.editFromDetail()
+        vm.toggleMore()
+        vm.setDueToday() // Wednesday 9 December, this occurrence only
+        vm.save()
+        vm.chooseSaveScope(ChangeScope.THIS_OCCURRENCE)
+        runCurrent()
+
+        val shown = assertNotNull(vm.detail.task)
+        assertEquals(LocalDate.parse("2026-12-09"), shown.dueDate)
+        assertEquals("Weekly · Fri", describeTaskRepeat(shown, WeekdayNames.English))
     }
 }

@@ -4,6 +4,7 @@ import app.dayflow.task.RepeatRule
 import app.dayflow.testing.EnglishWeekRangeFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -68,6 +69,21 @@ class WeekHeaderLabelsTest {
         )
         assertEquals("Once per week", describeRepeat(RepeatSchedule(RepeatRule.WEEKLY), null, names))
         assertEquals("Weekly · Sat", describeRepeat(RepeatSchedule(RepeatRule.WEEKLY), LocalDate.parse("2026-12-26"), names))
+    }
+
+    @Test
+    fun theDetailsLineNamesAOncePerWeekSeriesByItsOccurrenceDay() {
+        fun row(rule: RepeatRule, on: String, due: String?) = app.dayflow.testing.testTask(
+            "r",
+            weekStart = app.dayflow.task.WeekStart.containing(LocalDate.parse(on)),
+            dueDate = due?.let(LocalDate::parse),
+            occurrence = app.dayflow.task.Occurrence(app.dayflow.task.SeriesId("s"), LocalDate.parse(on), rule, null),
+        )
+        // A "This occurrence" edit moved Friday's deadline to Wednesday: the series still repeats on Friday.
+        assertEquals("Weekly · Fri", describeTaskRepeat(row(RepeatRule.WEEKLY, "2026-12-11", "2026-12-09"), names))
+        assertEquals("Once per week", describeTaskRepeat(row(RepeatRule.WEEKLY, "2026-12-11", null), names))
+        assertEquals("Every day · This occurrence: Thu", describeTaskRepeat(row(RepeatRule.DAILY, "2026-12-10", null), names))
+        assertNull(describeTaskRepeat(app.dayflow.testing.testTask("p", weekStart = null), names))
     }
 
     @Test

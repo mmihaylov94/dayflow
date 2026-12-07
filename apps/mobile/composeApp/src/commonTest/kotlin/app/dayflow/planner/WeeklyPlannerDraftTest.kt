@@ -28,6 +28,9 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.TimeZone
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * The recoverable editor draft (plan revision 003 section D; AC-TF23a–c), on the test dispatcher's virtual time: one
@@ -47,6 +50,17 @@ class WeeklyPlannerDraftTest {
         tasks.seed(weekTask, otherTask)
         return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, backgroundScope)
     }
+
+    /** A ViewModel in its own [scope], so cancelling the scope stands for the process being killed. */
+    private fun TestScope.process(drafts: FakeEditorDraftStore, scope: CoroutineScope = childScope()) =
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, scope)
+
+    private fun TestScope.childScope() = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]))
+
+    private val shopping = testTask("c", title = "Shopping", weekStart = thisWeek)
+
+    private fun seedShopping() =
+        tasks.seedChecklistTask(shopping, listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs")))
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
 
@@ -479,5 +493,118 @@ class WeeklyPlannerDraftTest {
         assertNull(vm.uiState.editor)
         assertEquals(weekTask.id, vm.detail.taskId)
         assertNull(drafts.stored)
+    }
+
+    // Review m1: no draft for a stored checklist that has not loaded
+
+    @Test
+    fun noDraftIsWrittenWhileAStoredChecklistIsLoadingAndARestoreThenKeepsEveryItem() = runTest {
+        seedShopping()
+        val drafts = FakeEditorDraftStore()
+        val first = childScope()
+        val vm = process(drafts, first)
+        runCurrent()
+        tasks.checklistLoadGate = CompletableDeferred()
+        vm.startEditing(shopping.copy(contentMode = TaskContentMode.CHECKLIST))
+        vm.updateTitle("Weekly shop")
+        vm.flushDraft()
+        settle()
+        assertEquals(0, drafts.saveCalls, "nothing is written while the items are unknown")
+
+        tasks.checklistLoadGate?.complete(Unit)
+        settle()
+        val written = assertNotNull(drafts.stored, "the load schedules the write")
+        assertEquals(listOf("Bread", "Eggs"), written.items.map { it.title })
+
+        first.cancel() // The process dies.
+        tasks.checklistLoadGate = null
+        val restarted = process(drafts)
+        settle()
+        assertEquals("Weekly shop", restarted.editor.fields.title)
+        restarted.save()
+        settle()
+
+        assertEquals(listOf("Bread", "Eggs"), tasks.checklistOf(shopping.id).map { it.title }, "no stored item was deleted")
+        assertEquals("Weekly shop", tasks.tasks.single { it.id == shopping.id }.title)
+    }
+
+    @Test
+    fun aChecklistThatFailedToLoadWritesNoDraftSoARestartDeletesNothing() = runTest {
+        seedShopping()
+        val drafts = FakeEditorDraftStore()
+        val first = childScope()
+        val vm = process(drafts, first)
+        runCurrent()
+        tasks.checklistLoadFailures.add(RuntimeException("disk"))
+        vm.startEditing(shopping.copy(contentMode = TaskContentMode.CHECKLIST))
+        settle()
+        assertTrue(vm.editor.checklistLoadFailed)
+        vm.updateTitle("Weekly shop")
+        vm.flushDraft()
+        settle()
+        assertNull(drafts.stored)
+
+        first.cancel()
+        val restarted = process(drafts)
+        settle()
+        assertNull(restarted.uiState.editor, "nothing to restore")
+        assertEquals(listOf("Bread", "Eggs"), tasks.checklistOf(shopping.id).map { it.title })
+        assertEquals(0, tasks.editCalls)
+    }
+
+    // Review m4: dropping a stale draft leaves an editor opened meanwhile alone
+
+    @Test
+    fun aStaleDraftFoundAfterAnEditorOpenedKeepsThatEditorsPendingWrite() = runTest {
+        val drafts = FakeEditorDraftStore(draft(targetTaskId = TaskId("gone")))
+        drafts.loadGate = CompletableDeferred()
+        val vm = viewModel(drafts)
+        runCurrent()
+        vm.startNewTask(Category.FITNESS)
+        vm.updateTitle("Run")
+
+        drafts.loadGate?.complete(Unit)
+        runCurrent()
+        settle()
+
+        assertEquals("Run", drafts.stored?.title, "the editor's debounced write was not cancelled")
+        assertEquals(0, drafts.clearCalls)
+    }
+
+    @Test
+    fun aStaleDraftFoundAfterAnEditorWroteKeepsThatDraft() = runTest {
+        val drafts = FakeEditorDraftStore(draft(targetTaskId = TaskId("gone")))
+        drafts.loadGate = CompletableDeferred()
+        val vm = viewModel(drafts)
+        runCurrent()
+        vm.startNewTask(Category.FITNESS)
+        vm.updateTitle("Run")
+        vm.flushDraft()
+        runCurrent()
+        assertEquals(1, drafts.saveCalls)
+
+        drafts.loadGate?.complete(Unit)
+        settle()
+
+        assertEquals("Run", drafts.stored?.title)
+        assertEquals(1, drafts.saveCalls, "the last written draft is still known, so nothing is rewritten")
+        assertEquals(0, drafts.clearCalls)
+    }
+
+    @Test
+    fun anEditorOpenedWhileAStaleDraftIsBeingDroppedWritesAfterTheDrop() = runTest {
+        val drafts = FakeEditorDraftStore(draft(targetTaskId = TaskId("gone")))
+        drafts.clearGate = CompletableDeferred()
+        val vm = viewModel(drafts)
+        runCurrent()
+        assertEquals(1, drafts.clearCalls, "the stale draft is being dropped")
+
+        vm.startNewTask(Category.FITNESS)
+        vm.updateTitle("Run")
+        settle()
+        drafts.clearGate?.complete(Unit)
+        settle()
+
+        assertEquals("Run", drafts.stored?.title, "the editor's write waited for the drop")
     }
 }

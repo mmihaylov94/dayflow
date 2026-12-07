@@ -82,13 +82,25 @@ fun formatHistoryDate(date: LocalDate, today: LocalDate): String = when (date) {
 
 /**
  * A repeat in plain words (AC-TF27b), with locale weekday [names]: "Every day"; "Weekly · Mon, Wed, Fri" for chosen
- * days; for Once per week, "Once per week" without a [deadline] or "Weekly · Fri" (the deadline's weekday, which a dated
- * series keeps) with one. Replaces the deadline-only `describeRepeatRule`.
+ * days; for Once per week, "Once per week" without a [seriesDay] or "Weekly · Fri" with one (the weekday a dated series
+ * keeps). Replaces the deadline-only `describeRepeatRule`.
  */
-fun describeRepeat(schedule: RepeatSchedule, deadline: LocalDate?, names: WeekdayNames): String = when (schedule.rule) {
+fun describeRepeat(schedule: RepeatSchedule, seriesDay: LocalDate?, names: WeekdayNames): String = when (schedule.rule) {
     RepeatRule.DAILY -> PlannerText.EVERY_DAY
     RepeatRule.WEEKDAYS -> PlannerText.weeklyOn(schedule.weekdays.sorted().map(names::short))
-    RepeatRule.WEEKLY -> deadline?.let { PlannerText.weeklyOn(listOf(names.short(it.dayOfWeek))) } ?: PlannerText.ONCE_PER_WEEK
+    RepeatRule.WEEKLY -> seriesDay?.let { PlannerText.weeklyOn(listOf(names.short(it.dayOfWeek))) } ?: PlannerText.ONCE_PER_WEEK
+}
+
+/**
+ * The details page's recurrence line for [task], or null outside a series: [describeRepeat] then "This occurrence: Mon"
+ * for a Daily or Choose-days row. A dated Once per week series is named by its own weekday, the occurrence date, not by
+ * this row's deadline, which a "This occurrence" edit may have moved to another day (m3). A row without a deadline reads
+ * "Once per week".
+ */
+fun describeTaskRepeat(task: Task, names: WeekdayNames): String? {
+    val occurrence = task.occurrence ?: return null
+    val seriesDay = occurrence.occurrenceDate.takeIf { task.dueDate != null }
+    return PlannerText.repeatLine(describeRepeat(occurrence.schedule, seriesDay, names), occurrenceDay(task, names))
 }
 
 /**

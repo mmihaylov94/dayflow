@@ -532,7 +532,7 @@ class WeeklyPlannerViewModel(
 
     fun showNextWeek() = selectWeek { uiState.selectedWeek.next() }
 
-    fun showCurrentWeek() = selectWeek { current -> current }
+    internal fun showCurrentWeek() = selectWeek { current -> current }
 
     fun showWeek(week: WeekStart) = selectWeek { week }
 
@@ -716,7 +716,7 @@ class WeeklyPlannerViewModel(
      * as a plain editor does (expand-and-reveal or "Saved to…"). Repeat shows the task's rule only while its series
      * repeats after it (F-5). Ignored while an editor is open or while [task]'s delete is pending.
      */
-    fun startEditing(task: Task) {
+    internal fun startEditing(task: Task) {
         if (uiState.editor != null || task.id in uiState.pendingDeletion) return
         openEditorFor(task)
     }
@@ -1982,6 +1982,8 @@ class WeeklyPlannerViewModel(
                             )
                         }
                     }
+                    // The draft waits for the items (see currentDraft); unchanged content is not written again.
+                    scheduleDraftWrite()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -2217,9 +2219,31 @@ class WeeklyPlannerViewModel(
         }
     }
 
-    /** The open editor as a draft with its return context; null without an editor. */
+    /**
+     * Removes a stale stored draft at start-up while no editor is open. Unlike [clearStoredDraft] it cancels no pending
+     * write and keeps [lastWrittenDraft]; an editor opened afterwards waits for it ([writeDraft] joins [clearJob]).
+     */
+    private fun dropStaleDraft() {
+        clearJob = viewModelScope.launch {
+            try {
+                drafts.clear()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Ignored: the next start drops it again.
+            }
+        }
+    }
+
+    /**
+     * The open editor as a draft with its return context; null without an editor, and while a stored task's checklist
+     * has not loaded.
+     */
     private fun currentDraft(): EditorDraft? {
         val editor = uiState.editor ?: return null
+        // A stored task's checklist that has not loaded (or failed to) is not in the rows yet: a draft written now would
+        // restore with no items and its Save would delete them all (m1). The load schedules the write instead.
+        if (editor.target is EditorTarget.Existing && !editor.isChecklistLoaded) return null
         val fields = editor.fields
         val origin = returnFor(uiState.destination)
         return EditorDraft(
@@ -2264,7 +2288,8 @@ class WeeklyPlannerViewModel(
     /**
      * Restores the stored draft at start-up (section D, point 4), then completes [draftReady]. A draft whose edited task
      * is gone, or whose new task already exists (Save stored it but the process died before the clear), is dropped. A
-     * failed read leaves it stored for the next start. Nothing is restored over an editor the user already opened.
+     * failed read leaves it stored for the next start. Nothing is restored or dropped while an editor the user opened
+     * meanwhile is open; that editor writes its own draft.
      */
     private fun restoreDraft() {
         viewModelScope.launch {
@@ -2279,8 +2304,10 @@ class WeeklyPlannerViewModel(
                     else -> true
                 }
                 when {
-                    gone -> clearStoredDraft()
-                    uiState.editor == null -> applyDraft(draft, task)
+                    // An editor opened meanwhile writes its own draft over this one: leave its pending write alone (m4).
+                    uiState.editor != null -> Unit
+                    gone -> dropStaleDraft()
+                    else -> applyDraft(draft, task)
                 }
             } catch (e: CancellationException) {
                 throw e

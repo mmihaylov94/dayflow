@@ -167,9 +167,9 @@ private fun DetailContent(
         color = secondary,
         modifier = Modifier.semantics { contentDescription = PlannerText.detailWhen(spokenPlace, due) },
     )
-    task.occurrence?.let { occurrence ->
+    describeTaskRepeat(task, names)?.let { line ->
         Text(
-            text = PlannerText.repeatLine(describeRepeat(occurrence.schedule, task.dueDate, names), occurrenceDay(task, names)),
+            text = line,
             style = MaterialTheme.typography.bodyMedium,
             color = secondary,
         )
