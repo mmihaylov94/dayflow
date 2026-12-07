@@ -1,0 +1,3 @@
+# Implementer A resume (D007): finish slice 0
+
+You stopped at the turn limit while making the Recurrence.kt compile fix. Continue slice 0 from the same brief (`agents/006-implementer-a-prompt.md`). Budget turns: finish compile fixes, run the checks once each (host tests, shared check, device-test compilation), fix failures, and return the report described in the brief (changed files, final contract signatures, check results, deviations, notes for A1/B1). If you cannot reach green within this run, return a precise status (what compiles, what fails, remaining edits) instead of continuing silently.

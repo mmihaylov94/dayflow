@@ -4,6 +4,7 @@ import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.SeriesId
 import app.dayflow.task.Task
 import app.dayflow.testing.FakeTaskOperations
@@ -255,7 +256,7 @@ class WeeklyPlannerRecurrenceTest {
         assertEquals(1, tasks.createCalls)
         assertEquals(emptyList(), tasks.editScopes)
         val draft = tasks.savedDrafts.single()
-        assertEquals(RepeatRule.WEEKLY, draft.repeat)
+        assertEquals(RepeatSchedule(RepeatRule.WEEKLY), draft.repeat)
         assertEquals(date("2026-12-12"), draft.dueDate)
     }
 
@@ -651,7 +652,7 @@ class WeeklyPlannerRecurrenceTest {
         runCurrent()
         assertNull(vm.uiState.editor)
         assertEquals(listOf(ChangeScope.THIS_AND_FOLLOWING), tasks.editScopes)
-        assertEquals(RepeatRule.DAILY, tasks.savedDrafts.single().repeat)
+        assertEquals(RepeatSchedule(RepeatRule.DAILY), tasks.savedDrafts.single().repeat)
     }
 
     @Test

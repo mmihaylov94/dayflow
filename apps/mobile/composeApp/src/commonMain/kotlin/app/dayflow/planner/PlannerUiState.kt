@@ -11,6 +11,7 @@ import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
 import app.dayflow.task.TaskChecklist
 import app.dayflow.task.TaskContentMode
@@ -387,6 +388,11 @@ data class TaskEditorState(
     val contentRemovalPrompt: ContentRemovalPrompt? = null,
     /** The stored checklist could not be read; Save waits and the section offers Try again. */
     val checklistLoadFailed: Boolean = false,
+    /**
+     * The ID generated when a new-task editor opened, passed to every create attempt of this editor (so a retried save
+     * reuses it); null for an existing task.
+     */
+    val newTaskId: TaskId? = null,
 ) {
     /**
      * The template an existing checklist task's items came from (its first item with a source list), for the
@@ -423,7 +429,7 @@ data class TaskEditorState(
             notes = if (isChecklist) null else fields.notes,
             weekStart = fields.week,
             dueDate = fields.dueDate,
-            repeat = fields.repeat,
+            repeat = fields.repeat?.let { RepeatSchedule(it) },
             reminderAt = fields.reminderAt,
             contentMode = fields.contentMode,
             checklist = if (isChecklist) fields.willAttach else emptyList(),

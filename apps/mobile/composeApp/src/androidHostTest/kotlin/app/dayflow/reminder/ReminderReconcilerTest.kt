@@ -15,12 +15,14 @@ import app.dayflow.task.ChangeScope
 import app.dayflow.task.MAX_SCHEDULED_REMINDERS
 import app.dayflow.task.ReconcileReason
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
 import app.dayflow.testing.TestClock
+import app.dayflow.testing.today
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -109,9 +111,11 @@ internal class ReminderHarness(start: Instant, var zone: TimeZone = TimeZone.UTC
                 notes = null,
                 weekStart = week,
                 dueDate = due?.let(LocalDate::parse),
-                repeat = repeat,
+                repeat = repeat?.let(::RepeatSchedule),
                 reminderAt = reminder?.let(LocalDateTime::parse),
             ),
+            clock.today(zone),
+            TaskId.random(),
         ),
     ).task
 }

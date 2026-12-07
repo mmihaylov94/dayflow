@@ -9,6 +9,7 @@ import app.dayflow.task.TaskInputError
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
 import app.dayflow.testing.testTask
+import app.dayflow.testing.today
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -408,8 +409,8 @@ class WeeklyPlannerDeadlineConflictTest {
         vm.useSameWeekdayForConflicts() // round 1: a to Wed 9 Dec and e to Thu 10 Dec, held at the gate
         runCurrent()
         // Meanwhile elsewhere: a loses its deadline (so it now fits) and g gets one outside the destination week.
-        assertIs<app.dayflow.task.TaskUpdated>(tasks.editTask(a.id, draftFor(a, due = null)))
-        assertIs<app.dayflow.task.TaskUpdated>(tasks.editTask(g.id, draftFor(g, due = date("2026-12-01"))))
+        assertIs<app.dayflow.task.TaskUpdated>(tasks.editTask(a.id, draftFor(a, due = null), today = clock.today()))
+        assertIs<app.dayflow.task.TaskUpdated>(tasks.editTask(g.id, draftFor(g, due = date("2026-12-01")), today = clock.today()))
         tasks.moveGate?.complete(Unit)
         runCurrent()
 

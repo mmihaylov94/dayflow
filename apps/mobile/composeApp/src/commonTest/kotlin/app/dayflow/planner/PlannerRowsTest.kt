@@ -67,11 +67,11 @@ class PlannerRowsTest {
                 PlannerRow.TaskItem(w1),
                 PlannerRow.TaskItem(w2),
                 header(Category.PERSONAL_DEVELOPMENT, 0, 0, expanded = false),
+                header(Category.FITNESS, 0, 1, expanded = true),
+                PlannerRow.TaskItem(f),
                 header(Category.EVENTS, 0, 0, expanded = false),
                 header(Category.SHOPPING, 0, 0, expanded = false),
                 header(Category.RANDOM, 0, 0, expanded = false),
-                header(Category.FITNESS, 0, 1, expanded = true),
-                PlannerRow.TaskItem(f),
             ),
             rows,
         )

@@ -15,6 +15,7 @@ import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.testing.TestClock
+import app.dayflow.testing.today
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -307,7 +308,7 @@ class TaskMigrationV6Test {
 
         val draft = TaskDraft("Pack", Category.RANDOM.id, null, weekOf("2026-12-07"), contentMode = TaskContentMode.CHECKLIST)
             .copy(checklist = listOf(checklistDraftItem("Passport"), checklistDraftItem("Charger")))
-        val created = assertIs<TaskCreated>(repository.createTask(draft)).task
+        val created = assertIs<TaskCreated>(repository.createTask(draft, clock.today(), TaskId.random())).task
         val items = checkNotNull(awaitMatching(repository.observeTaskChecklist(created.id)) { true }).items
         assertEquals(listOf("Passport", "Charger"), items.map { it.title })
         assertIs<ChecklistItemUpdated>(repository.setChecklistItemChecked(items[0].id, true))
@@ -466,7 +467,7 @@ class TaskMigrationV6Test {
         val repository = TaskRepository(first, clock)
         val draft = TaskDraft("Pack", Category.RANDOM.id, null, weekOf("2026-12-14"), contentMode = TaskContentMode.CHECKLIST)
             .copy(checklist = listOf(checklistDraftItem("Passport")))
-        val created = assertIs<TaskCreated>(repository.createTask(draft)).task
+        val created = assertIs<TaskCreated>(repository.createTask(draft, clock.today(), TaskId.random())).task
         databases.close(first)
 
         val reopened = databases.open(name)

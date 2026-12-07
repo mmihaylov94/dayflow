@@ -966,14 +966,16 @@ class WeeklyPlannerViewModel(
         }
         val target = editor.target
         val initialWeek = editor.initial.week
+        val newTaskId = editor.newTaskId
+        val today = uiState.today
         viewModelScope.launch {
             try {
                 when (target) {
-                    EditorTarget.New -> when (val result = tasks.createTask(draft)) {
+                    EditorTarget.New -> when (val result = tasks.createTask(draft, today, checkNotNull(newTaskId))) {
                         is TaskCreated -> onSaved(result.task, weekChanged = true)
                         is TaskInputRejected -> onRejected(result.errors)
                     }
-                    is EditorTarget.Existing -> when (val result = tasks.editTask(target.id, draft, scope)) {
+                    is EditorTarget.Existing -> when (val result = tasks.editTask(target.id, draft, scope, today)) {
                         is TaskUpdated -> onSaved(result.task, weekChanged = result.task.weekStart != initialWeek)
                         is TaskUnchanged -> onSaved(result.task, weekChanged = result.task.weekStart != initialWeek)
                         is TaskInputRejected -> onRejected(result.errors)
@@ -1635,6 +1637,7 @@ class WeeklyPlannerViewModel(
                 isRecurring = isRecurring,
                 task = task,
                 initialReminderPassed = initialReminderPassed,
+                newTaskId = if (target == EditorTarget.New) TaskId.random() else null,
             ),
         )
     }

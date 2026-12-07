@@ -6,8 +6,10 @@ import app.dayflow.data.awaitMatching
 import app.dayflow.task.Category
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDraft
+import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
 import app.dayflow.testing.TestClock
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -196,13 +198,13 @@ class WeeklyPlannerRepositoryIntegrationTest {
             .let { it.completedCount to it.totalCount }
 
     private suspend fun createTask(repository: TaskRepository, title: String, category: Category) =
-        assertIs<TaskCreated>(repository.createTask(TaskDraft(title, category.id, null, thisWeek))).task
+        assertIs<TaskCreated>(repository.createTask(TaskDraft(title, category.id, null, thisWeek), clock.today(), TaskId.random())).task
 
     @Test
     fun editMovingWeekUpdatesBothWeeksWithoutDuplicate() = runTest {
         val repository = TaskRepository(databases.open(databases.newName()), clock)
         val task = assertIs<TaskCreated>(
-            repository.createTask(TaskDraft("Buy milk", Category.SHOPPING.id, null, thisWeek)),
+            repository.createTask(TaskDraft("Buy milk", Category.SHOPPING.id, null, thisWeek), clock.today(), TaskId.random()),
         ).task
         val (vm, _) = newViewModel(repository)
         vm.awaitState { it.tasksIn(Category.SHOPPING) == listOf(task) }

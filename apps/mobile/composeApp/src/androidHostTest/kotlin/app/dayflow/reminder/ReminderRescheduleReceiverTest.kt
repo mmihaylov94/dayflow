@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.content.Intent
 import android.os.Looper
 import app.dayflow.task.ReconcileReason
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -151,6 +152,7 @@ class ReminderRescheduleReceiverTest {
                 edited.weekStart,
                 reminderAt = LocalDateTime.parse("2026-12-07T09:00"),
             ),
+            today = h.clock.today(h.zone),
         )
         h.repository.moveTasks(setOf(moved.id), checkNotNull(moved.weekStart).next())
         h.clock.now = instant("2026-12-07T10:00:00Z")

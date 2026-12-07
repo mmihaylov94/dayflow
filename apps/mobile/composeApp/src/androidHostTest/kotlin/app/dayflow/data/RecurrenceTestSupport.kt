@@ -3,12 +3,14 @@ package app.dayflow.data
 import androidx.room.useReaderConnection
 import app.dayflow.task.Category
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
 import app.dayflow.testing.TestClock
+import app.dayflow.testing.today
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -35,7 +37,8 @@ internal data class SeriesRow(
  * A real file-backed repository for the recurrence tests, driven only through [TaskOperations] plus one raw
  * read of the series table. [clock] is the repository's clock; "today" is always passed to the repository explicitly.
  *
- * [idFactory] can be replaced to make id generation fail, which fails the surrounding write transaction.
+ * [idFactory] gives the ids of created tasks ([create]) and of generated occurrences; it can be replaced to make id
+ * generation fail, which fails the surrounding write transaction.
  */
 internal class RepositoryHarness(start: Instant = Instant.parse("2026-12-05T09:00:00Z")) {
     val databases = TestDatabases()
@@ -75,10 +78,10 @@ internal class RepositoryHarness(start: Instant = Instant.parse("2026-12-05T09:0
     ): TaskDraft {
         val dueDate = due?.let(::date)
         val weekStart = week ?: WeekStart.containing(dueDate ?: date("2026-12-07"))
-        return TaskDraft(title, categoryId, notes, weekStart, dueDate, repeat)
+        return TaskDraft(title, categoryId, notes, weekStart, dueDate, repeat?.let(::RepeatSchedule))
     }
 
-    suspend fun create(draft: TaskDraft): Task = assertIs<TaskCreated>(repository.createTask(draft)).task
+    suspend fun create(draft: TaskDraft): Task = assertIs<TaskCreated>(repository.createTask(draft, clock.today(), idFactory())).task
 
     /** Creates a weekly series whose first occurrence is due on [due]. Nothing beyond that row is generated. */
     suspend fun createWeekly(due: String, title: String = "Water plants", notes: String? = null): Task =
@@ -199,5 +202,6 @@ internal suspend fun RepositoryHarness.assertChainInvariant(stage: String = "") 
 private fun onGrid(piece: SeriesRow, day: LocalDate): Boolean = when (RepeatRule.fromId(piece.repeatRule)) {
     RepeatRule.DAILY -> true
     RepeatRule.WEEKLY -> date(piece.anchorDate).daysUntil(day) % 7 == 0
+    RepeatRule.WEEKDAYS -> error("Weekday schedules are not stored before schema v7")
     null -> error("Unknown repeat rule ${piece.repeatRule}")
 }

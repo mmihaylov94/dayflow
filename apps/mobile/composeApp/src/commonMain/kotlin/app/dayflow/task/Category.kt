@@ -9,10 +9,10 @@ package app.dayflow.task
 enum class Category(val id: String, val displayName: String) {
     WORK_TASKS("work_tasks", "Work Tasks"),
     PERSONAL_DEVELOPMENT("personal_development", "Personal Development"),
+    FITNESS("fitness", "Fitness"),
     EVENTS("events", "Events"),
     SHOPPING("shopping", "Shopping"),
     RANDOM("random", "Random"),
-    FITNESS("fitness", "Fitness"),
     ;
 
     companion object {

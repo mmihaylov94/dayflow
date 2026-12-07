@@ -6,6 +6,7 @@ import app.dayflow.task.Task
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskUpdated
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -77,13 +78,13 @@ class TaskSplitContentUnitTest {
     private suspend fun renameAndFollowing(row: Task, title: String): Task {
         val reread = checkNotNull(repository.getTask(row.id))
         val draft: TaskDraft = if (reread.contentMode == TaskContentMode.CHECKLIST) harness.checklistDraftOf(reread) else draftOf(reread)
-        return assertIs<TaskUpdated>(repository.editTask(row.id, draft.copy(title = title), ChangeScope.THIS_AND_FOLLOWING)).task
+        return assertIs<TaskUpdated>(repository.editTask(row.id, draft.copy(title = title), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today())).task
     }
 
     private suspend fun editThisOccurrence(row: Task, change: (TaskDraft) -> TaskDraft): Task {
         val reread = checkNotNull(repository.getTask(row.id))
         val draft: TaskDraft = if (reread.contentMode == TaskContentMode.CHECKLIST) harness.checklistDraftOf(reread) else draftOf(reread)
-        assertIs<TaskUpdated>(repository.editTask(row.id, change(draft), ChangeScope.THIS_OCCURRENCE))
+        assertIs<TaskUpdated>(repository.editTask(row.id, change(draft), ChangeScope.THIS_OCCURRENCE, harness.clock.today()))
         return checkNotNull(repository.getTask(row.id))
     }
 
@@ -190,7 +191,7 @@ class TaskSplitContentUnitTest {
         val second = rowOn("2026-12-11")
 
         val edited = assertIs<TaskUpdated>(
-            repository.editTask(second.id, draftOf(second).copy(notes = "Bring the card"), ChangeScope.THIS_AND_FOLLOWING),
+            repository.editTask(second.id, draftOf(second).copy(notes = "Bring the card"), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()),
         ).task
         generate("2027-01-08")
 
@@ -222,6 +223,7 @@ class TaskSplitContentUnitTest {
                     checklist = listOf(checklistDraftItem("Bread"), checklistDraftItem("Eggs")),
                 ),
                 ChangeScope.THIS_AND_FOLLOWING,
+                harness.clock.today(),
             ),
         ).task
         generate("2027-01-08")
@@ -255,6 +257,7 @@ class TaskSplitContentUnitTest {
                 second.id,
                 draftOf(reread).copy(title = "Groceries", notes = "Buy it online"),
                 ChangeScope.THIS_AND_FOLLOWING,
+                harness.clock.today(),
             ),
         ).task
         generate("2027-01-08")

@@ -3,6 +3,7 @@ package app.dayflow.task
 import kotlin.jvm.JvmInline
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 
@@ -27,19 +28,35 @@ value class SeriesId(val value: String) {
 }
 
 /**
- * How a series repeats. Occurrences are computed on local dates from the series anchor, so the weekly rule keeps the
- * anchor's weekday.
+ * How a series repeats. Occurrences are computed on local dates from the series anchor, so the weekly rule ("Once per
+ * week") keeps the anchor's weekday. [WEEKDAYS] ("Choose days") repeats on a set of weekdays every week; its days are
+ * carried by [RepeatSchedule.weekdays].
  *
  * Persist [id] only. Never persist or parse the enum name or ordinal.
  */
 enum class RepeatRule(val id: String) {
     DAILY("daily"),
     WEEKLY("weekly"),
+    WEEKDAYS("weekdays"),
     ;
 
     companion object {
         /** Exact, case-sensitive match on [id]; null when unknown. */
         fun fromId(id: String): RepeatRule? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/**
+ * A repeat as the editor and storage see it: the [rule] and, for [RepeatRule.WEEKDAYS] only, the selected [weekdays].
+ *
+ * Invariant: [weekdays] is non-empty if and only if [rule] is [RepeatRule.WEEKDAYS]. An editor state with "Choose days"
+ * and no day selected is not a schedule; the editor reports it as [TaskInputError.NoWeekdays] before building a draft.
+ */
+data class RepeatSchedule(val rule: RepeatRule, val weekdays: Set<DayOfWeek> = emptySet()) {
+    init {
+        require((rule == RepeatRule.WEEKDAYS) == weekdays.isNotEmpty()) {
+            "Weekdays must be set for, and only for, the weekdays rule (rule ${rule.id}, ${weekdays.size} days)"
+        }
     }
 }
 
@@ -50,7 +67,8 @@ enum class RepeatRule(val id: String) {
  * still active (C-13). [chainActiveAfter] is whether another active piece of the chain covers this occurrence's chain
  * position: it starts on or before it and has no end or ends on or after it. That happens to a row left outside its
  * own series' range, such as completed history past a split; adding a repeat there replaces that piece from this
- * position on, so the editor asks first.
+ * position on, so the editor asks first. [weekdays] are the series' selected days, set for, and only for,
+ * [RepeatRule.WEEKDAYS] (the [RepeatSchedule] invariant).
  */
 data class Occurrence(
     val seriesId: SeriesId,
@@ -59,7 +77,17 @@ data class Occurrence(
     val seriesUntil: LocalDate?,
     val chainContinues: Boolean = false,
     val chainActiveAfter: Boolean = false,
+    val weekdays: Set<DayOfWeek> = emptySet(),
 ) {
+    /** The series' repeat as a draft carries it; construction enforces the [RepeatSchedule] invariant. */
+    val schedule: RepeatSchedule get() = RepeatSchedule(rule, weekdays)
+
+    init {
+        require((rule == RepeatRule.WEEKDAYS) == weekdays.isNotEmpty()) {
+            "Weekdays must be set for, and only for, the weekdays rule (rule ${rule.id}, ${weekdays.size} days)"
+        }
+    }
+
     /**
      * True while the series has a grid date after this occurrence on or before [seriesUntil] (C-7), or a later piece
      * of its chain is active (C-13). False once the recurring task was stopped at this occurrence, or split or deleted
@@ -114,7 +142,9 @@ data class Task(
  * [checklist] items in draft order, which [validateTaskDraft] checks together with the week-bounded deadline.
  *
  * Preconditions, checked by every [app.dayflow.data.TaskOperations] implementation before any write:
- * - a non-null [repeat] requires a non-null [dueDate], which becomes the series anchor, and a non-null [weekStart];
+ * - a non-null [repeat] requires a non-null [dueDate], which becomes the series anchor, and a non-null [weekStart]
+ *   (schema v7, slice A1, drops the due date requirement);
+ * - until slice A1 makes generation schedule-aware, [repeat] is not [RepeatRule.WEEKDAYS];
  * - when the save takes the series reminder template from the draft ([takesReminderTemplateFromDraft]), [reminderAt]
  *   is within the template window ([draftReminderFitsTemplate]).
  */
@@ -124,7 +154,7 @@ data class TaskDraft(
     val notes: String?,
     val weekStart: WeekStart?,
     val dueDate: LocalDate? = null,
-    val repeat: RepeatRule? = null,
+    val repeat: RepeatSchedule? = null,
     val reminderAt: LocalDateTime? = null,
     val contentMode: TaskContentMode = TaskContentMode.NOTES,
     val checklist: List<ChecklistDraftItem> = emptyList(),

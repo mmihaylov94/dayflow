@@ -235,8 +235,9 @@ class TaskRepository internal constructor(
     override suspend fun getTask(id: TaskId): Task? = dao.findWithSeriesById(id.value)?.toTask()
 
     /**
-     * Validates [draft] and stores it as a new incomplete task with a new ID. Every call creates a new task;
-     * preventing duplicate submissions is the UI's job. Invalid input generates no ID and stores nothing.
+     * Validates [draft] and stores it as a new incomplete task with the caller's [id]. Every call creates a new task;
+     * an [id] that already exists fails on the primary key and stores nothing. Invalid input stores nothing. [today] is
+     * accepted for the series-start rule and not used yet (plan revision 003 section A, slice A1).
      *
      * One write transaction stores the task row and, in checklist mode, its items unchecked in draft order (their ids
      * are the draft's). With a repeat it also creates the series, anchored at the due date with its high-water mark
@@ -244,7 +245,7 @@ class TaskRepository internal constructor(
      * items, and the task becomes its first occurrence. Nothing further is generated (F-3). A null week stores the task
      * in the Inbox. Any failure, including a reused item id (inserts never replace), stores nothing.
      */
-    override suspend fun createTask(draft: TaskDraft): CreateTaskResult {
+    override suspend fun createTask(draft: TaskDraft, today: LocalDate, id: TaskId): CreateTaskResult {
         requireDraftPreconditions(draft)
         requireTemplateInWindow(stored = null, draft, ChangeScope.THIS_OCCURRENCE)
         val input = when (val result = validateDraft(draft, stored = null)) {
@@ -252,10 +253,9 @@ class TaskRepository internal constructor(
             is Accepted -> result.input
         }
         val details = Details(input, draft)
-        val id = newTaskId()
         return writeTransaction {
             val now = clock.nowForStorage().toStorage()
-            val series = draft.repeat?.let { rule ->
+            val series = draft.repeat?.rule?.let { rule ->
                 val anchor = requireNotNull(draft.dueDate)
                 newSeries(details, rule, anchor, generatedThrough = anchor, now = now, template = details.draftTemplate())
             }
@@ -306,9 +306,10 @@ class TaskRepository internal constructor(
      *
      * A task that does not repeat (no series, or its series stopped at or before it) is updated in place, keeping any
      * stopped-series link as history; adding a repeat makes it the first occurrence of a new series (see [restart] when
-     * it already had one).
+     * it already had one). [today] is accepted for the series-start rule and not used yet (plan revision 003 section A,
+     * slice A1).
      */
-    override suspend fun editTask(id: TaskId, draft: TaskDraft, scope: ChangeScope): EditTaskResult {
+    override suspend fun editTask(id: TaskId, draft: TaskDraft, scope: ChangeScope, today: LocalDate): EditTaskResult {
         requireDraftPreconditions(draft)
         if (validateInput(draft) is TaskInputValidationResult.Invalid) {
             // C-8: a precondition violation is reported ahead of the rejection. Reads only.
@@ -322,7 +323,7 @@ class TaskRepository internal constructor(
             requireEditPreconditions(stored, draft, scope)
             when (val result = validateDraft(draft, stored)) {
                 is Rejected -> result.rejection
-                is Accepted -> editStored(stored, Details(result.input, draft), draft.repeat, scope)
+                is Accepted -> editStored(stored, Details(result.input, draft), draft.repeat?.rule, scope)
             }
         }
     }
@@ -1047,15 +1048,19 @@ class TaskRepository internal constructor(
         return if (changedRows > 0) TaskUpdated(stored) else TaskUnchanged(stored)
     }
 
-    /** The draft-only preconditions: a repeat needs a due date and a week. */
+    /**
+     * The draft-only preconditions: a repeat needs a due date and a week, and is not a weekday schedule until schema v7
+     * can store its days (slice A1).
+     */
     private fun requireDraftPreconditions(draft: TaskDraft) {
         require(draft.repeat == null || draft.dueDate != null) { "A repeat needs a due date" }
         require(draft.repeat == null || draft.weekStart != null) { "A repeating task needs a week" }
+        require(draft.repeat?.rule != RepeatRule.WEEKDAYS) { "Weekday schedules are not stored yet" }
     }
 
     /** The preconditions that depend on the stored task; reads nothing itself. */
     private fun requireEditPreconditions(stored: Task, draft: TaskDraft, scope: ChangeScope) {
-        require(!stored.isRecurring || scope != ChangeScope.THIS_OCCURRENCE || draft.repeat == stored.occurrence?.rule) {
+        require(!stored.isRecurring || scope != ChangeScope.THIS_OCCURRENCE || draft.repeat == stored.occurrence?.schedule) {
             "This occurrence cannot change the repeat"
         }
         if (draft.weekStart == null) requireMayLeaveWeek(stored)

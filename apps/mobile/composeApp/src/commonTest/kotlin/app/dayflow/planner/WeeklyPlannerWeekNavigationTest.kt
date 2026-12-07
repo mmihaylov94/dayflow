@@ -77,7 +77,7 @@ class WeeklyPlannerWeekNavigationTest {
         val content = vm.loaded()
         assertEquals(Category.entries.toList(), content.groups.map { it.category })
         assertEquals(listOf(work), content.groups.first().tasks)
-        assertEquals(listOf(fitness), content.groups.last().tasks)
+        assertEquals(listOf(fitness), content.groups.single { it.category == Category.FITNESS }.tasks)
         assertFalse(content.isEmpty)
     }
 

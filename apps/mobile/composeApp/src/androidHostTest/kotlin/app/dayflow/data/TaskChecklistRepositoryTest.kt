@@ -19,10 +19,12 @@ import app.dayflow.task.Task
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDeleted
+import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputError
 import app.dayflow.task.TaskInputRejected
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -113,7 +115,7 @@ class TaskChecklistRepositoryTest {
             checklist = listOf(draftItem("Bread"), draftItem("   "), draftItem(tooLong)),
         )
 
-        val result = repository.createTask(draft)
+        val result = repository.createTask(draft, harness.clock.today(), TaskId.random())
 
         assertEquals(
             TaskInputRejected(
@@ -141,6 +143,8 @@ class TaskChecklistRepositoryTest {
                     contentMode = TaskContentMode.CHECKLIST,
                     checklist = listOf(draftItem("Eggs"), ChecklistDraftItem(reused, "Bread again")),
                 ),
+                harness.clock.today(),
+                TaskId.random(),
             )
         }
 
@@ -160,6 +164,8 @@ class TaskChecklistRepositoryTest {
                     contentMode = TaskContentMode.CHECKLIST,
                     checklist = listOf(ChecklistDraftItem(reused, "Bread")),
                 ),
+                harness.clock.today(),
+                TaskId.random(),
             )
         }
 
@@ -179,6 +185,8 @@ class TaskChecklistRepositoryTest {
                     contentMode = TaskContentMode.CHECKLIST,
                     checklist = listOf(ChecklistDraftItem(id, "A"), ChecklistDraftItem(id, "B")),
                 ),
+                harness.clock.today(),
+                TaskId.random(),
             )
         }
 
@@ -193,12 +201,12 @@ class TaskChecklistRepositoryTest {
             "CREATE TRIGGER refuse_second BEFORE INSERT ON task_checklist_items WHEN NEW.title = 'Eggs' BEGIN SELECT RAISE(ABORT, 'refused'); END",
         )
 
-        assertFailsWith<Exception> { repository.createTask(draft) }
+        assertFailsWith<Exception> { repository.createTask(draft, harness.clock.today(), TaskId.random()) }
         assertEquals(emptyMap(), harness.rawTasks(), "the task row and the first item were rolled back")
         assertEquals(emptyList(), harness.database.rawChecklistItems())
 
         harness.database.rawExecute("DROP TRIGGER refuse_second")
-        val created = assertIs<TaskCreated>(repository.createTask(draft)).task
+        val created = assertIs<TaskCreated>(repository.createTask(draft, harness.clock.today(), TaskId.random())).task
         assertEquals(listOf("Bread:-", "Eggs:-"), created.items().view())
         assertEquals(1, harness.rawTasks().size)
     }
@@ -458,7 +466,7 @@ class TaskChecklistRepositoryTest {
         val task = checklistTask("Bread", "Eggs")
         // Make the checklist fully ticked without completing: tick one, then remove the other in a Save (I3).
         tick(task.items()[0])
-        assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { it.take(1) }))
+        assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { it.take(1) }, today = harness.clock.today()))
         assertNull(task.stored().completedAt, "removing items never completes the task (I3)")
         assertEquals(listOf("Bread:x"), task.items().view())
 
@@ -490,7 +498,7 @@ class TaskChecklistRepositoryTest {
 
     @Test
     fun anInboxChecklistTaskCompletesAndReopensLikeAnyOther() = runTest {
-        val task = assertIs<TaskCreated>(repository.createTask(harness.inboxDraft("Inbox list").withChecklist("A", "B"))).task
+        val task = assertIs<TaskCreated>(repository.createTask(harness.inboxDraft("Inbox list").withChecklist("A", "B"), harness.clock.today(), TaskId.random())).task
 
         assertIs<TaskUpdated>(repository.completeTask(task.id))
         assertEquals(listOf("A:x!", "B:x!"), task.items().view())
@@ -512,7 +520,7 @@ class TaskChecklistRepositoryTest {
 
         // The editor draft was loaded before the tick: ids and titles only, no tick state.
         val draft = draftWith(task) { items -> listOf(items[0], items[1].copy(title = "Free-range eggs"), items[2]) }
-        assertIs<TaskUpdated>(repository.editTask(task.id, draft))
+        assertIs<TaskUpdated>(repository.editTask(task.id, draft, today = harness.clock.today()))
 
         val after = task.items()
         assertEquals(listOf("Bread:x", "Free-range eggs:-", "Milk:-"), after.view())
@@ -537,7 +545,7 @@ class TaskChecklistRepositoryTest {
                 ChecklistDraftItem(bread.id, "Bread"), // kept
             ), // eggs removed
         )
-        assertIs<TaskUpdated>(repository.editTask(task.id, draft))
+        assertIs<TaskUpdated>(repository.editTask(task.id, draft, today = harness.clock.today()))
 
         val after = task.items()
         assertEquals(listOf("Milk:x", "Coffee:-", "Bread:-"), after.view())
@@ -551,12 +559,12 @@ class TaskChecklistRepositoryTest {
     fun savingTheSameDraftAgainIsUnchangedAndNeverDuplicatesItems() = runTest {
         val task = checklistTask("Bread", "Eggs")
         val draft = draftWith(task) { it + draftItem("Milk") }
-        assertIs<TaskUpdated>(repository.editTask(task.id, draft))
+        assertIs<TaskUpdated>(repository.editTask(task.id, draft, today = harness.clock.today()))
         val before = harness.rawSnapshot() + harness.database.rawRows("SELECT * FROM task_checklist_items ORDER BY id")
         harness.clock.advanceBy(2.minutes)
 
         // A retried save, as after a lost response: the same draft with the same client ids.
-        assertIs<TaskUnchanged>(repository.editTask(task.id, draft))
+        assertIs<TaskUnchanged>(repository.editTask(task.id, draft, today = harness.clock.today()))
 
         assertEquals(listOf("Bread:-", "Eggs:-", "Milk:-"), task.items().view())
         assertEquals(before, harness.rawSnapshot() + harness.database.rawRows("SELECT * FROM task_checklist_items ORDER BY id"))
@@ -577,7 +585,7 @@ class TaskChecklistRepositoryTest {
             ),
         )
 
-        assertFailsWith<Exception> { repository.editTask(task.id, draft) }
+        assertFailsWith<Exception> { repository.editTask(task.id, draft, today = harness.clock.today()) }
 
         assertEquals(before, harness.rawSnapshot() + harness.database.rawRows("SELECT * FROM task_checklist_items ORDER BY id"))
     }
@@ -587,7 +595,7 @@ class TaskChecklistRepositoryTest {
         val task = checklistTask("Bread")
         val before = harness.rawSnapshot() + harness.database.rawRows("SELECT * FROM task_checklist_items ORDER BY id")
 
-        val result = repository.editTask(task.id, draftWith(task) { it + draftItem("  ") })
+        val result = repository.editTask(task.id, draftWith(task) { it + draftItem("  ") }, today = harness.clock.today())
 
         assertEquals(TaskInputRejected(listOf(TaskInputError.ChecklistItemBlank(1))), result)
         assertEquals(before, harness.rawSnapshot() + harness.database.rawRows("SELECT * FROM task_checklist_items ORDER BY id"))
@@ -601,7 +609,7 @@ class TaskChecklistRepositoryTest {
         tick(task.items()[0])
         tick(task.items()[1])
 
-        assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { it.take(2) }))
+        assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { it.take(2) }, today = harness.clock.today()))
 
         assertNull(task.stored().completedAt, "I3: only a tick auto-completes")
         assertEquals(ChecklistProgress(2, 2), task.progress(), "the row shows 2/2 with an unticked task checkbox")
@@ -615,7 +623,7 @@ class TaskChecklistRepositoryTest {
         tick(task.items()[0]) // completes
         repository.reopenTask(task.id)
 
-        assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { emptyList() }))
+        assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { emptyList() }, today = harness.clock.today()))
 
         assertNull(task.stored().completedAt)
         assertEquals(ChecklistProgress(0, 0), task.progress())
@@ -629,7 +637,7 @@ class TaskChecklistRepositoryTest {
         assertEquals(listOf("Bread:x", "Eggs:x!", "Milk:x!"), task.items().view())
         harness.clock.advanceBy(10.minutes)
 
-        val saved = assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { it + draftItem("Coffee") })).task
+        val saved = assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { it + draftItem("Coffee") }, today = harness.clock.today())).task
 
         assertNull(saved.completedAt, "I5: the task is reopened")
         assertEquals(harness.clock.now, saved.reopenedAt)
@@ -643,8 +651,8 @@ class TaskChecklistRepositoryTest {
         repository.completeTask(task.id)
         val completedAt = task.stored().completedAt
 
-        assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { listOf(it[0].copy(title = "Sourdough"), it[1]) }))
-        assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { it.take(1) }))
+        assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { listOf(it[0].copy(title = "Sourdough"), it[1]) }, today = harness.clock.today()))
+        assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { it.take(1) }, today = harness.clock.today()))
 
         assertEquals(completedAt, task.stored().completedAt)
         assertEquals(listOf("Sourdough:x!"), task.items().view())
@@ -657,7 +665,7 @@ class TaskChecklistRepositoryTest {
         val task = harness.create(harness.draft(notes = "Remember the bags"))
 
         val draft = harness.draft(notes = "Remember the bags").copy(contentMode = TaskContentMode.CHECKLIST, checklist = listOf(draftItem("Bread")))
-        val saved = assertIs<TaskUpdated>(repository.editTask(task.id, draft)).task
+        val saved = assertIs<TaskUpdated>(repository.editTask(task.id, draft, today = harness.clock.today())).task
 
         assertEquals(TaskContentMode.CHECKLIST, saved.contentMode)
         assertNull(saved.notes, "Remove and save: the other mode's content is cleared in the same transaction")
@@ -670,7 +678,7 @@ class TaskChecklistRepositoryTest {
         tick(task.items()[0])
 
         val draft = harness.draft(notes = "Plain text now")
-        val saved = assertIs<TaskUpdated>(repository.editTask(task.id, draft)).task
+        val saved = assertIs<TaskUpdated>(repository.editTask(task.id, draft, today = harness.clock.today())).task
 
         assertEquals(TaskContentMode.NOTES, saved.contentMode)
         assertEquals("Plain text now", saved.notes)
@@ -683,7 +691,7 @@ class TaskChecklistRepositoryTest {
     fun aDraftHoldingBothContentsStoresOnlyTheSelectedMode() = runTest {
         val both = harness.draft(notes = "Kept in the draft only").copy(contentMode = TaskContentMode.CHECKLIST, checklist = listOf(draftItem("Bread")))
 
-        val created = assertIs<TaskCreated>(repository.createTask(both)).task
+        val created = assertIs<TaskCreated>(repository.createTask(both, harness.clock.today(), TaskId.random())).task
 
         assertNull(created.stored().notes)
         assertEquals(listOf("Bread:-"), created.items().view())
@@ -726,7 +734,7 @@ class TaskChecklistRepositoryTest {
     fun aTickThatDoesNotCompleteReEmitsTheProgressOfEveryListWithoutAnyOtherWrite() = runTest {
         val scope = CoroutineScope(Dispatchers.Default)
         val inWeek = checklistTask("A", "B", "C", title = "In week")
-        val inInbox = assertIs<TaskCreated>(repository.createTask(harness.inboxDraft("In inbox").withChecklist("A", "B"))).task
+        val inInbox = assertIs<TaskCreated>(repository.createTask(harness.inboxDraft("In inbox").withChecklist("A", "B"), harness.clock.today(), TaskId.random())).task
         val missed = harness.create(harness.draft(title = "Missed", week = weekOf("2026-11-30")).withChecklist("A", "B"))
         val due = harness.create(harness.draft(title = "Due", due = "2026-12-04", week = weekOf("2026-11-30")).withChecklist("A", "B"))
         val week = FlowRecorder(scope, repository.observeWeek(current))
@@ -791,7 +799,7 @@ class TaskChecklistRepositoryTest {
     fun aTickedItemThatIsRenamedByASaveKeepsItsTickAcrossARestart() = runTest {
         val task = checklistTask("Bread", "Eggs")
         tick(task.items()[0])
-        assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { listOf(it[0].copy(title = "Bagel"), it[1]) }))
+        assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { listOf(it[0].copy(title = "Bagel"), it[1]) }, today = harness.clock.today()))
         harness.reopen()
 
         assertEquals(listOf("Bagel:x", "Eggs:-"), task.items().view())
@@ -803,7 +811,7 @@ class TaskChecklistRepositoryTest {
         val task = checklistTask("Bread", "Eggs")
 
         assertIs<ChecklistItemUpdated>(tick(task.items()[0]))
-        assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { it + draftItem("Milk") }, ChangeScope.THIS_AND_FOLLOWING))
+        assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { it + draftItem("Milk") }, ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()))
 
         assertEquals(listOf("Bread:x", "Eggs:-", "Milk:-"), task.items().view())
     }

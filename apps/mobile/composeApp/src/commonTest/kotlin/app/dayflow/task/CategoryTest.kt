@@ -12,10 +12,10 @@ class CategoryTest {
             listOf(
                 "work_tasks" to "Work Tasks",
                 "personal_development" to "Personal Development",
+                "fitness" to "Fitness",
                 "events" to "Events",
                 "shopping" to "Shopping",
                 "random" to "Random",
-                "fitness" to "Fitness",
             ),
             Category.entries.map { it.id to it.displayName },
         )

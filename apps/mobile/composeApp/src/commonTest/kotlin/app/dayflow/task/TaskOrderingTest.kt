@@ -99,7 +99,7 @@ class TaskOrderingTest {
             task("5", Category.SHOPPING, createdMinute = 0, completedMinute = 1),
             task("6", Category.SHOPPING, createdMinute = 9),
         )
-        val expected = listOf("3", "4", "2", "6", "5", "1")
+        val expected = listOf("3", "4", "2", "1", "6", "5")
         val permutations = listOf(
             tasks,
             tasks.reversed(),

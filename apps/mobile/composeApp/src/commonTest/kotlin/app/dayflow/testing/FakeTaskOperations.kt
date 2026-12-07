@@ -92,7 +92,6 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
 
     /** What [observeWeek] collections see: [store], except while [holdEmissions] withholds changes. */
     private val published = MutableStateFlow<List<Task>>(emptyList())
-    private var nextId = 0
     private var nextSeriesId = 0
 
     /** Every stored task, in insertion order. */
@@ -176,6 +175,12 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
 
     /** Scopes passed to [editTask], in call order. */
     val editScopes = mutableListOf<ChangeScope>()
+
+    /** The `today` passed to [createTask] and [editTask], in call order. */
+    val saveTodays = mutableListOf<LocalDate>()
+
+    /** The ids passed to [createTask], in call order. */
+    val createIds = mutableListOf<TaskId>()
 
     /** Scopes passed to [deleteTask], in call order. */
     val deleteScopes = mutableListOf<ChangeScope>()
@@ -389,9 +394,11 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         prepareFailures.removeFirstOrNull()?.let { throw it }
     }
 
-    override suspend fun createTask(draft: TaskDraft): CreateTaskResult {
+    override suspend fun createTask(draft: TaskDraft, today: LocalDate, id: TaskId): CreateTaskResult {
         createCalls++
         savedDrafts += draft
+        saveTodays += today
+        createIds += id
         requireRepeatHasDueDate(draft)
         requireTemplateInWindow(null, draft, ChangeScope.THIS_OCCURRENCE)
         saveGate?.await()
@@ -401,10 +408,12 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         val result = validateTaskInput(draft.title, draft.categoryId, notesToValidate(draft))
         rejection((result as? TaskInputValidationResult.Invalid)?.errors.orEmpty(), draft, null)?.let { return it }
         val input = result as TaskInputValidationResult.Valid
+        // As the repository's primary key: an id that already exists fails as a storage error and stores nothing.
+        check(find(id) == null) { "Task $id already exists" }
         val isChecklist = draft.contentMode == TaskContentMode.CHECKLIST
         val now = clock.now()
         val task = Task(
-            id = TaskId("task-${(++nextId).toString().padStart(4, '0')}"),
+            id = id,
             title = input.title,
             category = input.category,
             notes = if (isChecklist) null else input.notes,
@@ -413,7 +422,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             updatedAt = now,
             completedAt = null,
             dueDate = draft.dueDate,
-            occurrence = draft.repeat?.let { rule -> newOccurrence(draft.dueDate!!, rule) },
+            occurrence = draft.repeat?.let { schedule -> newOccurrence(draft.dueDate!!, schedule.rule) },
             reminderAt = draft.reminderAt?.let(::reminderMinute),
             contentMode = draft.contentMode,
         )
@@ -452,10 +461,11 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         }
     }
 
-    override suspend fun editTask(id: TaskId, draft: TaskDraft, scope: ChangeScope): EditTaskResult {
+    override suspend fun editTask(id: TaskId, draft: TaskDraft, scope: ChangeScope, today: LocalDate): EditTaskResult {
         editCalls++
         savedDrafts += draft
         editScopes += scope
+        saveTodays += today
         requireRepeatHasDueDate(draft)
         saveGate?.await()
         saveFailures.removeFirstOrNull()?.let { throw it }
@@ -464,7 +474,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         // Null when the task does not repeat: no series, or its series stopped at or before this row (F-5).
         val repeating = stored?.occurrence?.takeIf { it.repeatsAfter }
         // C-8: this precondition is reported as soon as the stored row exists, ahead of scripted rejections and validation.
-        require(repeating == null || scope != ChangeScope.THIS_OCCURRENCE || repeat == repeating.rule) {
+        require(repeating == null || scope != ChangeScope.THIS_OCCURRENCE || repeat == repeating.schedule) {
             "This occurrence cannot change the repeat"
         }
         if (stored != null) {
@@ -502,17 +512,17 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         val edited = when {
             // Plain update (a stopped series link is kept as history), or the task becomes recurring.
             repeating == null ->
-                if (repeat == null) fields else fields.copy(occurrence = newOccurrence(draft.dueDate!!, repeat))
+                if (repeat == null) fields else fields.copy(occurrence = newOccurrence(draft.dueDate!!, repeat.rule))
             scope == ChangeScope.THIS_OCCURRENCE -> fields
             // "This and following" with no series-wide change (at most the week changed) only updates the row.
             fields.title == stored.title && fields.category == stored.category && fields.notes == stored.notes &&
                 fields.dueDate == stored.dueDate && fields.reminderAt == stored.reminderAt && !structureChanged &&
-                repeat == repeating.rule -> fields
+                repeat == repeating.schedule -> fields
             // Split: the row moves to a new series anchored at its occurrence date when the due date is unchanged (R-4;
             // the row keeps its own due date), else at the new due date.
             repeat != null -> {
                 val anchor = if (draft.dueDate == stored.dueDate) repeating.occurrenceDate else draft.dueDate!!
-                fields.copy(occurrence = newOccurrence(anchor, repeat))
+                fields.copy(occurrence = newOccurrence(anchor, repeat.rule))
             }
             // Stop: the series ends at this occurrence.
             else -> fields.copy(occurrence = repeating.copy(seriesUntil = repeating.occurrenceDate))
@@ -581,6 +591,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
     private fun requireRepeatHasDueDate(draft: TaskDraft) {
         require(draft.repeat == null || draft.dueDate != null) { "A repeat needs a due date" }
         require(draft.repeat == null || draft.weekStart != null) { "A repeating task needs a week" }
+        require(draft.repeat?.rule != RepeatRule.WEEKDAYS) { "Weekday schedules are not stored yet" }
     }
 
     private fun requireMayLeaveWeek(task: Task) {

@@ -13,6 +13,7 @@ import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.today
 import kotlin.test.assertIs
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -117,7 +118,7 @@ internal fun draftOf(task: Task): TaskDraft = TaskDraft(
     notes = task.notes,
     weekStart = task.weekStart,
     dueDate = task.dueDate,
-    repeat = task.occurrence?.takeIf { it.repeatsAfter }?.rule,
+    repeat = task.occurrence?.takeIf { it.repeatsAfter }?.schedule,
     reminderAt = task.reminderAt,
 )
 
@@ -126,7 +127,7 @@ internal suspend fun RepositoryHarness.createInbox(
     notes: String? = null,
     due: String? = null,
     reminder: String? = null,
-): Task = assertIs<TaskCreated>(repository.createTask(inboxDraft(title, notes, due, reminder))).task
+): Task = assertIs<TaskCreated>(repository.createTask(inboxDraft(title, notes, due, reminder), clock.today(), idFactory())).task
 
 internal suspend fun RepositoryHarness.inbox(): List<Task> = awaitMatching(repository.observeInbox()) { true }
 

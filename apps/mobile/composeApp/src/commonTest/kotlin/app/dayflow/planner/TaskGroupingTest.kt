@@ -19,9 +19,19 @@ class TaskGroupingTest {
     fun alwaysReturnsSixGroupsInCatalogOrder() {
         val groups = groupByCategory(listOf(testTask("a", category = Category.FITNESS, weekStart = week)))
 
-        assertEquals(Category.entries.toList(), groups.map { it.category })
-        assertEquals(listOf("a"), groups.last().tasks.map { it.id.value })
-        assertTrue(groups.dropLast(1).all { it.tasks.isEmpty() })
+        assertEquals(
+            listOf(
+                Category.WORK_TASKS,
+                Category.PERSONAL_DEVELOPMENT,
+                Category.FITNESS,
+                Category.EVENTS,
+                Category.SHOPPING,
+                Category.RANDOM,
+            ),
+            groups.map { it.category },
+        )
+        assertEquals(listOf("a"), groups[2].tasks.map { it.id.value })
+        assertTrue(groups.filterIndexed { index, _ -> index != 2 }.all { it.tasks.isEmpty() })
     }
 
     @Test

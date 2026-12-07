@@ -9,6 +9,7 @@ import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUpdated
 import app.dayflow.testing.TestClock
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -344,7 +345,7 @@ class TaskMigrationV3Test {
         val target = checkNotNull(repository.getTask(id(4)))
 
         val saved = assertIs<TaskUpdated>(
-            repository.editTask(id(4), draftOf(target).copy(title = "Garden watering"), ChangeScope.THIS_AND_FOLLOWING),
+            repository.editTask(id(4), draftOf(target).copy(title = "Garden watering"), ChangeScope.THIS_AND_FOLLOWING, clock.today()),
         ).task
 
         assertEquals(id(4), saved.id)
@@ -387,11 +388,13 @@ class TaskMigrationV3Test {
         val inbox = assertIs<TaskCreated>(
             repository.createTask(
                 TaskDraft("Call the bank", "random", null, null, reminderAt = at("2026-12-09T09:00")),
+                clock.today(),
+                TaskId.random(),
             ),
         ).task
         val withTemplate = checkNotNull(repository.getTask(id(5)))
         assertIs<TaskUpdated>(
-            repository.editTask(id(5), draftOf(withTemplate).copy(reminderAt = at("2026-12-03T08:00")), ChangeScope.THIS_AND_FOLLOWING),
+            repository.editTask(id(5), draftOf(withTemplate).copy(reminderAt = at("2026-12-03T08:00")), ChangeScope.THIS_AND_FOLLOWING, clock.today()),
         )
 
         assertNull(inbox.weekStart)

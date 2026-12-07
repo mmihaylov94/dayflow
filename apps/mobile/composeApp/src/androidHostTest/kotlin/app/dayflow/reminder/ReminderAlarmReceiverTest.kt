@@ -7,6 +7,7 @@ import android.os.Looper
 import app.dayflow.task.Category
 import app.dayflow.task.ReconcileReason
 import app.dayflow.task.TaskDraft
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -89,6 +90,7 @@ class ReminderAlarmReceiverTest {
         h.repository.editTask(
             changed.id,
             TaskDraft("Changed", Category.WORK_TASKS.id, null, changed.weekStart, reminderAt = LocalDateTime.parse("2026-12-07T10:00")),
+            today = h.clock.today(h.zone),
         )
         h.store.markDelivered(delivered.id, LocalDateTime.parse("2026-12-07T09:00"))
         h.clock.now = instant("2026-12-07T09:00:00Z")
@@ -180,6 +182,7 @@ class ReminderAlarmReceiverTest {
         h.repository.editTask(
             task.id,
             TaskDraft("Call", Category.WORK_TASKS.id, null, task.weekStart, reminderAt = LocalDateTime.parse("2026-12-07T10:00")),
+            today = h.clock.today(h.zone),
         )
         h.reconciler.reconcile(ReconcileReason.DataChanged)
         val second = assertNotNull(h.alarmFor(task.id))

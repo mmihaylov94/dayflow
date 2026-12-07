@@ -137,7 +137,7 @@ class TaskOrderingDueDateTest {
             task("eventsDated", due = "2026-12-30", category = Category.EVENTS),
         )
 
-        assertEquals(listOf("workUndated", "workDone", "eventsDated", "fitnessDated"), tasks.ids())
+        assertEquals(listOf("workUndated", "workDone", "fitnessDated", "eventsDated"), tasks.ids())
     }
 
     @Test

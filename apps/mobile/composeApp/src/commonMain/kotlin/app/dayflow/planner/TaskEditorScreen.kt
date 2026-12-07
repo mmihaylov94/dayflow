@@ -218,6 +218,8 @@ fun TaskEditorScreen(
             TaskInputField.NOTES -> notes
             TaskInputField.CHECKLIST -> checklist
             TaskInputField.DUE_DATE -> dueDate
+            // Slice 0: no validation reports these fields yet; slice B2 gives each its own target inside More.
+            TaskInputField.WEEK, TaskInputField.WEEKDAYS, TaskInputField.REMINDER -> dueDate
         }
         // Focusing the read-only category field does not open its menu.
         target.focus.requestFocus()

@@ -52,4 +52,6 @@ private val RepeatRule.stepDays: Int
     get() = when (this) {
         RepeatRule.DAILY -> 1
         RepeatRule.WEEKLY -> 7
+        // Slice A1 makes the grid schedule-aware; until then no weekday series can be stored (write precondition).
+        RepeatRule.WEEKDAYS -> throw UnsupportedOperationException("Weekday schedules have no fixed step")
     }

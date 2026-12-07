@@ -2,11 +2,13 @@ package app.dayflow.data
 
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputRejected
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.TasksMoved
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -157,7 +159,7 @@ class TaskInboxRepositoryTest {
         val completed = checkNotNull(repository.getTask(inbox.id))
         harness.clock.advanceBy(1.minutes)
 
-        val scheduled = assertIs<TaskUpdated>(repository.editTask(inbox.id, draftOf(completed).copy(weekStart = thisWeek))).task
+        val scheduled = assertIs<TaskUpdated>(repository.editTask(inbox.id, draftOf(completed).copy(weekStart = thisWeek), today = harness.clock.today())).task
 
         assertEquals(inbox.id, scheduled.id)
         assertEquals(thisWeek, scheduled.weekStart)
@@ -174,7 +176,7 @@ class TaskInboxRepositoryTest {
         val task = harness.create(harness.draft(title = "Park it", due = "2026-12-10", week = thisWeek, notes = "n"))
         harness.clock.advanceBy(1.minutes)
 
-        val parked = assertIs<TaskUpdated>(repository.editTask(task.id, draftOf(task).copy(weekStart = null))).task
+        val parked = assertIs<TaskUpdated>(repository.editTask(task.id, draftOf(task).copy(weekStart = null), today = harness.clock.today())).task
 
         assertNull(parked.weekStart)
         assertEquals(task.copy(weekStart = null, updatedAt = harness.clock.now), parked)
@@ -188,9 +190,9 @@ class TaskInboxRepositoryTest {
     fun aWeeklessRepeatingDraftIsRejectedBeforeWriting() = runTest {
         var idCalls = 0
         harness.idFactory = { idCalls++; TaskId.random() }
-        val draft = harness.inboxDraft(title = "Water plants", due = "2026-12-11").copy(repeat = RepeatRule.WEEKLY)
+        val draft = harness.inboxDraft(title = "Water plants", due = "2026-12-11").copy(repeat = RepeatSchedule(RepeatRule.WEEKLY))
 
-        assertFailsWith<IllegalArgumentException> { repository.createTask(draft) }
+        assertFailsWith<IllegalArgumentException> { repository.createTask(draft, harness.clock.today(), TaskId.random()) }
 
         assertEquals(emptyMap(), harness.rawTasks())
         assertEquals(emptyList(), harness.series())
@@ -204,7 +206,7 @@ class TaskInboxRepositoryTest {
         harness.clock.advanceBy(1.minutes)
 
         assertFailsWith<IllegalArgumentException> {
-            repository.editTask(inbox.id, draftOf(inbox).copy(repeat = RepeatRule.WEEKLY))
+            repository.editTask(inbox.id, draftOf(inbox).copy(repeat = RepeatSchedule(RepeatRule.WEEKLY)), today = harness.clock.today())
         }
 
         assertEquals(before, harness.rawSnapshot())
@@ -217,7 +219,7 @@ class TaskInboxRepositoryTest {
         val week = weekOf("2026-12-11")
 
         val saved = assertIs<TaskUpdated>(
-            repository.editTask(inbox.id, draftOf(inbox).copy(weekStart = week, repeat = RepeatRule.WEEKLY)),
+            repository.editTask(inbox.id, draftOf(inbox).copy(weekStart = week, repeat = RepeatSchedule(RepeatRule.WEEKLY)), today = harness.clock.today()),
         ).task
 
         assertEquals(inbox.id, saved.id)
@@ -237,11 +239,11 @@ class TaskInboxRepositoryTest {
 
         ChangeScope.entries.forEach { scope ->
             assertFailsWith<IllegalArgumentException>("$scope") {
-                repository.editTask(weekly.id, draftOf(weekly).copy(weekStart = null), scope)
+                repository.editTask(weekly.id, draftOf(weekly).copy(weekStart = null), scope, harness.clock.today())
             }
         }
         assertFailsWith<IllegalArgumentException>("without a repeat") {
-            repository.editTask(weekly.id, draftOf(weekly).copy(weekStart = null, repeat = null), ChangeScope.THIS_AND_FOLLOWING)
+            repository.editTask(weekly.id, draftOf(weekly).copy(weekStart = null, repeat = null), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today())
         }
 
         assertEquals(before, harness.rawSnapshot())
@@ -252,13 +254,13 @@ class TaskInboxRepositoryTest {
         val weekly = harness.createWeekly("2026-12-11")
         harness.prepare("2026-12-05", "2026-12-25")
         val stopped = assertIs<TaskUpdated>(
-            repository.editTask(weekly.id, draftOf(weekly).copy(repeat = null), ChangeScope.THIS_AND_FOLLOWING),
+            repository.editTask(weekly.id, draftOf(weekly).copy(repeat = null), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()),
         ).task
         assertNotNull(stopped.occurrence)
         assertTrue(!stopped.isRecurring)
         val before = harness.rawSnapshot()
 
-        assertFailsWith<IllegalArgumentException> { repository.editTask(stopped.id, draftOf(stopped).copy(weekStart = null)) }
+        assertFailsWith<IllegalArgumentException> { repository.editTask(stopped.id, draftOf(stopped).copy(weekStart = null), today = harness.clock.today()) }
 
         assertEquals(before, harness.rawSnapshot())
     }
@@ -270,12 +272,12 @@ class TaskInboxRepositoryTest {
 
         // A precondition violation wins over a rejected title (C-8), whether the task exists or not.
         assertFailsWith<IllegalArgumentException> {
-            repository.editTask(weekly.id, draftOf(weekly).copy(title = "  ", weekStart = null))
+            repository.editTask(weekly.id, draftOf(weekly).copy(title = "  ", weekStart = null), today = harness.clock.today())
         }
         assertFailsWith<IllegalArgumentException> {
-            repository.editTask(missing, harness.inboxDraft(due = "2026-12-11").copy(repeat = RepeatRule.DAILY))
+            repository.editTask(missing, harness.inboxDraft(due = "2026-12-11").copy(repeat = RepeatSchedule(RepeatRule.DAILY)), today = harness.clock.today())
         }
         // With no violation the same invalid title is a normal rejection.
-        assertIs<TaskInputRejected>(repository.editTask(weekly.id, draftOf(weekly).copy(title = "  ")))
+        assertIs<TaskInputRejected>(repository.editTask(weekly.id, draftOf(weekly).copy(title = "  "), today = harness.clock.today()))
     }
 }

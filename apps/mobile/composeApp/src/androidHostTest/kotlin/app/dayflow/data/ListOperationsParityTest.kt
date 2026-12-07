@@ -19,6 +19,7 @@ import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
 import app.dayflow.testing.FakeListOperations
 import app.dayflow.testing.TestClock
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -77,7 +78,7 @@ class ListOperationsParityTest {
         suspend fun detail(list: ListId) = awaitMatching(ops.observeList(list)) { true }
         suspend fun task(title: String, week: WeekStart?): Task {
             clock.advanceBy(1.minutes)
-            return assertIs<TaskCreated>(taskOps.createTask(TaskDraft(title, Category.RANDOM.id, null, week))).task
+            return assertIs<TaskCreated>(taskOps.createTask(TaskDraft(title, Category.RANDOM.id, null, week), clock.today(), TaskId.random())).task
         }
 
         // Duplicate scheduling and linked completion (AC-62 to AC-65).

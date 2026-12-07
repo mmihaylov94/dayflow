@@ -255,7 +255,7 @@ object PlannerText {
     /** The label of an occurrence of a repeating task in the review: "Repeats daily" or "Repeats weekly". */
     fun repeatsLabel(rule: RepeatRule): String = when (rule) {
         RepeatRule.DAILY -> "Repeats daily"
-        RepeatRule.WEEKLY -> "Repeats weekly"
+        RepeatRule.WEEKLY, RepeatRule.WEEKDAYS -> "Repeats weekly"
     }
 
     /** A history row's detail line, for example "Work Tasks · 14:32" (U+00B7, ordinary spaces). */
@@ -287,13 +287,16 @@ object PlannerText {
     fun repeatName(rule: RepeatRule?): String = when (rule) {
         null -> "None"
         RepeatRule.DAILY -> "Daily"
-        RepeatRule.WEEKLY -> "Weekly"
+        // Slice 0 placeholder: the editor does not offer "Choose days" yet (slice B2 adds the Weekly schedule).
+        RepeatRule.WEEKLY, RepeatRule.WEEKDAYS -> "Weekly"
     }
 
     /** The rule in plain words before Save: "Repeats daily" or "Repeats every Saturday" ([weekday] of the due date). */
     fun repeatRuleText(rule: RepeatRule, weekday: String): String = when (rule) {
         RepeatRule.DAILY -> "Repeats daily"
         RepeatRule.WEEKLY -> "Repeats every $weekday"
+        // Slice 0 placeholder, not reachable yet: slice B2 replaces this with describeRepeat(schedule, deadline).
+        RepeatRule.WEEKDAYS -> "Repeats weekly"
     }
 
     /** A due label for a date other than today, for example "Due Fri 11 Dec". */
@@ -328,6 +331,9 @@ object PlannerText {
         is TaskInputError.ChecklistItemBlank -> "Enter a title."
         is TaskInputError.ChecklistItemTooLong ->
             "Title is too long: ${groupThousands(error.codePoints)} of ${groupThousands(error.maxCodePoints)} characters."
+        // Prototype copy; slice 0 adds the errors, slice B2 reports them.
+        TaskInputError.RepeatNeedsWeek -> "Choose a week for this repeating task."
+        TaskInputError.NoWeekdays -> "Choose at least one weekday."
         is TaskInputError.DueOutsideWeek -> deadlineOutsideWeek(error.due, error.week)
     }
 

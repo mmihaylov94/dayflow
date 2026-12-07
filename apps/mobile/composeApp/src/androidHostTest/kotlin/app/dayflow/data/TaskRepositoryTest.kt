@@ -17,6 +17,7 @@ import app.dayflow.task.TasksMoved
 import app.dayflow.task.WeekStart
 import app.dayflow.task.validateTaskInput
 import app.dayflow.testing.TestClock
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -67,7 +68,7 @@ class TaskRepositoryTest {
         weekStart: WeekStart = week,
     ) = TaskDraft(title, categoryId, notes, weekStart)
 
-    private suspend fun create(draft: TaskDraft = draft()): Task = assertIs<TaskCreated>(repository.createTask(draft)).task
+    private suspend fun create(draft: TaskDraft = draft()): Task = assertIs<TaskCreated>(repository.createTask(draft, clock.today(), TaskId.random())).task
 
     private suspend fun snapshot(weekStart: WeekStart): List<Task> =
         awaitMatching(repository.observeWeek(weekStart)) { true }
@@ -106,16 +107,21 @@ class TaskRepositoryTest {
     }
 
     @Test
-    fun createGeneratesExactlyOneIdPerCreatedTask() = runTest {
-        val first = create(draft(title = "Same"))
-        val second = create(draft(title = "Same"))
+    fun createStoresTheCallersIdAndGeneratesNone() = runTest {
+        val firstId = TaskId("6f1c2b3a-0000-4000-8000-000000000011")
+        val secondId = TaskId("6f1c2b3a-0000-4000-8000-000000000012")
+        val first = assertIs<TaskCreated>(repository.createTask(draft(title = "Same"), clock.today(), firstId)).task
+        val second = assertIs<TaskCreated>(repository.createTask(draft(title = "Same"), clock.today(), secondId)).task
 
-        assertNotEquals(first.id, second.id)
-        assertEquals(2, idCalls)
+        assertEquals(firstId, first.id)
+        assertEquals(secondId, second.id)
+        assertEquals(0, idCalls, "a created task takes the caller's id; the repository generates none")
         assertEquals(2, snapshot(week).size)
 
-        assertIs<TaskInputRejected>(repository.createTask(draft(title = " ")))
-        assertEquals(2, idCalls)
+        val rejectedId = TaskId("6f1c2b3a-0000-4000-8000-000000000013")
+        assertIs<TaskInputRejected>(repository.createTask(draft(title = " "), clock.today(), rejectedId))
+        assertNull(repository.getTask(rejectedId))
+        assertEquals(0, idCalls)
     }
 
     @Test
@@ -128,7 +134,7 @@ class TaskRepositoryTest {
             draft(notes = overLimitNotes),
             draft(title = "", categoryId = "Fitness", notes = overLimitNotes),
         ).forEach { invalid ->
-            val result = repository.createTask(invalid)
+            val result = repository.createTask(invalid, clock.today(), TaskId.random())
             val errors = expectedErrors(invalid)
             assertTrue(errors.isNotEmpty())
             assertEquals(TaskInputRejected(errors), result)
@@ -163,11 +169,10 @@ class TaskRepositoryTest {
     @Test
     fun createWithCollidingIdThrowsAndKeepsExistingRow() = runTest {
         val fixedId = TaskId("6f1c2b3a-0000-4000-8000-000000000001")
-        val colliding = TaskRepository(database, clock) { fixedId }
-        val existing = assertIs<TaskCreated>(colliding.createTask(draft(title = "Original"))).task
+        val existing = assertIs<TaskCreated>(repository.createTask(draft(title = "Original"), clock.today(), fixedId)).task
         clock.advanceBy(5.minutes)
 
-        assertFails { colliding.createTask(draft(title = "Intruder", categoryId = Category.EVENTS.id)) }
+        assertFails { repository.createTask(draft(title = "Intruder", categoryId = Category.EVENTS.id), clock.today(), fixedId) }
 
         assertEquals(existing, repository.getTask(fixedId))
         assertEquals(listOf(existing), snapshot(week))
@@ -193,6 +198,7 @@ class TaskRepositoryTest {
         val result = repository.editTask(
             original.id,
             draft(title = "Final", categoryId = Category.EVENTS.id, notes = "new", weekStart = otherWeek),
+            today = clock.today(),
         )
 
         val edited = assertIs<TaskUpdated>(result).task
@@ -223,6 +229,7 @@ class TaskRepositoryTest {
         val result = repository.editTask(
             original.id,
             draft(title = "  Same  ", categoryId = Category.RANDOM.id, notes = "   "),
+            today = clock.today(),
         )
 
         assertEquals(TaskUnchanged(original), result)
@@ -234,7 +241,7 @@ class TaskRepositoryTest {
         val original = create()
         clock.advanceBy(10.minutes)
 
-        val result = repository.editTask(original.id, draft(title = "  ", weekStart = otherWeek))
+        val result = repository.editTask(original.id, draft(title = "  ", weekStart = otherWeek), today = clock.today())
 
         assertEquals(TaskInputRejected(listOf(TaskInputError.TitleBlank)), result)
         assertEquals(original, repository.getTask(original.id))
@@ -246,13 +253,13 @@ class TaskRepositoryTest {
     fun editMissingTaskReturnsNotFoundAndDoesNotCreate() = runTest {
         val missing = TaskId.random()
 
-        assertEquals(TaskNotFound(missing), repository.editTask(missing, draft(title = "Ghost")))
+        assertEquals(TaskNotFound(missing), repository.editTask(missing, draft(title = "Ghost"), today = clock.today()))
         assertNull(repository.getTask(missing))
         assertEquals(emptyList(), snapshot(week))
 
         assertEquals(
             TaskInputRejected(listOf(TaskInputError.CategoryMissing)),
-            repository.editTask(missing, draft(categoryId = null)),
+            repository.editTask(missing, draft(categoryId = null), today = clock.today()),
         )
         assertNull(repository.getTask(missing))
     }
@@ -264,7 +271,7 @@ class TaskRepositoryTest {
         val completed = assertIs<TaskUpdated>(repository.completeTask(original.id)).task
         clock.advanceBy(1.minutes)
 
-        val edited = assertIs<TaskUpdated>(repository.editTask(original.id, draft(title = "Gym, legs day"))).task
+        val edited = assertIs<TaskUpdated>(repository.editTask(original.id, draft(title = "Gym, legs day"), today = clock.today())).task
 
         assertEquals("Gym, legs day", edited.title)
         assertEquals(completed.completedAt, edited.completedAt)
@@ -277,13 +284,13 @@ class TaskRepositoryTest {
         val withNotes = create(draft(notes = "Bring towel"))
         clock.advanceBy(1.minutes)
 
-        val cleared = assertIs<TaskUpdated>(repository.editTask(withNotes.id, draft(notes = null))).task
+        val cleared = assertIs<TaskUpdated>(repository.editTask(withNotes.id, draft(notes = null), today = clock.today())).task
 
         assertNull(cleared.notes)
         assertEquals(cleared, repository.getTask(withNotes.id))
 
         val other = create(draft(title = "Other", notes = "Some notes"))
-        val blanked = assertIs<TaskUpdated>(repository.editTask(other.id, draft(title = "Other", notes = "  \n"))).task
+        val blanked = assertIs<TaskUpdated>(repository.editTask(other.id, draft(title = "Other", notes = "  \n"), today = clock.today())).task
         assertNull(blanked.notes)
     }
 
@@ -292,7 +299,7 @@ class TaskRepositoryTest {
         val original = create()
         val notes = "Warm-up\n  - 10 min bike\n\nMain set\r\nCool-down "
 
-        val edited = assertIs<TaskUpdated>(repository.editTask(original.id, draft(notes = notes))).task
+        val edited = assertIs<TaskUpdated>(repository.editTask(original.id, draft(notes = notes), today = clock.today())).task
 
         assertEquals(notes, edited.notes)
         assertEquals(notes, repository.getTask(original.id)?.notes)
@@ -445,6 +452,7 @@ class TaskRepositoryTest {
             repository.editTask(
                 staleSnapshot.id,
                 draft(title = "New title", categoryId = Category.EVENTS.id, notes = "new notes", weekStart = otherWeek),
+                today = clock.today(),
             ),
         ).task
         clock.advanceBy(1.minutes)
@@ -496,7 +504,7 @@ class TaskRepositoryTest {
 
         clock.advanceBy(1.minutes)
         val editedFirst = assertIs<TaskUpdated>(
-            repository.editTask(first.id, draft(title = "First, edited", categoryId = Category.WORK_TASKS.id)),
+            repository.editTask(first.id, draft(title = "First, edited", categoryId = Category.WORK_TASKS.id), today = clock.today()),
         ).task
         recorder.awaitMatching { it == listOf(editedFirst, second) }
 
@@ -520,8 +528,8 @@ class TaskRepositoryTest {
                 "00000000-0000-4000-8000-000000000003",
             ).map(::TaskId),
         )
-        val fixedIds = TaskRepository(database, clock) { ids.removeFirst() }
-        suspend fun add(categoryId: String) = assertIs<TaskCreated>(fixedIds.createTask(draft(categoryId = categoryId))).task.id
+        suspend fun add(categoryId: String) =
+            assertIs<TaskCreated>(repository.createTask(draft(categoryId = categoryId), clock.today(), ids.removeFirst())).task.id
 
         // All tasks share one createdAt. The incomplete work pair is inserted in reverse ID order (5 before 3),
         // so only the ID tie-breaker can put work3 first.
@@ -530,9 +538,10 @@ class TaskRepositoryTest {
         val work2 = add(Category.WORK_TASKS.id)
         val events4 = add(Category.EVENTS.id)
         val work3 = add(Category.WORK_TASKS.id)
-        assertIs<TaskUpdated>(fixedIds.completeTask(work2))
+        assertIs<TaskUpdated>(repository.completeTask(work2))
 
-        val expected = listOf(work3, work5, work2, events4, fitness1)
+        // Category display order: Work Tasks, Personal Development, Fitness, Events, Shopping, Random.
+        val expected = listOf(work3, work5, work2, fitness1, events4)
         assertEquals(expected, snapshot(week).map { it.id })
         // A second, independent read returns the same order.
         assertEquals(expected, snapshot(week).map { it.id })

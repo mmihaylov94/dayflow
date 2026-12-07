@@ -17,7 +17,6 @@ import app.dayflow.planner.PlannerText
 import app.dayflow.task.Category
 import app.dayflow.task.Task
 import app.dayflow.task.TaskDraft
-import app.dayflow.task.TaskId
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.testTask
 import java.io.IOException
@@ -125,8 +124,12 @@ class RetryAcceptanceTest {
         assertEquals(2, rule.onFake(fake) { createCalls }, "createTask calls after one Retry")
         assertEquals(0, rule.onFake(fake) { editCalls }, "editTask calls")
         assertEquals(listOf(expectedDraft, expectedDraft), rule.onFake(fake) { savedDrafts.toList() }, "drafts sent")
+        // The editor generates the new task's id once when it opens; the retry sends the same id.
+        val createIds = rule.onFake(fake) { createIds.toList() }
+        assertEquals(2, createIds.size, "ids sent")
+        assertEquals(createIds[0], createIds[1], "the retry reuses the editor's id")
         val created = Task(
-            id = TaskId("task-0001"),
+            id = createIds[0],
             title = "Plan the week",
             category = Category.FITNESS,
             notes = "Three runs",

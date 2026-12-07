@@ -4,6 +4,7 @@ import app.dayflow.planner.initialRepeat
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.TaskUpdated
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -64,6 +65,7 @@ class RecurrenceReviewRegressionTest {
             split.id,
             harness.draft(due = "2026-12-06", title = split.title, repeat = RepeatRule.WEEKLY),
             ChangeScope.THIS_AND_FOLLOWING,
+            harness.clock.today(),
         )
         val stray = harness.taskOn("2026-12-08")
         assertEquals(true, stray.occurrence?.chainActiveAfter, "stray 8 Dec row: another piece of its chain is active (its editor repeat is ${initialRepeat(stray)})")
@@ -73,6 +75,7 @@ class RecurrenceReviewRegressionTest {
             history.id,
             harness.draft(due = "2026-12-08", title = history.title, repeat = RepeatRule.DAILY),
             ChangeScope.THIS_OCCURRENCE,
+            harness.clock.today(),
         )
         assertEquals(false, harness.taskOn("2026-12-08").occurrence?.chainActiveAfter, "8 Dec row after re-enable")
         harness.prepare("2026-12-05", "2026-12-20")
@@ -104,13 +107,14 @@ class RecurrenceReviewRegressionTest {
                 original.id,
                 harness.draft(title = "Vitamins with breakfast", notes = "Only the 8th", due = "2026-12-08", repeat = RepeatRule.DAILY),
                 ChangeScope.THIS_OCCURRENCE,
+                harness.clock.today(),
             ),
         )
         harness.clock.advanceBy(1.minutes)
         val history = assertIs<TaskUpdated>(repository.completeTask(original.id)).task
         // Stop the series on 10 Dec.
         val stop = harness.taskOn("2026-12-10")
-        repository.editTask(stop.id, harness.draft(due = "2026-12-10", title = stop.title), ChangeScope.THIS_AND_FOLLOWING)
+        repository.editTask(stop.id, harness.draft(due = "2026-12-10", title = stop.title), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today())
         val before = assertNotNull(repository.getTask(history.id))
         assertEquals(RepeatRule.DAILY, initialRepeat(before), "8 Dec repeat after the stop on 10 Dec")
         assertTrue(before.isCompleted)
@@ -121,6 +125,7 @@ class RecurrenceReviewRegressionTest {
             stop.id,
             harness.draft(due = "2026-12-01", title = stop.title, repeat = RepeatRule.WEEKLY),
             ChangeScope.THIS_OCCURRENCE,
+            harness.clock.today(),
         )
 
         suspend fun assertHistoryKept(stage: String, after: app.dayflow.task.Task) {
