@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "sequence": 1,
+  "recorded_at": "2026-12-07T11:07:01.180Z",
+  "event": {
+    "type": "config-resolution",
+    "phase": "start",
+    "project_id": "dayflow",
+    "task_id": "2026-12-07-task-flows",
+    "changed_sources": [],
+    "note": null,
+    "resolution_path": "config/001-resolution.json"
+  },
+  "evidence": {
+    "path": "config/001-resolution.json",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "6fe420a40cae371da42977c95dbb013725d164c6e1c260b7fcc8cb4c0bb47e50"
+  }
+}

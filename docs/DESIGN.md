@@ -1,6 +1,37 @@
 # Dayflow Android design and UX
 
-**Approved visual direction for v1.** Use the **I2 Damson palette and centered weekly header** with the **original Iris category and task rows**. The new-task and edit-task screens share a compact header and a full-width bottom action row. This document defines the design target. The [v1 specification](V1_SPEC.md) defines functional acceptance and the [decision log](DECISIONS.md) records the product decisions.
+## Current design reference
+
+The [interactive Dayflow prototype](task-flow-prototype.html) is the design reference for Android. Use the phone canvas for layout, copy, control states, navigation and interactions. Design future changes in this HTML first, review them with the owner, and update this guide with the agreed behavior. Implement the approved result in native Compose. The desktop shortcuts, device frame, sample records, storage simulation and reset button belong to the design tool.
+
+**Status as of 7 December 2026.** The flows below are approved for implementation. The [Android implementation baseline](#android-implementation-baseline) records the earlier release and its verification. For a changed flow, the prototype and the requirements below take precedence over older layouts, decision entries and acceptance examples. The [functional specification](V1_SPEC.md) and [decision log](DECISIONS.md) still govern unaffected behavior, including data integrity, reminder delivery, accessibility and offline operation.
+
+### Weekly, Inbox and Profile
+
+- Keep the I2 Damson header and original Iris category and task rows. On Weekly, place the date range between the two week chevrons. The range and its relative caption share one button on every week, with fully rounded ends matching the chevrons' interaction shape. Tapping the label opens the week picker. The arrows step one week. Show the caption “Current week”, “Next week” or “Previous week” only for those three weeks.
+- Weekly and the editor's Week field use the same month calendar. Open on the viewed or assigned week, with Monday first and ISO week numbers down the left. Each Monday–Sunday row is one accessible selection target, including its week number and dates from adjacent months. Month arrows browse. “This week” and “Next week” select. “Show week” navigates the planner, “Use week” updates the draft, and Cancel or Back keeps the original week. Format ranges in the device locale, including across months and years. For 7–13 December 2026, US English reads “Dec 7–13, 2026” and UK English reads “7–13 Dec 2026”.
+- Order categories consistently in Weekly and the pickers: Work Tasks, Personal Development, Fitness, Events, Shopping, Random. Keep existing category IDs. The daily overview stays inline on the current week with up to three due tasks, “Show all N” and “Show fewer”, followed by collapsible Overdue. Omit the repeated due label in Due today. On ordinary task rows, put the deadline weekday at the trailing edge of the title with notes or checklist progress beneath. An undated task has no deadline label.
+- Use the three bottom destinations Inbox, Weekly and Profile, in that order. Profile is a full page. Its top card contains an avatar and display name. Lists, Completion history and Review unfinished tasks open their screens from compact, rounded, outlined rows with leading icons. Categories and Profile settings are visibly and semantically disabled, as is Log out at the bottom. The displayed identity is preview data. Preserve the selected planner week across navigation.
+
+### Create, view and edit a task
+
+- The floating plus on Weekly or Inbox opens the category picker. A category's own plus goes straight to creation with that category. Open the new editor with Title focused and the keyboard visible. Weekly defaults to the viewed week and Inbox to no assigned week. Editing a saved task starts with the keyboard closed.
+- Tapping a saved task opens its compact detail page. Show its title, category, applicable scheduling metadata, and either notes or checklist progress and tappable items. Checking an item persists immediately. Edit task is a full-width bottom action. Saving an edit returns to the updated detail page. Back preserves the originating screen and week.
+- Create and Edit have only Back and the title in the top bar. Show Title, Category and Notes/Subtasks by default. More starts collapsed and contains Week, Due date, Repeat, Reminder and the existing task's Delete action. Reveal a hidden invalid field when Save needs attention. Pin Cancel and Save together across the bottom and keep them reachable with the keyboard open.
+- Subtasks are compact inline inputs followed by one empty input. Typing the first nonblank text creates the next empty row without moving the caret or interrupting composition. Enter/Next advances to the following row. Autosave typing into the recoverable **editor draft**. Save commits all nonblank rows in order and preserves IDs and checked state for retained items. Clearing a row removes it on Save. Back/Cancel and discard protect the previously saved task.
+- Only creation offers “Use a checklist template”. Select all or a subset, then add task-only rows in the same list. Copy the items into the task so later template edits or deletion cannot change them. Editing shows the attached items directly, with no template chooser, “Will attach” list or add-item plus. Switching Notes/Subtasks preserves each draft until the user confirms a destructive save.
+- The last check completes a nonempty task through the normal completion path (history, linked list item, reminder cancellation). Unticking reopens it. Manual completion checks outstanding items and reopening restores the previously unchecked ones. If the last subtask completed the task, manually reopening makes that last item actionable again. Removing rows alone never completes a task. Saving a new unfinished row on a completed task reopens it.
+
+### Recurrence and scheduling
+
+- Repeat uses an assigned week and an optional deadline. Daily generates one occurrence per day. Weekly offers “Once per week” for one flexible occurrence or “Choose days” for any nonempty combination of Mon–Sun. Mon/Wed/Fri creates three independently completable occurrences in that week. Scheduled weekdays and occurrence identity are independent of the deadline. Undated occurrences stay undated and stay out of the due overview.
+- Preserve “This occurrence” and “This and following” for recurring edits and deletes. Schedule changes and stopping a series take effect from the selected occurrence. Stopping on Friday preserves Monday and Wednesday, including unfinished occurrences, and completed history survives. Revisiting a week, restarting the app or re-enabling a rule must not duplicate occurrences or relink old history.
+- Assigned deadlines stay within the task's Monday–Sunday week. Inbox deadlines can be set before scheduling. Retain the single-task and bulk move conflict choices, same-weekday moves, reminder adjustments and existing legacy-data handling. Keep date pickers Monday-first with device-local formatting. Preserve the native reminder and permission flows, including for undated repeats with an explicit reminder.
+- Keep Lists and Checklist templates distinct. A List item can become one linked task, with completion reflected on both sides. Templates supply independent task subtasks. Preserve list configuration, selective import and duplicate handling, Inbox scheduling, unfinished-task review, grouped completion history, swipe actions, confirmations, retry and Show feedback. Follow the controls demonstrated for each entry point. The numbered calendar applies to Weekly browsing and the editor's Week field.
+
+## Android implementation baseline
+
+The sections below describe the shipped baseline, its design tokens and the device checks performed before this prototype. Use them for existing behavior and requirements outside the changes above. New Android verification belongs in the implementation task audit.
 
 **Implementation status:** implemented in the Android app (planner, editor, category sheet and dialogs), with automated checks passing. Device acceptance was checked on a Pixel 8 emulator (Android 16) on 2026-12-05 in light and dark themes, at 200% text, 360 dp width, short landscape, split screen and with 3-button navigation, including AC-17 with the keyboard open. A committed test-only harness also verified Retry for load, save, delete and completion and the Notes and Category validation errors at 200% text in landscape with Gboard (for Category, Gboard closes when focus moves to the read-only field). Dayflow stays left-to-right under an Arabic locale and Force RTL. A spoken TalkBack walkthrough is still outstanding (owner, manual) (task audit: `docs/tasks/2026-12-05-android-redesign/`). Known limit: on a phone in landscape with the keyboard open, the editor's top bar scrolls with the form and the focused field's label scrolls out of view. At default text size with a standard docked keyboard the complete error shows above the pinned actions, with the keyboard open and about 2 dp of the field's top under the status bar. At 200% text in landscape with the keyboard open, Save shows the complete error above the pinned row, with about 32 dp of the field visible and its top and label scrolled out of view (both checked on a Pixel 8 emulator). Remaining limit: at 200% text, if Save is tapped with the keyboard closed and the keyboard opens afterwards, the error can end up behind the pinned row. A taller keyboard was not checked.
 
@@ -12,9 +43,9 @@
 
 **Navigation, Checklists and deadlines UI status.** Implemented in `commonMain` and `androidMain` (the weekday names): the bottom bar, the Profile menu, the week header's Profile button and relative label, the Notes | Checklist editor, the deadline conflict dialogs and compact rows. The layout and copy are implementation defaults pending owner review (P-33), not approved targets. Device verification: see the task audit `docs/tasks/2026-12-06-navigation-task-checklists/`. Spoken TalkBack is deferred. Where this guide still describes the shortcut row, trips or three list kinds, this paragraph and the Navigation section take precedence.
 
-The [design comparison](design-comparison.html) preserves exploratory alternatives, including the I2 palette/header reference. It is not the final combined design: its editor actions and some category-row details predate the approved choices. This guide is authoritative for the selected layout and behavior; use the written row order and icon list below rather than copying an alternative wholesale.
+The [historical design comparison](design-comparison.html) preserves the exploratory I2 and Iris alternatives. The [interactive prototype](task-flow-prototype.html) contains the selected flows.
 
-## Weekly planner
+### Weekly planner
 
 | Region, top to bottom | Appearance and interaction |
 | --- | --- |
@@ -30,7 +61,7 @@ Open on the current local Monday–Sunday week. Tapping the range from any other
 
 Keep the six categories in catalog order: Work Tasks, Personal Development, Events, Shopping, Random and Fitness. Use the corresponding outline briefcase, leaf, calendar, cart, sparkle and dumbbell from the original Iris row reference. Pair each icon with its text name. An empty category starts collapsed and a populated one starts expanded. Manual expansion choices apply to that week for the session. Keep the count visible in both states. Within each category, list unfinished tasks with a deadline first (earliest first), then unfinished tasks without one, then completed tasks; oldest created first within each group.
 
-## Task editor
+### Task editor
 
 Use the same layout for **New task** and **Edit task**. The screen has three independent regions.
 
@@ -42,7 +73,7 @@ Use the same layout for **New task** and **Edit task**. The screen has three ind
 
 Back, system Back and Cancel follow the same exit rules. A clean form closes immediately. A dirty form asks “Discard changes?” and offers **Keep editing** and **Discard**. Save validates the entire form, shows all inline errors, and brings the first invalid field into view with focus. Keep entered values through retryable failures. Prevent duplicate writes while a save or delete is in flight.
 
-## Navigation (D-49, D-50, P-33)
+### Navigation (D-49, D-50, P-33)
 
 Status: implemented; the placement is a P-33 default pending owner review.
 
@@ -52,7 +83,7 @@ Status: implemented; the placement is a P-33 default pending owner review.
 | Back | Editor: the existing discard flow. Menu open: Back closes it. Lists: import, then detail, then overview. Overview, History and Review: back to the originating tab on the same week. Inbox: back to Weekly. Weekly: the system handles it. A notification tap opens the editor over Weekly, or over Inbox for a task with no week. |
 | Selected week | Switching tabs never changes the selected week. A fresh launch opens Weekly on the current week. |
 
-## Inbox, Review, History and week chooser (P-26)
+### Inbox, Review, History and week chooser (P-26)
 
 The three screens share one frame: the Damson bar with Back and the screen title over the Iris panel, as in the editor. System Back returns to the tab the screen was opened from, on the same week (Inbox returns to Weekly). An open editor is drawn over the screen it was opened from and closes back to it.
 
@@ -75,7 +106,7 @@ Editor additions: the Week row reads "No week · Inbox" with **Schedule** for an
 
 Save with the other mode's content asks "Remove the notes?" or "Remove the checklist? N of M items are checked." with Keep editing and Remove and save. The due-date and first-repeat pickers allow only the task's week, and Today and Tomorrow are disabled outside it. A week change that leaves the deadline outside the week shows "Deadline {Fri 11 Dec} is outside {range}." on the Due date row with Pick date and Clear (hidden for repeating tasks); Save is blocked and focuses that row. Scheduling or moving one task from the Inbox or Review shows a dialog with the same sentence and Choose date, Clear deadline and Cancel. A bulk move shows "{N} tasks have deadlines outside {range}." with "Use the same weekday in {range}", "Clear deadlines" (only when no conflicting task belongs to a series) and Cancel. Both add "Reminders move with their deadlines." when an affected task has a reminder.
 
-## Lists (P-31)
+### Lists (P-31)
 
 Every Lists screen uses the Inbox, Review and History frame. Back goes from "Add from tasks" to the list, from the list to the overview, and from the overview to the tab the Profile menu was opened from, on the same week. An open editor is drawn over Lists and closes back to it. The layout below is the implemented default (P-31), not an approved target.
 
@@ -90,12 +121,12 @@ Every Lists screen uses the Inbox, Review and History frame. Back goes from "Add
 | Dialogs | "Rename list" and "Edit item" (Save, Cancel; a storage failure shows "Couldn't save. Try again." under the field). Item delete: "Are you sure you want to delete?", plus "The scheduled task stays in your planner." for a linked item. List delete: for a List, "Delete “{name}”? Its items will be deleted. Scheduled tasks stay in your planner."; for a Checklist, "Delete “{name}”? Its items will be deleted." All use a text Cancel and a filled primary confirm button. |
 | Messages | Retry snackbars for failed storage writes ("Couldn't add “{title}”." and similar); a write rejected by a precondition posts none and the screen shows the stored state again. Also "This item no longer exists." and "This list no longer exists." |
 
-## Launcher icon and splash (D-41, P-27)
+### Launcher icon and splash (D-41, P-27)
 
 - **Launcher icon.** Adaptive: background #553249, the supplied foreground (three descending lines and one checkmark beside the lower two) and the same drawable as the monochrome layer for themed icons on Android 13 and later. The art stays inside the 33 dp safe radius. Checked in the default circle mask on API 26 and 36 and as a themed icon on the API 36 home screen (Pixel Launcher themes only the home screen). Other shapes were not available to check.
 - **Splash.** Native, on #553249 in light and dark, with the supplied mark (emblem slightly above centre, "Dayflow" in large white lettering beneath) and no icon background. It runs from the platform on API 31 and later and through core-splashscreen on API 26–30, then switches to the app theme with no keep-on-screen condition. The resource wraps the supplied geometry in a uniform 0.92 scale group around the centre (U-8, S-10), because at full size the system's circular mask cut the "D" corner on both API 26 and API 36; after the scale the corner is square on both. Cold launch was recorded on both: a crossfade straight into the planner, with no second splash.
 
-## Color, type and dimensions
+### Color, type and dimensions
 
 The approved light palette takes its header and primary directly from I2. The remaining roles and measurements are implementation defaults. The dark column translates the same palette for the system dark theme. Use semantic roles consistently across screens.
 
@@ -119,7 +150,7 @@ Use the system sans-serif and allow text to scale. Type values below are font si
 | Shape and controls | 24 dp top corners on the main panel, 8 dp outlined-field corners, pill buttons, 56 dp circular FAB, 28 dp dialog corners and 1 dp inset rules. Use 20–24 dp icons inside touch targets of at least 48 × 48 dp. |
 | Form spacing | 16 dp horizontal padding, 16 dp between fields and 4 dp between label and field. Give the focused field a visible outline and put its error text directly underneath. |
 
-## Interaction and feedback
+### Interaction and feedback
 
 | Action | Expected feedback |
 | --- | --- |
@@ -131,7 +162,7 @@ Use the system sans-serif and allow text to scale. Type values below are font si
 | Reveal after save | For the viewed week, expand the category and scroll until the task is fully visible. Preserve accessibility focus. For another week, show “Saved to {week}.” with **Show** to navigate and reveal it. |
 | Loading, empty and error | Show a distinct loading state while reading the week. Once an empty week is known, show “Nothing planned for this week yet.” once, with all six headers and add actions. On load failure, show a retry action. |
 
-## Adaptation and design acceptance
+### Adaptation and design acceptance
 
 Draw the header behind the system status bar and keep interactive elements inside safe insets. Use a single column on phones. On wide or split-screen windows, center the content with a default maximum width of 640 dp. The editor footer follows the same content width as the form. Reduce decorative vertical space in short windows before reducing space available to the list or keyboard-focused field.
 
