@@ -69,13 +69,13 @@ enum class DueSection { TODAY, OVERDUE }
 const val DUE_TODAY_PREVIEW: Int = 3
 
 /**
- * Whether this row's task shows its due label: category rows and Overdue rows do, while rows under the "Due today"
- * heading do not, because the heading already says it.
+ * How this row's task shows its deadline (AC-102): category rows show the short weekday, Overdue rows the weekday, day
+ * and month, and rows under the "Due today" heading nothing, because the heading already says it.
  */
-fun PlannerRow.showsDueLabel(): Boolean = when (this) {
-    is PlannerRow.TaskItem -> true
-    is PlannerRow.DueItem -> section == DueSection.OVERDUE
-    else -> false
+fun PlannerRow.dateStyle(): RowDateStyle = when (this) {
+    is PlannerRow.TaskItem -> RowDateStyle.WEEKDAY
+    is PlannerRow.DueItem -> if (section == DueSection.OVERDUE) RowDateStyle.DATE else RowDateStyle.NONE
+    else -> RowDateStyle.NONE
 }
 
 /**
@@ -141,51 +141,6 @@ fun WeeklyPlannerUiState.plannerRows(): List<PlannerRow> {
  */
 fun List<PlannerRow>.rowIndexOf(taskId: TaskId): Int? =
     indexOfFirst { it is PlannerRow.TaskItem && it.task.id == taskId }.takeIf { it >= 0 }
-
-/**
- * One entry of the shortcut row at the top of the weekly list, above the due overview, on every week (S-05, a design
- * default for owner review).
- */
-sealed interface PlannerShortcut {
-    /** A stable key, unique within the row. */
-    val key: String
-
-    /** Opens the Inbox. [count] is the number of unfinished Inbox tasks, or null until the Inbox has loaded. */
-    data class Inbox(val count: Int?) : PlannerShortcut {
-        override val key: String get() = "shortcut-inbox"
-    }
-
-    /** Opens the review of unfinished tasks from earlier weeks; listed only while [count] > 0. */
-    data class Review(val count: Int) : PlannerShortcut {
-        override val key: String get() = "shortcut-review"
-    }
-
-    /** Opens the completion history. */
-    data object History : PlannerShortcut {
-        override val key: String get() = "shortcut-history"
-    }
-
-    /** Opens Lists (AC-57); always listed, after History. */
-    data object Lists : PlannerShortcut {
-        override val key: String get() = "shortcut-lists"
-    }
-}
-
-/**
- * The shortcut row: "Inbox N" ([inbox]'s unfinished tasks, no count while it is not loaded), "Review N" only when
- * [review] has loaded with at least one task (AC-39), "History" and "Lists" (AC-57).
- */
-fun plannerShortcuts(inbox: TaskListState, review: TaskListState): List<PlannerShortcut> = buildList {
-    val inboxCount = (inbox as? TaskListState.Loaded)?.tasks?.count { !it.isCompleted }
-    add(PlannerShortcut.Inbox(inboxCount))
-    val reviewCount = (review as? TaskListState.Loaded)?.tasks?.size ?: 0
-    if (reviewCount > 0) add(PlannerShortcut.Review(reviewCount))
-    add(PlannerShortcut.History)
-    add(PlannerShortcut.Lists)
-}
-
-/** The shortcut row for this state; see [plannerShortcuts]. */
-fun WeeklyPlannerUiState.shortcuts(): List<PlannerShortcut> = plannerShortcuts(inbox, review)
 
 /** Whether a row shows the small bell: the task is unfinished and its reminder is after [now] (local wall-clock). */
 fun Task.hasUpcomingReminder(now: LocalDateTime): Boolean {

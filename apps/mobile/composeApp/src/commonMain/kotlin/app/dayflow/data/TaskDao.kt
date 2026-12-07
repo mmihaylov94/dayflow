@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.Flow
  * its chain exists ([TaskWithSeries]): one starting after the row's chain position, the later of its occurrence date
  * and its series' start date (R-7; scalar `MAX`), and whether another active piece covers that position: it starts on
  * or before it and has no end or ends on or after it. Without a series every comparison is NULL, so both flags are 0.
+ * The checklist counts (ticked, all) are subqueries on `task_checklist_items`, so every observed read also re-runs
+ * after a tick that changes no task row.
  */
 private const val TASK_WITH_SERIES =
     """
@@ -27,7 +29,12 @@ private const val TASK_WITH_SERIES =
                 AND other.start_date <= MAX(tasks.occurrence_date, task_series.start_date)
                 AND (other.until_date IS NULL OR (other.until_date >= other.anchor_date
                     AND other.until_date >= MAX(tasks.occurrence_date, task_series.start_date)))
-        ) AS series_chain_active_after
+        ) AS series_chain_active_after,
+        (
+            SELECT COUNT(*) FROM task_checklist_items AS ticked
+            WHERE ticked.task_id = tasks.id AND ticked.checked_at IS NOT NULL
+        ) AS checklist_done,
+        (SELECT COUNT(*) FROM task_checklist_items AS item WHERE item.task_id = tasks.id) AS checklist_total
     FROM tasks LEFT JOIN task_series ON task_series.id = tasks.series_id
     """
 
@@ -87,10 +94,10 @@ interface TaskDao {
         """
         UPDATE tasks
         SET title = :title, category_id = :categoryId, notes = :notes, week_start = :weekStart, due_date = :dueDate,
-            reminder_at = :reminderAt, updated_at = :updatedAt
+            reminder_at = :reminderAt, content_mode = :contentMode, updated_at = :updatedAt
         WHERE id = :id AND (
             title IS NOT :title OR category_id IS NOT :categoryId OR notes IS NOT :notes OR week_start IS NOT :weekStart
-            OR due_date IS NOT :dueDate OR reminder_at IS NOT :reminderAt
+            OR due_date IS NOT :dueDate OR reminder_at IS NOT :reminderAt OR content_mode IS NOT :contentMode
         )
         """,
     )
@@ -102,15 +109,21 @@ interface TaskDao {
         weekStart: String?,
         dueDate: String?,
         reminderAt: String?,
+        contentMode: String,
         updatedAt: Long,
     ): Int
+
+    /** Records a change to the row's checklist items alone; always counts as a change. */
+    @Query("UPDATE tasks SET updated_at = :updatedAt WHERE id = :id")
+    suspend fun touch(id: String, updatedAt: Long): Int
 
     /** Writes the row's details and moves it to ([seriesId], [occurrenceDate]); always counts as a change. */
     @Query(
         """
         UPDATE tasks
         SET title = :title, category_id = :categoryId, notes = :notes, week_start = :weekStart, due_date = :dueDate,
-            reminder_at = :reminderAt, series_id = :seriesId, occurrence_date = :occurrenceDate, updated_at = :updatedAt
+            reminder_at = :reminderAt, content_mode = :contentMode, series_id = :seriesId,
+            occurrence_date = :occurrenceDate, updated_at = :updatedAt
         WHERE id = :id
         """,
     )
@@ -122,6 +135,7 @@ interface TaskDao {
         weekStart: String,
         dueDate: String?,
         reminderAt: String?,
+        contentMode: String,
         seriesId: String,
         occurrenceDate: String,
         updatedAt: Long,
@@ -130,6 +144,21 @@ interface TaskDao {
     /** Assigns [weekStart], or the Inbox when null; the same week writes nothing. */
     @Query("UPDATE tasks SET week_start = :weekStart, updated_at = :updatedAt WHERE id = :id AND week_start IS NOT :weekStart")
     suspend fun updateWeek(id: String, weekStart: String?, updatedAt: Long): Int
+
+    /** A move that also resolves the deadline: week, due date and reminder in one statement; always a change. */
+    @Query(
+        """
+        UPDATE tasks SET week_start = :weekStart, due_date = :dueDate, reminder_at = :reminderAt, updated_at = :updatedAt
+        WHERE id = :id
+        """,
+    )
+    suspend fun updateWeekAndDeadline(
+        id: String,
+        weekStart: String?,
+        dueDate: String?,
+        reminderAt: String?,
+        updatedAt: Long,
+    ): Int
 
     @Query(
         "UPDATE tasks SET completed_at = :completedAt, updated_at = :completedAt WHERE id = :id AND completed_at IS NULL",

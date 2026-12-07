@@ -163,7 +163,7 @@ class WeeklyPlannerReminderTest {
     @Test
     fun anInboxTaskCanHaveAReminder() = runTest {
         val vm = loadedViewModel()
-        vm.openInbox()
+        vm.selectTab(PlannerTab.Inbox)
         vm.newTask("Pay rent")
 
         vm.chooseReminder("2026-12-28", 10, 0)
@@ -304,7 +304,7 @@ class WeeklyPlannerReminderTest {
         vm.newTask("Water plants")
         vm.setDueToday()
         vm.selectRepeat(RepeatRule.DAILY)
-        vm.chooseReminder("2026-12-20", 9, 0)
+        vm.chooseReminder("2026-12-16", 9, 0)
 
         vm.save()
         runCurrent()
@@ -316,16 +316,16 @@ class WeeklyPlannerReminderTest {
         )
         assertEquals(0, tasks.createCalls, "nothing is written")
         assertEquals("Water plants", vm.editor.fields.title)
-        assertEquals(at("2026-12-20T09:00"), vm.editor.fields.reminderAt)
+        assertEquals(at("2026-12-16T09:00"), vm.editor.fields.reminderAt)
         assertFalse(vm.editor.isSaving)
 
         vm.openDuePicker()
-        vm.pickDate(LocalDate.parse("2026-12-20"))
+        vm.pickDate(LocalDate.parse("2026-12-13"))
 
         assertNull(vm.editor.reminderError, "a new due date puts the reminder back in range")
         vm.save()
         runCurrent()
-        assertEquals(at("2026-12-20T09:00"), tasks.tasks.single().reminderAt)
+        assertEquals(at("2026-12-16T09:00"), tasks.tasks.single().reminderAt)
         assertEquals(RepeatRule.DAILY, tasks.tasks.single().occurrence?.rule)
     }
 

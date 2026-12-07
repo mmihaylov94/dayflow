@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "sequence": 5,
+  "recorded_at": "2026-12-06T18:34:56.384Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "critique",
+    "next_action": "Dispatch dayflow-plan-critic on plans/002-final.md.",
+    "open_items": [
+      "Independent plan critique and dispositions",
+      "Implementation",
+      "Tests",
+      "Verification and review",
+      "Docs",
+      "Device acceptance",
+      "Delivery"
+    ],
+    "summary": "Owner answered Q1-Q4 (U-1..U-4); coordinator recorded C-1, C-2; planner finalized revision 002 (plans/002-final.md). Independent critique is next."
+  },
+  "evidence": null
+}

@@ -7,10 +7,7 @@ import app.dayflow.lists.ListTextError
 import app.dayflow.planner.PlannerText
 import app.dayflow.planner.formatWeekRange
 
-/**
- * Every user-visible Lists string (English only). A Shopping list uses shopping wording; a Checklist uses neutral
- * wording, with no "shopping" or "bought" anywhere (AC-72).
- */
+/** Every user-visible Lists string (English only). */
 object ListsText {
     // Overview
     const val LISTS_TITLE = "Lists"
@@ -18,14 +15,11 @@ object ListsText {
     const val LISTS_EMPTY = "No lists yet. Create one for ideas, groceries or packing."
     const val LISTS_LOAD_FAILED = "Couldn't load your lists."
     const val RENAME = "Rename"
-    const val TRIP_IN_PROGRESS = "Trip in progress"
 
     // Kinds
     const val KIND_LIST = "List"
-    const val KIND_SHOPPING = "Shopping list"
     const val KIND_CHECKLIST = "Checklist"
     const val KIND_LIST_HELP = "Keep items across weeks. Check them off or schedule them as tasks."
-    const val KIND_SHOPPING_HELP = "Your usual items, reused for every shopping trip."
     const val KIND_CHECKLIST_HELP = "The same items every time, such as packing."
 
     // Dialogs
@@ -38,7 +32,6 @@ object ListsText {
     const val KIND = "Kind"
     const val SAVE_FAILED = "Couldn't save. Try again."
     const val DELETE_ITEM_LINKED_NOTE = "The scheduled task stays in your planner."
-    const val DELETE_LIST_TRIP_NOTE = "The trip in progress will be discarded."
 
     // Detail
     const val ADD_FROM_TASKS = "Add from tasks"
@@ -57,13 +50,6 @@ object ListsText {
     const val SCHEDULE_IN_WEEK = "Schedule in week"
     const val SCHEDULING = "Scheduling…"
 
-    // Trip
-    const val JUST_THIS_TRIP = "Just this trip"
-    const val ADD_EXTRA = "Add extra"
-    const val CHANGE_ITEMS = "Change items"
-    const val PREPARING_HINT = "Tap an item to skip it this time."
-    const val TRIP_EMPTY = "Nothing to show. Use Change items to choose items."
-
     // Import
     const val IMPORT_EMPTY = "No tasks to add yet."
     const val IMPORT_LOAD_FAILED = "Couldn't load your tasks."
@@ -78,25 +64,18 @@ object ListsText {
 
     fun kindName(kind: ListKind): String = when (kind) {
         ListKind.LIST -> KIND_LIST
-        ListKind.SHOPPING -> KIND_SHOPPING
         ListKind.CHECKLIST -> KIND_CHECKLIST
     }
 
     fun kindHelp(kind: ListKind): String = when (kind) {
         ListKind.LIST -> KIND_LIST_HELP
-        ListKind.SHOPPING -> KIND_SHOPPING_HELP
         ListKind.CHECKLIST -> KIND_CHECKLIST_HELP
     }
 
     fun itemCount(count: Int): String = if (count == 1) "1 item" else "$count items"
 
-    /** An overview row's detail line: "List · 5 items" or "Shopping list · 3 items · Trip in progress". */
-    fun summaryDetail(summary: ListSummary): String = buildString {
-        append(kindName(summary.list.kind))
-        append(" · ")
-        append(itemCount(summary.itemCount))
-        if (summary.tripPhase != null) append(" · ").append(TRIP_IN_PROGRESS)
-    }
+    /** An overview row's detail line: "List · 5 items" or "Checklist · 3 items". */
+    fun summaryDetail(summary: ListSummary): String = "${kindName(summary.list.kind)} · ${itemCount(summary.itemCount)}"
 
     /** An overview row's menu button name. */
     fun listActionsLabel(name: String): String = "More actions for “${PlannerText.shortTitle(name)}”"
@@ -134,68 +113,10 @@ object ListsText {
             " characters"
 
     /** The list delete question (U-4). */
-    fun deleteListMessage(name: String, hasTrip: Boolean, kind: ListKind): String = buildString {
+    fun deleteListMessage(name: String, kind: ListKind): String = buildString {
         append("Delete “${PlannerText.shortTitle(name)}”? Its items will be deleted.")
         if (kind == ListKind.LIST) append(" Scheduled tasks stay in your planner.")
-        if (hasTrip) append(' ').append(DELETE_LIST_TRIP_NOTE)
     }
-
-    // Kind-specific trip wording (AC-72)
-
-    /** The pinned button of a Shopping list or Checklist without a trip. */
-    fun startTrip(kind: ListKind): String = if (kind == ListKind.SHOPPING) "Start shopping trip" else "Start checklist"
-
-    /** The preparation's pinned button. */
-    fun startShopping(kind: ListKind): String = if (kind == ListKind.SHOPPING) "Start shopping" else "Start"
-
-    /** The pinned finish button while in progress. */
-    fun finishTrip(kind: ListKind): String = if (kind == ListKind.SHOPPING) "Finish trip" else "Finish"
-
-    /** The heading above bought rows while in progress. */
-    fun boughtHeader(kind: ListKind, count: Int): String =
-        if (kind == ListKind.SHOPPING) "Bought ($count)" else "Done ($count)"
-
-    fun boughtHeaderLabel(kind: ListKind, count: Int): String =
-        if (kind == ListKind.SHOPPING) "Bought, ${itemCount(count)}" else "Done, ${itemCount(count)}"
-
-    /** A bought row's secondary line while preparing. */
-    fun boughtMark(kind: ListKind): String = if (kind == ListKind.SHOPPING) "Bought" else "Done"
-
-    /** The finish question's text, for example "1 item not bought." */
-    fun unboughtMessage(kind: ListKind, count: Int): String =
-        if (kind == ListKind.SHOPPING) "${itemCount(count)} not bought." else "${itemCount(count)} not done."
-
-    /**
-     * A preparing row's spoken name, for example "Bread, selected for this trip" (AC-75), ending in ", bought"
-     * (Checklist: ", done") for a chosen row bought before "Change items".
-     */
-    fun preparingRowLabel(
-        title: String,
-        skipped: Boolean,
-        isExtra: Boolean,
-        isBought: Boolean,
-        kind: ListKind,
-    ): String = buildString {
-        append(title)
-        append(if (skipped) ", skipped for this trip" else ", selected for this trip")
-        if (isExtra) append(", just this trip")
-        if (isBought && !skipped) append(if (kind == ListKind.SHOPPING) ", bought" else ", done")
-    }
-
-    /** A preparing row's tap action, for example "Skip “Yogurt” for this trip" (AC-75). */
-    fun skipAction(title: String, skipped: Boolean): String =
-        if (skipped) "Include “$title” in this trip" else "Skip “$title” for this trip"
-
-    /** An in-progress row's tap action, for example "Mark “Bread” bought" (AC-75). */
-    fun boughtAction(kind: ListKind, title: String, bought: Boolean): String = when {
-        kind == ListKind.SHOPPING && !bought -> "Mark “$title” bought"
-        kind == ListKind.SHOPPING -> "Mark “$title” not bought"
-        !bought -> "Mark “$title” done"
-        else -> "Mark “$title” not done"
-    }
-
-    /** An extra's remove button name. */
-    fun removeExtraLabel(title: String): String = "Remove “${PlannerText.shortTitle(title)}”"
 
     // Import
 
@@ -218,10 +139,7 @@ object ListsText {
     fun messageText(message: ListsMessage): String = when (message) {
         is ListsMessage.WriteFailed -> writeFailedText(message.write)
         is ListsMessage.Scheduled -> "Scheduled in ${formatWeekRange(message.week)}"
-        is ListsMessage.Imported -> buildString {
-            append(if (message.added == 1) "Added 1 item" else "Added ${message.added} items")
-            if (message.skippedDuplicates > 0) append(", ${message.skippedDuplicates} already on the list")
-        }
+        is ListsMessage.Imported -> importedText(message)
         is ListsMessage.ItemMissing -> ITEM_MISSING
         is ListsMessage.ListMissing -> LIST_MISSING
     }
@@ -232,19 +150,42 @@ object ListsText {
         is ListsMessage.Imported, is ListsMessage.ItemMissing, is ListsMessage.ListMissing -> null
     }
 
+    /**
+     * The import's report (plan 003 section 10), for example "Added 2 items. Skipped 2: 1 already on the list, 1 repeated
+     * in your selection. 1 task no longer exists." Zero counts are left out; with nothing added it starts "No items were
+     * added.".
+     */
+    private fun importedText(message: ListsMessage.Imported): String = buildList {
+        add(
+            when (message.added) {
+                0 -> "No items were added."
+                1 -> "Added 1 item."
+                else -> "Added ${message.added} items."
+            },
+        )
+        val skipped = message.alreadyOnList + message.repeatedInSelection
+        if (skipped > 0) {
+            val reasons = listOfNotNull(
+                message.alreadyOnList.takeIf { it > 0 }?.let { "$it already on the list" },
+                message.repeatedInSelection.takeIf { it > 0 }?.let { "$it repeated in your selection" },
+            )
+            add("Skipped $skipped: ${reasons.joinToString(", ")}.")
+        }
+        when (message.missing) {
+            0 -> Unit
+            1 -> add("1 task no longer exists.")
+            else -> add("${message.missing} tasks no longer exist.")
+        }
+    }.joinToString(" ")
+
     private fun writeFailedText(write: ListWrite): String = when (write) {
         is ListWrite.AddItem -> "Couldn't add “${PlannerText.shortTitle(write.title)}”."
-        is ListWrite.AddExtra -> "Couldn't add “${PlannerText.shortTitle(write.title)}”."
         is ListWrite.SetChecked -> updateFailed(write.title)
         is ListWrite.MoveItem -> "Couldn't move “${PlannerText.shortTitle(write.title)}”."
         is ListWrite.DeleteItem -> deleteFailed(write.title)
         is ListWrite.DeleteList -> deleteFailed(write.name)
-        is ListWrite.RemoveExtra -> "Couldn't remove “${PlannerText.shortTitle(write.title)}”."
         is ListWrite.Schedule -> "Couldn't schedule “${PlannerText.shortTitle(write.title)}”."
         is ListWrite.Import -> "Couldn't add the tasks."
-        is ListWrite.SetSkipped -> updateFailed(write.title)
-        is ListWrite.SetBought -> updateFailed(write.title)
-        is ListWrite.StartTrip, is ListWrite.SetPhase, is ListWrite.FinishTrip -> CHANGE_FAILED
     }
 
     private fun updateFailed(title: String) = "Couldn't update “${PlannerText.shortTitle(title)}”."

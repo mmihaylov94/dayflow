@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "sequence": 77,
+  "recorded_at": "2026-12-07T07:00:07.600Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D035",
+    "worker_id": "W-tests",
+    "mode": "resume",
+    "role": "dayflow-test-writer",
+    "runtime_id": "ad59d570ca8f847e4",
+    "profile": {
+      "model": "sonnet",
+      "effort": "high"
+    },
+    "phase": "follow-up F001 repair round 1",
+    "group": "G-F1-4",
+    "dependencies": [
+      "D032",
+      "D033",
+      "D034"
+    ],
+    "ownership": [
+      "androidHostTest data/TaskSplitContentUnitTest.kt"
+    ],
+    "snapshot": "885ed5f4ae141705cbc39b9026919e0a0a4df1bbe63fc902ae1e424ffb4a2ac6",
+    "prompt_path": "follow-ups/F001/agents/035-test-writer-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "follow-ups/F001/agents/035-test-writer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "8fbb0ab0b11631e6a6b976c93ff1ec8fe2903d609891ad0202cfa72bf835cc0d"
+  }
+}

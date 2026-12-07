@@ -208,7 +208,7 @@ class TaskMigrationTest {
         databases.close(database)
 
         assertEquals(4L, rowCount(name))
-        assertEquals(5L, userVersion(name))
+        assertEquals(6L, userVersion(name))
     }
 
     private fun draftFor(
@@ -232,7 +232,7 @@ class TaskMigrationTest {
 
         val database = databases.open(name)
 
-        // AC-73: the v1 file reaches v5 with the four Lists tables empty and usable (the Lists migration test covers v4).
+        // AC-73: the v1 file reaches v6 with the Lists and checklist tables empty and usable (the Lists migration test covers v4).
         database.assertListTablesAreNewAndUsable(clock)
     }
 }

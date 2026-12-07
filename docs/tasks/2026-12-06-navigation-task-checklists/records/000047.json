@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 47,
+  "recorded_at": "2026-12-07T04:58:59.568Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "Verification wave 1 joined; repair round 1 and docs apply",
+    "next_action": "Repairs by A (findings 1, 3) and B (findings 4, 5) and the docs apply run in parallel; then the test writer adds regression and fake-parity tests and runs the full build; then a targeted re-review.",
+    "open_items": [
+      "Review findings 1-5 accepted (reviews/002-verify-wave.md)",
+      "Device acceptance and screenshots pending",
+      "Owner review: C-1, C-4, P-33"
+    ],
+    "summary": "Build passed on the frozen snapshot (1373 tests). Review: pass with optional fixes. Docs draft received (D021)."
+  },
+  "evidence": null
+}

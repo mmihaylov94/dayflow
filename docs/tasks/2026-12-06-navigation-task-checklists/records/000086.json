@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "sequence": 86,
+  "recorded_at": "2026-12-07T07:07:54.753Z",
+  "event": {
+    "type": "delivery",
+    "state": "published",
+    "evidence_path": "follow-ups/F001/evidence/006-publication.md",
+    "head_sha": "2636acee502fa2ea8e1ed0de713dcd5479db0e2d",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/22",
+    "open_items": [
+      "Owner review of PR #22, S-F1-2 and the parent P-33, C-1, C-4, C-2 items",
+      "Spoken TalkBack (deferred by the owner)",
+      "Final agent-audit export after capture stops",
+      "F001 audit closure commit CI and ready transition: see PR #22 for the final head"
+    ]
+  },
+  "evidence": {
+    "path": "follow-ups/F001/evidence/006-publication.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "775b9fcc7f6abcd1e2d448b9dc925123b75a0b34f17caab93515d504277d79ee"
+  }
+}

@@ -17,27 +17,33 @@ class WeekHeaderLabelsTest {
 
     @Test
     fun theCurrentWeekIsNamedByItsRangeAndCurrentWeek() {
-        assertEquals("21 to 27 December 2026, current week", describeWeekHeader(current, current))
+        assertEquals("21 to 27 December 2026, Current week", describeWeekHeader(current, current))
     }
 
     @Test
-    fun anyOtherWeekIsNamedByItsRangeAndTheReturnAction() {
-        assertEquals("28 December 2026 to 3 January 2027, Return to current week", describeWeekHeader(current.next(), current))
-        assertEquals("14 to 20 December 2026, Return to current week", describeWeekHeader(current.previous(), current))
+    fun theNeighbouringWeeksAreLabelledNextAndPreviousAndOfferTheReturnAction() {
+        assertEquals("28 December 2026 to 3 January 2027, Next week, Return to current week", describeWeekHeader(current.next(), current))
+        assertEquals("14 to 20 December 2026, Previous week, Return to current week", describeWeekHeader(current.previous(), current))
+    }
+
+    @Test
+    fun aWeekTwoOrMoreWeeksAwayHasOnlyItsRangeAndTheReturnAction() {
         assertEquals("4 to 10 January 2027, Return to current week", describeWeekHeader(current.next().next(), current))
+        assertEquals("7 to 13 December 2026, Return to current week", describeWeekHeader(current.previous().previous(), current))
     }
 
     @Test
-    fun theHeaderNameHasNoRelativeLabelsOtherThanTheTwoSuffixes() {
+    fun onlyTheCurrentWeekAndItsTwoNeighboursCarryARelativeLabel() {
         val names = (-3..3).map { offset ->
             var w = current
             repeat(kotlin.math.abs(offset)) { w = if (offset < 0) w.previous() else w.next() }
             describeWeekHeader(w, current)
         }
 
-        assertEquals(1, names.count { it.endsWith(", current week") })
+        assertEquals(1, names.count { it.endsWith(", Current week") })
+        assertEquals(1, names.count { it.contains(", Next week") })
+        assertEquals(1, names.count { it.contains(", Previous week") })
         assertEquals(6, names.count { it.endsWith(", Return to current week") })
-        assertEquals(0, names.count { it.contains("Next week") || it.contains("Last week") })
     }
 
     // describeRepeatRule

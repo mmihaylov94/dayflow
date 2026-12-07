@@ -123,12 +123,12 @@ class PlannerRowsDueTest {
     // The "Due today" subtitle (prompt 002 item 4)
 
     @Test
-    fun theDueLabelShowsOnCategoryRowsAndOverdueRowsButNotInTheDueTodayOverview() {
+    fun theDateStyleIsWeekdayOnCategoryRowsDateWhenOverdueAndNoneUnderDueToday() {
         val t = task("t")
 
-        assertTrue(PlannerRow.TaskItem(t).showsDueLabel())
-        assertTrue(PlannerRow.DueItem(t, DueSection.OVERDUE).showsDueLabel())
-        assertFalse(PlannerRow.DueItem(t, DueSection.TODAY).showsDueLabel())
+        assertTrue(RowDateStyle.WEEKDAY == PlannerRow.TaskItem(t).dateStyle())
+        assertTrue(RowDateStyle.DATE == PlannerRow.DueItem(t, DueSection.OVERDUE).dateStyle())
+        assertEquals(RowDateStyle.NONE, PlannerRow.DueItem(t, DueSection.TODAY).dateStyle())
     }
 
     @Test

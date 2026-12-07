@@ -7,6 +7,7 @@ import app.dayflow.task.Task
 import app.dayflow.task.TaskDeleted
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskInputRejected
+import app.dayflow.task.TaskInputError
 import app.dayflow.task.TaskNotFound
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
@@ -260,7 +261,7 @@ class TaskSeriesOperationsTest {
         val seriesBefore = harness.series()
 
         val edited = assertIs<TaskUpdated>(
-            repository.editTask(stopped.id, draftOf(stopped).copy(title = "Renamed", dueDate = date("2026-12-21")), ChangeScope.THIS_AND_FOLLOWING),
+            repository.editTask(stopped.id, draftOf(stopped).copy(title = "Renamed", dueDate = date("2026-12-21"), weekStart = WeekStart.containing(date("2026-12-21"))), ChangeScope.THIS_AND_FOLLOWING),
         ).task
 
         assertEquals("Renamed", edited.title)
@@ -429,20 +430,23 @@ class TaskSeriesOperationsTest {
     }
 
     @Test
-    fun aWeekOnlyChangeWithThisAndFollowingJustUpdatesTheRow() = runTest {
+    fun aWeekOnlyChangeToAWeekExcludingTheDueDateIsRejectedAndWritesNothing() = runTest {
+        // Plan 003: a row's week can no longer change on its own while it has a deadline, so there is no week-only split.
         weeklyFixture()
         val target = on("2026-12-12")
         val (tasksBefore, seriesBefore) = state()
         harness.clock.advanceBy(1.minutes)
 
-        val moved = assertIs<TaskUpdated>(
-            repository.editTask(target.id, draftOf(target).copy(weekStart = WeekStart.containing(date("2026-12-21"))), ChangeScope.THIS_AND_FOLLOWING),
-        ).task
+        val result = repository.editTask(
+            target.id,
+            draftOf(target).copy(weekStart = WeekStart.containing(date("2026-12-21"))),
+            ChangeScope.THIS_AND_FOLLOWING,
+        )
 
-        assertEquals(WeekStart.containing(date("2026-12-21")), moved.weekStart)
-        assertEquals(target.occurrence, moved.occurrence)
+        val rejected = assertIs<TaskInputRejected>(result)
+        assertEquals(listOf(TaskInputError.DueOutsideWeek(WeekStart.containing(date("2026-12-21")), date("2026-12-12"))), rejected.errors)
         assertEquals(seriesBefore, harness.series())
-        assertEquals(tasksBefore.filter { it.id != target.id }, allTasks().filter { it.id != target.id })
+        assertEquals(tasksBefore, allTasks())
     }
 
     @Test
@@ -480,7 +484,7 @@ class TaskSeriesOperationsTest {
         val target = on("2026-12-12")
 
         val moved = assertIs<TaskUpdated>(
-            repository.editTask(target.id, draftOf(target).copy(dueDate = date("2026-12-19")), ChangeScope.THIS_AND_FOLLOWING),
+            repository.editTask(target.id, draftOf(target).copy(dueDate = date("2026-12-19"), weekStart = WeekStart.containing(date("2026-12-19"))), ChangeScope.THIS_AND_FOLLOWING),
         ).task
 
         val onAnchor = allTasks().filter { it.dueDate == date("2026-12-19") }

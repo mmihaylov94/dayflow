@@ -32,14 +32,30 @@ fun formatWeekRangeForDisplay(week: WeekStart): String =
 /** The screen-reader form of [formatWeekRange], for example "7 to 13 December 2026". */
 fun describeWeekRange(week: WeekStart): String = formatRange(week, MonthNames.ENGLISH_FULL, " to ", ' ')
 
+/** Where a week lies relative to the current one, for the header's label under the range (AC-83). */
+enum class RelativeWeek { CURRENT, NEXT, PREVIOUS }
+
 /**
- * The compact header range's accessible name (AC-18, F-11): the spoken range, then ", current week" on the current
- * week, or ", Return to current week" (its tap action) on any other week.
+ * [selected] relative to [current]: the same week, the one after or the one before; null for two or more weeks away.
+ * Works on Mondays, so a year boundary needs no special case.
  */
-fun describeWeekHeader(selected: WeekStart, current: WeekStart): String {
-    val suffix = if (selected == current) PlannerText.CURRENT_WEEK_SUFFIX else PlannerText.RETURN_TO_CURRENT_WEEK
-    return "${describeWeekRange(selected)}, $suffix"
+fun relativeWeek(selected: WeekStart, current: WeekStart): RelativeWeek? = when (selected) {
+    current -> RelativeWeek.CURRENT
+    current.next() -> RelativeWeek.NEXT
+    current.previous() -> RelativeWeek.PREVIOUS
+    else -> null
 }
+
+/**
+ * The compact header range's accessible name (AC-83): the spoken range, then the relative label when there is one, then
+ * the return action away from the current week, for example "7 to 13 December 2026, Current week" or
+ * "14 to 20 December 2026, Next week, Return to current week".
+ */
+fun describeWeekHeader(selected: WeekStart, current: WeekStart): String = buildList {
+    add(describeWeekRange(selected))
+    relativeWeek(selected, current)?.let { add(PlannerText.relativeWeekLabel(it)) }
+    if (selected != current) add(PlannerText.RETURN_TO_CURRENT_WEEK)
+}.joinToString(", ")
 
 /**
  * A task row's due label (AC-21, C-4): "Due today"; "Due Fri 11 Dec" for any other date; "Overdue · 4 Dec" for an
@@ -54,6 +70,9 @@ fun formatDueLabel(due: LocalDate, today: LocalDate, completed: Boolean): String
         else -> PlannerText.dueOn((if (withYear) WEEKDAY_DAY_MONTH_YEAR else WEEKDAY_DAY_MONTH).format(due))
     }
 }
+
+/** A date without the year, for example "Fri 11 Dec": the deadline in conflict notices. */
+fun formatShortDate(date: LocalDate): String = WEEKDAY_DAY_MONTH.format(date)
 
 /** The editor's due-date value, always with the year, for example "Fri 11 Dec 2026". */
 fun formatEditorDate(date: LocalDate): String = WEEKDAY_DAY_MONTH_YEAR.format(date)

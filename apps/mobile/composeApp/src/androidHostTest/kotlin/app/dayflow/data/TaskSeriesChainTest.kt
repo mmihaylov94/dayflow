@@ -324,7 +324,7 @@ class TaskSeriesChainTest {
         assertIs<TaskUpdated>(
             repository.editTask(
                 target.id,
-                draftOf(target).copy(dueDate = date("2026-01-02"), weekStart = WeekStart.containing(date("2026-12-10"))),
+                draftOf(target).copy(dueDate = date("2026-01-02"), weekStart = WeekStart.containing(date("2026-01-02"))),
                 ChangeScope.THIS_AND_FOLLOWING,
             ),
         )

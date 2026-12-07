@@ -6,7 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Schema v4 row of the `tasks` table. Primitives only; [toTask] maps it to the domain [app.dayflow.task.Task].
+ * Schema v6 row of the `tasks` table. Primitives only; [toTask] maps it to the domain [app.dayflow.task.Task].
  *
  * - [categoryId] is the catalog `Category.id`, never the enum name or ordinal.
  * - [weekStart] is the ISO-8601 Monday (`yyyy-MM-dd`) of the assigned week, or null for an Inbox task. The repository
@@ -21,6 +21,8 @@ import androidx.room.PrimaryKey
  *   so text order is time order). It is resolved to an instant only when it is scheduled.
  * - [reopenedAt] is the instant (epoch milliseconds UTC) the task was last reopened, or null if it never was. Only the
  *   reopen statement writes it; every other update keeps it, and new rows start with null.
+ * - [contentMode] is the stable `TaskContentMode.id` (`notes`, `checklist`): what the Notes slot stores (U-2). A
+ *   checklist task keeps [notes] null and its items in `task_checklist_items`; a notes task has no items.
  */
 @Entity(
     tableName = "tasks",
@@ -46,4 +48,8 @@ data class TaskEntity(
     @ColumnInfo(name = "occurrence_date") val occurrenceDate: String? = null,
     @ColumnInfo(name = "reminder_at") val reminderAt: String? = null,
     @ColumnInfo(name = "reopened_at") val reopenedAt: Long? = null,
+    @ColumnInfo(name = "content_mode", defaultValue = "'notes'") val contentMode: String = CONTENT_MODE_NOTES,
 )
+
+/** The stored `content_mode` of a notes task, also the column default for rows from before schema v6. */
+internal const val CONTENT_MODE_NOTES = "notes"

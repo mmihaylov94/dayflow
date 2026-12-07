@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 81,
+  "recorded_at": "2026-12-07T07:00:46.002Z",
+  "event": {
+    "type": "result",
+    "dispatch_id": "D037",
+    "outcome": "completed",
+    "result_path": "follow-ups/F001/agents/037-docs-updater-result.md",
+    "runtime_id": "ac7098b5888a170f8"
+  },
+  "evidence": {
+    "path": "follow-ups/F001/agents/037-docs-updater-result.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "deebbd0aab0107344fc41167b847c2d21c2f4a3bfec47c20584727518dbf6f8c"
+  }
+}

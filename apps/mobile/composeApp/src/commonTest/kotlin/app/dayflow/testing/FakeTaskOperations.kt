@@ -1,9 +1,20 @@
 package app.dayflow.testing
 
 import app.dayflow.data.TaskOperations
+import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
+import app.dayflow.task.ChecklistDraftItem
+import app.dayflow.task.ChecklistItem
+import app.dayflow.task.ChecklistItemId
+import app.dayflow.task.ChecklistItemNotFound
+import app.dayflow.task.ChecklistItemResult
+import app.dayflow.task.ChecklistItemUnchanged
+import app.dayflow.task.ChecklistItemUpdated
+import app.dayflow.task.ChecklistProgress
 import app.dayflow.task.CreateTaskResult
+import app.dayflow.task.DeadlineChoice
+import app.dayflow.task.DeadlineConflicts
 import app.dayflow.task.DeleteTaskResult
 import app.dayflow.task.EditTaskResult
 import app.dayflow.task.MoveTasksResult
@@ -12,30 +23,43 @@ import app.dayflow.task.RepeatRule
 import app.dayflow.task.SeriesId
 import app.dayflow.task.Task
 import app.dayflow.task.TaskChangeResult
+import app.dayflow.task.TaskChecklist
 import app.dayflow.task.TaskCompletedOrder
 import app.dayflow.task.TaskCreated
+import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskDeleted
 import app.dayflow.task.TaskDisplayOrder
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskDueOrder
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInboxOrder
+import app.dayflow.task.TaskInputError
 import app.dayflow.task.TaskInputRejected
 import app.dayflow.task.TaskInputValidationResult
 import app.dayflow.task.TaskNotFound
 import app.dayflow.task.TaskReviewOrder
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
+import app.dayflow.task.TasksMoved
 import app.dayflow.task.WeekStart
+import app.dayflow.task.checklistStructure
+import app.dayflow.task.contains
+import app.dayflow.task.deadlineFitsWeek
 import app.dayflow.task.draftReminderFitsTemplate
+import app.dayflow.task.planCompletion
+import app.dayflow.task.planReopen
+import app.dayflow.task.planTick
 import app.dayflow.task.reminderMinute
+import app.dayflow.task.shiftedReminder
 import app.dayflow.task.takesReminderTemplateFromDraft
+import app.dayflow.task.validateTaskDraft
 import app.dayflow.task.validateTaskInput
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -51,9 +75,20 @@ import kotlinx.datetime.LocalDateTime
  * to a new series or stops its series, [prepareOccurrences] generates nothing and [deleteTask] removes only the target
  * row. Series reminder templates are not stored, but their window precondition is checked. Series-wide effects are
  * proved by the repository tests.
+ *
+ * Plan 003 behaviour shared with the repository (parity-tested): the write boundary applies [validateTaskDraft] and
+ * [moveTasks] applies the week rule with [shiftedReminder]; a checklist task keeps its items here, ticks and drafts go
+ * through the pure planners ([planCompletion], [planTick], [planReopen]) and a save never writes a tick. Series
+ * templates for checklists are not modelled (see above). A reopen leaves [Task.reopenedAt] unchanged here, as before.
  */
 class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("2026-12-07T09:00:00Z"))) : TaskOperations {
     private val store = MutableStateFlow<List<Task>>(emptyList())
+
+    /** Items of every checklist task, keyed by task. A checklist task always has an entry, possibly empty. */
+    private val checklists = MutableStateFlow<Map<TaskId, List<ChecklistItem>>>(emptyMap())
+
+    /** What [observeChecklistTemplates] emits. [FakeListOperations] keeps it in step with its Checklist lists. */
+    private val templates = MutableStateFlow<List<ChecklistTemplate>>(emptyList())
 
     /** What [observeWeek] collections see: [store], except while [holdEmissions] withholds changes. */
     private val published = MutableStateFlow<List<Task>>(emptyList())
@@ -107,6 +142,26 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
     /** (ids, week) passed to [moveTasks], in call order. */
     val moveRequests = mutableListOf<Pair<Set<TaskId>, WeekStart?>>()
 
+    /** The deadline choices passed to [moveTasks], in call order. */
+    val moveDeadlineRequests = mutableListOf<Map<TaskId, DeadlineChoice>>()
+
+    /** Calls and (id, checked) requests of [setChecklistItemChecked], in call order. */
+    var tickCalls = 0
+        private set
+    val tickRequests = mutableListOf<Pair<ChecklistItemId, Boolean>>()
+
+    /** When set, [setChecklistItemChecked] waits for it before doing anything else. */
+    var tickGate: CompletableDeferred<Unit>? = null
+
+    /** Thrown, one per call, by [setChecklistItemChecked] after its gate and before any read or write. */
+    val tickFailures = ArrayDeque<Throwable>()
+
+    /** When set, each collection of [observeTaskChecklist] waits for it before emitting, so the checklist stays loading. */
+    var checklistLoadGate: CompletableDeferred<Unit>? = null
+
+    /** Thrown, one per collection, by [observeTaskChecklist] before it emits: the checklist fails to load. */
+    val checklistLoadFailures = ArrayDeque<Throwable>()
+
     /** When set, [moveTasks] waits for it before doing anything else. */
     var moveGate: CompletableDeferred<Unit>? = null
 
@@ -159,6 +214,20 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         write(store.value + tasks)
     }
 
+    /** Seeds [task] as a checklist task with [items] (positions are renumbered in the order given). */
+    fun seedChecklistTask(task: Task, items: List<ChecklistItem>) {
+        checklists.value = checklists.value + (task.id to items.mapIndexed { index, item -> item.copy(position = index) })
+        seed(task.copy(contentMode = TaskContentMode.CHECKLIST))
+    }
+
+    /** The checklist items of [id] in position order; empty for a notes task or a missing one. */
+    fun checklistOf(id: TaskId): List<ChecklistItem> = checklists.value[id].orEmpty().sortedBy { it.position }
+
+    /** Replaces the templates [observeChecklistTemplates] emits. */
+    fun setTemplates(value: List<ChecklistTemplate>) {
+        templates.value = value
+    }
+
     /** Makes new collections of [week] wait before their first emission until the returned gate completes. */
     fun gateWeek(week: WeekStart): CompletableDeferred<Unit> = CompletableDeferred<Unit>().also { weekGates[week] = it }
 
@@ -202,17 +271,116 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
 
     override suspend fun getTask(id: TaskId): Task? = find(id)
 
-    override suspend fun moveTasks(ids: Set<TaskId>, week: WeekStart?): MoveTasksResult {
+    override suspend fun moveTasks(
+        ids: Set<TaskId>,
+        week: WeekStart?,
+        deadlines: Map<TaskId, DeadlineChoice>,
+    ): MoveTasksResult {
         moveCalls++
         moveRequests += ids to week
+        moveDeadlineRequests += deadlines
         moveGate?.await()
         moveFailures.removeFirstOrNull()?.let { throw it }
         val found = ids.sortedBy { it.value }.mapNotNull(::find)
         if (week == null) found.forEach(::requireMayLeaveWeek)
+        val missing = ids - found.mapTo(mutableSetOf()) { it.id }
+        // Plan 003 section 9: a task whose week changes needs a deadline inside the destination week. A move to the Inbox
+        // never conflicts. A choice is valid when it is SetTo a date inside the week, or Clear for a task outside a series.
+        // As the repository applies it, a choice applies to every moving row, not only one that needs it: SetTo must name
+        // a date in the week, Clear is not allowed for a series row, and a row without a choice must already fit.
+        val choices = if (week == null) emptyMap() else deadlines
+        val toMove = found.filter { it.weekStart != week }
+        val unresolved = if (week == null) {
+            emptyList()
+        } else {
+            toMove.filter { task ->
+                when (val choice = choices[task.id]) {
+                    null -> !deadlineFitsWeek(week, task.dueDate)
+                    is DeadlineChoice.SetTo -> !week.contains(choice.date)
+                    DeadlineChoice.Clear -> task.occurrence != null
+                }
+            }
+        }
+        if (unresolved.isNotEmpty()) return DeadlineConflicts(unresolved, missing)
         val now = clock.now()
-        val moved = found.map { if (it.weekStart == week) it else it.copy(weekStart = week, updatedAt = now) }
+        val moved = found.map { task ->
+            if (task.weekStart == week) return@map task
+            val moveTo = task.copy(weekStart = week, updatedAt = now)
+            when (val choice = choices[task.id]) {
+                is DeadlineChoice.SetTo ->
+                    moveTo.copy(dueDate = choice.date, reminderAt = shiftedReminder(task.reminderAt, task.dueDate, choice.date))
+                DeadlineChoice.Clear -> moveTo.copy(dueDate = null)
+                null -> moveTo
+            }
+        }
         if (moved != found) write(store.value.map { task -> moved.firstOrNull { it.id == task.id } ?: task })
-        return MoveTasksResult(moved, ids - found.mapTo(mutableSetOf()) { it.id })
+        return TasksMoved(moved.map { find(it.id) ?: it }, missing)
+    }
+
+    override fun observeTaskChecklist(id: TaskId): Flow<TaskChecklist?> = flow {
+        checklistLoadGate?.await()
+        checklistLoadFailures.removeFirstOrNull()?.let { throw it }
+        emitAll(
+            combine(published, checklists) { all, items ->
+                all.firstOrNull { it.id == id }?.let { TaskChecklist(id, items[id].orEmpty().sortedBy { item -> item.position }) }
+            }.distinctUntilChanged(),
+        )
+    }
+
+    override fun observeChecklistTemplates(): Flow<List<ChecklistTemplate>> = templates
+
+    override suspend fun setChecklistItemChecked(id: ChecklistItemId, checked: Boolean): ChecklistItemResult {
+        tickCalls++
+        tickRequests += id to checked
+        tickGate?.await()
+        tickFailures.removeFirstOrNull()?.let { throw it }
+        val (taskId, items) = checklists.value.entries.firstOrNull { (_, list) -> list.any { it.id == id } }
+            ?: return ChecklistItemNotFound(id)
+        val task = checkNotNull(find(taskId)) { "Checklist of missing task $taskId" }
+        val plan = planTick(items, id, checked, clock.now())
+        // As the repository does: on a task that is already completed the item is not flagged as ticked by completion.
+        val completes = plan.completes && !task.isCompleted
+        val after = if (plan.completes && !completes) {
+            plan.items.map { if (it.id == id) it.copy(checkedByCompletion = false) else it }
+        } else {
+            plan.items
+        }
+        if (after == items) return ChecklistItemUnchanged(task, items.first { it.id == id })
+        setItems(taskId, after)
+        var result = task
+        if (completes) result = replace(task.copy(completedAt = clock.now(), updatedAt = clock.now()))
+        if (plan.reopens && task.isCompleted) result = replace(task.copy(completedAt = null, updatedAt = clock.now()))
+        if (result == task) result = replace(task) // progress changed
+        return ChecklistItemUpdated(result, after.first { it.id == id })
+    }
+
+    /**
+     * Completes [id] for a linked List item ([FakeListOperations]) exactly as [completeTask] does, but without counting
+     * as a planner call, without the planner's gate and without its queued failures.
+     */
+    internal fun completeLinked(id: TaskId): TaskChangeResult = applyChange(id, ::completed)
+
+    /** Reopens [id] for a linked List item ([FakeListOperations]); see [completeLinked]. */
+    internal fun reopenLinked(id: TaskId): TaskChangeResult = applyChange(id, ::reopened)
+
+    /** Replaces the templates [observeChecklistTemplates] emits; used by [FakeListOperations]. */
+    internal fun publishTemplates(value: List<ChecklistTemplate>) = setTemplates(value)
+
+    private fun completed(stored: Task): Task? {
+        if (stored.isCompleted) return null
+        setItems(stored.id, planCompletion(checklists.value[stored.id].orEmpty(), clock.now()))
+        return stored.copy(completedAt = clock.now(), updatedAt = clock.now())
+    }
+
+    private fun reopened(stored: Task): Task? {
+        if (!stored.isCompleted) return null
+        setItems(stored.id, planReopen(checklists.value[stored.id].orEmpty()))
+        return stored.copy(completedAt = null, updatedAt = clock.now())
+    }
+
+    private fun setItems(taskId: TaskId, items: List<ChecklistItem>) {
+        if (taskId !in checklists.value) return
+        checklists.value = checklists.value + (taskId to items)
     }
 
     override suspend fun prepareOccurrences(today: LocalDate, through: LocalDate) {
@@ -229,16 +397,17 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         saveGate?.await()
         saveFailures.removeFirstOrNull()?.let { throw it }
         scriptedRejections.removeFirstOrNull()?.let { return it }
-        val input = when (val result = validateTaskInput(draft.title, draft.categoryId, draft.notes)) {
-            is TaskInputValidationResult.Invalid -> return TaskInputRejected(result.errors)
-            is TaskInputValidationResult.Valid -> result
-        }
+        // Notes are validated only in Notes mode (U-2); the repository does the same.
+        val result = validateTaskInput(draft.title, draft.categoryId, notesToValidate(draft))
+        rejection((result as? TaskInputValidationResult.Invalid)?.errors.orEmpty(), draft, null)?.let { return it }
+        val input = result as TaskInputValidationResult.Valid
+        val isChecklist = draft.contentMode == TaskContentMode.CHECKLIST
         val now = clock.now()
         val task = Task(
             id = TaskId("task-${(++nextId).toString().padStart(4, '0')}"),
             title = input.title,
             category = input.category,
-            notes = input.notes,
+            notes = if (isChecklist) null else input.notes,
             weekStart = draft.weekStart,
             createdAt = now,
             updatedAt = now,
@@ -246,9 +415,41 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             dueDate = draft.dueDate,
             occurrence = draft.repeat?.let { rule -> newOccurrence(draft.dueDate!!, rule) },
             reminderAt = draft.reminderAt?.let(::reminderMinute),
+            contentMode = draft.contentMode,
         )
+        // Atomic like the repository: a reused item id fails before anything is stored.
+        val items = if (isChecklist) itemsFor(task.id, draft.checklist, emptyList()) else null
+        if (items != null) checklists.value = checklists.value + (task.id to items)
         write(store.value + task)
-        return TaskCreated(task)
+        return TaskCreated(find(task.id)!!)
+    }
+
+    private fun notesToValidate(draft: TaskDraft): String? = if (draft.contentMode == TaskContentMode.CHECKLIST) null else draft.notes
+
+    private fun rejection(inputErrors: List<TaskInputError>, draft: TaskDraft, stored: Task?): TaskInputRejected? {
+        val errors = (inputErrors + validateTaskDraft(draft, stored)).sortedBy { it.field.ordinal }
+        return errors.takeIf { it.isNotEmpty() }?.let(::TaskInputRejected)
+    }
+
+    /**
+     * The items a save stores for [taskId]: new ids are inserted unchecked, existing ids keep their tick and flag and
+     * take only the new title and position. Throws, writing nothing, when an id repeats in the draft or belongs to
+     * another task (the repository's ABORT on a reused id).
+     */
+    private fun itemsFor(
+        taskId: TaskId,
+        draft: List<ChecklistDraftItem>,
+        current: List<ChecklistItem>,
+    ): List<ChecklistItem> {
+        check(draft.map { it.id }.toSet().size == draft.size) { "Duplicate checklist item id in the draft" }
+        val others = checklists.value.filterKeys { it != taskId }.values.flatten().map { it.id }.toSet()
+        check(draft.none { it.id in others }) { "Checklist item id already belongs to another task" }
+        val byId = current.associateBy { it.id }
+        return draft.mapIndexed { index, item ->
+            val existing = byId[item.id]
+            existing?.copy(title = item.title.trim(), position = index)
+                ?: ChecklistItem(item.id, item.title.trim(), index, null, false, item.sourceListId, item.sourceItemId)
+        }
     }
 
     override suspend fun editTask(id: TaskId, draft: TaskDraft, scope: ChangeScope): EditTaskResult {
@@ -271,18 +472,32 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             requireTemplateInWindow(stored, draft, scope)
         }
         scriptedRejections.removeFirstOrNull()?.let { return it }
-        val input = when (val result = validateTaskInput(draft.title, draft.categoryId, draft.notes)) {
-            is TaskInputValidationResult.Invalid -> return TaskInputRejected(result.errors)
-            is TaskInputValidationResult.Valid -> result
-        }
-        if (stored == null) return TaskNotFound(id)
+        val result = validateTaskInput(draft.title, draft.categoryId, notesToValidate(draft))
+        val inputErrors = (result as? TaskInputValidationResult.Invalid)?.errors.orEmpty()
+        // A task deleted elsewhere is not found; the week rule needs the stored row, so with valid input it never runs
+        // for a missing row. Invalid input is still rejected, with the week rule judged against no stored row.
+        if (stored == null && inputErrors.isEmpty()) return TaskNotFound(id)
+        rejection(inputErrors, draft, stored)?.let { return it }
+        val input = result as TaskInputValidationResult.Valid
+        checkNotNull(stored)
+        val isChecklist = draft.contentMode == TaskContentMode.CHECKLIST
+        val currentItems = checklistOf(id)
+        val newItems = if (isChecklist) itemsFor(id, draft.checklist, currentItems) else emptyList()
+        val inserted = newItems.any { item -> currentItems.none { it.id == item.id } }
+        // I5: a save that adds an item to a completed task reopens it and unticks the items its completion ticked.
+        val reopens = stored.isCompleted && inserted
+        val storedItems = if (reopens) planReopen(newItems) else newItems
+        val structureChanged = stored.contentMode != draft.contentMode ||
+            checklistStructure(newItems) != checklistStructure(currentItems)
         val fields = stored.copy(
             title = input.title,
             category = input.category,
-            notes = input.notes,
+            notes = if (isChecklist) null else input.notes,
             weekStart = draft.weekStart,
             dueDate = draft.dueDate,
             reminderAt = draft.reminderAt?.let(::reminderMinute),
+            contentMode = draft.contentMode,
+            completedAt = if (reopens) null else stored.completedAt,
         )
         val edited = when {
             // Plain update (a stopped series link is kept as history), or the task becomes recurring.
@@ -291,7 +506,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             scope == ChangeScope.THIS_OCCURRENCE -> fields
             // "This and following" with no series-wide change (at most the week changed) only updates the row.
             fields.title == stored.title && fields.category == stored.category && fields.notes == stored.notes &&
-                fields.dueDate == stored.dueDate && fields.reminderAt == stored.reminderAt &&
+                fields.dueDate == stored.dueDate && fields.reminderAt == stored.reminderAt && !structureChanged &&
                 repeat == repeating.rule -> fields
             // Split: the row moves to a new series anchored at its occurrence date when the due date is unchanged (R-4;
             // the row keeps its own due date), else at the new due date.
@@ -302,22 +517,29 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             // Stop: the series ends at this occurrence.
             else -> fields.copy(occurrence = repeating.copy(seriesUntil = repeating.occurrenceDate))
         }
-        if (edited == stored) return TaskUnchanged(stored)
-        return TaskUpdated(replace(edited.copy(updatedAt = clock.now())))
+        // A checklist-mode edit that only renames or reorders items is still a change; a notes task has no items.
+        val itemsChanged = storedItems != currentItems
+        if (edited.copy(checklistProgress = stored.checklistProgress) == stored && !itemsChanged) return TaskUnchanged(stored)
+        if (isChecklist) {
+            checklists.value = checklists.value + (id to storedItems)
+        } else {
+            checklists.value = checklists.value - id
+        }
+        return TaskUpdated(replace(edited.copy(updatedAt = clock.now(), checklistProgress = null)))
     }
 
     override suspend fun completeTask(id: TaskId): TaskChangeResult {
         completeCalls++
-        return change(id) { stored ->
-            if (stored.isCompleted) null else stored.copy(completedAt = clock.now(), updatedAt = clock.now())
-        }
+        changeGate?.await()
+        changeFailures.removeFirstOrNull()?.let { throw it }
+        return applyChange(id, ::completed)
     }
 
     override suspend fun reopenTask(id: TaskId): TaskChangeResult {
         reopenCalls++
-        return change(id) { stored ->
-            if (!stored.isCompleted) null else stored.copy(completedAt = null, updatedAt = clock.now())
-        }
+        changeGate?.await()
+        changeFailures.removeFirstOrNull()?.let { throw it }
+        return applyChange(id, ::reopened)
     }
 
     override suspend fun deleteTask(id: TaskId, scope: ChangeScope): DeleteTaskResult {
@@ -327,22 +549,28 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         deleteGate?.await()
         deleteFailures.removeFirstOrNull()?.let { throw it }
         find(id) ?: return TaskNotFound(id)
+        checklists.value = checklists.value - id // no orphan items
         write(store.value.filterNot { it.id == id })
         return TaskDeleted(id)
     }
 
-    /** Applies [update] (null means no-op) after the gate and queued failure, with D-17 no-op semantics. */
-    private suspend fun change(id: TaskId, update: (Task) -> Task?): TaskChangeResult {
-        changeGate?.await()
-        changeFailures.removeFirstOrNull()?.let { throw it }
+    /** Applies [update] (null means no-op) with D-17 no-op semantics. */
+    private fun applyChange(id: TaskId, update: (Task) -> Task?): TaskChangeResult {
         val stored = find(id) ?: return TaskNotFound(id)
         val changed = update(stored) ?: return TaskUnchanged(stored)
         return TaskUpdated(replace(changed))
     }
 
+    /** A checklist task's progress follows its items; tasks without an items entry are stored as given. */
+    private fun withProgress(task: Task): Task {
+        val items = checklists.value[task.id] ?: return task
+        return task.copy(checklistProgress = ChecklistProgress(items.count { it.isChecked }, items.size))
+    }
+
     private fun write(list: List<Task>) {
-        store.value = list
-        if (!holdEmissions) published.value = list
+        val withProgress = list.map(::withProgress)
+        store.value = withProgress
+        if (!holdEmissions) published.value = withProgress
     }
 
     private fun find(id: TaskId): Task? = store.value.firstOrNull { it.id == id }
@@ -367,9 +595,20 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
 
     private fun replace(task: Task): Task {
         write(store.value.map { if (it.id == task.id) task else it })
-        return task
+        return find(task.id) ?: task
     }
 }
+
+/** Builds a stored checklist item for tests; [position] is renumbered by [FakeTaskOperations.seedChecklistTask]. */
+fun testChecklistItem(
+    id: String,
+    title: String = "Item $id",
+    position: Int = 0,
+    checkedAt: Instant? = null,
+    checkedByCompletion: Boolean = false,
+    sourceListId: String? = null,
+    sourceItemId: String? = null,
+): ChecklistItem = ChecklistItem(ChecklistItemId(id), title, position, checkedAt, checkedByCompletion, sourceListId, sourceItemId)
 
 /** Builds a stored [Task] for tests; [createdAt] doubles as [Task.updatedAt]. */
 fun testTask(
@@ -383,6 +622,9 @@ fun testTask(
     dueDate: LocalDate? = null,
     occurrence: Occurrence? = null,
     reminderAt: LocalDateTime? = null,
+    reopenedAt: Instant? = null,
+    contentMode: TaskContentMode = TaskContentMode.NOTES,
+    checklistProgress: ChecklistProgress? = null,
 ): Task = Task(
     id = TaskId(id),
     title = title,
@@ -395,4 +637,7 @@ fun testTask(
     dueDate = dueDate,
     occurrence = occurrence,
     reminderAt = reminderAt,
+    reopenedAt = reopenedAt,
+    contentMode = contentMode,
+    checklistProgress = checklistProgress,
 )

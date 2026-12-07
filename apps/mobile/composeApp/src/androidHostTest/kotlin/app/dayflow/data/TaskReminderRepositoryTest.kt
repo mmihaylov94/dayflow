@@ -12,6 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -117,13 +118,14 @@ class TaskReminderRepositoryTest {
     fun changingTheWeekOrTheDeadlineKeepsTheReminder() = runTest {
         val task = create("2026-12-09T09:00", due = "2026-12-10")
 
-        val otherWeek = assertIs<TaskUpdated>(edit(task) { it.copy(weekStart = nextWeek) }).task
+        // The week rule (AC-95): the week and the deadline must change together; an edit never shifts the reminder.
+        val otherWeek = assertIs<TaskUpdated>(edit(task) { it.copy(weekStart = nextWeek, dueDate = date("2026-12-16")) }).task
         assertEquals(at("2026-12-09T09:00"), otherWeek.reminderAt)
         assertEquals(nextWeek, otherWeek.weekStart)
 
-        val otherDue = assertIs<TaskUpdated>(edit(otherWeek) { it.copy(dueDate = date("2026-12-31")) }).task
+        val otherDue = assertIs<TaskUpdated>(edit(otherWeek) { it.copy(dueDate = date("2026-12-17")) }).task
         assertEquals(at("2026-12-09T09:00"), otherDue.reminderAt)
-        assertEquals(date("2026-12-31"), otherDue.dueDate)
+        assertEquals(date("2026-12-17"), otherDue.dueDate)
 
         val noDue = assertIs<TaskUpdated>(edit(otherDue) { it.copy(dueDate = null) }).task
         assertEquals(at("2026-12-09T09:00"), noDue.reminderAt)
@@ -273,5 +275,89 @@ class TaskReminderRepositoryTest {
         repository.hasActiveReminderTemplate(date("2026-12-05"))
 
         assertEquals(before, harness.rawSnapshot())
+    }
+
+    // Review finding 3: a checklist tick re-runs the query but must not re-run the reminder reconciliation
+
+    private suspend fun reminderChecklistTask(vararg items: String): Task =
+        harness.create(harness.reminderDraft("2026-12-09T09:00", title = "Trip").withChecklist(*items))
+
+    @Test
+    fun candidatesNeverCarryChecklistProgress() = runTest {
+        val task = reminderChecklistTask("Bread", "Milk")
+        harness.tick(harness.checklist(task.id).first())
+
+        assertEquals(listOf(task.id), candidates().map { it.id })
+        assertNull(candidates().single().checklistProgress)
+        assertNull(awaitMatching(repository.observeReminderCandidates()) { true }.single().checklistProgress)
+    }
+
+    @Test
+    fun aTickThatLeavesTheTaskUnfinishedDoesNotEmitTheCandidateFlow() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val task = reminderChecklistTask("Bread", "Eggs", "Milk")
+        val recorder = FlowRecorder(scope, repository.observeReminderCandidates())
+        try {
+            assertEquals(listOf(task.id), recorder.awaitMatching { true }.map { it.id })
+            val items = harness.checklist(task.id)
+
+            harness.tick(items[0])
+            harness.tick(items[1])
+            harness.tick(items[1], checked = false)
+            // A change that does alter the list. The next emission must be this one, so no tick emitted before it.
+            harness.clock.advanceBy(1.minutes)
+            val sentinel = create("2026-12-10T09:00", title = "Sentinel")
+
+            val next = recorder.awaitMatching { true }
+            assertEquals(setOf(task.id, sentinel.id), next.map { it.id }.toSet())
+            assertTrue(next.all { it.checklistProgress == null })
+        } finally {
+            recorder.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun aCompletingTickEmitsTheCandidateFlowWithoutTheTask() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val task = reminderChecklistTask("Bread", "Milk")
+        val recorder = FlowRecorder(scope, repository.observeReminderCandidates())
+        try {
+            recorder.awaitMatching { true }
+            val items = harness.checklist(task.id)
+            harness.tick(items[0])
+
+            harness.tick(items[1])
+
+            assertEquals(emptyList(), recorder.awaitMatching { true })
+            assertEquals(emptyList(), candidates())
+        } finally {
+            recorder.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun aReopeningUntickEmitsTheCandidateFlowWithTheTaskAgain() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val task = reminderChecklistTask("Bread", "Milk")
+        val items = harness.checklist(task.id)
+        items.forEach { harness.tick(it) }
+        assertEquals(emptyList(), candidates(), "completed by the last tick")
+        val recorder = FlowRecorder(scope, repository.observeReminderCandidates())
+        try {
+            assertEquals(emptyList(), recorder.awaitMatching { true })
+            harness.clock.advanceBy(1.minutes)
+
+            harness.tick(items[0], checked = false)
+
+            val reopened = recorder.awaitMatching { true }
+            assertEquals(listOf(task.id), reopened.map { it.id })
+            assertNull(reopened.single().checklistProgress)
+            assertEquals(task.reminderAt, reopened.single().reminderAt)
+        } finally {
+            recorder.cancel()
+            scope.cancel()
+        }
     }
 }

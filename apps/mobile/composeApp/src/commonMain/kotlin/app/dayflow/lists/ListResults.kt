@@ -15,9 +15,6 @@ sealed interface ScheduleResult
 /** Outcome of adding task titles to a list. */
 sealed interface ImportResult
 
-/** Outcome of a trip operation. */
-sealed interface TripResult
-
 data class ListCreated(val list: ItemList) : ListResult
 
 /** A real change was saved. [list] is the row as stored after the change. */
@@ -26,14 +23,14 @@ data class ListUpdated(val list: ItemList) : ListResult
 /** The request matched the stored list, so nothing was written. */
 data class ListUnchanged(val list: ItemList) : ListResult
 
-/** The list, its items and any trip were removed; tasks are untouched. */
+/** The list and its items were removed; tasks are untouched. */
 data class ListDeleted(val id: ListId) : ListResult
 
 /** No list with [id] exists. Nothing was written. */
-data class ListNotFound(val id: ListId) : ListResult, ItemResult, ImportResult, TripResult
+data class ListNotFound(val id: ListId) : ListResult, ItemResult, ImportResult
 
 /** The text failed [validateListText]; nothing was written. */
-data class ListTextRejected(val error: ListTextError) : ListResult, ItemResult, TripResult
+data class ListTextRejected(val error: ListTextError) : ListResult, ItemResult
 
 data class ItemAdded(val item: ListItem) : ItemResult
 
@@ -56,31 +53,19 @@ data class ItemScheduled(val item: ListItem, val task: Task) : ScheduleResult
 data class AlreadyScheduled(val item: ListItem, val task: Task) : ScheduleResult
 
 /**
- * [added] are the new items in the order they were appended. [skippedDuplicates] counts the distinct trimmed titles
- * that were already on the list. [missing] are the requested IDs with no task, which were skipped.
+ * Counts selected tasks, so `added.size + skippedAlreadyOnList + skippedRepeatedInSelection + missing.size` is the
+ * number of requested IDs. Each existing task, in [ImportCandidateOrder], is:
+ * - already on the list ([skippedAlreadyOnList]) when its trimmed title exactly matches an item that was on the list
+ *   before the import (case-sensitive), which takes precedence;
+ * - otherwise repeated in the selection ([skippedRepeatedInSelection]) when an earlier selected task has the same
+ *   trimmed title;
+ * - otherwise added: [added] are the new items in the order they were appended.
+ *
+ * [missing] are the requested IDs with no task, which were skipped.
  */
 data class ItemsImported(
     val added: List<ListItem>,
-    val skippedDuplicates: Int,
+    val skippedAlreadyOnList: Int,
+    val skippedRepeatedInSelection: Int,
     val missing: Set<TaskId>,
 ) : ImportResult
-
-data class TripStarted(val trip: Trip) : TripResult
-
-/** A trip was already active on the list; it is returned and no second trip was created. */
-data class TripAlreadyActive(val trip: Trip) : TripResult
-
-/** A real change was saved. [trip] is the trip as stored after the change. */
-data class TripUpdated(val trip: Trip) : TripResult
-
-/** The request matched the stored trip, so nothing was written. */
-data class TripUnchanged(val trip: Trip) : TripResult
-
-/** The trip and its rows were deleted; the list's reusable items are untouched. */
-data class TripFinished(val id: TripId) : TripResult
-
-/** No trip with [id] exists. Nothing was written. */
-data class TripNotFound(val id: TripId) : TripResult
-
-/** No trip item with [id] exists. Nothing was written. */
-data class TripItemNotFound(val id: TripItemId) : TripResult

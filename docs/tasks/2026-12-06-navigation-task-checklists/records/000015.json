@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "sequence": 15,
+  "recorded_at": "2026-12-06T19:05:32.113Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D007",
+    "worker_id": "W-impl-a",
+    "mode": "resume",
+    "role": "dayflow-implementer",
+    "runtime_id": "aacd227522bbf547e",
+    "profile": {
+      "model": "opus",
+      "effort": "high"
+    },
+    "phase": "implement",
+    "group": "G4",
+    "dependencies": [
+      "D006"
+    ],
+    "ownership": [
+      "commonMain task/*, data/*, lists/ListModels.kt, lists/ListResults.kt, lists/ListValidation.kt",
+      "composeApp/schemas/**"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/007-implementer-a-prompt.md",
+    "reason": null
+  },
+  "evidence": {
+    "path": "agents/007-implementer-a-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "2e7c1479977ab41640fd2063fc2e2af560e49b46f0560e028b8aeff730a0f92f"
+  }
+}

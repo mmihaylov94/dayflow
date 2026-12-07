@@ -10,6 +10,7 @@ import app.dayflow.task.TaskDisplayOrder
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUpdated
+import app.dayflow.task.TasksMoved
 import app.dayflow.task.WeekStart
 import app.dayflow.testing.TestClock
 import java.io.File
@@ -79,7 +80,7 @@ class TaskStoragePersistenceTest {
         assertIs<TaskUpdated>(repository.reopenTask(reopened.id))
         val moved = repository.create(draft("Read book", categoryId = Category.PERSONAL_DEVELOPMENT.id))
         clock.advanceBy(1.minutes)
-        assertIs<TaskUpdated>(repository.moveTask(moved.id, week.next()))
+        assertEquals(week.next(), assertIs<TasksMoved>(repository.moveTasks(setOf(moved.id), week.next())).moved.single().weekStart)
         val deleted = repository.create(draft("Old idea", categoryId = Category.RANDOM.id))
         assertEquals(TaskDeleted(deleted.id), repository.deleteTask(deleted.id))
 

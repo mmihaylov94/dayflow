@@ -23,14 +23,18 @@ import kotlinx.coroutines.test.runTest
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** Deadlines on stored tasks: the due field, the cross-week due query and the repeat precondition (D1, D2, O2, AC-24). */
+/**
+ * Deadlines on stored tasks: the due field, the cross-week due query and the repeat precondition (D1, D2, O2, AC-24).
+ * Since plan 003 a deadline of a task with a week lies in that week (AC-95), so the cross-week reads use an Inbox task
+ * or a grandfathered raw row ([insertLegacyRow]); the rule itself is covered by [TaskDeadlineWeekRepositoryTest].
+ */
 @RunWith(RobolectricTestRunner::class)
 class TaskDeadlineRepositoryTest {
 
     private val harness = RepositoryHarness()
     private val repository get() = harness.repository
-    private val thisWeek = WeekStart.containing(date("2026-11-30")) // contains today, Sat 5 Dec 2026
-    private val nextWeek = thisWeek.next()
+    private val thisWeek = WeekStart.containing(date("2026-11-30")) // 30 Nov to 6 Dec; contains today, Sat 5 Dec 2026
+    private val nextWeek = thisWeek.next() // 7 to 13 Dec
 
     @AfterTest
     fun tearDown() {
@@ -62,29 +66,43 @@ class TaskDeadlineRepositoryTest {
     }
 
     @Test
-    fun weekAndDueDateAreIndependent() = runTest {
-        val task = harness.create(harness.draft(due = "2026-12-05", week = nextWeek))
+    fun aTaskWithAWeekCannotHaveADeadlineInAnotherWeek() = runTest {
+        // Supersedes "week and due date are independent" (D-34): the deadline must lie in the week.
+        val rejected = repository.createTask(harness.draft(due = "2026-12-05", week = nextWeek))
 
-        assertEquals(nextWeek, task.weekStart)
-        assertEquals(date("2026-12-05"), task.dueDate)
-        assertEquals(emptyList(), week(thisWeek))
-        assertEquals(listOf(task), week(nextWeek))
+        assertEquals(TaskInputRejected(listOf(TaskInputError.DueOutsideWeek(nextWeek, date("2026-12-05")))), rejected)
+        assertEquals(emptyList(), week(nextWeek))
+        assertEquals(emptyList(), harness.tasks())
     }
 
     @Test
-    fun editingDueKeepsWeekAndEditingWeekKeepsDue() = runTest {
-        val task = harness.create(harness.draft(due = "2026-12-05", week = nextWeek))
+    fun anInboxTaskKeepsAnyDeadlineIndependentOfWeeks() = runTest {
+        val task = harness.createInbox(title = "Pay rent", due = "2026-12-05")
+
+        assertNull(task.weekStart)
+        assertEquals(date("2026-12-05"), task.dueDate)
+        assertEquals(emptyList(), week(thisWeek))
+        assertEquals(emptyList(), week(nextWeek))
+    }
+
+    @Test
+    fun editingTheDueDateInsideTheWeekKeepsItAndMovingNeedsAFittingDeadline() = runTest {
+        val task = harness.create(harness.draft(due = "2026-12-08", week = nextWeek))
         harness.clock.advanceBy(1.minutes)
 
-        val dueMoved = assertIs<TaskUpdated>(repository.editTask(task.id, harness.draft(due = "2026-12-20", week = nextWeek))).task
+        val dueMoved = assertIs<TaskUpdated>(repository.editTask(task.id, harness.draft(due = "2026-12-12", week = nextWeek))).task
         assertEquals(nextWeek, dueMoved.weekStart)
-        assertEquals(date("2026-12-20"), dueMoved.dueDate)
+        assertEquals(date("2026-12-12"), dueMoved.dueDate)
         assertEquals(harness.clock.now, dueMoved.updatedAt)
 
         harness.clock.advanceBy(1.minutes)
-        val weekMoved = assertIs<TaskUpdated>(repository.editTask(task.id, harness.draft(due = "2026-12-20", week = thisWeek))).task
+        val refused = repository.editTask(task.id, harness.draft(due = "2026-12-12", week = thisWeek))
+        assertEquals(TaskInputRejected(listOf(TaskInputError.DueOutsideWeek(thisWeek, date("2026-12-12")))), refused)
+        assertEquals(dueMoved, repository.getTask(task.id), "a rejected edit wrote nothing")
+
+        val weekMoved = assertIs<TaskUpdated>(repository.editTask(task.id, harness.draft(due = "2026-12-04", week = thisWeek))).task
         assertEquals(thisWeek, weekMoved.weekStart)
-        assertEquals(date("2026-12-20"), weekMoved.dueDate)
+        assertEquals(date("2026-12-04"), weekMoved.dueDate)
         assertEquals(weekMoved, repository.getTask(task.id))
     }
 
@@ -105,35 +123,37 @@ class TaskDeadlineRepositoryTest {
         assertNull(cleared.dueDate)
         assertEquals(emptyList(), dueThrough("2026-12-31"))
 
-        val dated = assertIs<TaskUpdated>(repository.editTask(task.id, harness.draft(due = "2026-12-09", week = thisWeek))).task
-        assertEquals(date("2026-12-09"), dated.dueDate)
+        val dated = assertIs<TaskUpdated>(repository.editTask(task.id, harness.draft(due = "2026-12-03", week = thisWeek))).task
+        assertEquals(date("2026-12-03"), dated.dueDate)
     }
 
     @Test
     fun completingAndReopeningKeepTheDueDate() = runTest {
-        val task = harness.create(harness.draft(due = "2026-12-09", week = thisWeek))
+        val task = harness.create(harness.draft(due = "2026-12-03", week = thisWeek))
 
         val done = assertIs<TaskUpdated>(repository.completeTask(task.id)).task
-        assertEquals(date("2026-12-09"), done.dueDate)
+        assertEquals(date("2026-12-03"), done.dueDate)
         val reopened = assertIs<TaskUpdated>(repository.reopenTask(task.id)).task
-        assertEquals(date("2026-12-09"), reopened.dueDate)
+        assertEquals(date("2026-12-03"), reopened.dueDate)
     }
 
     // observeUnfinishedDueThrough (O2)
 
     @Test
-    fun dueQueryFindsTaskAssignedToAnotherWeek() = runTest {
-        val inNextWeek = harness.create(harness.draft(title = "Pay rent", due = "2026-12-05", week = nextWeek))
+    fun dueQueryFindsAnInboxTaskAndAGrandfatheredTaskAssignedToAnotherWeek() = runTest {
+        val inInbox = harness.createInbox(title = "Pay rent", due = "2026-12-05")
+        val grandfathered = harness.insertLegacyRow("00000000-0000-4000-8000-0000000000a1", week = nextWeek.toString(), due = "2026-12-04", title = "Old mismatch")
         val inThisWeek = harness.create(harness.draft(title = "Call mum", week = thisWeek))
 
-        assertEquals(listOf(inNextWeek), dueThrough("2026-12-05"))
+        assertEquals(listOf(grandfathered, inInbox), dueThrough("2026-12-05"), "found whatever the assigned week, ordered by due date")
         assertEquals(listOf(inThisWeek), week(thisWeek))
-        assertEquals(listOf(inNextWeek), week(nextWeek))
+        assertEquals(listOf(grandfathered), week(nextWeek))
+        assertEquals(listOf(inInbox), harness.inbox())
     }
 
     @Test
     fun theDueQueryIsInclusiveAndFindsOverdueTasksFromAnyWeek() = runTest {
-        val overdue = harness.create(harness.draft(title = "Overdue", due = "2026-11-12", week = thisWeek.previous().previous()))
+        val overdue = harness.create(harness.draft(title = "Overdue", due = "2026-11-12", week = WeekStart.containing(date("2026-11-12"))))
         val today = harness.create(harness.draft(title = "Today", due = "2026-12-05", week = thisWeek))
         harness.create(harness.draft(title = "Tomorrow", due = "2026-12-06", week = thisWeek))
         harness.create(harness.draft(title = "Undated", week = thisWeek))
@@ -143,8 +163,8 @@ class TaskDeadlineRepositoryTest {
 
     @Test
     fun dueQueryLeavesOutCompletedUntilReopened() = runTest {
-        val done = harness.create(harness.draft(title = "Done", due = "2026-12-01", week = thisWeek))
-        val open = harness.create(harness.draft(title = "Open", due = "2026-12-02", week = thisWeek))
+        val done = harness.create(harness.draft(due = "2026-12-01", week = thisWeek))
+        val open = harness.create(harness.draft(due = "2026-12-02", week = thisWeek))
         assertIs<TaskUpdated>(repository.completeTask(done.id))
 
         assertEquals(listOf(open), dueThrough("2026-12-05"))
@@ -157,7 +177,7 @@ class TaskDeadlineRepositoryTest {
     fun theDueQueryIsOrderedByDueDateThenCreationTimeThenId() = runTest {
         val laterDue = harness.create(harness.draft(title = "Later", due = "2026-12-04", week = thisWeek))
         harness.clock.advanceBy(1.minutes)
-        val earlierDueCreatedSecond = harness.create(harness.draft(title = "B", due = "2026-12-01", week = nextWeek))
+        val earlierDueCreatedSecond = harness.createInbox(title = "B", due = "2026-12-01")
         harness.clock.advanceBy(1.minutes)
         val earlierDueCreatedThird = harness.create(harness.draft(title = "C", due = "2026-12-01", week = thisWeek))
 
@@ -176,7 +196,7 @@ class TaskDeadlineRepositoryTest {
 
     @Test
     fun theDueQueryFollowsEditsCompletionAndDeletes() = runTest {
-        val task = harness.create(harness.draft(due = "2026-12-20", week = thisWeek))
+        val task = harness.createInbox(title = "Later", due = "2026-12-20")
         val flow = FlowRecorder(CoroutineScope(Dispatchers.Default), repository.observeUnfinishedDueThrough(date("2026-12-05")))
         try {
             assertEquals(emptyList(), flow.awaitMatching { true })

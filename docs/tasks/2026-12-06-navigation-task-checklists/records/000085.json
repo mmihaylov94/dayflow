@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 85,
+  "recorded_at": "2026-12-07T07:03:15.770Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "follow-up F001 verified; committing and publishing",
+    "next_action": "Commit, push to the PR #22 branch, observe the three required checks on the new head, then mark ready; leave unmerged.",
+    "open_items": [
+      "Owner review of S-F1-2 and the parent P-33, C-1, C-4, C-2 items",
+      "Spoken TalkBack deferred by the owner",
+      "Final agent-audit export after capture stops"
+    ],
+    "summary": "F1-1 fixed (S-F1-1). RED evidence/001, GREEN and full host check evidence/003 (1408 tests, 0 failures), review gate passed (D038) at 46b09717; prose delta evidence/005. Outcome follow-ups/F001/outcomes/001.md."
+  },
+  "evidence": null
+}

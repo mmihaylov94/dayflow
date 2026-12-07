@@ -12,10 +12,13 @@ import app.dayflow.lists.ListItemId
 import app.dayflow.lists.ListKind
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
+import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDeleted
 import app.dayflow.task.TaskDraft
+import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.WeekStart
 import kotlin.test.AfterTest
@@ -142,7 +145,7 @@ class ListLinkedTaskTest {
 
     @Test
     fun onlyAListSchedulesItsItemsAndNothingIsWrittenOtherwise() = runTest {
-        listOf(ListKind.SHOPPING, ListKind.CHECKLIST).forEach { kind ->
+        listOf(ListKind.CHECKLIST).forEach { kind ->
             val (_, items) = harness.listWith(kind, "Bread", name = kind.id)
             harness.assertNothingWritten("schedule in a ${kind.id}") {
                 assertFailsWith<IllegalArgumentException> { lists.scheduleItem(items.single().id, Category.RANDOM, nextWeek) }
@@ -350,6 +353,197 @@ class ListLinkedTaskTest {
         lists.setItemChecked(items[0].id, true)
 
         assertEquals(emptyList(), tasks.reminderCandidates().map { it.id }, "a completed task has no reminder to deliver")
+    }
+
+    // AC-92 (U-1): a linked item of a checklist task completes and reopens the task by the checklist rules
+
+    /** Schedules [index] of the features list, then makes its task a checklist task with [titles]. */
+    private suspend fun linkedChecklistTask(titles: List<String>, index: Int = 0): Triple<ListId, ListItemId, TaskId> {
+        val (list, items) = features()
+        val task = schedule(items[index].id, week = currentWeek).task
+        assertIs<TaskUpdated>(
+            tasks.editTask(
+                task.id,
+                draftOf(task).copy(contentMode = TaskContentMode.CHECKLIST, notes = null, checklist = titles.map { checklistDraftItem(it) }),
+            ),
+        )
+        return Triple(list.id, items[index].id, task.id)
+    }
+
+    private suspend fun checklistOf(task: TaskId) = checkNotNull(awaitMatching(tasks.observeTaskChecklist(task)) { true }).items
+
+    private suspend fun tickByTitle(task: TaskId, title: String, checked: Boolean = true) =
+        tasks.setChecklistItemChecked(checklistOf(task).single { it.title == title }.id, checked)
+
+    @Test
+    fun checkingTheItemOfAChecklistTaskTicksAndFlagsEveryOutstandingItemAndCompletesTheTask() = runTest {
+        val (list, itemId, taskId) = linkedChecklistTask(listOf("Bread", "Eggs", "Milk"))
+        tickByTitle(taskId, "Bread")
+        clock.advanceBy(10.minutes)
+
+        val updated = assertIs<ItemUpdated>(lists.setItemChecked(itemId, true)).item
+
+        assertTrue(updated.isChecked)
+        val stored = assertNotNull(tasks.getTask(taskId))
+        assertEquals(clock.now, stored.completedAt)
+        assertEquals(listOf(taskId), awaitMatching(tasks.observeCompleted()) { true }.map { it.id }, "one History entry")
+        val rows = harness.database.rawChecklistItems().filter { it.taskId == taskId.value }
+        assertEquals(listOf("Bread", "Eggs", "Milk"), rows.map { it.title })
+        assertTrue(rows.all { it.checkedAt != null }, "a completed task has every item checked")
+        assertEquals(listOf(false, true, true), rows.map { it.checkedByCompletion }, "only the items this completion ticked are flagged")
+        assertTrue(itemOf(list, itemId).isChecked)
+    }
+
+    @Test
+    fun uncheckingTheItemReopensTheTaskAndUnticksOnlyTheItemsTheCompletionTicked() = runTest {
+        val (list, itemId, taskId) = linkedChecklistTask(listOf("Bread", "Eggs", "Milk"))
+        tickByTitle(taskId, "Bread")
+        lists.setItemChecked(itemId, true)
+        clock.advanceBy(10.minutes)
+
+        val updated = assertIs<ItemUpdated>(lists.setItemChecked(itemId, false)).item
+
+        assertFalse(updated.isChecked)
+        val stored = assertNotNull(tasks.getTask(taskId))
+        assertNull(stored.completedAt)
+        assertEquals(clock.now, stored.reopenedAt)
+        assertEquals(listOf(true, false, false), checklistOf(taskId).map { it.isChecked }, "the hand-made tick on Bread stays")
+        assertTrue(harness.database.rawChecklistItems().none { it.checkedByCompletion }, "no flag survives a reopen")
+        assertFalse(itemOf(list, itemId).isChecked)
+        assertEquals(emptyList(), awaitMatching(tasks.observeCompleted()) { true })
+    }
+
+    @Test
+    fun theCheckAndTheUncheckRoundTripLeavesTheTaskAsItWasBeforeTheCheck() = runTest {
+        val (_, itemId, taskId) = linkedChecklistTask(listOf("Bread", "Eggs"))
+        val before = checklistOf(taskId)
+
+        lists.setItemChecked(itemId, true)
+        lists.setItemChecked(itemId, false)
+
+        assertEquals(before.map { it.title to it.isChecked }, checklistOf(taskId).map { it.title to it.isChecked })
+        assertEquals(before.map { it.id }, checklistOf(taskId).map { it.id })
+        assertNull(tasks.getTask(taskId)?.completedAt)
+    }
+
+    @Test
+    fun aTaskCompletedByItsLastTickShowsItsLinkedItemCheckedAndAnUntickShowsItUnchecked() = runTest {
+        val (list, itemId, taskId) = linkedChecklistTask(listOf("Bread", "Eggs"))
+        tickByTitle(taskId, "Bread")
+        assertFalse(itemOf(list, itemId).isChecked)
+
+        tickByTitle(taskId, "Eggs")
+        assertTrue(itemOf(list, itemId).isChecked, "I1 completed the task")
+        assertNotNull(tasks.getTask(taskId)?.completedAt)
+
+        tickByTitle(taskId, "Eggs", checked = false)
+        assertFalse(itemOf(list, itemId).isChecked, "I2 reopened the task")
+        assertNull(tasks.getTask(taskId)?.completedAt)
+    }
+
+    @Test
+    fun checkingAnAlreadyCompletedChecklistTasksItemChangesNothing() = runTest {
+        val (_, itemId, taskId) = linkedChecklistTask(listOf("Bread", "Eggs"))
+        tickByTitle(taskId, "Bread")
+        tickByTitle(taskId, "Eggs")
+        clock.advanceBy(10.minutes)
+
+        harness.assertNothingWritten("check a completed checklist task's item") {
+            assertIs<ItemUnchanged>(lists.setItemChecked(itemId, true))
+        }
+    }
+
+    @Test
+    fun uncheckingTheItemOfAnOpenChecklistTaskChangesNothingAndKeepsItsTicks() = runTest {
+        val (_, itemId, taskId) = linkedChecklistTask(listOf("Bread", "Eggs"))
+        tickByTitle(taskId, "Bread")
+        clock.advanceBy(10.minutes)
+
+        harness.assertNothingWritten("uncheck an open checklist task's item") {
+            assertIs<ItemUnchanged>(lists.setItemChecked(itemId, false))
+        }
+    }
+
+    @Test
+    fun checkingTheItemOfAChecklistTaskWithNoItemsJustCompletesIt() = runTest {
+        val (_, itemId, taskId) = linkedChecklistTask(emptyList())
+
+        assertIs<ItemUpdated>(lists.setItemChecked(itemId, true))
+        assertNotNull(tasks.getTask(taskId)?.completedAt)
+        assertIs<ItemUpdated>(lists.setItemChecked(itemId, false))
+
+        assertNull(tasks.getTask(taskId)?.completedAt)
+        assertEquals(emptyList(), harness.database.rawChecklistItems())
+    }
+
+    @Test
+    fun savingANewItemIntoTheCompletedTaskReopensItAndTheLinkedItemShowsUnchecked() = runTest {
+        val (list, itemId, taskId) = linkedChecklistTask(listOf("Bread", "Eggs"))
+        tickByTitle(taskId, "Bread")
+        lists.setItemChecked(itemId, true) // completes the task and ticks and flags Eggs
+        val stored = assertNotNull(tasks.getTask(taskId))
+        val draft = draftOf(stored).copy(
+            contentMode = TaskContentMode.CHECKLIST,
+            notes = null,
+            checklist = checklistOf(taskId).map { ChecklistDraftItem(it.id, it.title, it.sourceListId, it.sourceItemId) },
+        )
+
+        assertIs<TaskUpdated>(tasks.editTask(taskId, draft.copy(checklist = draft.checklist + checklistDraftItem("Milk"))))
+
+        assertNull(tasks.getTask(taskId)?.completedAt, "I5: the new item is unchecked, so the task is not complete")
+        assertFalse(itemOf(list, itemId).isChecked)
+        assertEquals(listOf(true, false, false), checklistOf(taskId).map { it.isChecked }, "the reopen unticked only the item the completion ticked")
+    }
+
+    @Test
+    fun aFailedLinkedCheckWritesNothingAndARetrySucceeds() = runTest {
+        val (_, itemId, taskId) = linkedChecklistTask(listOf("Bread", "Eggs"))
+        tickByTitle(taskId, "Bread")
+        harness.database.rawExecute(
+            "CREATE TRIGGER refuse_complete BEFORE UPDATE OF completed_at ON tasks BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        )
+        val before = harness.everything() + mapOf("task_checklist_items" to harness.database.rawRows("SELECT * FROM task_checklist_items ORDER BY id"))
+
+        assertFailsWith<Exception> { lists.setItemChecked(itemId, true) }
+
+        assertEquals(
+            before,
+            harness.everything() + mapOf("task_checklist_items" to harness.database.rawRows("SELECT * FROM task_checklist_items ORDER BY id")),
+            "the tick and the completion are one transaction",
+        )
+        harness.database.rawExecute("DROP TRIGGER refuse_complete")
+        assertIs<ItemUpdated>(lists.setItemChecked(itemId, true))
+        assertNotNull(tasks.getTask(taskId)?.completedAt)
+        assertEquals(listOf(true, true), checklistOf(taskId).map { it.isChecked })
+    }
+
+    @Test
+    fun theLinkedChecklistStateSurvivesARestart() = runTest {
+        val (list, itemId, taskId) = linkedChecklistTask(listOf("Bread", "Eggs"))
+        tickByTitle(taskId, "Bread")
+        lists.setItemChecked(itemId, true)
+
+        harness.reopen()
+
+        assertTrue(harness.items(list).single { it.id == itemId }.isChecked)
+        assertEquals(listOf(true, true), awaitMatching(harness.tasks.observeTaskChecklist(taskId)) { true }!!.items.map { it.isChecked })
+        assertIs<ItemUpdated>(harness.lists.setItemChecked(itemId, false))
+        assertEquals(listOf(true, false), awaitMatching(harness.tasks.observeTaskChecklist(taskId)) { true }!!.items.map { it.isChecked })
+    }
+
+    @Test
+    fun theDetailFlowFollowsAChecklistTaskCompletedByItsLastTick() = runTest {
+        val (list, itemId, taskId) = linkedChecklistTask(listOf("Bread"))
+        val recorder = FlowRecorder(this, lists.observeList(list))
+        try {
+            assertFalse(recorder.awaitMatching { true }!!.items.single { it.id == itemId }.isChecked)
+            tickByTitle(taskId, "Bread")
+            assertTrue(recorder.awaitMatching { d -> d?.items?.single { it.id == itemId }?.isChecked == true } != null)
+            tickByTitle(taskId, "Bread", checked = false)
+            assertTrue(recorder.awaitMatching { d -> d?.items?.single { it.id == itemId }?.isChecked == false } != null)
+        } finally {
+            recorder.cancel()
+        }
     }
 
     // AC-65: deletion

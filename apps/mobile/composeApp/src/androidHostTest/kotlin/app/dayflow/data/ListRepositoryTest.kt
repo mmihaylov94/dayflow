@@ -15,7 +15,6 @@ import app.dayflow.lists.ListTextError
 import app.dayflow.lists.ListTextRejected
 import app.dayflow.lists.ListUnchanged
 import app.dayflow.lists.ListUpdated
-import app.dayflow.lists.TripPhase
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,8 +32,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * [ListRepository] lists and items against a real Room file (AC-58, AC-59, AC-61, AC-60). Trips, linked tasks and
- * import have their own classes.
+ * [ListRepository] lists and items against a real Room file (AC-58, AC-59, AC-61, AC-60). Linked tasks and import
+ * have their own classes.
  */
 @RunWith(RobolectricTestRunner::class)
 class ListRepositoryTest {
@@ -52,14 +51,14 @@ class ListRepositoryTest {
 
     @Test
     fun aListStoresItsTrimmedNameKindAndCreationTime() = runTest {
-        val created = assertIs<ListCreated>(lists.createList("  Usual groceries \n", ListKind.SHOPPING)).list
+        val created = assertIs<ListCreated>(lists.createList("  Usual groceries \n", ListKind.CHECKLIST)).list
 
         assertEquals("Usual groceries", created.name)
-        assertEquals(ListKind.SHOPPING, created.kind)
+        assertEquals(ListKind.CHECKLIST, created.kind)
         assertEquals(clock.now, created.createdAt)
         assertEquals(created.createdAt, created.updatedAt)
         assertEquals(
-            listOf(listOf(created.id.value, "Usual groceries", "shopping", clock.now.toEpochMilliseconds().toString(), clock.now.toEpochMilliseconds().toString())),
+            listOf(listOf(created.id.value, "Usual groceries", "checklist", clock.now.toEpochMilliseconds().toString(), clock.now.toEpochMilliseconds().toString())),
             harness.database.rawRows("SELECT id, name, kind, created_at, updated_at FROM lists"),
             "the kind is stored as its stable id, never its name or ordinal",
         )
@@ -73,7 +72,7 @@ class ListRepositoryTest {
         }
 
         assertEquals(
-            listOf("Kind 0" to "list", "Kind 1" to "shopping", "Kind 2" to "checklist"),
+            listOf("Kind 0" to "list", "Kind 1" to "checklist"),
             harness.database.rawRows("SELECT name, kind FROM lists ORDER BY created_at").map { it[0]!! to it[1]!! },
         )
         assertEquals(ListKind.entries, harness.summaries().map { it.list.kind })
@@ -84,7 +83,7 @@ class ListRepositoryTest {
         harness.assertNothingWritten("rejected names") {
             assertEquals(ListTextRejected(ListTextError.Blank), lists.createList("   ", ListKind.LIST))
             assertEquals(ListTextRejected(ListTextError.Blank), lists.createList("", ListKind.CHECKLIST))
-            assertEquals(ListTextRejected(ListTextError.TooLong(201, 200)), lists.createList("x".repeat(201), ListKind.SHOPPING))
+            assertEquals(ListTextRejected(ListTextError.TooLong(201, 200)), lists.createList("x".repeat(201), ListKind.CHECKLIST))
         }
         assertEquals(emptyList(), harness.summaries())
     }
@@ -100,7 +99,7 @@ class ListRepositoryTest {
     fun listsAreOrderedOldestFirstWithTheirItemCounts() = runTest {
         val first = harness.createList("First", ListKind.LIST)
         clock.advanceBy(1.minutes)
-        val second = harness.createList("Second", ListKind.SHOPPING)
+        val second = harness.createList("Second", ListKind.CHECKLIST)
         clock.advanceBy(1.minutes)
         val third = harness.createList("Third", ListKind.CHECKLIST)
         harness.addItems(second.id, "a", "b")
@@ -109,7 +108,6 @@ class ListRepositoryTest {
 
         assertEquals(listOf(first.id, second.id, third.id), summaries.map { it.list.id })
         assertEquals(listOf(0, 2, 0), summaries.map { it.itemCount })
-        assertEquals(listOf(null, null, null), summaries.map { it.tripPhase })
     }
 
     @Test
@@ -121,13 +119,13 @@ class ListRepositoryTest {
 
     @Test
     fun renamingPersistsAndStampsTheUpdateTime() = runTest {
-        val list = harness.createList("Groceries", ListKind.SHOPPING)
+        val list = harness.createList("Groceries", ListKind.CHECKLIST)
         clock.advanceBy(5.minutes)
 
         val renamed = assertIs<ListUpdated>(lists.renameList(list.id, "  Weekly shop ")).list
 
         assertEquals("Weekly shop", renamed.name)
-        assertEquals(ListKind.SHOPPING, renamed.kind, "the kind never changes")
+        assertEquals(ListKind.CHECKLIST, renamed.kind, "the kind never changes")
         assertEquals(list.createdAt, renamed.createdAt)
         assertEquals(clock.now, renamed.updatedAt)
         harness.reopen()
@@ -185,17 +183,6 @@ class ListRepositoryTest {
     }
 
     @Test
-    fun deletingAListAlsoRemovesItsTripAndTripItems() = runTest {
-        val (list, _) = harness.listWith(ListKind.SHOPPING, "bread", "eggs")
-        val trip = harness.startTrip(list.id)
-        lists.addTripExtra(trip.id, "coffee")
-
-        assertEquals(ListDeleted(list.id), lists.deleteList(list.id))
-
-        harness.database.rawListTables().forEach { (table, rows) -> assertEquals(emptyList(), rows, "$table is empty") }
-    }
-
-    @Test
     fun aDeletedListStaysDeletedAfterARestart() = runTest {
         val list = harness.createList("Gone")
         harness.addItem(list.id, "x")
@@ -217,12 +204,10 @@ class ListRepositoryTest {
         val recorder = FlowRecorder(this, lists.observeLists())
         try {
             assertEquals(emptyList(), recorder.awaitMatching { true })
-            val list = harness.createList("Groceries", ListKind.SHOPPING)
+            val list = harness.createList("Groceries", ListKind.CHECKLIST)
             assertEquals(listOf("Groceries" to 0), recorder.awaitMatching { it.isNotEmpty() }.map { it.list.name to it.itemCount })
             harness.addItem(list.id, "bread")
             assertEquals(listOf(1), recorder.awaitMatching { it.firstOrNull()?.itemCount == 1 }.map { it.itemCount })
-            harness.startTrip(list.id)
-            assertEquals(TripPhase.PREPARING, recorder.awaitMatching { it.firstOrNull()?.tripPhase != null }.single().tripPhase)
         } finally {
             recorder.cancel()
         }
@@ -493,7 +478,7 @@ class ListRepositoryTest {
 
     @Test
     fun shoppingListsAndChecklistsHaveNoCheckOffOutsideATrip() = runTest {
-        listOf(ListKind.SHOPPING, ListKind.CHECKLIST).forEach { kind ->
+        listOf(ListKind.CHECKLIST).forEach { kind ->
             val (_, items) = harness.listWith(kind, "Bread", name = kind.id)
             harness.assertNothingWritten("check off in a ${kind.id}") {
                 assertFailsWith<IllegalArgumentException> { lists.setItemChecked(items.single().id, true) }
@@ -520,13 +505,7 @@ class ListRepositoryTest {
         lists.moveItem(plainItems[1].id, 0)
         lists.deleteItem(plainItems[0].id)
         lists.renameList(plain.id, "Renamed ideas")
-        val (shop, shopItems) = harness.listWith(ListKind.SHOPPING, "Bread", "Eggs", name = "Shop")
-        val trip = harness.startTrip(shop.id)
-        lists.setTripItemSkipped(trip.items[0].id, true)
-        lists.addTripExtra(trip.id, "Coffee")
-        lists.setTripPhase(trip.id, TripPhase.IN_PROGRESS)
-        lists.setTripItemBought(trip.items[1].id, true)
-        lists.finishTrip(trip.id)
+        val (shop, shopItems) = harness.listWith(ListKind.CHECKLIST, "Bread", "Eggs", name = "Shop")
         lists.editItem(shopItems[0].id, "Rye bread")
         lists.deleteList(shop.id)
         lists.deleteList(plain.id)

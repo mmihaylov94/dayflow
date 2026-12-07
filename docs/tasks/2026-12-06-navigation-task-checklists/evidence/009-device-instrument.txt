@@ -1,0 +1,30 @@
+Performing Streamed Install
+Success
+== emulator-5556 NavigationSemanticsAcceptanceTest
+OK (6 tests)
+INSTRUMENTATION_CODE: -1
+== emulator-5556 HeaderSemanticsAcceptanceTest
+OK (3 tests)
+INSTRUMENTATION_CODE: -1
+== emulator-5556 CompactRowAcceptanceTest
+OK (4 tests)
+INSTRUMENTATION_CODE: -1
+== emulator-5556 MondayFirstDatePickerAcceptanceTest
+OK (5 tests)
+INSTRUMENTATION_CODE: -1
+Success
+Performing Streamed Install
+Success
+== emulator-5554 NavigationSemanticsAcceptanceTest
+OK (6 tests)
+INSTRUMENTATION_CODE: -1
+== emulator-5554 HeaderSemanticsAcceptanceTest
+OK (3 tests)
+INSTRUMENTATION_CODE: -1
+== emulator-5554 CompactRowAcceptanceTest
+OK (4 tests)
+INSTRUMENTATION_CODE: -1
+== emulator-5554 MondayFirstDatePickerAcceptanceTest
+OK (5 tests)
+INSTRUMENTATION_CODE: -1
+Success
