@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 28,
+  "recorded_at": "2026-12-07T13:12:51.761Z",
+  "event": {
+    "type": "result",
+    "dispatch_id": "D012",
+    "outcome": "completed",
+    "result_path": "agents/012-test-writer-b1-result.md",
+    "runtime_id": "adb6f797408241751"
+  },
+  "evidence": {
+    "path": "agents/012-test-writer-b1-result.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "773918fdc8ad9e9bdbaee8f2b6e2de34df8230fc1f1e4ababe63a3a35bb4d221"
+  }
+}

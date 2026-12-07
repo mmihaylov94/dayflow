@@ -93,6 +93,92 @@ class AndroidWeekRangeFormatTest {
         }
     }
 
+    @Test
+    fun aWeekThatStartsOnTheFirstOrEndsOnTheLastDayOfAMonthStaysInOneMonth() {
+        val startsOnTheFirst = WeekStart.containing(LocalDate(2026, 6, 1))
+        val endsOnTheLast = WeekStart.containing(LocalDate(2027, 1, 31)) // Mon 25 Jan to Sun 31 Jan
+
+        assertEquals("Jun 1${EN_DASH}7, 2026", us.format(startsOnTheFirst))
+        assertEquals("1${EN_DASH}7 Jun 2026", gb.format(startsOnTheFirst))
+        assertEquals("Jan 25${EN_DASH}31, 2027", us.format(endsOnTheLast))
+        assertEquals("25${EN_DASH}31 Jan 2027", gb.format(endsOnTheLast))
+    }
+
+    @Test
+    fun aWeekCrossingTheMonthAtItsLastMondayOrSundayHasTwoMonths() {
+        val mondayIsTheLastDay = WeekStart.containing(LocalDate(2026, 8, 31)) // Mon 31 Aug to Sun 6 Sep
+        val sundayIsTheFirst = WeekStart.containing(LocalDate(2026, 11, 1)) // Mon 26 Oct to Sun 1 Nov
+
+        assertEquals("Aug 31 $EN_DASH Sep 6, 2026", us.format(mondayIsTheLastDay).spaces())
+        assertEquals("31 Aug $EN_DASH 6 Sept 2026", gb.format(mondayIsTheLastDay).spaces())
+        assertEquals("Oct 26 $EN_DASH Nov 1, 2026", us.format(sundayIsTheFirst).spaces())
+        assertEquals("26 Oct $EN_DASH 1 Nov 2026", gb.format(sundayIsTheFirst).spaces())
+    }
+
+    @Test
+    fun aLeapDayWeekIsRangedByCalendarDates() {
+        val leapWeek = WeekStart.containing(LocalDate(2028, 2, 29)) // Mon 28 Feb to Sun 5 Mar 2028
+
+        assertEquals("Feb 28 $EN_DASH Mar 5, 2028", us.format(leapWeek).spaces())
+        assertEquals("28 Feb $EN_DASH 5 Mar 2028", gb.format(leapWeek).spaces())
+        assertEquals("February 28 to March 5, 2028", us.describe(leapWeek).spaces())
+    }
+
+    @Test
+    fun theSpokenRangeAcrossTheYearNamesBothYearsInEveryLocaleOrder() {
+        assertEquals("December 28, 2026 to January 3, 2027", us.describe(crossYear).spaces())
+        assertEquals("28 December 2026 to 3 January 2027", gb.describe(crossYear).spaces())
+        val december2025 = WeekStart.containing(LocalDate(2025, 12, 29)) // to Sun 4 Jan 2026
+        assertEquals("Dec 29, 2025 $EN_DASH Jan 4, 2026", us.format(december2025).spaces())
+        assertEquals("29 December 2025 to 4 January 2026", gb.describe(december2025).spaces())
+    }
+
+    @Test
+    fun theMonthTitleIsTheMonthAndYearForEveryMonthInBothEnglishLocales() {
+        val us = listOf(
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December",
+        )
+        Month.entries.forEach { month ->
+            assertEquals("${us[month.ordinal]} 2027", this.us.monthTitle(2027, month))
+            assertEquals("${us[month.ordinal]} 2027", gb.monthTitle(2027, month))
+        }
+        assertEquals("January 2027", this.us.monthTitle(2027, Month.JANUARY))
+        assertEquals("December 2026", this.us.monthTitle(2026, Month.DECEMBER))
+    }
+
+    @Test
+    fun theMonthTitleFollowsTheLocalesOrderOfMonthAndYear() {
+        assertEquals("2026. december", AndroidWeekRangeFormat(Locale.forLanguageTag("hu")).monthTitle(2026, Month.DECEMBER))
+        assertEquals("Dezember 2026", AndroidWeekRangeFormat(Locale.GERMANY).monthTitle(2026, Month.DECEMBER))
+        assertEquals("2026年12月", AndroidWeekRangeFormat(Locale.JAPAN).monthTitle(2026, Month.DECEMBER))
+    }
+
+    @Test
+    fun twoFormattersInDifferentLocalesDoNotShareState() {
+        repeat(3) {
+            assertEquals("Dec 7${EN_DASH}13, 2026", us.format(sameMonth))
+            assertEquals("7${EN_DASH}13 Dec 2026", gb.format(sameMonth))
+            assertEquals("December 2026", us.monthTitle(2026, Month.DECEMBER))
+            assertEquals("December 2026", gb.monthTitle(2026, Month.DECEMBER))
+        }
+    }
+
+    @Test
+    fun theMonthTitleDoesNotDependOnTheDefaultTimeZone() {
+        val saved = java.util.TimeZone.getDefault()
+        try {
+            listOf("Pacific/Kiritimati", "Pacific/Pago_Pago").forEach { zone ->
+                java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(zone))
+                val format = AndroidWeekRangeFormat(Locale.US)
+                assertEquals("January 2027", format.monthTitle(2027, Month.JANUARY), zone)
+                assertEquals("December 2026", format.monthTitle(2026, Month.DECEMBER), zone)
+            }
+        } finally {
+            java.util.TimeZone.setDefault(saved)
+        }
+    }
+
     private companion object {
         val EN_DASH = Char(0x2013)
         val NBSP = Char(0x00A0)

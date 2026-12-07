@@ -1,6 +1,7 @@
 package app.dayflow.planner
 
 import app.dayflow.task.Category
+import app.dayflow.task.WeekStart
 import app.dayflow.task.isoWeekNumber
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
@@ -13,10 +14,12 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.YearMonth
+import kotlinx.datetime.daysUntil
 import kotlinx.datetime.plus
 
 /**
@@ -77,6 +80,43 @@ class WeeklyPlannerWeekPickerTest {
         assertEquals(1, isoWeekNumber(week("2021-01-04")))
         assertEquals(52, isoWeekNumber(week("2021-12-27")))
         assertEquals(1, isoWeekNumber(week("2022-01-03")))
+    }
+
+    @Test
+    fun everyRowIsAMondayToSundayWeekAndTheEdgeRowsReachIntoTheNeighbouringMonths() {
+        val rows = weekPickerRows(YearMonth(2026, Month.DECEMBER))
+
+        rows.forEach {
+            assertEquals(DayOfWeek.MONDAY, it.date.dayOfWeek, "$it starts on a Monday")
+            assertEquals(DayOfWeek.SUNDAY, it.endDate.dayOfWeek, "$it ends on a Sunday")
+        }
+        assertEquals(LocalDate(2026, 11, 30), rows.first().date, "the first row starts in November")
+        assertEquals(Month.NOVEMBER, rows.first().date.month)
+        assertEquals(Month.JANUARY, rows.last().endDate.month, "the last row ends in January")
+        assertEquals(5, rows.size)
+    }
+
+    @Test
+    fun aMonthWhoseFirstDayIsMondayHasNoLeadingRowAndOneEndingOnSundayHasNoTrailingRow() {
+        val february2027 = weekPickerRows(YearMonth(2027, Month.FEBRUARY)) // 1 Feb is a Monday; 28 Feb a Sunday
+
+        assertEquals(LocalDate(2027, 2, 1), february2027.first().date)
+        assertEquals(LocalDate(2027, 2, 28), february2027.last().endDate)
+        assertEquals(4, february2027.size)
+    }
+
+    @Test
+    fun theWeekNumbersMatchAnIndependentIsoCalculationFor2015To2035() {
+        var monday = LocalDate(2015, 1, 5)
+        while (monday.year < 2036) {
+            val thursday = monday.plus(3, DateTimeUnit.DAY)
+            val isoYear = thursday.year
+            // Week 1 is the week with 4 January in it.
+            val weekOne = WeekStart.containing(LocalDate(isoYear, 1, 4)).date
+            val expected = weekOne.daysUntil(monday) / 7 + 1
+            assertEquals(expected, isoWeekNumber(WeekStart.containing(monday)), "week of $monday")
+            monday = monday.plus(7, DateTimeUnit.DAY)
+        }
     }
 
     // ViewModel
@@ -194,5 +234,159 @@ class WeeklyPlannerWeekPickerTest {
 
         assertNull(vm.uiState.weekPicker)
         assertEquals(thisWeek, vm.uiState.selectedWeek)
+    }
+
+    @Test
+    fun itOpensOnAViewedWeekInAnotherMonthNotOnTheCurrentMonth() = runTest {
+        val vm = vm()
+        vm.showWeek(week("2027-02-15"))
+        runCurrent()
+
+        vm.openWeekPicker()
+
+        assertEquals(week("2027-02-15"), vm.picker.selected)
+        assertEquals(YearMonth(2027, Month.FEBRUARY), vm.picker.month, "the current week is in December")
+    }
+
+    @Test
+    fun theMonthArrowsGoBackAcrossTheYearBoundaryToo() = runTest {
+        val vm = vm()
+        vm.showWeek(week("2027-01-04"))
+        runCurrent()
+        vm.openWeekPicker()
+        assertEquals(YearMonth(2027, Month.JANUARY), vm.picker.month)
+
+        vm.showPickerPreviousMonth()
+        assertEquals(YearMonth(2026, Month.DECEMBER), vm.picker.month)
+        repeat(12) { vm.showPickerPreviousMonth() }
+        assertEquals(YearMonth(2025, Month.DECEMBER), vm.picker.month)
+        repeat(13) { vm.showPickerNextMonth() }
+        assertEquals(YearMonth(2027, Month.JANUARY), vm.picker.month)
+        assertEquals(week("2027-01-04"), vm.picker.selected)
+    }
+
+    @Test
+    fun theSelectedWeekSurvivesBrowsingToAnotherMonthAndIsWhatShowWeekNavigatesTo() = runTest {
+        val vm = vm()
+        vm.openWeekPicker()
+        vm.selectPickerWeek(week("2026-12-21"))
+        repeat(3) { vm.showPickerNextMonth() } // March 2027, which does not contain the selection
+
+        vm.confirmWeekPicker()
+        runCurrent()
+
+        assertEquals(week("2026-12-21"), vm.uiState.selectedWeek)
+    }
+
+    @Test
+    fun nextWeekFromWeek53ThenShowWeekNavigatesToWeek1() = runTest {
+        clock.now = Instant.parse("2026-12-30T09:00:00Z") // week 53
+        val vm = vm()
+        vm.openWeekPicker()
+
+        vm.selectPickerShortcut(next = true)
+        vm.confirmWeekPicker()
+        runCurrent()
+
+        assertEquals(week("2027-01-04"), vm.uiState.selectedWeek)
+        assertEquals(1, isoWeekNumber(vm.uiState.selectedWeek))
+        assertEquals(week("2027-01-04"), tasks.observedWeeks.last())
+    }
+
+    @Test
+    fun thisWeekReturnsFromAFarWeekToTheCurrentWeek() = runTest {
+        val vm = vm()
+        vm.showWeek(week("2027-06-07"))
+        runCurrent()
+        vm.openWeekPicker()
+        assertEquals(YearMonth(2027, Month.JUNE), vm.picker.month)
+
+        vm.selectPickerShortcut(next = false)
+        assertEquals(thisWeek, vm.picker.selected)
+        assertEquals(YearMonth(2026, Month.DECEMBER), vm.picker.month)
+        vm.confirmWeekPicker()
+        runCurrent()
+
+        assertEquals(thisWeek, vm.uiState.selectedWeek)
+    }
+
+    @Test
+    fun reopeningAfterCancelStartsFromTheViewedWeekNotTheDiscardedSelection() = runTest {
+        val vm = vm()
+        vm.openWeekPicker()
+        vm.selectPickerWeek(week("2027-05-03"))
+        vm.showPickerNextMonth()
+        vm.dismissWeekPicker()
+
+        vm.openWeekPicker()
+
+        assertEquals(thisWeek, vm.picker.selected)
+        assertEquals(YearMonth(2026, Month.DECEMBER), vm.picker.month)
+    }
+
+    @Test
+    fun reopeningAfterShowWeekStartsFromTheNewWeek() = runTest {
+        val vm = vm()
+        vm.openWeekPicker()
+        vm.selectPickerWeek(week("2027-03-15"))
+        vm.confirmWeekPicker()
+        runCurrent()
+
+        vm.openWeekPicker()
+
+        assertEquals(week("2027-03-15"), vm.picker.selected)
+        assertEquals(YearMonth(2027, Month.MARCH), vm.picker.month)
+    }
+
+    @Test
+    fun pickerActionsWithNoPickerOpenChangeNothing() = runTest {
+        val vm = vm()
+        val before = vm.uiState
+
+        vm.showPickerNextMonth()
+        vm.showPickerPreviousMonth()
+        vm.selectPickerWeek(week("2027-03-15"))
+        vm.selectPickerShortcut(next = true)
+        vm.confirmWeekPicker()
+        vm.dismissWeekPicker()
+        runCurrent()
+
+        assertEquals(before, vm.uiState)
+    }
+
+    @Test
+    fun aSecondOpenWhileThePickerIsOpenKeepsItsSelection() = runTest {
+        val vm = vm()
+        vm.openWeekPicker()
+        vm.selectPickerWeek(week("2027-03-15"))
+
+        vm.openWeekPicker()
+
+        assertEquals(week("2027-03-15"), vm.picker.selected)
+    }
+
+    @Test
+    fun anOpenPickerHoldsTheViewWhenAMidnightMakesANewCurrentWeek() = runTest {
+        val vm = vm()
+        vm.openWeekPicker()
+        clock.now = Instant.parse("2026-12-14T00:30:00Z")
+
+        vm.onDateMayHaveChanged()
+        runCurrent()
+
+        assertEquals(thisWeek, vm.uiState.selectedWeek, "the view does not move under the open picker")
+        assertNotNull(vm.uiState.weekPicker)
+        assertEquals(thisWeek, vm.picker.selected)
+    }
+
+    @Test
+    fun withNoPickerOpenTheViewFollowsTheNewCurrentWeekAfterMidnight() = runTest {
+        val vm = vm()
+        clock.now = Instant.parse("2026-12-14T00:30:00Z")
+
+        vm.onDateMayHaveChanged()
+        runCurrent()
+
+        assertEquals(week("2026-12-14"), vm.uiState.selectedWeek)
     }
 }

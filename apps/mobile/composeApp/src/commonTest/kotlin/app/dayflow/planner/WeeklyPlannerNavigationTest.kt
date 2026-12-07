@@ -195,4 +195,104 @@ class WeeklyPlannerNavigationTest {
         assertEquals(PlannerDestination.Week, vm.uiState.destination)
         assertNotNull(vm.uiState.editor)
     }
+
+    @Test
+    fun aPickedWeekSurvivesInboxWeeklyProfileListsHistoryReviewAndEveryBack() = runTest {
+        val vm = vm(testTask("i", weekStart = null))
+        vm.openWeekPicker()
+        vm.selectPickerWeek(week("2027-01-04"))
+        vm.confirmWeekPicker()
+        runCurrent()
+        val viewed = week("2027-01-04")
+        val observedBefore = tasks.observedWeeks.size
+
+        vm.selectTab(PlannerTab.Inbox)
+        vm.selectTab(PlannerTab.Week)
+        vm.selectTab(PlannerTab.Profile)
+        vm.openLists()
+        vm.navigateBack()
+        vm.openHistory()
+        vm.navigateBack()
+        vm.openReview()
+        vm.navigateBack()
+        runCurrent()
+        assertEquals(PlannerDestination.Profile, vm.uiState.destination)
+        assertEquals(viewed, vm.uiState.selectedWeek)
+
+        vm.navigateBack()
+        runCurrent()
+        assertEquals(PlannerDestination.Week, vm.uiState.destination)
+        assertEquals(viewed, vm.uiState.selectedWeek)
+        assertTrue(
+            tasks.observedWeeks.drop(observedBefore).all { it == viewed },
+            "no other week was observed on the way: ${tasks.observedWeeks.drop(observedBefore)}",
+        )
+        vm.openWeekPicker()
+        assertEquals(viewed, assertNotNull(vm.uiState.weekPicker).selected, "the picker still opens on the viewed week")
+    }
+
+    @Test
+    fun theWeekPickerClosesWhenAnotherTabOrPageIsOpenedAndDoesNotReopenOnReturn() = runTest {
+        val vm = vm()
+        vm.openWeekPicker()
+
+        vm.selectTab(PlannerTab.Profile)
+        vm.openLists()
+        vm.navigateBack()
+        vm.navigateBack()
+
+        assertEquals(PlannerDestination.Week, vm.uiState.destination)
+        assertNull(vm.uiState.weekPicker)
+    }
+
+    @Test
+    fun backWithThePickerOpenOnlyClosesItEvenAfterTheInboxTab() = runTest {
+        val vm = vm()
+        vm.selectTab(PlannerTab.Inbox)
+        vm.selectTab(PlannerTab.Week)
+        vm.openWeekPicker()
+
+        vm.navigateBack()
+        assertNull(vm.uiState.weekPicker)
+        assertEquals(PlannerDestination.Week, vm.uiState.destination)
+
+        vm.navigateBack()
+        assertEquals(PlannerDestination.Week, vm.uiState.destination, "a second Back on Weekly does nothing")
+    }
+
+    @Test
+    fun theProfilePageHasNoDestinationOrStateForCategoriesProfileSettingsOrLogOut() = runTest {
+        val vm = vm()
+        val before = vm.uiState
+
+        vm.selectTab(PlannerTab.Profile)
+
+        // Only the three enabled rows lead anywhere; the disabled rows have no destination to reach.
+        assertEquals(
+            setOf("Week", "Inbox", "Profile", "Review", "History", "Lists"),
+            PlannerDestination.entries.map { it.name }.toSet(),
+        )
+        assertEquals(
+            before.copy(destination = PlannerDestination.Profile, tab = PlannerTab.Profile, reminderNow = vm.uiState.reminderNow),
+            vm.uiState,
+            "opening Profile changes only the destination and the tab",
+        )
+    }
+
+    @Test
+    fun theDisabledProfileRowsAndTheNameFallbackHaveTheirLabels() {
+        assertEquals("Dayflow user", PlannerText.PROFILE_NAME_FALLBACK)
+        assertEquals("Categories", PlannerText.MENU_CATEGORIES)
+        assertEquals("Profile settings", PlannerText.MENU_PROFILE_SETTINGS)
+        assertEquals("Log out", PlannerText.LOG_OUT)
+        val labels = listOf(
+            PlannerText.MENU_LISTS,
+            PlannerText.MENU_HISTORY,
+            PlannerText.MENU_REVIEW,
+            PlannerText.MENU_CATEGORIES,
+            PlannerText.MENU_PROFILE_SETTINGS,
+            PlannerText.LOG_OUT,
+        )
+        assertEquals(labels.size, labels.toSet().size, "every row has its own label")
+    }
 }

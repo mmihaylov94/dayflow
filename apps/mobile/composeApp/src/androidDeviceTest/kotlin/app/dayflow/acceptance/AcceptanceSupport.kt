@@ -184,6 +184,20 @@ fun SemanticsNodeInteraction.realTap() {
     shell("input tap $x $y")
 }
 
+/**
+ * Asserts that the node's touch target (the area that receives taps, which Material components enlarge beyond their
+ * drawn size) is at least [minDp] dp wide and high at [density] pixels per dp.
+ */
+fun SemanticsNodeInteraction.assertTouchTargetIsAtLeast(minDp: Float, density: Float) {
+    val touch = fetchSemanticsNode("assertTouchTargetIsAtLeast").touchBoundsInRoot
+    val width = touch.width / density
+    val height = touch.height / density
+    Log.i(ACCEPTANCE_TAG, "touch target $width x $height dp")
+    if (width < minDp - 0.5f || height < minDp - 0.5f) {
+        throw AssertionError("Touch target is $width x $height dp, expected at least $minDp dp each way")
+    }
+}
+
 /** The node's full (unclipped) bounds in window pixels, also when it is scrolled out of view. */
 fun SemanticsNodeInteraction.windowBounds(): Rect = bounds().second
 
@@ -311,6 +325,34 @@ class ForcedLocaleRule : TestRule {
                 base.evaluate()
             } finally {
                 AcceptanceHostActivity.forcedLocaleTag = null
+            }
+        }
+    }
+}
+
+/**
+ * Runs the test method's activity as on a phone [widthDp] dp wide with the system font scale at [fontScale] (1.0 is the
+ * default, 2.0 the largest "Font size"); see [ForcedDisplayRule]. The window keeps the emulator's pixel size: only the
+ * density the activity reports changes, so layout sees [widthDp] dp, and dialogs and sheets opened from the activity
+ * inherit it. The system settings are not touched.
+ */
+@Target(AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.RUNTIME)
+annotation class ForcedDisplay(val widthDp: Int, val fontScale: Float)
+
+/**
+ * Sets [AcceptanceHostActivity.forcedDisplay] from the test method's [ForcedDisplay] before the compose rule launches
+ * the activity, and clears it afterwards. Declare it with a lower `order` than the compose rule: `@get:Rule(order = 0)`
+ * here, the compose rule at `order = 1`.
+ */
+class ForcedDisplayRule : TestRule {
+    override fun apply(base: Statement, description: Description): Statement = object : Statement() {
+        override fun evaluate() {
+            AcceptanceHostActivity.forcedDisplay = description.getAnnotation(ForcedDisplay::class.java)
+            try {
+                base.evaluate()
+            } finally {
+                AcceptanceHostActivity.forcedDisplay = null
             }
         }
     }
