@@ -42,12 +42,11 @@ import app.dayflow.task.WeekStart
 import app.dayflow.task.contains
 import app.dayflow.task.draftReminderFitsTemplate
 import app.dayflow.task.durationUntilNextLocalMidnight
-import app.dayflow.task.firstSlotOnOrAfter
 import app.dayflow.task.generationThrough
-import app.dayflow.task.isSlot
 import app.dayflow.task.reminderTemplateFor
 import app.dayflow.task.resolveReminderInstant
 import app.dayflow.task.seriesStart
+import app.dayflow.task.splitPlacement
 import app.dayflow.task.takesReminderTemplateFromDraft
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -1061,7 +1060,7 @@ class WeeklyPlannerViewModel(
      * Stores the editor's valid fields with [scope]; see [save]. Today is re-read first and passed to storage (it decides
      * where a new Daily or Choose-days series starts). When the save takes the series reminder template from the draft
      * and the reminder is more than 6 days from its base date (the due date, or without one the day the row is scheduled,
-     * [undatedReminderFits]), nothing is written and the Reminder row shows the error, More open and Reminder focused.
+     * [reminderFitsStorageBase]), nothing is written and the Reminder row shows the error, More open and Reminder focused.
      *
      * The pending draft write is cancelled and joined before the task write, and the draft is cleared only after the
      * save succeeded, so a debounced write never re-creates it (AC-TF23a); a failed save keeps it.
@@ -1075,7 +1074,7 @@ class WeeklyPlannerViewModel(
         if (takesReminderTemplateFromDraft(editor.task, draft, scope)) {
             val error = when {
                 !draftReminderFitsTemplate(draft) -> ReminderError.OUTSIDE_WINDOW
-                !undatedReminderFits(editor, draft, scope, today) -> ReminderError.OUTSIDE_OCCURRENCE_WINDOW
+                !reminderFitsStorageBase(editor, draft, scope, today) -> ReminderError.OUTSIDE_OCCURRENCE_WINDOW
                 else -> null
             }
             if (error != null) {
@@ -1141,27 +1140,37 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * Whether an undated repeat's reminder fits the template window measured from the day the edited row will be
-     * scheduled on (A1 notes for B2): true with a due date (measured from it instead) or no reminder. The day is the one
-     * storage picks: a Daily or Choose-days series starts at [seriesStart]'s slot (a restart from the row's chain
-     * position); a "This and following" split keeps the row's date when it is a slot in the draft's week, else the first
-     * slot after it; Once per week stays on the row's date, or the week's Monday for a new series.
+     * Whether the draft's reminder fits the template window measured from the base date storage will use (A1 notes for
+     * B2), so a save storage would refuse is refused here with the Reminder error instead; true without a reminder.
+     * - A "This and following" split uses [splitPlacement], as storage does: the reminder moved by its k weeks, measured
+     *   from the row's moved deadline or, undated, its new occurrence date (m2).
+     * - Otherwise a due date is the base (checked by [draftReminderFitsTemplate]); an undated Daily or Choose-days series
+     *   starts at [seriesStart]'s slot (a restart from the row's chain position), and Once per week stays on the row's
+     *   date, or the week's Monday for a new series.
      */
-    private fun undatedReminderFits(editor: TaskEditorState, draft: TaskDraft, scope: ChangeScope, today: LocalDate): Boolean {
+    private fun reminderFitsStorageBase(editor: TaskEditorState, draft: TaskDraft, scope: ChangeScope, today: LocalDate): Boolean {
         val reminder = draft.reminderAt ?: return true
-        if (draft.dueDate != null) return true
         val schedule = draft.repeat ?: return true
         val week = draft.weekStart ?: return true
-        val position = editor.task?.occurrence?.occurrenceDate
-        val isSplit = editor.task?.isRecurring == true && scope == ChangeScope.THIS_AND_FOLLOWING
-        val slot = when {
-            schedule.rule == RepeatRule.WEEKLY -> position ?: week.date
-            isSplit && position != null ->
-                if (WeekStart.containing(position) == week && isSlot(schedule, position)) {
-                    position
-                } else {
-                    firstSlotOnOrAfter(schedule, maxOf(position, week.date))
-                }
+        val stored = editor.task
+        val occurrence = stored?.occurrence
+        if (stored != null && occurrence != null && stored.isRecurring && scope == ChangeScope.THIS_AND_FOLLOWING) {
+            val placement = splitPlacement(
+                occurrenceDate = occurrence.occurrenceDate,
+                storedSchedule = occurrence.schedule,
+                storedWeek = stored.weekStart,
+                storedDeadline = stored.dueDate,
+                schedule = schedule,
+                week = week,
+                deadline = draft.dueDate,
+            )
+            val moved = LocalDateTime(reminder.date.plus(placement.weekShift * 7, DateTimeUnit.DAY), reminder.time)
+            return reminderTemplateFor(placement.reminderBase, moved) != null
+        }
+        if (draft.dueDate != null) return true
+        val position = occurrence?.occurrenceDate
+        val slot = when (schedule.rule) {
+            RepeatRule.WEEKLY -> position ?: week.date
             else -> seriesStart(schedule, week, today, null, position).slot
         }
         return reminderTemplateFor(slot, reminder) != null

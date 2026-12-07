@@ -1,7 +1,11 @@
 package app.dayflow.planner
 
 import app.dayflow.task.Category
+import app.dayflow.task.ChangeScope
+import app.dayflow.task.Occurrence
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.SeriesId
+import app.dayflow.task.Task
 import app.dayflow.task.TaskInputField
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.testing.FakeTaskOperations
@@ -17,7 +21,9 @@ import kotlin.time.Instant
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 
@@ -126,4 +132,99 @@ class WeeklyPlannerEditorMoreTest {
         assertNull(vm.uiState.editor)
         assertNull(tasks.tasks.single().dueDate, "a repeat needs a week, not a deadline")
     }
+
+    /**
+     * Mon 30 Nov's undated Daily row, moved earlier to the week of 7 Dec with "This occurrence": a split keeps it on
+     * 30 Nov ([app.dayflow.task.splitPlacement]), so its reminder window is measured from 30 Nov, not from the first slot
+     * of the week it shows in.
+     */
+    private fun movedDailyRow() = testTask(
+        "moved",
+        title = "Stretch",
+        weekStart = thisWeek,
+        occurrence = Occurrence(SeriesId("series-moved"), LocalDate.parse("2026-11-30"), RepeatRule.DAILY, null),
+    )
+
+    private fun TestScope.saveReminderForFollowing(vm: WeeklyPlannerViewModel, task: Task, on: String) {
+        vm.startEditing(task)
+        vm.openReminderPicker()
+        vm.pickDate(LocalDate.parse(on))
+        vm.pickReminderTime(LocalTime(9, 0))
+        vm.save()
+        assertNotNull(vm.editor.scopePrompt, "a repeating row asks which occurrences change")
+        vm.chooseSaveScope(ChangeScope.THIS_AND_FOLLOWING)
+        runCurrent()
+    }
+
+    @Test
+    fun aSplitReminderOutsideTheMovedRowsOwnDayIsRefusedAsAReminderErrorNotAStorageError() = runTest {
+        val task = movedDailyRow()
+        tasks.seed(task)
+        val vm = loadedViewModel()
+
+        saveReminderForFollowing(vm, task, on = "2026-12-11")
+
+        // Fri 11 Dec is 11 days after 30 Nov. Measured from Mon 7 Dec it fitted, and storage then refused the save.
+        assertEquals(ReminderError.OUTSIDE_OCCURRENCE_WINDOW, vm.editor.reminderError)
+        assertNull(vm.editor.failure, "no storage error")
+        assertEquals(TaskInputField.REMINDER, vm.editor.focusRequest?.field)
+        assertTrue(vm.editor.moreExpanded)
+        assertEquals(0, tasks.editCalls, "nothing is written")
+        assertNull(tasks.tasks.single().reminderAt)
+    }
+
+    @Test
+    fun aSplitReminderWithinTheMovedRowsOwnDayIsSaved() = runTest {
+        clock.now = Instant.parse("2026-11-24T09:00:00Z")
+        val task = movedDailyRow()
+        tasks.seed(task)
+        val vm = loadedViewModel()
+
+        saveReminderForFollowing(vm, task, on = "2026-11-25")
+
+        // Wed 25 Nov is 5 days before 30 Nov; measured from Mon 7 Dec (12 days) it used to be refused.
+        assertNull(vm.uiState.editor, "saved")
+        assertEquals(listOf(ChangeScope.THIS_AND_FOLLOWING), tasks.editScopes)
+        assertEquals(LocalDateTime.parse("2026-11-25T09:00"), tasks.tasks.single().reminderAt)
+    }
+
+    @Test
+    fun aSplitThatMovesTheRowAWeekMeasuresTheReminderMovedWithIt() = runTest {
+        // Fri 11 Dec's undated Daily row changed to Tue and Thu: no slot is left in its week, so the row goes to Tue 15 Dec
+        // and its week and reminder move one week.
+        val task = testTask(
+            "friday",
+            title = "Stretch",
+            weekStart = thisWeek,
+            occurrence = Occurrence(SeriesId("series-friday"), LocalDate.parse("2026-12-11"), RepeatRule.DAILY, null),
+        )
+        tasks.seed(task)
+        val vm = loadedViewModel()
+        vm.startEditing(task)
+        vm.selectRepeat(RepeatRule.WEEKLY)
+        vm.selectWeeklySchedule(chooseDays = true)
+        val days = setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY)
+        (vm.editor.fields.weekdays xor days).forEach(vm::toggleRepeatWeekday)
+        assertEquals(days, vm.editor.fields.weekdays)
+
+        // Tue 15 Dec moves to Tue 22 Dec, 7 days after the row's new day: storage would refuse it.
+        saveReminderForFollowing(vm, task, on = "2026-12-15")
+        assertEquals(ReminderError.OUTSIDE_OCCURRENCE_WINDOW, vm.editor.reminderError)
+        assertNull(vm.editor.failure)
+        assertEquals(0, tasks.editCalls)
+
+        // Fri 11 Dec moves to Fri 18 Dec, 3 days after Tue 15 Dec.
+        vm.openReminderPicker()
+        vm.pickDate(LocalDate.parse("2026-12-11"))
+        vm.pickReminderTime(LocalTime(9, 0))
+        vm.save()
+        vm.chooseSaveScope(ChangeScope.THIS_AND_FOLLOWING)
+        runCurrent()
+        assertNull(vm.uiState.editor, "saved")
+        val saved = tasks.tasks.single { it.id == task.id }
+        assertEquals(LocalDate.parse("2026-12-15"), saved.occurrence?.occurrenceDate)
+        assertEquals(LocalDateTime.parse("2026-12-18T09:00"), saved.reminderAt)
+    }
+
+    private infix fun <T> Set<T>.xor(other: Set<T>): Set<T> = (this - other) + (other - this)
 }
