@@ -8,6 +8,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 
 /** The schedule-aware grid and the series-start rule (plan revision 003 section A; AC-TF28 to AC-TF28e, AC-TF33). */
 class SeriesStartTest {
@@ -259,5 +260,60 @@ class SeriesStartTest {
             SplitPlacement(date("2026-12-09"), date("2026-12-09"), 0, date("2026-12-09")),
             splitPlacement(date("2026-12-11"), weekly, week("2026-12-07"), date("2026-12-11"), weekly, week("2026-12-07"), date("2026-12-09")),
         )
+    }
+
+    // F001 FU1: the edited row's reminder
+
+    private fun at(text: String) = LocalDateTime.parse(text)
+
+    /** Fri 11 Dec's undated Daily row changed to Tue/Thu: S = Tue 15 in the week of 14 Dec, k = 1. */
+    private val undatedFriday = splitPlacement(date("2026-12-11"), daily, week("2026-12-07"), null, tueThu, week("2026-12-07"), null)
+
+    @Test
+    fun anExplicitlyPickedSplitReminderIsKeptAsEntered() {
+        val friday = date("2026-12-11")
+        // Picked on the new day, stored without one or with another.
+        assertEquals(at("2026-12-15T09:00"), splitReminder(undatedFriday, friday, null, at("2026-12-15T09:00"), null))
+        assertEquals(at("2026-12-15T09:00"), splitReminder(undatedFriday, friday, null, at("2026-12-15T09:00"), at("2026-12-10T18:00")))
+        // Picked on the old day: not moved a week.
+        assertEquals(at("2026-12-11T09:00"), splitReminder(undatedFriday, friday, null, at("2026-12-11T09:00"), null))
+        // Dated: kept too, not moved with the deadline (the template is then measured from the moved deadline).
+        val dated = splitPlacement(friday, monWedFri, week("2026-12-07"), friday, tueThu, week("2026-12-07"), friday)
+        assertEquals(1, dated.weekShift)
+        assertEquals(at("2026-12-17T18:00"), splitReminder(dated, friday, friday, at("2026-12-17T18:00"), at("2026-12-10T18:00")))
+        assertNull(splitReminder(undatedFriday, friday, null, null, at("2026-12-11T09:00")), "a removed reminder stays removed")
+    }
+
+    @Test
+    fun anInheritedSplitReminderKeepsItsOffsetFromItsBase() {
+        val friday = date("2026-12-11")
+        // Undated: the base is the occurrence date, so it moves from D (Fri 11) to S (Tue 15), not a week.
+        assertEquals(at("2026-12-15T09:00"), splitReminder(undatedFriday, friday, null, at("2026-12-11T09:00"), at("2026-12-11T09:00")))
+        // Dated: the base is the deadline, which moves k weeks.
+        val dated = splitPlacement(friday, monWedFri, week("2026-12-07"), friday, tueThu, week("2026-12-07"), friday)
+        assertEquals(at("2026-12-17T18:00"), splitReminder(dated, friday, friday, at("2026-12-10T18:00"), at("2026-12-10T18:00")))
+        // A split that leaves the row on D keeps it where it is.
+        val unchanged = splitPlacement(friday, daily, week("2026-12-07"), null, daily, week("2026-12-07"), null)
+        assertEquals(at("2026-12-11T09:00"), splitReminder(unchanged, friday, null, at("2026-12-11T09:00"), at("2026-12-11T09:00")))
+        // Compared at minute precision: seconds in the draft do not make it explicit.
+        assertEquals(
+            at("2026-12-15T09:00"),
+            splitReminder(undatedFriday, friday, null, LocalDateTime(2026, 12, 11, 9, 0, 30), at("2026-12-11T09:00")),
+        )
+    }
+
+    @Test
+    fun aSeriesStartKeepsAnExplicitUndatedReminderAndMovesTheOthersWithTheRow() {
+        // Create (no stored reminder, so explicit) of an undated series that starts a week later: kept.
+        assertEquals(at("2026-12-15T09:00"), startReminder(1, null, at("2026-12-15T09:00"), null))
+        // A repeat added or restarted with the reminder changed in this save: kept.
+        assertEquals(at("2026-12-15T09:00"), startReminder(1, null, at("2026-12-15T09:00"), at("2026-12-11T18:00")))
+        // Undated and unchanged in this save: moves k weeks with the row, as before.
+        assertEquals(at("2026-12-18T18:00"), startReminder(1, null, at("2026-12-11T18:00"), at("2026-12-11T18:00")))
+        // Dated: moves k weeks with its deadline (plan revision 003 section A), changed in this save or not.
+        assertEquals(at("2026-12-17T18:00"), startReminder(1, date("2026-12-11"), at("2026-12-10T18:00"), null))
+        assertEquals(at("2026-12-17T18:00"), startReminder(1, date("2026-12-11"), at("2026-12-10T18:00"), at("2026-12-09T18:00")))
+        assertEquals(at("2026-12-10T18:00"), startReminder(0, null, at("2026-12-10T18:00"), at("2026-12-10T18:00")))
+        assertNull(startReminder(1, null, null, at("2026-12-10T18:00")))
     }
 }

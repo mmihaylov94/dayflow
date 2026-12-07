@@ -47,6 +47,8 @@ import app.dayflow.task.reminderTemplateFor
 import app.dayflow.task.resolveReminderInstant
 import app.dayflow.task.seriesStart
 import app.dayflow.task.splitPlacement
+import app.dayflow.task.splitReminder
+import app.dayflow.task.startReminder
 import app.dayflow.task.takesReminderTemplateFromDraft
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -1142,11 +1144,15 @@ class WeeklyPlannerViewModel(
     /**
      * Whether the draft's reminder fits the template window measured from the base date storage will use (A1 notes for
      * B2), so a save storage would refuse is refused here with the Reminder error instead; true without a reminder.
-     * - A "This and following" split uses [splitPlacement], as storage does: the reminder moved by its k weeks, measured
-     *   from the row's moved deadline or, undated, its new occurrence date (m2).
-     * - Otherwise a due date is the base (checked by [draftReminderFitsTemplate]); an undated Daily or Choose-days series
-     *   starts at [seriesStart]'s slot (a restart from the row's chain position), and Once per week stays on the row's
-     *   date, or the week's Monday for a new series.
+     * - A "This and following" split uses [splitPlacement] and [splitReminder], as storage does (F001 FU1). Only a
+     *   reminder picked in this save reaches this check, and it is kept exactly as entered, never moved by the split's
+     *   k weeks; it is measured from the row's deadline moved k weeks or, undated, its new occurrence date S. (An
+     *   inherited reminder keeps its offset from its base and the old series' template, so it is not checked.)
+     * - Otherwise a due date is the base: a dated reminder moves with the deadline, so its offset is the one
+     *   [draftReminderFitsTemplate] checked. An undated Daily or Choose-days series starts at [seriesStart]'s slot (a
+     *   restart from the row's chain position), and Once per week stays on the row's date, or the week's Monday for a
+     *   new series; the reminder is placed there by [startReminder] (kept as entered when picked in this save, as on
+     *   every create; moved with the row's k weeks when inherited).
      */
     private fun reminderFitsStorageBase(editor: TaskEditorState, draft: TaskDraft, scope: ChangeScope, today: LocalDate): Boolean {
         val reminder = draft.reminderAt ?: return true
@@ -1164,16 +1170,17 @@ class WeeklyPlannerViewModel(
                 week = week,
                 deadline = draft.dueDate,
             )
-            val moved = LocalDateTime(reminder.date.plus(placement.weekShift * 7, DateTimeUnit.DAY), reminder.time)
-            return reminderTemplateFor(placement.reminderBase, moved) != null
+            val placed = splitReminder(placement, occurrence.occurrenceDate, draft.dueDate, reminder, stored.reminderAt)
+            return placed == null || reminderTemplateFor(placement.reminderBase, placed) != null
         }
         if (draft.dueDate != null) return true
         val position = occurrence?.occurrenceDate
-        val slot = when (schedule.rule) {
-            RepeatRule.WEEKLY -> position ?: week.date
-            else -> seriesStart(schedule, week, today, null, position).slot
+        val (slot, weekShift) = when (schedule.rule) {
+            RepeatRule.WEEKLY -> (position ?: week.date) to 0
+            else -> seriesStart(schedule, week, today, null, position).let { it.slot to it.weekShift }
         }
-        return reminderTemplateFor(slot, reminder) != null
+        val placed = startReminder(weekShift, deadline = null, reminder, stored?.reminderAt) ?: return true
+        return reminderTemplateFor(slot, placed) != null
     }
 
     /**

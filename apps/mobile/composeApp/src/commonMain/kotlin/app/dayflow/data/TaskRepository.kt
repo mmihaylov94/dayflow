@@ -64,6 +64,8 @@ import app.dayflow.task.reminderMinute
 import app.dayflow.task.reminderTemplateFor
 import app.dayflow.task.seriesStart
 import app.dayflow.task.splitPlacement
+import app.dayflow.task.splitReminder
+import app.dayflow.task.startReminder
 import app.dayflow.task.shiftedReminder
 import app.dayflow.task.takesReminderTemplateFromDraft
 import app.dayflow.task.validateTaskDraft
@@ -251,7 +253,8 @@ class TaskRepository internal constructor(
      * are the draft's). With a repeat it also creates the series ([planNewSeries], which uses [today] for the series
      * start of a Daily or Choose-days repeat), with the draft's reminder as its template and the draft's content mode
      * and checklist structure as its template items, and the task becomes an occurrence of it, possibly moved forward
-     * whole weeks with its deadline and reminder. A Daily or Choose-days series also generates the rest of its first
+     * whole weeks with its deadline. A dated reminder moves with the deadline; an undated one is kept as entered, since
+     * on create every reminder is picked in this save ([startReminder], F001 FU1). A Daily or Choose-days series also generates the rest of its first
      * week in the same transaction; a Once-per-week series generates nothing further (F-3). A null week stores the task
      * in the Inbox. Any failure, including a reused item id (inserts never replace), stores nothing.
      */
@@ -259,7 +262,8 @@ class TaskRepository internal constructor(
         requireDraftPreconditions(draft)
         requireTemplateInWindow(stored = null, draft, ChangeScope.THIS_OCCURRENCE)
         val plan = draft.repeat?.let { planNewSeries(it, draft.weekStart, draft.dueDate, today, position = null, current = null) }
-        val placed = draft.shiftedByWeeks(plan?.weekShift ?: 0)
+        val weekShift = plan?.weekShift ?: 0
+        val placed = draft.shiftedByWeeks(weekShift, startReminder(weekShift, draft.dueDate, draft.reminderAt, null))
         val template = plan?.let { requireSeriesTemplate(placed.reminderAt, placed.dueDate ?: it.rowDate) }
         val input = when (val result = validateDraft(draft, stored = null)) {
             is Rejected -> return result.rejection
@@ -302,8 +306,8 @@ class TaskRepository internal constructor(
 
     /**
      * How a new series starts and where the edited row goes (plan revision 003 section A), computed before any write.
-     * [rowDate] is the row's occurrence date and [weekShift] the whole weeks its week, deadline and reminder move
-     * forward. [anchor] fixes the grid; [dueOffset] is the series' `due_offset_days` (null: undated). [initialRange] is
+     * [rowDate] is the row's occurrence date and [weekShift] the whole weeks its week and deadline move forward (its
+     * reminder: [startReminder]). [anchor] fixes the grid; [dueOffset] is the series' `due_offset_days` (null: undated). [initialRange] is
      * what a create or a repeat added to a task that never had a series generates at once, and its high-water mark;
      * [generatesFirstWeek] is false for Once per week, which keeps the v6 rule of generating nothing beyond the row.
      */
@@ -654,21 +658,20 @@ class TaskRepository internal constructor(
             reminderAt = draft.reminderAt?.let(::reminderMinute),
         )
 
-        /** These fields with the week, deadline and reminder moved forward [weeks] whole weeks (series start or split, k > 0). */
-        fun shiftedByWeeks(weeks: Int): Details = if (weeks == 0) {
-            this
-        } else {
-            Details(
-                title = title,
-                category = category,
-                notes = notes,
-                contentMode = contentMode,
-                checklist = checklist,
-                weekStart = weekStart?.let { WeekStart.containing(it.date.plusWeeks(weeks)) },
-                dueDate = dueDate?.plusWeeks(weeks),
-                reminderAt = reminderAt?.let { LocalDateTime(it.date.plusWeeks(weeks), it.time) },
-            )
-        }
+        /**
+         * These fields with the week and deadline moved forward [weeks] whole weeks (series start or split, k > 0) and
+         * the row's [reminder] as placed by [startReminder] or [splitReminder].
+         */
+        fun placed(weeks: Int, reminder: LocalDateTime?): Details = Details(
+            title = title,
+            category = category,
+            notes = notes,
+            contentMode = contentMode,
+            checklist = checklist,
+            weekStart = weekStart?.let { WeekStart.containing(it.date.plusWeeks(weeks)) },
+            dueDate = dueDate?.plusWeeks(weeks),
+            reminderAt = reminder,
+        )
     }
 
     /** Applies an edit to [stored] inside the caller's write transaction. */
@@ -692,9 +695,13 @@ class TaskRepository internal constructor(
                 val previous = stored.occurrence
                 if (previous == null) {
                     // Adding a repeat to a task that never had a series: a new chain started where the series-start rule
-                    // puts it, with the draft's reminder as its template; the row may move forward whole weeks.
+                    // puts it, with the draft's reminder as its template; the row may move forward whole weeks, and
+                    // its reminder with it unless it is undated and was picked in this save ([startReminder]).
                     val plan = planNewSeries(schedule, details.weekStart, details.dueDate, today, null, null)
-                    val placed = details.shiftedByWeeks(plan.weekShift)
+                    val placed = details.placed(
+                        plan.weekShift,
+                        startReminder(plan.weekShift, details.dueDate, details.reminderAt, stored.reminderAt),
+                    )
                     val template = requireSeriesTemplate(placed.reminderAt, placed.dueDate ?: plan.rowDate)
                     val series = newSeries(placed, plan, plan.initialRange.upper, now, template = template)
                     dao.insertSeries(series)
@@ -742,10 +749,13 @@ class TaskRepository internal constructor(
      *    new due date. Daily and Choose days: A is the first slot F on or after D when this save keeps the row's week,
      *    so no unfinished slot after D is lost (decision 004 M1); when the save changes the week, on or after
      *    max(D, the draft week's Monday), or that week's Monday when it is earlier than D's. The row goes to its slot S.
-     *    When no slot is left in the row's week, S falls k whole weeks later and the row's week, deadline and reminder
-     *    move by k weeks, as on create ([planNewSeries]); rows before D are untouched ([splitPlacement]). The today floor never applies. N's reminder
-     *    template is the draft's when the reminder changed in this save (measured from the row's deadline, or S when
-     *    undated), else S's (C-2). N's content (mode, notes and checklist template items, one unit, S-F1-1) is the
+     *    When no slot is left in the row's week, S falls k whole weeks later and the row's week and deadline move by k
+     *    weeks, as on create ([planNewSeries]); rows before D are untouched ([splitPlacement]). The today floor never
+     *    applies. The row's reminder follows [splitReminder] (F001 FU1): one picked in this save (it differs from the
+     *    stored row's) is kept exactly as entered, never moved by k weeks; an inherited one keeps its offset from its
+     *    base, so it moves k weeks with a deadline or, undated, by the days from D to S. N's reminder template is the
+     *    draft's when the reminder changed in this save (the entered reminder measured from the deadline moved k weeks,
+     *    or S when undated, and refused with nothing written outside that window), else S's (C-2). N's content (mode, notes and checklist template items, one unit, S-F1-1) is the
      *    draft's when the mode, notes or checklist structure changed in this save ([contentChanged]), else a copy of
      *    S's (finding 3), so the generated occurrences' mode, notes and items always agree.
      * 4. This row moves to (N, S) with the draft's fields (S = A for Once per week).
@@ -767,8 +777,11 @@ class TaskRepository internal constructor(
         val position = old.positionOf(date)
         val chainEnd = dao.findChainEnd(old.chainId)?.let(LocalDate::parse)
         val split = planSplit(repeat, details, stored, date)
-        val placed = details.shiftedByWeeks(split.weekShift)
-        // Measured before any write, so an undated reminder outside its window fails with nothing written.
+        val placed = details.placed(
+            split.weekShift,
+            splitReminder(split, date, details.dueDate, details.reminderAt, stored.reminderAt),
+        )
+        // Measured before any write, so a reminder outside its window fails with nothing written.
         val template = pieceTemplate(stored, details, old, placed.reminderAt, base = split.reminderBase)
         dao.updateUntil(old.id, date.dayBefore().toStorage(), now)
         dao.deleteUnfinishedAfter(old.id, date.toStorage())
@@ -829,7 +842,7 @@ class TaskRepository internal constructor(
      * 2. A new series N in the same chain, starting at P, is anchored at A with no end; this row moves to (N, S).
      *    A and S come from [planNewSeries] with P: Once per week dated A = S = the new due date (v6), undated the row's
      *    occurrence date D; Daily and Choose days use the series-start rule with [today] raised to P, so the row may
-     *    move forward whole weeks. N's reminder template is
+     *    move forward whole weeks, its reminder placed by [startReminder]. N's reminder template is
      *    the draft's, within the window, as for a task that never had a series (R1-3): the row may have been edited
      *    since S stopped, so S's template may be stale. For the same reason its content mode and checklist template
      *    items are the draft's.
@@ -851,7 +864,10 @@ class TaskRepository internal constructor(
         val old = seriesOf(stored.id, previous)
         val position = old.positionOf(previous.occurrenceDate)
         val plan = planNewSeries(repeat, details.weekStart, details.dueDate, today, position, previous.occurrenceDate)
-        val placed = details.shiftedByWeeks(plan.weekShift)
+        val placed = details.placed(
+            plan.weekShift,
+            startReminder(plan.weekShift, details.dueDate, details.reminderAt, stored.reminderAt),
+        )
         val template = requireSeriesTemplate(placed.reminderAt, placed.dueDate ?: plan.rowDate)
         val cleared = clearChainFrom(old.chainId, position, old.id, stored.id.value, now)
 
@@ -1008,7 +1024,7 @@ class TaskRepository internal constructor(
     /**
      * The reminder template of a new piece split from [old] (C-2): the draft's when the reminder changed in this save
      * ([details] as entered), measured from [base] (the row's possibly moved deadline or, undated, its new occurrence
-     * date) for the row's possibly moved [reminder]; otherwise [old]'s.
+     * date) for the row's [reminder] ([splitReminder]: as entered, never moved); otherwise [old]'s.
      */
     private fun pieceTemplate(
         stored: Task,
@@ -1311,16 +1327,15 @@ class TaskRepository internal constructor(
 
     private fun LocalDate.dayBefore(): LocalDate = minus(1, DateTimeUnit.DAY)
 
-    /** This draft with its week, deadline and reminder moved forward [weeks] whole weeks (series start, k > 0). */
-    private fun TaskDraft.shiftedByWeeks(weeks: Int): TaskDraft = if (weeks == 0) {
-        this
-    } else {
-        copy(
-            weekStart = weekStart?.let { WeekStart.containing(it.date.plusWeeks(weeks)) },
-            dueDate = dueDate?.plusWeeks(weeks),
-            reminderAt = reminderAt?.let { LocalDateTime(it.date.plusWeeks(weeks), it.time) },
-        )
-    }
+    /**
+     * This draft with its week and deadline moved forward [weeks] whole weeks (series start, k > 0) and the row's
+     * [reminder] as placed by [startReminder].
+     */
+    private fun TaskDraft.shiftedByWeeks(weeks: Int, reminder: LocalDateTime?): TaskDraft = copy(
+        weekStart = weekStart?.let { WeekStart.containing(it.date.plusWeeks(weeks)) },
+        dueDate = dueDate?.plusWeeks(weeks),
+        reminderAt = reminder,
+    )
 
     private companion object {
         /** [reminderCandidates] order: earliest reminder first, then id. */

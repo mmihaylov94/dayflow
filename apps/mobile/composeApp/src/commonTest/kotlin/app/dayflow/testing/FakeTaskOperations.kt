@@ -54,6 +54,8 @@ import app.dayflow.task.reminderMinute
 import app.dayflow.task.reminderTemplateFor
 import app.dayflow.task.seriesStart
 import app.dayflow.task.splitPlacement
+import app.dayflow.task.splitReminder
+import app.dayflow.task.startReminder
 import app.dayflow.task.shiftedReminder
 import app.dayflow.task.takesReminderTemplateFromDraft
 import app.dayflow.task.validateTaskDraft
@@ -410,9 +412,9 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         createIds += id
         requireRepeatHasWeek(draft)
         requireTemplateInWindow(null, draft, ChangeScope.THIS_OCCURRENCE)
-        val placement = draft.repeat?.let { startPlacement(it, draft.weekStart!!, draft.dueDate, today, current = null) }
-        val placed = draft.shiftedByWeeks(placement?.weekShift ?: 0)
-        if (placement != null) requireUndatedTemplateInWindow(placed, placement.date)
+        val placement = draft.repeat?.let { startPlacement(it, draft, today, current = null, storedReminder = null) }
+        val placed = if (placement == null) draft else draft.shiftedByWeeks(placement.weekShift, placement.reminderAt)
+        if (placement != null) requireTemplateInWindowOf(placement)
         saveGate?.await()
         saveFailures.removeFirstOrNull()?.let { throw it }
         scriptedRejections.removeFirstOrNull()?.let { return it }
@@ -529,7 +531,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
                     fields
                 } else {
                     val previous = stored.occurrence?.occurrenceDate
-                    val placement = startPlacement(repeat, draft.weekStart!!, draft.dueDate, today, previous)
+                    val placement = startPlacement(repeat, draft, today, previous, storedReminder = stored.reminderAt)
                     placedInSeries(fields, draft, placement, repeat, takesTemplate = true)
                 }
             scope == ChangeScope.THIS_OCCURRENCE -> fields
@@ -615,36 +617,50 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         weekdays = schedule.weekdays,
     )
 
-    /** Where the row goes and how many whole weeks its week, deadline and reminder move. */
-    private class Placement(val date: LocalDate, val weekShift: Int)
+    /**
+     * Where the row goes ([date]), how many whole weeks its week and deadline move ([weekShift]), its reminder there
+     * ([reminderAt], from the shared [startReminder] or [splitReminder]) and the date a draft template is measured from
+     * ([reminderBase]: the moved deadline, or [date] when undated).
+     */
+    private class Placement(val date: LocalDate, val weekShift: Int, val reminderAt: LocalDateTime?, val reminderBase: LocalDate)
 
     /**
      * As the repository's series start (plan revision 003 section A): Once per week at the deadline, else at [current]
-     * (a restart), else the week's Monday; Daily and Choose days at [seriesStart]'s slot.
+     * (a restart), else the week's Monday; Daily and Choose days at [seriesStart]'s slot. The reminder is placed by the
+     * shared [startReminder] ([storedReminder] null on create).
      */
     private fun startPlacement(
         schedule: RepeatSchedule,
-        week: WeekStart,
-        deadline: LocalDate?,
+        draft: TaskDraft,
         today: LocalDate,
         current: LocalDate?,
+        storedReminder: LocalDateTime?,
     ): Placement {
-        if (schedule.rule == RepeatRule.WEEKLY) {
-            return Placement(deadline ?: current ?: week.date, 0)
+        val week = draft.weekStart!!
+        val deadline = draft.dueDate
+        val (date, weekShift) = if (schedule.rule == RepeatRule.WEEKLY) {
+            (deadline ?: current ?: week.date) to 0
+        } else {
+            seriesStart(schedule, week, today, deadline, position = current).let { it.slot to it.weekShift }
         }
-        val start = seriesStart(schedule, week, today, deadline, position = current)
-        return Placement(start.slot, start.weekShift)
-    }
-
-    /** As the repository's split: the shared [splitPlacement] (plan revision 003 section B, decisions 003 and 004). */
-    private fun placeSplit(schedule: RepeatSchedule, draft: TaskDraft, stored: Task, date: LocalDate): Placement {
-        val placement = splitPlacement(date, stored.occurrence!!.schedule, stored.weekStart, stored.dueDate, schedule, draft.weekStart!!, draft.dueDate)
-        return Placement(placement.slot, placement.weekShift)
+        val reminder = startReminder(weekShift, deadline, draft.reminderAt, storedReminder)
+        return Placement(date, weekShift, reminder, deadline?.plus(weekShift * 7, DateTimeUnit.DAY) ?: date)
     }
 
     /**
-     * [fields] in a new series at [placement], moved forward with the draft's week, deadline and reminder. When the save
-     * [takesTemplate] from the draft, an undated reminder must be within the window of the row's occurrence date.
+     * As the repository's split: the shared [splitPlacement] (plan revision 003 section B, decisions 003 to 005) and
+     * [splitReminder] (F001 FU1).
+     */
+    private fun placeSplit(schedule: RepeatSchedule, draft: TaskDraft, stored: Task, date: LocalDate): Placement {
+        val placement = splitPlacement(date, stored.occurrence!!.schedule, stored.weekStart, stored.dueDate, schedule, draft.weekStart!!, draft.dueDate)
+        val reminder = splitReminder(placement, date, draft.dueDate, draft.reminderAt, stored.reminderAt)
+        return Placement(placement.slot, placement.weekShift, reminder, placement.reminderBase)
+    }
+
+    /**
+     * [fields] in a new series at [placement]: the draft's week and deadline moved forward [Placement.weekShift] weeks and
+     * the placed reminder. When the save [takesTemplate] from the draft, that reminder must be within the window of
+     * [Placement.reminderBase], as in the repository.
      */
     private fun placedInSeries(
         fields: Task,
@@ -653,31 +669,26 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         schedule: RepeatSchedule,
         takesTemplate: Boolean,
     ): Task {
-        val placed = draft.shiftedByWeeks(placement.weekShift)
-        if (takesTemplate) requireUndatedTemplateInWindow(placed, placement.date)
+        val placed = draft.shiftedByWeeks(placement.weekShift, placement.reminderAt)
+        if (takesTemplate) requireTemplateInWindowOf(placement)
         return fields.copy(
             weekStart = placed.weekStart,
             dueDate = placed.dueDate,
-            reminderAt = placed.reminderAt?.let(::reminderMinute),
+            reminderAt = placed.reminderAt,
             occurrence = newOccurrence(placement.date, schedule),
         )
     }
 
-    private fun TaskDraft.shiftedByWeeks(weeks: Int): TaskDraft = if (weeks == 0) {
-        this
-    } else {
-        copy(
-            weekStart = weekStart?.let { WeekStart.containing(it.date.plus(weeks * 7, DateTimeUnit.DAY)) },
-            dueDate = dueDate?.plus(weeks * 7, DateTimeUnit.DAY),
-            reminderAt = reminderAt?.let { LocalDateTime(it.date.plus(weeks * 7, DateTimeUnit.DAY), it.time) },
-        )
-    }
+    private fun TaskDraft.shiftedByWeeks(weeks: Int, reminder: LocalDateTime?): TaskDraft = copy(
+        weekStart = weekStart?.let { WeekStart.containing(it.date.plus(weeks * 7, DateTimeUnit.DAY)) },
+        dueDate = dueDate?.plus(weeks * 7, DateTimeUnit.DAY),
+        reminderAt = reminder,
+    )
 
-    /** An undated repeat's reminder template is measured from the row's occurrence date [date]. */
-    private fun requireUndatedTemplateInWindow(placed: TaskDraft, date: LocalDate) {
-        val reminder = placed.reminderAt ?: return
-        if (placed.dueDate != null) return
-        require(reminderTemplateFor(date, reminderMinute(reminder)) != null) {
+    /** A series template is measured from [Placement.reminderBase] for the placed reminder. */
+    private fun requireTemplateInWindowOf(placement: Placement) {
+        val reminder = placement.reminderAt ?: return
+        require(reminderTemplateFor(placement.reminderBase, reminder) != null) {
             "A repeating task's reminder must be within 6 days of its due date or, without one, its occurrence date"
         }
     }
