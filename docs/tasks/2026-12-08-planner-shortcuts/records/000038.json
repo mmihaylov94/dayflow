@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "sequence": 38,
+  "recorded_at": "2026-12-08T10:42:29.156Z",
+  "event": {
+    "type": "delivery",
+    "state": "ready",
+    "evidence_path": "evidence/ci/003/readiness.json",
+    "head_sha": "74f6feaf8e08a5680d25c19cd58a961cf19011fc",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/25",
+    "open_items": [
+      "Owner review and merge of PR #25 (never merged automatically)",
+      "Owner review of the P-34 defaults (29) to (34)",
+      "Spoken TalkBack, including review Minor 4",
+      "Not run: real-activity rotation of the date calendar, a physical device"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/ci/003/readiness.json",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "0e8a657c2800962625e4b22a737565dec70d96c1243fa03eea2d0250ed2aec21"
+  }
+}
