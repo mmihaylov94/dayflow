@@ -97,3 +97,6 @@ Generated from immutable records. Recording times are not runtime start/finish t
 | 2026-12-08T19:27:57.893Z | result | D037 | completed [records/000090.json](../records/000090.json) · [follow-ups/F002/agents/037-docs-closure-result.md](../follow-ups/F002/agents/037-docs-closure-result.md) |
 | 2026-12-08T19:40:56.512Z | checkpoint | — | verify [records/000091.json](../records/000091.json) |
 | 2026-12-08T19:40:58.456Z | outcome | — | F002 / completed [records/000092.json](../records/000092.json) · [follow-ups/F002/outcomes/001.md](../follow-ups/F002/outcomes/001.md) |
+| 2026-12-08T19:42:22.630Z | delivery | — | published [records/000093.json](../records/000093.json) · [evidence/ci/006/pr_view.json](../evidence/ci/006/pr_view.json) |
+| 2026-12-08T19:56:42.879Z | delivery | — | ready [records/000094.json](../records/000094.json) · [evidence/ci/007/readiness.json](../evidence/ci/007/readiness.json) |
+| 2026-12-08T19:56:44.668Z | follow-up | — | F002 / finish / completed [records/000095.json](../records/000095.json) · [follow-ups/F002/outcomes/001.md](../follow-ups/F002/outcomes/001.md) |
