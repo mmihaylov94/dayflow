@@ -118,10 +118,11 @@ internal fun startsInEdgeZone(xInWindow: Float, windowWidth: Float, leftZone: Fl
  *   [consumeAnyDirection], it consumes every change until release, so the control under it does not tap, and it never
  *   cues or steps. A stationary tap there still reaches the control. Off for surfaces whose window is inset from the
  *   screen (the date calendar dialog).
- * - A second pointer cancels it (F001 G2): from the down on, a second pointer in this surface, or anywhere the
- *   window's [ShortcutGestureGuard] covers (the app content; a sheet's drag handle, content and bottom inset; the date
- *   dialog's box; never a scrim), ends the gesture without a step, clears the cue at once, and the rest of the gesture
- *   is inert until every pointer lifts. A down while another pointer is already pressed does not start a swipe.
+ * - A second pointer cancels it (F001 G2, F002): from the down on, a second pointer in this surface or anywhere the
+ *   window's [ShortcutGestureGuard] covers ends the gesture without a step, clears the cue at once, and the rest of
+ *   the gesture is inert until every pointer lifts. In the main window, a down while another pointer is already
+ *   pressed does not start a swipe. In a picker window, real input never gets that far: any second finger cancels the
+ *   window's whole gesture ([InstallWindowGestureGuard]).
  * - While a claimed drag moves, [onTurn] reports its direction cue ([swipeTurn]: +1 next, -1 previous, 0 at its start),
  *   so the surface can tint the arrow in the drag direction; it reports 0 when the drag is released or cancelled.
  * - While [enabled] is false nothing is detected.
@@ -275,20 +276,22 @@ internal fun Modifier.subtaskSwipe(enabled: Boolean, onOffset: (Float) -> Unit, 
  *   bounds at the top of the window, over the scrim, and misses the lower part of the visible sheet;
  * - the date calendar dialog: the dialog box (`DatePickerDialog`'s `modifier`), so the calendar and its buttons.
  *
- * Not covered:
- * - the scrims: a pointer on a sheet's or the dialog's scrim is not seen, and a tap there still dismisses;
- * - a sheet's top inset strip, which is only there while the sheet reaches the status bar;
- * - the full-width strip beside a sheet's drag handle: Material3 centres the handle in a full-width box, and only the
- *   32 × 48 dp handle is guarded, so a second finger there does not cancel a swipe. Nothing there is tappable; a
- *   full-width slot would widen Material3's tap, tooltip and focus bounds, so that is left for owner review.
+ * In the picker windows (the two sheets and the date dialog), real input is covered as a whole by the window hook
+ * ([InstallWindowGestureGuard], F002): any second finger, anywhere in the window, cancels the window's whole gesture
+ * before Compose sees it, calling [cancelFromWindow] to clear the cue. The Compose nodes there remain for Compose test
+ * injection, which bypasses the window, and as a fallback where the window cannot be found. The activity window has no
+ * hook; its full-size box covers it.
  *
  * It is inactive unless a shortcut gesture is in progress (a [periodSwipe] or [subtaskSwipe] from its down until it is
  * released or gives up, see [begin] and [end]). While one is, a pointer other than the gesture's own going down cancels
  * it: the gesture's cancel callback runs at once (it clears the cue or offset, whichever node saw the pointer first),
  * and from then until every pointer has lifted, each change the guard sees is consumed in its Initial pass, so the
- * shortcut does nothing and no control under either finger taps. Ancestors of a guarded node see that pass first:
- * a long-held second finger on a sheet's drag handle can still show Material3's "Drag handle" tooltip (cosmetic).
- * Other two-finger use is unaffected.
+ * shortcut does nothing and no control under either finger taps. Ancestors of a guarded node see that pass first, so
+ * with Compose test injection a long-held second finger on a sheet's drag handle can still show Material3's "Drag
+ * handle" tooltip (cosmetic); with real input a picker's second finger never reaches Compose.
+ *
+ * The resulting rule: in a picker window, any second finger cancels the window's whole gesture, swipe or not; in the
+ * main window (F001), only a shortcut in progress is cancelled, and other two-finger use there is unaffected.
  */
 internal class ShortcutGestureGuard {
     /** One [shortcutGestureGuard] node's pressed pointers (identity, not content, tells nodes apart). */
@@ -312,6 +315,15 @@ internal class ShortcutGestureGuard {
         installations.any { node -> node.pressed.any { it !in own } }
 
     private fun anyPressed(): Boolean = installations.any { it.pressed.isNotEmpty() }
+
+    /**
+     * The window hook's cancel ([InstallWindowGestureGuard]): runs the cancel callback of every shortcut gesture in
+     * progress now, so its cue or offset clears at once (nothing when none is). The hook then cancels the window's
+     * touch stream, which ends the gestures.
+     */
+    fun cancelFromWindow() {
+        owners.toList().forEach { it.onCancel() }
+    }
 
     /**
      * Starts a shortcut gesture of [pointer], whose [onCancel] runs once if a second pointer cancels it; false (and
@@ -368,7 +380,8 @@ internal fun Modifier.shortcutGestureGuard(guard: ShortcutGestureGuard): Modifie
 /**
  * A modal sheet's default drag handle with [guard] installed on it (pass as `ModalBottomSheet(dragHandle = …)`).
  * Material3 puts the handle's click and accessibility actions on a wrapper of this slot that is the slot's size, so a
- * second pointer on the handle is seen and its tap cancelled.
+ * second pointer on the handle is seen and its tap cancelled. Real input there is also covered by the window hook
+ * ([InstallWindowGestureGuard]); this node remains for Compose test injection and as a fallback.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -381,7 +394,10 @@ internal fun GuardedDragHandle(guard: ShortcutGestureGuard) {
 @Composable
 internal fun sheetTopInsets(): WindowInsets = BottomSheetDefaults.modalWindowInsets.only(WindowInsetsSides.Top)
 
-/** The part a guarded sheet content column applies instead, so the bottom inset strip is guarded too. */
+/**
+ * The part a guarded sheet content column applies instead, so the bottom inset strip is inside its Compose guard too
+ * (for Compose test injection and as a fallback; real input is covered by [InstallWindowGestureGuard]).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun sheetBottomInsets(): WindowInsets = BottomSheetDefaults.modalWindowInsets.only(WindowInsetsSides.Bottom)

@@ -1,0 +1,1263 @@
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+app.dayflow.acceptance.PickerWindowGuardAcceptanceTest:
+INSTRUMENTATION_STATUS: test=control_dateCalendar_backCloses
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=control_dateCalendar_backCloses
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnBackdrop_beforeClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 1 expectation(s) failed:
+- week picker, finger 1 on the backdrop: the week picker was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnBackdrop_beforeClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:338)
+
+INSTRUMENTATION_STATUS: stream=
+Error in weekPicker_fingerOnBackdrop_beforeClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 1 expectation(s) failed:
+- week picker, finger 1 on the backdrop: the week picker was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnBackdrop_beforeClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:338)
+
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnBackdrop_beforeClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=dateCalendar_fingerOnBackdrop_beforeClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 2 expectation(s) failed:
+- date calendar dialog, finger 1 on the backdrop: the month changed (not December 2026)
+- date calendar dialog, finger 1 on the backdrop: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.dateCalendar_fingerOnBackdrop_beforeClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:394)
+
+INSTRUMENTATION_STATUS: stream=
+Error in dateCalendar_fingerOnBackdrop_beforeClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 2 expectation(s) failed:
+- date calendar dialog, finger 1 on the backdrop: the month changed (not December 2026)
+- date calendar dialog, finger 1 on the backdrop: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.dateCalendar_fingerOnBackdrop_beforeClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:394)
+
+INSTRUMENTATION_STATUS: test=dateCalendar_fingerOnBackdrop_beforeClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=control_weekPicker_oneFingerBackdropTapDismisses
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=control_weekPicker_oneFingerBackdropTapDismisses
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=5
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=weekChooser_fingerOnStrip_afterClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=5
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 3 expectation(s) failed:
+- week chooser, finger 1 on the strip: the tint is still shown after finger 1 landed
+- week chooser, finger 1 on the strip: the chosen week changed (not December 7 to 13, 2026)
+- week chooser, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnStrip_afterClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:356)
+
+INSTRUMENTATION_STATUS: stream=
+Error in weekChooser_fingerOnStrip_afterClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 3 expectation(s) failed:
+- week chooser, finger 1 on the strip: the tint is still shown after finger 1 landed
+- week chooser, finger 1 on the strip: the chosen week changed (not December 7 to 13, 2026)
+- week chooser, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnStrip_afterClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:356)
+
+INSTRUMENTATION_STATUS: test=weekChooser_fingerOnStrip_afterClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=6
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=dateCalendar_fingerOnBackdrop_afterClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=6
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 3 expectation(s) failed:
+- date calendar dialog, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- date calendar dialog, finger 1 on the backdrop: the month changed (not December 2026)
+- date calendar dialog, finger 1 on the backdrop: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.dateCalendar_fingerOnBackdrop_afterClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:390)
+
+INSTRUMENTATION_STATUS: stream=
+Error in dateCalendar_fingerOnBackdrop_afterClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 3 expectation(s) failed:
+- date calendar dialog, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- date calendar dialog, finger 1 on the backdrop: the month changed (not December 2026)
+- date calendar dialog, finger 1 on the backdrop: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.dateCalendar_fingerOnBackdrop_afterClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:390)
+
+INSTRUMENTATION_STATUS: test=dateCalendar_fingerOnBackdrop_afterClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=7
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnTopInset_afterClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=7
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 2 expectation(s) failed:
+- week picker, finger 1 on the top_inset: the tint is still shown after finger 1 landed
+- week picker, finger 1 on the top_inset: the week picker was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnTopInset_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:346)
+
+INSTRUMENTATION_STATUS: stream=
+Error in weekPicker_fingerOnTopInset_afterClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 2 expectation(s) failed:
+- week picker, finger 1 on the top_inset: the tint is still shown after finger 1 landed
+- week picker, finger 1 on the top_inset: the week picker was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnTopInset_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:346)
+
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnTopInset_afterClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=8
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=control_weekPicker_backCloses
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=8
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=control_weekPicker_backCloses
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=9
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=control_weekChooser_oneFingerBackdropTapDismisses
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=9
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=control_weekChooser_oneFingerBackdropTapDismisses
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=10
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnBackdrop_afterClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=10
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 2 expectation(s) failed:
+- week picker, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- week picker, finger 1 on the backdrop: the week picker was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnBackdrop_afterClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:334)
+
+INSTRUMENTATION_STATUS: stream=
+Error in weekPicker_fingerOnBackdrop_afterClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 2 expectation(s) failed:
+- week picker, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- week picker, finger 1 on the backdrop: the week picker was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnBackdrop_afterClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:334)
+
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnBackdrop_afterClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=11
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=weekChooser_fingerOnStrip_beforeClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=11
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 2 expectation(s) failed:
+- week chooser, finger 1 on the strip: the chosen week changed (not December 7 to 13, 2026)
+- week chooser, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnStrip_beforeClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:364)
+
+INSTRUMENTATION_STATUS: stream=
+Error in weekChooser_fingerOnStrip_beforeClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 2 expectation(s) failed:
+- week chooser, finger 1 on the strip: the chosen week changed (not December 7 to 13, 2026)
+- week chooser, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnStrip_beforeClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:364)
+
+INSTRUMENTATION_STATUS: test=weekChooser_fingerOnStrip_beforeClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=12
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=weekChooser_fingerOnBackdrop_beforeClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=12
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 1 expectation(s) failed:
+- week chooser, finger 1 on the backdrop: the week chooser was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnBackdrop_beforeClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:380)
+
+INSTRUMENTATION_STATUS: stream=
+Error in weekChooser_fingerOnBackdrop_beforeClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 1 expectation(s) failed:
+- week chooser, finger 1 on the backdrop: the week chooser was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnBackdrop_beforeClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:380)
+
+INSTRUMENTATION_STATUS: test=weekChooser_fingerOnBackdrop_beforeClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=13
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=control_dateCalendar_oneFingerBackdropTapDismisses
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=13
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=control_dateCalendar_oneFingerBackdropTapDismisses
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=14
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnStrip_afterClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=14
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 3 expectation(s) failed:
+- week picker, finger 1 on the strip: the tint is still shown after finger 1 landed
+- week picker, finger 1 on the strip: the month changed (not December 2026)
+- week picker, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnStrip_afterClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:318)
+
+INSTRUMENTATION_STATUS: stream=
+Error in weekPicker_fingerOnStrip_afterClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 3 expectation(s) failed:
+- week picker, finger 1 on the strip: the tint is still shown after finger 1 landed
+- week picker, finger 1 on the strip: the month changed (not December 2026)
+- week picker, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnStrip_afterClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:318)
+
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnStrip_afterClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=15
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnStrip_beforeClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=15
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 2 expectation(s) failed:
+- week picker, finger 1 on the strip: the month changed (not December 2026)
+- week picker, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnStrip_beforeClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:326)
+
+INSTRUMENTATION_STATUS: stream=
+Error in weekPicker_fingerOnStrip_beforeClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 2 expectation(s) failed:
+- week picker, finger 1 on the strip: the month changed (not December 2026)
+- week picker, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnStrip_beforeClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:326)
+
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnStrip_beforeClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=16
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=weekChooser_fingerOnBackdrop_afterClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=16
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 2 expectation(s) failed:
+- week chooser, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- week chooser, finger 1 on the backdrop: the week chooser was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnBackdrop_afterClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:372)
+
+INSTRUMENTATION_STATUS: stream=
+Error in weekChooser_fingerOnBackdrop_afterClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 2 expectation(s) failed:
+- week chooser, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- week chooser, finger 1 on the backdrop: the week chooser was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnBackdrop_afterClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:372)
+
+INSTRUMENTATION_STATUS: test=weekChooser_fingerOnBackdrop_afterClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=17
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=weekChooser_fingerOnStrip_afterClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=17
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 3 expectation(s) failed:
+- week chooser, finger 1 on the strip: the tint is still shown after finger 1 landed
+- week chooser, finger 1 on the strip: the chosen week changed (not December 7 to 13, 2026)
+- week chooser, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnStrip_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:352)
+
+INSTRUMENTATION_STATUS: stream=
+Error in weekChooser_fingerOnStrip_afterClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 3 expectation(s) failed:
+- week chooser, finger 1 on the strip: the tint is still shown after finger 1 landed
+- week chooser, finger 1 on the strip: the chosen week changed (not December 7 to 13, 2026)
+- week chooser, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnStrip_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:352)
+
+INSTRUMENTATION_STATUS: test=weekChooser_fingerOnStrip_afterClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=18
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=dateCalendar_fingerOnBackdrop_afterClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=18
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 3 expectation(s) failed:
+- date calendar dialog, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- date calendar dialog, finger 1 on the backdrop: the month changed (not December 2026)
+- date calendar dialog, finger 1 on the backdrop: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.dateCalendar_fingerOnBackdrop_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:386)
+
+INSTRUMENTATION_STATUS: stream=
+Error in dateCalendar_fingerOnBackdrop_afterClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 3 expectation(s) failed:
+- date calendar dialog, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- date calendar dialog, finger 1 on the backdrop: the month changed (not December 2026)
+- date calendar dialog, finger 1 on the backdrop: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.dateCalendar_fingerOnBackdrop_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:386)
+
+INSTRUMENTATION_STATUS: test=dateCalendar_fingerOnBackdrop_afterClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=19
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=control_weekChooser_backCloses
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=19
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=control_weekChooser_backCloses
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=20
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnBackdrop_beforeClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=20
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 1 expectation(s) failed:
+- week picker, finger 1 on the backdrop: the week picker was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnBackdrop_beforeClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:342)
+
+INSTRUMENTATION_STATUS: stream=
+Error in weekPicker_fingerOnBackdrop_beforeClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 1 expectation(s) failed:
+- week picker, finger 1 on the backdrop: the week picker was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnBackdrop_beforeClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:342)
+
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnBackdrop_beforeClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=21
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=dateCalendar_fingerOnBackdrop_beforeClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=21
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 2 expectation(s) failed:
+- date calendar dialog, finger 1 on the backdrop: the month changed (not December 2026)
+- date calendar dialog, finger 1 on the backdrop: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.dateCalendar_fingerOnBackdrop_beforeClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:398)
+
+INSTRUMENTATION_STATUS: stream=
+Error in dateCalendar_fingerOnBackdrop_beforeClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 2 expectation(s) failed:
+- date calendar dialog, finger 1 on the backdrop: the month changed (not December 2026)
+- date calendar dialog, finger 1 on the backdrop: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.dateCalendar_fingerOnBackdrop_beforeClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:398)
+
+INSTRUMENTATION_STATUS: test=dateCalendar_fingerOnBackdrop_beforeClaim_finger1LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=22
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=control_weekChooser_oneFingerStripTapKeepsItOpen
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=22
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=control_weekChooser_oneFingerStripTapKeepsItOpen
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=23
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnBackdrop_afterClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=23
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 2 expectation(s) failed:
+- week picker, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- week picker, finger 1 on the backdrop: the week picker was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnBackdrop_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:330)
+
+INSTRUMENTATION_STATUS: stream=
+Error in weekPicker_fingerOnBackdrop_afterClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 2 expectation(s) failed:
+- week picker, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- week picker, finger 1 on the backdrop: the week picker was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnBackdrop_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:330)
+
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnBackdrop_afterClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=24
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=weekChooser_fingerOnStrip_beforeClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=24
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 2 expectation(s) failed:
+- week chooser, finger 1 on the strip: the chosen week changed (not December 7 to 13, 2026)
+- week chooser, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnStrip_beforeClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:360)
+
+INSTRUMENTATION_STATUS: stream=
+Error in weekChooser_fingerOnStrip_beforeClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 2 expectation(s) failed:
+- week chooser, finger 1 on the strip: the chosen week changed (not December 7 to 13, 2026)
+- week chooser, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnStrip_beforeClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:360)
+
+INSTRUMENTATION_STATUS: test=weekChooser_fingerOnStrip_beforeClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=25
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=control_weekPicker_oneFingerStripTapKeepsItOpen
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=25
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=control_weekPicker_oneFingerStripTapKeepsItOpen
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=26
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=weekChooser_fingerOnBackdrop_beforeClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=26
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 1 expectation(s) failed:
+- week chooser, finger 1 on the backdrop: the week chooser was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnBackdrop_beforeClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:376)
+
+INSTRUMENTATION_STATUS: stream=
+Error in weekChooser_fingerOnBackdrop_beforeClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 1 expectation(s) failed:
+- week chooser, finger 1 on the backdrop: the week chooser was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnBackdrop_beforeClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:376)
+
+INSTRUMENTATION_STATUS: test=weekChooser_fingerOnBackdrop_beforeClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=27
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnStrip_afterClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=27
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 3 expectation(s) failed:
+- week picker, finger 1 on the strip: the tint is still shown after finger 1 landed
+- week picker, finger 1 on the strip: the month changed (not December 2026)
+- week picker, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnStrip_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:314)
+
+INSTRUMENTATION_STATUS: stream=
+Error in weekPicker_fingerOnStrip_afterClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 3 expectation(s) failed:
+- week picker, finger 1 on the strip: the tint is still shown after finger 1 landed
+- week picker, finger 1 on the strip: the month changed (not December 2026)
+- week picker, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnStrip_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:314)
+
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnStrip_afterClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=28
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnStrip_beforeClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=28
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 2 expectation(s) failed:
+- week picker, finger 1 on the strip: the month changed (not December 2026)
+- week picker, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnStrip_beforeClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:322)
+
+INSTRUMENTATION_STATUS: stream=
+Error in weekPicker_fingerOnStrip_beforeClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 2 expectation(s) failed:
+- week picker, finger 1 on the strip: the month changed (not December 2026)
+- week picker, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnStrip_beforeClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:322)
+
+INSTRUMENTATION_STATUS: test=weekPicker_fingerOnStrip_beforeClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=29
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=weekChooser_fingerOnBackdrop_afterClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=app.dayflow.acceptance.PickerWindowGuardAcceptanceTest
+INSTRUMENTATION_STATUS: current=29
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=29
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 2 expectation(s) failed:
+- week chooser, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- week chooser, finger 1 on the backdrop: the week chooser was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnBackdrop_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:368)
+
+INSTRUMENTATION_STATUS: stream=
+Error in weekChooser_fingerOnBackdrop_afterClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest):
+java.lang.AssertionError: 2 expectation(s) failed:
+- week chooser, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- week chooser, finger 1 on the backdrop: the week chooser was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnBackdrop_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:368)
+
+INSTRUMENTATION_STATUS: test=weekChooser_fingerOnBackdrop_afterClaim_finger0LiftsFirst
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 217.371
+There were 21 failures:
+1) weekPicker_fingerOnBackdrop_beforeClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 1 expectation(s) failed:
+- week picker, finger 1 on the backdrop: the week picker was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnBackdrop_beforeClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:338)
+2) dateCalendar_fingerOnBackdrop_beforeClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 2 expectation(s) failed:
+- date calendar dialog, finger 1 on the backdrop: the month changed (not December 2026)
+- date calendar dialog, finger 1 on the backdrop: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.dateCalendar_fingerOnBackdrop_beforeClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:394)
+3) weekChooser_fingerOnStrip_afterClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 3 expectation(s) failed:
+- week chooser, finger 1 on the strip: the tint is still shown after finger 1 landed
+- week chooser, finger 1 on the strip: the chosen week changed (not December 7 to 13, 2026)
+- week chooser, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnStrip_afterClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:356)
+4) dateCalendar_fingerOnBackdrop_afterClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 3 expectation(s) failed:
+- date calendar dialog, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- date calendar dialog, finger 1 on the backdrop: the month changed (not December 2026)
+- date calendar dialog, finger 1 on the backdrop: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.dateCalendar_fingerOnBackdrop_afterClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:390)
+5) weekPicker_fingerOnTopInset_afterClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 2 expectation(s) failed:
+- week picker, finger 1 on the top_inset: the tint is still shown after finger 1 landed
+- week picker, finger 1 on the top_inset: the week picker was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnTopInset_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:346)
+6) weekPicker_fingerOnBackdrop_afterClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 2 expectation(s) failed:
+- week picker, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- week picker, finger 1 on the backdrop: the week picker was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnBackdrop_afterClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:334)
+7) weekChooser_fingerOnStrip_beforeClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 2 expectation(s) failed:
+- week chooser, finger 1 on the strip: the chosen week changed (not December 7 to 13, 2026)
+- week chooser, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnStrip_beforeClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:364)
+8) weekChooser_fingerOnBackdrop_beforeClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 1 expectation(s) failed:
+- week chooser, finger 1 on the backdrop: the week chooser was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnBackdrop_beforeClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:380)
+9) weekPicker_fingerOnStrip_afterClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 3 expectation(s) failed:
+- week picker, finger 1 on the strip: the tint is still shown after finger 1 landed
+- week picker, finger 1 on the strip: the month changed (not December 2026)
+- week picker, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnStrip_afterClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:318)
+10) weekPicker_fingerOnStrip_beforeClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 2 expectation(s) failed:
+- week picker, finger 1 on the strip: the month changed (not December 2026)
+- week picker, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnStrip_beforeClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:326)
+11) weekChooser_fingerOnBackdrop_afterClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 2 expectation(s) failed:
+- week chooser, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- week chooser, finger 1 on the backdrop: the week chooser was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnBackdrop_afterClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:372)
+12) weekChooser_fingerOnStrip_afterClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 3 expectation(s) failed:
+- week chooser, finger 1 on the strip: the tint is still shown after finger 1 landed
+- week chooser, finger 1 on the strip: the chosen week changed (not December 7 to 13, 2026)
+- week chooser, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnStrip_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:352)
+13) dateCalendar_fingerOnBackdrop_afterClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 3 expectation(s) failed:
+- date calendar dialog, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- date calendar dialog, finger 1 on the backdrop: the month changed (not December 2026)
+- date calendar dialog, finger 1 on the backdrop: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.dateCalendar_fingerOnBackdrop_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:386)
+14) weekPicker_fingerOnBackdrop_beforeClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 1 expectation(s) failed:
+- week picker, finger 1 on the backdrop: the week picker was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnBackdrop_beforeClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:342)
+15) dateCalendar_fingerOnBackdrop_beforeClaim_finger1LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 2 expectation(s) failed:
+- date calendar dialog, finger 1 on the backdrop: the month changed (not December 2026)
+- date calendar dialog, finger 1 on the backdrop: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.dateCalendar_fingerOnBackdrop_beforeClaim_finger1LiftsFirst(PickerWindowGuardAcceptanceTest.kt:398)
+16) weekPicker_fingerOnBackdrop_afterClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 2 expectation(s) failed:
+- week picker, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- week picker, finger 1 on the backdrop: the week picker was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnBackdrop_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:330)
+17) weekChooser_fingerOnStrip_beforeClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 2 expectation(s) failed:
+- week chooser, finger 1 on the strip: the chosen week changed (not December 7 to 13, 2026)
+- week chooser, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnStrip_beforeClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:360)
+18) weekChooser_fingerOnBackdrop_beforeClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 1 expectation(s) failed:
+- week chooser, finger 1 on the backdrop: the week chooser was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnBackdrop_beforeClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:376)
+19) weekPicker_fingerOnStrip_afterClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 3 expectation(s) failed:
+- week picker, finger 1 on the strip: the tint is still shown after finger 1 landed
+- week picker, finger 1 on the strip: the month changed (not December 2026)
+- week picker, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnStrip_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:314)
+20) weekPicker_fingerOnStrip_beforeClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 2 expectation(s) failed:
+- week picker, finger 1 on the strip: the month changed (not December 2026)
+- week picker, finger 1 on the strip: a one-finger swipe afterwards does not step exactly once
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:307)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekPicker_fingerOnStrip_beforeClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:322)
+21) weekChooser_fingerOnBackdrop_afterClaim_finger0LiftsFirst(app.dayflow.acceptance.PickerWindowGuardAcceptanceTest)
+java.lang.AssertionError: 2 expectation(s) failed:
+- week chooser, finger 1 on the backdrop: the tint is still shown after finger 1 landed
+- week chooser, finger 1 on the backdrop: the week chooser was dismissed
+	at org.junit.Assert.fail(Assert.java:89)
+	at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
+	at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
+	at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+	at kotlin.test.AssertionsKt.assertTrue(Unknown Source:1)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.finish(PickerWindowGuardAcceptanceTest.kt:101)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.secondFinger(PickerWindowGuardAcceptanceTest.kt:297)
+	at app.dayflow.acceptance.PickerWindowGuardAcceptanceTest.weekChooser_fingerOnBackdrop_afterClaim_finger0LiftsFirst(PickerWindowGuardAcceptanceTest.kt:368)
+
+FAILURES!!!
+Tests run: 29,  Failures: 21
+
+
+INSTRUMENTATION_CODE: -1

@@ -124,7 +124,8 @@ internal fun DueDatePickerDialog(
     val month = YearMonth.parse(monthIso)
     val canConfirm = isSelectableDay(selected, bounds)
     // The dialog's window has its own second-pointer guard (F001 G2), provided into the dialog (CompositionLocals reach
-    // it) and installed on the dialog box, which holds the calendar and the buttons; it does not cover the scrim.
+    // it). The window hook covers real input in the dialog window, including touches around the box (F002); the
+    // Compose guard on the dialog box (calendar and buttons) remains for Compose test injection and as a fallback.
     val gestureGuard = rememberShortcutGestureGuard()
     CompositionLocalProvider(LocalShortcutGestureGuard provides gestureGuard) {
         DatePickerDialog(
@@ -135,6 +136,7 @@ internal fun DueDatePickerDialog(
             modifier = Modifier.shortcutGestureGuard(gestureGuard),
             dismissButton = { TextButton(onClick = onDismiss) { Text(PlannerText.CANCEL) } },
         ) {
+            InstallWindowGestureGuard(gestureGuard)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 16.dp)) {
                 Text(
                     text = title,

@@ -105,9 +105,9 @@ internal fun WeekPickerDialog(
     // The claimed month drag's direction (+1 next, -1 previous, 0 none) tints the matching month arrow.
     var turn by remember { mutableIntStateOf(0) }
     // The sheet's window has its own second-pointer guard (F001 G2), provided into the sheet (CompositionLocals reach
-    // it). It is installed on the drag handle and on the content, which also takes the bottom inset padding; see
-    // ShortcutGestureGuard for why not on the sheet's `modifier`. Not covered: the scrim, a top inset strip and the
-    // full-width strip beside the drag handle (only the handle itself is guarded; nothing there is tappable).
+    // it). The window hook covers real input in the whole sheet window, backdrop, strip and insets included (F002).
+    // The Compose guard nodes on the drag handle and on the content (which also takes the bottom inset padding) remain
+    // for Compose test injection and as a fallback; see ShortcutGestureGuard for why not on the sheet's `modifier`.
     val gestureGuard = rememberShortcutGestureGuard()
     CompositionLocalProvider(LocalShortcutGestureGuard provides gestureGuard) {
         ModalBottomSheet(
@@ -116,6 +116,7 @@ internal fun WeekPickerDialog(
             dragHandle = { GuardedDragHandle(gestureGuard) },
             contentWindowInsets = { sheetTopInsets() },
         ) {
+            InstallWindowGestureGuard(gestureGuard)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
