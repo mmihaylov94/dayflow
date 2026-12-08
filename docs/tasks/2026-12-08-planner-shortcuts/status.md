@@ -1,23 +1,23 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-08T10:30:19.437Z.
+Recorded through: 2026-12-08T15:20:45.378Z.
 
 Stage: verify
 
-Next: Save and record the outcome report, commit, push, open the PR and watch current-head CI.
+Next: Save and record the F001 outcome, commit with the previous round audit, push, update PR #25, watch current-head CI and mark ready.
 
 Configuration: project dayflow; 1 recorded resolution, latest in record 1 (start; changed: none): [config/001-resolution.json](config/001-resolution.json).
 
-Final outcome (task, reported completed): [outcomes/001.md](outcomes/001.md). This is not a delivery or acceptance gate.
+Final outcome (F001, reported completed): [follow-ups/F001/outcomes/001.md](follow-ups/F001/outcomes/001.md). This is not a delivery or acceptance gate.
 
-Device walk recorded (evidence/003-device-walk.md, API 36 manual walk and API 26 suites). Final verification on fingerprint 93cec06c passed: host 1823/0, shared check, assembleDebug and full build (evidence/005-verification.json, verify check current/passed).
+F001 final verification on fingerprint bb70eeff passed: host 1823/0, shared check, assembleDebug and full build (evidence/006-f001-verification.json, verify check current/passed); GestureGuardAcceptanceTest 46/46 on API 36 and API 26.
 
 Recorded open items:
-- Outcome report
-- Commit, push and PR to main
+- F001 outcome report
+- Commit and push to PR #25 (returned to draft first)
 - Current-head CI and readiness
-- Spoken TalkBack (outstanding, not runnable here)
+- Spoken TalkBack (outstanding)
 
 | Worker | Role | Runtime ID | Reported state | Settings in effect |
 | --- | --- | --- | --- | --- |
@@ -27,5 +27,13 @@ Recorded open items:
 | W-tests | kordrun:test-writer | af718629bfa55adf5 | completed | model sonnet (to send, runtime-computed), effort high (to send, runtime-computed), maxTurns 60 (installed definition file) — from D006, config r1 |
 | W-review | kordrun:code-reviewer | a9bac42c674efdb9d | completed | model opus (to send, runtime-computed), effort xhigh (to send, runtime-computed), maxTurns 40 (installed definition file) — from D010, config r1 |
 | W-docs | kordrun:docs-updater | a293f70a86439fc82 | completed | model sonnet (to send, runtime-computed), effort medium (to send, runtime-computed), maxTurns 30 (installed definition file) — from D011, config r1 |
+
+## Follow-ups
+
+| Round | Context | Recorded start | Recorded finish | Outcome |
+| --- | --- | --- | --- | --- |
+| F001 | continued | 2026-12-08T11:11:00.992Z | unavailable | in progress |
+
+Round boundaries are recording times, not agent active time. Prompt/results remain in the common ledger.
 
 Full history: [execution ledger](agents/execution.md). Token/runtime measurements are separate; missing telemetry is unavailable.

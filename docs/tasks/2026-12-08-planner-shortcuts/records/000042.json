@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 42,
+  "recorded_at": "2026-12-08T11:41:15.090Z",
+  "event": {
+    "type": "result",
+    "dispatch_id": "D017",
+    "outcome": "completed",
+    "result_path": "follow-ups/F001/agents/017-test-writer-red-result.md",
+    "runtime_id": "af718629bfa55adf5"
+  },
+  "evidence": {
+    "path": "follow-ups/F001/agents/017-test-writer-red-result.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "4a9c9a821e1d74aef7a544a5756ff6dd9f5766fc1740e8bc83c582b89a5828ee"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 48,
+  "recorded_at": "2026-12-08T13:15:15.270Z",
+  "event": {
+    "type": "result",
+    "dispatch_id": "D020",
+    "outcome": "completed",
+    "result_path": "follow-ups/F001/agents/020-reviewer-result.md",
+    "runtime_id": "a9bac42c674efdb9d"
+  },
+  "evidence": {
+    "path": "follow-ups/F001/agents/020-reviewer-result.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "c34ced3b80d525d6c4b31ce35db32fc70c370e856ee1d066570edd7f0fb621cf"
+  }
+}

@@ -1,5 +1,7 @@
 package app.dayflow
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarDuration
@@ -13,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.dayflow.data.ListOperations
 import app.dayflow.data.TaskOperations
@@ -22,7 +25,10 @@ import app.dayflow.lists.ui.ListsText
 import app.dayflow.lists.ui.ListsViewModel
 import app.dayflow.planner.HistoryScreen
 import app.dayflow.planner.InboxScreen
+import app.dayflow.planner.LocalShortcutGestureGuard
 import app.dayflow.planner.LocalTaskDateFormat
+import app.dayflow.planner.rememberShortcutGestureGuard
+import app.dayflow.planner.shortcutGestureGuard
 import app.dayflow.planner.LocalWeekRangeFormat
 import app.dayflow.planner.PlannerDestination
 import app.dayflow.planner.PlannerText
@@ -100,14 +106,19 @@ fun App(
     onOpenTaskRequestHandled: () -> Unit = {},
 ) {
     DayflowTheme {
+        // The window's second-pointer guard for the planner shortcuts (F001 G2); dialogs and sheets install their own.
+        val gestureGuard = rememberShortcutGestureGuard()
         CompositionLocalProvider(
             LocalWeekRangeFormat provides rememberWeekRangeFormat(),
             LocalTaskDateFormat provides rememberTaskDateFormat(),
+            LocalShortcutGestureGuard provides gestureGuard,
         ) {
-            PlannerRoot(
-                tasks, lists, drafts, backHandler, dateChangeEffect, stopEffect, reminderAccess, openTaskRequest,
-                onOpenTaskRequestHandled,
-            )
+            Box(Modifier.fillMaxSize().shortcutGestureGuard(gestureGuard)) {
+                PlannerRoot(
+                    tasks, lists, drafts, backHandler, dateChangeEffect, stopEffect, reminderAccess, openTaskRequest,
+                    onOpenTaskRequestHandled,
+                )
+            }
         }
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -122,26 +123,32 @@ internal fun DueDatePickerDialog(
     val selected = LocalDate.parse(selectedIso)
     val month = YearMonth.parse(monthIso)
     val canConfirm = isSelectableDay(selected, bounds)
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = { if (canConfirm) onPick(selected) }, enabled = canConfirm) { Text(confirmText) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(PlannerText.CANCEL) } },
-    ) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 16.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(horizontal = 12.dp).semantics { heading() },
-            )
-            DateCalendar(
-                selected = selected,
-                month = month,
-                bounds = bounds,
-                onSelect = { selectedIso = it.toString() },
-                onStep = { step -> monthIso = stepMonth(month, step, bounds).toString() },
-            )
+    // The dialog's window has its own second-pointer guard (F001 G2), provided into the dialog (CompositionLocals reach
+    // it) and installed on the dialog box, which holds the calendar and the buttons; it does not cover the scrim.
+    val gestureGuard = rememberShortcutGestureGuard()
+    CompositionLocalProvider(LocalShortcutGestureGuard provides gestureGuard) {
+        DatePickerDialog(
+            onDismissRequest = onDismiss,
+            confirmButton = {
+                TextButton(onClick = { if (canConfirm) onPick(selected) }, enabled = canConfirm) { Text(confirmText) }
+            },
+            modifier = Modifier.shortcutGestureGuard(gestureGuard),
+            dismissButton = { TextButton(onClick = onDismiss) { Text(PlannerText.CANCEL) } },
+        ) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 16.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(horizontal = 12.dp).semantics { heading() },
+                )
+                DateCalendar(
+                    selected = selected,
+                    month = month,
+                    bounds = bounds,
+                    onSelect = { selectedIso = it.toString() },
+                    onStep = { step -> monthIso = stepMonth(month, step, bounds).toString() },
+                )
+            }
         }
     }
 }

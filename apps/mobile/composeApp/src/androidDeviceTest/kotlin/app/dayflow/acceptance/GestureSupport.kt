@@ -69,3 +69,11 @@ fun TouchInjectionScope.leftPoint(fromEdgeDp: Float): Offset = Offset(fromEdgeDp
 
 /** A point at [fraction] of the node's width, at its vertical centre. */
 fun TouchInjectionScope.atWidth(fraction: Float): Offset = Offset(width * fraction, centerY)
+
+/** Moves the finger [pointerId] in a run of steps from [from] to [to] (node pixels); the other fingers stay put. */
+fun TouchInjectionScope.dragPointer(pointerId: Int, from: Offset, to: Offset, steps: Int = STEPS_PER_LEG) {
+    for (step in 1..steps) moveTo(pointerId, from + (to - from) * (step / steps.toFloat()))
+}
+
+/** [windowPoint] (window pixels) in the node's own coordinates, for injecting at a place found by window bounds. */
+fun SemanticsNodeInteraction.localOf(windowPoint: Offset): Offset = windowPoint - windowBounds().topLeft
