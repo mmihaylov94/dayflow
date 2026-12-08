@@ -1,9 +1,0 @@
-Assignment: D009, dayflow-test-writer, W-tests, resume, implement tests (integrated finish)
-
-Writers have joined: implementer A (data) and implementer B (UI) are finished and no longer editing. B's report with the exact ListsViewModel API, row builders and behaviours to test: docs/tasks/2026-12-06-lists-checklists/agents/006-implementer-b-result.md. B notes PlannerRowsShortcutsTest needs "Lists" appended in four tests (you already edited that file; confirm). B's harness passes `FakeListOperations(tasks = fake)`.
-
-Goal: (1) write commonTest `lists/ui/ListsRowsTest.kt` (import grouping/order, Completed marker, "Already on the list"; listDetailRows Done section; tripRows preparing vs in progress, skipped hidden while shopping) and `lists/ui/ListsViewModelTest.kt` (AlreadyScheduled closes the flow and sets openTaskRequest only for the same flow; reset() clears dialogs/schedule/import selection/quick-add/openTaskRequest and returns to Overview; duplicate-tap guard on quick-add and confirmSchedule; Shopping vs Checklist wording via ListsText where exposed; trip start/skip/bought/finish happy path). (2) Make the whole test tree compile and pass against the integrated code: you may now run scoped checks — `.\gradlew.bat :composeApp:testAndroidHostTest` from apps/mobile (this runs commonTest and androidHostTest suites). Fix your own test defects; do not change product code. If a test fails because of a product defect, leave the assertion as is, and report it with the failing test name and evidence.
-
-Be economical with turns: do not reread plans/guidance; read only B's files you test. Do not run the full `build` (that is the verification wave's single run).
-
-Ownership unchanged (test files only). Return (≤ 400 words): files added/changed; the exact command(s) run with pass/fail counts and any failures; suspected product defects with evidence; anything not covered.

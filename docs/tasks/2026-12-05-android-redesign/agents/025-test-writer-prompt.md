@@ -1,8 +1,0 @@
-Assignment: D025, dayflow-test-writer, W-tests, replacement (prior runtime ad504623faee4ecea belongs to the previous session), phase verify (prompt 002). You are the sole check runner.
-Goal and done condition: (1) Run the dayflow-test procedure on the frozen snapshot: from apps/mobile run `./gradlew build` (lint, release assemble, checkSharedSources, host tests). Record the before and after fingerprint (`node tools/workflow/fingerprint.mjs` from the repo root) and the host-test count against the README's 326. (2) Assess whether any automated test is warranted for this change. Write none unless it adds real value. The project deliberately has no Compose UI-test dependency, and the change is a Compose scroll in TaskEditorScreen.kt with no pure logic. Give a reason either way.
-State: feat/2026-12-05-android-redesign, base 3fb5061, snapshot fingerprint 10e14afe63f9e49e19ad94e7e086b0094721f61f172db80e586410706143ff50 (manifest evidence/007-content.json). FROZEN: no non-audit writes.
-Read: .dayflow/p002-evidence/product.diff (the whole product change); agents/020-planner-result.md "Verification"; decisions.md P2-1 to P2-8.
-Ownership: READ ONLY for product, test and docs files. Save your check report as text in your reply; the coordinator stores it.
-Dependencies: an independent reviewer and a read-only docs drafter run in parallel. Do not touch the emulator. Only you run Gradle.
-Checks: `./gradlew build` once (from apps/mobile). Report exit status, test totals, lint result and duration.
-Return: outcome, commands with exact results, fingerprints before and after, test count, the test-warranted assessment, gaps.

@@ -1,4 +1,0 @@
-Assignment: D029, dayflow-code-reviewer, W-reviewer, resume, close the conditional R-13 gate
-Goal and done condition: Assess the snapshot-004 emulator results you asked for and give the final gate verdict for the reviewed scope. Evidence: evidence/emulator-acceptance.md pass 3 — #19 R-13 re-entry (edit an existing task to due today with the list at the top: overview visible at the top when the editor closes; screenshots/15) and #21 R-10 same-screen path (complete the only due task from the overview, then reopen it from its category row with the list at the top: overview reappears at the top; screenshots/16); #20 weekly creation sanity. Upgrade-in-place and HeaderSemanticsAcceptanceTest evidence from snapshot 003 retained per your D027 reasoning (schema unchanged). Snapshot unchanged: 23c55047…c44f.
-Ownership: READ ONLY. No re-audit.
-Return: gate verdict, any residual item with classification, remaining gaps (CI, TalkBack deferred).

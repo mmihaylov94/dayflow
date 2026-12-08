@@ -1,1 +1,0 @@
-Continue slice A1 from where you stopped (turn limit) in the dayflow-task-flows-a1 worktree. Run the host tests, fix what your A1 changes break (listing every changed expectation), run the remaining checks from your brief and return the full report the brief asks for.

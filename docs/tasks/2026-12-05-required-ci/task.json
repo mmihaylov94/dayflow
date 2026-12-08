@@ -1,9 +1,0 @@
-{
-  "id": "2026-12-05-required-ci",
-  "created_at": "2026-12-05T05:37:49.620Z",
-  "workflow": "direct",
-  "execution": "Codex; no Claude subagents dispatched",
-  "branch": "chore/require-ci-checks",
-  "base_commit": "f9662ef9651b50f06060dca17309511ae2859f7c",
-  "delivery": "pull-request"
-}

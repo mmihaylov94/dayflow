@@ -1,9 +1,0 @@
-Assignment: D008, dayflow-test-writer, W-test-writer, resume, phase implement (integration join)
-Goal and done condition: Both writers have finished. Inspect the integrated production code, make your tests compile and pass against it, and run the planner-scoped host tests. Done when your tests compile and you report actual results. A failing test that reveals a product defect stays failing and is reported separately; do not weaken assertions to match buggy behavior.
-State: branch feat/2026-12-04-task-deletion-swipe, base a9b1cb2; implementer idle (D006 completed, production compile passed). You are the only writer and hold the Gradle slot.
-Decisions: unchanged contract (plan 003). Implementer deviations to know: deleteConfirmation/pendingDeletion have defaults (null/emptySet()); FailureBanner now takes text + optional Retry; SwipeActionRow applies drag deltas with CoroutineStart.UNDISPATCHED. Full report: docs/tasks/2026-12-04-task-deletion-swipe/agents/006-implementer-result.md.
-Read: integrated commonMain planner/PlannerUiState.kt, WeeklyPlannerViewModel.kt, PlannerText.kt, data/TaskOperations.kt; your own test files.
-Ownership: your five D007 test files only. Production defects: report them; do not edit commonMain.
-Checks: from apps/mobile run `.\gradlew.bat :composeApp:testAndroidHostTest --tests 'app.dayflow.planner.*'`; if green, also run the full `.\gradlew.bat :composeApp:testAndroidHostTest`. Do not run `build` (the verification wave will).
-Delta since your last assignment: production code landed; interpretation points you listed in D007 can now be checked against real behavior.
-Return: compile fixes you made, exact commands and pass/fail counts (from test-results), any failing test with the product behavior it exposes, and any test you changed because your interpretation differed from the integrated code (with reason).

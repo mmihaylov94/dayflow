@@ -1,7 +1,0 @@
-Assignment: D003, dayflow-bug-investigator, W-investigator, resume, prove (RED confirmation)
-Goal and done condition: Confirm whether the new RED regression fails because of the diagnosed cause (printStatus ignoring report.telemetry.record_pending/warnings) and not because of setup. Return CONFIRMED or a precise mismatch.
-State: same branch; production unchanged; only tools/workflow/collector.test.mjs changed (new test at ~line 2850, "[A10][X1] plain status shows the pending-update warning exactly once ..."). Fingerprint cd9bbd2450e02173f6f0aed32c73f39e4b5dd5369b27f6af01da67ac81902dca.
-Delta since your last assignment: test writer result at docs/tasks/2026-12-04-plain-status-pending/agents/002-test-writer-result.md (failing assertion "0 !== 1" at collector.test.mjs:2874 after RECORD_NOT_FINALIZED interruption).
-Read: the new test body and its result file. Constraints unchanged: READ ONLY, isolated fixtures, do not touch the running collector or real settings.
-Checks: you may run `node --test --test-name-pattern "plain status shows the pending-update warning" tools/workflow/collector.test.mjs` once.
-Return: verdict; whether pending state is genuinely established before the failing assertion (e.g. JSON/telemetry status shows record_pending true in the same fixture); any weaknesses in the test (env isolation, post-fix assertions that might fail for unrelated reasons, exit-code comparison); about 150-250 words.
