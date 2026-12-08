@@ -56,10 +56,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -95,6 +98,9 @@ private val MaxContentWidth = 640.dp
 /** Below this window height the header drops most of its decorative padding before the list loses space. */
 private val ShortWindowHeight = 480.dp
 
+/** The header chevron's drag-direction tint: the header text colour at about 19% (prototype `#ffffff30`). */
+private const val HEADER_TURN_ALPHA = 0.19f
+
 /** The list panel's rounded upper corners, showing against the header colour behind it. */
 private val PanelShape = ListPanelShape
 
@@ -109,6 +115,10 @@ private val RangeShape = CircleShape
  * rounded list panel with, on the current week, the due overview, then the six collapsible category groups whose task
  * rows swipe to delete (with confirmation) or toggle completion, the plus-only Add task button and its category
  * chooser, the week picker the range opens, and the bottom bar (Inbox, Weekly, Profile). Stateless.
+ *
+ * A horizontal drag that starts on the header or the panel's open space, a category heading or the Due today heading
+ * changes the week at release ([onSwipeWeek], true for the next week; AC-TF45 to AC-TF48). Task rows keep their own
+ * swipes, and overview rows, the category plus, the due toggles and failure row and pending task rows block it.
  */
 @Composable
 fun WeeklyPlannerScreen(
@@ -142,18 +152,39 @@ fun WeeklyPlannerScreen(
     onToggleOverdue: () -> Unit,
     onRetryDueOverview: () -> Unit,
     onSelectTab: (PlannerTab) -> Unit,
+    onSwipeWeek: (Boolean) -> Unit,
 ) {
     // The Scaffold stacks a visible snackbar right above the floating button, so the list keeps that much more room
     // at its end and the reveal treats it as covered too.
     var snackbarHeightPx by remember { mutableIntStateOf(0) }
+    // The claimed week drag's direction on the header or the panel (+1 next, -1 previous, 0 none): the header tints the
+    // chevron it points to, as the prototype's `.weekhead[data-turn]`.
+    var swipeTurn by remember { mutableIntStateOf(0) }
     val snackbarClearancePx = if (snackbarHostState.currentSnackbarData != null) snackbarHeightPx else 0
     BoxWithConstraints {
         val isShortWindow = maxHeight < ShortWindowHeight
         Scaffold(
             // Header-coloured behind the panel, so its rounded corners show.
             containerColor = LocalDayflowColors.current.header,
-            topBar = { WeekHeader(state, isShortWindow, onPreviousWeek, onOpenWeekPicker, onNextWeek) },
-            bottomBar = { PlannerBottomBar(selected = PlannerTab.Week, onSelectTab = onSelectTab) },
+            topBar = {
+                WeekHeader(
+                    state = state,
+                    isShortWindow = isShortWindow,
+                    turn = swipeTurn,
+                    onPreviousWeek = onPreviousWeek,
+                    onOpenWeekPicker = onOpenWeekPicker,
+                    onNextWeek = onNextWeek,
+                    onTurn = { swipeTurn = it },
+                    onSwipeWeek = onSwipeWeek,
+                )
+            },
+            bottomBar = {
+                PlannerBottomBar(
+                    selected = PlannerTab.Week,
+                    onSelectTab = onSelectTab,
+                    weeklyReturnsToCurrentWeek = state.weeklyTabReturnsToCurrentWeek,
+                )
+            },
             floatingActionButton = {
                 FloatingActionButton(
                     onClick = onOpenCategoryChooser,
@@ -178,11 +209,15 @@ fun WeeklyPlannerScreen(
                 // System bars and cutouts only, not the keyboard: the same reference as the button and snackbar, so a
                 // keyboard still hiding after the editor closes does not shrink the viewport a reveal measures.
                 val sides = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
+                // Open panel space (empty week, empty area, loading or failure body) swipes the week; rows that own or
+                // block a horizontal drag consume it first.
                 Box(
                     Modifier
                         .fillMaxSize()
                         .padding(bottom = innerPadding.calculateBottomPadding())
-                        .windowInsetsPadding(sides),
+                        .windowInsetsPadding(sides)
+                        .testTag(PlannerTestTags.PLANNER_PANEL)
+                        .periodSwipe(onTurn = { swipeTurn = it }) { step -> onSwipeWeek(step > 0) },
                 ) {
                     when (state.content) {
                         is WeekContent.Loading -> LoadingBody()
@@ -246,19 +281,31 @@ fun WeeklyPlannerScreen(
  * The full-width plum header, one row within the content width (AC-18, AC-TF1): Previous week, the centred range
  * button with its relative label beneath it, and Next week. The header grows with the text (not a fixed-height top
  * bar); at large text the range wraps only around the dash. In a short window its decorative padding shrinks first.
+ * The whole header is a week swipe surface ([onSwipeWeek]); a drag that crosses the slop in any direction cancels the
+ * range button's and chevrons' taps (AC-TF47). While a week drag on the header or the panel is claimed, the chevron in
+ * its direction ([turn]: +1 next, -1 previous) is tinted; [onTurn] reports the header's own drags.
  */
 @Composable
 private fun WeekHeader(
     state: WeeklyPlannerUiState,
     isShortWindow: Boolean,
+    turn: Int,
     onPreviousWeek: () -> Unit,
     onOpenWeekPicker: () -> Unit,
     onNextWeek: () -> Unit,
+    onTurn: (Int) -> Unit,
+    onSwipeWeek: (Boolean) -> Unit,
 ) {
     val colors = LocalDayflowColors.current
     // Edge-to-edge: the header draws behind the status bar but keeps its content clear of it and of side cutouts.
     val insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-    Surface(color = colors.header, contentColor = colors.onHeader) {
+    Surface(
+        color = colors.header,
+        contentColor = colors.onHeader,
+        modifier = Modifier
+            .testTag(PlannerTestTags.WEEK_HEADER)
+            .periodSwipe(consumeAnyDirection = true, onTurn = onTurn) { step -> onSwipeWeek(step > 0) },
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -270,18 +317,27 @@ private fun WeekHeader(
                 modifier = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth().padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onPreviousWeek) {
-                    Icon(PlannerIcons.ChevronLeft, contentDescription = PlannerText.PREVIOUS_WEEK_LABEL)
-                }
+                val highlight = colors.onHeader.copy(alpha = HEADER_TURN_ALPHA)
+                SwipeArrowButton(
+                    icon = PlannerIcons.ChevronLeft,
+                    contentDescription = PlannerText.PREVIOUS_WEEK_LABEL,
+                    highlighted = turn < 0,
+                    highlightColor = highlight,
+                    onClick = onPreviousWeek,
+                )
                 WeekRange(
                     selected = state.selectedWeek,
                     current = state.currentWeek,
                     onOpenWeekPicker = onOpenWeekPicker,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = onNextWeek) {
-                    Icon(PlannerIcons.ChevronRight, contentDescription = PlannerText.NEXT_WEEK_LABEL)
-                }
+                SwipeArrowButton(
+                    icon = PlannerIcons.ChevronRight,
+                    contentDescription = PlannerText.NEXT_WEEK_LABEL,
+                    highlighted = turn > 0,
+                    highlightColor = highlight,
+                    onClick = onNextWeek,
+                )
             }
         }
     }
@@ -293,7 +349,8 @@ private fun WeekHeader(
  * 48 dp high, with no icon, that opens the week picker (AC-TF1). It is a heading and a button spoken as "{spoken range}[,
  * {label}], choose week" ([describeWeekHeader]). The name already says what the button does, so the click action has no
  * label and "choose week" is spoken once (N1). The semantics are set before [clickable] so they replace its own click
- * action rather than adding a second one.
+ * action rather than adding a second one. It is a polite live region, so every week change (arrow, swipe, tab, picker)
+ * is announced (AC-TF50).
  */
 @Composable
 private fun WeekRange(selected: WeekStart, current: WeekStart, onOpenWeekPicker: () -> Unit, modifier: Modifier) {
@@ -305,6 +362,7 @@ private fun WeekRange(selected: WeekStart, current: WeekStart, onOpenWeekPicker:
             heading()
             contentDescription = label
             role = Role.Button
+            liveRegion = LiveRegionMode.Polite
             onClick {
                 onOpenWeekPicker()
                 true
@@ -413,13 +471,16 @@ private fun LoadedBody(
                         val task = row.task
                         val isPending = isTaskPending(task.id)
                         // Right to left asks to delete; left to right completes or reopens, revealing a checkmark or
-                        // the reopen icon by the shown state. Off while the task has a write pending.
+                        // the reopen icon by the shown state. Off while the task has a write pending; the row then
+                        // blocks the week swipe instead (an enabled row owns its drags, AC-TF48).
                         SwipeActionRow(
                             enabled = !isPending,
                             onSwipeLeft = { onRequestDelete(task) },
                             onSwipeRight = { onToggleCompletionBySwipe(task) },
                             swipeRightIcon = if (task.isCompleted) PlannerIcons.Reopen else PlannerIcons.Check,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (isPending) Modifier.blocksPeriodSwipe() else Modifier),
                         ) {
                             TaskRow(
                                 task,
@@ -434,17 +495,20 @@ private fun LoadedBody(
                         }
                     }
                     is PlannerRow.DueTodayHeader -> DueTodayHeader(row.count)
-                    // Overview rows have no swipe actions; the checkbox and the tappable body are their actions.
-                    is PlannerRow.DueItem -> TaskRow(
-                        row.task,
-                        today,
-                        isPending = isTaskPending(row.task.id),
-                        dateStyle = row.dateStyle(),
-                        weekdayNames = weekdayNames,
-                        onOpenTask = onOpenTask,
-                        onSetCompleted = onSetCompleted,
-                        showsBell = showsBell(row.task),
-                    )
+                    // Overview rows have no swipe actions; the checkbox and the tappable body are their actions. A drag
+                    // on them never changes the week.
+                    is PlannerRow.DueItem -> Box(Modifier.blocksPeriodSwipe()) {
+                        TaskRow(
+                            row.task,
+                            today,
+                            isPending = isTaskPending(row.task.id),
+                            dateStyle = row.dateStyle(),
+                            weekdayNames = weekdayNames,
+                            onOpenTask = onOpenTask,
+                            onSetCompleted = onSetCompleted,
+                            showsBell = showsBell(row.task),
+                        )
+                    }
                     is PlannerRow.DueTodayToggle -> TextButton(
                         onClick = {
                             onShowAllDue()
@@ -456,10 +520,10 @@ private fun LoadedBody(
                                 }
                             }
                         },
-                        modifier = Modifier.padding(start = 8.dp).heightIn(min = 48.dp),
+                        modifier = Modifier.padding(start = 8.dp).heightIn(min = 48.dp).blocksPeriodSwipe(),
                     ) { Text(if (row.isExpanded) PlannerText.SHOW_FEWER else PlannerText.showAllDue(row.count)) }
-                    is PlannerRow.OverdueHeader -> OverdueHeader(row, onToggleOverdue)
-                    PlannerRow.DueFailed -> DueFailedRow(onRetryDueOverview)
+                    is PlannerRow.OverdueHeader -> Box(Modifier.blocksPeriodSwipe()) { OverdueHeader(row, onToggleOverdue) }
+                    PlannerRow.DueFailed -> Box(Modifier.blocksPeriodSwipe()) { DueFailedRow(onRetryDueOverview) }
                 }
                 if (index < rows.lastIndex) {
                     HorizontalDivider(
@@ -621,7 +685,8 @@ private fun CategoryHeader(header: PlannerRow.Header, onToggle: () -> Unit, onAd
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
-        IconButton(onClick = onAdd) {
+        // The plus never starts a week swipe; the toggle area does (AC-TF45, AC-TF48).
+        IconButton(onClick = onAdd, modifier = Modifier.blocksPeriodSwipe()) {
             Icon(PlannerIcons.Add, contentDescription = PlannerText.addToCategoryLabel(category))
         }
     }

@@ -1,6 +1,9 @@
 package app.dayflow.planner
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -32,20 +35,35 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
+import app.dayflow.task.ChecklistItem
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.Task
 import app.dayflow.task.TaskContentMode
+import kotlin.math.roundToInt
 import kotlinx.datetime.LocalDate
 
 /** The widest the details content grows; wider windows centre it (DESIGN.md "Adaptation"). */
@@ -59,7 +77,8 @@ private val DetailMaxWidth = 640.dp
  * (a tick saves at once; strike-through when checked), or Notes. A pinned full-width "Edit task" opens the editor. Back
  * and system Back return to where the page was opened from. A task that no longer exists shows a notice and no Edit.
  * Dates and the reminder follow the device locale (F001 FU3); the due date shows its year only outside [today]'s year.
- * Stateless.
+ * A subtask row also toggles by a right swipe of at least 72 dp (AC-TF55), through the same [onTick] as a tap; each
+ * stored tick is announced politely and acknowledged with [onTickAnnounced]. Stateless.
  */
 @Composable
 fun TaskDetailScreen(
@@ -70,10 +89,22 @@ fun TaskDetailScreen(
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onTick: (ChecklistItemId, Boolean) -> Unit,
+    onTickAnnounced: (Long) -> Unit,
     onRetryChecklist: () -> Unit,
 ) {
     backHandler(true, onBack)
     val task = detail.task
+    var announcement by remember { mutableStateOf<String?>(null) }
+    val tick = detail.tickAnnouncement
+    LaunchedEffect(tick?.id) {
+        if (tick != null) {
+            // Cleared for a frame first, so the same words after another tick are spoken again.
+            announcement = null
+            withFrameNanos { }
+            announcement = PlannerText.tickAnnouncement(tick.title, tick.checked, tick.parentCompleted)
+            onTickAnnounced(tick.id)
+        }
+    }
     Scaffold(
         topBar = {
             CompactTopBar(
@@ -113,6 +144,7 @@ fun TaskDetailScreen(
                 .consumeWindowInsets(innerPadding)
                 .verticalScroll(rememberScrollState()),
         ) {
+            PoliteAnnouncement(announcement)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -245,29 +277,102 @@ private fun SubtaskProgress(
     )
     Column {
         items.forEach { item ->
-            val isChecked = item.checkedAt != null
-            val isPending = item.id in detail.pendingTicks
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .toggleable(
-                        value = isChecked,
-                        enabled = !isPending,
-                        role = Role.Checkbox,
-                        onValueChange = { onTick(item.id, it) },
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(checked = isChecked, onCheckedChange = null, enabled = !isPending, colors = checkboxColors())
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (isChecked) secondary else MaterialTheme.colorScheme.onSurface,
-                    textDecoration = if (isChecked) TextDecoration.LineThrough else null,
-                    modifier = Modifier.weight(1f).padding(start = 12.dp),
+            key(item.id.value) {
+                SubtaskRow(
+                    item = item,
+                    isPending = item.id in detail.pendingTicks,
+                    onToggle = { checked -> onTick(item.id, checked) },
                 )
             }
         }
     }
+}
+
+/**
+ * One subtask check row, at least 48 dp high: a tap or a right swipe of at least [SubtaskSwipeThreshold] calls [onToggle]
+ * with the opposite of its checked state (AC-TF55). While dragging right the row slides (at most [HintRevealWidth]) over
+ * a decorative "Check" or "Reopen" hint. A row with a pending tick ignores both.
+ */
+@Composable
+private fun SubtaskRow(item: ChecklistItem, isPending: Boolean, onToggle: (Boolean) -> Unit) {
+    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+    val isChecked = item.checkedAt != null
+    var offset by remember { mutableFloatStateOf(0f) }
+    val maxSlide = with(LocalDensity.current) { HintRevealWidth.toPx() }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(PlannerTestTags.subtaskSwipe(item.id))
+            .subtaskSwipe(
+                enabled = !isPending,
+                onOffset = { offset = it },
+                onToggle = { onToggle(!isChecked) },
+            ),
+    ) {
+        if (offset > 0f) {
+            Row(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(start = 8.dp)
+                    .clearAndSetSemantics {},
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val tint = MaterialTheme.colorScheme.primary
+                Icon(
+                    imageVector = if (isChecked) PlannerIcons.Reopen else PlannerIcons.Check,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = if (isChecked) PlannerText.SWIPE_REOPEN else PlannerText.SWIPE_CHECK,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = tint,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .absoluteOffset { IntOffset(offset.coerceIn(0f, maxSlide).roundToInt(), 0) }
+                .background(MaterialTheme.colorScheme.surface)
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(
+                    value = isChecked,
+                    enabled = !isPending,
+                    role = Role.Checkbox,
+                    onValueChange = onToggle,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = isChecked, onCheckedChange = null, enabled = !isPending, colors = checkboxColors())
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (isChecked) secondary else MaterialTheme.colorScheme.onSurface,
+                textDecoration = if (isChecked) TextDecoration.LineThrough else null,
+                modifier = Modifier.weight(1f).padding(start = 12.dp),
+            )
+        }
+    }
+}
+
+/** How far a dragged subtask row slides over its hint (prototype: 86 px). */
+private val HintRevealWidth = 86.dp
+
+/**
+ * A 1 dp polite live region that speaks [text] each time it changes (a stored tick, a removed or restored subtask);
+ * silent while null. Always present, so a change is announced rather than a new node appearing. Callers clear it for a
+ * frame before repeating the same words. Tagged [PlannerTestTags.ANNOUNCEMENT].
+ */
+@Composable
+internal fun PoliteAnnouncement(text: String?) {
+    Box(
+        Modifier.size(1.dp).testTag(PlannerTestTags.ANNOUNCEMENT).semantics {
+            liveRegion = LiveRegionMode.Polite
+            if (text != null) contentDescription = text
+        },
+    )
 }

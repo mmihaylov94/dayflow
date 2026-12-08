@@ -7,16 +7,24 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.dayflow.theme.LocalDayflowColors
 
 /**
  * The bottom bar of Weekly, Inbox and the Profile page (AC-TF9): a Material 3 navigation bar on the Iris surface with
  * three enabled items in the order Inbox, Weekly, Profile, each with a Damson selected indicator and no badge. A tap
- * calls [onSelectTab]; the selected week never changes.
+ * calls [onSelectTab]. With [weeklyReturnsToCurrentWeek] (the active Weekly tab on another week, AC-TF49) the Weekly
+ * item is named "Weekly, return to current week"; its visible label stays "Weekly".
  */
 @Composable
-internal fun PlannerBottomBar(selected: PlannerTab, onSelectTab: (PlannerTab) -> Unit) {
+internal fun PlannerBottomBar(
+    selected: PlannerTab,
+    onSelectTab: (PlannerTab) -> Unit,
+    weeklyReturnsToCurrentWeek: Boolean = false,
+) {
     val colors = LocalDayflowColors.current
     val itemColors = NavigationBarItemDefaults.colors(
         selectedIconColor = colors.onHeader,
@@ -33,6 +41,11 @@ internal fun PlannerBottomBar(selected: PlannerTab, onSelectTab: (PlannerTab) ->
                 icon = { Icon(tab.icon, contentDescription = null) },
                 label = { Text(tab.label) },
                 colors = itemColors,
+                modifier = if (tab == PlannerTab.Week && weeklyReturnsToCurrentWeek) {
+                    Modifier.semantics { contentDescription = PlannerText.WEEKLY_RETURN_TO_CURRENT }
+                } else {
+                    Modifier
+                },
             )
         }
     }

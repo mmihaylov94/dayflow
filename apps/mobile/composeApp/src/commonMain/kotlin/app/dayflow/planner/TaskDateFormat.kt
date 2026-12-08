@@ -44,6 +44,12 @@ interface TaskDateFormat {
      * unless [is24Hour]: "12/30/2026, 9:00 AM" / "30/12/2026, 09:00" / "30.12.2026 г., 09:00" (24-hour).
      */
     fun reminder(value: LocalDateTime, is24Hour: Boolean): String
+
+    /**
+     * The day of the month in the locale's digits: "31" / "31" / "31" (Arabic "٣١"). The date calendar's day buttons
+     * (AC-TF61). The default is Latin digits; the Android implementation uses the locale's.
+     */
+    fun dayOfMonth(date: LocalDate): String = date.day.toString()
 }
 
 /**

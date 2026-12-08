@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "rules": [
+    {
+      "id": "shared-kotlin",
+      "applies": true,
+      "reason": "F002 adds the expect InstallWindowGestureGuard (WindowGestureGuard.kt) and changes ShortcutGestureGuard (cancelFromWindow) in planner/PlannerGestures.kt; the Android actual wraps the picker dialog window callback."
+    },
+    {
+      "id": "storage",
+      "applies": false,
+      "reason": "No schema, DAO, store or migration change in F002; schema stays v9."
+    },
+    {
+      "id": "shared-ui",
+      "applies": true,
+      "reason": "WeekPickerDialog, WeekChooserSheet and DateCalendar install the window guard in shared Compose."
+    },
+    {
+      "id": "gradle-config",
+      "applies": false,
+      "reason": "No Gradle, version catalog, dependency or source-set file changed in F002; android-build is added below for lint, release assemble and device-test APK compilation."
+    },
+    {
+      "id": "workflow-tooling",
+      "applies": false,
+      "reason": "No tools/workflow, .claude or kordrun.config.json file changed."
+    },
+    {
+      "id": "prose",
+      "applies": true,
+      "reason": "V1_SPEC (AC-TF63), DECISIONS (D-74, P-34 items 35 and 36), DESIGN, ARCHITECTURE and CLAUDE updated by the docs agent (follow-ups/F002/agents/035, 037) and checked by the coordinator and the reviewer closure against the code."
+    }
+  ],
+  "manual_acceptance": [
+    {
+      "id": "android-ui",
+      "applies": true,
+      "reason": "Two-finger bug reproduced on 855b689 and rechecked on the fix with real kernel multitouch on the Pixel_8 emulator (API 36, gesture navigation): follow-ups/F002/evidence/001-reproduction.md and 003-before-after.md with screenshots; PickerWindowGuardAcceptanceTest 44/44 on API 36 and API 26 (follow-ups/F002/agents/034)."
+    }
+  ],
+  "docs": [
+    {
+      "path": "docs/ROADMAP.md",
+      "applies": false,
+      "reason": "No roadmap change; the guard is part of the planner shortcuts entry."
+    },
+    {
+      "path": "docs/IMPLEMENTATION_PLAN.md",
+      "applies": false,
+      "reason": "No section superseded; verification lives in the task audit."
+    },
+    {
+      "path": "docs/DATA_MODEL.md",
+      "applies": false,
+      "reason": "No data model change."
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "applies": true,
+      "reason": "Updated: InstallWindowGestureGuard (expect/actual), its event rule and why the Compose guards remain."
+    },
+    {
+      "path": "docs/DESIGN.md",
+      "applies": true,
+      "reason": "Android UI work: swipes row and checklist item 10 for the picker-window rule and the sheet-drag exception."
+    },
+    {
+      "path": "docs/CI.md",
+      "applies": false,
+      "reason": "No CI or required-check change."
+    },
+    {
+      "path": "docs/CLAUDE_WORKFLOW.md",
+      "applies": false,
+      "reason": "No workflow change."
+    },
+    {
+      "path": "docs/WORKFLOW_EXECUTION.md",
+      "applies": false,
+      "reason": "No workflow change."
+    },
+    {
+      "path": "docs/WORKFLOW_AUDIT_RECORDS.md",
+      "applies": false,
+      "reason": "No audit tooling change."
+    },
+    {
+      "path": "docs/AGENT_AUDIT.md",
+      "applies": false,
+      "reason": "No agent audit change."
+    }
+  ],
+  "additional_commands": [
+    "android-build"
+  ],
+  "extra_args": {}
+}

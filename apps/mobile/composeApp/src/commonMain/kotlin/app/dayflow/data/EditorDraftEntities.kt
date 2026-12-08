@@ -57,3 +57,19 @@ data class EditorDraftItemEntity(
     @ColumnInfo(name = "source_list_id") val sourceListId: String?,
     @ColumnInfo(name = "source_item_id") val sourceItemId: String?,
 )
+
+/**
+ * One subtask the draft's editor removed (`editor_draft_removed_items`, schema v9), kept so Undo can restore it after a
+ * restart (AC-TF59). [stackPosition] orders the removals (0 = oldest, the highest = the latest, which Undo restores
+ * first); [originalIndex] is the row index the item had when removed. [itemId], [title], [sourceListId] and
+ * [sourceItemId] are the removed [app.dayflow.task.ChecklistDraftItem]. The checked state is not stored.
+ */
+@Entity(tableName = "editor_draft_removed_items")
+data class EditorDraftRemovedItemEntity(
+    @PrimaryKey @ColumnInfo(name = "item_id") val itemId: String,
+    @ColumnInfo(name = "stack_position") val stackPosition: Int,
+    @ColumnInfo(name = "original_index") val originalIndex: Int,
+    val title: String,
+    @ColumnInfo(name = "source_list_id") val sourceListId: String?,
+    @ColumnInfo(name = "source_item_id") val sourceItemId: String?,
+)

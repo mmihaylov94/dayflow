@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 46,
+  "recorded_at": "2026-12-08T12:59:47.324Z",
+  "event": {
+    "type": "result",
+    "dispatch_id": "D019",
+    "outcome": "completed",
+    "result_path": "follow-ups/F001/agents/019-test-writer-green-result.md",
+    "runtime_id": "af718629bfa55adf5"
+  },
+  "evidence": {
+    "path": "follow-ups/F001/agents/019-test-writer-green-result.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "0a84bad26b6fc9ff840da9a9058103ad92b40b3579a950a8ddcc280a35aadfe2"
+  }
+}

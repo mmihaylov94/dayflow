@@ -28,11 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.CalendarLocale
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DatePickerState
-import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -44,7 +39,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -57,15 +51,15 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
@@ -249,6 +243,49 @@ fun TaskEditorScreen(
         currentActions.onFocusRequestHandled(focusRequest.id)
     }
 
+    // Subtask removal and Undo (AC-TF57, AC-TF58): one frame after the change, focus moves to the requested trash
+    // button or to Undo, which may take focus in touch mode only for this move (so IME Next never reaches them); each
+    // removal announces "Subtask removed" and each Undo "{title} restored", cleared for a frame first so a repeat is
+    // spoken again. Acknowledged once done.
+    val subtaskFocus = remember { SubtaskFocusRegistry() }
+    val undoFocus = remember { FocusRequester() }
+    var subtaskAnnouncement by remember { mutableStateOf<String?>(null) }
+    val currentSubtasks by rememberUpdatedState(fields.subtasks)
+    val subtaskFocusRequest = editor.subtaskFocusRequest
+    LaunchedEffect(subtaskFocusRequest?.id) {
+        val request = subtaskFocusRequest ?: return@LaunchedEffect
+        val focusTarget = request.target
+        when (focusTarget) {
+            is SubtaskFocusTarget.RemoveButton -> subtaskFocus.touchFocusableRemove = focusTarget.itemId
+            SubtaskFocusTarget.Undo -> subtaskFocus.undoTouchFocusable = true
+        }
+        subtaskAnnouncement = null
+        withFrameNanos { } // Let the changed rows, the Undo bar and the focus properties compose first.
+        when (focusTarget) {
+            is SubtaskFocusTarget.RemoveButton -> subtaskFocus.removeButtons[focusTarget.itemId]?.requestFocusSafely()
+            SubtaskFocusTarget.Undo -> undoFocus.requestFocusSafely()
+        }
+        val restored = request.restoredTitle
+        subtaskAnnouncement = if (restored == null) {
+            PlannerText.SUBTASK_REMOVED
+        } else {
+            val restoredId = (focusTarget as? SubtaskFocusTarget.RemoveButton)?.itemId
+            val number = currentSubtasks.indexOfFirst { it.id == restoredId } + 1
+            PlannerText.subtaskRestored(restored, number.coerceAtLeast(1))
+        }
+        withFrameNanos { } // Let focus settle; a target that did not take it stops being touch-focusable.
+        when (focusTarget) {
+            is SubtaskFocusTarget.RemoveButton ->
+                if (subtaskFocus.focusedRemove != focusTarget.itemId &&
+                    subtaskFocus.touchFocusableRemove == focusTarget.itemId
+                ) {
+                    subtaskFocus.touchFocusableRemove = null
+                }
+            SubtaskFocusTarget.Undo -> if (!subtaskFocus.undoFocused) subtaskFocus.undoTouchFocusable = false
+        }
+        currentActions.onSubtaskFocusHandled(request.id)
+    }
+
     val screenTitle = if (editor.target == EditorTarget.New) PlannerText.NEW_TASK else PlannerText.EDIT_TASK
     // Short editor (T-09): when the height left between the status bar and the keyboard (or navigation bar) cannot hold
     // the pinned top bar, the pinned action row and the Title label, field and supporting text, the top bar scrolls
@@ -285,13 +322,25 @@ fun TaskEditorScreen(
                 }
             },
             bottomBar = {
-                EditorActions(
-                    isSaving = editor.isSaving,
-                    enabled = editable,
-                    isCompact = isShort,
-                    onCancel = actions.onRequestClose,
-                    onSave = actions.onSave,
-                )
+                Column {
+                    PoliteAnnouncement(subtaskAnnouncement)
+                    if (editor.showsSubtaskUndo) {
+                        SubtaskUndoBar(
+                            enabled = editable,
+                            focus = undoFocus,
+                            touchFocusable = subtaskFocus.undoTouchFocusable,
+                            onFocusChanged = subtaskFocus::onUndoFocusChanged,
+                            onUndo = actions.onUndoSubtaskRemoval,
+                        )
+                    }
+                    EditorActions(
+                        isSaving = editor.isSaving,
+                        enabled = editable,
+                        isCompact = isShort,
+                        onCancel = actions.onRequestClose,
+                        onSave = actions.onSave,
+                    )
+                }
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { innerPadding ->
@@ -380,8 +429,10 @@ fun TaskEditorScreen(
                             offersTemplates = editor.offersTemplates(templates),
                             enabled = editable,
                             target = checklist,
+                            focusRegistry = subtaskFocus,
                             onOpenTemplates = actions.onOpenTemplatePicker,
                             onSubtaskChange = actions.onSubtaskChange,
+                            onRemoveSubtask = actions.onRemoveSubtask,
                         )
                     } else {
                         NotesField(
@@ -520,6 +571,10 @@ fun TaskEditorScreen(
                 DatePickerPurpose.Due -> PlannerText.CHOOSE_DUE_DATE
                 DatePickerPurpose.Reminder -> PlannerText.CHOOSE_REMINDER_DATE
             },
+            confirmText = when (purpose) {
+                DatePickerPurpose.Due -> PlannerText.USE_DATE
+                DatePickerPurpose.Reminder -> PlannerText.NEXT
+            },
             onPick = actions.onPickDate,
             onDismiss = actions.onDismissDatePicker,
         )
@@ -615,6 +670,9 @@ class TaskEditorActions(
     val onAllowExactTiming: () -> Unit,
     val onSelectContentMode: (TaskContentMode) -> Unit,
     val onSubtaskChange: (ChecklistItemId, String) -> Unit,
+    val onRemoveSubtask: (ChecklistItemId) -> Unit,
+    val onUndoSubtaskRemoval: () -> Unit,
+    val onSubtaskFocusHandled: (Long) -> Unit,
     val onOpenTemplatePicker: () -> Unit,
     val onSelectPickerTemplate: (ListId) -> Unit,
     val onToggleTemplatePickerItem: (ListItemId) -> Unit,
@@ -772,6 +830,56 @@ private fun EditorActions(
                 enabled = enabled,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) { Text(if (isSaving) PlannerText.SAVING else PlannerText.SAVE, textAlign = TextAlign.Center) }
+        }
+    }
+}
+
+/**
+ * The "Subtask removed" bar with Undo (AC-TF57), above the Cancel/Save row while
+ * [TaskEditorState.showsSubtaskUndo]: driven by state, not a timer, on the inverse surface like a snackbar. Each removal
+ * is announced by the screen's polite announcement, so a second one is spoken too. Undo takes focus in touch mode only
+ * while [touchFocusable] (focus is being moved to it, [focus]) and until it leaves ([onFocusChanged]), so the trailing
+ * field's IME Next never lands on it.
+ */
+@Composable
+private fun SubtaskUndoBar(
+    enabled: Boolean,
+    focus: FocusRequester,
+    touchFocusable: Boolean,
+    onFocusChanged: (Boolean) -> Unit,
+    onUndo: () -> Unit,
+) {
+    val insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+    Surface(
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        modifier = Modifier.fillMaxWidth().testTag(PlannerTestTags.SUBTASK_UNDO),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(insets)
+                .wrapContentWidth()
+                .widthIn(max = MaxContentWidth)
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = PlannerText.SUBTASK_REMOVED,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onUndo,
+                enabled = enabled,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.inversePrimary),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .focusRequester(focus)
+                    .then(if (touchFocusable) Modifier.focusProperties { canFocus = true } else Modifier)
+                    .onFocusChanged { onFocusChanged(it.isFocused) },
+            ) { Text(PlannerText.UNDO) }
         }
     }
 }
@@ -1203,81 +1311,4 @@ private fun ReminderNoticeCard(text: String, action: String, onAction: () -> Uni
             }
         }
     }
-}
-
-/**
- * Material's date picker in a dialog, opened on [initial], with [title] above the calendar, OK and Cancel. With [bounds]
- * only that Monday–Sunday week can be chosen (section 9) and it opens on [initial]'s month; without, any date. The calendar
- * starts on Monday in every locale on API 26 and later (verified on API 26, 32 and 36):
- * [rememberMondayFirstCalendarLocale] gives the picker alone the device locale with week-data keywords, so names, the
- * headline, digits and the date-entry pattern still follow the device locale. The picker works in UTC midnight
- * milliseconds, converted by [datePickerMillis] and [dateFromPickerMillis] so the local date never shifts. The
- * selection, displayed month and input mode survive rotation. Back and tapping outside cancel.
- */
-@Composable
-internal fun DueDatePickerDialog(
-    initial: LocalDate,
-    title: String,
-    onPick: (LocalDate) -> Unit,
-    onDismiss: () -> Unit,
-    bounds: WeekStart? = null,
-) {
-    val locale = rememberMondayFirstCalendarLocale()
-    val selectable = remember(bounds) { weekSelectableDates(bounds) }
-    val state = rememberSaveable(locale, bounds, saver = datePickerStateSaver(locale, selectable)) {
-        DatePickerState(
-            locale = locale,
-            initialSelectedDateMillis = datePickerMillis(initial),
-            initialDisplayedMonthMillis = datePickerMillis(initial),
-            selectableDates = selectable,
-        )
-    }
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            val selected = state.selectedDateMillis
-            TextButton(
-                onClick = { if (selected != null) onPick(dateFromPickerMillis(selected)) },
-                enabled = selected != null,
-            ) { Text(PlannerText.OK) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(PlannerText.CANCEL) } },
-    ) {
-        DatePicker(
-            state = state,
-            title = {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp),
-                )
-            },
-        )
-    }
-}
-
-/**
- * Saves the picker's selected date, displayed month and input mode, and restores them into a new state for [locale],
- * like Material's own saver for `rememberDatePickerState`.
- */
-private fun datePickerStateSaver(locale: CalendarLocale, selectable: SelectableDates): Saver<DatePickerState, Any> =
-    listSaver<DatePickerState, Any?>(
-        save = { listOf(it.selectedDateMillis, it.displayedMonthMillis, it.displayMode == DisplayMode.Input) },
-        restore = { saved ->
-            DatePickerState(
-                locale = locale,
-                initialSelectedDateMillis = saved[0] as Long?,
-                initialDisplayedMonthMillis = saved[1] as Long?,
-                initialDisplayMode = if (saved[2] as Boolean) DisplayMode.Input else DisplayMode.Picker,
-                selectableDates = selectable,
-            )
-        },
-    )
-
-/** Every date when [week] is null; otherwise only [week]'s Monday to Sunday (and only its years). */
-private fun weekSelectableDates(week: WeekStart?): SelectableDates = object : SelectableDates {
-    override fun isSelectableDate(utcTimeMillis: Long): Boolean =
-        week == null || week.contains(dateFromPickerMillis(utcTimeMillis))
-
-    override fun isSelectableYear(year: Int): Boolean = week == null || year in week.date.year..week.endDate.year
 }

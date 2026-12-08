@@ -6,7 +6,6 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasAnyAncestor
@@ -236,33 +235,14 @@ class EditorFocusAcceptanceTest {
         rule.onNode(hasText(PlannerText.repeatName(app.dayflow.task.RepeatRule.DAILY)) and isSelectable()).performScrollTo().performClick()
         rule.onNodeWithText(PlannerText.SET_REMINDER).performScrollTo().performClick()
         rule.awaitText(PlannerText.CHOOSE_REMINDER_DATE)
-        rule.onNode(hasContentDescription("Switch to text input mode") and inDialog).performClick()
-        rule.waitForIdle()
-        typeDate(java.time.LocalDate.now().plusDays(12))
-        rule.onNode(hasText(PlannerText.OK) and inDialog).performClick()
+        rule.pickCalendarDate(java.time.LocalDate.now().plusDays(12))
+        rule.onNode(hasText(PlannerText.NEXT) and hasClickAction() and inDialog).performClick()
         rule.awaitText(PlannerText.CHOOSE_REMINDER_TIME)
         rule.onNode(hasText(PlannerText.OK) and inDialog).performClick()
         rule.awaitNoText(PlannerText.CHOOSE_REMINDER_TIME)
         collapseMore()
         assertEquals(PlannerText.COLLAPSED, moreState())
         rule.onNodeWithText(PlannerText.SAVE).performClick()
-        rule.waitForIdle()
-    }
-
-    /** Types [date] into the date picker's text entry in the order its hint gives ("Date, MM/DD/YYYY" or "DD/MM/YYYY"). */
-    private fun typeDate(date: java.time.LocalDate) {
-        val hint = rule.onAllNodes(inDialog).fetchSemanticsNodes()
-            .flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
-            .first { it.startsWith("Date, ") }
-            .removePrefix("Date, ")
-        val digits = hint.split(Regex("[^A-Za-z]+")).filter { it.isNotEmpty() }.joinToString("") { part ->
-            when (part.first().uppercaseChar()) {
-                'M' -> "%02d".format(date.monthValue)
-                'D' -> "%02d".format(date.dayOfMonth)
-                else -> "%04d".format(date.year)
-            }
-        }
-        rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText) and inDialog).performTextReplacement(digits)
         rule.waitForIdle()
     }
 

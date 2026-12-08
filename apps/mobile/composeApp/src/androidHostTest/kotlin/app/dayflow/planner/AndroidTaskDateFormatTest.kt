@@ -173,6 +173,18 @@ class AndroidTaskDateFormatTest {
         texts.forEach { assertTrue(it.first().startsWith("Due "), "the app's word stays English: $it") }
     }
 
+    @Test
+    fun dayOfMonthIsTheDaysNumberInTheLocalesDigitsWithoutGrouping() {
+        assertEquals("9", us.dayOfMonth(today))
+        assertEquals("31", us.dayOfMonth(thu31))
+        assertEquals("1", gb.dayOfMonth(fri1))
+        assertEquals("29", bg.dayOfMonth(tue29))
+        val arabic = AndroidTaskDateFormat(Locale.forLanguageTag("ar-EG-u-nu-arab"))
+        assertEquals("٩", arabic.dayOfMonth(today))
+        assertEquals("٣١", arabic.dayOfMonth(thu31))
+        assertEquals("١", arabic.dayOfMonth(fri1))
+    }
+
     private companion object {
         val NNBSP = Char(0x202F)
     }

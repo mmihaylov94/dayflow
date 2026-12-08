@@ -4,6 +4,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
@@ -136,5 +139,92 @@ class SubtaskImeAcceptanceTest {
         performClick()
         rule.waitForIdle()
         assertIsFocused()
+    }
+
+    // AC-TF56, AC-TF60: the trash buttons never take the IME's Next, and the trailing field has none
+
+    private fun removeButton(title: String, number: Int) =
+        rule.onNodeWithContentDescription(PlannerText.removeSubtaskLabel(title, number))
+
+    @Test
+    fun everySubtaskRowHasATrashButtonOfAtLeast48DpButTheTrailingFieldHasNone() {
+        openSubtasksMode()
+        subtaskRows().assertCountEquals(1)
+        rule.onAllNodes(hasContentDescription(PlannerText.removeSubtaskLabel("", 1))).assertCountEquals(0)
+
+        row(1).performTextInput("Milk")
+        rule.waitForIdle()
+        row(2).performTextInput("Eggs")
+        rule.waitForIdle()
+
+        subtaskRows().assertCountEquals(3)
+        removeButton("Milk", 1).assertExists()
+        removeButton("Eggs", 2).assertExists()
+        removeButton("Milk", 1).assertTouchTargetIsAtLeast(48f, rule.activity.resources.displayMetrics.density)
+        removeButton("Eggs", 2).assertTouchTargetIsAtLeast(48f, rule.activity.resources.displayMetrics.density)
+        rule.onAllNodes(hasContentDescription(PlannerText.removeSubtaskLabel("", 3))).assertCountEquals(0)
+    }
+
+    @Test
+    fun aClearedRowsTrashButtonIsNamedByItsNumber() {
+        openSubtasksMode()
+        row(1).performTextInput("Milk")
+        rule.waitForIdle()
+        row(1).performTextReplacement("")
+        rule.waitForIdle()
+
+        removeButton("", 1).assertExists()
+    }
+
+    @Test
+    fun imeNextOnASubtaskRowGoesToTheNextRowsTextFieldNeverToATrashButton() {
+        openSubtasksMode()
+        row(1).performTextInput("Milk")
+        rule.waitForIdle()
+        row(2).performTextInput("Eggs")
+        rule.waitForIdle()
+
+        row(1).performImeAction()
+        rule.waitForIdle()
+
+        row(2).assertIsFocused()
+        removeButton("Milk", 1).assertIsNotFocused()
+        removeButton("Eggs", 2).assertIsNotFocused()
+    }
+
+    @Test
+    fun imeNextOnTheLastSubtaskRowGoesToTheTrailingField() {
+        openSubtasksMode()
+        row(1).performTextInput("Milk")
+        rule.waitForIdle()
+        row(2).performTextInput("Eggs")
+        rule.waitForIdle()
+
+        row(2).performImeAction()
+        rule.waitForIdle()
+
+        row(3).assertIsFocused()
+        removeButton("Eggs", 2).assertIsNotFocused()
+    }
+
+    @Test
+    fun removingARowKeepsTheTrailingFieldAndTypingThereStillAppendsARow() {
+        openSubtasksMode()
+        row(1).performTextInput("Milk")
+        rule.waitForIdle()
+        row(2).performTextInput("Eggs")
+        rule.waitForIdle()
+
+        removeButton("Milk", 1).performClick()
+        rule.waitForIdle()
+
+        subtaskRows().assertCountEquals(2)
+        assertEquals("Eggs", row(1).editableText())
+        assertEquals("", row(2).editableText(), "the trailing field is still last and empty")
+        row(2).performTextInput("Bread")
+        rule.waitForIdle()
+        subtaskRows().assertCountEquals(3)
+        assertEquals("Bread", row(2).editableText())
+        row(2).assertIsFocused()
     }
 }

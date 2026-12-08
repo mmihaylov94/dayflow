@@ -17,13 +17,16 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import app.dayflow.App
+import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
 import app.dayflow.task.Category
 import app.dayflow.task.WeekStart
@@ -293,6 +296,22 @@ fun ComposeTestRule.openEditorFromRow(title: String) {
 /** Opens the editor's More section (Week, Due date, Repeat, Reminder, Delete task), collapsed by default. */
 fun ComposeTestRule.expandMore() {
     onNodeWithText(PlannerText.MORE).performScrollTo().performClick()
+    waitForIdle()
+}
+
+/**
+ * In the open Dayflow date calendar: steps months with the next-month arrow (the previous-month arrow when [forward] is
+ * false) until [date]'s day button exists, then taps it. Fails after 36 steps. The caller then presses the confirm button.
+ */
+fun ComposeTestRule.pickCalendarDate(date: java.time.LocalDate, forward: Boolean = true) {
+    val tag = PlannerTestTags.dateDay(kotlinx.datetime.LocalDate(date.year, date.monthValue, date.dayOfMonth))
+    var steps = 0
+    while (onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
+        check(steps++ < 36) { "the calendar never showed $date" }
+        onNodeWithContentDescription(if (forward) PlannerText.NEXT_MONTH_LABEL else PlannerText.PREVIOUS_MONTH_LABEL).performClick()
+        waitForIdle()
+    }
+    onNodeWithTag(tag).performScrollTo().performClick()
     waitForIdle()
 }
 

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "sequence": 67,
+  "recorded_at": "2026-12-08T15:39:15.748Z",
+  "event": {
+    "type": "delivery",
+    "state": "ready",
+    "evidence_path": "evidence/ci/005/readiness.json",
+    "head_sha": "855b689c7c911f959b90b0488dab3fae76eddba8",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/25",
+    "open_items": [
+      "Owner review and merge of PR #25 (never merged automatically)",
+      "Owner review of P-34 (35) and (36), the F001 gesture-guard limitations, and the earlier P-34 defaults",
+      "Spoken TalkBack",
+      "Not run: a physical device"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/ci/005/readiness.json",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "fe3a49d5969d579b22deb7f5962d30324506ccad00be5f275d33a3482f25f1ea"
+  }
+}

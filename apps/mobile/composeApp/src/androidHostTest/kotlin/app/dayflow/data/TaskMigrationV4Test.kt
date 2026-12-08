@@ -163,7 +163,7 @@ class TaskMigrationV4Test {
         TaskRepository(database, clock).getTask(id(1)) // forces the open and the migration
         databases.close(database)
 
-        assertEquals(8L, userVersion(name))
+        assertEquals(9L, userVersion(name))
         val reopened = databases.open(name)
         assertEquals(taskRows.sortedBy { it[0] }, reopened.v3Tasks())
         assertEquals(seriesRows, reopened.v3Series())

@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "intended_head": "855b689c7c911f959b90b0488dab3fae76eddba8",
+  "base_branch": "main",
+  "pr_view": {"path": "evidence/ci/005/pr_view.json", "exit_status": 0, "stderr_path": "evidence/ci/005/pr_view.stderr"},
+  "run_list": {"path": "evidence/ci/005/run_list.json", "exit_status": 0, "stderr_path": "evidence/ci/005/run_list.stderr"},
+  "head_recheck": {"path": "evidence/ci/005/head_recheck.json", "exit_status": 0, "stderr_path": "evidence/ci/005/head_recheck.stderr"},
+  "rulesets": {"path": "evidence/ci/005/rulesets.json", "exit_status": 0, "stderr_path": "evidence/ci/005/rulesets.stderr"},
+  "branch": {"path": "evidence/ci/005/branch.json", "exit_status": 0, "stderr_path": "evidence/ci/005/branch.stderr"},
+  "branch_protection": null,
+  "check_runs": {"path": "evidence/ci/005/check_runs.json", "exit_status": 0, "stderr_path": "evidence/ci/005/check_runs.stderr"},
+  "decisions": [],
+  "exclusions": [],
+  "manual_acceptance": [
+    {"id": "android-ui", "status": "satisfied", "evidence_path": "follow-ups/F001/evidence/002-before-after.md", "reason": "F001 gestures reproduced on 74f6fea and rechecked after the fix on API 36 with injected multitouch; GestureGuardAcceptanceTest 46/46 on API 36 and API 26 (follow-ups/F001/agents/026). The earlier device walk (evidence/003-device-walk.md) still covers the rest of the PR."}
+  ],
+  "carried_gates": [],
+  "verification": {"evidence_path": "evidence/006-f001-verification.json"}
+}

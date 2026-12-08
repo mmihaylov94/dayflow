@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "sequence": 1,
+  "recorded_at": "2026-12-08T07:26:24.675Z",
+  "event": {
+    "type": "config-resolution",
+    "phase": "start",
+    "project_id": "dayflow",
+    "task_id": "2026-12-08-planner-shortcuts",
+    "changed_sources": [],
+    "note": null,
+    "resolution_path": "config/001-resolution.json"
+  },
+  "evidence": {
+    "path": "config/001-resolution.json",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "1951093750b0a70f39fa2f21975c4f9666c97dc7ae737b2a1ca6539a6a6d79ed"
+  }
+}

@@ -135,4 +135,48 @@ class PlannerTextTest {
         assertEquals("Add task to Personal Development", PlannerText.addToCategoryLabel(Category.PERSONAL_DEVELOPMENT))
         assertEquals(Category.entries.size, Category.entries.map(PlannerText::addToCategoryLabel).toSet().size)
     }
+
+    // Planner, picker and subtask shortcuts (AC-TF49, AC-TF52, AC-TF55 to AC-TF58, AC-TF61)
+
+    @Test
+    fun theShortcutWordsAreExactlyTheApprovedOnes() {
+        assertEquals("Weekly", PlannerText.WEEKLY)
+        assertEquals("Weekly, return to current week", PlannerText.WEEKLY_RETURN_TO_CURRENT)
+        assertEquals("Subtask removed", PlannerText.SUBTASK_REMOVED)
+        assertEquals("Undo", PlannerText.UNDO)
+        assertEquals("Use date", PlannerText.USE_DATE)
+        assertEquals("Next", PlannerText.NEXT)
+        assertEquals("Check", PlannerText.SWIPE_CHECK)
+        assertEquals("Reopen", PlannerText.SWIPE_REOPEN)
+        assertEquals("OK", PlannerText.OK, "the reminder time picker keeps OK")
+    }
+
+    @Test
+    fun theRemoveButtonIsNamedByTheSubtaskTitleOrItsNumberWhenBlank() {
+        assertEquals("Remove subtask Passport", PlannerText.removeSubtaskLabel("Passport", 1))
+        assertEquals("Remove subtask Passport", PlannerText.removeSubtaskLabel("Passport", 7))
+        assertEquals("Remove subtask 2", PlannerText.removeSubtaskLabel("", 2))
+        assertEquals("Remove subtask 3", PlannerText.removeSubtaskLabel("   ", 3))
+    }
+
+    @Test
+    fun aRestoredSubtaskIsAnnouncedByItsTitleOrItsNumberWhenBlank() {
+        assertEquals("Passport restored", PlannerText.subtaskRestored("Passport", 1))
+        assertEquals("Subtask 2 restored", PlannerText.subtaskRestored("", 2))
+        assertEquals("Subtask 3 restored", PlannerText.subtaskRestored("  ", 3))
+    }
+
+    @Test
+    fun aTickAnnouncementNamesTheItemAndOnlyMentionsTheParentWhenItChanged() {
+        assertEquals("Passport checked", PlannerText.tickAnnouncement("Passport", checked = true, parentCompleted = null))
+        assertEquals("Passport unchecked", PlannerText.tickAnnouncement("Passport", checked = false, parentCompleted = null))
+        assertEquals(
+            "Charger checked. Task completed",
+            PlannerText.tickAnnouncement("Charger", checked = true, parentCompleted = true),
+        )
+        assertEquals(
+            "Charger unchecked. Task reopened",
+            PlannerText.tickAnnouncement("Charger", checked = false, parentCompleted = false),
+        )
+    }
 }

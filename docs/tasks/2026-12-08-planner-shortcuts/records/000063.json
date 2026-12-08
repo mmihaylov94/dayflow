@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 63,
+  "recorded_at": "2026-12-08T15:11:46.027Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "F001 repair round 2 joined",
+    "next_action": "Final verification on the final content (host tests, shared check, assemble debug, build), then commit with the previous round audit, push, update PR #25, watch CI and mark ready.",
+    "open_items": [
+      "Owner review: unguarded scrims, top inset strip and the strip beside the sheet drag handle (P-34 35)",
+      "Owner review: multi-finger inertness on shortcut surfaces (P-34 36)",
+      "Spoken TalkBack outstanding"
+    ],
+    "summary": "Round 2 (final): comments and docs list the strip beside the drag handle; four stationary handle-tap tests added; GestureGuardAcceptanceTest 46/46 on API 36 and API 26; the handle-guard mutation fails all 6 handle tests. No further reviewer pass: changes match the reviewer closure recommendations exactly and production code changed only in comments."
+  },
+  "evidence": null
+}

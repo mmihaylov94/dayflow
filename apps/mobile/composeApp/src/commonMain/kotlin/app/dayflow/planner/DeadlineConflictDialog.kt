@@ -132,6 +132,7 @@ internal fun MoveChooser(
         DueDatePickerDialog(
             initial = boundedPickerStart(conflict.tasks.firstOrNull()?.dueDate, chooser.week, today),
             title = PlannerText.CHOOSE_DUE_DATE,
+            confirmText = PlannerText.USE_DATE,
             bounds = chooser.week,
             onPick = onPickConflictDate,
             onDismiss = onDismissConflictDatePicker,

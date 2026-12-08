@@ -3,6 +3,7 @@ package app.dayflow.data
 import app.dayflow.lists.ListId
 import app.dayflow.task.Category
 import app.dayflow.task.ChecklistDraftItem
+import app.dayflow.task.RemovedSubtask
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskId
@@ -83,6 +84,8 @@ enum class EditorDraftTab(val id: String) {
  * - [checklistPending] means the edited task's stored checklist had not loaded (or failed to) when the draft was written
  *   (F001 FU2): the subtask rows are unknown, not empty, so [items] is empty and a restore takes the rows from the
  *   stored checklist when it loads. Only an edit ([targetTaskId] set) can be pending.
+ * - [removedItems] are the subtasks removed in the editor and not yet saved, oldest first (the last is the one Undo
+ *   restores next; AC-TF59). A pending draft stores none.
  */
 data class EditorDraft(
     val targetTaskId: TaskId?,
@@ -107,10 +110,14 @@ data class EditorDraft(
     val updatedAt: Instant,
     val items: List<ChecklistDraftItem>,
     val checklistPending: Boolean = false,
+    val removedItems: List<RemovedSubtask> = emptyList(),
 ) {
     init {
         require(!checklistPending || (items.isEmpty() && targetTaskId != null)) {
             "A draft with an unknown checklist is an edit and holds no items"
+        }
+        require(!checklistPending || removedItems.isEmpty()) {
+            "A draft with an unknown checklist holds no removed items"
         }
     }
 }

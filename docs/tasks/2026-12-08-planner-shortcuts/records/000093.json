@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "sequence": 93,
+  "recorded_at": "2026-12-08T19:42:22.630Z",
+  "event": {
+    "type": "delivery",
+    "state": "published",
+    "evidence_path": "evidence/ci/006/pr_view.json",
+    "head_sha": "11a4c8fb476d9b96cb505c778d5c83a72e2b8bdf",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/25",
+    "open_items": [
+      "Current-head CI and readiness",
+      "Spoken TalkBack (outstanding)",
+      "Physical device (not checked)"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/ci/006/pr_view.json",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "135356ab36e0f173779cdee9606c05ee4e636b6bfaf8c8dc78d2e3da318b8010"
+  }
+}

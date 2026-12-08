@@ -1,0 +1,16 @@
+# heading drag left 350 px, second finger on blank list area (no control) after claim
+d 0 800 1200
+w 30
+m 0 770 1200
+w 30
+m 0 720 1200
+w 60
+d 1 300 850
+w 60
+m 0 600 1200
+w 30
+m 0 450 1200
+w 60
+u 0
+w 300
+u 1

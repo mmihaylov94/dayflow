@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "sequence": 94,
+  "recorded_at": "2026-12-08T19:56:42.879Z",
+  "event": {
+    "type": "delivery",
+    "state": "ready",
+    "evidence_path": "evidence/ci/007/readiness.json",
+    "head_sha": "11a4c8fb476d9b96cb505c778d5c83a72e2b8bdf",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/25",
+    "open_items": [
+      "Spoken TalkBack (outstanding)",
+      "Physical device (not checked)",
+      "P-34 layout defaults including (36) pending owner review",
+      "Merge left to Mihail"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/ci/007/readiness.json",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "78f8895b478cc4f72cbd236947f95baa8046ca292643cef722a9dde1e35c93eb"
+  }
+}

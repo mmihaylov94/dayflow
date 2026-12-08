@@ -10,6 +10,7 @@ import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.Occurrence
+import app.dayflow.task.RemovedSubtask
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
@@ -122,6 +123,13 @@ data class WeeklyPlannerUiState(
     /** Whether [task]'s row shows the small bell: an unfinished task whose reminder is after [reminderNow]. */
     fun showsReminderBell(task: Task): Boolean = task.hasUpcomingReminder(reminderNow)
 
+    /**
+     * Whether tapping the active Weekly tab returns to the current week (AC-TF49): the Weekly tab shows a week other than
+     * [currentWeek]. Also names the tab "Weekly, return to current week".
+     */
+    val weeklyTabReturnsToCurrentWeek: Boolean
+        get() = destination == PlannerDestination.Week && selectedWeek != currentWeek
+
     /** Whether [id] has a completion or delete in flight; its checkbox and swipes are off meanwhile. */
     fun isTaskPending(id: TaskId): Boolean = id in pendingCompletion || id in pendingDeletion
 
@@ -179,9 +187,34 @@ data class TaskDetailState(
     val checklistLoadFailed: Boolean = false,
     val isMissing: Boolean = false,
     val pendingTicks: Set<ChecklistItemId> = emptySet(),
+    /** The polite announcement of the last subtask tick that storage applied (AC-TF55); cleared by its id. */
+    val tickAnnouncement: TickAnnouncement? = null,
 ) {
     /** The checklist items in position order, or empty while none is loaded. */
     val items get() = checklist?.items?.sortedBy { it.position }.orEmpty()
+}
+
+/**
+ * A one-shot announcement after a subtask tick was stored (AC-TF55): "{[title]} checked" or "unchecked", plus
+ * ". Task completed" or ". Task reopened" when [parentCompleted] is non-null (the parent's state changed; null means
+ * it did not). [id] is unique per announcement.
+ */
+data class TickAnnouncement(val id: Long, val title: String, val checked: Boolean, val parentCompleted: Boolean?)
+
+/**
+ * A one-shot request to move focus after a subtask removal or Undo (AC-TF57, AC-TF58), cleared by its [id]. When
+ * [restoredTitle] is non-null the move follows an Undo: it is the restored row's title as drafted (possibly blank), and
+ * the screen announces "{title} restored", or "Subtask n restored" for a blank title ([PlannerText.subtaskRestored]).
+ */
+data class SubtaskFocusRequest(val id: Long, val target: SubtaskFocusTarget, val restoredTitle: String? = null)
+
+/** Where a [SubtaskFocusRequest] moves focus. */
+sealed interface SubtaskFocusTarget {
+    /** The trash button of the subtask row [itemId]. */
+    data class RemoveButton(val itemId: ChecklistItemId) : SubtaskFocusTarget
+
+    /** The "Subtask removed" bar's Undo button. */
+    data object Undo : SubtaskFocusTarget
 }
 
 /** Asks Lists to open [listId]; [id] is unique per request. */
@@ -493,7 +526,21 @@ data class TaskEditorState(
      * ([app.dayflow.data.EditorDraft.checklistPending]): its rows come from the load.
      */
     val subtasksFromDraft: Boolean = false,
+    /**
+     * The subtask rows removed in this editor and not yet saved, oldest first: the last is the one Undo restores next
+     * (AC-TF57 to AC-TF59). Kept in the recoverable draft; every way of closing the editor drops them.
+     */
+    val removedSubtasks: List<RemovedSubtask> = emptyList(),
+    /** Where focus moves after a removal or Undo; cleared by its id. */
+    val subtaskFocusRequest: SubtaskFocusRequest? = null,
 ) {
+    /**
+     * Whether the "Subtask removed" bar with Undo shows (AC-TF57): something was removed, the checklist has loaded and the
+     * editor shows Subtasks. Driven by state, not a timer.
+     */
+    val showsSubtaskUndo: Boolean
+        get() = removedSubtasks.isNotEmpty() && isChecklistLoaded && fields.contentMode == TaskContentMode.CHECKLIST
+
     /**
      * Whether the subtask rows are unknown: an existing task's stored checklist is loading or failed to load, and no
      * restored draft supplied them (F001 FU2). A draft written now records the checklist as pending, never as empty.

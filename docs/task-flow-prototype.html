@@ -46,6 +46,19 @@
 .week-option:hover{background:var(--tint)}.week-option[aria-pressed=true]{background:var(--primary);color:white}
 .week-option[aria-pressed=true] .adjacent{color:inherit}.week-option[aria-pressed=true] .week-number{border-color:#ffffff60}
 .week-option:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+.planner,.weekhead,.subtrack,.taskrow[data-swipe-task],.taskrow[data-swipe-item],[data-swipe-picker]{touch-action:pan-y pinch-zoom}
+.weekhead,.planner,.subtrack,.taskrow[data-swipe-item],[data-swipe-picker]{user-select:none}
+.weekhead[data-turn=next] [data-act=next],.weekhead[data-turn=prev] [data-act=prev]{background:#ffffff30}
+[data-swipe-picker] button:disabled{pointer-events:none}
+[data-swipe-picker][data-turn=prev] .iconbtn:enabled[data-act$="-prev"],[data-swipe-picker][data-turn=next] .iconbtn:enabled[data-act$="-next"]{background:var(--tint)}
+.subtrack{position:relative;overflow:hidden;background:var(--tint)}
+.subtrack .subcheck{position:relative;min-height:48px;background:var(--paper)}
+.swipe-clue{position:absolute;inset:0 auto 0 0;display:flex;align-items:center;gap:4px;padding-left:8px;font-size:12px;font-weight:600;color:var(--primary);visibility:hidden}
+.swipe-clue svg{width:18px;height:18px}.subtrack.dragging .swipe-clue{visibility:visible}
+#rows .subrow{display:flex;align-items:center;border-bottom:1px solid var(--rule)}
+#rows .subrow:has([data-sub=""]){border:0;margin-top:4px;background:#f7f4f6;border-radius:8px}
+#rows .subinput{flex:1;min-width:0;height:48px;margin:0;border:0;background:transparent}
+.subremove{color:var(--error)}.subremove svg{width:17px;height:17px}
 </style></head>
 <body><main class="workspace"><aside class="rail"><div class="brand"><svg viewBox="0 0 160 160" aria-hidden="true"><rect width="160" height="160" fill="#553249"/><path transform="translate(80 80)" d="M-42,-21 H42 M-42,0 H7 M-42,21 H-15 M9,13 L19,23 L42,-2" fill="none" stroke="#f8eef3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>Dayflow</div><div><h1>Task flows</h1><p id="guide"></p></div><nav class="screenlinks" aria-label="Prototype starting screens" id="shortcuts"></nav><button class="reset" data-act="reset"></button></aside>
 <section class="stage" aria-label="Interactive Android preview"><div class="device" id="device"><div class="status" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 44 14"><path d="M1 3Q7 -1 13 3L7 11Z M16 11L26 2V11Z M33 3h8v9h-8z M35 1h4v2h-4z"/></svg></div><header class="top" id="top"></header><div class="surface" id="surface"><div class="body" id="body"></div><div class="bottom-controls"><div id="feedback" role="status" hidden></div><div id="actions"></div></div></div><div class="sysnav" aria-hidden="true"></div><div id="modal"></div><span class="sr" id="announce" aria-live="polite"></span></div></section></main>
@@ -120,6 +133,7 @@ function taskLinkDone(t){for(const l of db.lists)for(const i of l.items)if(i.tas
 persist();
 let week=current, page='weekly', tab='weekly', origin='weekly', active=null, draft=null, editingId=null, before='', more=false;
 let expanded={}, modal=null, error='', editingFrom='weekly', guideKey='', focusAfterModal=null;
+let removedSubtasks=[];
 const returnToList=()=>show(origin);
 function nextSlots(rule){return rule.repeat==='Daily'?[0,1,2,3,4,5,6]:rule.weekly==='days'?rule.days:['week']}
 function ensureWeek(w){
@@ -185,8 +199,9 @@ function saveTask(t,scope){
 }
 const currentTask=()=>db.tasks.find(t=>t.id===active);
 const announce=s=>{$('announce').textContent=s};
-function draftCache(){if(draft)write(draftKey,{draft,editingId,before,editingFrom,origin,tab,week,more,listId})}
+function draftCache(){if(draft)write(draftKey,{draft,editingId,before,editingFrom,origin,tab,week,more,listId,removedSubtasks})}
 function begin(t=null,cat=null,openMore=false){
+  removedSubtasks=[];
   editingFrom=page;
   editingId=t?.id||null;
   draft=t?clone(t):baseTask(uid(),'',cat,tab==='inbox'?null:week);
@@ -194,7 +209,7 @@ function begin(t=null,cat=null,openMore=false){
   draftCache();render();
   if(!t)$('title').focus();
 }
-function endDraft(){draft=null;editingId=null;before='';write(draftKey,null)}
+function endDraft(){draft=null;editingId=null;removedSubtasks=[];before='';write(draftKey,null)}
 function cancelEdit(){
   if(JSON.stringify(draft)!==before){openModal({type:'discard'});return}
   discard();
@@ -225,8 +240,9 @@ function checkItem(id){
   const was=t.done,done=t.items.length>0&&t.items.every(c=>c.checked);
   if(!i.checked)t.items.forEach(row=>row.auto=false);
   if(done&&!was)i.auto=true;
-  if(was!==done)setDone(t,done,false);persist();render();
-  $('body').querySelector('[data-id="'+id+'"]')?.focus();announce(done?'Task completed':i.title+(i.checked?' checked':' unchecked'));
+  if(was!==done)setDone(t,done,false);persist();render(true);
+  $('body').querySelector('[data-id="'+id+'"]')?.focus({preventScroll:true});
+  announce(i.title+(i.checked?' checked':' unchecked')+(was!==done?(done?'. Task completed':'. Task reopened'):''));
 }
 function commit(confirmed=false,scope=null){
   const t=clone(draft);t.title=t.title.trim();t.items=t.items.filter(i=>i.title.trim()).map(i=>({...i,title:i.title.trim()}));
@@ -292,7 +308,9 @@ function tabs(){
   const add=page==='profile'?'':action('new','Add task',icon('Add'),'fab');
   return add+'<nav class="tabs" aria-label="Planner tabs">'+['Inbox','Weekly','Profile'].map(label=>{
     const dest=label.toLowerCase();
-    return action('tab-'+dest,label,'<span class="navicon">'+icon(label)+'</span>'+label,'',page===dest?'aria-current="page"':'');
+    const goHome=dest==='weekly'&&page==='weekly'&&week!==current;
+    return action('tab-'+dest,goHome?'Weekly, return to current week':label,'<span class="navicon">'+icon(label)+'</span>'+label,'',
+      (page===dest?'aria-current="page"':'')+(goHome?' title="Return to current week"':''));
   }).join('')+'</nav>';
 }
 function toolbar(title){return (page==='inbox'?'':iconButton('back','ArrowBack','Back'))+'<h2>'+esc(title)+'</h2>'}
@@ -305,7 +323,7 @@ function weekHeader(){
 }
 function switchWeek(destination){
   if(week!==destination){week=destination;expanded={}}
-  ensureWeek(week);render();
+  ensureWeek(week);render();announce(range(week));
 }
 function detail(t){
   if(!t)return '<p class="empty">This task no longer exists.</p>';
@@ -316,7 +334,11 @@ function detail(t){
   if(t.mode==='subtasks'){
     const count=t.items.filter(i=>i.checked).length;
     html+='<div class="detailgroup"><div class="sectionline"><strong class="sectiontitle">'+(t.done?'Task completed':'Subtasks')+'</strong><span class="small">'+count+' of '+t.items.length+'</span></div><div class="meter"><i style="width:'+(t.items.length?100*count/t.items.length:0)+'%"></i></div>'+
-      (t.items.length?t.items.map(i=>action('checkitem',i.title,tick(i.checked)+'<span class="itemtext">'+esc(i.title)+'</span>','subcheck','data-id="'+esc(i.id)+'" aria-pressed="'+i.checked+'"')).join(''):'<p class="empty">No subtasks yet.</p>')+'</div>';
+      (t.items.length?t.items.map(i=>{
+        const cue='<span class="swipe-clue" aria-hidden="true">'+icon(i.checked?'Reopen':'Check')+(i.checked?'Reopen':'Check')+'</span>';
+        const toggle=action('checkitem',i.title,tick(i.checked)+'<span class="itemtext">'+esc(i.title)+'</span>','subcheck','data-id="'+esc(i.id)+'" aria-pressed="'+i.checked+'"');
+        return '<div class="subtrack" data-swipe-sub="'+esc(i.id)+'">'+cue+toggle+'</div>';
+      }).join(''):'<p class="empty">No subtasks yet.</p>')+'</div>';
   }else if(t.notes)html+='<div class="detailgroup"><strong class="sectiontitle">Notes</strong><p class="notesbody">'+esc(t.notes)+'</p></div>';
   return html+'</div>';
 }
@@ -348,7 +370,31 @@ function options(){
   if(editingId)s+=action('delete','Delete task',icon('Delete')+' Delete task','textbtn danger');
   return s+'</div>';
 }
-function subInput(i,index){return '<input class="subinput" aria-label="'+(i?'Subtask '+(index+1):'Add subtask')+'" autocomplete="off" enterkeyhint="next" data-sub="'+esc(i?.id||'')+'" value="'+esc(i?.title||'')+'" '+(i?'':'placeholder="Add subtask"')+'>'}
+function subRemoveLabel(title,index){return 'Remove subtask '+(title.trim()||String(index+1))}
+function subRemoveButton(i,index){
+  return action('remove-subtask',subRemoveLabel(i.title,index),icon('Delete'),'iconbtn subremove','data-id="'+esc(i.id)+'"');
+}
+function subInput(i,index){
+  const input='<input class="subinput" aria-label="'+(i?'Subtask '+(index+1):'Add subtask')+'" autocomplete="off" enterkeyhint="next" data-sub="'+esc(i?.id||'')+'" value="'+esc(i?.title||'')+'" '+(i?'':'placeholder="Add subtask"')+'>';
+  return '<div class="subrow">'+input+(i?subRemoveButton(i,index):'')+'</div>';
+}
+function removeSubtask(id){
+  const index=draft.items.findIndex(i=>i.id===id);
+  if(index<0)return;
+  const [row]=draft.items.splice(index,1);
+  removedSubtasks.push({row,index});
+  draftCache();render(true);
+  const next=$('rows').querySelectorAll('.subremove');
+  (next[index]||next[index-1]||$('feedback').querySelector('button'))?.focus({preventScroll:true});
+}
+function undoSubtask(){
+  const entry=removedSubtasks.pop();
+  if(!entry)return;
+  draft.items.splice(entry.index,0,entry.row);
+  draftCache();render(true);
+  $('rows').querySelectorAll('.subremove')[entry.index]?.focus();
+  announce((entry.row.title||'Subtask')+' restored');
+}
 function editor(){
   let s=field('Title','title','<input id="title" data-field="title" autocomplete="off" enterkeyhint="next" maxlength="200" placeholder="Task title" value="'+esc(draft.title)+'">')+
   field('Category','cat','<select id="cat" data-field="cat"><option value="">Choose category</option>'+categoryOrder.map(i=>'<option value="'+i+'" '+(i===draft.cat?'selected':'')+'>'+categories[i]+'</option>').join('')+'</select>')+
@@ -448,7 +494,13 @@ function inbox(){
 }
 
 const startScreens=[['weekly','Weekly planner','Weekly'],['detail','Task details','Check'],['new','New task','Add'],['edit','Edit subtasks','ShoppingCart'],['repeat','Weekly repeat','Event'],['profile','Profile','Profile']];
-const tips={weekly:'Open Thursday shop to check off groceries, or use the plus to start a task.',detail:'Tick the last item to complete the task. Uncheck an item to reopen it.',new:'Start typing a title, then choose Notes or Subtasks.',edit:'Type in the last row. Press Enter to move to the next empty one.',repeat:'Try Monday, Wednesday and Friday with the due date empty.',profile:'Open Lists, completion history, or tasks left in earlier weeks.',inbox:'Capture a task here and assign it to a week later.',lists:'Manage lists and reusable checklist templates.',list:'Use the row menu for item actions.',import:'Choose task titles to copy into this list.',history:'Open a completed task to see its details.',review:'Select unfinished tasks and move them into a week together.'};
+const tips={
+  weekly:'Drag the date header or a category heading to change weeks. Tap Weekly again to return to this week.',
+  detail:'Swipe a subtask right to check or reopen it. Try the last unchecked item to complete the task.',
+  new:'Start typing a title, then choose Notes or Subtasks.',
+  edit:'Remove a subtask with its trash button. Undo restores it in place. Save applies your edits.',
+  repeat:'Try Monday, Wednesday and Friday with the due date empty.',profile:'Open Lists, completion history, or tasks left in earlier weeks.',inbox:'Capture a task here and assign it to a week later.',lists:'Manage lists and reusable checklist templates.',list:'Use the row menu for item actions.',import:'Choose task titles to copy into this list.',history:'Open a completed task to see its details.',review:'Select unfinished tasks and move them into a week together.'
+};
 function render(keepScroll=false){
   const body=$('body'), offset=keepScroll?body.scrollTop:0;
   const isList=page==='weekly'||page==='inbox';
@@ -476,8 +528,10 @@ function render(keepScroll=false){
   guideKey=page==='editor'?more&&draft.repeat==='Weekly'?'repeat':editingId?'edit':'new':page;
   $('guide').textContent=tips[guideKey]||tips.detail;
   $('shortcuts').innerHTML=startScreens.map(([k,label,ic])=>action('jump',label,icon(ic)+label,'','data-to="'+k+'" '+(k===guideKey?'aria-current="page"':''))).join('');
-  const message=$('feedback');message.hidden=!toast&&!pendingWrites.size;
+  const removed=page==='editor'&&draft.mode==='subtasks'&&removedSubtasks.at(-1);
+  const message=$('feedback');message.hidden=!toast&&!pendingWrites.size&&!removed;
   message.innerHTML=pendingWrites.size?'<span>Changes are only saved in this tab.</span>'+cmd('retry-storage','Retry',''):
+    removed?'<span>Subtask removed</span>'+cmd('undo-subtask','Undo',''):
     toast?'<span>'+esc(toast.message)+'</span>'+(toast.target?cmd('reveal','Show',toast.target):'')+cmd('hide-notice','Dismiss',''):'';
   renderModal();
 }
@@ -503,8 +557,8 @@ function renderModal(){
 
     buttons=action('dismiss','Cancel','Cancel','pill')+action('use-items','Use selected items','Use '+modal.selected.length+' item'+(modal.selected.length===1?'':'s'),'pill primary',modal.selected.length?'':'disabled');
   }else{
-    const labels={discard:['Discard changes?',editingId?'The saved task will keep its previous contents.':'Discard this new task and its draft.','Discard'],switch:[draft?.mode==='notes'?'Remove the subtasks? '+draft.items.filter(i=>i.checked).length+' of '+draft.items.filter(i=>i.title.trim()).length+' checked.':'Remove the notes?','Only the selected content type will be saved.','Remove and save'],delete:['Delete this task?','This removes the occurrence from the prototype.','Delete'],reset:['Reset the demo?','Restore the sample tasks and clear changes made in this browser.','Reset']};
-    const copy=labels[modal.type];title=copy[0];body='<p>'+copy[1]+'</p>';
+    const labels={discard:['Discard changes?',editingId?'The saved task will keep its previous contents.':'Discard this new task and its draft.','Discard'],switch:[draft?.mode==='notes'?'Remove the subtasks? '+draft.items.filter(i=>i.checked).length+' of '+draft.items.filter(i=>i.title.trim()).length+' checked.':'Remove the notes?','Only the selected content type will be saved.','Remove and save'],delete:['Are you sure you want to delete?','','Delete'],reset:['Reset the demo?','Restore the sample tasks and clear changes made in this browser.','Reset']};
+    const copy=labels[modal.type];title=copy[0];body=copy[1]?'<p>'+copy[1]+'</p>':'';
     const cancelLabel=modal.type==='reset'||modal.type==='delete'?'Cancel':'Keep editing';
     buttons=action('dismiss',cancelLabel,cancelLabel,'pill')+action('confirm',copy[2],copy[2],'pill primary');
   }
@@ -621,12 +675,15 @@ function flowSheet(m){
       title=m.type==='list-remove'?'Delete “'+l.name+'”?':'Delete “'+row.title+'”?';
       body='<p>'+((m.type==='list-remove'&&l.kind==='List')||row?.taskId?'Scheduled tasks stay in your planner.':'This removes '+(row?'the item.':'the checklist template.'))+'</p>';
       buttons=cancelButton()+confirmButton('entry-delete','Delete');break;
-    case 'week-picker':
+    case 'week-picker':{
       title={browse:'Choose week',editor:'Choose week',move:'Move to week',link:'Schedule in week'}[m.purpose];
+      const byMonth=m.purpose==='editor'||m.purpose==='browse';
       body='<div class="toolrow">'+cmd('week-this','This week','')+cmd('week-next-short','Next week','')+'</div>'+
-        (m.purpose==='editor'||m.purpose==='browse'?weekCalendar(m):'<div class="toolrow">'+iconButton('week-prev','ChevronLeft','Previous week')+esc(range(m.chosen))+iconButton('week-next','ChevronRight','Next week')+'</div>')+
+        '<div data-swipe-picker="'+(byMonth?'month':'week')+'">'+
+        (byMonth?weekCalendar(m):'<div class="toolrow">'+iconButton('week-prev','ChevronLeft','Previous week')+esc(range(m.chosen))+iconButton('week-next','ChevronRight','Next week')+'</div>')+'</div>'+
         (m.purpose==='editor'&&draft.week&&draft.repeat==='None'&&!draft.series?menuEntry('move-inbox','Move to Inbox',''):'');
       buttons=cancelButton()+confirmButton('week-apply',{browse:'Show week',editor:'Use week',move:'Move',link:'Schedule'}[m.purpose]);break;
+    }
     case 'move-conflict':{
       const many=m.ids.length>1,ts=m.conflicts.map(taskById);
       title=many?'Resolve deadlines':'Deadline outside the week';
@@ -637,7 +694,7 @@ function flowSheet(m){
     }
     case 'calendar':
       title=m.purpose==='reminder'?'Choose reminder date':'Choose due date';
-      body=calendarGrid(m);buttons=cancelButton()+confirmButton('date-apply',m.purpose==='reminder'?'Next':'Use date');break;
+      body='<div data-swipe-picker="month">'+calendarGrid(m)+'</div>';buttons=cancelButton()+confirmButton('date-apply',m.purpose==='reminder'?'Next':'Use date');break;
     case 'reminder-clock':
       title='Choose reminder time';body=field('Time','clock','<input id="clock" type="time" value="'+esc(draft.reminder.slice(11,16)||'09:00')+'">')+'<p class="error" role="alert" id="clock-error"></p>';
       buttons=cancelButton()+confirmButton('clock-apply','Set reminder');break;
@@ -749,7 +806,16 @@ function handleFlowAction(a,id){
     case 'inbox-completed':showCompleted=!showCompleted;render(true);break;
     case 'overdue':expanded.overdue=!expanded.overdue;render(true);break;
     case 'editor-week':openWeek('editor');break;
-    case 'week-prev':case 'week-next':m.chosen=addDays(m.chosen,a==='week-prev'?-7:7);renderModal();break;
+    case 'week-prev':case 'week-next':
+    case 'month-prev':case 'month-next':{
+      const delta=a.endsWith('-next')?1:-1;
+      if(a.startsWith('month'))m.month=monthStart(m.month,delta);
+      else m.chosen=addDays(m.chosen,7*delta);
+      renderModal();
+      const area=$('modal').querySelector('[data-swipe-picker]');
+      (area.querySelector('[data-act="'+a+'"]:enabled')||area.querySelector('.iconbtn:enabled'))?.focus({preventScroll:true});
+      break;
+    }
     case 'week-this':case 'week-next-short':
       m.chosen=a==='week-this'?current:addDays(current,7);m.month=monthStart(m.chosen,0);
       renderModal();$('modal').querySelector('[data-act="'+a+'"]').focus();break;
@@ -768,9 +834,6 @@ function handleFlowAction(a,id){
     case 'reminder-clear':changeSetting(()=>draft.reminder='');break;
     case 'access-notifications':case 'access-exact':openModal({type:'access',setting:a==='access-exact'?'exact':'notifications'});break;
     case 'access-allow':reminderAccess[m.setting]=true;modal=null;render(true);break;
-    case 'month-prev':case 'month-next':
-      m.month=monthStart(m.month,a==='month-prev'?-1:1);renderModal();
-      $('modal').querySelector('[data-act="'+a+'"]:enabled')?.focus();break;
     case 'pick-day':m.selected=id;renderModal();break;
     case 'date-apply':
       if(m.purpose==='conflict')applyMove(m.parent,'date',m.selected);
@@ -791,22 +854,95 @@ function handleFlowAction(a,id){
   return true;
 }
 document.addEventListener('submit',e=>{if(e.target.id==='quick-add'){e.preventDefault();quickAdd()}});
+// Assign each drag once, from its starting surface. Never promote a row drag to a week change.
 let swipeStart=null,suppressClick=false;
+function swipeSurface(target){
+  if(modal)return target.closest('#modal [data-swipe-picker]');
+  const row=target.closest('[data-swipe-task],[data-swipe-item],[data-swipe-sub]');
+  if(row)return row;
+  if(page!=='weekly')return null;
+  // These controls accept taps and scrolling. Track their drags only to suppress a stray click.
+  return target.closest('.taskrow,[data-act="addcat"],[data-act="overdue"],[data-act="show-due"],.weekhead,.planner');
+}
+function endSwipe(){
+  if(!swipeStart)return;
+  const {surface,pointer}=swipeStart;
+  if(surface.hasPointerCapture(pointer))surface.releasePointerCapture(pointer);
+  if(surface.dataset.swipeSub){
+    surface.classList.remove('dragging');
+    surface.querySelector('.subcheck').style.removeProperty('transform');
+  }
+  delete $('top').dataset.turn;
+  delete surface.dataset.turn;
+  swipeStart=null;
+}
 document.addEventListener('pointerdown',e=>{
-  const row=e.target.closest('[data-swipe-task],[data-swipe-item]');
-  swipeStart=row?{row,x:e.clientX,y:e.clientY,pointer:e.pointerId}:null;
+  endSwipe();
+  if(!e.isPrimary||e.button!==0)return;
+  suppressClick=false;
+  const surface=swipeSurface(e.target);
+  if(!surface)return;
+  const bounds=$('device').getBoundingClientRect();
+  if(e.clientX-bounds.left<18||bounds.right-e.clientX<18)return;
+  swipeStart={surface,x:e.clientX,y:e.clientY,pointer:e.pointerId,horizontal:false};
 });
-document.addEventListener('pointercancel',()=>swipeStart=null);
-document.addEventListener('pointerup',e=>{
-  const s=swipeStart;swipeStart=null;if(!s||s.pointer!==e.pointerId)return;
+function dragDistance(e){
+  const s=swipeStart;
+  if(!s||s.pointer!==e.pointerId)return null;
   const dx=e.clientX-s.x,dy=e.clientY-s.y;
-  if(Math.abs(dx)<s.row.clientWidth*.4||Math.abs(dx)<Math.abs(dy)*1.5)return;
-  suppressClick=true;setTimeout(()=>suppressClick=false,350);
-  const t=s.row.dataset.swipeTask,i=s.row.dataset.swipeItem;
-  if(t){if(dx>0)checkTask(t);else requestDelete(t)}
-  else if(i){if(dx>0)handleFlowAction('list-check',i);else openModal({type:'item-remove',item:i})}
+  if(!s.horizontal){
+    if(Math.max(Math.abs(dx),Math.abs(dy))<9)return null;
+    suppressClick=true;
+    if(Math.abs(dx)<Math.abs(dy)*1.5){endSwipe();return null}
+    s.horizontal=true;
+    if(e.type==='pointermove')s.surface.setPointerCapture(s.pointer);
+  }
+  return dx;
+}
+document.addEventListener('pointermove',e=>{
+  const dx=dragDistance(e);
+  if(dx===null)return;
+  const {surface}=swipeStart;
+  if(surface.dataset.swipeSub){
+    surface.classList.toggle('dragging',dx>0);
+    surface.querySelector('.subcheck').style.transform='translateX('+Math.min(86,Math.max(0,dx))+'px)';
+  }else if(surface.dataset.swipePicker||surface.matches('.weekhead,.planner')){
+    const header=surface.dataset.swipePicker?surface:$('top');
+    header.dataset.turn=dx<0?'next':dx>0?'prev':'';
+  }
 });
-document.addEventListener('click',e=>{if(suppressClick){suppressClick=false;e.preventDefault();e.stopImmediatePropagation()}},true);
+document.addEventListener('pointercancel',e=>{if(swipeStart?.pointer===e.pointerId)endSwipe()});
+document.addEventListener('lostpointercapture',e=>{if(swipeStart?.surface===e.target&&swipeStart.pointer===e.pointerId)endSwipe()});
+window.addEventListener('blur',endSwipe);
+document.addEventListener('pointerup',e=>{
+  const s=swipeStart;
+  if(!s||s.pointer!==e.pointerId)return;
+  const dx=dragDistance(e),width=s.surface.clientWidth;
+  endSwipe();
+  if(dx===null||Math.abs(dx)<Math.abs(e.clientY-s.y)*1.5||!s.surface.isConnected)return;
+  if(modal){
+    const unit=s.surface.dataset.swipePicker;
+    if(unit&&Math.abs(dx)>=64){
+      // Use the visible arrow so swipes inherit the picker's allowed date range.
+      s.surface.querySelector('[data-act="'+unit+(dx<0?'-next':'-prev')+'"]:enabled')?.click();
+    }
+    return;
+  }
+  const {swipeTask,swipeItem,swipeSub}=s.surface.dataset;
+  if(swipeTask||swipeItem){
+    if(Math.abs(dx)<width*.4)return;
+    if(swipeTask){if(dx>0)checkTask(swipeTask);else requestDelete(swipeTask)}
+    else if(dx>0)handleFlowAction('list-check',swipeItem);
+    else openModal({type:'item-remove',item:swipeItem});
+  }else if(swipeSub){
+    if(dx>=72)checkItem(swipeSub);
+  }else if(s.surface.matches('.weekhead,.planner')&&Math.abs(dx)>=64){
+    switchWeek(addDays(week,dx<0?7:-7));
+  }
+});
+document.addEventListener('click',e=>{
+  if(suppressClick&&e.detail>0){suppressClick=false;e.preventDefault();e.stopImmediatePropagation()}
+},true);
 function dismissFlow(){if(modal?.parent){openModal(modal.parent);return}closeModal()}
 function changeSetting(fn){const offset=$('body').scrollTop;fn();error='';draftCache();render();$('body').scrollTop=offset}
 document.addEventListener('click',e=>{
@@ -832,10 +968,15 @@ document.addEventListener('click',e=>{
     case 'addcat':begin(null,i);break;
     case 'open':openTask(id);break;
     case 'tab-inbox':show('inbox');break;
-    case 'tab-weekly':show('weekly');break;
+    case 'tab-weekly':
+      if(page==='weekly'){switchWeek(current);$('actions').querySelector('[data-act="tab-weekly"]').focus({preventScroll:true})}
+      else show('weekly');
+      break;
     case 'edit':begin(currentTask());break;
     case 'check':checkTask(id);break;
     case 'checkitem':checkItem(id);break;
+    case 'remove-subtask':removeSubtask(id);break;
+    case 'undo-subtask':undoSubtask();break;
     case 'mode':changeSetting(()=>draft.mode=b.dataset.value);break;
     case 'more':changeSetting(()=>more=!more);if(more)$('body').querySelector('.moretoggle').scrollIntoView({block:'start'});break;
     case 'repeat':changeSetting(()=>draft.repeat=b.dataset.value);break;
@@ -865,8 +1006,13 @@ document.addEventListener('input',e=>{
     if(!el.dataset.sub&&el.value.trim()){
       const added=item(el.value);draft.items.push(added);el.dataset.sub=added.id;el.removeAttribute('placeholder');
       el.setAttribute('aria-label','Subtask '+draft.items.length);
+      el.insertAdjacentHTML('afterend',subRemoveButton(added,draft.items.length-1));
       $('rows').insertAdjacentHTML('beforeend',subInput(null,draft.items.length));
-    }else if(el.dataset.sub){draft.items.find(i=>i.id===el.dataset.sub).title=el.value}
+    }else if(el.dataset.sub){
+      const index=draft.items.findIndex(i=>i.id===el.dataset.sub);
+      draft.items[index].title=el.value;
+      el.nextElementSibling.setAttribute('aria-label',subRemoveLabel(el.value,index));
+    }
     draftCache();
   }else updateInput(el);
 });
@@ -891,7 +1037,7 @@ document.addEventListener('keydown',e=>{
     if(e.shiftKey&&document.activeElement===focusable[0]){e.preventDefault();focusable.at(-1)?.focus()}
     else if(!e.shiftKey&&document.activeElement===focusable.at(-1)){e.preventDefault();focusable[0]?.focus()}
   }
-  if(e.key==='Enter'&&e.target.matches('[data-sub]')){e.preventDefault();e.target.nextElementSibling?.focus()}
+  if(e.key==='Enter'&&e.target.matches('[data-sub]')){e.preventDefault();e.target.closest('.subrow').nextElementSibling?.querySelector('input').focus()}
   if(e.key==='Enter'&&e.target.id==='title'){e.preventDefault();$('cat')?.focus()}
 });
 $('shortcuts').nextElementSibling.innerHTML=icon('Reopen')+'Reset demo';
@@ -899,6 +1045,7 @@ ensureWeek(week);
 const cached=read(draftKey);
 if(cached?.draft&&(!cached.editingId||db.tasks.some(t=>t.id===cached.editingId))){
   ({draft,editingId,before,editingFrom,origin,tab,week,more}=cached);listId=cached.listId||null;
+  removedSubtasks=cached.removedSubtasks||[];
   if(origin==='list'&&!selectedList())origin='lists';
   active=editingId;page='editor';
 }

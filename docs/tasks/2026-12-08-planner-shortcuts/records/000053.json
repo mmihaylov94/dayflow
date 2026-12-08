@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "sequence": 53,
+  "recorded_at": "2026-12-08T14:36:24.946Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D023",
+    "worker_id": "W-review",
+    "mode": "resume",
+    "role": "kordrun:code-reviewer",
+    "runtime_id": "a9bac42c674efdb9d",
+    "profile": null,
+    "phase": "review",
+    "group": "f001-closure",
+    "dependencies": [],
+    "ownership": [
+      "read-only"
+    ],
+    "snapshot": "19b78765",
+    "prompt_path": "follow-ups/F001/agents/023-reviewer-closure-prompt.md",
+    "reason": null,
+    "profile_evidence": {
+      "schema": 1,
+      "role": "code-reviewer",
+      "config_record": 1,
+      "configured": {
+        "model": "opus",
+        "effort": "xhigh",
+        "max_turns": 40
+      },
+      "effective": {
+        "model": "opus",
+        "effort": "xhigh",
+        "max_turns": 40
+      },
+      "installed": {
+        "model": "opus",
+        "effort": "xhigh",
+        "max_turns": 40
+      },
+      "requested": null,
+      "in_effect_from": "D010",
+      "in_effect": {
+        "model": {
+          "value": "opus",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "xhigh",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 40,
+          "via": "definition"
+        }
+      },
+      "warnings": [],
+      "profile_change": null
+    }
+  },
+  "evidence": {
+    "path": "follow-ups/F001/agents/023-reviewer-closure-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "9177b12701e5bc46509dd573193c742db07d0302082572fd673900f45a577a93"
+  }
+}

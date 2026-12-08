@@ -72,6 +72,13 @@ data class ChecklistDraftItem(
     val sourceItemId: String? = null,
 )
 
+/**
+ * A subtask row the editor removed from its draft, kept so Undo can put it back (AC-TF57 to AC-TF59): [item] keeps its
+ * id, title and template source, and [index] is the row position it had when removed. The checked state is not part of
+ * it; a restored stored item takes it from the stored checklist.
+ */
+data class RemovedSubtask(val item: ChecklistDraftItem, val index: Int)
+
 /** A checklist's structure: its trimmed titles in position order. Ticks and source ids are not part of it. */
 fun checklistStructure(items: List<ChecklistItem>): List<String> =
     items.sortedBy { it.position }.map { it.title.trim() }
