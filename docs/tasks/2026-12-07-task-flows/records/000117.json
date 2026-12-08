@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "sequence": 117,
+  "recorded_at": "2026-12-07T22:16:48.880Z",
+  "event": {
+    "type": "delivery",
+    "state": "published",
+    "evidence_path": "evidence/ci/005/pr_view.json",
+    "head_sha": "6321ec26db7edc100b8053bd3780273bb89c3005",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/23",
+    "open_items": [
+      "CI readiness on the F002 head",
+      "Owner review and merge of PR #23 (never merged automatically)",
+      "Owner decision on S2 / P-34 item 28, R2 / P-34 item 27 and the other P-34 defaults",
+      "Not walked on a device for F002: the Dec 24, Dec 11 and Dec 25 cases and the undated and inherited-reminder rules (host-tested); device test suite not rerun; API 26 and 32 not run",
+      "Spoken TalkBack (deferred by the owner)"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/ci/005/pr_view.json",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "0c08c574e010d3fbdfdca5b2b8dbd691a166396bb27e7758456c87159d6e9813"
+  }
+}

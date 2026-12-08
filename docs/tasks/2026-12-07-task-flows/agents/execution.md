@@ -121,3 +121,5 @@ Generated from immutable records. Recording times are not runtime start/finish t
 | 2026-12-07T22:07:27.217Z | result | D050 | completed [records/000114.json](../records/000114.json) · [follow-ups/F002/agents/050-code-reviewer-closure-result.md](../follow-ups/F002/agents/050-code-reviewer-closure-result.md) |
 | 2026-12-07T22:16:00.898Z | outcome | — | F002 / completed [records/000115.json](../records/000115.json) · [follow-ups/F002/outcomes/001.md](../follow-ups/F002/outcomes/001.md) |
 | 2026-12-07T22:16:02.880Z | follow-up | — | F002 / finish / completed [records/000116.json](../records/000116.json) · [follow-ups/F002/outcomes/001.md](../follow-ups/F002/outcomes/001.md) |
+| 2026-12-07T22:16:48.880Z | delivery | — | published [records/000117.json](../records/000117.json) · [evidence/ci/005/pr_view.json](../evidence/ci/005/pr_view.json) |
+| 2026-12-07T22:21:45.892Z | delivery | — | ready [records/000118.json](../records/000118.json) · [evidence/ci/006/readiness.json](../evidence/ci/006/readiness.json) |

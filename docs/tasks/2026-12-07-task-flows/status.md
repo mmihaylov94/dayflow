@@ -1,20 +1,25 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-07T22:16:02.880Z.
+Recorded through: 2026-12-07T22:21:45.892Z.
 
-Stage: Follow-up F002
+Stage: Delivery observed: ready
 
-Next: Reconcile scope, context and previous evidence before work.
+Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
 
 Configuration: project dayflow; 1 recorded resolution, latest in record 1 (start; changed: none): [config/001-resolution.json](config/001-resolution.json).
 
 Final outcome (F002, reported completed): [follow-ups/F002/outcomes/001.md](follow-ups/F002/outcomes/001.md). This is not a delivery or acceptance gate.
 
+Evidence: [evidence/ci/006/readiness.json](evidence/ci/006/readiness.json)
+
+PR: https://github.com/mmihaylov94/dayflow/pull/23
+Observed head: 6321ec26db7edc100b8053bd3780273bb89c3005
+
 Recorded open items:
 - Owner review and merge of PR #23 (never merged automatically)
-- Owner decision on R2 / P-34 item 27 and the other P-34 defaults
-- Device checks not run for F001: API 26 and 32, slow or failed checklist load on a device, live 12/24-hour switching, en-GB snackbars and Review headings on Android 16
+- Owner decision on S2 / P-34 item 28, R2 / P-34 item 27 and the other P-34 defaults
+- Not walked on a device for F002: the Dec 24, Dec 11 and Dec 25 cases and the undated and inherited-reminder rules (host-tested); device test suite not rerun; API 26 and 32 not run
 - Spoken TalkBack (deferred by the owner)
 
 | Worker | Role | Runtime ID | Reported state | Settings in effect |
