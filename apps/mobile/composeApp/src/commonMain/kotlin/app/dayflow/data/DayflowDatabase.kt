@@ -48,6 +48,10 @@ import androidx.sqlite.execSQL
  *   task's checklist was unknown (F001 FU2). Room generates the 7 -> 8 migration ([AutoMigration]) as one
  *   `ALTER TABLE ... ADD COLUMN`, so a stored version 7 draft and its items stay and read as not pending. Version 7 was
  *   published (PR head 0496a0d), so its schema is never changed in place.
+ * - Version 9: the table `editor_draft_removed_items`, the subtasks removed in the draft's editor and not yet saved, so
+ *   Undo survives a restart (AC-TF59). Room generates the 8 -> 9 migration ([AutoMigration]) as one `CREATE TABLE`;
+ *   no other table changes, a stored version 8 draft keeps its row and items, and the new table starts empty. Version 8
+ *   was published, so its schema is never changed in place.
  */
 @Database(
     entities = [
@@ -61,8 +65,9 @@ import androidx.sqlite.execSQL
         SeriesChecklistItemEntity::class,
         EditorDraftEntity::class,
         EditorDraftItemEntity::class,
+        EditorDraftRemovedItemEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -72,6 +77,7 @@ import androidx.sqlite.execSQL
         AutoMigration(from = 5, to = 6, spec = Migration5To6Spec::class),
         AutoMigration(from = 6, to = 7, spec = Migration6To7Spec::class),
         AutoMigration(from = 7, to = 8),
+        AutoMigration(from = 8, to = 9),
     ],
 )
 @ConstructedBy(DayflowDatabaseConstructor::class)

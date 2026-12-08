@@ -4,16 +4,12 @@ import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
 import app.dayflow.task.WeekStart
-import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.minus
-import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.format.char
 
 // Week ranges come from a WeekRangeFormat (LocalWeekRangeFormat in composables) and task dates from a TaskDateFormat
@@ -126,13 +122,6 @@ fun occurrenceDay(task: Task, names: WeekdayNames): String? {
     if (occurrence.rule == RepeatRule.WEEKLY) return null
     return names.short(occurrence.occurrenceDate.dayOfWeek)
 }
-
-/** The date picker's selection for [date]: UTC midnight in epoch milliseconds, as Material's date picker expects. */
-fun datePickerMillis(date: LocalDate): Long = date.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
-
-/** The local date a date-picker selection stands for; the picker reports UTC midnight, so no time zone shifts it. */
-fun dateFromPickerMillis(millis: Long): LocalDate =
-    Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.UTC).date
 
 private val HOUR_MINUTE = LocalTime.Format {
     hour()

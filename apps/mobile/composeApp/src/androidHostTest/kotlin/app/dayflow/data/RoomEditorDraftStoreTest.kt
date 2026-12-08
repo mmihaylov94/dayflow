@@ -4,6 +4,7 @@ import app.dayflow.lists.ListId
 import app.dayflow.task.Category
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
+import app.dayflow.task.RemovedSubtask
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskId
@@ -207,5 +208,104 @@ class RoomEditorDraftStoreTest {
         store.save(edit)
         assertEquals(edit, store.load())
         assertTrue(database.rawRows("SELECT COUNT(*) FROM editor_draft").single()[0] == "1")
+    }
+
+    // Removed subtasks (schema v9, AC-TF59)
+
+    private fun removal(n: Int, title: String, index: Int, source: String? = null) = RemovedSubtask(item(n, title, source), index)
+
+    private val withRemovals = full.copy(
+        targetTaskId = edit.targetTaskId,
+        newTaskId = null,
+        removedItems = listOf(removal(7, "Stretch", 2), removal(8, "Cool down", 0, source = "list-9"), removal(6, "", 4)),
+    )
+
+    @Test
+    fun removedSubtasksLoadBackInStackOrderWithTheirIndexAndSource() = runTest {
+        store.save(withRemovals)
+
+        val loaded = store.load()
+
+        assertEquals(withRemovals, loaded)
+        assertEquals(
+            listOf("7", "8", "6"),
+            loaded?.removedItems?.map { it.item.id.value.takeLast(1) },
+            "the stack order is the stored order, last = latest",
+        )
+        assertEquals(listOf(2, 0, 4), loaded?.removedItems?.map { it.index })
+        assertEquals("list-9", loaded?.removedItems?.get(1)?.item?.sourceListId)
+        assertEquals("list-9-item", loaded?.removedItems?.get(1)?.item?.sourceItemId)
+        assertEquals(
+            listOf(listOf<String?>("0"), listOf<String?>("1"), listOf<String?>("2")),
+            database.rawRows("SELECT stack_position FROM editor_draft_removed_items ORDER BY stack_position").map { it.take(1) },
+        )
+        assertEquals(
+            listOf("2", "0", "4"),
+            database.rawRows("SELECT original_index FROM editor_draft_removed_items ORDER BY stack_position").map { it[0] },
+        )
+    }
+
+    @Test
+    fun aDraftWithoutRemovalsLoadsWithAnEmptyListAndStoresNoRows() = runTest {
+        store.save(full)
+
+        assertEquals(emptyList(), store.load()?.removedItems)
+        assertEquals(listOf(listOf<String?>("0")), database.rawRows("SELECT COUNT(*) FROM editor_draft_removed_items"))
+    }
+
+    @Test
+    fun savingReplacesTheRemovedRowsAndClearDeletesThem() = runTest {
+        store.save(withRemovals)
+        val oneLess = withRemovals.copy(removedItems = withRemovals.removedItems.take(1))
+
+        store.save(oneLess)
+
+        assertEquals(oneLess, store.load())
+        assertEquals(listOf(listOf<String?>("1")), database.rawRows("SELECT COUNT(*) FROM editor_draft_removed_items"))
+
+        store.save(withRemovals.copy(removedItems = emptyList()))
+        assertEquals(listOf(listOf<String?>("0")), database.rawRows("SELECT COUNT(*) FROM editor_draft_removed_items"), "Undo of all")
+
+        store.save(withRemovals)
+        store.clear()
+        assertNull(store.load())
+        assertEquals(listOf(listOf<String?>("0")), database.rawRows("SELECT COUNT(*) FROM editor_draft_removed_items"))
+        assertEquals(listOf(listOf<String?>("0")), database.rawRows("SELECT COUNT(*) FROM editor_draft_items"))
+    }
+
+    @Test
+    fun theItemsAndTheRemovedRowsAreSeparateAndBothSurviveReopening() = runTest {
+        store.save(withRemovals)
+        databases.close(database)
+
+        database = databases.open(name)
+        store = RoomEditorDraftStore(database)
+
+        assertEquals(withRemovals, store.load())
+        assertEquals(listOf(listOf<String?>("3")), database.rawRows("SELECT COUNT(*) FROM editor_draft_items"))
+        assertEquals(listOf(listOf<String?>("3")), database.rawRows("SELECT COUNT(*) FROM editor_draft_removed_items"))
+    }
+
+    @Test
+    fun aFailedSaveWithARepeatedRemovedIdKeepsThePreviousDraftAndItsRemovals() = runTest {
+        store.save(withRemovals)
+        val duplicate = withRemovals.copy(removedItems = listOf(removal(5, "One", 0), removal(5, "Same id", 1)))
+
+        assertFailsWith<Exception> { store.save(duplicate) }
+
+        assertEquals(withRemovals, store.load(), "the save is one transaction")
+    }
+
+    @Test
+    fun aPendingDraftNeverStoresRemovals() = runTest {
+        store.save(withRemovals)
+        val pending = edit.copy(contentMode = TaskContentMode.CHECKLIST, notes = "", checklistPending = true)
+
+        store.save(pending)
+
+        assertEquals(pending, store.load())
+        assertEquals(emptyList(), store.load()?.removedItems)
+        assertEquals(listOf(listOf<String?>("0")), database.rawRows("SELECT COUNT(*) FROM editor_draft_removed_items"))
+        assertFailsWith<IllegalArgumentException> { pending.copy(removedItems = listOf(removal(1, "x", 0))) }
     }
 }

@@ -2,6 +2,7 @@ package app.dayflow.planner
 
 import android.icu.text.DateFormat
 import android.icu.text.DateTimePatternGenerator
+import android.icu.text.NumberFormat
 import android.icu.text.SimpleDateFormat
 import android.icu.util.TimeZone as IcuTimeZone
 import androidx.compose.runtime.Composable
@@ -28,6 +29,8 @@ internal actual fun rememberTaskDateFormat(): TaskDateFormat {
  * - [dayMonth]: "MMMd" ("yMMMd"), en-US "Dec 31", en-GB "31 Dec";
  * - [spokenDate]: "MMMMEEEEd" ("yMMMMEEEEd"), en-US "Thursday, December 31";
  * - [fullDate]: the locale's full date style, en-US "Thursday, December 31, 2026";
+ * - [dayOfMonth]: the day of the month as a bare number in the locale's digits (an ICU integer format, so no "日" or
+ *   "." suffix a date pattern may add), en-US "31", Arabic "٣١";
  * - [reminder]: "yMdHHmm" on the 24-hour clock or "yMdhmm" on the 12-hour clock (the locale adds the day period), with
  *   the skeleton's hour width kept, so a 24-hour time always has two digits: en-US "12/30/2026, 9:00 AM", en-GB
  *   "30/12/2026, 09:00", bg-BG "30.12.2026 г., 09:00". No seconds (the prototype's `toLocaleString` shows them).
@@ -43,6 +46,7 @@ class AndroidTaskDateFormat(private val locale: Locale) : TaskDateFormat {
     private val spoken = skeleton("MMMMEEEEd")
     private val spokenYear = skeleton("yMMMMEEEEd")
     private val full: DateFormat = DateFormat.getDateInstance(DateFormat.FULL, locale).inGmt()
+    private val dayNumber: NumberFormat = NumberFormat.getIntegerInstance(locale).apply { isGroupingUsed = false }
     private val reminder24 = matchedHourWidth("yMdHHmm")
     private val reminder12 = matchedHourWidth("yMdhmm")
 
@@ -56,6 +60,8 @@ class AndroidTaskDateFormat(private val locale: Locale) : TaskDateFormat {
         (if (withYear) spokenYear else spoken).formatDate(date)
 
     override fun fullDate(date: LocalDate): String = full.formatDate(date)
+
+    override fun dayOfMonth(date: LocalDate): String = synchronized(dayNumber) { dayNumber.format(date.day.toLong()) }
 
     override fun reminder(value: LocalDateTime, is24Hour: Boolean): String {
         val format = if (is24Hour) reminder24 else reminder12

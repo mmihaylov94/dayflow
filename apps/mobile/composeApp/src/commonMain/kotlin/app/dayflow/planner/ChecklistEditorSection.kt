@@ -17,9 +17,11 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -28,15 +30,22 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.error
@@ -116,6 +125,12 @@ internal fun ChecklistLoadFailedRow(saveBlocked: Boolean, enabled: Boolean, targ
  *
  * Every row, the trailing one included, is emitted from one keyed loop, so a row that becomes a subtask moves within the
  * same group instead of being recreated.
+ *
+ * Every subtask row except the trailing one has a small trash button (48 dp target, "Remove subtask {title}" or
+ * "Remove subtask {n}", AC-TF56) that calls [onRemoveSubtask]; it edits only the draft. Next on a subtask row moves to
+ * the next row's text field (the last one's to the trailing field), never to a trash button; the trailing field keeps
+ * the default Next (AC-TF60). Each row registers its field and trash focus targets in [focusRegistry], which the screen
+ * uses to move focus after a removal or Undo.
  */
 @Composable
 internal fun SubtaskRows(
@@ -123,8 +138,10 @@ internal fun SubtaskRows(
     offersTemplates: Boolean,
     enabled: Boolean,
     target: FieldTarget,
+    focusRegistry: SubtaskFocusRegistry,
     onOpenTemplates: () -> Unit,
     onSubtaskChange: (ChecklistItemId, String) -> Unit,
+    onRemoveSubtask: (ChecklistItemId) -> Unit,
 ) {
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -159,17 +176,40 @@ internal fun SubtaskRows(
         Column {
             rows.forEachIndexed { index, item ->
                 key(item.id) {
+                    val fieldFocus = remember { FocusRequester() }
+                    val removeFocus = remember { FocusRequester() }
+                    DisposableEffect(focusRegistry) {
+                        focusRegistry.fields[item.id] = fieldFocus
+                        focusRegistry.removeButtons[item.id] = removeFocus
+                        onDispose {
+                            // A later registration under the same id (a recreated row) is left in place.
+                            focusRegistry.fields.removeIfSame(item.id, fieldFocus)
+                            focusRegistry.removeButtons.removeIfSame(item.id, removeFocus)
+                        }
+                    }
+                    val isTrailing = item.id == editor.trailingSubtaskId
+                    val nextId = rows.getOrNull(index + 1)?.id
                     SubtaskRow(
                         item = item,
                         number = index + 1,
-                        isTrailing = item.id == editor.trailingSubtaskId,
+                        isTrailing = isTrailing,
                         isChecked = editor.isItemChecked(item.id),
                         errorText = editor.subtaskError(item.id)?.let {
                             PlannerText.inputErrorMessage(it, LocalWeekRangeFormat.current, LocalTaskDateFormat.current)
                         },
                         enabled = enabled,
                         target = target.takeIf { item.id == focusId },
+                        fieldFocus = fieldFocus,
+                        removeFocus = removeFocus,
+                        removeTouchFocusable = focusRegistry.touchFocusableRemove == item.id,
+                        onRemoveFocusChanged = { focused -> focusRegistry.onRemoveFocusChanged(item.id, focused) },
+                        onNext = if (isTrailing || nextId == null) {
+                            null
+                        } else {
+                            { focusRegistry.fields[nextId]?.requestFocusSafely() }
+                        },
                         onChange = { onSubtaskChange(item.id, it) },
+                        onRemove = { onRemoveSubtask(item.id) },
                     )
                 }
             }
@@ -184,7 +224,11 @@ internal fun SubtaskRows(
  * leading marker (a small ring, or a check mark for a checked stored subtask, whose ticks are made on the details
  * page). A subtask row has a hairline divider under it (red with an error, focused or not) and a light tint while
  * focused; the trailing row is a filled, rounded "Add subtask" field. The field carries "Subtask N" as its accessible
- * hint and Next moves on. [target] is set on the row Save focuses.
+ * hint and Next moves on: [onNext] (a subtask row) or the default (the trailing row, [onNext] null). [target] is set on
+ * the row Save focuses. A subtask row ends with its trash button ([onRemove]). It takes focus in touch mode only while
+ * [removeTouchFocusable] (focus is being moved to it after a removal or Undo, [removeFocus]) and until focus leaves it
+ * ([onRemoveFocusChanged]), so the trailing field's default Next never lands on it; keyboard, D-pad and TalkBack reach
+ * it as any button. [fieldFocus] is the field's own focus target.
  */
 @Composable
 private fun SubtaskRow(
@@ -195,7 +239,13 @@ private fun SubtaskRow(
     errorText: String?,
     enabled: Boolean,
     target: FieldTarget?,
+    fieldFocus: FocusRequester,
+    removeFocus: FocusRequester,
+    removeTouchFocusable: Boolean,
+    onRemoveFocusChanged: (Boolean) -> Unit,
+    onNext: (() -> Unit)?,
     onChange: (String) -> Unit,
+    onRemove: () -> Unit,
 ) {
     val label = PlannerText.subtaskLabel(number)
     val colors = MaterialTheme.colorScheme
@@ -249,10 +299,12 @@ private fun SubtaskRow(
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                 cursorBrush = SolidColor(colors.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                keyboardActions = if (onNext != null) KeyboardActions(onNext = { onNext() }) else KeyboardActions.Default,
                 interactionSource = interaction,
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = 12.dp)
+                    .focusRequester(fieldFocus)
                     .then(
                         if (target != null) {
                             Modifier.focusRequester(target.focus).bringIntoViewRequester(target.view)
@@ -273,6 +325,25 @@ private fun SubtaskRow(
                     }
                 },
             )
+            if (!isTrailing) {
+                IconButton(
+                    onClick = onRemove,
+                    enabled = enabled,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .focusRequester(removeFocus)
+                        .then(if (removeTouchFocusable) Modifier.focusProperties { canFocus = true } else Modifier)
+                        .onFocusChanged { onRemoveFocusChanged(it.isFocused) }
+                        .testTag(PlannerTestTags.subtaskRemove(item.id)),
+                ) {
+                    Icon(
+                        imageVector = PlannerIcons.Delete,
+                        contentDescription = PlannerText.removeSubtaskLabel(item.title, number),
+                        tint = if (enabled) colors.error else colors.onSurface.copy(alpha = 0.38f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
         }
         if (errorText != null) {
             Text(
@@ -284,6 +355,63 @@ private fun SubtaskRow(
                     .then(if (target != null) Modifier.bringIntoViewRequester(target.error) else Modifier),
             )
         }
+    }
+}
+
+/**
+ * The focus targets of the editor's subtask rows, by row id: each row's text field and trash button. Rows register
+ * while composed; the screen reads them to move focus after a removal or Undo (AC-TF57, AC-TF58), and a row's Next
+ * reads the next row's field.
+ */
+internal class SubtaskFocusRegistry {
+    val fields: MutableMap<ChecklistItemId, FocusRequester> = mutableMapOf()
+    val removeButtons: MutableMap<ChecklistItemId, FocusRequester> = mutableMapOf()
+
+    /**
+     * The one trash button that may take focus in touch mode: set while focus is moved to it and kept until focus
+     * leaves it, so IME Next (which only reaches touch-focusable targets) never lands on a trash button otherwise.
+     */
+    var touchFocusableRemove: ChecklistItemId? by mutableStateOf(null)
+
+    /** Like [touchFocusableRemove], for the "Subtask removed" bar's Undo. */
+    var undoTouchFocusable: Boolean by mutableStateOf(false)
+
+    /** The trash button that has focus now, or null. */
+    var focusedRemove: ChecklistItemId? = null
+        private set
+
+    /** Whether Undo has focus now. */
+    var undoFocused: Boolean = false
+        private set
+
+    /** Records trash button [id]'s focus; leaving it ends its touch focusability. */
+    fun onRemoveFocusChanged(id: ChecklistItemId, focused: Boolean) {
+        if (focused) {
+            focusedRemove = id
+        } else if (focusedRemove == id) {
+            focusedRemove = null
+            if (touchFocusableRemove == id) touchFocusableRemove = null
+        }
+    }
+
+    /** Records Undo's focus; leaving it ends its touch focusability. */
+    fun onUndoFocusChanged(focused: Boolean) {
+        if (undoFocused && !focused) undoTouchFocusable = false
+        undoFocused = focused
+    }
+}
+
+/** Removes [key] only while it still maps to [value]. */
+private fun MutableMap<ChecklistItemId, FocusRequester>.removeIfSame(key: ChecklistItemId, value: FocusRequester) {
+    if (this[key] === value) remove(key)
+}
+
+/** Requests focus, ignoring a target that is no longer attached (its row left the composition meanwhile). */
+internal fun FocusRequester.requestFocusSafely() {
+    try {
+        requestFocus()
+    } catch (e: IllegalStateException) {
+        // Not attached: nothing to focus.
     }
 }
 

@@ -27,10 +27,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -74,9 +79,10 @@ internal fun weekPickerRows(month: YearMonth): List<WeekStart> {
  * Button and its selected state; [selected]'s row is filled. Then Cancel and [confirmText] ("Show week" when browsing;
  * the editor passes "Use week"). [extraContent], if any, sits under the grid (the editor's Move to Inbox).
  *
- * Stateless: the month arrows call [onPreviousMonth] / [onNextMonth] (only the shown month changes), a row
- * [onSelectWeek], the shortcuts [onThisWeek] / [onNextWeek]. Cancel, Back, a swipe or a tap outside call [onDismiss],
- * which keeps the original week; only [onConfirm] acts on [selected].
+ * Stateless: the month arrows and a horizontal swipe on the month area call [onPreviousMonth] / [onNextMonth] (only the
+ * shown month changes, one month per gesture), a row [onSelectWeek], the shortcuts [onThisWeek] / [onNextWeek]. Cancel,
+ * Back, a downward swipe or a tap outside call [onDismiss], which keeps the original week; only [onConfirm] acts on
+ * [selected].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,6 +101,8 @@ internal fun WeekPickerDialog(
 ) {
     val ranges = LocalWeekRangeFormat.current
     val weekdays = rememberWeekdayNames()
+    // The claimed month drag's direction (+1 next, -1 previous, 0 none) tints the matching month arrow.
+    var turn by remember { mutableIntStateOf(0) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -118,48 +126,65 @@ internal fun WeekPickerDialog(
                     Text(PlannerText.NEXT_WEEK)
                 }
             }
-            Text(
-                text = PlannerText.selectedWeek(ranges.formatForDisplay(selected)),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(vertical = 8.dp)
-                    .semantics {
-                        contentDescription = PlannerText.selectedWeek(ranges.describe(selected))
-                        liveRegion = LiveRegionMode.Polite
-                    },
-            )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onPreviousMonth) {
-                    Icon(PlannerIcons.ChevronLeft, contentDescription = PlannerText.PREVIOUS_MONTH_LABEL)
-                }
-                Text(
-                    text = ranges.monthTitle(month.year, month.month),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                IconButton(onClick = onNextMonth) {
-                    Icon(PlannerIcons.ChevronRight, contentDescription = PlannerText.NEXT_MONTH_LABEL)
-                }
-            }
-            // The headings only explain the columns; each row's own name carries its week and dates.
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).clearAndSetSemantics {},
-                verticalAlignment = Alignment.CenterVertically,
+            // The month area: a horizontal swipe shows the next (left) or previous (right) month; the selected week
+            // stays (AC-TF51). It starts anywhere in it, the week-number column included.
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .testTag(PlannerTestTags.PICKER_MONTH_AREA)
+                    .periodSwipe(onTurn = { turn = it }) { step -> if (step > 0) onNextMonth() else onPreviousMonth() },
             ) {
-                HeadingCell(PlannerText.WEEK_NUMBER_COLUMN, Modifier.weight(WEEK_NUMBER_WEIGHT))
-                weekdays.short.forEach { HeadingCell(it, Modifier.weight(1f)) }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                weekPickerRows(month).forEach { week ->
-                    WeekRow(
-                        week = week,
-                        month = month,
-                        isSelected = week == selected,
-                        label = PlannerText.weekRowLabel(isoWeekNumber(week), ranges.describe(week)),
-                        onSelect = { onSelectWeek(week) },
+                Text(
+                    text = PlannerText.selectedWeek(ranges.formatForDisplay(selected)),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(vertical = 8.dp)
+                        .semantics {
+                            contentDescription = PlannerText.selectedWeek(ranges.describe(selected))
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    SwipeArrowButton(
+                        icon = PlannerIcons.ChevronLeft,
+                        contentDescription = PlannerText.PREVIOUS_MONTH_LABEL,
+                        highlighted = turn < 0,
+                        highlightColor = MaterialTheme.colorScheme.surfaceVariant,
+                        onClick = onPreviousMonth,
                     )
+                    Text(
+                        text = ranges.monthTitle(month.year, month.month),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    SwipeArrowButton(
+                        icon = PlannerIcons.ChevronRight,
+                        contentDescription = PlannerText.NEXT_MONTH_LABEL,
+                        highlighted = turn > 0,
+                        highlightColor = MaterialTheme.colorScheme.surfaceVariant,
+                        onClick = onNextMonth,
+                    )
+                }
+                // The headings only explain the columns; each row's own name carries its week and dates.
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).clearAndSetSemantics {},
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HeadingCell(PlannerText.WEEK_NUMBER_COLUMN, Modifier.weight(WEEK_NUMBER_WEIGHT))
+                    weekdays.short.forEach { HeadingCell(it, Modifier.weight(1f)) }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    weekPickerRows(month).forEach { week ->
+                        WeekRow(
+                            week = week,
+                            month = month,
+                            isSelected = week == selected,
+                            label = PlannerText.weekRowLabel(isoWeekNumber(week), ranges.describe(week)),
+                            onSelect = { onSelectWeek(week) },
+                        )
+                    }
                 }
             }
             extraContent?.invoke()

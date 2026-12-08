@@ -153,7 +153,10 @@ class WeeklyPlannerNavigationTest {
 
         for (listTab in listOf(PlannerTab.Week, PlannerTab.Inbox)) {
             for ((destination, open) in opens) {
-                vm.selectTab(listTab)
+                // Tapping the active Weekly tab on another week returns to the current week (AC-TF49), so only tap a
+                // list tab that is not already showing; the viewed week must come through Profile and Back unchanged.
+                if (vm.uiState.destination != listTab.destination) vm.selectTab(listTab)
+                assertEquals(viewed, vm.uiState.selectedWeek, "$listTab shows the viewed week before Profile opens")
                 vm.selectTab(PlannerTab.Profile)
                 open(vm)
                 assertEquals(destination, vm.uiState.destination)

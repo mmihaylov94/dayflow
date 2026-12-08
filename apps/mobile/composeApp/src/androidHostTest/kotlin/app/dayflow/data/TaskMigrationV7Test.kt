@@ -212,7 +212,7 @@ class TaskMigrationV7Test {
             )
         }
         databases.close(database)
-        assertEquals(8L, userVersion(name))
+        assertEquals(9L, userVersion(name))
     }
 
     @Test

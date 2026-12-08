@@ -5,7 +5,10 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 
-/** Statements on `editor_draft` and `editor_draft_items`. [RoomEditorDraftStore] runs them in transactions. */
+/**
+ * Statements on `editor_draft`, `editor_draft_items` and `editor_draft_removed_items` (schema v9). [RoomEditorDraftStore]
+ * runs them in transactions.
+ */
 @Dao
 interface EditorDraftDao {
     @Query("SELECT * FROM editor_draft WHERE id = $EDITOR_DRAFT_ID")
@@ -22,9 +25,19 @@ interface EditorDraftDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertItems(items: List<EditorDraftItemEntity>)
 
+    @Query("SELECT * FROM editor_draft_removed_items ORDER BY stack_position")
+    suspend fun findRemovedItems(): List<EditorDraftRemovedItemEntity>
+
+    /** Never replaces: a repeated item id throws. */
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertRemovedItems(items: List<EditorDraftRemovedItemEntity>)
+
     @Query("DELETE FROM editor_draft")
     suspend fun deleteDraft(): Int
 
     @Query("DELETE FROM editor_draft_items")
     suspend fun deleteItems(): Int
+
+    @Query("DELETE FROM editor_draft_removed_items")
+    suspend fun deleteRemovedItems(): Int
 }

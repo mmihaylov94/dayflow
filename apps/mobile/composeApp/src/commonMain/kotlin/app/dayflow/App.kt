@@ -293,6 +293,9 @@ private fun PlannerRoot(
                 onAllowExactTiming = { currentAccess.openExactAlarmSettings() },
                 onSelectContentMode = viewModel::selectContentMode,
                 onSubtaskChange = viewModel::updateSubtask,
+                onRemoveSubtask = viewModel::removeSubtask,
+                onUndoSubtaskRemoval = viewModel::undoSubtaskRemoval,
+                onSubtaskFocusHandled = viewModel::acknowledgeSubtaskFocus,
                 onOpenTemplatePicker = viewModel::openTemplatePicker,
                 onSelectPickerTemplate = viewModel::selectPickerTemplate,
                 onToggleTemplatePickerItem = viewModel::toggleTemplatePickerItem,
@@ -314,6 +317,7 @@ private fun PlannerRoot(
             onBack = viewModel::closeDetail,
             onEdit = viewModel::editFromDetail,
             onTick = viewModel::setChecklistItemChecked,
+            onTickAnnounced = viewModel::acknowledgeTickAnnouncement,
             onRetryChecklist = viewModel::retryDetailChecklist,
         )
     } else {
@@ -349,6 +353,7 @@ private fun PlannerRoot(
                 onToggleOverdue = viewModel::toggleOverdueExpanded,
                 onRetryDueOverview = viewModel::retryDueOverview,
                 onSelectTab = viewModel::selectTab,
+                onSwipeWeek = viewModel::swipeToWeek,
             )
             PlannerDestination.Inbox -> InboxScreen(
                 state = state,

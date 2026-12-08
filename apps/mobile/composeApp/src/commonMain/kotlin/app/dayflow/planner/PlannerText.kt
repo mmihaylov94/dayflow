@@ -45,6 +45,9 @@ object PlannerText {
     // Bottom bar (Weekly, Inbox and Profile)
     const val INBOX = "Inbox"
     const val WEEKLY = "Weekly"
+
+    /** The active Weekly tab's name on another week, whose tap returns to the current week (AC-TF49). */
+    const val WEEKLY_RETURN_TO_CURRENT = "Weekly, return to current week"
     const val PROFILE = "Profile"
 
     // Profile page (no counts). Categories, Profile settings and Log out are visible but disabled: no accounts.
@@ -106,6 +109,12 @@ object PlannerText {
     const val REPEAT = "Repeat"
     const val CHOOSE_DUE_DATE = "Choose a due date"
     const val OK = "OK"
+
+    /** The date calendar's confirm button for the due date and a conflict's date (AC-TF61). */
+    const val USE_DATE = "Use date"
+
+    /** The date calendar's confirm button for the reminder date; the time picker follows (AC-TF61). */
+    const val NEXT = "Next"
     const val NO_WEEK_INBOX = "No week · Inbox"
     const val MOVE_TO_INBOX = "Move to Inbox"
     const val REMINDER = "Reminder"
@@ -152,6 +161,10 @@ object PlannerText {
     const val REMOVE_NOTES = "Remove the notes?"
     const val REMOVE_AND_SAVE = "Remove and save"
 
+    /** The editor's state-driven bar after a subtask removal, with [UNDO] (AC-TF57). */
+    const val SUBTASK_REMOVED = "Subtask removed"
+    const val UNDO = "Undo"
+
     // Task details (AC-TF15)
     const val TASK_DETAILS = "Task"
     const val SUBTASKS = "Subtasks"
@@ -161,6 +174,10 @@ object PlannerText {
     const val DETAIL_MISSING = "This task no longer exists."
     const val DETAIL_LOADING = "Loading the task…"
     const val OPEN_LABEL = "Open"
+
+    /** The hint revealed while a subtask row is dragged right (AC-TF55): it checks an open item, reopens a checked one. */
+    const val SWIPE_CHECK = "Check"
+    const val SWIPE_REOPEN = "Reopen"
 
     // Deadline conflicts (section 9)
     const val CHOOSE_DATE = "Choose date"
@@ -229,6 +246,30 @@ object PlannerText {
 
     /** A subtask row's accessible name: "Subtask 2" (1-based, rows in order). */
     fun subtaskLabel(number: Int): String = "Subtask $number"
+
+    /**
+     * A subtask row's trash button name (AC-TF56): "Remove subtask Milk", or "Remove subtask 2" (its 1-based row
+     * [number]) when the title is blank.
+     */
+    fun removeSubtaskLabel(title: String, number: Int): String =
+        "Remove subtask ${title.trim().ifEmpty { number.toString() }}"
+
+    /** The announcement after Undo (AC-TF58): "Milk restored", or "Subtask 2 restored" when the title is blank. */
+    fun subtaskRestored(title: String, number: Int): String =
+        "${title.trim().ifEmpty { subtaskLabel(number) }} restored"
+
+    /**
+     * The announcement after a subtask tick was stored (AC-TF55): "Milk checked" or "Milk unchecked", plus ". Task
+     * completed" or ". Task reopened" when the parent's state changed ([parentCompleted] non-null).
+     */
+    fun tickAnnouncement(title: String, checked: Boolean, parentCompleted: Boolean?): String {
+        val tick = if (checked) "$title checked" else "$title unchecked"
+        return when (parentCompleted) {
+            null -> tick
+            true -> "$tick. $TASK_COMPLETED"
+            false -> "$tick. Task reopened"
+        }
+    }
 
     /** The template sheet's confirm button: "Use 4 items", "Use 1 item". */
     fun useItems(count: Int): String = if (count == 1) "Use 1 item" else "Use $count items"

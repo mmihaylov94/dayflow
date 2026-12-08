@@ -24,6 +24,7 @@ import app.dayflow.task.ChecklistItemUpdated
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeadlineConflicts
 import app.dayflow.task.Occurrence
+import app.dayflow.task.RemovedSubtask
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
@@ -194,10 +195,39 @@ class WeeklyPlannerViewModel(
     // Destinations
 
     /**
-     * The bottom bar's Inbox, Weekly or Profile: shows that tab. The selected week never changes (AC-79, AC-TF9). Ignored
-     * while an editor or a dialog is open.
+     * The bottom bar's Inbox, Weekly or Profile: shows that tab. The selected week never changes (AC-79, AC-TF9), except
+     * that tapping the active Weekly tab on another week shows the current week (AC-TF49); on the current week that tap
+     * does nothing. Ignored while an editor, the details page or a dialog is open; while a picker, sheet or chooser is
+     * open the tap never changes the week (AC-TF54) and keeps its earlier effect (an open week picker closes).
      */
-    fun selectTab(tab: PlannerTab) = navigate(tab.destination)
+    fun selectTab(tab: PlannerTab) {
+        if (tab == PlannerTab.Week && canChangeWeekFromPlanner()) {
+            syncToday()
+            if (uiState.selectedWeek != uiState.currentWeek) {
+                showCurrentWeek()
+                return
+            }
+        }
+        navigate(tab.destination)
+    }
+
+    /**
+     * A horizontal swipe on the Weekly header or panel (AC-TF45): shows the next week ([next]) or the previous one, one
+     * week per gesture. Ignored away from Weekly and while an editor, the details page, the week picker, the delete
+     * dialog, the category sheet or the week chooser is open (AC-TF54).
+     */
+    fun swipeToWeek(next: Boolean) {
+        if (!canChangeWeekFromPlanner()) return
+        if (next) showNextWeek() else showPreviousWeek()
+    }
+
+    /** Whether a gesture or the Weekly tab may change the viewed week: Weekly shows with nothing over it. */
+    private fun canChangeWeekFromPlanner(): Boolean {
+        val state = uiState
+        return state.destination == PlannerDestination.Week && state.editor == null && state.detail == null &&
+            state.weekPicker == null && state.deleteConfirmation == null && !state.isCategoryChooserOpen &&
+            state.weekChooser == null
+    }
 
     /**
      * The Profile page's "Review unfinished tasks", always enabled: shows the review with nothing selected, its empty
@@ -778,6 +808,68 @@ class WeeklyPlannerViewModel(
         updateFields { fields -> fields.copy(subtasks = fields.subtasks.map { if (it.id == id) it.copy(title = text) else it }) }
     }
 
+    /**
+     * A subtask row's trash button (AC-TF56, AC-TF57): removes row [id] from the draft only, remembering its index so
+     * Undo can put it back. Focus then moves to the next row's trash button, else the previous row's, else Undo.
+     * Ignored while saving or deleting, until an existing task's checklist has loaded, and for the trailing row or an
+     * unknown id.
+     */
+    fun removeSubtask(id: ChecklistItemId) {
+        val editor = uiState.editor ?: return
+        if (editor.isBusy || !editor.isChecklistLoaded || id == editor.trailingSubtaskId) return
+        val rows = editor.fields.subtasks
+        val index = rows.indexOfFirst { it.id == id }
+        if (index < 0) return
+        val remaining = rows.filterIndexed { i, _ -> i != index }
+        val target = when {
+            index < remaining.size -> SubtaskFocusTarget.RemoveButton(remaining[index].id)
+            index > 0 -> SubtaskFocusTarget.RemoveButton(remaining[index - 1].id)
+            else -> SubtaskFocusTarget.Undo
+        }
+        uiState = uiState.copy(
+            editor = editor.copy(
+                removedSubtasks = editor.removedSubtasks + RemovedSubtask(rows[index], index),
+                subtaskFocusRequest = SubtaskFocusRequest(nextRequestId(), target),
+            ),
+        )
+        updateFields { it.copy(subtasks = remaining) }
+    }
+
+    /**
+     * The "Subtask removed" bar's Undo (AC-TF58): puts the latest removal back at its original index (at most the current
+     * number of rows) with the same id, title and template source, and moves focus to its trash button with a
+     * "restored" announcement. Repeated Undo restores earlier removals in reverse order. A restored stored item shows
+     * its tick from the stored checklist. Ignored while saving or deleting, until the checklist has loaded, and when
+     * nothing was removed.
+     */
+    fun undoSubtaskRemoval() {
+        val editor = uiState.editor ?: return
+        if (editor.isBusy || !editor.isChecklistLoaded) return
+        val removal = editor.removedSubtasks.lastOrNull() ?: return
+        val rows = editor.fields.subtasks
+        val index = removal.index.coerceIn(0, rows.size)
+        val restored = rows.subList(0, index) + removal.item + rows.subList(index, rows.size)
+        uiState = uiState.copy(
+            editor = editor.copy(
+                removedSubtasks = editor.removedSubtasks.dropLast(1),
+                subtaskFocusRequest = SubtaskFocusRequest(
+                    nextRequestId(),
+                    SubtaskFocusTarget.RemoveButton(removal.item.id),
+                    restoredTitle = removal.item.title,
+                ),
+            ),
+        )
+        updateFields { it.copy(subtasks = restored) }
+    }
+
+    /** Clears the subtask focus request if [id] is still the current one; a stale id is ignored. */
+    fun acknowledgeSubtaskFocus(id: Long) {
+        val editor = uiState.editor ?: return
+        if (editor.subtaskFocusRequest?.id == id) {
+            uiState = uiState.copy(editor = editor.copy(subtaskFocusRequest = null))
+        }
+    }
+
     // A new task's template sheet ("Use a checklist template", AC-TF18)
 
     /** Opens the template sheet on the first template with all its items selected. Only a new task offers it. */
@@ -834,18 +926,28 @@ class WeeklyPlannerViewModel(
     /**
      * A subtask tick on the details page (AC-TF15, AC-TF24): written at once, with no Save or scope (section 8). Ticking
      * the last unchecked item completes the task and unticking one reopens it (storage decides); the page shows the
-     * result. One tick per item at a time. A failure offers "Couldn't update “{title}”." with Retry.
+     * result. One tick per item at a time. A failure offers "Couldn't update “{title}”." with Retry. A tap and a right
+     * swipe (AC-TF55) both come here. A stored tick sets [TaskDetailState.tickAnnouncement], which says whether the
+     * parent's completion changed.
      */
     fun setChecklistItemChecked(id: ChecklistItemId, checked: Boolean) {
         val detail = uiState.detail ?: return
         if (uiState.editor != null || id in detail.pendingTicks) return
         val item = detail.items.firstOrNull { it.id == id } ?: return
         val taskId = detail.taskId
+        val wasCompleted = detail.task?.isCompleted
         updateDetailFor(taskId) { it.copy(pendingTicks = it.pendingTicks + id) }
         viewModelScope.launch {
             try {
                 when (val result = tasks.setChecklistItemChecked(id, checked)) {
-                    is ChecklistItemUpdated -> updateDetailFor(taskId) { it.copy(task = result.task) }
+                    is ChecklistItemUpdated -> updateDetailFor(taskId) {
+                        val isCompleted = result.task.isCompleted
+                        val parentCompleted = isCompleted.takeIf { wasCompleted != null && it != wasCompleted }
+                        it.copy(
+                            task = result.task,
+                            tickAnnouncement = TickAnnouncement(nextRequestId(), item.title, checked, parentCompleted),
+                        )
+                    }
                     is ChecklistItemUnchanged -> updateDetailFor(taskId) { it.copy(task = result.task) }
                     is ChecklistItemNotFound -> Unit // The observed checklist drops it.
                 }
@@ -862,6 +964,12 @@ class WeeklyPlannerViewModel(
                 updateDetailFor(taskId) { it.copy(pendingTicks = it.pendingTicks - id) }
             }
         }
+    }
+
+    /** Clears the details page's tick announcement if [id] is still the current one; a stale id is ignored. */
+    fun acknowledgeTickAnnouncement(id: Long) {
+        val detail = uiState.detail ?: return
+        if (detail.tickAnnouncement?.id == id) uiState = uiState.copy(detail = detail.copy(tickAnnouncement = null))
     }
 
     /** Re-reads the open task's stored checklist after a load failure. */
@@ -1934,6 +2042,7 @@ class WeeklyPlannerViewModel(
         newTaskId: TaskId? = if (target == EditorTarget.New) TaskId.random() else null,
         moreExpanded: Boolean = false,
         isRestored: Boolean = false,
+        removedSubtasks: List<RemovedSubtask> = emptyList(),
     ) {
         checklistJob?.cancel()
         checklistJob = null
@@ -1964,6 +2073,7 @@ class WeeklyPlannerViewModel(
                 fromDetail = fromDetail,
                 requestsTitleFocus = requestsTitleFocus,
                 isRestored = isRestored,
+                removedSubtasks = removedSubtasks,
             ),
         )
         scheduleDraftWrite()
@@ -2011,6 +2121,8 @@ class WeeklyPlannerViewModel(
                             val drafts = checklist?.items.orEmpty().map {
                                 ChecklistDraftItem(it.id, it.title, it.sourceListId, it.sourceItemId)
                             }
+                            // Removed rows stay removed: the draft rows exclude them and later emissions never touch the
+                            // rows or the removal list.
                             editor.copy(
                                 storedChecklist = checklist,
                                 isChecklistLoaded = true,
@@ -2278,7 +2390,8 @@ class WeeklyPlannerViewModel(
      * The open editor as a draft with its return context; null without an editor. While a stored task's checklist is
      * loading or failed to load ([TaskEditorState.isChecklistUnknown]), the draft keeps every other field and marks its
      * checklist pending with no items (F001 FU2): the rows are unknown, never empty, so a restore takes them from the
-     * stored checklist and a Save cannot delete them. The first successful load writes a complete draft.
+     * stored checklist and a Save cannot delete them. The first successful load writes a complete draft. A pending draft
+     * stores no removed subtasks (none can be removed before the load).
      */
     private fun currentDraft(): EditorDraft? {
         val editor = uiState.editor ?: return null
@@ -2312,6 +2425,7 @@ class WeeklyPlannerViewModel(
             updatedAt = clock.now(),
             items = if (checklistPending) emptyList() else fields.subtasks,
             checklistPending = checklistPending,
+            removedItems = if (checklistPending) emptyList() else editor.removedSubtasks,
         )
     }
 
@@ -2365,7 +2479,9 @@ class WeeklyPlannerViewModel(
      * the details page when the editor came from it, then the editor. An edit takes its initial values from [task] and
      * opens with no focus; a new task takes the draft's baseline and focuses Title (AC-TF14a). An edit whose draft
      * marked its checklist pending ([EditorDraft.checklistPending]) restores its fields at once and its subtask rows
-     * from the stored checklist when that loads ([observeChecklist]).
+     * from the stored checklist when that loads ([observeChecklist]). The draft's removed subtasks come back, so Undo still
+     * restores them; a restored stored item's tick is read from the stored checklist, so it comes back checked only while
+     * that item still exists.
      */
     private fun applyDraft(draft: EditorDraft, task: Task?) {
         showWeek(draft.viewedWeek)
@@ -2413,6 +2529,7 @@ class WeeklyPlannerViewModel(
                 moreExpanded = draft.moreExpanded,
                 requestsTitleFocus = true,
                 isRestored = true,
+                removedSubtasks = draft.removedItems,
             )
             return
         }
@@ -2429,6 +2546,7 @@ class WeeklyPlannerViewModel(
             fromDetail = fromDetail,
             moreExpanded = draft.moreExpanded,
             isRestored = true,
+            removedSubtasks = draft.removedItems,
         )
         // A draft written while the checklist was unknown has no rows of its own: they come from the stored checklist
         // when it loads, and stay unknown (not empty) until then (F001 FU2). A draft that held rows keeps them.

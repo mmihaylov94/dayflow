@@ -8,6 +8,7 @@ import app.dayflow.lists.ListId
 import app.dayflow.task.Category
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
+import app.dayflow.task.RemovedSubtask
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskId
@@ -18,9 +19,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
 
 /**
- * The production [EditorDraftStore] on the `editor_draft` and `editor_draft_items` tables (plan revision 003 sections C
- * and D). Every [save] and [clear] holds one [Mutex] and runs as one immediate write transaction that writes the row and
- * all its items, so calls are applied in the order they acquire the lock and a draft is never half written.
+ * The production [EditorDraftStore] on the `editor_draft`, `editor_draft_items` and `editor_draft_removed_items` tables
+ * (plan revision 003 sections C and D; removed subtasks since schema v9). Every [save] and [clear] holds one [Mutex] and
+ * runs as one immediate write transaction that writes the row, all its items and all its removed subtasks, so calls are
+ * applied in the order they acquire the lock and a draft is never half written.
  *
  * [load] reads the row and its items in one read transaction. Stored [EditorReturn] and [EditorDraftTab] ids that are
  * unknown restore as [EditorReturn.WEEK] and [EditorDraftTab.WEEK] (plan section D fallback). A row whose other values
@@ -34,7 +36,7 @@ class RoomEditorDraftStore internal constructor(private val database: DayflowDat
     override suspend fun load(): EditorDraft? = database.useReaderConnection { connection ->
         connection.deferredTransaction {
             val row = dao.findDraft() ?: return@deferredTransaction null
-            row.toDraftOrNull(dao.findItems())
+            row.toDraftOrNull(dao.findItems(), dao.findRemovedItems())
         }
     }
 
@@ -42,11 +44,24 @@ class RoomEditorDraftStore internal constructor(private val database: DayflowDat
         database.useWriterConnection { connection ->
             connection.immediateTransaction {
                 dao.deleteItems()
+                dao.deleteRemovedItems()
                 dao.replaceDraft(draft.toEntity())
                 val items = draft.items.mapIndexed { position, item ->
                     EditorDraftItemEntity(item.id.value, position, item.title, item.sourceListId, item.sourceItemId)
                 }
                 if (items.isNotEmpty()) dao.insertItems(items)
+                val removed = draft.removedItems.mapIndexed { stackPosition, removal ->
+                    val item = removal.item
+                    EditorDraftRemovedItemEntity(
+                        item.id.value,
+                        stackPosition,
+                        removal.index,
+                        item.title,
+                        item.sourceListId,
+                        item.sourceItemId,
+                    )
+                }
+                if (removed.isNotEmpty()) dao.insertRemovedItems(removed)
             }
         }
     }
@@ -55,6 +70,7 @@ class RoomEditorDraftStore internal constructor(private val database: DayflowDat
         database.useWriterConnection { connection ->
             connection.immediateTransaction {
                 dao.deleteItems()
+                dao.deleteRemovedItems()
                 dao.deleteDraft()
             }
         }
@@ -87,8 +103,14 @@ internal fun EditorDraft.toEntity(): EditorDraftEntity = EditorDraftEntity(
     checklistPending = checklistPending,
 )
 
-/** The draft this row and its [items] (in position order) hold, or null when a value cannot be read. */
-internal fun EditorDraftEntity.toDraftOrNull(items: List<EditorDraftItemEntity>): EditorDraft? = try {
+/**
+ * The draft this row, its [items] (in position order) and its [removed] subtasks (in stack order) hold, or null when a
+ * value cannot be read. A pending row reads with no removed subtasks (a pending draft never stores any).
+ */
+internal fun EditorDraftEntity.toDraftOrNull(
+    items: List<EditorDraftItemEntity>,
+    removed: List<EditorDraftRemovedItemEntity> = emptyList(),
+): EditorDraft? = try {
     EditorDraft(
         targetTaskId = targetTaskId?.let(::TaskId),
         newTaskId = newTaskId?.let(::TaskId),
@@ -114,6 +136,16 @@ internal fun EditorDraftEntity.toDraftOrNull(items: List<EditorDraftItemEntity>)
             ChecklistDraftItem(ChecklistItemId(it.itemId), it.title, it.sourceListId, it.sourceItemId)
         },
         checklistPending = checklistPending,
+        removedItems = if (checklistPending) {
+            emptyList()
+        } else {
+            removed.sortedBy { it.stackPosition }.map {
+                RemovedSubtask(
+                    ChecklistDraftItem(ChecklistItemId(it.itemId), it.title, it.sourceListId, it.sourceItemId),
+                    it.originalIndex,
+                )
+            }
+        },
     )
 } catch (e: IllegalArgumentException) {
     null // a malformed date or reminder (kotlinx-datetime parse failures are IllegalArgumentException)

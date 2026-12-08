@@ -6,14 +6,11 @@ import app.dayflow.testing.EnglishWeekRangeFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.time.Instant
-import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.plus
 import kotlinx.datetime.DayOfWeek
 import app.dayflow.task.RepeatSchedule
 
-/** Header wording, repeat wording and the date picker's UTC-midnight conversion (AC-18, AC-26, AC-20). */
+/** Header wording and repeat wording (AC-18, AC-26, AC-20). */
 class WeekHeaderLabelsTest {
 
     private val current = week("2026-12-21")
@@ -110,47 +107,5 @@ class WeekHeaderLabelsTest {
     fun theEditorDateIsTheLocalesFullDateWithTheYear() {
         assertEquals("Friday 11 December 2026", formatEditorDate(LocalDate.parse("2026-12-11"), EnglishTaskDateFormat))
         assertEquals("Saturday 2 January 2027", formatEditorDate(LocalDate.parse("2027-01-02"), EnglishTaskDateFormat))
-    }
-
-    // Date picker conversion
-
-    @Test
-    fun thePickerValueIsUtcMidnightOfTheDate() {
-        assertEquals(1_796_947_200_000L, datePickerMillis(LocalDate.parse("2026-12-11")))
-        assertEquals(0L, datePickerMillis(LocalDate.parse("1970-01-01")))
-        assertEquals(
-            Instant.parse("2028-02-29T00:00:00Z").toEpochMilliseconds(),
-            datePickerMillis(LocalDate.parse("2028-02-29")),
-        )
-    }
-
-    @Test
-    fun everyDateRoundTripsThroughThePickerAcrossYearsAndLeapDays() {
-        var date = LocalDate.parse("2025-12-01")
-        repeat(800) {
-            assertEquals(date, dateFromPickerMillis(datePickerMillis(date)), "round trip of $date")
-            date = date.plus(1, DateTimeUnit.DAY)
-        }
-        assertEquals(LocalDate.parse("2028-02-29"), dateFromPickerMillis(datePickerMillis(LocalDate.parse("2028-02-29"))))
-    }
-
-    @Test
-    fun aPickerValueIsReadAsItsUtcDateWhateverTheTimeOfDay() {
-        val midnight = datePickerMillis(LocalDate.parse("2026-12-11"))
-
-        assertEquals(LocalDate.parse("2026-12-11"), dateFromPickerMillis(midnight))
-        assertEquals(LocalDate.parse("2026-12-11"), dateFromPickerMillis(midnight + 86_399_999L))
-        assertEquals(LocalDate.parse("2026-12-10"), dateFromPickerMillis(midnight - 1))
-        assertEquals(LocalDate.parse("2026-12-12"), dateFromPickerMillis(midnight + 86_400_000L))
-    }
-
-    @Test
-    fun noRoundTripIsOffByOneForDatesAroundDaylightSavingAndTheDateLine() {
-        // The conversion never uses a time zone, so the clock changes and far-east or far-west zones cannot move a date.
-        listOf("2027-03-28", "2026-10-25", "2026-09-06", "2026-12-31", "2027-01-01", "2026-03-08").forEach { text ->
-            val date = LocalDate.parse(text)
-            assertEquals(date, dateFromPickerMillis(datePickerMillis(date)), text)
-            assertEquals(date.plus(1, DateTimeUnit.DAY), dateFromPickerMillis(datePickerMillis(date) + 86_400_000L), text)
-        }
     }
 }

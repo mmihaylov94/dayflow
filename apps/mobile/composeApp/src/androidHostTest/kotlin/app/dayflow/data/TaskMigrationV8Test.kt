@@ -26,7 +26,8 @@ import org.robolectric.RobolectricTestRunner
  * Upgrade to schema v8, which adds `editor_draft.checklist_pending` (F001 FU2, review R1). Version 7 was published with
  * identity hash cb7f832b266f6dc6d5ce32689c7187e6, so a version 7 file is built from the committed, unchanged
  * `schemas/.../7.json` and Room's schema validation of the 7 to 8 auto-migration runs on open; the 6 to 8 path chains the
- * unchanged 6 to 7 migration.
+ * unchanged 6 to 7 migration. The app is now at version 9 (`TaskMigrationV9Test`), so the files these tests open end at
+ * `user_version` 9 after the unchanged 8 to 9 step; `8.json` is unchanged and still checked below.
  */
 @RunWith(RobolectricTestRunner::class)
 class TaskMigrationV8Test {
@@ -141,7 +142,7 @@ class TaskMigrationV8Test {
         )
         assertEquals(listOf(listOf<String?>("Groceries")), database.rawRows("SELECT title FROM tasks"))
         databases.close(database)
-        assertEquals(8L, userVersion(name))
+        assertEquals(9L, userVersion(name))
     }
 
     @Test
@@ -184,7 +185,7 @@ class TaskMigrationV8Test {
         )
         assertEquals(listOf(listOf<String?>("INTEGER", "1", "0")), column)
         databases.close(database)
-        assertEquals(8L, userVersion(name))
+        assertEquals(9L, userVersion(name))
     }
 
     @Test
