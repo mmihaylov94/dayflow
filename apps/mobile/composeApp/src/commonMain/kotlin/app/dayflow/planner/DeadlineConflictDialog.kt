@@ -55,12 +55,13 @@ internal fun MoveConflictDialog(
     onClear: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    val ranges = LocalWeekRangeFormat.current
     val single = conflict.tasks.singleOrNull()?.takeIf { !conflict.isBulk }
     val due = single?.dueDate
     val message = if (single != null && due != null) {
-        PlannerText.deadlineOutsideWeek(due, week)
+        PlannerText.deadlineOutsideWeek(due, week, ranges, LocalTaskDateFormat.current)
     } else {
-        PlannerText.bulkDeadlineConflict(conflict.tasks.size, week)
+        PlannerText.bulkDeadlineConflict(conflict.tasks.size, week, ranges)
     }
     AlertDialog(
         onDismissRequest = onCancel,
@@ -77,7 +78,7 @@ internal fun MoveConflictDialog(
                     Button(onClick = onChooseDate, modifier = fullWidth) { Text(PlannerText.CHOOSE_DATE) }
                 } else {
                     Button(onClick = onUseSameWeekday, modifier = fullWidth) {
-                        Text(PlannerText.useSameWeekday(week), textAlign = TextAlign.Center)
+                        Text(PlannerText.useSameWeekday(week, ranges), textAlign = TextAlign.Center)
                     }
                 }
                 if (conflict.canClear) {

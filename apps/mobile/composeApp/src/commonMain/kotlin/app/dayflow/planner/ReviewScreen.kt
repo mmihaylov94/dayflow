@@ -176,19 +176,20 @@ private fun SelectionActions(hasSelection: Boolean, allSelected: Boolean, onSele
 /** A week group's heading: the range and the number of tasks, spoken as one heading. */
 @Composable
 private fun ReviewWeekHeader(header: ReviewRow.WeekHeader) {
+    val ranges = LocalWeekRangeFormat.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clearAndSetSemantics {
                 heading()
-                contentDescription = PlannerText.reviewWeekLabel(describeWeekRange(header.week), header.count)
+                contentDescription = PlannerText.reviewWeekLabel(ranges.describe(header.week), header.count)
             }
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = formatWeekRangeForDisplay(header.week),
+            text = ranges.formatForDisplay(header.week),
             style = DayflowTextStyles.categoryName,
             modifier = Modifier.weight(1f),
         )
@@ -232,10 +233,10 @@ private fun ReviewTaskRow(row: ReviewRow.Item, today: LocalDate, weekdayNames: W
         ) {
             CompactTitleLine(
                 task = task,
-                due = compactDueLabel(task, RowDateStyle.WEEKDAY, today, weekdayNames),
+                due = compactDueLabel(task, RowDateStyle.WEEKDAY, today, weekdayNames, LocalTaskDateFormat.current),
                 showsBell = false,
             )
-            compactDetail(task, today)?.let { CompactDetailLine(it) }
+            compactDetail(task, today, weekdayNames)?.let { CompactDetailLine(it) }
             val secondary = MaterialTheme.colorScheme.onSurfaceVariant
             Text(task.category.displayName, style = MaterialTheme.typography.bodyMedium, color = secondary)
             task.reviewRepeatLabel()?.let {

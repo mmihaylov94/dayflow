@@ -7,6 +7,7 @@ import android.os.Looper
 import app.dayflow.task.Category
 import app.dayflow.task.ReconcileReason
 import app.dayflow.task.TaskDraft
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -48,6 +49,7 @@ class ReminderAlarmReceiverTest {
             .apply { if (reminderAt != null) putExtra(ReminderAlarmReceiver.EXTRA_REMINDER_AT, reminderAt) }
 
     @Test
+    @Config(qualifiers = "en-rGB")
     fun anAlarmPostsOnceWithTheTaskIdTagTitleDueLabelAndOpenTaskIntent() = runTest {
         val task = h.create("Water plants", reminder = "2026-12-07T09:00", due = "2026-12-11")
         h.reconciler.reconcile(ReconcileReason.DataChanged)
@@ -65,6 +67,21 @@ class ReminderAlarmReceiverTest {
         assertEquals("dayflow://task/${task.id.value}", content.dataString)
         assertEquals(setOf(task.id), h.notifications.showingTaskIds())
         assertEquals(emptyMap(), h.store.scheduled())
+    }
+
+    /** F001 FU3: the notification's due date follows the configuration's locale; the app's own words stay English. */
+    @Test
+    @Config(qualifiers = "bg-rBG")
+    fun theDueLabelUsesTheConfigurationLocale() = runTest {
+        val task = h.create("Water plants", reminder = "2026-12-07T09:00", due = "2026-12-11")
+        h.reconciler.reconcile(ReconcileReason.DataChanged)
+        h.clock.now = instant("2026-12-07T09:00:00Z")
+
+        h.fire(assertNotNull(h.alarmFor(task.id)))
+        handleAlarm(h.reconciler, alarmIntent(task.id.value, "2026-12-07T09:00"))
+
+        val notification = assertNotNull(h.notificationOf(task.id))
+        assertEquals("Due пт, 11.12", notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     }
 
     @Test
@@ -89,6 +106,7 @@ class ReminderAlarmReceiverTest {
         h.repository.editTask(
             changed.id,
             TaskDraft("Changed", Category.WORK_TASKS.id, null, changed.weekStart, reminderAt = LocalDateTime.parse("2026-12-07T10:00")),
+            today = h.clock.today(h.zone),
         )
         h.store.markDelivered(delivered.id, LocalDateTime.parse("2026-12-07T09:00"))
         h.clock.now = instant("2026-12-07T09:00:00Z")
@@ -180,6 +198,7 @@ class ReminderAlarmReceiverTest {
         h.repository.editTask(
             task.id,
             TaskDraft("Call", Category.WORK_TASKS.id, null, task.weekStart, reminderAt = LocalDateTime.parse("2026-12-07T10:00")),
+            today = h.clock.today(h.zone),
         )
         h.reconciler.reconcile(ReconcileReason.DataChanged)
         val second = assertNotNull(h.alarmFor(task.id))

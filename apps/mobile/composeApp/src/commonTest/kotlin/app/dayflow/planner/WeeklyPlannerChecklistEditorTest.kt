@@ -9,6 +9,7 @@ import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskInputError
 import app.dayflow.task.TaskInputField
+import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
 import app.dayflow.testing.testChecklistItem
@@ -17,18 +18,22 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.TimeZone
 
 /**
- * The editor's Notes | Checklist section (AC-87, AC-90, AC-93, plan 003 section 8): template subsets and one-offs in
- * Will attach order, immediate ticks, the U-2 question, the I3 and I5 notices, a failed tick and its Retry.
+ * The editor's Notes | Subtasks section (AC-TF18, AC-87, AC-93, plan 003 section 8, slice B2): inline subtask rows
+ * with one trailing empty row, a new task's template sheet copying items with new ids, retained ids keeping their
+ * checks, the U-2 question and the I3 and I5 notices; and ticks, which moved to the task's details page (AC-TF15), with
+ * a failed tick and its Retry.
  */
 class WeeklyPlannerChecklistEditorTest {
 
@@ -44,10 +49,15 @@ class WeeklyPlannerChecklistEditorTest {
 
     private fun TestScope.vm(): WeeklyPlannerViewModel {
         tasks.setTemplates(listOf(trip))
-        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
     }
 
     private val WeeklyPlannerViewModel.editor get() = assertNotNull(uiState.editor)
+
+    private val WeeklyPlannerViewModel.detail get() = assertNotNull(uiState.detail)
+
+    /** Types [text] into the trailing empty row, which becomes a subtask. */
+    private fun WeeklyPlannerViewModel.addSubtask(text: String) = updateSubtask(editor.trailingSubtaskId, text)
 
     private fun checklistTask(
         id: String,
@@ -61,93 +71,78 @@ class WeeklyPlannerChecklistEditorTest {
 
     private val ticked = Instant.parse("2026-12-08T10:00:00Z")
 
-    // AC-87: a new checklist task
+    // Inline rows (AC-TF18)
 
     @Test
-    fun aTemplateSubsetThenOneOffsAreStoredInWillAttachOrderWithSourceIds() = runTest {
+    fun typingInTheTrailingRowKeepsItsIdAndAddsANewEmptyRow() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.PERSONAL_DEVELOPMENT)
-        vm.updateTitle("Pack")
+        vm.startNewTask(Category.WORK_TASKS)
         vm.selectContentMode(TaskContentMode.CHECKLIST)
-        vm.selectTemplate(tripList)
-        assertEquals(listOf("Passport", "Charger", "Adapter"), vm.editor.fields.willAttach.map { it.title }, "all preselected")
-        vm.toggleTemplateItem(vm.editor.fields.template!!.choices[1].item.id) // clear Charger
-        vm.updateNewChecklistItem("Snacks")
-        vm.addChecklistItem()
-        vm.updateNewChecklistItem("Water")
-        vm.addChecklistItem()
+        val first = vm.editor.trailingSubtaskId
 
-        assertEquals(listOf("Passport", "Adapter", "Snacks", "Water"), vm.editor.fields.willAttach.map { it.title })
+        vm.updateSubtask(first, "  ")
+        assertEquals(emptyList(), vm.editor.fields.subtasks, "blank text stays in the trailing row")
+        assertEquals(first, vm.editor.trailingSubtaskId)
+
+        vm.updateSubtask(first, "Snacks")
+        assertEquals(listOf(first), vm.editor.fields.subtasks.map { it.id }, "the row keeps its id, so its field stays")
+        assertNotEquals(first, vm.editor.trailingSubtaskId)
+        assertEquals("", vm.editor.trailingSubtaskText, "exactly one empty trailing row")
+
+        vm.updateSubtask(first, "Snacks and water")
+        assertEquals(listOf("Snacks and water"), vm.editor.fields.subtasks.map { it.title })
+    }
+
+    @Test
+    fun aRowTypedAndClearedAgainIsNotAnUnsavedChange() = runTest {
+        val vm = vm()
+        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread")))
+        vm.startEditing(task)
+        runCurrent()
+        assertFalse(vm.editor.hasUnsavedChanges)
+        val id = vm.editor.trailingSubtaskId
+
+        vm.updateSubtask(id, "Milk")
+        assertTrue(vm.editor.hasUnsavedChanges)
+        vm.updateSubtask(id, "")
+        assertFalse(vm.editor.hasUnsavedChanges, "blank rows are dropped on Save")
+        vm.requestCloseEditor()
+        assertNull(vm.uiState.editor, "closes at once, nothing to discard")
+    }
+
+    @Test
+    fun clearedRowsAreDroppedOnSave() = runTest {
+        val vm = vm()
+        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs", position = 1)))
+        vm.startEditing(task)
+        runCurrent()
+
+        vm.updateSubtask(ChecklistItemId("x2"), "")
+        assertTrue(vm.editor.hasUnsavedChanges)
         vm.save()
         runCurrent()
 
-        val stored = tasks.tasks.single()
-        assertEquals(TaskContentMode.CHECKLIST, stored.contentMode)
-        val items = tasks.checklistOf(stored.id)
-        assertEquals(listOf("Passport", "Adapter", "Snacks", "Water"), items.map { it.title })
-        assertEquals(listOf("p", "a", null, null), items.map { it.sourceItemId })
-        assertEquals(listOf("trip", "trip", null, null), items.map { it.sourceListId })
-        assertTrue(items.none { it.isChecked })
+        assertEquals(listOf("Bread"), tasks.checklistOf(task.id).map { it.title })
     }
 
     @Test
-    fun selectAllClearAndChoosingNoneChangeTheWillAttachList() = runTest {
+    fun aTooLongRowIsRefusedOnSaveAndFocusesTheSubtasks() = runTest {
         val vm = vm()
         vm.startNewTask(Category.WORK_TASKS)
+        vm.updateTitle("Pack")
         vm.selectContentMode(TaskContentMode.CHECKLIST)
-        vm.selectTemplate(tripList)
+        vm.addSubtask("Passport")
+        val long = vm.editor.trailingSubtaskId
+        vm.updateSubtask(long, "x".repeat(201))
 
-        vm.clearTemplateItems()
-        assertEquals(emptyList(), vm.editor.fields.willAttach)
-        vm.selectAllTemplateItems()
-        assertEquals(3, vm.editor.fields.willAttach.size)
-        vm.selectTemplate(null)
-        assertEquals(emptyList(), vm.editor.fields.willAttach)
-        assertNull(vm.editor.fields.template)
-    }
+        vm.save()
+        runCurrent()
 
-    @Test
-    fun choosingTheTemplateAlreadyShownKeepsTheUsersSelection() = runTest {
-        val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
-        vm.selectContentMode(TaskContentMode.CHECKLIST)
-        vm.selectTemplate(tripList)
-        vm.toggleTemplateItem(vm.editor.fields.template!!.choices[0].item.id)
-
-        vm.selectTemplate(tripList)
-
-        assertEquals(listOf("Charger", "Adapter"), vm.editor.fields.willAttach.map { it.title })
-    }
-
-    @Test
-    fun aBlankOrTooLongOneOffIsRejectedInlineAndKeptInTheField() = runTest {
-        val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
-        vm.selectContentMode(TaskContentMode.CHECKLIST)
-
-        vm.updateNewChecklistItem("   ")
-        vm.addChecklistItem()
-        assertIs<TaskInputError.ChecklistItemBlank>(vm.editor.newItemError)
-        assertEquals("   ", vm.editor.newItemText)
-
-        vm.updateNewChecklistItem("x".repeat(201))
-        assertNull(vm.editor.newItemError, "typing clears the rejection")
-        vm.addChecklistItem()
-        assertIs<TaskInputError.ChecklistItemTooLong>(vm.editor.newItemError)
-        assertEquals(emptyList(), vm.editor.fields.willAttach)
-    }
-
-    @Test
-    fun anItemWaitingInTheAddFieldCountsAsAnUnsavedChange() = runTest {
-        val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
-        vm.selectContentMode(TaskContentMode.CHECKLIST)
-
-        vm.updateNewChecklistItem("Snacks")
-
-        assertTrue(vm.editor.hasUnsavedChanges)
-        vm.requestCloseEditor()
-        assertTrue(vm.editor.isConfirmingDiscard)
+        assertIs<TaskInputError.ChecklistItemTooLong>(vm.editor.subtaskError(long))
+        assertNull(vm.editor.subtaskError(vm.editor.fields.subtasks.first().id))
+        assertEquals(TaskInputField.CHECKLIST, vm.editor.focusRequest?.field)
+        assertFalse(vm.editor.moreExpanded, "Subtasks are outside More")
+        assertEquals(0, tasks.createCalls)
     }
 
     @Test
@@ -156,8 +151,7 @@ class WeeklyPlannerChecklistEditorTest {
         vm.startNewTask(Category.WORK_TASKS)
         vm.updateTitle("Pack")
         vm.selectContentMode(TaskContentMode.CHECKLIST)
-        vm.updateNewChecklistItem("Snacks")
-        vm.addChecklistItem()
+        vm.addSubtask("Snacks")
         tasks.saveFailures.add(RuntimeException("disk"))
 
         vm.save()
@@ -171,72 +165,179 @@ class WeeklyPlannerChecklistEditorTest {
         assertEquals(listOf("Snacks"), tasks.checklistOf(tasks.tasks.single().id).map { it.title })
     }
 
-    // AC-90: ticks, immediately
-
     @Test
-    fun aTickIsStoredAtOnceIsNotAnUnsavedChangeAndNeedsNoDiscardQuestion() = runTest {
+    fun retainedIdsKeepTheirChecksOnSave() = runTest {
         val vm = vm()
-        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs")))
+        val task = checklistTask(
+            "c",
+            listOf(testChecklistItem("x1", "Bread", checkedAt = ticked), testChecklistItem("x2", "Eggs", position = 1)),
+        )
         vm.startEditing(task)
         runCurrent()
-        assertTrue(vm.editor.isChecklistLoaded)
+        assertTrue(vm.editor.isItemChecked(ChecklistItemId("x1")))
+
+        vm.updateSubtask(ChecklistItemId("x1"), "Sourdough")
+        vm.addSubtask("Milk")
+        vm.save()
+        runCurrent()
+
+        val items = tasks.checklistOf(task.id)
+        assertEquals(listOf("Sourdough", "Eggs", "Milk"), items.map { it.title })
+        assertEquals(listOf(true, false, false), items.map { it.isChecked }, "a save never writes a tick")
+        assertEquals(ChecklistItemId("x1"), items[0].id)
+    }
+
+    @Test
+    fun cancelLeavesTheSavedChecklistIntact() = runTest {
+        val vm = vm()
+        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs", position = 1)))
+        vm.startEditing(task)
+        runCurrent()
+        vm.updateSubtask(ChecklistItemId("x1"), "Sourdough")
+        vm.updateSubtask(ChecklistItemId("x2"), "")
+
+        vm.requestCloseEditor()
+        vm.confirmDiscard()
+        runCurrent()
+
+        assertEquals(0, tasks.editCalls)
+        assertEquals(listOf("Bread", "Eggs"), tasks.checklistOf(task.id).map { it.title })
+    }
+
+    // The template sheet (a new task only)
+
+    @Test
+    fun theTemplateSheetCopiesTheChosenItemsWithNewIdsAfterTheRows() = runTest {
+        val vm = vm()
+        vm.startNewTask(Category.PERSONAL_DEVELOPMENT)
+        vm.updateTitle("Pack")
+        vm.selectContentMode(TaskContentMode.CHECKLIST)
+        vm.addSubtask("Snacks")
+        assertTrue(vm.editor.offersTemplates(vm.uiState.checklistTemplates))
+
+        vm.openTemplatePicker()
+        val picker = assertNotNull(vm.editor.templatePicker)
+        assertEquals(tripList, picker.listId)
+        assertEquals(setOf(ListItemId("p"), ListItemId("c"), ListItemId("a")), picker.selected, "all preselected")
+        vm.toggleTemplatePickerItem(ListItemId("c"))
+        vm.confirmTemplatePicker()
+
+        assertNull(vm.editor.templatePicker)
+        val subtasks = vm.editor.fields.subtasks
+        assertEquals(listOf("Snacks", "Passport", "Adapter"), subtasks.map { it.title })
+        assertEquals(3, subtasks.map { it.id }.toSet().size, "every copy has its own id")
+        assertTrue(subtasks.none { it.id.value == "p" || it.id.value == "a" }, "new ids, not the template's")
+        assertTrue(subtasks.none { it.id == vm.editor.trailingSubtaskId }, "the trailing empty row stays last")
+
+        vm.save()
+        runCurrent()
+        val items = tasks.checklistOf(tasks.tasks.single().id)
+        assertEquals(listOf("Snacks", "Passport", "Adapter"), items.map { it.title })
+        assertEquals(listOf(null, "p", "a"), items.map { it.sourceItemId })
+        assertTrue(items.none { it.isChecked })
+    }
+
+    @Test
+    fun usingATemplateTwiceCopiesItAgainWithFreshIds() = runTest {
+        val vm = vm()
+        vm.startNewTask(Category.WORK_TASKS)
+        vm.selectContentMode(TaskContentMode.CHECKLIST)
+
+        vm.openTemplatePicker()
+        vm.confirmTemplatePicker()
+        vm.openTemplatePicker()
+        vm.confirmTemplatePicker()
+
+        assertEquals(6, vm.editor.fields.subtasks.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun selectAllClearAndCancelInTheSheet() = runTest {
+        val vm = vm()
+        vm.startNewTask(Category.WORK_TASKS)
+        vm.selectContentMode(TaskContentMode.CHECKLIST)
+        vm.openTemplatePicker()
+
+        vm.clearTemplatePickerItems()
+        assertEquals(emptySet(), vm.editor.templatePicker?.selected)
+        vm.confirmTemplatePicker()
+        assertNotNull(vm.editor.templatePicker, "Use 0 items does nothing")
+        vm.selectAllTemplatePickerItems()
+        assertEquals(3, vm.editor.templatePicker?.selected?.size)
+
+        vm.requestCloseEditor()
+        assertNull(vm.editor.templatePicker, "Back closes the sheet first and keeps the editor")
+        assertEquals(emptyList(), vm.editor.fields.subtasks, "nothing was added")
+    }
+
+    @Test
+    fun theTemplateSheetIsOfferedOnlyForANewTaskWithTemplates() = runTest {
+        val vm = vm()
+        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread")))
+        vm.startEditing(task)
+        runCurrent()
+        assertFalse(vm.editor.offersTemplates(vm.uiState.checklistTemplates))
+        vm.openTemplatePicker()
+        assertNull(vm.editor.templatePicker)
+        vm.requestCloseEditor()
+
+        vm.startNewTask(Category.WORK_TASKS)
+        vm.selectContentMode(TaskContentMode.CHECKLIST)
+        tasks.setTemplates(emptyList())
+        runCurrent()
+        assertFalse(vm.editor.offersTemplates(vm.uiState.checklistTemplates))
+        vm.openTemplatePicker()
+        assertNull(vm.editor.templatePicker)
+    }
+
+    // Ticks on the details page (AC-TF15, AC-90)
+
+    @Test
+    fun aTickOnTheDetailsPageIsStoredAtOnce() = runTest {
+        val vm = vm()
+        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs", position = 1)))
+        vm.openTask(task)
+        runCurrent()
+        assertEquals(listOf("Bread", "Eggs"), vm.detail.items.map { it.title })
 
         vm.setChecklistItemChecked(ChecklistItemId("x1"), true)
         runCurrent()
 
         assertEquals(listOf(ChecklistItemId("x1") to true), tasks.tickRequests)
         assertTrue(tasks.checklistOf(task.id)[0].isChecked)
-        assertFalse(vm.editor.hasUnsavedChanges)
-        assertEquals(emptySet(), vm.editor.pendingTicks)
-        vm.requestCloseEditor()
-        assertNull(vm.uiState.editor, "closes at once, nothing to discard")
+        assertNotNull(vm.detail.items[0].checkedAt, "the page shows the stored tick")
+        assertEquals(emptySet(), vm.detail.pendingTicks)
     }
 
     @Test
-    fun tickingRenamingAndSavingKeepsTheTickUnderTheNewName() = runTest {
+    fun theLastTickCompletesTheTaskOnTheDetailsPageAndAnUntickReopensIt() = runTest {
         val vm = vm()
-        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs")))
-        vm.startEditing(task)
+        val task = checklistTask(
+            "c",
+            listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs", position = 1, checkedAt = ticked)),
+        )
+        vm.openTask(task)
         runCurrent()
 
         vm.setChecklistItemChecked(ChecklistItemId("x1"), true)
         runCurrent()
-        vm.renameChecklistItem(ChecklistItemId("x1"), "Sourdough")
-        vm.save()
-        runCurrent()
-
-        val items = tasks.checklistOf(task.id)
-        assertEquals(listOf("Sourdough", "Eggs"), items.map { it.title })
-        assertEquals(listOf(true, false), items.map { it.isChecked }, "a save never writes a tick")
-    }
-
-    @Test
-    fun theLastTickCompletesTheTaskInTheEditorAndAnUntickReopensIt() = runTest {
-        val vm = vm()
-        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs", checkedAt = ticked)))
-        vm.startEditing(task)
-        runCurrent()
-
-        vm.setChecklistItemChecked(ChecklistItemId("x1"), true)
-        runCurrent()
-        assertNotNull(vm.editor.task?.completedAt, "I1")
+        assertNotNull(vm.detail.task?.completedAt, "I1")
 
         vm.setChecklistItemChecked(ChecklistItemId("x2"), false)
         runCurrent()
-        assertNull(vm.editor.task?.completedAt, "I2")
+        assertNull(vm.detail.task?.completedAt, "I2")
     }
 
     @Test
-    fun aTickOfAnItemThatIsNotStoredYetIsIgnored() = runTest {
+    fun theEditorDoesNotTick() = runTest {
         val vm = vm()
         val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread")))
-        vm.startEditing(task)
+        vm.openTask(task)
         runCurrent()
-        vm.updateNewChecklistItem("Eggs")
-        vm.addChecklistItem()
-        val added = vm.editor.fields.oneOffItems.single().id
+        vm.editFromDetail()
+        runCurrent()
 
-        vm.setChecklistItemChecked(added, true)
+        vm.setChecklistItemChecked(ChecklistItemId("x1"), true)
         runCurrent()
 
         assertEquals(emptyList(), tasks.tickRequests)
@@ -245,8 +346,8 @@ class WeeklyPlannerChecklistEditorTest {
     @Test
     fun aFailedTickOffersRetryAndTheRetryTicksOnce() = runTest {
         val vm = vm()
-        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs")))
-        vm.startEditing(task)
+        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs", position = 1)))
+        vm.openTask(task)
         runCurrent()
         tasks.tickFailures.add(RuntimeException("disk"))
 
@@ -255,7 +356,7 @@ class WeeklyPlannerChecklistEditorTest {
 
         val message = assertIs<PlannerMessage.ChecklistTickFailed>(vm.uiState.message)
         assertEquals("Bread", message.title)
-        assertEquals(emptySet(), vm.editor.pendingTicks, "the checkbox is usable again")
+        assertEquals(emptySet(), vm.detail.pendingTicks, "the checkbox is usable again")
         assertFalse(tasks.checklistOf(task.id)[0].isChecked)
 
         vm.onMessageAction(message)
@@ -268,21 +369,23 @@ class WeeklyPlannerChecklistEditorTest {
     @Test
     fun aSecondTickOnAnItemWaitsWhileTheFirstIsInFlight() = runTest {
         val vm = vm()
-        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs")))
-        vm.startEditing(task)
+        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs", position = 1)))
+        vm.openTask(task)
         runCurrent()
-        tasks.tickGate = kotlinx.coroutines.CompletableDeferred()
+        tasks.tickGate = CompletableDeferred()
 
         vm.setChecklistItemChecked(ChecklistItemId("x1"), true)
         runCurrent()
         vm.setChecklistItemChecked(ChecklistItemId("x1"), false)
         runCurrent()
 
-        assertEquals(setOf(ChecklistItemId("x1")), vm.editor.pendingTicks)
+        assertEquals(setOf(ChecklistItemId("x1")), vm.detail.pendingTicks)
         assertEquals(1, tasks.tickCalls, "one tick per item at a time")
+        vm.editFromDetail()
+        assertNull(vm.uiState.editor, "Edit waits for the tick")
         tasks.tickGate?.complete(Unit)
         runCurrent()
-        assertEquals(emptySet(), vm.editor.pendingTicks)
+        assertEquals(emptySet(), vm.detail.pendingTicks)
     }
 
     // I3 and I5
@@ -290,12 +393,15 @@ class WeeklyPlannerChecklistEditorTest {
     @Test
     fun keepingOnlyTickedItemsShowsTheI3NoticeAndSavingDoesNotCompleteTheTask() = runTest {
         val vm = vm()
-        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread", checkedAt = ticked), testChecklistItem("x2", "Eggs")))
+        val task = checklistTask(
+            "c",
+            listOf(testChecklistItem("x1", "Bread", checkedAt = ticked), testChecklistItem("x2", "Eggs", position = 1)),
+        )
         vm.startEditing(task)
         runCurrent()
         assertFalse(vm.editor.showsAllCheckedNotice)
 
-        vm.removeChecklistItem(ChecklistItemId("x2"))
+        vm.updateSubtask(ChecklistItemId("x2"), "")
         assertTrue(vm.editor.showsAllCheckedNotice)
         vm.save()
         runCurrent()
@@ -313,8 +419,7 @@ class WeeklyPlannerChecklistEditorTest {
         runCurrent()
         assertFalse(vm.editor.showsReopenNotice)
 
-        vm.updateNewChecklistItem("Eggs")
-        vm.addChecklistItem()
+        vm.addSubtask("Eggs")
         assertTrue(vm.editor.showsReopenNotice)
         vm.save()
         runCurrent()
@@ -326,14 +431,13 @@ class WeeklyPlannerChecklistEditorTest {
     // AC-93: the U-2 question
 
     @Test
-    fun savingChecklistModeWithNotesAsksToRemoveTheNotesAndKeepEditingChangesNothing() = runTest {
+    fun savingSubtasksModeWithNotesAsksToRemoveTheNotesAndKeepEditingChangesNothing() = runTest {
         val vm = vm()
         vm.startNewTask(Category.WORK_TASKS)
         vm.updateTitle("Pack")
         vm.updateNotes("Remember the visa")
         vm.selectContentMode(TaskContentMode.CHECKLIST)
-        vm.updateNewChecklistItem("Passport")
-        vm.addChecklistItem()
+        vm.addSubtask("Passport")
 
         vm.save()
         assertEquals(ContentRemovalPrompt.Notes, vm.editor.contentRemovalPrompt)
@@ -346,14 +450,13 @@ class WeeklyPlannerChecklistEditorTest {
     }
 
     @Test
-    fun confirmingTheNotesRemovalSavesOnlyTheChecklist() = runTest {
+    fun confirmingTheNotesRemovalSavesOnlyTheSubtasks() = runTest {
         val vm = vm()
         vm.startNewTask(Category.WORK_TASKS)
         vm.updateTitle("Pack")
         vm.updateNotes("Remember the visa")
         vm.selectContentMode(TaskContentMode.CHECKLIST)
-        vm.updateNewChecklistItem("Passport")
-        vm.addChecklistItem()
+        vm.addSubtask("Passport")
         vm.save()
 
         vm.confirmContentRemoval()
@@ -367,7 +470,10 @@ class WeeklyPlannerChecklistEditorTest {
     @Test
     fun savingNotesModeWithAChecklistAsksHowManyAreCheckedAndRemovingKeepsOnlyTheNotes() = runTest {
         val vm = vm()
-        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread", checkedAt = ticked), testChecklistItem("x2", "Eggs")))
+        val task = checklistTask(
+            "c",
+            listOf(testChecklistItem("x1", "Bread", checkedAt = ticked), testChecklistItem("x2", "Eggs", position = 1)),
+        )
         vm.startEditing(task)
         runCurrent()
         vm.selectContentMode(TaskContentMode.NOTES)
@@ -416,43 +522,6 @@ class WeeklyPlannerChecklistEditorTest {
         assertEquals("Renamed", vm.editor.fields.title)
     }
 
-    @Test
-    fun aTemplateDeletedWhileEditingStopsOfferingItsItemsButKeepsTheAttachedOnes() = runTest {
-        val vm = vm()
-        val task = checklistTask(
-            "c",
-            listOf(testChecklistItem("x1", "Passport", sourceListId = "trip", sourceItemId = "p")),
-        )
-        vm.startEditing(task)
-        runCurrent()
-        assertEquals("Trip", vm.editor.sourceTemplate(vm.uiState.checklistTemplates)?.name)
-        assertEquals(listOf("Charger", "Adapter"), vm.editor.templateItemsToAdd(vm.uiState.checklistTemplates).map { it.title })
-
-        tasks.setTemplates(emptyList())
-        runCurrent()
-
-        assertNull(vm.editor.sourceTemplate(vm.uiState.checklistTemplates))
-        assertEquals(emptyList(), vm.editor.templateItemsToAdd(vm.uiState.checklistTemplates))
-        assertEquals(listOf("Passport"), vm.editor.fields.willAttach.map { it.title })
-    }
-
-    @Test
-    fun addFromTemplateAppendsTheMissingItemWithItsSourceIds() = runTest {
-        val vm = vm()
-        val task = checklistTask(
-            "c",
-            listOf(testChecklistItem("x1", "Passport", sourceListId = "trip", sourceItemId = "p")),
-        )
-        vm.startEditing(task)
-        runCurrent()
-
-        vm.addFromTemplate(ListItemId("a"))
-
-        assertEquals(listOf("Passport", "Adapter"), vm.editor.fields.willAttach.map { it.title })
-        assertEquals("a", vm.editor.fields.willAttach.last().sourceItemId)
-        assertEquals(listOf("Charger"), vm.editor.templateItemsToAdd(vm.uiState.checklistTemplates).map { it.title })
-    }
-
     // Review finding 4: a checklist that failed to load blocks Save in either mode, and says so
 
     private fun TestScope.openWithFailedLoad(): Pair<WeeklyPlannerViewModel, app.dayflow.task.Task> {
@@ -483,7 +552,7 @@ class WeeklyPlannerChecklistEditorTest {
     }
 
     @Test
-    fun saveAfterALoadFailureInChecklistModeIsBlockedAndFocusesTheChecklist() = runTest {
+    fun saveAfterALoadFailureInSubtasksModeIsBlockedAndFocusesTheChecklist() = runTest {
         val (vm, _) = openWithFailedLoad()
         assertEquals(TaskContentMode.CHECKLIST, vm.editor.fields.contentMode)
         vm.updateTitle("Renamed")
@@ -509,7 +578,7 @@ class WeeklyPlannerChecklistEditorTest {
 
         assertFalse(vm.editor.checklistLoadFailed)
         assertTrue(vm.editor.isChecklistLoaded)
-        assertEquals(listOf("Bread"), vm.editor.fields.checklist.map { it.title })
+        assertEquals(listOf("Bread"), vm.editor.fields.subtasks.map { it.title })
         vm.updateTitle("Renamed")
         vm.save()
         runCurrent()
@@ -524,7 +593,7 @@ class WeeklyPlannerChecklistEditorTest {
     fun saveWhileTheChecklistIsStillLoadingWaitsSilently() = runTest {
         val vm = vm()
         val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread")))
-        tasks.checklistLoadGate = kotlinx.coroutines.CompletableDeferred()
+        tasks.checklistLoadGate = CompletableDeferred()
         vm.startEditing(task)
         runCurrent()
         assertFalse(vm.editor.isChecklistLoaded)
@@ -538,12 +607,12 @@ class WeeklyPlannerChecklistEditorTest {
         assertNull(vm.editor.focusRequest, "no error while it is merely loading")
     }
 
-    // Review finding 5: closing the editor clears a failed tick's message, whose Retry needs the open editor
+    // Review finding 5, on the details page: leaving it clears a failed tick's message, whose Retry needs the page
 
     private fun TestScope.openWithFailedTick(): Pair<WeeklyPlannerViewModel, app.dayflow.task.Task> {
         val vm = vm()
-        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs")))
-        vm.startEditing(task)
+        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs", position = 1)))
+        vm.openTask(task)
         runCurrent()
         tasks.tickFailures.add(RuntimeException("disk"))
         vm.setChecklistItemChecked(ChecklistItemId("x1"), true)
@@ -553,63 +622,43 @@ class WeeklyPlannerChecklistEditorTest {
     }
 
     @Test
-    fun backWithNoChangesClearsTheFailedTickMessage() = runTest {
+    fun backFromTheDetailsPageClearsTheFailedTickMessage() = runTest {
         val (vm, _) = openWithFailedTick()
 
-        vm.requestCloseEditor()
+        vm.closeDetail()
 
-        assertNull(vm.uiState.editor)
+        assertNull(vm.uiState.detail)
         assertNull(vm.uiState.message)
     }
 
     @Test
-    fun discardingClearsTheFailedTickMessage() = runTest {
-        val (vm, _) = openWithFailedTick()
-        vm.updateTitle("Changed")
-        vm.requestCloseEditor()
-        assertTrue(vm.editor.isConfirmingDiscard)
-
-        vm.confirmDiscard()
-        runCurrent()
-
-        assertNull(vm.uiState.editor)
-        assertNull(vm.uiState.message)
-    }
-
-    @Test
-    fun savingClearsTheFailedTickMessage() = runTest {
-        val (vm, _) = openWithFailedTick()
-        vm.updateTitle("Renamed")
-
-        vm.save()
-        runCurrent()
-
-        assertNull(vm.uiState.editor)
-        assertNull(vm.uiState.message, "no Saved message when the week did not change")
-    }
-
-    @Test
-    fun aSaveThatPostsItsOwnMessageReplacesTheFailedTickMessage() = runTest {
+    fun aSaveFromTheDetailsPageThatPostsItsOwnMessageReplacesTheFailedTickMessage() = runTest {
         val (vm, task) = openWithFailedTick()
+        vm.editFromDetail()
+        runCurrent()
         vm.moveEditorToNextWeek()
 
         vm.save()
         runCurrent()
 
         assertNull(vm.uiState.editor)
+        assertEquals(task.id, vm.detail.taskId, "Save returns to the details page")
         val message = assertIs<PlannerMessage.SavedToWeek>(vm.uiState.message)
         assertEquals(task.id, message.taskId)
     }
 
     @Test
-    fun deletingFromTheEditorClearsTheFailedTickMessage() = runTest {
+    fun deletingFromTheEditorClosesTheDetailsPageAndClearsTheFailedTickMessage() = runTest {
         val (vm, _) = openWithFailedTick()
+        vm.editFromDetail()
+        runCurrent()
         vm.requestDeleteFromEditor()
 
         vm.confirmEditorDelete()
         runCurrent()
 
         assertNull(vm.uiState.editor)
+        assertNull(vm.uiState.detail)
         assertFalse(vm.uiState.message is PlannerMessage.ChecklistTickFailed)
     }
 
@@ -622,26 +671,26 @@ class WeeklyPlannerChecklistEditorTest {
         vm.openTaskFromReminder(other.id)
         runCurrent()
 
-        assertEquals(EditorTarget.Existing(other.id), vm.editor.target)
+        assertEquals(other.id, vm.detail.taskId)
         assertFalse(vm.uiState.message is PlannerMessage.ChecklistTickFailed)
         assertEquals(1, tasks.tickCalls, "the failed tick was not retried")
         assertFalse(tasks.checklistOf(task.id)[0].isChecked)
     }
 
     @Test
-    fun aTickThatFailsAfterTheEditorClosedPostsNoMessage() = runTest {
+    fun aTickThatFailsAfterTheDetailsPageClosedPostsNoMessage() = runTest {
         val vm = vm()
-        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs")))
-        vm.startEditing(task)
+        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs", position = 1)))
+        vm.openTask(task)
         runCurrent()
-        tasks.tickGate = kotlinx.coroutines.CompletableDeferred()
+        tasks.tickGate = CompletableDeferred()
         tasks.tickFailures.add(RuntimeException("disk"))
         vm.setChecklistItemChecked(ChecklistItemId("x1"), true)
         runCurrent()
-        assertEquals(setOf(ChecklistItemId("x1")), vm.editor.pendingTicks)
+        assertEquals(setOf(ChecklistItemId("x1")), vm.detail.pendingTicks)
 
-        vm.requestCloseEditor()
-        assertNull(vm.uiState.editor)
+        vm.closeDetail()
+        assertNull(vm.uiState.detail)
         tasks.tickGate?.complete(Unit)
         runCurrent()
 
@@ -653,36 +702,36 @@ class WeeklyPlannerChecklistEditorTest {
         val other = testTask("other", weekStart = thisWeek)
         tasks.seed(other)
         val vm = vm()
-        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs")))
-        vm.startEditing(task)
+        val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread"), testChecklistItem("x2", "Eggs", position = 1)))
+        vm.openTask(task)
         runCurrent()
-        tasks.tickGate = kotlinx.coroutines.CompletableDeferred()
+        tasks.tickGate = CompletableDeferred()
         tasks.tickFailures.add(RuntimeException("disk"))
         vm.setChecklistItemChecked(ChecklistItemId("x1"), true)
         runCurrent()
 
-        vm.requestCloseEditor()
-        vm.startEditing(other)
+        vm.closeDetail()
+        vm.openTask(other)
         tasks.tickGate?.complete(Unit)
         runCurrent()
 
-        assertEquals(EditorTarget.Existing(other.id), vm.editor.target)
+        assertEquals(other.id, vm.detail.taskId)
         assertNull(vm.uiState.message)
     }
 
     @Test
-    fun aMessageOtherThanAFailedTickSurvivesClosingTheEditor() = runTest {
+    fun aMessageOtherThanAFailedTickSurvivesClosingTheDetailsPage() = runTest {
         val vm = vm()
         val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread")))
-        vm.startEditing(task)
+        vm.openTask(task)
         runCurrent()
         vm.openTaskFromReminder(app.dayflow.task.TaskId("gone"))
         runCurrent()
         assertIs<PlannerMessage.OpenedTaskMissing>(vm.uiState.message)
 
-        vm.requestCloseEditor()
+        vm.closeDetail()
 
-        assertNull(vm.uiState.editor)
+        assertNull(vm.uiState.detail)
         assertIs<PlannerMessage.OpenedTaskMissing>(vm.uiState.message)
     }
 }

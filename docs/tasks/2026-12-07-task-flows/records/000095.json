@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "sequence": 95,
+  "recorded_at": "2026-12-07T20:55:30.908Z",
+  "event": {
+    "type": "delivery",
+    "state": "ready",
+    "evidence_path": "evidence/ci/004/readiness.json",
+    "head_sha": "93600e83b121f093adef87936f2c1c9a06b9146e",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/23",
+    "open_items": [
+      "Owner review and merge of PR #23 (never merged automatically)",
+      "Owner decision on R2 / P-34 item 27 and the other P-34 defaults",
+      "Device checks not run for F001: API 26 and 32, slow or failed checklist load on a device, live 12/24-hour switching, en-GB snackbars and Review headings on Android 16",
+      "Spoken TalkBack (deferred by the owner)"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/ci/004/readiness.json",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "db868fc2afe0d4349bd887a691c325ebe026b2c5e33b3452ea40c536c9a2f4db"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 91,
+  "recorded_at": "2026-12-07T18:56:58.820Z",
+  "event": {
+    "type": "result",
+    "dispatch_id": "D041",
+    "outcome": "completed",
+    "result_path": "follow-ups/F001/agents/041-docs-final-result.md",
+    "runtime_id": "a00037416d355843f"
+  },
+  "evidence": {
+    "path": "follow-ups/F001/agents/041-docs-final-result.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "a43c6e8d1fd641c6337aa8db62bb03f6a828bb3ecfc5ebaa078c605c7344ff56"
+  }
+}

@@ -19,6 +19,7 @@ import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -57,6 +58,8 @@ class ChecklistCompletionReminderTest {
                 contentMode = TaskContentMode.CHECKLIST,
                 checklist = titles.map { ChecklistDraftItem(ChecklistItemId.random(), it) },
             ),
+            h.clock.today(h.zone),
+            TaskId.random(),
         ),
     ).task
 
@@ -171,6 +174,7 @@ class ChecklistCompletionReminderTest {
                     stored.title, stored.categoryId, null, stored.weekStart, null, null, stored.reminderAt,
                     TaskContentMode.CHECKLIST, existing + ChecklistDraftItem(ChecklistItemId.random(), "Adapter"),
                 ),
+                today = h.clock.today(h.zone),
             ),
         )
         reconcile()
@@ -193,6 +197,7 @@ class ChecklistCompletionReminderTest {
                     LocalDateTime.parse("2026-12-08T09:30"), TaskContentMode.CHECKLIST,
                     listOf("Passport", "Charger").map { ChecklistDraftItem(ChecklistItemId.random(), it) },
                 ),
+                today = h.clock.today(h.zone),
             ),
         )
         tick(scheduled.id, "Passport")

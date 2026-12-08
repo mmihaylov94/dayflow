@@ -14,6 +14,7 @@ import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDeleted
@@ -21,6 +22,7 @@ import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -111,7 +113,7 @@ class ListLinkedTaskTest {
         val scheduled = schedule(items[0].id)
 
         val plain = assertIs<TaskCreated>(
-            tasks.createTask(TaskDraft("Write roadmap", Category.WORK_TASKS.id, null, nextWeek)),
+            tasks.createTask(TaskDraft("Write roadmap", Category.WORK_TASKS.id, null, nextWeek), clock.today(), TaskId.random()),
         ).task
 
         assertEquals(plain.copy(id = scheduled.task.id), scheduled.task)
@@ -132,7 +134,7 @@ class ListLinkedTaskTest {
         val (list, items) = features()
         val task = schedule(items[0].id).task
 
-        tasks.editTask(task.id, draftOf(task).copy(title = "Write the v2 roadmap", notes = "with owners"))
+        tasks.editTask(task.id, draftOf(task).copy(title = "Write the v2 roadmap", notes = "with owners"), today = clock.today())
         tasks.moveTasks(setOf(task.id), currentWeek)
 
         val item = itemOf(list.id, items[0].id)
@@ -347,7 +349,7 @@ class ListLinkedTaskTest {
     fun completingTheLinkedTaskDropsItsReminderCandidate() = runTest {
         val (_, items) = features()
         val task = schedule(items[0].id).task
-        tasks.editTask(task.id, draftOf(task).copy(reminderAt = at("2026-12-15T09:00")))
+        tasks.editTask(task.id, draftOf(task).copy(reminderAt = at("2026-12-15T09:00")), today = clock.today())
         assertEquals(listOf(task.id), tasks.reminderCandidates().map { it.id })
 
         lists.setItemChecked(items[0].id, true)
@@ -365,6 +367,7 @@ class ListLinkedTaskTest {
             tasks.editTask(
                 task.id,
                 draftOf(task).copy(contentMode = TaskContentMode.CHECKLIST, notes = null, checklist = titles.map { checklistDraftItem(it) }),
+                today = clock.today(),
             ),
         )
         return Triple(list.id, items[index].id, task.id)
@@ -488,7 +491,7 @@ class ListLinkedTaskTest {
             checklist = checklistOf(taskId).map { ChecklistDraftItem(it.id, it.title, it.sourceListId, it.sourceItemId) },
         )
 
-        assertIs<TaskUpdated>(tasks.editTask(taskId, draft.copy(checklist = draft.checklist + checklistDraftItem("Milk"))))
+        assertIs<TaskUpdated>(tasks.editTask(taskId, draft.copy(checklist = draft.checklist + checklistDraftItem("Milk")), today = clock.today()))
 
         assertNull(tasks.getTask(taskId)?.completedAt, "I5: the new item is unchecked, so the task is not complete")
         assertFalse(itemOf(list, itemId).isChecked)
@@ -617,7 +620,7 @@ class ListLinkedTaskTest {
     fun deletingARecurringLinkedTaskWithFollowingOccurrencesUnlinksTheItem() = runTest {
         val (list, items) = features()
         val task = schedule(items[0].id, week = currentWeek).task
-        tasks.editTask(task.id, draftOf(task).copy(dueDate = date("2026-12-09"), repeat = RepeatRule.WEEKLY))
+        tasks.editTask(task.id, draftOf(task).copy(dueDate = date("2026-12-09"), repeat = RepeatSchedule(RepeatRule.WEEKLY)), today = clock.today())
         tasks.prepareOccurrences(date("2026-12-07"), date("2026-12-31"))
 
         assertIs<TaskDeleted>(tasks.deleteTask(task.id, ChangeScope.THIS_AND_FOLLOWING))
@@ -632,7 +635,7 @@ class ListLinkedTaskTest {
     fun deletingALinkedItemLeavesEveryFieldOfTheTaskUnchanged() = runTest {
         val (_, items) = features()
         val task = schedule(items[0].id).task
-        tasks.editTask(task.id, draftOf(task).copy(notes = "Draft", dueDate = date("2026-12-16"), reminderAt = at("2026-12-15T09:00")))
+        tasks.editTask(task.id, draftOf(task).copy(notes = "Draft", dueDate = date("2026-12-16"), reminderAt = at("2026-12-15T09:00")), today = clock.today())
         tasks.completeTask(task.id)
         val before = harness.database.rawTaskTables()
         val stored = tasks.getTask(task.id)

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 77,
+  "recorded_at": "2026-12-07T18:15:15.647Z",
+  "event": {
+    "type": "result",
+    "dispatch_id": "D034",
+    "outcome": "completed",
+    "result_path": "follow-ups/F001/agents/034-test-writer-gaps-result.md",
+    "runtime_id": "adb6f797408241751"
+  },
+  "evidence": {
+    "path": "follow-ups/F001/agents/034-test-writer-gaps-result.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "fff04e9154f61bae12435e0afe5e2e0a832976849789e9bc7cafee56bc00ed1c"
+  }
+}

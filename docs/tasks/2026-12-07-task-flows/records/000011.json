@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "sequence": 11,
+  "recorded_at": "2026-12-07T11:42:17.400Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D005",
+    "worker_id": "W-planner",
+    "mode": "resume",
+    "role": "kordrun:planner",
+    "runtime_id": "af792e8c3b3963c7b",
+    "profile": null,
+    "phase": "plan",
+    "group": "G1",
+    "dependencies": [],
+    "ownership": [
+      "READ ONLY"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/005-planner-revise-prompt.md",
+    "reason": null,
+    "profile_evidence": {
+      "schema": 1,
+      "role": "planner",
+      "config_record": 1,
+      "configured": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 30
+      },
+      "effective": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 30
+      },
+      "installed": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 30
+      },
+      "requested": null,
+      "in_effect_from": "D001",
+      "in_effect": {
+        "model": {
+          "value": "opus",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "high",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 30,
+          "via": "definition"
+        }
+      },
+      "warnings": [],
+      "profile_change": null
+    }
+  },
+  "evidence": {
+    "path": "agents/005-planner-revise-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "fe23a3e7fa1afa2f863c2914d2d1a0e681f24c51dabc0d386e79b3cc418e9613"
+  }
+}

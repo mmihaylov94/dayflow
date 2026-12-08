@@ -8,17 +8,20 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
-import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.dayflow.planner.AndroidWeekRangeFormat
 import app.dayflow.planner.PlannerText
 import app.dayflow.planner.describeWeekHeader
-import app.dayflow.planner.describeWeekRange
+import app.dayflow.task.WeekStart
+import app.dayflow.task.isoWeekNumber
 import app.dayflow.testing.FakeTaskOperations
 import kotlin.test.assertEquals
 import org.junit.Rule
@@ -26,8 +29,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The compact header's range on a device (AC-18, F-11): on the current week it is a heading named "{range}, current
- * week" with no click action; on any other week it is a button named "{range}, Next week, Return to current week" (or without the relative label two weeks away) that returns.
+ * The compact header's range on a device (AC-TF5, AC-TF6): on every week it is a heading and a button named
+ * "{spoken range}[, relative label], choose week", whose click action has no label, so "choose week" is spoken once
+ * (N1). It opens the week picker on the
+ * viewed week; Show week moves to the selected week and Cancel keeps the original week.
+ *
+ * Names are computed with the platform formatter in the activity's locale, as the app does.
  */
 @RunWith(AndroidJUnit4::class)
 class HeaderSemanticsAcceptanceTest {
@@ -35,75 +42,102 @@ class HeaderSemanticsAcceptanceTest {
     val rule = createAndroidComposeRule<AcceptanceHostActivity>()
 
     private val current = currentWeek()
-    private val currentName = describeWeekHeader(current, current)
-    private val nextName = describeWeekHeader(current.next(), current)
+
+    private val ranges by lazy { AndroidWeekRangeFormat(rule.activity.resources.configuration.locales[0]) }
+
+    private fun headerName(week: WeekStart) = describeWeekHeader(week, current, ranges)
+
+    private fun rowName(week: WeekStart) = PlannerText.weekRowLabel(isoWeekNumber(week), ranges.describe(week))
 
     private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
-    private val hasNoRole = SemanticsMatcher.keyNotDefined(SemanticsProperties.Role)
     private val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
-    private val returnLabel = SemanticsMatcher("click label is ${PlannerText.RETURN_TO_CURRENT_WEEK}") {
-        it.config.getOrNull(SemanticsActions.OnClick)?.label == PlannerText.RETURN_TO_CURRENT_WEEK
+    private val unlabelledClick = SemanticsMatcher("one click action with no label") {
+        val click = it.config.getOrNull(SemanticsActions.OnClick)
+        click != null && click.label == null
     }
 
-    @Test
-    fun currentWeekRangeIsAHeadingWithNoClickAction() {
+    private fun assertSaysChooseWeekOnce(name: String) =
+        assertEquals(1, Regex(PlannerText.CHOOSE_WEEK_ACTION, RegexOption.IGNORE_CASE).findAll(name).count(), name)
+
+    private fun start(): FakeTaskOperations {
         val fake = FakeTaskOperations()
         rule.startApp(fake)
         rule.waitForIdle()
+        return fake
+    }
 
-        assertEquals("${describeWeekRange(current)}, Current week", currentName)
-        val range = rule.onNodeWithContentDescription(currentName)
+    @Test
+    fun theCurrentWeekRangeIsAChooseWeekButton() {
+        start()
+
+        val name = headerName(current)
+        assertEquals("${ranges.describe(current)}, Current week, choose week", name)
+        assertSaysChooseWeekOnce(name)
+        val range = rule.onNodeWithContentDescription(name)
         range.assertIsDisplayed()
-        range.assertContentDescriptionEquals(currentName)
-        range.assertHasNoClickAction()
+        range.assertContentDescriptionEquals(name)
+        range.assertHasClickAction()
+        range.assert(isButton)
         range.assert(isHeading)
-        range.assert(hasNoRole)
+        range.assert(unlabelledClick)
         range.assertHeightIsAtLeast(48.dp)
         captureScreen("header-current-week")
     }
 
     @Test
-    fun tappingTheCurrentWeekRangeChangesNothing() {
-        val fake = FakeTaskOperations()
-        rule.startApp(fake)
-        rule.waitForIdle()
-        val observed = rule.onFake(fake) { observedWeeks.toList() }
-        val prepared = rule.onFake(fake) { preparedRequests.size }
-
-        rule.onNodeWithContentDescription(currentName).performClick()
-        rule.waitForIdle()
-
-        rule.onNodeWithContentDescription(currentName).assertIsDisplayed()
-        assertEquals(observed, rule.onFake(fake) { observedWeeks.toList() }, "no week was selected")
-        assertEquals(prepared, rule.onFake(fake) { preparedRequests.size }, "nothing was prepared again")
-    }
-
-    @Test
-    fun otherWeekRangeIsAReturnButtonThatGoesBackToTheCurrentWeek() {
-        val fake = FakeTaskOperations()
-        rule.startApp(fake)
-        rule.waitForIdle()
-
+    fun anotherWeeksRangeIsAlsoAChooseWeekButtonAndOpensThePickerOnThatWeek() {
+        start()
         rule.onNodeWithContentDescription(PlannerText.NEXT_WEEK_LABEL).performClick()
         rule.waitForIdle()
 
-        assertEquals("${describeWeekRange(current.next())}, Next week, Return to current week", nextName)
-        val away = rule.onNodeWithContentDescription(nextName)
-        away.assertIsDisplayed()
-        away.assertContentDescriptionEquals(nextName)
-        away.assertHasClickAction()
-        away.assert(isButton)
-        away.assert(isHeading)
-        away.assert(returnLabel)
-        away.assertHeightIsAtLeast(48.dp)
-        captureScreen("header-next-week")
+        val name = headerName(current.next())
+        assertEquals("${ranges.describe(current.next())}, Next week, choose week", name)
+        assertSaysChooseWeekOnce(name)
+        val range = rule.onNodeWithContentDescription(name)
+        range.assertHasClickAction()
+        range.assert(isButton)
+        range.assert(isHeading)
+        range.assert(unlabelledClick)
+        range.assertHeightIsAtLeast(48.dp)
 
-        away.performClick()
+        range.performClick()
         rule.waitForIdle()
 
-        val back = rule.onNodeWithContentDescription(currentName)
-        back.assertIsDisplayed()
-        back.assertHasNoClickAction()
-        assertEquals(current, rule.onFake(fake) { observedWeeks.last() })
+        rule.onNodeWithText(PlannerText.CHOOSE_WEEK).assertIsDisplayed()
+        rule.onNodeWithContentDescription(PlannerText.selectedWeek(ranges.describe(current.next()))).assertExists()
+        rule.onNodeWithContentDescription(rowName(current.next())).assertIsSelected()
+        captureScreen("header-week-picker")
+    }
+
+    @Test
+    fun nextWeekThenShowWeekMovesToThatWeek() {
+        val fake = start()
+        rule.onNodeWithContentDescription(headerName(current)).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText(PlannerText.NEXT_WEEK).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(PlannerText.SHOW_WEEK).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithContentDescription(headerName(current.next())).assertIsDisplayed()
+        assertEquals(current.next(), rule.onFake(fake) { observedWeeks.last() })
+    }
+
+    @Test
+    fun cancelKeepsTheOriginalWeek() {
+        val fake = start()
+        val observed = rule.onFake(fake) { observedWeeks.toList() }
+        rule.onNodeWithContentDescription(headerName(current)).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText(PlannerText.NEXT_WEEK).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(PlannerText.CANCEL).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithContentDescription(headerName(current)).assertIsDisplayed()
+        rule.onNodeWithText(PlannerText.SHOW_WEEK).assertDoesNotExist()
+        assertEquals(observed, rule.onFake(fake) { observedWeeks.toList() }, "no week was selected")
     }
 }

@@ -11,17 +11,20 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import app.dayflow.planner.PlannerText
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.testTask
+import kotlin.test.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The bottom bar and the Profile menu on a device (AC-78, AC-80): Inbox and Weekly are selectable tabs, the right-hand
- * item is disabled and named "Unavailable", Categories and Profile settings are disabled menu entries that do nothing
- * when tapped, and Review is enabled with no unfinished tasks and opens its empty state.
+ * The bottom bar and the Profile page on a device (AC-TF9, AC-TF10): Inbox, Weekly and Profile are selectable tabs;
+ * the Profile page shows "Dayflow user", enabled Lists, History and Review rows, disabled Categories, Profile settings
+ * and Log out rows that do nothing when tapped; Back from Review returns to Profile, then to the tab Profile was
+ * opened from.
  */
 @RunWith(AndroidJUnit4::class)
 class NavigationSemanticsAcceptanceTest {
@@ -36,8 +39,13 @@ class NavigationSemanticsAcceptanceTest {
         return fake
     }
 
-    private fun openMenu() {
-        rule.onNodeWithContentDescription(PlannerText.PROFILE).performClick()
+    private fun openProfile() {
+        tab(PlannerText.PROFILE).performClick()
+        rule.waitForIdle()
+    }
+
+    private fun systemBack() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
     }
 
@@ -47,6 +55,7 @@ class NavigationSemanticsAcceptanceTest {
 
         tab(PlannerText.WEEKLY).assertIsSelected()
         tab(PlannerText.INBOX).assertIsNotSelected()
+        tab(PlannerText.PROFILE).assertIsNotSelected()
 
         tab(PlannerText.INBOX).performClick()
         rule.waitForIdle()
@@ -61,54 +70,43 @@ class NavigationSemanticsAcceptanceTest {
     }
 
     @Test
-    fun theRightHandBarItemIsDisabledNamedUnavailableAndTappingItChangesNothing() {
-        val fake = start()
-        val observed = rule.onFake(fake) { observedWeeks.toList() }
-
-        val unavailable = rule.onNodeWithContentDescription(PlannerText.UNAVAILABLE)
-        unavailable.assertIsNotEnabled()
-        unavailable.performClick()
-        rule.waitForIdle()
-
-        tab(PlannerText.WEEKLY).assertIsSelected()
-        tab(PlannerText.INBOX).assertIsNotSelected()
-        unavailable.assertIsNotEnabled()
-        kotlin.test.assertEquals(observed, rule.onFake(fake) { observedWeeks.toList() }, "nothing was observed or changed")
-    }
-
-    @Test
-    fun theProfileMenuListsItsFiveEntriesWithCategoriesAndSettingsDisabled() {
+    fun theProfileTabShowsTheProfilePageWithItsRows() {
         start()
 
-        openMenu()
+        openProfile()
 
+        tab(PlannerText.PROFILE).assertIsSelected()
+        tab(PlannerText.WEEKLY).assertIsNotSelected()
+        rule.onNodeWithText(PlannerText.PROFILE_NAME_FALLBACK).assertExists()
         listOf(PlannerText.MENU_LISTS, PlannerText.MENU_HISTORY, PlannerText.MENU_REVIEW).forEach {
             rule.onNodeWithText(it).assertIsEnabled()
         }
-        listOf(PlannerText.MENU_CATEGORIES, PlannerText.MENU_PROFILE_SETTINGS).forEach {
+        listOf(PlannerText.MENU_CATEGORIES, PlannerText.MENU_PROFILE_SETTINGS, PlannerText.LOG_OUT).forEach {
             rule.onNodeWithText(it).assertIsNotEnabled()
         }
-        captureScreen("navigation-profile-menu")
+        captureScreen("navigation-profile-page")
     }
 
     @Test
-    fun tappingCategoriesOrProfileSettingsChangesNothing() {
+    fun tappingCategoriesProfileSettingsOrLogOutChangesNothing() {
         val fake = start()
-        openMenu()
+        val observed = rule.onFake(fake) { observedWeeks.toList() }
+        openProfile()
 
-        listOf(PlannerText.MENU_CATEGORIES, PlannerText.MENU_PROFILE_SETTINGS).forEach {
+        listOf(PlannerText.MENU_CATEGORIES, PlannerText.MENU_PROFILE_SETTINGS, PlannerText.LOG_OUT).forEach {
             rule.onNodeWithText(it).performClick()
             rule.waitForIdle()
-            tab(PlannerText.WEEKLY).assertIsSelected()
+            tab(PlannerText.PROFILE).assertIsSelected()
             rule.onNodeWithText(PlannerText.MENU_REVIEW).assertIsEnabled()
         }
-        kotlin.test.assertEquals(0, rule.onFake(fake) { createCalls + editCalls + moveCalls })
+        assertEquals(0, rule.onFake(fake) { createCalls + editCalls + moveCalls })
+        assertEquals(observed, rule.onFake(fake) { observedWeeks.toList() }, "nothing was observed or changed")
     }
 
     @Test
     fun reviewIsEnabledWithNoUnfinishedTasksAndOpensItsEmptyState() {
         start()
-        openMenu()
+        openProfile()
 
         rule.onNodeWithText(PlannerText.MENU_REVIEW).assertIsEnabled().performClick()
         rule.waitForIdle()
@@ -119,20 +117,23 @@ class NavigationSemanticsAcceptanceTest {
     }
 
     @Test
-    fun backFromReviewReturnsToTheTabItWasOpenedFromAndBackFromInboxGoesToWeekly() {
+    fun backFromReviewReturnsToProfileThenToTheTabProfileWasOpenedFromThenToWeekly() {
         start(FakeTaskOperations().apply { seed(testTask("i", weekStart = null)) })
         tab(PlannerText.INBOX).performClick()
         rule.waitForIdle()
-        openMenu()
+        openProfile()
         rule.onNodeWithText(PlannerText.MENU_REVIEW).performClick()
         rule.waitForIdle()
 
         rule.onNodeWithContentDescription(PlannerText.BACK).performClick()
         rule.waitForIdle()
+        tab(PlannerText.PROFILE).assertIsSelected()
+        rule.onNodeWithText(PlannerText.PROFILE_NAME_FALLBACK).assertExists()
+
+        systemBack()
         tab(PlannerText.INBOX).assertIsSelected()
 
-        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.waitForIdle()
+        systemBack()
         tab(PlannerText.WEEKLY).assertIsSelected()
     }
 }

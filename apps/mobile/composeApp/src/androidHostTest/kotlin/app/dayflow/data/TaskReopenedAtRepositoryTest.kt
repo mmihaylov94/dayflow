@@ -3,11 +3,13 @@ package app.dayflow.data
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.TasksMoved
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -143,7 +145,7 @@ class TaskReopenedAtRepositoryTest {
         val (task, reopenedAt) = reopenedTask()
         later()
 
-        val edited = assertIs<TaskUpdated>(repository.editTask(task.id, draftOf(task).copy(notes = "Ask about fees"))).task
+        val edited = assertIs<TaskUpdated>(repository.editTask(task.id, draftOf(task).copy(notes = "Ask about fees"), today = harness.clock.today())).task
 
         assertEquals("Ask about fees", edited.notes)
         assertEquals(now(), edited.updatedAt)
@@ -157,7 +159,7 @@ class TaskReopenedAtRepositoryTest {
         later()
 
         val edited = assertIs<TaskUpdated>(
-            repository.editTask(task.id, draftOf(task).copy(reminderAt = at("2026-12-09T10:00"))),
+            repository.editTask(task.id, draftOf(task).copy(reminderAt = at("2026-12-09T10:00")), today = harness.clock.today()),
         ).task
 
         assertEquals(at("2026-12-09T10:00"), edited.reminderAt)
@@ -207,7 +209,7 @@ class TaskReopenedAtRepositoryTest {
         val reopened = harness.taskOn("2026-12-08")
         assertEquals(reopenedAt, reopened.reopenedAt)
         val split = assertIs<TaskUpdated>(
-            repository.editTask(reopened.id, draftOf(reopened).copy(title = "Vitamins"), ChangeScope.THIS_AND_FOLLOWING),
+            repository.editTask(reopened.id, draftOf(reopened).copy(title = "Vitamins"), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()),
         ).task
 
         assertEquals(eighth.id, split.id)
@@ -230,7 +232,7 @@ class TaskReopenedAtRepositoryTest {
         later()
         repository.completeTask(eighth.id)
         val sixth = harness.taskOn("2026-12-06")
-        repository.editTask(sixth.id, draftOf(sixth).copy(repeat = RepeatRule.WEEKLY), ChangeScope.THIS_AND_FOLLOWING)
+        repository.editTask(sixth.id, draftOf(sixth).copy(repeat = RepeatSchedule(RepeatRule.WEEKLY)), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today())
         later()
         repository.reopenTask(eighth.id)
         val reopenedAt = now()
@@ -239,7 +241,7 @@ class TaskReopenedAtRepositoryTest {
 
         val weeklySixth = harness.taskOn("2026-12-06")
         assertIs<TaskUpdated>(
-            repository.editTask(weeklySixth.id, draftOf(weeklySixth).copy(repeat = RepeatRule.DAILY), ChangeScope.THIS_AND_FOLLOWING),
+            repository.editTask(weeklySixth.id, draftOf(weeklySixth).copy(repeat = RepeatSchedule(RepeatRule.DAILY)), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()),
         )
         harness.prepare(today = "2026-12-10", through = "2026-12-20")
 

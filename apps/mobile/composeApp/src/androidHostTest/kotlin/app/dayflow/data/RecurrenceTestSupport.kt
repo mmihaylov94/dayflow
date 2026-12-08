@@ -3,12 +3,14 @@ package app.dayflow.data
 import androidx.room.useReaderConnection
 import app.dayflow.task.Category
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
 import app.dayflow.testing.TestClock
+import app.dayflow.testing.today
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -16,6 +18,7 @@ import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
+import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.plus
 
 internal fun date(text: String): LocalDate = LocalDate.parse(text)
@@ -29,13 +32,16 @@ internal data class SeriesRow(
     val generatedThrough: String,
     val chainId: String,
     val startDate: String,
+    val weekdays: String? = null,
+    val dueOffsetDays: Int? = null,
 )
 
 /**
  * A real file-backed repository for the recurrence tests, driven only through [TaskOperations] plus one raw
  * read of the series table. [clock] is the repository's clock; "today" is always passed to the repository explicitly.
  *
- * [idFactory] can be replaced to make id generation fail, which fails the surrounding write transaction.
+ * [idFactory] gives the ids of created tasks ([create]) and of generated occurrences; it can be replaced to make id
+ * generation fail, which fails the surrounding write transaction.
  */
 internal class RepositoryHarness(start: Instant = Instant.parse("2026-12-05T09:00:00Z")) {
     val databases = TestDatabases()
@@ -75,17 +81,26 @@ internal class RepositoryHarness(start: Instant = Instant.parse("2026-12-05T09:0
     ): TaskDraft {
         val dueDate = due?.let(::date)
         val weekStart = week ?: WeekStart.containing(dueDate ?: date("2026-12-07"))
-        return TaskDraft(title, categoryId, notes, weekStart, dueDate, repeat)
+        return TaskDraft(title, categoryId, notes, weekStart, dueDate, repeat?.let(::RepeatSchedule))
     }
 
-    suspend fun create(draft: TaskDraft): Task = assertIs<TaskCreated>(repository.createTask(draft)).task
+    /**
+     * Creates [draft] with the caller's [today] (default: the clock's date). A Daily or Choose-days series starts from
+     * it (plan revision 003 section A), so a test whose series existed before the clock's date passes that date.
+     */
+    suspend fun create(draft: TaskDraft, today: LocalDate = clock.today()): Task =
+        assertIs<TaskCreated>(repository.createTask(draft, today, idFactory())).task
 
     /** Creates a weekly series whose first occurrence is due on [due]. Nothing beyond that row is generated. */
     suspend fun createWeekly(due: String, title: String = "Water plants", notes: String? = null): Task =
         create(draft(title = title, notes = notes, due = due, repeat = RepeatRule.WEEKLY))
 
-    suspend fun createDaily(due: String, title: String = "Take vitamins"): Task =
-        create(draft(title = title, due = due, repeat = RepeatRule.DAILY))
+    /**
+     * Creates a daily series due on [due], created on [today] (default: the clock's date). Its first week, from
+     * max(the due week's Monday, [today]) to that week's Sunday, is generated at once (plan revision 003 section A).
+     */
+    suspend fun createDaily(due: String, title: String = "Take vitamins", today: String? = null): Task =
+        create(draft(title = title, due = due, repeat = RepeatRule.DAILY), today?.let(::date) ?: clock.today())
 
     suspend fun prepare(today: String, through: String) = repository.prepareOccurrences(date(today), date(through))
 
@@ -111,7 +126,8 @@ internal class RepositoryHarness(start: Instant = Instant.parse("2026-12-05T09:0
 
     suspend fun series(): List<SeriesRow> = database.useReaderConnection { connection ->
         connection.usePrepared(
-            "SELECT id, repeat_rule, anchor_date, until_date, generated_through, chain_id, start_date FROM task_series ORDER BY id",
+            "SELECT id, repeat_rule, anchor_date, until_date, generated_through, chain_id, start_date, weekdays, " +
+                "due_offset_days FROM task_series ORDER BY id",
         ) { statement ->
             buildList {
                 while (statement.step()) {
@@ -124,6 +140,8 @@ internal class RepositoryHarness(start: Instant = Instant.parse("2026-12-05T09:0
                             generatedThrough = statement.getText(4),
                             chainId = statement.getText(5),
                             startDate = statement.getText(6),
+                            weekdays = if (statement.isNull(7)) null else statement.getText(7),
+                            dueOffsetDays = if (statement.isNull(8)) null else statement.getLong(8).toInt(),
                         ),
                     )
                 }
@@ -199,5 +217,6 @@ internal suspend fun RepositoryHarness.assertChainInvariant(stage: String = "") 
 private fun onGrid(piece: SeriesRow, day: LocalDate): Boolean = when (RepeatRule.fromId(piece.repeatRule)) {
     RepeatRule.DAILY -> true
     RepeatRule.WEEKLY -> date(piece.anchorDate).daysUntil(day) % 7 == 0
+    RepeatRule.WEEKDAYS -> day.dayOfWeek.isoDayNumber in checkNotNull(piece.weekdays).split(',').map(String::toInt)
     null -> error("Unknown repeat rule ${piece.repeatRule}")
 }

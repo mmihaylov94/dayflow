@@ -5,12 +5,14 @@ import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskDeleted
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.TasksMoved
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -66,7 +68,7 @@ class TaskChecklistRecurrenceTest {
     }
 
     private suspend fun edit(row: Task, scope: ChangeScope, change: (TaskDraft) -> TaskDraft): Task =
-        assertIs<TaskUpdated>(repository.editTask(row.id, change(harness.checklistDraftOf(row)), scope)).task
+        assertIs<TaskUpdated>(repository.editTask(row.id, change(harness.checklistDraftOf(row)), scope, harness.clock.today())).task
 
     // Creation point 1: a repeating create
 
@@ -178,11 +180,11 @@ class TaskChecklistRecurrenceTest {
         val draft = harness.checklistDraftOf(task).let {
             it.copy(
                 dueDate = date("2026-12-09"),
-                repeat = RepeatRule.WEEKLY,
+                repeat = RepeatSchedule(RepeatRule.WEEKLY),
                 checklist = listOf(it.checklist[0], it.checklist[1].copy(title = "Free-range eggs"), ChecklistDraftItem(ChecklistItemId.random(), "Milk")),
             )
         }
-        val saved = assertIs<TaskUpdated>(repository.editTask(task.id, draft)).task
+        val saved = assertIs<TaskUpdated>(repository.editTask(task.id, draft, today = harness.clock.today())).task
         harness.prepare("2026-12-05", "2026-12-23")
 
         assertEquals(listOf("Bread", "Free-range eggs", "Milk"), templateOf(saved), "the draft's structure, not the row's old items")
@@ -201,7 +203,7 @@ class TaskChecklistRecurrenceTest {
         val task = harness.create(harness.draft(title = "Plain", notes = "text"))
 
         val saved = assertIs<TaskUpdated>(
-            repository.editTask(task.id, harness.draft(title = "Plain", notes = "text", due = "2026-12-09", repeat = RepeatRule.WEEKLY)),
+            repository.editTask(task.id, harness.draft(title = "Plain", notes = "text", due = "2026-12-09", repeat = RepeatRule.WEEKLY), today = harness.clock.today()),
         ).task
 
         assertEquals(mapOf(saved.occurrence!!.seriesId.value to "notes"), harness.database.rawSeriesModes())
@@ -222,9 +224,9 @@ class TaskChecklistRecurrenceTest {
 
         // Edit the stopped row, then re-enable the repeat in the same save.
         val draft = harness.checklistDraftOf(stopped).let {
-            it.copy(repeat = RepeatRule.WEEKLY, checklist = listOf(it.checklist[0].copy(title = "Sourdough"), ChecklistDraftItem(ChecklistItemId.random(), "Coffee")))
+            it.copy(repeat = RepeatSchedule(RepeatRule.WEEKLY), checklist = listOf(it.checklist[0].copy(title = "Sourdough"), ChecklistDraftItem(ChecklistItemId.random(), "Coffee")))
         }
-        val restarted = assertIs<TaskUpdated>(repository.editTask(stopped.id, draft)).task
+        val restarted = assertIs<TaskUpdated>(repository.editTask(stopped.id, draft, today = harness.clock.today())).task
         generate("2026-12-31")
 
         assertEquals(listOf("Sourdough", "Coffee"), templateOf(restarted), "the draft's structure")
@@ -278,6 +280,7 @@ class TaskChecklistRecurrenceTest {
                 individual.id,
                 harness.checklistDraftOf(individual).copy(dueDate = date("2026-12-12")),
                 ChangeScope.THIS_AND_FOLLOWING,
+                harness.clock.today(),
             ),
         ).task
         harness.prepare("2026-12-05", "2027-01-02")
@@ -301,6 +304,7 @@ class TaskChecklistRecurrenceTest {
                 second.id,
                 harness.checklistDraftOf(second).copy(contentMode = TaskContentMode.NOTES, checklist = emptyList(), notes = "Just buy it"),
                 ChangeScope.THIS_AND_FOLLOWING,
+                harness.clock.today(),
             ),
         ).task
         generate()

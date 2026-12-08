@@ -16,11 +16,13 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.dayflow.planner.LocalTaskDateFormat
 import app.dayflow.planner.RowDateStyle
 import app.dayflow.planner.TaskRow
 import app.dayflow.planner.WeekdayNames
 import app.dayflow.task.Task
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.testTask
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -50,15 +52,17 @@ class CompactRowAcceptanceTest {
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
                 MaterialTheme {
                     Box(Modifier.width(width.dp)) {
-                        TaskRow(
-                            task = task,
-                            today = today,
-                            isPending = false,
-                            dateStyle = style,
-                            weekdayNames = WeekdayNames.English,
-                            onOpenTask = {},
-                            onSetCompleted = { _, _ -> },
-                        )
+                        CompositionLocalProvider(LocalTaskDateFormat provides EnglishTaskDateFormat) {
+                            TaskRow(
+                                task = task,
+                                today = today,
+                                isPending = false,
+                                dateStyle = style,
+                                weekdayNames = WeekdayNames.English,
+                                onOpenTask = {},
+                                onSetCompleted = { _, _ -> },
+                            )
+                        }
                     }
                 }
             }

@@ -39,6 +39,15 @@ import androidx.sqlite.execSQL
  *   ([AutoMigration]) as two `ALTER TABLE ... ADD COLUMN` and the `CREATE` statements. The trip tables
  *   `checklist_trips` and `checklist_trip_items` stay in the schema with their rows unchanged (C-2); nothing reads or
  *   writes them.
+ * - Version 7: `task_series.weekdays` (nullable ascending ISO day numbers, `1,3,5`, for the `weekdays` rule) and
+ *   `task_series.due_offset_days` (nullable; null is an undated series), and the editor draft tables `editor_draft` and
+ *   `editor_draft_items`. Room generates the 6 -> 7 migration ([AutoMigration]) as two `ALTER TABLE ... ADD COLUMN` and
+ *   two `CREATE TABLE` statements; [Migration6To7Spec] then sets `due_offset_days = 0` on every existing series, so each
+ *   keeps generating occurrences due on their own date. `tasks` is not rebuilt and the draft tables start empty.
+ * - Version 8: `editor_draft.checklist_pending` (INTEGER NOT NULL DEFAULT 0): the draft was written while the edited
+ *   task's checklist was unknown (F001 FU2). Room generates the 7 -> 8 migration ([AutoMigration]) as one
+ *   `ALTER TABLE ... ADD COLUMN`, so a stored version 7 draft and its items stay and read as not pending. Version 7 was
+ *   published (PR head 0496a0d), so its schema is never changed in place.
  */
 @Database(
     entities = [
@@ -50,8 +59,10 @@ import androidx.sqlite.execSQL
         ChecklistTripItemEntity::class,
         TaskChecklistItemEntity::class,
         SeriesChecklistItemEntity::class,
+        EditorDraftEntity::class,
+        EditorDraftItemEntity::class,
     ],
-    version = 6,
+    version = 8,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -59,6 +70,8 @@ import androidx.sqlite.execSQL
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6, spec = Migration5To6Spec::class),
+        AutoMigration(from = 6, to = 7, spec = Migration6To7Spec::class),
+        AutoMigration(from = 7, to = 8),
     ],
 )
 @ConstructedBy(DayflowDatabaseConstructor::class)
@@ -68,6 +81,8 @@ abstract class DayflowDatabase : RoomDatabase() {
     abstract fun listDao(): ListDao
 
     abstract fun taskChecklistDao(): TaskChecklistDao
+
+    abstract fun editorDraftDao(): EditorDraftDao
 }
 
 /**
@@ -78,6 +93,17 @@ abstract class DayflowDatabase : RoomDatabase() {
 class Migration5To6Spec : AutoMigrationSpec {
     override fun onPostMigrate(connection: SQLiteConnection) {
         connection.execSQL("UPDATE lists SET kind = 'checklist' WHERE kind = 'shopping'")
+    }
+}
+
+/**
+ * The data step of the 6 -> 7 migration: every version 6 series is dated, each occurrence due on its own date, so it
+ * gets `due_offset_days = 0` and keeps generating exactly what version 6 generated. Runs on the migration's connection
+ * inside its transaction, like [Migration5To6Spec], so a failure leaves the file at version 6.
+ */
+class Migration6To7Spec : AutoMigrationSpec {
+    override fun onPostMigrate(connection: SQLiteConnection) {
+        connection.execSQL("UPDATE task_series SET due_offset_days = 0")
     }
 }
 

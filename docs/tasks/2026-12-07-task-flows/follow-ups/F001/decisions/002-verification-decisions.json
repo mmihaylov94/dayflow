@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "rules": [
+    {"id": "shared-kotlin", "applies": true, "reason": "F001 changes the shared reminder rule (splitReminder, startReminder) in task/Recurrence.kt and adds the TaskDateFormat interface."},
+    {"id": "storage", "applies": true, "reason": "Schema v8 with AutoMigration 7 to 8 adds editor_draft.checklist_pending; the repository split and series start reminders changed."},
+    {"id": "shared-ui", "applies": true, "reason": "Editor draft recovery while the checklist is unknown, locale task dates and the recurrence pills changed in shared Compose and the ViewModel."},
+    {"id": "gradle-config", "applies": false, "reason": "No Gradle, version catalog, dependency or source-set file changed since the published head 4b54a9a; android-build is added below for lint, schema export and device-test APK compilation instead."},
+    {"id": "workflow-tooling", "applies": false, "reason": "No tools/workflow, .claude or Kordrun configuration file changed in F001."},
+    {"id": "prose", "applies": true, "reason": "DECISIONS (D-69, amended D-62, D-65 to D-67, P-34, P-35), V1_SPEC (AC-TF39 to AC-TF43), DATA_MODEL, ARCHITECTURE, DESIGN, README, AGENTS, CLAUDE and ROADMAP were updated by the docs updater and checked by the coordinator against the code, the device evidence and the reviewer's closure."}
+  ],
+  "manual_acceptance": [
+    {"id": "android-ui", "applies": true, "reason": "Android UI changes: the F001 device walks, the prototype comparison and the final-build pill, upgrade and device-test results are recorded in follow-ups/F001/evidence/002-device-verification.md with screenshots."}
+  ],
+  "docs": [
+    {"path": "docs/ROADMAP.md", "applies": true, "reason": "The task flows entry now notes the F001 fixes and schema v8."},
+    {"path": "docs/IMPLEMENTATION_PLAN.md", "applies": false, "reason": "It has no section that this change supersedes; verification is in the task audit."},
+    {"path": "docs/DATA_MODEL.md", "applies": true, "reason": "Schema v8, checklist_pending and the explicit and inherited reminder rule."},
+    {"path": "docs/ARCHITECTURE.md", "applies": true, "reason": "TaskDateFormat and LocalTaskDateFormat were added and the draft recovery path changed."},
+    {"path": "docs/DESIGN.md", "applies": true, "reason": "Android UI work: locale dates and the recurrence pills."},
+    {"path": "docs/CI.md", "applies": false, "reason": "No CI or required-check change."},
+    {"path": "docs/CLAUDE_WORKFLOW.md", "applies": false, "reason": "No workflow change."},
+    {"path": "docs/WORKFLOW_EXECUTION.md", "applies": false, "reason": "No workflow change."},
+    {"path": "docs/WORKFLOW_AUDIT_RECORDS.md", "applies": false, "reason": "No audit tooling change."},
+    {"path": "docs/AGENT_AUDIT.md", "applies": false, "reason": "No agent audit change."}
+  ],
+  "additional_commands": ["android-build"]
+}

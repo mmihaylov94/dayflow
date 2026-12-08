@@ -17,7 +17,6 @@ import app.dayflow.planner.PlannerText
 import app.dayflow.task.Category
 import app.dayflow.task.Task
 import app.dayflow.task.TaskDraft
-import app.dayflow.task.TaskId
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.testTask
 import java.io.IOException
@@ -125,8 +124,12 @@ class RetryAcceptanceTest {
         assertEquals(2, rule.onFake(fake) { createCalls }, "createTask calls after one Retry")
         assertEquals(0, rule.onFake(fake) { editCalls }, "editTask calls")
         assertEquals(listOf(expectedDraft, expectedDraft), rule.onFake(fake) { savedDrafts.toList() }, "drafts sent")
+        // The editor generates the new task's id once when it opens; the retry sends the same id.
+        val createIds = rule.onFake(fake) { createIds.toList() }
+        assertEquals(2, createIds.size, "ids sent")
+        assertEquals(createIds[0], createIds[1], "the retry reuses the editor's id")
         val created = Task(
-            id = TaskId("task-0001"),
+            id = createIds[0],
             title = "Plan the week",
             category = Category.FITNESS,
             notes = "Three runs",
@@ -149,8 +152,7 @@ class RetryAcceptanceTest {
         }
         start(fake)
 
-        rule.onNodeWithText("Alpha task").performClick()
-        rule.awaitText(PlannerText.EDIT_TASK)
+        rule.openEditorFromRow("Alpha task")
         rule.editorField("Title").performTextReplacement("Alpha renamed")
         rule.waitForIdle()
         rule.onNodeWithText(PlannerText.SAVE).performClick()
@@ -180,6 +182,10 @@ class RetryAcceptanceTest {
             rule.onFake(fake) { tasks.toList() },
             "stored task after Retry",
         )
+        // Save returns to the updated details page; Back returns to the week.
+        rule.awaitText(PlannerText.TASK_DETAILS)
+        rule.onNodeWithContentDescription(PlannerText.BACK).performClick()
+        rule.awaitNoText(PlannerText.TASK_DETAILS)
         rule.onNodeWithText("Alpha renamed").assertIsDisplayed()
         rule.onNodeWithText("Alpha task").assertDoesNotExist()
         captureScreen("r3-after-retry")
@@ -195,9 +201,9 @@ class RetryAcceptanceTest {
         }
         start(fake)
 
-        rule.onNodeWithText("Alpha task").performClick()
-        rule.awaitText(PlannerText.EDIT_TASK)
-        rule.onNodeWithContentDescription(PlannerText.DELETE_TASK_LABEL).performScrollTo().performClick()
+        rule.openEditorFromRow("Alpha task")
+        rule.expandMore()
+        rule.onNodeWithText(PlannerText.DELETE_TASK).performScrollTo().performClick()
         rule.awaitText(PlannerText.DELETE_CONFIRM_MESSAGE)
         rule.onNodeWithText(PlannerText.DELETE).performClick()
         rule.awaitText(PlannerText.DELETE_FAILED)

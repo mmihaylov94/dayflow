@@ -5,6 +5,7 @@ import android.content.Intent
 import app.dayflow.task.ReconcileReason
 import app.dayflow.task.Task
 import app.dayflow.task.TaskDraft
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -65,7 +66,7 @@ class ReminderFollowUpF001Test {
         val (task, intent) = pendingAt1000()
 
         h.clock.now = instant("2026-12-07T10:01:00Z")
-        h.repository.editTask(task.id, draft(task, notes = "Ask about fees"))
+        h.repository.editTask(task.id, draft(task, notes = "Ask about fees"), today = h.clock.today(h.zone))
         h.reconciler.reconcile(ReconcileReason.DataChanged)
         oldAlarmArrives(intent)
 
@@ -84,7 +85,7 @@ class ReminderFollowUpF001Test {
         val alarm = assertNotNull(h.alarmFor(task.id))
 
         h.clock.now = instant("2026-12-07T10:01:00Z")
-        h.repository.editTask(task.id, draft(task, notes = "Ask about fees"))
+        h.repository.editTask(task.id, draft(task, notes = "Ask about fees"), today = h.clock.today(h.zone))
         h.reconciler.reconcile(ReconcileReason.DataChanged)
         h.clock.now = instant("2026-12-07T10:05:00Z")
         h.fire(alarm)
@@ -144,7 +145,7 @@ class ReminderFollowUpF001Test {
         val (task, intent) = pendingAt1000()
 
         h.clock.now = instant("2026-12-07T10:01:00Z")
-        h.repository.editTask(task.id, draft(task, reminder = null))
+        h.repository.editTask(task.id, draft(task, reminder = null), today = h.clock.today(h.zone))
         h.reconciler.reconcile(ReconcileReason.DataChanged)
         oldAlarmArrives(intent)
 
@@ -158,7 +159,7 @@ class ReminderFollowUpF001Test {
         val (task, intent) = pendingAt1000()
 
         h.clock.now = instant("2026-12-07T10:01:00Z")
-        h.repository.editTask(task.id, draft(task, reminder = LocalDateTime.parse("2026-12-08T10:00")))
+        h.repository.editTask(task.id, draft(task, reminder = LocalDateTime.parse("2026-12-08T10:00")), today = h.clock.today(h.zone))
         h.reconciler.reconcile(ReconcileReason.DataChanged)
         oldAlarmArrives(intent)
 
@@ -184,7 +185,7 @@ class ReminderFollowUpF001Test {
         assertEquals(2, h.posts.get())
 
         h.clock.now = instant("2026-12-07T10:01:00Z")
-        h.repository.editTask(a.id, draft(a, reminder = LocalDateTime.parse("2026-12-08T10:00")))
+        h.repository.editTask(a.id, draft(a, reminder = LocalDateTime.parse("2026-12-08T10:00")), today = h.clock.today(h.zone))
         h.reconciler.reconcile(ReconcileReason.DataChanged)
 
         assertNull(h.notificationOf(a.id), "A's old notification is gone once its reminder changed")
@@ -224,7 +225,7 @@ class ReminderFollowUpF001Test {
         assertEquals(1, h.posts.get())
 
         h.clock.now = instant("2026-12-07T09:30:00Z")
-        h.repository.editTask(b.id, draft(b, reminder = LocalDateTime.parse("2026-12-08T09:00")))
+        h.repository.editTask(b.id, draft(b, reminder = LocalDateTime.parse("2026-12-08T09:00")), today = h.clock.today(h.zone))
         h.reconciler.reconcile(reason)
 
         assertEquals(2, h.posts.get(), "A's missed reminder is posted by the $reason check")

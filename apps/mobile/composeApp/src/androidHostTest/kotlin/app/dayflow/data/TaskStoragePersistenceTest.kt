@@ -13,6 +13,7 @@ import app.dayflow.task.TaskUpdated
 import app.dayflow.task.TasksMoved
 import app.dayflow.task.WeekStart
 import app.dayflow.testing.TestClock
+import app.dayflow.testing.today
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -49,7 +50,7 @@ class TaskStoragePersistenceTest {
         weekStart: WeekStart = week,
     ) = TaskDraft(title, categoryId, notes, weekStart)
 
-    private suspend fun TaskRepository.create(draft: TaskDraft): Task = assertIs<TaskCreated>(createTask(draft)).task
+    private suspend fun TaskRepository.create(draft: TaskDraft): Task = assertIs<TaskCreated>(createTask(draft, clock.today(), TaskId.random())).task
 
     private suspend fun TaskRepository.snapshot(weekStart: WeekStart): List<Task> =
         awaitMatching(observeWeek(weekStart)) { true }
@@ -68,7 +69,7 @@ class TaskStoragePersistenceTest {
         val edited = repository.create(draft("Buy milk", categoryId = Category.SHOPPING.id))
         clock.advanceBy(1.minutes)
         assertIs<TaskUpdated>(
-            repository.editTask(edited.id, draft("Buy oat milk", categoryId = Category.SHOPPING.id, notes = null)),
+            repository.editTask(edited.id, draft("Buy oat milk", categoryId = Category.SHOPPING.id, notes = null), today = clock.today()),
         )
         val completed = repository.create(draft("Run 5k", categoryId = Category.FITNESS.id))
         clock.advanceBy(1.minutes)

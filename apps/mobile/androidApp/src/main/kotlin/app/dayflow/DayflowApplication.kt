@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import androidx.core.net.toUri
 import app.dayflow.data.DayflowStorage
+import app.dayflow.data.EditorDraftStore
 import app.dayflow.data.ListRepository
 import app.dayflow.data.TaskRepository
 import app.dayflow.data.createDayflowStorage
@@ -23,8 +24,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Holds the process-wide [TaskRepository], [ListRepository] (sharing one database, [createDayflowStorage]) and
- * [ReminderReconciler]. `MainActivity` passes the repositories to the shared UI; the reminder receivers reach the
+ * Holds the process-wide [TaskRepository], [ListRepository] and [EditorDraftStore] (sharing one database,
+ * [createDayflowStorage]) and [ReminderReconciler]. `MainActivity` passes the repositories to the shared UI; the reminder receivers reach the
  * reconciler through [ReminderHost].
  *
  * At process start it observes the reminder candidates in the background: the first emission runs the start-up check
@@ -38,6 +39,9 @@ class DayflowApplication : Application(), ReminderHost {
     val taskRepository: TaskRepository get() = storage.tasks
 
     val listRepository: ListRepository get() = storage.lists
+
+    /** The process-wide task-editor draft store; it shares the repositories' database and lock-serialises writes. */
+    val editorDraftStore: EditorDraftStore get() = storage.drafts
 
     override val reminderReconciler: ReminderReconciler by lazy {
         ReminderReconciler(

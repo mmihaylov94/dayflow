@@ -7,12 +7,14 @@ import app.dayflow.lists.ListKind
 import app.dayflow.lists.ListNotFound
 import app.dayflow.task.Category
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -346,7 +348,7 @@ class ListImportTest {
         val (list, _) = harness.listWith(ListKind.LIST, name = "Ideas")
         import(list.id, setOf(f.dec14Task.id))
 
-        tasks.editTask(f.dec14Task.id, draftOf(f.dec14Task).copy(title = "Renamed"))
+        tasks.editTask(f.dec14Task.id, draftOf(f.dec14Task).copy(title = "Renamed"), today = clock.today())
         tasks.deleteTask(f.dec14Task.id)
 
         assertEquals(listOf("Dec 14 task"), harness.titles(list.id))
@@ -360,13 +362,15 @@ class ListImportTest {
         // A weekly series with a reminder template, generated ahead, a reopened task and an Inbox task with a deadline and reminder.
         val series = assertIs<TaskCreated>(
             tasks.createTask(
-                TaskDraft("Water plants", Category.RANDOM.id, "Ficus", dec7, date("2026-12-09"), RepeatRule.WEEKLY, at("2026-12-08T18:30")),
+                TaskDraft("Water plants", Category.RANDOM.id, "Ficus", dec7, date("2026-12-09"), RepeatSchedule(RepeatRule.WEEKLY), at("2026-12-08T18:30")),
+                clock.today(),
+                TaskId.random(),
             ),
         ).task
         clock.advanceBy(1.minutes)
         tasks.prepareOccurrences(date("2026-12-07"), date("2026-12-31"))
         val inbox = harness.task("Call the bank", week = null, due = "2026-12-20")
-        tasks.editTask(inbox.id, draftOf(inbox).copy(reminderAt = at("2026-12-19T09:00")))
+        tasks.editTask(inbox.id, draftOf(inbox).copy(reminderAt = at("2026-12-19T09:00")), today = clock.today())
         tasks.completeTask(f.dec7OpenB.id)
         clock.advanceBy(1.minutes)
         tasks.reopenTask(f.dec7OpenB.id)

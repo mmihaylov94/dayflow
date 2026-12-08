@@ -7,6 +7,7 @@ import app.dayflow.lists.ListKind
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.EnglishWeekRangeFormat
 import app.dayflow.testing.testTask
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -218,7 +219,7 @@ class ListsRowsTest {
     @Test
     fun theImportSnackbarReportsEveryCountOfTheSelection() {
         fun text(added: Int, already: Int, repeated: Int = 0, missing: Int = 0) =
-            ListsText.messageText(ListsMessage.Imported(1, added, already, repeated, missing))
+            ListsText.messageText(ListsMessage.Imported(1, added, already, repeated, missing), EnglishWeekRangeFormat)
 
         assertEquals("Added 2 items. Skipped 1: 1 already on the list.", text(2, 1))
         assertEquals("Added 1 item.", text(1, 0))

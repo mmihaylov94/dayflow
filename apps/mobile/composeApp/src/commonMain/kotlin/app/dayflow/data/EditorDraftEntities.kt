@@ -1,0 +1,59 @@
+package app.dayflow.data
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+/** The fixed primary key of the one `editor_draft` row. */
+internal const val EDITOR_DRAFT_ID: Int = 1
+
+/**
+ * The `editor_draft` table (schema v7, [checklistPending] since v8): at most one row, with the fixed [id]
+ * [EDITOR_DRAFT_ID], written by replacing it. It mirrors [EditorDraft]; every value is a stable id or an ISO-8601
+ * string, never an enum name or ordinal.
+ *
+ * - [targetTaskId] is the edited task, [newTaskId] the id pre-generated for a new task.
+ * - [editorReturn] and [detailReturn] are [EditorReturn] ids; [tab] an [EditorDraftTab] id; [listId] a list id.
+ * - [viewedWeek], [weekStart] and [initialWeekStart] are Mondays; [dueDate] a date; [reminderAt] `yyyy-MM-ddTHH:mm`.
+ * - [categoryId] and [initialCategoryId] are `Category` ids; [contentMode] a `TaskContentMode` id; [repeatRule] a
+ *   `RepeatRule` id and [weekdays] ascending ISO day numbers joined by commas, kept even while empty is invalid.
+ * - [moreExpanded] is stored as 0 or 1; [updatedAt] is epoch milliseconds UTC.
+ * - [checklistPending] (`checklist_pending`, schema v8, 0 or 1, default 0, so a version 7 row reads as not pending) is
+ *   [EditorDraft.checklistPending]: the edited task's checklist was unknown when the draft was written, so the row has
+ *   no items.
+ */
+@Entity(tableName = "editor_draft")
+data class EditorDraftEntity(
+    @PrimaryKey val id: Int = EDITOR_DRAFT_ID,
+    @ColumnInfo(name = "target_task_id") val targetTaskId: String?,
+    @ColumnInfo(name = "new_task_id") val newTaskId: String?,
+    @ColumnInfo(name = "editor_return") val editorReturn: String,
+    @ColumnInfo(name = "detail_return") val detailReturn: String?,
+    @ColumnInfo(name = "list_id") val listId: String?,
+    val tab: String,
+    @ColumnInfo(name = "viewed_week") val viewedWeek: String,
+    val title: String,
+    @ColumnInfo(name = "category_id") val categoryId: String,
+    val notes: String,
+    @ColumnInfo(name = "content_mode") val contentMode: String,
+    @ColumnInfo(name = "week_start") val weekStart: String?,
+    @ColumnInfo(name = "due_date") val dueDate: String?,
+    @ColumnInfo(name = "repeat_rule") val repeatRule: String?,
+    val weekdays: String?,
+    @ColumnInfo(name = "reminder_at") val reminderAt: String?,
+    @ColumnInfo(name = "more_expanded") val moreExpanded: Boolean,
+    @ColumnInfo(name = "initial_category_id") val initialCategoryId: String,
+    @ColumnInfo(name = "initial_week_start") val initialWeekStart: String?,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "checklist_pending", defaultValue = "0") val checklistPending: Boolean = false,
+)
+
+/** One subtask row of the draft, in [position] order; [itemId] is the draft item's stable id. */
+@Entity(tableName = "editor_draft_items")
+data class EditorDraftItemEntity(
+    @PrimaryKey @ColumnInfo(name = "item_id") val itemId: String,
+    val position: Int,
+    val title: String,
+    @ColumnInfo(name = "source_list_id") val sourceListId: String?,
+    @ColumnInfo(name = "source_item_id") val sourceItemId: String?,
+)

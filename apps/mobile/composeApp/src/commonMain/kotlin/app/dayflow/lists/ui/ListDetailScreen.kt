@@ -57,6 +57,7 @@ import app.dayflow.planner.CategoryChooserSheet
 import app.dayflow.planner.FailedBody
 import app.dayflow.planner.ListMaxContentWidth
 import app.dayflow.planner.ListScreen
+import app.dayflow.planner.LocalWeekRangeFormat
 import app.dayflow.planner.LoadingBody
 import app.dayflow.planner.PlannerIcons
 import app.dayflow.planner.PlannerText
@@ -314,7 +315,7 @@ private fun ItemRowContent(
             )
             if (link != null) {
                 Text(
-                    text = ListsText.scheduledLabel(link),
+                    text = ListsText.scheduledLabel(link, LocalWeekRangeFormat.current),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -36,8 +36,7 @@ import app.dayflow.planner.FailedBody
 import app.dayflow.planner.ListMaxContentWidth
 import app.dayflow.planner.ListScreen
 import app.dayflow.planner.LoadingBody
-import app.dayflow.planner.describeWeekRange
-import app.dayflow.planner.formatWeekRangeForDisplay
+import app.dayflow.planner.LocalWeekRangeFormat
 import app.dayflow.planner.PlannerText
 import app.dayflow.task.Task
 import app.dayflow.theme.DayflowTextStyles
@@ -120,9 +119,10 @@ internal fun ImportTasksScreen(
 /** A group heading: "Inbox" or the week range, and the number of tasks, spoken as one heading. */
 @Composable
 private fun ImportGroupHeader(header: ImportRow.Header) {
+    val ranges = LocalWeekRangeFormat.current
     val (text, spoken) = when (val group = header.group) {
         ImportGroup.Inbox -> PlannerText.INBOX to PlannerText.INBOX
-        is ImportGroup.Week -> formatWeekRangeForDisplay(group.week) to describeWeekRange(group.week)
+        is ImportGroup.Week -> ranges.formatForDisplay(group.week) to ranges.describe(group.week)
     }
     Row(
         modifier = Modifier

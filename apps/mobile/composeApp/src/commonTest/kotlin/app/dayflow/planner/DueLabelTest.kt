@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.EnglishTaskDateFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -7,16 +8,29 @@ import kotlinx.datetime.LocalDate
 
 /**
  * Text of the due label on a task row (D3, AC-21). The separator in the overdue label is a middle dot, U+00B7, with
- * ordinary spaces around it. Colour is never the only signal, so every state has its own wording.
+ * ordinary spaces around it. Colour is never the only signal, so every state has its own wording. Dates come from a
+ * [TaskDateFormat] (F001 FU3); the cases use the en-GB-shaped test instance, and the platform's locales are checked in
+ * `AndroidTaskDateFormatTest`.
  */
 class DueLabelTest {
 
     private val today = LocalDate.parse("2026-12-05") // Saturday
 
     private fun label(due: String, completed: Boolean = false, today: LocalDate = this.today) =
-        formatDueLabel(LocalDate.parse(due), today, completed)
+        formatDueLabel(LocalDate.parse(due), today, completed, EnglishTaskDateFormat)
 
     private val overdue = "Overdue · "
+
+    @Test
+    fun everyDateComesFromTheFormatterWithTheYearOnlyWhenItDiffers() {
+        val dates = app.dayflow.testing.TaggingTaskDateFormat
+        assertEquals("Due wdm(2026-12-11)", formatDueLabel(LocalDate.parse("2026-12-11"), today, false, dates))
+        assertEquals("Overdue · dm(2026-12-04)", formatDueLabel(LocalDate.parse("2026-12-04"), today, false, dates))
+        assertEquals("Due wdm+y(2027-01-01)", formatDueLabel(LocalDate.parse("2027-01-01"), today, false, dates))
+        assertEquals("Overdue · dm+y(2025-12-30)", formatDueLabel(LocalDate.parse("2025-12-30"), today, false, dates))
+        assertEquals("Due wdm(2026-12-04)", formatDueLabel(LocalDate.parse("2026-12-04"), today, true, dates))
+        assertEquals("Due today", formatDueLabel(today, today, false, dates), "the app's own words stay English")
+    }
 
     @Test
     fun todayIsDueToday() {

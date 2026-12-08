@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -99,14 +98,17 @@ private val ShortWindowHeight = 480.dp
 /** The list panel's rounded upper corners, showing against the header colour behind it. */
 private val PanelShape = ListPanelShape
 
-/** The header range's pill-shaped touch target, so its focus and pressed states match the pill buttons. */
-private val RangeShape = RoundedCornerShape(24.dp)
+/**
+ * The header range's fully rounded touch target and ripple, matching the round chevron buttons beside it (AC-TF1,
+ * prototype `.weekhead button{border-radius:999px}`).
+ */
+private val RangeShape = CircleShape
 
 /**
- * The Weekly tab: the plum one-row week header (Profile with its menu, Previous, the range with its relative label,
- * Next), then one rounded list panel with, on the current week, the due overview, then the six collapsible category
- * groups whose task rows swipe to delete (with confirmation) or toggle completion, the plus-only Add task button and
- * its category chooser, and the bottom bar (Inbox, Weekly, the disabled item). Stateless.
+ * The Weekly tab: the plum one-row week header (Previous, the range button with its relative label, Next), then one
+ * rounded list panel with, on the current week, the due overview, then the six collapsible category groups whose task
+ * rows swipe to delete (with confirmation) or toggle completion, the plus-only Add task button and its category
+ * chooser, the week picker the range opens, and the bottom bar (Inbox, Weekly, Profile). Stateless.
  */
 @Composable
 fun WeeklyPlannerScreen(
@@ -115,7 +117,14 @@ fun WeeklyPlannerScreen(
     snackbarHostState: SnackbarHostState,
     onPreviousWeek: () -> Unit,
     onNextWeek: () -> Unit,
-    onCurrentWeek: () -> Unit,
+    onOpenWeekPicker: () -> Unit,
+    onPickerPreviousMonth: () -> Unit,
+    onPickerNextMonth: () -> Unit,
+    onPickerSelectWeek: (WeekStart) -> Unit,
+    onPickerThisWeek: () -> Unit,
+    onPickerNextWeek: () -> Unit,
+    onConfirmWeekPicker: () -> Unit,
+    onDismissWeekPicker: () -> Unit,
     onRetryLoading: () -> Unit,
     onOpenCategoryChooser: () -> Unit,
     onChooseCategory: (Category) -> Unit,
@@ -133,11 +142,6 @@ fun WeeklyPlannerScreen(
     onToggleOverdue: () -> Unit,
     onRetryDueOverview: () -> Unit,
     onSelectTab: (PlannerTab) -> Unit,
-    onOpenProfileMenu: () -> Unit,
-    onDismissProfileMenu: () -> Unit,
-    onOpenLists: () -> Unit,
-    onOpenHistory: () -> Unit,
-    onOpenReview: () -> Unit,
 ) {
     // The Scaffold stacks a visible snackbar right above the floating button, so the list keeps that much more room
     // at its end and the reveal treats it as covered too.
@@ -148,18 +152,7 @@ fun WeeklyPlannerScreen(
         Scaffold(
             // Header-coloured behind the panel, so its rounded corners show.
             containerColor = LocalDayflowColors.current.header,
-            topBar = {
-                WeekHeader(state, isShortWindow, onPreviousWeek, onCurrentWeek, onNextWeek) {
-                    ProfileMenuButton(
-                        isOpen = state.isProfileMenuOpen,
-                        onOpen = onOpenProfileMenu,
-                        onDismiss = onDismissProfileMenu,
-                        onOpenLists = onOpenLists,
-                        onOpenHistory = onOpenHistory,
-                        onOpenReview = onOpenReview,
-                    )
-                }
-            },
+            topBar = { WeekHeader(state, isShortWindow, onPreviousWeek, onOpenWeekPicker, onNextWeek) },
             bottomBar = { PlannerBottomBar(selected = PlannerTab.Week, onSelectTab = onSelectTab) },
             floatingActionButton = {
                 FloatingActionButton(
@@ -224,6 +217,21 @@ fun WeeklyPlannerScreen(
         CategoryChooserSheet(onChoose = onChooseCategory, onDismiss = onDismissCategoryChooser)
     }
 
+    state.weekPicker?.let { picker ->
+        WeekPickerDialog(
+            selected = picker.selected,
+            month = picker.month,
+            confirmText = PlannerText.SHOW_WEEK,
+            onPreviousMonth = onPickerPreviousMonth,
+            onNextMonth = onPickerNextMonth,
+            onSelectWeek = onPickerSelectWeek,
+            onThisWeek = onPickerThisWeek,
+            onNextWeek = onPickerNextWeek,
+            onConfirm = onConfirmWeekPicker,
+            onDismiss = onDismissWeekPicker,
+        )
+    }
+
     val deleteConfirmation = state.deleteConfirmation
     if (deleteConfirmation != null) {
         DeleteConfirmationDialog(
@@ -235,19 +243,17 @@ fun WeeklyPlannerScreen(
 }
 
 /**
- * The full-width plum header, one row within the content width (AC-18, AC-83): [profile] at the start, then Previous
- * week, the week range with its relative label beneath it, and Next week at the end. The header grows with the text
- * (not a fixed-height top bar); at large text the range wraps only after the dash. In a short window its decorative
- * padding shrinks first.
+ * The full-width plum header, one row within the content width (AC-18, AC-TF1): Previous week, the centred range
+ * button with its relative label beneath it, and Next week. The header grows with the text (not a fixed-height top
+ * bar); at large text the range wraps only around the dash. In a short window its decorative padding shrinks first.
  */
 @Composable
 private fun WeekHeader(
     state: WeeklyPlannerUiState,
     isShortWindow: Boolean,
     onPreviousWeek: () -> Unit,
-    onCurrentWeek: () -> Unit,
+    onOpenWeekPicker: () -> Unit,
     onNextWeek: () -> Unit,
-    profile: @Composable () -> Unit,
 ) {
     val colors = LocalDayflowColors.current
     // Edge-to-edge: the header draws behind the status bar but keeps its content clear of it and of side cutouts.
@@ -264,14 +270,13 @@ private fun WeekHeader(
                 modifier = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth().padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                profile()
                 IconButton(onClick = onPreviousWeek) {
                     Icon(PlannerIcons.ChevronLeft, contentDescription = PlannerText.PREVIOUS_WEEK_LABEL)
                 }
                 WeekRange(
                     selected = state.selectedWeek,
                     current = state.currentWeek,
-                    onCurrentWeek = onCurrentWeek,
+                    onOpenWeekPicker = onOpenWeekPicker,
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onNextWeek) {
@@ -283,52 +288,40 @@ private fun WeekHeader(
 }
 
 /**
- * The header's centred week range, a heading, with "Current week", "Next week" or "Previous week" beneath it in the
- * same target ([relativeWeek]; none two or more weeks away). On the current week it is plain text with no click action,
- * spoken as "{range}, Current week". On any other week the range, a small `today` icon and the label form one
- * pill-shaped button, at least 48 dp high, that returns to the current week and is spoken as "{range}, {label}, Return
- * to current week" ([describeWeekHeader]).
+ * The header's centred week range with "Current week", "Next week" or "Previous week" beneath it in the same target
+ * ([relativeWeek]; none two or more weeks away). On every week the two lines form one fully rounded button, at least
+ * 48 dp high, with no icon, that opens the week picker (AC-TF1). It is a heading and a button spoken as "{spoken range}[,
+ * {label}], choose week" ([describeWeekHeader]). The name already says what the button does, so the click action has no
+ * label and "choose week" is spoken once (N1). The semantics are set before [clickable] so they replace its own click
+ * action rather than adding a second one.
  */
 @Composable
-private fun WeekRange(selected: WeekStart, current: WeekStart, onCurrentWeek: () -> Unit, modifier: Modifier) {
-    val label = describeWeekHeader(selected, current)
-    val isCurrent = selected == current
-    val target = if (isCurrent) {
-        modifier.clearAndSetSemantics {
+private fun WeekRange(selected: WeekStart, current: WeekStart, onOpenWeekPicker: () -> Unit, modifier: Modifier) {
+    val ranges = LocalWeekRangeFormat.current
+    val label = describeWeekHeader(selected, current, ranges)
+    val target = modifier
+        .clip(RangeShape)
+        .clearAndSetSemantics {
             heading()
             contentDescription = label
-        }
-    } else {
-        modifier
-            .clip(RangeShape)
-            .clickable(onClickLabel = PlannerText.RETURN_TO_CURRENT_WEEK, role = Role.Button, onClick = onCurrentWeek)
-            .clearAndSetSemantics {
-                heading()
-                contentDescription = label
-                role = Role.Button
-                onClick(label = PlannerText.RETURN_TO_CURRENT_WEEK) {
-                    onCurrentWeek()
-                    true
-                }
+            role = Role.Button
+            onClick {
+                onOpenWeekPicker()
+                true
             }
-    }
+        }
+        .clickable(role = Role.Button, onClick = onOpenWeekPicker)
     val relative = relativeWeek(selected, current)
     Column(
-        modifier = target.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+        modifier = target.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = formatWeekRangeForDisplay(selected),
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (!isCurrent) {
-                Icon(PlannerIcons.Today, contentDescription = null, modifier = Modifier.padding(start = 8.dp).size(20.dp))
-            }
-        }
+        Text(
+            text = ranges.formatForDisplay(selected),
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+        )
         if (relative != null) {
             Text(
                 text = PlannerText.relativeWeekLabel(relative),
@@ -754,11 +747,12 @@ internal fun TaskRow(
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 52.dp)
-                .clickable(onClickLabel = PlannerText.EDIT_LABEL) { onOpenTask(task) }
+                .clickable(onClickLabel = PlannerText.OPEN_LABEL) { onOpenTask(task) }
                 .padding(start = 4.dp, end = if (trailing != null) 4.dp else 16.dp, top = 14.dp, bottom = 14.dp),
         ) {
-            CompactTitleLine(task, compactDueLabel(task, dateStyle, today, weekdayNames), showsBell)
-            compactDetail(task, today)?.let { CompactDetailLine(it) }
+            val due = compactDueLabel(task, dateStyle, today, weekdayNames, LocalTaskDateFormat.current)
+            CompactTitleLine(task, due, showsBell)
+            compactDetail(task, today, weekdayNames)?.let { CompactDetailLine(it) }
             if (showCategory) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -822,19 +816,26 @@ internal fun CompactTitleLine(task: Task, due: CompactDueLabel?, showsBell: Bool
     }
 }
 
-/** A compact row's second line: "Overdue" in the error colour, then "Notes" or "Checklist · 1/3" in secondary text. */
+/**
+ * A compact row's second line: "Overdue" in the error colour, then "Scheduled Mon", then "Notes" or "Checklist · 1/3" in
+ * secondary text, joined by " · ".
+ */
 @Composable
 internal fun CompactDetailLine(detail: CompactDetail) {
     val error = MaterialTheme.colorScheme.error
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     val text = buildAnnotatedString {
         if (detail.isOverdue) withStyle(SpanStyle(color = error)) { append(PlannerText.OVERDUE) }
-        if (detail.content != null) {
-            if (detail.isOverdue) append(" · ")
-            append(detail.content)
+        listOfNotNull(detail.scheduled, detail.content).forEachIndexed { index, part ->
+            if (detail.isOverdue || index > 0) append(" · ")
+            append(part)
         }
     }
-    val spoken = listOfNotNull(PlannerText.OVERDUE.takeIf { detail.isOverdue }, detail.contentSpoken).joinToString(", ")
+    val spoken = listOfNotNull(
+        PlannerText.OVERDUE.takeIf { detail.isOverdue },
+        detail.scheduledSpoken,
+        detail.contentSpoken,
+    ).joinToString(", ")
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,

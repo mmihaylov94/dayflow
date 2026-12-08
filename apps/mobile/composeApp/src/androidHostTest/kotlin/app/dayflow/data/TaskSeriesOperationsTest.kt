@@ -3,6 +3,7 @@ package app.dayflow.data
 import app.dayflow.planner.initialRepeat
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
 import app.dayflow.task.TaskDeleted
 import app.dayflow.task.TaskDraft
@@ -12,6 +13,7 @@ import app.dayflow.task.TaskNotFound
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -69,7 +71,7 @@ class TaskSeriesOperationsTest {
         notes = task.notes,
         weekStart = task.weekStart,
         dueDate = task.dueDate,
-        repeat = initialRepeat(task),
+        repeat = initialRepeat(task)?.let(::RepeatSchedule),
     )
 
     private suspend fun state() = allTasks() to harness.series()
@@ -152,6 +154,7 @@ class TaskSeriesOperationsTest {
                 target.id,
                 draftOf(target).copy(title = "Special", notes = "Front garden", dueDate = date("2026-12-14"), weekStart = movedWeek),
                 ChangeScope.THIS_OCCURRENCE,
+                harness.clock.today(),
             ),
         ).task
 
@@ -173,7 +176,7 @@ class TaskSeriesOperationsTest {
         val first = weeklyFixture()
         val (tasksBefore, seriesBefore) = state()
 
-        repository.editTask(on("2026-12-19").id, draftOf(on("2026-12-19")).copy(title = "Only this one"), ChangeScope.THIS_OCCURRENCE)
+        repository.editTask(on("2026-12-19").id, draftOf(on("2026-12-19")).copy(title = "Only this one"), ChangeScope.THIS_OCCURRENCE, harness.clock.today())
 
         assertEquals(seriesBefore, harness.series())
         assertEquals(tasksBefore.filter { it.dueDate != date("2026-12-19") }, allTasks().filter { it.dueDate != date("2026-12-19") })
@@ -186,7 +189,7 @@ class TaskSeriesOperationsTest {
         weeklyFixture()
         val target = on("2026-12-12")
 
-        repository.editTask(target.id, draftOf(target).copy(title = "Default scope"))
+        repository.editTask(target.id, draftOf(target).copy(title = "Default scope"), today = harness.clock.today())
 
         assertEquals("Default scope", on("2026-12-12").title)
         assertEquals("Water plants", on("2026-12-19").title)
@@ -200,13 +203,13 @@ class TaskSeriesOperationsTest {
         harness.clock.advanceBy(1.minutes)
 
         assertFailsWith<IllegalArgumentException> {
-            repository.editTask(target.id, draftOf(target).copy(title = "Nope", repeat = RepeatRule.DAILY), ChangeScope.THIS_OCCURRENCE)
+            repository.editTask(target.id, draftOf(target).copy(title = "Nope", repeat = RepeatSchedule(RepeatRule.DAILY)), ChangeScope.THIS_OCCURRENCE, harness.clock.today())
         }
         assertFailsWith<IllegalArgumentException> {
-            repository.editTask(target.id, draftOf(target).copy(repeat = null), ChangeScope.THIS_OCCURRENCE)
+            repository.editTask(target.id, draftOf(target).copy(repeat = null), ChangeScope.THIS_OCCURRENCE, harness.clock.today())
         }
         assertFailsWith<IllegalArgumentException> {
-            repository.editTask(target.id, draftOf(target).copy(repeat = RepeatRule.DAILY))
+            repository.editTask(target.id, draftOf(target).copy(repeat = RepeatSchedule(RepeatRule.DAILY)), today = harness.clock.today())
         }
 
         assertEquals(before, state())
@@ -220,7 +223,7 @@ class TaskSeriesOperationsTest {
         harness.clock.advanceBy(1.minutes)
 
         val edited = assertIs<TaskUpdated>(
-            repository.editTask(done.id, draftOf(done).copy(title = "Watered early"), ChangeScope.THIS_OCCURRENCE),
+            repository.editTask(done.id, draftOf(done).copy(title = "Watered early"), ChangeScope.THIS_OCCURRENCE, harness.clock.today()),
         ).task
 
         assertEquals(done.completedAt, edited.completedAt)
@@ -237,7 +240,7 @@ class TaskSeriesOperationsTest {
         val target = on("2026-12-19")
 
         val stopped = assertIs<TaskUpdated>(
-            repository.editTask(target.id, draftOf(target).copy(title = "Last watering", repeat = null), ChangeScope.THIS_AND_FOLLOWING),
+            repository.editTask(target.id, draftOf(target).copy(title = "Last watering", repeat = null), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()),
         ).task
 
         assertEquals(target.id, stopped.id)
@@ -256,12 +259,12 @@ class TaskSeriesOperationsTest {
     fun stoppedOccurrenceEditsAsPlainTaskKeepingHistoryLink() = runTest {
         val first = weeklyFixture()
         val target = on("2026-12-19")
-        repository.editTask(target.id, draftOf(target).copy(repeat = null), ChangeScope.THIS_AND_FOLLOWING)
+        repository.editTask(target.id, draftOf(target).copy(repeat = null), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today())
         val stopped = on("2026-12-19")
         val seriesBefore = harness.series()
 
         val edited = assertIs<TaskUpdated>(
-            repository.editTask(stopped.id, draftOf(stopped).copy(title = "Renamed", dueDate = date("2026-12-21"), weekStart = WeekStart.containing(date("2026-12-21"))), ChangeScope.THIS_AND_FOLLOWING),
+            repository.editTask(stopped.id, draftOf(stopped).copy(title = "Renamed", dueDate = date("2026-12-21"), weekStart = WeekStart.containing(date("2026-12-21"))), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()),
         ).task
 
         assertEquals("Renamed", edited.title)
@@ -276,7 +279,7 @@ class TaskSeriesOperationsTest {
         weeklyFixture()
         val target = on("2026-12-19")
 
-        repository.editTask(target.id, draftOf(target).copy(repeat = null), ChangeScope.THIS_AND_FOLLOWING)
+        repository.editTask(target.id, draftOf(target).copy(repeat = null), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today())
 
         // 12 Dec's next date, 19 Dec, is kept, so the series still continues after 12 Dec.
         assertTrue(on("2026-12-12").isRecurring)
@@ -295,6 +298,7 @@ class TaskSeriesOperationsTest {
                 target.id,
                 draftOf(target).copy(dueDate = date("2026-12-13"), weekStart = WeekStart.containing(date("2026-12-13"))),
                 ChangeScope.THIS_AND_FOLLOWING,
+                harness.clock.today(),
             ),
         ).task
 
@@ -324,7 +328,7 @@ class TaskSeriesOperationsTest {
     fun splitSeriesSurvivesReopenWithoutDuplicates() = runTest {
         weeklyFixture()
         val target = on("2026-12-12")
-        repository.editTask(target.id, draftOf(target).copy(dueDate = date("2026-12-13")), ChangeScope.THIS_AND_FOLLOWING)
+        repository.editTask(target.id, draftOf(target).copy(dueDate = date("2026-12-13")), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today())
         val before = state()
 
         harness.reopen()
@@ -345,6 +349,7 @@ class TaskSeriesOperationsTest {
                 first.id,
                 draftOf(first).copy(dueDate = date("2026-11-15"), weekStart = WeekStart.containing(date("2026-11-15"))),
                 ChangeScope.THIS_AND_FOLLOWING,
+                harness.clock.today(),
             ),
         ).task
 
@@ -358,7 +363,7 @@ class TaskSeriesOperationsTest {
         val first = harness.createWeekly("2026-11-14")
         harness.prepare(today = "2026-11-14", through = "2026-12-20")
 
-        repository.editTask(first.id, draftOf(first).copy(title = "Water the ferns"), ChangeScope.THIS_AND_FOLLOWING)
+        repository.editTask(first.id, draftOf(first).copy(title = "Water the ferns"), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today())
 
         assertEquals(dates("2026-11-14", "2026-11-21", "2026-11-28", "2026-12-05", "2026-12-12", "2026-12-19"), dueDates())
         assertTrue(allTasks().all { it.title == "Water the ferns" })
@@ -372,7 +377,7 @@ class TaskSeriesOperationsTest {
         val target = on("2026-12-12")
 
         val renamed = assertIs<TaskUpdated>(
-            repository.editTask(target.id, draftOf(target).copy(title = "Water the ferns"), ChangeScope.THIS_AND_FOLLOWING),
+            repository.editTask(target.id, draftOf(target).copy(title = "Water the ferns"), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()),
         ).task
         harness.prepare(today = "2026-12-05", through = "2027-01-09")
 
@@ -398,11 +403,12 @@ class TaskSeriesOperationsTest {
             individual.id,
             draftOf(individual).copy(title = "Special", weekStart = WeekStart.containing(date("2026-12-14")).next()),
             ChangeScope.THIS_OCCURRENCE,
+            harness.clock.today(),
         )
         val done = assertIs<TaskUpdated>(repository.completeTask(on("2027-01-02").id)).task
         val target = on("2026-12-12")
 
-        repository.editTask(target.id, draftOf(target).copy(title = "Water the ferns"), ChangeScope.THIS_AND_FOLLOWING)
+        repository.editTask(target.id, draftOf(target).copy(title = "Water the ferns"), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today())
 
         assertEquals(saturdays, dueDates())
         assertTrue(allTasks().none { it.title == "Special" })
@@ -419,7 +425,7 @@ class TaskSeriesOperationsTest {
         val target = on("2026-12-12")
 
         val daily = assertIs<TaskUpdated>(
-            repository.editTask(target.id, draftOf(target).copy(repeat = RepeatRule.DAILY), ChangeScope.THIS_AND_FOLLOWING),
+            repository.editTask(target.id, draftOf(target).copy(repeat = RepeatSchedule(RepeatRule.DAILY)), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()),
         ).task
 
         assertEquals(listOf(date("2026-12-05")) + days("2026-12-12", "2027-01-09"), dueDates())
@@ -441,6 +447,7 @@ class TaskSeriesOperationsTest {
             target.id,
             draftOf(target).copy(weekStart = WeekStart.containing(date("2026-12-21"))),
             ChangeScope.THIS_AND_FOLLOWING,
+            harness.clock.today(),
         )
 
         val rejected = assertIs<TaskInputRejected>(result)
@@ -456,7 +463,7 @@ class TaskSeriesOperationsTest {
         val before = state()
         harness.clock.advanceBy(5.minutes)
 
-        val result = repository.editTask(target.id, draftOf(target).copy(title = "  Water plants  "), ChangeScope.THIS_AND_FOLLOWING)
+        val result = repository.editTask(target.id, draftOf(target).copy(title = "  Water plants  "), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today())
 
         assertEquals(TaskUnchanged(target), result)
         assertEquals(before, state())
@@ -470,7 +477,7 @@ class TaskSeriesOperationsTest {
         harness.idFactory = { error("storage went away") }
 
         assertFails {
-            repository.editTask(target.id, draftOf(target).copy(dueDate = date("2026-12-13")), ChangeScope.THIS_AND_FOLLOWING)
+            repository.editTask(target.id, draftOf(target).copy(dueDate = date("2026-12-13")), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today())
         }
 
         assertEquals(before, state())
@@ -484,7 +491,7 @@ class TaskSeriesOperationsTest {
         val target = on("2026-12-12")
 
         val moved = assertIs<TaskUpdated>(
-            repository.editTask(target.id, draftOf(target).copy(dueDate = date("2026-12-19"), weekStart = WeekStart.containing(date("2026-12-19"))), ChangeScope.THIS_AND_FOLLOWING),
+            repository.editTask(target.id, draftOf(target).copy(dueDate = date("2026-12-19"), weekStart = WeekStart.containing(date("2026-12-19"))), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()),
         ).task
 
         val onAnchor = allTasks().filter { it.dueDate == date("2026-12-19") }
@@ -510,7 +517,7 @@ class TaskSeriesOperationsTest {
         harness.clock.advanceBy(30.minutes)
         val target = on("2026-12-12")
 
-        repository.editTask(target.id, draftOf(target).copy(title = "Water the ferns"), ChangeScope.THIS_AND_FOLLOWING)
+        repository.editTask(target.id, draftOf(target).copy(title = "Water the ferns"), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today())
 
         assertEquals(completedEarly.updatedAt, on("2026-12-26").updatedAt)
         assertEquals(completedEarly.completedAt, on("2026-12-26").completedAt)
@@ -523,13 +530,14 @@ class TaskSeriesOperationsTest {
         val before = state()
 
         assertFailsWith<IllegalArgumentException> {
-            repository.editTask(target.id, draftOf(target).copy(title = "   ", repeat = RepeatRule.DAILY), ChangeScope.THIS_OCCURRENCE)
+            repository.editTask(target.id, draftOf(target).copy(title = "   ", repeat = RepeatSchedule(RepeatRule.DAILY)), ChangeScope.THIS_OCCURRENCE, harness.clock.today())
         }
-        val rejected = repository.editTask(target.id, draftOf(target).copy(title = "   "), ChangeScope.THIS_OCCURRENCE)
+        val rejected = repository.editTask(target.id, draftOf(target).copy(title = "   "), ChangeScope.THIS_OCCURRENCE, harness.clock.today())
         val rejectedForAll = repository.editTask(
             target.id,
-            draftOf(target).copy(title = "   ", repeat = RepeatRule.DAILY),
+            draftOf(target).copy(title = "   ", repeat = RepeatSchedule(RepeatRule.DAILY)),
             ChangeScope.THIS_AND_FOLLOWING,
+            harness.clock.today(),
         )
 
         assertIs<TaskInputRejected>(rejected)
@@ -545,7 +553,7 @@ class TaskSeriesOperationsTest {
             val one = harness.create(harness.draft(title = "One-off $scope", due = "2026-12-05", notes = "n"))
 
             val recurring = assertIs<TaskUpdated>(
-                repository.editTask(one.id, harness.draft(title = "One-off $scope", notes = "n", due = "2026-12-08", repeat = RepeatRule.WEEKLY), scope),
+                repository.editTask(one.id, harness.draft(title = "One-off $scope", notes = "n", due = "2026-12-08", repeat = RepeatRule.WEEKLY), scope, harness.clock.today()),
             ).task
 
             assertEquals(one.id, recurring.id)
@@ -566,11 +574,16 @@ class TaskSeriesOperationsTest {
         val done = assertIs<TaskUpdated>(repository.completeTask(one.id)).task
 
         val recurring = assertIs<TaskUpdated>(
-            repository.editTask(one.id, harness.draft(due = "2026-12-05", repeat = RepeatRule.DAILY)),
+            repository.editTask(one.id, harness.draft(due = "2026-12-05", repeat = RepeatRule.DAILY), today = harness.clock.today()),
         ).task
 
         assertEquals(done.completedAt, recurring.completedAt)
-        assertEquals(1, allTasks().size)
+        // Plan revision 003 section A: the new daily series completes its first week (Sat 5 to Sun 6 Dec) at once; the
+        // generated 6 Dec occurrence is a separate, unfinished row.
+        assertEquals(2, allTasks().size)
+        val generated = allTasks().single { it.id != one.id }
+        assertEquals(date("2026-12-06"), generated.occurrence?.occurrenceDate)
+        assertNull(generated.completedAt)
     }
 
     @Test
@@ -578,7 +591,7 @@ class TaskSeriesOperationsTest {
         val one = harness.create(harness.draft(title = "One-off", due = "2026-12-05"))
 
         val edited = assertIs<TaskUpdated>(
-            repository.editTask(one.id, harness.draft(title = "Renamed", due = "2026-12-09"), ChangeScope.THIS_AND_FOLLOWING),
+            repository.editTask(one.id, harness.draft(title = "Renamed", due = "2026-12-09"), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()),
         ).task
 
         assertNull(edited.occurrence)

@@ -5,6 +5,7 @@ import app.dayflow.task.RepeatRule
 import app.dayflow.task.Task
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.checklistStructure
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 
 /** Which scopes a recurring edit or delete offers before it is saved (F-10). */
@@ -22,9 +23,12 @@ enum class ScopeChoice {
 /** Repeat shown in the editor for [task]: its rule while it repeats after this occurrence, else null (F-5). */
 fun initialRepeat(task: Task): RepeatRule? = task.occurrence?.takeIf { it.repeatsAfter }?.rule
 
+/** The "Choose days" weekdays shown in the editor for [task]: its series' days while it repeats after it, else none. */
+fun initialWeekdays(task: Task): Set<DayOfWeek> = task.occurrence?.takeIf { it.repeatsAfter }?.weekdays.orEmpty()
+
 /**
  * NONE: no occurrence, or !repeatsAfter (F-5) without the case below, or only week changed / nothing changed.
- * FOLLOWING_ONLY: repeat differs from initial.repeat, or a repeat is added to an occurrence that no longer repeats while
+ * FOLLOWING_ONLY: the repeat schedule (rule, and the weekdays of "Choose days") differs from the initial one, or a repeat is added to an occurrence that no longer repeats while
  * another active piece of its chain covers it ([Occurrence.chainActiveAfter]): saving replaces that piece's later
  * unfinished occurrences, so the editor confirms first (agent UX default pending owner review, K-4).
  * BOTH: title, category, the stored content (the Notes/Checklist mode, the notes in Notes mode, the checklist structure
@@ -38,7 +42,8 @@ fun saveScopeChoice(occurrence: Occurrence?, initial: EditorFields, edited: Edit
     occurrence == null -> ScopeChoice.NONE
     !occurrence.repeatsAfter ->
         if (occurrence.chainActiveAfter && edited.repeat != null) ScopeChoice.FOLLOWING_ONLY else ScopeChoice.NONE
-    edited.repeat != initial.repeat -> ScopeChoice.FOLLOWING_ONLY
+    edited.comparable().schedule != initial.comparable().schedule || edited.repeat != initial.repeat ->
+        ScopeChoice.FOLLOWING_ONLY
     edited.title.trim() != initial.title.trim() ||
         edited.category != initial.category ||
         storedContent(edited) != storedContent(initial) ||
@@ -68,5 +73,5 @@ fun deleteScopeChoice(task: Task): ScopeChoice = if (task.isRecurring) ScopeChoi
  */
 private fun storedContent(fields: EditorFields): Pair<TaskContentMode, Any?> = when (fields.contentMode) {
     TaskContentMode.NOTES -> fields.contentMode to fields.notes.takeUnless { it.isBlank() }
-    TaskContentMode.CHECKLIST -> fields.contentMode to checklistStructure(fields.willAttach)
+    TaskContentMode.CHECKLIST -> fields.contentMode to checklistStructure(fields.savedSubtasks)
 }

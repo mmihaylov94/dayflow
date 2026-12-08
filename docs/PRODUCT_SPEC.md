@@ -23,7 +23,7 @@ One person using one Android device. They add tasks to a week, review them by ca
 | FR-07 | Persist tasks locally and support all v1 operations offline. |
 | FR-08 | Keep unfinished tasks in their assigned week until the user moves or completes them. |
 
-Categories: Work Tasks, Personal Development, Events, Shopping, Random, Fitness.
+Categories: Work Tasks, Personal Development, Fitness, Events, Shopping, Random (display order, D-63).
 
 ## Milestone v1.1: Trial readiness
 

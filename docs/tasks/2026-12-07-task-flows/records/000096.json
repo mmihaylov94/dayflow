@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "sequence": 96,
+  "recorded_at": "2026-12-07T21:22:07.140Z",
+  "event": {
+    "type": "follow-up",
+    "action": "start",
+    "follow_up_id": "F002",
+    "session_id": "20293999-3a61-4831-be3e-0e1ab43483a7",
+    "context_mode": "continued",
+    "prompt_path": "follow-ups/F002/prompt.md"
+  },
+  "evidence": {
+    "path": "follow-ups/F002/prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "9c353b7d3dc75801e356b31b788c46b75bb01187fc26772993a7ab23ee99398b"
+  }
+}

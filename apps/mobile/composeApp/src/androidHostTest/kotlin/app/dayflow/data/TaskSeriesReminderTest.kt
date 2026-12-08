@@ -4,12 +4,14 @@ import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ReconcileReason
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
 import app.dayflow.task.TaskDeleted
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.planReminders
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -66,7 +68,7 @@ class TaskSeriesReminderTest {
     private suspend fun row(due: String): Task = harness.taskOn(due)
 
     private suspend fun edit(task: Task, scope: ChangeScope, change: (TaskDraft) -> TaskDraft) =
-        repository.editTask(task.id, change(draftOf(task)), scope)
+        repository.editTask(task.id, change(draftOf(task)), scope, harness.clock.today())
 
     private suspend fun templates() = harness.rawTemplates().values.toSet()
 
@@ -107,8 +109,14 @@ class TaskSeriesReminderTest {
         harness.create(harness.reminderDraft("2026-12-11T08:00", due = "2026-12-11", repeat = RepeatRule.DAILY))
         harness.prepare("2026-12-11", "2026-12-14")
 
+        // Plan revision 003 section A: created on Sat 5 Dec for the week of 7 Dec, the series starts on Mon 7 Dec and its
+        // first week is generated at once, each day with its own reminder.
         assertEquals(
             mapOf(
+                "2026-12-07" to "2026-12-07T08:00",
+                "2026-12-08" to "2026-12-08T08:00",
+                "2026-12-09" to "2026-12-09T08:00",
+                "2026-12-10" to "2026-12-10T08:00",
                 "2026-12-11" to "2026-12-11T08:00",
                 "2026-12-12" to "2026-12-12T08:00",
                 "2026-12-13" to "2026-12-13T08:00",
@@ -163,10 +171,10 @@ class TaskSeriesReminderTest {
         harness.idFactory = { idCalls++; TaskId.random() }
 
         assertFailsWith<IllegalArgumentException> {
-            repository.createTask(harness.reminderDraft("2026-12-13T07:05", due = "2026-12-20", repeat = RepeatRule.WEEKLY)) // -7
+            repository.createTask(harness.reminderDraft("2026-12-13T07:05", due = "2026-12-20", repeat = RepeatRule.WEEKLY), harness.clock.today(), TaskId.random()) // -7
         }
         assertFailsWith<IllegalArgumentException> {
-            repository.createTask(harness.reminderDraft("2026-12-27T07:05", due = "2026-12-20", repeat = RepeatRule.DAILY)) // +7
+            repository.createTask(harness.reminderDraft("2026-12-27T07:05", due = "2026-12-20", repeat = RepeatRule.DAILY), harness.clock.today(), TaskId.random()) // +7
         }
 
         assertEquals(before, harness.rawSnapshot())
@@ -185,7 +193,7 @@ class TaskSeriesReminderTest {
     fun addingARepeatToAOneOffTakesItsReminderAsTemplate() = runTest {
         val task = harness.create(harness.reminderDraft("2026-12-09T09:00", due = "2026-12-11"))
 
-        val saved = assertIs<TaskUpdated>(edit(task, ChangeScope.THIS_OCCURRENCE) { it.copy(repeat = RepeatRule.WEEKLY) }).task
+        val saved = assertIs<TaskUpdated>(edit(task, ChangeScope.THIS_OCCURRENCE) { it.copy(repeat = RepeatSchedule(RepeatRule.WEEKLY)) }).task
         harness.prepare("2026-12-05", "2026-12-25")
 
         assertEquals(at("2026-12-09T09:00"), saved.reminderAt)
@@ -200,7 +208,7 @@ class TaskSeriesReminderTest {
         val before = harness.rawSnapshot()
         harness.clock.advanceBy(1.minutes)
 
-        assertFailsWith<IllegalArgumentException> { edit(task, ChangeScope.THIS_OCCURRENCE) { it.copy(repeat = RepeatRule.WEEKLY) } }
+        assertFailsWith<IllegalArgumentException> { edit(task, ChangeScope.THIS_OCCURRENCE) { it.copy(repeat = RepeatSchedule(RepeatRule.WEEKLY)) } }
 
         assertEquals(before, harness.rawSnapshot())
     }
@@ -362,7 +370,7 @@ class TaskSeriesReminderTest {
     fun restartingWithTheReminderUnchangedTakesTheRowsReminderAsTheTemplate() = runTest {
         val stopped = stoppedAtDec18()
 
-        assertIs<TaskUpdated>(edit(stopped, ChangeScope.THIS_OCCURRENCE) { it.copy(repeat = RepeatRule.WEEKLY) })
+        assertIs<TaskUpdated>(edit(stopped, ChangeScope.THIS_OCCURRENCE) { it.copy(repeat = RepeatSchedule(RepeatRule.WEEKLY)) })
         harness.prepare("2026-12-18", "2027-01-08")
 
         assertEquals(original, reminders())
@@ -375,7 +383,7 @@ class TaskSeriesReminderTest {
         val stopped = stoppedAtDec18()
 
         assertIs<TaskUpdated>(
-            edit(stopped, ChangeScope.THIS_OCCURRENCE) { it.copy(repeat = RepeatRule.WEEKLY, reminderAt = at("2026-12-18T09:00")) },
+            edit(stopped, ChangeScope.THIS_OCCURRENCE) { it.copy(repeat = RepeatSchedule(RepeatRule.WEEKLY), reminderAt = at("2026-12-18T09:00")) },
         )
         harness.prepare("2026-12-18", "2027-01-08")
 
@@ -400,7 +408,7 @@ class TaskSeriesReminderTest {
         assertEquals(setOf(evening), templates())
 
         // Repeat is turned back on without touching the reminder.
-        assertIs<TaskUpdated>(edit(row("2026-12-18"), ChangeScope.THIS_OCCURRENCE) { it.copy(repeat = RepeatRule.WEEKLY) })
+        assertIs<TaskUpdated>(edit(row("2026-12-18"), ChangeScope.THIS_OCCURRENCE) { it.copy(repeat = RepeatSchedule(RepeatRule.WEEKLY)) })
         harness.prepare("2026-12-18", "2027-01-08")
 
         assertEquals(
@@ -425,7 +433,7 @@ class TaskSeriesReminderTest {
         harness.clock.advanceBy(1.minutes)
 
         assertFailsWith<IllegalArgumentException> {
-            edit(row("2026-12-18"), ChangeScope.THIS_OCCURRENCE) { it.copy(repeat = RepeatRule.WEEKLY) }
+            edit(row("2026-12-18"), ChangeScope.THIS_OCCURRENCE) { it.copy(repeat = RepeatSchedule(RepeatRule.WEEKLY)) }
         }
 
         assertEquals(before, harness.rawSnapshot())
@@ -438,7 +446,7 @@ class TaskSeriesReminderTest {
         harness.clock.advanceBy(1.minutes)
 
         assertFailsWith<IllegalArgumentException> {
-            edit(stopped, ChangeScope.THIS_OCCURRENCE) { it.copy(repeat = RepeatRule.WEEKLY, reminderAt = at("2026-12-01T09:00")) }
+            edit(stopped, ChangeScope.THIS_OCCURRENCE) { it.copy(repeat = RepeatSchedule(RepeatRule.WEEKLY), reminderAt = at("2026-12-01T09:00")) }
         }
 
         assertEquals(before, harness.rawSnapshot())

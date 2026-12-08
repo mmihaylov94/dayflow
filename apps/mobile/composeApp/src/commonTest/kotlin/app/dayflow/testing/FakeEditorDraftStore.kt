@@ -1,0 +1,74 @@
+package app.dayflow.testing
+
+import app.dayflow.data.EditorDraft
+import app.dayflow.data.EditorDraftStore
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * In-memory [EditorDraftStore] that honours the interface contract: [save] and [clear] are serialised by one lock, so
+ * a call that returns first is never overwritten by an earlier one. Tests can stall calls with gates, make them throw
+ * and inspect what was called.
+ */
+class FakeEditorDraftStore(initial: EditorDraft? = null) : EditorDraftStore {
+    /** The stored draft, or null. */
+    var stored: EditorDraft? = initial
+        private set
+
+    private val lock = Mutex()
+
+    var loadCalls = 0
+        private set
+    var saveCalls = 0
+        private set
+    var clearCalls = 0
+        private set
+
+    /** Every draft passed to [save], in call order. */
+    val savedDrafts = mutableListOf<EditorDraft>()
+
+    /** When set, [load] waits for it before reading. */
+    var loadGate: CompletableDeferred<Unit>? = null
+
+    /** When set, [save] waits for it while holding the lock, before writing. */
+    var saveGate: CompletableDeferred<Unit>? = null
+
+    /** When set, [clear] waits for it while holding the lock, before writing. */
+    var clearGate: CompletableDeferred<Unit>? = null
+
+    /** Thrown, one per call, by [load] after its gate. */
+    val loadFailures = ArrayDeque<Throwable>()
+
+    /** Thrown, one per call, by [save] after its gate; nothing is written. */
+    val saveFailures = ArrayDeque<Throwable>()
+
+    /** Thrown, one per call, by [clear] after its gate; nothing is written. */
+    val clearFailures = ArrayDeque<Throwable>()
+
+    override suspend fun load(): EditorDraft? {
+        loadCalls++
+        loadGate?.await()
+        loadFailures.removeFirstOrNull()?.let { throw it }
+        return stored
+    }
+
+    override suspend fun save(draft: EditorDraft) {
+        saveCalls++
+        savedDrafts += draft
+        lock.withLock {
+            saveGate?.await()
+            saveFailures.removeFirstOrNull()?.let { throw it }
+            stored = draft
+        }
+    }
+
+    override suspend fun clear() {
+        clearCalls++
+        lock.withLock {
+            clearGate?.await()
+            clearFailures.removeFirstOrNull()?.let { throw it }
+            stored = null
+        }
+    }
+}

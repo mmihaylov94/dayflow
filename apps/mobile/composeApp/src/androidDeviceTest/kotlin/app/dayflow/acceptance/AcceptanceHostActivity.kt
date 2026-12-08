@@ -19,16 +19,25 @@ import androidx.activity.enableEdgeToEdge
  *   between an editor scroll and the keyboard opening or closing is not the production timing.
  * - A test can run the activity in another locale than the device's through [forcedLocaleTag] (see [ForcedLocaleRule]).
  *   That changes the activity's configuration, as a phone set to that locale would, but not the system locale itself.
+ * - A test can run the activity as on a narrower screen and a larger font through [forcedDisplay] (see
+ *   [ForcedDisplayRule]): the configuration's density and font scale change, not the emulator's pixels or settings.
  */
 class AcceptanceHostActivity : ComponentActivity() {
 
     override fun attachBaseContext(newBase: Context) {
         val tag = forcedLocaleTag
-        if (tag == null) {
+        val display = forcedDisplay
+        if (tag == null && display == null) {
             super.attachBaseContext(newBase)
         } else {
             val configuration = Configuration(newBase.resources.configuration).apply {
-                setLocales(LocaleList.forLanguageTags(tag))
+                if (tag != null) setLocales(LocaleList.forLanguageTags(tag))
+                if (display != null) {
+                    // The window is full width, so its pixel width over the wanted dp width gives the density.
+                    val widthPx = newBase.resources.displayMetrics.widthPixels
+                    densityDpi = Math.round(widthPx * 160f / display.widthDp)
+                    fontScale = display.fontScale
+                }
             }
             super.attachBaseContext(newBase.createConfigurationContext(configuration))
         }
@@ -47,5 +56,9 @@ class AcceptanceHostActivity : ComponentActivity() {
          */
         @Volatile
         internal var forcedLocaleTag: String? = null
+
+        /** The display the next launched activity pretends to have, or null for the device's; see [ForcedDisplayRule]. */
+        @Volatile
+        internal var forcedDisplay: ForcedDisplay? = null
     }
 }

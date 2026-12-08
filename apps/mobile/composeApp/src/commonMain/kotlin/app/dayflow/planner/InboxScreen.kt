@@ -51,10 +51,11 @@ import app.dayflow.theme.LocalDayflowColors
 private val InboxBottomPadding = 96.dp
 
 /**
- * The Inbox tab: tasks with no week. The plum header has the Profile button and menu and the title; a flat list of
+ * The Inbox tab: tasks with no week. The plum header has the title only (no Back arrow, prototype `toolbar`); a flat list of
  * unfinished tasks (with a due date first, earliest first, then undated), each with its checkbox, "Mon 7 Dec" deadline,
  * category and a Schedule button that opens the week chooser, then a collapsed "Completed (N)" section; the plus-only
- * Add button ("Add to Inbox") opens the category chooser for a new task with no week; the bottom bar. System Back calls
+ * Add button ("Add to Inbox") opens the category chooser for a new task with no week; the bottom bar (Inbox, Weekly,
+ * Profile). System Back calls
  * [onBack], which returns to Weekly. Stateless.
  */
 @Composable
@@ -84,11 +85,6 @@ fun InboxScreen(
     onClearConflictDeadlines: () -> Unit,
     onCancelConflict: () -> Unit,
     onSelectTab: (PlannerTab) -> Unit,
-    onOpenProfileMenu: () -> Unit,
-    onDismissProfileMenu: () -> Unit,
-    onOpenLists: () -> Unit,
-    onOpenHistory: () -> Unit,
-    onOpenReview: () -> Unit,
 ) {
     val weekdayNames = rememberWeekdayNames()
     ListScreen(
@@ -96,18 +92,7 @@ fun InboxScreen(
         snackbarHostState = snackbarHostState,
         backHandler = backHandler,
         onBack = onBack,
-        header = {
-            InboxHeader {
-                ProfileMenuButton(
-                    isOpen = state.isProfileMenuOpen,
-                    onOpen = onOpenProfileMenu,
-                    onDismiss = onDismissProfileMenu,
-                    onOpenLists = onOpenLists,
-                    onOpenHistory = onOpenHistory,
-                    onOpenReview = onOpenReview,
-                )
-            }
-        },
+        header = { InboxHeader() },
         bottomBar = { PlannerBottomBar(selected = PlannerTab.Inbox, onSelectTab = onSelectTab) },
         floatingActionButton = {
             FloatingActionButton(
@@ -245,11 +230,11 @@ private fun CompletedHeader(header: InboxRow.CompletedHeader, onToggle: () -> Un
 }
 
 /**
- * The Inbox tab's plum header: [profile] at the top left, then the title "Inbox" (a heading) on one line, at least
- * 48 dp high below the status bar and growing with large text.
+ * The Inbox tab's plum header: the title "Inbox" (a heading) on one line at the start, at least 48 dp high below the
+ * status bar and growing with large text. System Back still returns to Weekly.
  */
 @Composable
-private fun InboxHeader(profile: @Composable () -> Unit) {
+private fun InboxHeader() {
     val colors = LocalDayflowColors.current
     val insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     Surface(color = colors.header, contentColor = colors.onHeader) {
@@ -264,11 +249,10 @@ private fun InboxHeader(profile: @Composable () -> Unit) {
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            profile()
             Text(
                 text = PlannerText.INBOX,
                 style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp).semantics { heading() },
+                modifier = Modifier.weight(1f).padding(start = 12.dp, end = 12.dp).semantics { heading() },
             )
         }
     }

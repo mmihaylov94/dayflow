@@ -7,12 +7,13 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.vector.ImageVector
 import app.dayflow.theme.LocalDayflowColors
 
 /**
- * The bottom bar of Weekly and Inbox only (plan 003 section 4, AC-78): a Material 3 navigation bar on the Iris surface
- * with three fixed items. Inbox on the left (no badge), Weekly in the middle, both with a Damson selected indicator, and
- * on the right an item that is disabled visually and semantically, named "Unavailable", with no action.
+ * The bottom bar of Weekly, Inbox and the Profile page (AC-TF9): a Material 3 navigation bar on the Iris surface with
+ * three enabled items in the order Inbox, Weekly, Profile, each with a Damson selected indicator and no badge. A tap
+ * calls [onSelectTab]; the selected week never changes.
  */
 @Composable
 internal fun PlannerBottomBar(selected: PlannerTab, onSelectTab: (PlannerTab) -> Unit) {
@@ -25,27 +26,28 @@ internal fun PlannerBottomBar(selected: PlannerTab, onSelectTab: (PlannerTab) ->
         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-        NavigationBarItem(
-            selected = selected == PlannerTab.Inbox,
-            onClick = { onSelectTab(PlannerTab.Inbox) },
-            icon = { Icon(PlannerIcons.Inbox, contentDescription = null) },
-            label = { Text(PlannerText.INBOX) },
-            colors = itemColors,
-        )
-        NavigationBarItem(
-            selected = selected == PlannerTab.Week,
-            onClick = { onSelectTab(PlannerTab.Week) },
-            icon = { Icon(PlannerIcons.Weekly, contentDescription = null) },
-            label = { Text(PlannerText.WEEKLY) },
-            colors = itemColors,
-        )
-        // No destination: disabled, so a click does nothing and it is announced as unavailable.
-        NavigationBarItem(
-            selected = false,
-            onClick = {},
-            enabled = false,
-            icon = { Icon(PlannerIcons.Unavailable, contentDescription = PlannerText.UNAVAILABLE) },
-            colors = itemColors,
-        )
+        PlannerTab.entries.forEach { tab ->
+            NavigationBarItem(
+                selected = selected == tab,
+                onClick = { onSelectTab(tab) },
+                icon = { Icon(tab.icon, contentDescription = null) },
+                label = { Text(tab.label) },
+                colors = itemColors,
+            )
+        }
     }
 }
+
+private val PlannerTab.label: String
+    get() = when (this) {
+        PlannerTab.Inbox -> PlannerText.INBOX
+        PlannerTab.Week -> PlannerText.WEEKLY
+        PlannerTab.Profile -> PlannerText.PROFILE
+    }
+
+private val PlannerTab.icon: ImageVector
+    get() = when (this) {
+        PlannerTab.Inbox -> PlannerIcons.Inbox
+        PlannerTab.Week -> PlannerIcons.Weekly
+        PlannerTab.Profile -> PlannerIcons.Profile
+    }

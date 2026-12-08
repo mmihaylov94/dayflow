@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "sequence": 73,
+  "recorded_at": "2026-12-07T17:51:57.038Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D033",
+    "worker_id": "W-impl-C",
+    "mode": "resume",
+    "role": "kordrun:implementer",
+    "runtime_id": "a42a73eed11845de0",
+    "profile": null,
+    "phase": "implement",
+    "group": "F001-fix-2",
+    "dependencies": [],
+    "ownership": [
+      "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/WeeklyPlannerViewModel.kt",
+      "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/PlannerUiState.kt",
+      "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/EditorDraftStore.kt",
+      "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/EditorDraftEntities.kt",
+      "apps/mobile/composeApp/schemas/app.dayflow.data.DayflowDatabase/7.json",
+      "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/ChecklistEditorSection.kt"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "follow-ups/F001/agents/033-implementer-c-fu2-prompt.md",
+    "reason": null,
+    "profile_evidence": {
+      "schema": 1,
+      "role": "implementer",
+      "config_record": 1,
+      "configured": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "effective": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "installed": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "requested": null,
+      "in_effect_from": "D014",
+      "in_effect": {
+        "model": {
+          "value": "opus",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "high",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 80,
+          "via": "definition"
+        }
+      },
+      "warnings": [],
+      "profile_change": null
+    }
+  },
+  "evidence": {
+    "path": "follow-ups/F001/agents/033-implementer-c-fu2-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "134e61ac08d5ea9f5b547763bc4dd2669357900671ee7c501908327d302f5a44"
+  }
+}

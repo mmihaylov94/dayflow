@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "sequence": 75,
+  "recorded_at": "2026-12-07T18:07:21.092Z",
+  "event": {
+    "type": "result",
+    "dispatch_id": "D032",
+    "outcome": "completed",
+    "result_path": "follow-ups/F001/agents/032-implementer-b-fu3-fu4-result.md",
+    "runtime_id": "ac5120bd9799d7263"
+  },
+  "evidence": {
+    "path": "follow-ups/F001/agents/032-implementer-b-fu3-fu4-result.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "7ea3db3be8231f591023080966ebb36f6e0e72fec5629a85cba12b4df6fe7a5d"
+  }
+}

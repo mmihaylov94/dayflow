@@ -32,6 +32,7 @@ class PlannerIconsTest {
     @Test
     fun backArrowMirrorsInRightToLeftLayouts() {
         assertTrue(PlannerIcons.ArrowBack.autoMirror, "ArrowBack must auto-mirror in RTL")
+        assertTrue(PlannerIcons.LogOut.autoMirror, "LogOut must auto-mirror in RTL")
     }
 
     @Test
@@ -45,7 +46,14 @@ class PlannerIconsTest {
             PlannerIcons.ExpandMore,
             PlannerIcons.Reopen,
             PlannerIcons.ArrowBack,
-            PlannerIcons.Today,
+            PlannerIcons.Profile,
+            PlannerIcons.Person,
+            PlannerIcons.Lists,
+            PlannerIcons.History,
+            PlannerIcons.Review,
+            PlannerIcons.Categories,
+            PlannerIcons.Settings,
+            PlannerIcons.LogOut,
         ).forEach {
             assertEquals(24.dp, it.defaultWidth, "${it.name} width")
             assertEquals(24.dp, it.defaultHeight, "${it.name} height")

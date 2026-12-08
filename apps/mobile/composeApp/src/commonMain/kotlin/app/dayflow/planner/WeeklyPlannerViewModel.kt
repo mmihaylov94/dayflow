@@ -5,7 +5,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.dayflow.data.EditorDraft
+import app.dayflow.data.EditorDraftStore
+import app.dayflow.data.EditorDraftTab
+import app.dayflow.data.EditorReturn
 import app.dayflow.data.TaskOperations
+import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.lists.ListId
 import app.dayflow.lists.ListItemId
 import app.dayflow.reminder.NotificationAccess
@@ -20,8 +25,9 @@ import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeadlineConflicts
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
-import app.dayflow.task.TASK_TITLE_MAX_CODE_POINTS
+import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskId
@@ -34,30 +40,42 @@ import app.dayflow.task.TaskUpdated
 import app.dayflow.task.TasksMoved
 import app.dayflow.task.WeekStart
 import app.dayflow.task.contains
-import app.dayflow.task.countCodePoints
 import app.dayflow.task.draftReminderFitsTemplate
 import app.dayflow.task.durationUntilNextLocalMidnight
 import app.dayflow.task.generationThrough
+import app.dayflow.task.reminderTemplateFor
 import app.dayflow.task.resolveReminderInstant
+import app.dayflow.task.seriesStart
+import app.dayflow.task.splitPlacement
+import app.dayflow.task.splitReminder
+import app.dayflow.task.splitsRecurringSeries
+import app.dayflow.task.startReminder
 import app.dayflow.task.takesReminderTemplateFromDraft
 import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
+import kotlinx.datetime.yearMonth
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Screen state and actions of the weekly planner. State is one immutable [WeeklyPlannerUiState] in Compose snapshot
@@ -72,15 +90,22 @@ import kotlinx.datetime.todayIn
  * every date check and after a save whose result repeats (F-3). Generation runs beside the week and due observations
  * and its failures are ignored (F-4): the next trigger retries.
  *
- * Beside the weekly planner (home) the ViewModel holds the other destinations: the Inbox tab and, from the Profile menu,
- * the review, the history and Lists ([PlannerTab], [WeeklyPlannerUiState.tab]). The Inbox and the review are observed
+ * Beside the weekly planner (home) the ViewModel holds the other destinations: the Inbox and Profile tabs and, from the
+ * Profile page, the review, the history and Lists ([PlannerTab], [WeeklyPlannerUiState.tab]). The Inbox and the review are observed
  * for its lifetime, the history only while it shows. Opening, selecting in and leaving the review writes nothing and
  * generates nothing (AC-40).
+ *
+ * A row tap opens the task details page ([openTask]); its Edit task opens the editor ([editFromDetail]). The open editor
+ * is kept as a recoverable draft in [drafts] (plan revision 003 section D): one debounced write job at a time
+ * ([DRAFT_DEBOUNCE], flushed by [flushDraft] when the app stops), cancelled and joined before Save, discard or a clear,
+ * so no write lands after them. On start the stored draft is restored with its return context; reminder taps wait for
+ * that ([draftReady]).
  */
 class WeeklyPlannerViewModel(
     private val tasks: TaskOperations,
     private val clock: Clock,
     private val timeZone: () -> TimeZone,
+    private val drafts: EditorDraftStore,
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(coroutineScope) {
 
@@ -137,6 +162,24 @@ class WeeklyPlannerViewModel(
     /** A task to open from a reminder once the dirty editor's "Discard changes?" is answered with Discard. */
     private var pendingOpenTask: Task? = null
 
+    /** Observes the details page's stored checklist; replaced by the next details page. */
+    private var detailChecklistJob: Job? = null
+
+    /** The one pending draft write (debounced, or a flush); every draft write goes through it (section D, point 1). */
+    private var draftJob: Job? = null
+
+    /** The last draft clear; a later write waits for it, so a clear never overtakes a newer draft. */
+    private var clearJob: Job? = null
+
+    /** The draft last written, without its timestamp; a write of the same content is skipped. */
+    private var lastWrittenDraft: EditorDraft? = null
+
+    /** The list Lists shows (its detail or import), reported by the root; part of an editor draft's return context. */
+    private var openListId: ListId? = null
+
+    /** Completed once the stored draft has been restored or dropped; reminder taps wait for it (AC-TF23c). */
+    private val draftReady = CompletableDeferred<Unit>()
+
     init {
         viewModelScope.launch { weekRequests.collectLatest(::observe) }
         viewModelScope.launch { dueRequests.collectLatest(::observeDue) }
@@ -145,74 +188,129 @@ class WeeklyPlannerViewModel(
         observeChecklistTemplates()
         prepare()
         restartMidnightTimer()
+        restoreDraft()
     }
 
     // Destinations
 
     /**
-     * The bottom bar's Inbox or Weekly: shows that tab. The selected week never changes (AC-79). Ignored while an editor
-     * or a dialog is open; closes the Profile menu.
+     * The bottom bar's Inbox, Weekly or Profile: shows that tab. The selected week never changes (AC-79, AC-TF9). Ignored
+     * while an editor or a dialog is open.
      */
     fun selectTab(tab: PlannerTab) = navigate(tab.destination)
 
     /**
-     * The Profile button on Weekly and Inbox: opens the Profile menu. Ignored on other screens and while an editor or a
-     * dialog is open.
-     */
-    fun openProfileMenu() {
-        if (uiState.editor != null || uiState.deleteConfirmation != null) return
-        if (uiState.destination != uiState.tab.destination) return
-        uiState = uiState.copy(isProfileMenuOpen = true)
-    }
-
-    /** Back or a tap outside the Profile menu: closes it without navigating (AC-80). */
-    fun dismissProfileMenu() {
-        if (uiState.isProfileMenuOpen) uiState = uiState.copy(isProfileMenuOpen = false)
-    }
-
-    /**
-     * The Profile menu's "Review unfinished tasks", always enabled: shows the review with nothing selected, its empty
-     * state when nothing is unfinished. Writes and generates nothing (AC-40). Back returns to the tab it was opened from.
+     * The Profile page's "Review unfinished tasks", always enabled: shows the review with nothing selected, its empty
+     * state when nothing is unfinished. Writes and generates nothing (AC-40). Back returns to the Profile page.
      */
     fun openReview() = navigate(PlannerDestination.Review)
 
-    /** The Profile menu's "Completion history": shows the completed tasks, observed from now until the history is left. */
+    /** The Profile page's "Completion history": shows the completed tasks, observed from now until the history is left. */
     fun openHistory() = navigate(PlannerDestination.History)
 
     /**
-     * The Profile menu's "Lists": shows Lists (AC-57). What Lists shows is the lists ViewModel's state; the planner only
-     * records the destination, so Back returns to the tab it was opened from, on the same week. Ignored while an editor
-     * or a dialog is open.
+     * The Profile page's "Lists": shows Lists (AC-57). What Lists shows is the lists ViewModel's state; the planner only
+     * records the destination, so Back returns to the Profile page, on the same week. Ignored while an editor or a dialog
+     * is open.
      */
     fun openLists() = navigate(PlannerDestination.Lists)
 
     /**
-     * Back (toolbar or system) outside the editor (AC-81): an open Profile menu closes; the review, the history and
-     * Lists' overview return to the tab they were opened from; the Inbox tab returns to Weekly. On Weekly it does
-     * nothing (the platform handles Back there). The selected week never changes. Ignored while an editor is open.
+     * Back (toolbar or system) outside the editor (AC-TF10): an open week picker closes, keeping the week; the review,
+     * the history and Lists' overview return to the Profile page; the Profile page returns to the last of Weekly and
+     * Inbox ([WeeklyPlannerUiState.listTab]); the Inbox tab returns to Weekly. On Weekly it does nothing (the platform
+     * handles Back there). The details page closes first, back to its origin. The selected week never changes. Ignored
+     * while an editor is open.
      */
     fun navigateBack() {
         if (uiState.editor != null) return
-        if (uiState.isProfileMenuOpen) {
-            dismissProfileMenu()
+        if (uiState.weekPicker != null) {
+            dismissWeekPicker()
+            return
+        }
+        if (uiState.detail != null) {
+            closeDetail()
             return
         }
         when (uiState.destination) {
             PlannerDestination.Week -> Unit
             PlannerDestination.Inbox -> navigate(PlannerDestination.Week)
+            PlannerDestination.Profile -> navigate(uiState.listTab.destination)
             PlannerDestination.Review, PlannerDestination.History, PlannerDestination.Lists ->
-                navigate(uiState.tab.destination)
+                navigate(PlannerDestination.Profile)
         }
     }
 
+    // Week picker (the Weekly header's range button)
+
     /**
-     * Opens [id]'s editor over the current screen without navigating (a list item's "Open task", or scheduling an item
-     * that is already linked, AC-63). Reads the task with [TaskOperations.getTask]: a missing task shows "This task no
-     * longer exists."; a failed read offers Retry. The editor opens only if, once the read returns, no editor is open and
-     * the destination is still the one the request came from; otherwise nothing opens.
+     * The Weekly header's range button, on every week (AC-TF1): opens the week picker on the viewed week and its month.
+     * Ignored away from Weekly and while an editor, a dialog or a sheet is open.
+     */
+    fun openWeekPicker() {
+        if (uiState.destination != PlannerDestination.Week || uiState.editor != null || uiState.detail != null) return
+        if (uiState.deleteConfirmation != null || uiState.isCategoryChooserOpen || uiState.weekPicker != null) return
+        syncToday()
+        val week = uiState.selectedWeek
+        uiState = uiState.copy(weekPicker = WeekPickerState(WeekPickerPurpose.Browse, week, week.date.yearMonth))
+    }
+
+    /** The picker's previous-month arrow: shows the month before; the selected week stays. */
+    fun showPickerPreviousMonth() = updatePicker { it.copy(month = it.month.minus(1, DateTimeUnit.MONTH)) }
+
+    /** The picker's next-month arrow: shows the month after; the selected week stays. */
+    fun showPickerNextMonth() = updatePicker { it.copy(month = it.month.plus(1, DateTimeUnit.MONTH)) }
+
+    /** A picker row (any of its seven days, adjacent-month days included): selects that Monday-to-Sunday week. */
+    fun selectPickerWeek(week: WeekStart) = updatePicker { it.copy(selected = week) }
+
+    /** The picker's "This week" (current week) and "Next week": selects that week and shows its Monday's month. */
+    fun selectPickerShortcut(next: Boolean) {
+        if (uiState.weekPicker == null) return
+        syncToday()
+        val week = if (next) uiState.currentWeek.next() else uiState.currentWeek
+        updatePicker { it.copy(selected = week, month = week.date.yearMonth) }
+    }
+
+    /**
+     * The editor's Week "Change" (or "Schedule" for an Inbox task): opens the week picker in editor mode on the draft's
+     * week, or the current week for an Inbox task (AC-TF6). Ignored while saving or deleting.
+     */
+    fun openEditorWeekPicker() {
+        val editor = uiState.editor ?: return
+        if (editor.isBusy || uiState.weekPicker != null) return
+        syncToday()
+        val week = editor.fields.week ?: uiState.currentWeek
+        uiState = uiState.copy(weekPicker = WeekPickerState(WeekPickerPurpose.Editor, week, week.date.yearMonth))
+    }
+
+    /**
+     * The picker's confirm button: "Show week" closes it and shows the selected week on Weekly; the editor's "Use week"
+     * closes it and sets only the draft's week (the due date stays; a deadline now outside it shows its notice).
+     */
+    fun confirmWeekPicker() {
+        val picker = uiState.weekPicker ?: return
+        uiState = uiState.copy(weekPicker = null)
+        when (picker.purpose) {
+            WeekPickerPurpose.Browse -> showWeek(picker.selected)
+            WeekPickerPurpose.Editor -> updateFields { it.copy(week = picker.selected) }
+        }
+    }
+
+    /** Cancel, Back or a tap outside the picker: closes it; the viewed week stays as it was (AC-TF6). */
+    fun dismissWeekPicker() {
+        if (uiState.weekPicker != null) uiState = uiState.copy(weekPicker = null)
+    }
+
+    /**
+     * Opens [id]'s details page over the current screen without navigating (a list item's "Open task", or scheduling an
+     * item that is already linked, AC-63); Back returns to Lists. Reads the task with [TaskOperations.getTask]: a missing
+     * task shows "This task no longer exists."; a failed read offers Retry. The page opens only if, once the read
+     * returns, no editor or details page is open and the destination is still the one the request came from; otherwise
+     * nothing opens.
      */
     fun openTaskInPlace(id: TaskId) {
-        if (uiState.editor != null) return
+        if (uiState.editor != null || uiState.detail != null) return
         val from = uiState.destination
         viewModelScope.launch {
             val task = try {
@@ -227,14 +325,15 @@ class WeeklyPlannerViewModel(
                 uiState = uiState.copy(message = PlannerMessage.OpenedTaskMissing(nextMessageId()))
                 return@launch
             }
-            if (uiState.editor != null || uiState.destination != from) return@launch
-            openEditorFor(task)
+            if (uiState.editor != null || uiState.detail != null || uiState.destination != from) return@launch
+            openDetail(task)
         }
     }
 
     /**
      * Shows [week] on the Weekly tab, expands [category] there and reveals [taskId]: the same path as the Show action of
-     * "Saved to {week}." (used by Lists' "Scheduled in {range}" Show). Ignored while an editor is open (AC-104).
+     * "Saved to {week}." (used by Lists' "Scheduled in {range}" Show). A details page closes. Ignored while an editor is
+     * open (AC-104).
      */
     fun showTaskInWeek(week: WeekStart, category: Category, taskId: TaskId) {
         if (uiState.editor != null) return
@@ -392,13 +491,16 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * Opens the task a reminder notification was tapped for (AC-47). Reads it with [TaskOperations.getTask]: a missing
-     * task shows "This task no longer exists."; otherwise its week (or the Inbox) shows with its editor open. A dirty
-     * editor on another task first asks "Discard changes?", and the task opens only after Discard. An editor already
-     * open on the task stays as it is, and one that is saving or deleting is left alone (the tap is ignored).
+     * Opens the task a reminder notification was tapped for (AC-47, D-64): first waits until the stored editor draft is
+     * restored ([draftReady], AC-TF23c), then reads the task with [TaskOperations.getTask]. A missing task shows "This
+     * task no longer exists."; otherwise its week (or the Inbox) shows with its details page open, replacing another
+     * task's details. An editor with unsaved changes on another task, or one restored from a draft, first asks "Discard
+     * changes?", and the details open only after Discard; a clean editor on another task closes. An editor already open
+     * on the task stays as it is, and one that is saving or deleting is left alone (the tap is ignored).
      */
     fun openTaskFromReminder(id: TaskId) {
         viewModelScope.launch {
+            draftReady.await()
             val task = try {
                 tasks.getTask(id)
             } catch (e: CancellationException) {
@@ -413,13 +515,17 @@ class WeeklyPlannerViewModel(
             }
             val editor = uiState.editor
             when {
-                editor == null -> showInEditor(task)
+                editor == null -> showInDetail(task)
                 editor.target == EditorTarget.Existing(task.id) || editor.isBusy -> Unit
-                editor.hasUnsavedChanges -> {
+                editor.hasUnsavedChanges || editor.isRestored -> {
                     pendingOpenTask = task
                     updateEditor { it.copy(isConfirmingDiscard = true) }
                 }
-                else -> showInEditor(task)
+                else -> {
+                    uiState = uiState.withEditorClosed()
+                    clearStoredDraft()
+                    showInDetail(task)
+                }
             }
         }
     }
@@ -428,7 +534,7 @@ class WeeklyPlannerViewModel(
 
     fun showNextWeek() = selectWeek { uiState.selectedWeek.next() }
 
-    fun showCurrentWeek() = selectWeek { current -> current }
+    internal fun showCurrentWeek() = selectWeek { current -> current }
 
     fun showWeek(week: WeekStart) = selectWeek { week }
 
@@ -442,8 +548,8 @@ class WeeklyPlannerViewModel(
         val oldCurrent = uiState.currentWeek
         if (syncToday()) {
             val current = uiState.currentWeek
-            val nothingOpen = uiState.editor == null && uiState.deleteConfirmation == null &&
-                !uiState.isCategoryChooserOpen && uiState.weekChooser == null
+            val nothingOpen = uiState.editor == null && uiState.deleteConfirmation == null && uiState.detail == null &&
+                !uiState.isCategoryChooserOpen && uiState.weekChooser == null && uiState.weekPicker == null
             if (uiState.selectedWeek == oldCurrent && current != oldCurrent && nothingOpen) {
                 uiState = uiState.copy(
                     selectedWeek = current,
@@ -531,7 +637,7 @@ class WeeklyPlannerViewModel(
      * an editor is open.
      */
     fun openCategoryChooser() {
-        if (uiState.editor != null) return
+        if (uiState.editor != null || uiState.detail != null) return
         uiState = uiState.copy(isCategoryChooserOpen = true)
     }
 
@@ -562,21 +668,57 @@ class WeeklyPlannerViewModel(
 
     /**
      * Opens a new-task editor for [category] (category-first creation): in the viewed week from the weekly planner
-     * (AC-15), with no week ("No week · Inbox") from the Inbox (AC-35). Ignored while an editor is open. Leaves the
-     * category's expansion unchanged.
+     * (AC-15), with no week ("No week · Inbox") from the Inbox (AC-35). Title gets focus with the keyboard open
+     * (AC-TF14a). Ignored while an editor or details page is open. Leaves the category's expansion unchanged.
      */
     fun startNewTask(category: Category) {
-        if (uiState.editor != null) return
+        if (uiState.editor != null || uiState.detail != null) return
         val week = if (uiState.destination == PlannerDestination.Inbox) null else uiState.selectedWeek
-        openEditor(EditorTarget.New, EditorFields("", category, "", week))
+        openEditor(EditorTarget.New, EditorFields("", category, "", week), requestsTitleFocus = true)
     }
 
     /**
-     * Opens the editor on [task]'s current values (week or Inbox, reminder included), from its category row, the due
-     * overview, the Inbox or the history. Repeat shows the task's rule only while its series repeats after it (F-5).
-     * Ignored while an editor is open or while [task]'s delete is pending.
+     * A row tap (Weekly, the due overview, the Inbox or the history, AC-TF15): opens [task]'s details page over the
+     * current screen, which stays as its origin. Ignored while an editor or details page is open or while [task]'s
+     * delete is pending.
      */
-    fun startEditing(task: Task) {
+    fun openTask(task: Task) {
+        if (uiState.editor != null || uiState.detail != null || task.id in uiState.pendingDeletion) return
+        openDetail(task)
+    }
+
+    /** Back on the details page: closes it; the origin shows on the same week. */
+    fun closeDetail() {
+        if (uiState.detail == null || uiState.editor != null) return
+        uiState = uiState.withDetailClosed()
+    }
+
+    /**
+     * The details page's "Edit task": opens the editor on the task with no focused field and the keyboard closed
+     * (AC-TF14). Save returns to the updated details page; Cancel or discard returns to it unchanged. Ignored until the
+     * task has loaded and while a tick waits for storage.
+     */
+    fun editFromDetail() {
+        val detail = uiState.detail ?: return
+        val task = detail.task ?: return
+        if (uiState.editor != null || detail.pendingTicks.isNotEmpty()) return
+        openEditorFor(task, fromDetail = true)
+    }
+
+    /** Re-reads the details page's checklist after a load failure. */
+    fun retryDetailChecklist() {
+        val detail = uiState.detail ?: return
+        if (!detail.checklistLoadFailed) return
+        uiState = uiState.copy(detail = detail.copy(checklistLoadFailed = false))
+        observeDetailChecklist(detail.taskId)
+    }
+
+    /**
+     * Opens the editor on [task]'s current values (week or Inbox, reminder included) without the details page, closing
+     * as a plain editor does (expand-and-reveal or "Saved to…"). Repeat shows the task's rule only while its series
+     * repeats after it (F-5). Ignored while an editor is open or while [task]'s delete is pending.
+     */
+    internal fun startEditing(task: Task) {
         if (uiState.editor != null || task.id in uiState.pendingDeletion) return
         openEditorFor(task)
     }
@@ -587,130 +729,137 @@ class WeeklyPlannerViewModel(
 
     fun updateNotes(value: String) = updateFields { it.copy(notes = value) }
 
-    // Notes | Checklist (section 8)
-
-    /** The Notes | Checklist choice. Both modes' content stays in the draft; Save stores only [mode] (U-2). */
-    fun selectContentMode(mode: TaskContentMode) = updateFields { it.copy(contentMode = mode) }
-
-    /**
-     * The template dropdown: [listId] null is "None". Choosing a template lists its items, every one preselected, each
-     * with a newly generated item id. Choosing the template already shown changes nothing.
-     */
-    fun selectTemplate(listId: ListId?) {
-        val template = listId?.let { id -> uiState.checklistTemplates.firstOrNull { it.listId == id } }
-        if (listId != null && template == null) return
-        updateChecklist { fields ->
-            if (fields.template?.listId == listId) return@updateChecklist fields
-            val draft = template?.let { t ->
-                TemplateDraft(
-                    listId = t.listId,
-                    name = t.name,
-                    choices = t.items.map {
-                        TemplateChoice(ChecklistDraftItem(ChecklistItemId.random(), it.title, t.listId.value, it.id.value))
-                    },
-                )
-            }
-            fields.copy(template = draft)
-        }
+    /** Clears the one-shot Title focus request once the screen has focused Title and opened the keyboard. */
+    fun acknowledgeTitleFocus() {
+        val editor = uiState.editor ?: return
+        if (editor.requestsTitleFocus) uiState = uiState.copy(editor = editor.copy(requestsTitleFocus = false))
     }
 
-    /** Selects or clears one item of the chosen template ([id] is its draft item id). */
-    fun toggleTemplateItem(id: ChecklistItemId) = updateTemplateChoices { choice ->
-        if (choice.item.id == id) choice.copy(isSelected = !choice.isSelected) else choice
-    }
-
-    /** The template's "Select all". */
-    fun selectAllTemplateItems() = updateTemplateChoices { it.copy(isSelected = true) }
-
-    /** The template's "Clear". */
-    fun clearTemplateItems() = updateTemplateChoices { it.copy(isSelected = false) }
-
-    /** The "Add item for this task" field's text; clears its rejection. */
-    fun updateNewChecklistItem(text: String) {
+    /** Opens or closes More (Week, Due date, Repeat, Reminder, Delete; AC-TF16). Not an unsaved change. */
+    fun toggleMore() {
         val editor = uiState.editor ?: return
         if (editor.isBusy) return
-        uiState = uiState.copy(editor = editor.copy(newItemText = text, newItemError = null))
+        uiState = uiState.copy(editor = editor.copy(moreExpanded = !editor.moreExpanded))
+        scheduleDraftWrite()
+    }
+
+    // Notes | Subtasks (section 8)
+
+    /**
+     * The Notes | Subtasks choice. Both modes' content stays in the draft; Save stores only [mode] (U-2). Ignored until
+     * an existing task's checklist has loaded: while it is unknown the choice cannot be changed (F001 FU2).
+     */
+    fun selectContentMode(mode: TaskContentMode) {
+        if (uiState.editor?.isChecklistLoaded == false) return
+        updateFields { it.copy(contentMode = mode) }
     }
 
     /**
-     * Adds the field's text as a one-off item (D-11/D-12 title rule: trimmed, nonblank, at most 200 code points). A
-     * rejected text stays in the field with its inline error.
+     * A subtask row's text (AC-TF20). For the trailing empty row ([TaskEditorState.trailingSubtaskId]) the first
+     * nonblank text turns it into a row with that same id, so its field keeps focus, caret and composition, and a new
+     * empty trailing row with a fresh id follows; blank text stays in the trailing row. A cleared row stays until Save,
+     * which drops it. Ignored until an existing task's checklist has loaded.
      */
-    fun addChecklistItem() {
+    fun updateSubtask(id: ChecklistItemId, text: String) {
         val editor = uiState.editor ?: return
         if (editor.isBusy || !editor.isChecklistLoaded) return
-        val title = editor.newItemText.trim()
-        val index = editor.fields.willAttach.size
-        val codePoints = countCodePoints(title)
-        val error = when {
-            title.isEmpty() -> TaskInputError.ChecklistItemBlank(index)
-            codePoints > TASK_TITLE_MAX_CODE_POINTS ->
-                TaskInputError.ChecklistItemTooLong(index, codePoints, TASK_TITLE_MAX_CODE_POINTS)
-            else -> null
-        }
-        if (error != null) {
-            updateEditor { it.copy(newItemError = error) }
+        if (id == editor.trailingSubtaskId) {
+            if (text.isBlank()) {
+                uiState = uiState.copy(editor = editor.copy(trailingSubtaskText = text))
+                return
+            }
+            uiState = uiState.copy(
+                editor = editor.copy(trailingSubtaskId = ChecklistItemId.random(), trailingSubtaskText = ""),
+            )
+            updateFields { it.copy(subtasks = it.subtasks + ChecklistDraftItem(id, text)) }
             return
         }
-        updateChecklist { it.copy(oneOffItems = it.oneOffItems + ChecklistDraftItem(ChecklistItemId.random(), title)) }
-        updateEditor { it.copy(newItemText = "", newItemError = null) }
+        if (editor.fields.subtasks.none { it.id == id }) return
+        updateFields { fields -> fields.copy(subtasks = fields.subtasks.map { if (it.id == id) it.copy(title = text) else it }) }
     }
 
-    /** Renames the draft item [id] (attached or one-off); stored on Save, never a tick. */
-    fun renameChecklistItem(id: ChecklistItemId, title: String) = updateChecklist { fields ->
-        fields.copy(
-            checklist = fields.checklist.map { if (it.id == id) it.copy(title = title) else it },
-            oneOffItems = fields.oneOffItems.map { if (it.id == id) it.copy(title = title) else it },
-        )
-    }
+    // A new task's template sheet ("Use a checklist template", AC-TF18)
 
-    /** Removes the draft item [id] (attached or one-off); stored on Save. Removing never completes the task (I3). */
-    fun removeChecklistItem(id: ChecklistItemId) = updateChecklist { fields ->
-        fields.copy(
-            checklist = fields.checklist.filterNot { it.id == id },
-            oneOffItems = fields.oneOffItems.filterNot { it.id == id },
-        )
-    }
-
-    /** "Add from template": attaches the source template's item [itemId], not yet attached, at the end of the items. */
-    fun addFromTemplate(itemId: ListItemId) {
+    /** Opens the template sheet on the first template with all its items selected. Only a new task offers it. */
+    fun openTemplatePicker() {
         val editor = uiState.editor ?: return
-        val template = editor.sourceTemplate(uiState.checklistTemplates) ?: return
-        val item = editor.templateItemsToAdd(uiState.checklistTemplates).firstOrNull { it.id == itemId } ?: return
-        updateChecklist {
-            val added = ChecklistDraftItem(ChecklistItemId.random(), item.title, template.listId.value, item.id.value)
-            it.copy(checklist = it.checklist + added)
-        }
+        if (editor.isBusy || !editor.offersTemplates(uiState.checklistTemplates)) return
+        val template = uiState.checklistTemplates.first()
+        uiState = uiState.copy(editor = editor.copy(templatePicker = allItemsOf(template)))
+    }
+
+    /** The sheet's Template dropdown: shows [listId]'s items, every one selected. */
+    fun selectPickerTemplate(listId: ListId) {
+        val template = uiState.checklistTemplates.firstOrNull { it.listId == listId } ?: return
+        updateTemplatePicker { if (it.listId == listId) it else allItemsOf(template) }
+    }
+
+    /** Selects or clears one of the sheet's items. */
+    fun toggleTemplatePickerItem(id: ListItemId) = updateTemplatePicker {
+        it.copy(selected = if (id in it.selected) it.selected - id else it.selected + id)
+    }
+
+    /** The sheet's "Select all". */
+    fun selectAllTemplatePickerItems() = updateTemplatePicker { picker ->
+        val template = uiState.checklistTemplates.firstOrNull { it.listId == picker.listId }
+        picker.copy(selected = template?.items?.mapTo(mutableSetOf()) { it.id }.orEmpty())
+    }
+
+    /** The sheet's "Clear". */
+    fun clearTemplatePickerItems() = updateTemplatePicker { it.copy(selected = emptySet()) }
+
+    /** Cancel, Back or a tap outside the sheet: closes it and adds nothing. */
+    fun dismissTemplatePicker() {
+        val editor = uiState.editor ?: return
+        if (editor.templatePicker != null) uiState = uiState.copy(editor = editor.copy(templatePicker = null))
     }
 
     /**
-     * Ticks or unticks a stored item of the open task at once, without Save or a scope (section 8): it is not an unsaved
-     * change. Only stored items can be ticked; one tick per item at a time. A tick that completes or reopens the task
-     * updates the editor's stored task. A failure offers "Couldn't update “{title}”." with Retry.
+     * "Use N items": copies the selected items, in template order, into rows after the existing ones, each with a new
+     * id (later edits to the template never reach this task). The trailing empty row stays last. Nothing is selected:
+     * ignored.
+     */
+    fun confirmTemplatePicker() {
+        val editor = uiState.editor ?: return
+        val picker = editor.templatePicker ?: return
+        if (editor.isBusy || picker.selected.isEmpty()) return
+        val template = uiState.checklistTemplates.firstOrNull { it.listId == picker.listId } ?: return
+        val copies = template.items.filter { it.id in picker.selected }.map {
+            ChecklistDraftItem(ChecklistItemId.random(), it.title, template.listId.value, it.id.value)
+        }
+        uiState = uiState.copy(editor = editor.copy(templatePicker = null))
+        updateFields { it.copy(subtasks = it.subtasks + copies) }
+    }
+
+    /**
+     * A subtask tick on the details page (AC-TF15, AC-TF24): written at once, with no Save or scope (section 8). Ticking
+     * the last unchecked item completes the task and unticking one reopens it (storage decides); the page shows the
+     * result. One tick per item at a time. A failure offers "Couldn't update “{title}”." with Retry.
      */
     fun setChecklistItemChecked(id: ChecklistItemId, checked: Boolean) {
-        val editor = uiState.editor ?: return
-        val target = editor.target as? EditorTarget.Existing ?: return
-        if (editor.isBusy || id in editor.pendingTicks || !editor.isStoredItem(id)) return
-        val title = editor.storedChecklist?.items?.firstOrNull { it.id == id }?.title.orEmpty()
-        updateEditor { it.copy(pendingTicks = it.pendingTicks + id) }
+        val detail = uiState.detail ?: return
+        if (uiState.editor != null || id in detail.pendingTicks) return
+        val item = detail.items.firstOrNull { it.id == id } ?: return
+        val taskId = detail.taskId
+        updateDetailFor(taskId) { it.copy(pendingTicks = it.pendingTicks + id) }
         viewModelScope.launch {
             try {
                 when (val result = tasks.setChecklistItemChecked(id, checked)) {
-                    is ChecklistItemUpdated -> updateEditorFor(target) { it.copy(task = result.task) }
-                    is ChecklistItemUnchanged -> updateEditorFor(target) { it.copy(task = result.task) }
+                    is ChecklistItemUpdated -> updateDetailFor(taskId) { it.copy(task = result.task) }
+                    is ChecklistItemUnchanged -> updateDetailFor(taskId) { it.copy(task = result.task) }
                     is ChecklistItemNotFound -> Unit // The observed checklist drops it.
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Its Retry needs this editor, so a failure that lands after the editor closed is not offered.
-                if (uiState.editor?.target == target) {
-                    val message = PlannerMessage.ChecklistTickFailed(nextMessageId(), id, title, checked)
-                    uiState = uiState.copy(message = message)
+                // Its Retry needs this details page, so a failure that lands after it closed is not offered.
+                if (uiState.detail?.taskId == taskId) {
+                    uiState = uiState.copy(
+                        message = PlannerMessage.ChecklistTickFailed(nextMessageId(), id, item.title, checked),
+                    )
                 }
             } finally {
-                updateEditorFor(target) { it.copy(pendingTicks = it.pendingTicks - id) }
+                updateDetailFor(taskId) { it.copy(pendingTicks = it.pendingTicks - id) }
             }
         }
     }
@@ -735,33 +884,15 @@ class WeeklyPlannerViewModel(
     /** The U-2 question's "Keep editing", Back or a tap outside: nothing is saved and every edit stays. */
     fun dismissContentRemoval() = updateEditor { it.copy(contentRemovalPrompt = null) }
 
-    /** The editor's previous-week button; ignored while the task has no week. */
-    fun moveEditorToPreviousWeek() = updateFields { it.copy(week = it.week?.previous()) }
-
-    /** The editor's next-week button; ignored while the task has no week. */
-    fun moveEditorToNextWeek() = updateFields { it.copy(week = it.week?.next()) }
-
     /**
-     * "Schedule" on the editor's "No week · Inbox" row: assigns the current week and shows the previous/next week
-     * buttons. Ignored while the task has a week, and while saving or deleting.
-     */
-    fun scheduleEditorWeek() {
-        val editor = uiState.editor ?: return
-        if (editor.isBusy || editor.fields.week != null) return
-        syncToday()
-        updateFields { it.copy(week = uiState.currentWeek) }
-        updateEditor { it.copy(isWeekControlsOpen = true) }
-    }
-
-    /**
-     * "Move to Inbox": removes the week. Offered only while [TaskEditorState.canMoveToInbox] (no repeat, never part of a
-     * series, AC-38); ignored otherwise.
+     * The week picker's "Move to Inbox" (editor mode): removes the week and closes the picker. Offered only while
+     * [TaskEditorState.canMoveToInbox] (no repeat, never part of a series, AC-38); ignored otherwise.
      */
     fun moveEditorToInbox() {
         val editor = uiState.editor ?: return
         if (editor.isBusy || !editor.canMoveToInbox) return
+        if (uiState.weekPicker?.purpose == WeekPickerPurpose.Editor) uiState = uiState.copy(weekPicker = null)
         updateFields { it.copy(week = null) }
-        updateEditor { it.copy(isWeekControlsOpen = false) }
     }
 
     /** Due date: today. The week is unchanged; ignored when today is outside the task's week (section 9). */
@@ -773,7 +904,7 @@ class WeeklyPlannerViewModel(
     /** "Pick date": opens the date picker for the due date. Ignored while saving or deleting. */
     fun openDuePicker() = openDatePicker(DatePickerPurpose.Due)
 
-    /** The picker's confirmed [date]: the due date, plus the pending repeat when the picker asked for a first due date. */
+    /** The picker's confirmed [date]: the due date, or the reminder's date (its time picker opens next). */
     fun pickDate(date: LocalDate) {
         val editor = uiState.editor ?: return
         val purpose = editor.datePicker ?: return
@@ -783,37 +914,35 @@ class WeeklyPlannerViewModel(
             return
         }
         updateEditor { it.copy(datePicker = null) }
-        updateFields {
-            when (purpose) {
-                is DatePickerPurpose.RepeatStart ->
-                    // A repeating task needs a week: an Inbox task takes the week of its first due date (AC-38).
-                    it.copy(dueDate = date, repeat = purpose.rule, week = it.week ?: WeekStart.containing(date))
-                else -> it.copy(dueDate = date)
-            }
-        }
+        updateFields { it.copy(dueDate = date) }
     }
 
-    /** Cancels the date picker; a repeat waiting for its first due date stays unset. */
+    /** Cancels the date picker. */
     fun dismissDatePicker() = updateEditor { it.copy(datePicker = null) }
 
-    /** Removes the due date. Ignored while a repeat is set, because a repeat needs one. */
-    fun clearDueDate() = updateFields { if (it.repeat != null) it else it.copy(dueDate = null) }
+    /** Removes the due date, also on a repeating task: a repeat needs a week, not a deadline (D-67). */
+    fun clearDueDate() = updateFields { it.copy(dueDate = null) }
 
     /**
-     * Repeat: None ([rule] null), Daily or Weekly. Choosing a repeat without a due date first asks for one; cancelling
-     * that leaves Repeat as it was.
+     * Repeat: None ([rule] null), Daily or Weekly. Weekly keeps "Choose days" when it was chosen, otherwise it is Once per
+     * week ([RepeatRule.WEEKLY]). Nothing else changes: a repeat without a week is refused on Save ([TaskInputError
+     * .RepeatNeedsWeek], focusing Week).
      */
-    fun selectRepeat(rule: RepeatRule?) {
-        val editor = uiState.editor ?: return
-        if (editor.isBusy) return
-        val dueDate = editor.fields.dueDate
-        when {
-            rule != null && dueDate == null -> openDatePicker(DatePickerPurpose.RepeatStart(rule))
-            // A repeating task needs a week: an Inbox task takes the week of its first due date (AC-38).
-            rule != null && dueDate != null ->
-                updateFields { it.copy(repeat = rule, week = it.week ?: WeekStart.containing(dueDate)) }
-            else -> updateFields { it.copy(repeat = rule) }
-        }
+    fun selectRepeat(rule: RepeatRule?) = updateFields {
+        val next = if (rule == RepeatRule.WEEKLY && it.repeat == RepeatRule.WEEKDAYS) RepeatRule.WEEKDAYS else rule
+        it.copy(repeat = next)
+    }
+
+    /** The Weekly schedule: Once per week, or Choose days ([chooseDays]); ignored unless Weekly is selected. */
+    fun selectWeeklySchedule(chooseDays: Boolean) = updateFields {
+        if (it.repeat != RepeatRule.WEEKLY && it.repeat != RepeatRule.WEEKDAYS) return@updateFields it
+        it.copy(repeat = if (chooseDays) RepeatRule.WEEKDAYS else RepeatRule.WEEKLY)
+    }
+
+    /** A weekday chip of Choose days (AC-TF27a): selects or clears [day]. */
+    fun toggleRepeatWeekday(day: DayOfWeek) = updateFields {
+        if (it.repeat != RepeatRule.WEEKDAYS) return@updateFields it
+        it.copy(weekdays = if (day in it.weekdays) it.weekdays - day else it.weekdays + day)
     }
 
     /** "Set reminder" or "Change": opens the date picker for the reminder's date. Ignored while saving or deleting. */
@@ -858,13 +987,6 @@ class WeeklyPlannerViewModel(
     /** Cancels the save-scope question; nothing is saved and every edit stays. */
     fun dismissScopePrompt() = updateEditor { it.copy(scopePrompt = null) }
 
-    /** Shows the editor's inline previous/next week buttons (the "Change" action). Ignored while saving or deleting. */
-    fun showWeekControls() {
-        val editor = uiState.editor ?: return
-        if (editor.isBusy) return
-        uiState = uiState.copy(editor = editor.copy(isWeekControlsOpen = true))
-    }
-
     /** Clears the editor's focus request if [id] is still the current one; a stale id is ignored. */
     fun acknowledgeFocusRequest(id: Long) {
         val editor = uiState.editor ?: return
@@ -883,7 +1005,8 @@ class WeeklyPlannerViewModel(
      * A new or changed reminder that is not in the future is refused inline ([ReminderError.PAST]) together with the
      * field errors; everything entered stays (AC-46). The field errors include the checklist item titles and a deadline
      * outside the week ([TaskEditorState.localErrors]; a grandfathered mismatch does not block, C-1), which focuses the
-     * Due date row. When the mode not being saved holds content, [TaskEditorState.contentRemovalPrompt] asks first (U-2)
+     * Due date row. A failure on a control inside More (Week, the weekdays, Due date, Reminder) opens More before the
+     * focus request (AC-TF17). When the mode not being saved holds content, [TaskEditorState.contentRemovalPrompt] asks first (U-2)
      * and [confirmContentRemoval] continues. Save waits until an existing task's checklist has loaded; after a load
      * failure it shows "Try again before saving." and focuses Try again, in either mode.
      */
@@ -909,12 +1032,16 @@ class WeeklyPlannerViewModel(
         val inputErrors = editor.localErrors()
         val reminderError = reminderPastError(editor)
         if (inputErrors.isNotEmpty() || reminderError != null) {
+            val focus = focusRequestFor(inputErrors)
+                ?: FieldFocusRequest(nextRequestId(), TaskInputField.REMINDER)
             updateEditor {
                 it.copy(
                     showValidation = true,
                     failure = null,
                     rejectedErrors = emptyList(),
-                    focusRequest = focusRequestFor(inputErrors),
+                    focusRequest = focus,
+                    // Every refused control inside More is shown, not only the focused one (AC-TF17).
+                    moreExpanded = it.moreExpanded || reminderError != null || inputErrors.any { e -> e.field.isInMore },
                     reminderError = reminderError ?: it.reminderError,
                 )
             }
@@ -939,19 +1066,45 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * Stores the editor's valid fields with [scope]; see [save]. When the save takes the series reminder template from
-     * the draft and the reminder is more than 6 days from the due date, nothing is written and the Reminder row shows
-     * [ReminderError.OUTSIDE_WINDOW] (the repository would refuse it).
+     * Stores the editor's valid fields with [scope]; see [save]. Today is re-read first and passed to storage (it decides
+     * where a new Daily or Choose-days series starts). When the save takes the series reminder template from the draft
+     * and the reminder is more than 6 days from its base date (the due date, or without one the day the row is scheduled,
+     * [reminderFitsStorageBase]), nothing is written and the Reminder row shows the error, More open and Reminder focused.
+     * A "This and following" split ([splitsRecurringSeries]) is measured only from its placement, the deadline moved k
+     * weeks or, undated, the new slot S (F002 G1): refused with [ReminderError.OUTSIDE_WINDOW] when dated and
+     * [ReminderError.OUTSIDE_OCCURRENCE_WINDOW] when undated. Every other save checks the draft's own deadline first
+     * ([draftReminderFitsTemplate], [ReminderError.OUTSIDE_WINDOW]).
+     *
+     * The pending draft write is cancelled and joined before the task write, and the draft is cleared only after the
+     * save succeeded, so a debounced write never re-creates it (AC-TF23a); a failed save keeps it.
      */
     private fun startSave(scope: ChangeScope) {
         val editor = uiState.editor ?: return
         if (editor.isBusy) return
+        syncToday()
+        val today = uiState.today
         val draft = editor.toDraft()
-        if (takesReminderTemplateFromDraft(editor.task, draft, scope) && !draftReminderFitsTemplate(draft)) {
-            updateEditor {
-                it.copy(showValidation = true, failure = null, reminderError = ReminderError.OUTSIDE_WINDOW)
+        if (takesReminderTemplateFromDraft(editor.task, draft, scope)) {
+            // A split's window is measured only from its placement, never the unmoved deadline (F002 G1).
+            val split = splitsRecurringSeries(editor.task, draft, scope)
+            val error = when {
+                !split && !draftReminderFitsTemplate(draft) -> ReminderError.OUTSIDE_WINDOW
+                reminderFitsStorageBase(editor, draft, scope, today) -> null
+                split && draft.dueDate != null -> ReminderError.OUTSIDE_WINDOW
+                else -> ReminderError.OUTSIDE_OCCURRENCE_WINDOW
             }
-            return
+            if (error != null) {
+                updateEditor {
+                    it.copy(
+                        showValidation = true,
+                        failure = null,
+                        reminderError = error,
+                        moreExpanded = true,
+                        focusRequest = FieldFocusRequest(nextRequestId(), TaskInputField.REMINDER),
+                    )
+                }
+                return
+            }
         }
         updateEditor {
             it.copy(
@@ -966,53 +1119,122 @@ class WeeklyPlannerViewModel(
         }
         val target = editor.target
         val initialWeek = editor.initial.week
+        val newTaskId = editor.newTaskId
+        val fromDetail = editor.fromDetail
+        val pendingDraft = draftJob
+        draftJob = null
         viewModelScope.launch {
-            try {
+            pendingDraft?.cancelAndJoin()
+            val saved = try {
                 when (target) {
-                    EditorTarget.New -> when (val result = tasks.createTask(draft)) {
-                        is TaskCreated -> onSaved(result.task, weekChanged = true)
-                        is TaskInputRejected -> onRejected(result.errors)
+                    EditorTarget.New -> when (val result = tasks.createTask(draft, today, checkNotNull(newTaskId))) {
+                        is TaskCreated -> result.task to true
+                        is TaskInputRejected -> null.also { onRejected(result.errors) }
                     }
-                    is EditorTarget.Existing -> when (val result = tasks.editTask(target.id, draft, scope)) {
-                        is TaskUpdated -> onSaved(result.task, weekChanged = result.task.weekStart != initialWeek)
-                        is TaskUnchanged -> onSaved(result.task, weekChanged = result.task.weekStart != initialWeek)
-                        is TaskInputRejected -> onRejected(result.errors)
-                        is TaskNotFound -> onSaveFailed(SaveFailure.TASK_MISSING)
+                    is EditorTarget.Existing -> when (val result = tasks.editTask(target.id, draft, scope, today)) {
+                        is TaskUpdated -> result.task to (result.task.weekStart != initialWeek)
+                        is TaskUnchanged -> result.task to (result.task.weekStart != initialWeek)
+                        is TaskInputRejected -> null.also { onRejected(result.errors) }
+                        is TaskNotFound -> null.also {
+                            onSaveFailed(SaveFailure.TASK_MISSING)
+                            // Its details page, under the editor, says so too and offers no Edit.
+                            updateDetailFor(target.id) { detail -> detail.copy(isMissing = true) }
+                        }
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 onSaveFailed(SaveFailure.STORAGE_ERROR)
+                null
+            }
+            if (saved != null) {
+                onSaved(saved.first, weekChanged = saved.second, fromDetail = fromDetail)
+                clearStoredDraft()
             }
         }
     }
 
     /**
-     * Cancel and system Back: closes at once without changes, otherwise asks first (P-06). Ignored while saving or
-     * deleting.
+     * Whether the draft's reminder fits the template window measured from the base date storage will use (A1 notes for
+     * B2), so a save storage would refuse is refused here with the Reminder error instead; true without a reminder.
+     * - A "This and following" split uses [splitPlacement] and [splitReminder], as storage does (F001 FU1, R3). Only a
+     *   reminder changed in this save reaches this check. Its time is the one entered; a newly picked date is kept as
+     *   entered, never moved by the split's k weeks, while the stored date with only the time changed moves with the row.
+     *   It is measured from the row's deadline moved k weeks or, undated, its new occurrence date S, and this is the
+     *   split's only window check: the draft's unmoved deadline is not checked (F002 G1). (An unchanged reminder keeps
+     *   its offset from its base and the old series' template, so it is not checked.)
+     * - Otherwise a due date is the base: a dated reminder moves with the deadline, so its offset is the one
+     *   [draftReminderFitsTemplate] checked. An undated Daily or Choose-days series starts at [seriesStart]'s slot (a
+     *   restart from the row's chain position), and Once per week stays on the row's date, or the week's Monday for a
+     *   new series; the reminder is placed there by [startReminder] (a newly picked date, as on every create, is kept as
+     *   entered; the stored date, even with a new time, moves with the row's k weeks).
+     */
+    private fun reminderFitsStorageBase(editor: TaskEditorState, draft: TaskDraft, scope: ChangeScope, today: LocalDate): Boolean {
+        val reminder = draft.reminderAt ?: return true
+        val schedule = draft.repeat ?: return true
+        val week = draft.weekStart ?: return true
+        val stored = editor.task
+        val occurrence = stored?.occurrence
+        if (splitsRecurringSeries(stored, draft, scope) && stored != null && occurrence != null) {
+            val placement = splitPlacement(
+                occurrenceDate = occurrence.occurrenceDate,
+                storedSchedule = occurrence.schedule,
+                storedWeek = stored.weekStart,
+                storedDeadline = stored.dueDate,
+                schedule = schedule,
+                week = week,
+                deadline = draft.dueDate,
+            )
+            val placed = splitReminder(placement, occurrence.occurrenceDate, draft.dueDate, reminder, stored.reminderAt)
+            return placed == null || reminderTemplateFor(placement.reminderBase, placed) != null
+        }
+        if (draft.dueDate != null) return true
+        val position = occurrence?.occurrenceDate
+        val (slot, weekShift) = when (schedule.rule) {
+            RepeatRule.WEEKLY -> (position ?: week.date) to 0
+            else -> seriesStart(schedule, week, today, null, position).let { it.slot to it.weekShift }
+        }
+        val placed = startReminder(weekShift, deadline = null, reminder, stored?.reminderAt) ?: return true
+        return reminderTemplateFor(slot, placed) != null
+    }
+
+    /**
+     * Cancel and system Back: closes at once without changes, otherwise asks first (P-06); either way the stored draft
+     * is cleared. An open week picker or template sheet closes first. Ignored while saving or deleting.
      */
     fun requestCloseEditor() {
         val editor = uiState.editor ?: return
         if (editor.isBusy) return
+        if (uiState.weekPicker?.purpose == WeekPickerPurpose.Editor) {
+            dismissWeekPicker()
+            return
+        }
+        if (editor.templatePicker != null) {
+            dismissTemplatePicker()
+            return
+        }
         if (editor.hasUnsavedChanges) {
             updateEditor { it.copy(isConfirmingDiscard = true) }
         } else {
             uiState = uiState.withEditorClosed()
+            clearStoredDraft()
         }
     }
 
     /**
-     * Closes the editor without saving. Ignored while saving or deleting, so the editor never closes with a pending
-     * write. When a reminder's task waits behind this prompt, it opens now.
+     * Closes the editor without saving and clears its stored draft; the saved task is left as it was. Ignored while
+     * saving or deleting, so the editor never closes with a pending write. When a reminder's task waits behind this
+     * prompt, its details page opens now.
      */
     fun confirmDiscard() {
         val editor = uiState.editor ?: return
         if (editor.isBusy) return
         uiState = uiState.withEditorClosed()
+        clearStoredDraft()
         pendingOpenTask?.let {
             pendingOpenTask = null
-            showInEditor(it)
+            showInDetail(it)
         }
     }
 
@@ -1020,6 +1242,35 @@ class WeeklyPlannerViewModel(
     fun dismissDiscardPrompt() {
         pendingOpenTask = null
         updateEditor { it.copy(isConfirmingDiscard = false) }
+    }
+
+    /**
+     * The platform's stop (Android ON_STOP): writes the open editor's draft now, after cancelling and joining the
+     * pending debounced write, so it survives process death (AC-TF23). Does nothing without an editor, and skips a draft
+     * already written unchanged.
+     */
+    fun flushDraft() {
+        if (uiState.editor == null) return
+        val pending = draftJob
+        draftJob = viewModelScope.launch {
+            pending?.cancelAndJoin()
+            writeDraft()
+        }
+    }
+
+    /**
+     * The list Lists now shows (its detail or import), or null on its overview; the root reports it so an editor over
+     * Lists keeps it as its draft's return context.
+     */
+    fun onOpenListChanged(listId: ListId?) {
+        if (openListId == listId) return
+        openListId = listId
+        if (uiState.editor != null) scheduleDraftWrite()
+    }
+
+    /** Clears the list open request if [id] is still the current one, once the root has handled it. */
+    fun acknowledgeListOpenRequest(id: Long) {
+        if (uiState.listOpenRequest?.id == id) uiState = uiState.copy(listOpenRequest = null)
     }
 
     /**
@@ -1210,6 +1461,7 @@ class WeeklyPlannerViewModel(
                         reminderNow = localNow(),
                     )
                     releaseDeletedNoLongerShown()
+                    refreshDetailFrom(list)
                 }
             }
         } catch (e: CancellationException) {
@@ -1239,6 +1491,7 @@ class WeeklyPlannerViewModel(
                         reminderNow = localNow(),
                     )
                     releaseDeletedNoLongerShown()
+                    refreshDetailFrom(list)
                 }
             }
         } catch (e: CancellationException) {
@@ -1315,14 +1568,20 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * Deletes the edited task [id]. Success or [TaskNotFound] closes the editor and leaves the viewed week, reveal and
-     * message alone; a failure keeps the editor and its fields and shows the Retry banner.
+     * Deletes the edited task [id]. Success or [TaskNotFound] closes the editor (and its details page) and clears the
+     * draft, leaving the viewed week, reveal and message alone; a failure keeps the editor and its fields and shows the
+     * Retry banner.
      */
     private fun deleteFromEditor(id: TaskId, scope: ChangeScope) {
         viewModelScope.launch {
             try {
                 tasks.deleteTask(id, scope)
-                if (uiState.editor?.target == EditorTarget.Existing(id)) uiState = uiState.withEditorClosed()
+                if (uiState.editor?.target == EditorTarget.Existing(id)) {
+                    uiState = uiState.withEditorClosed()
+                    clearStoredDraft()
+                }
+                // A details page of the deleted task (the editor's origin) closes with it.
+                if (uiState.detail?.taskId == id) uiState = uiState.withDetailClosed()
                 keepPendingUntilListDrops(id)
             } catch (e: CancellationException) {
                 throw e
@@ -1375,20 +1634,23 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * Shows [destination] under the editor. A tab destination (Weekly or Inbox) also becomes [WeeklyPlannerUiState.tab];
-     * the review, the history and Lists keep the tab they were opened from. The selected week never changes. Leaving the
-     * review clears its selection; the history is observed only while it shows. The Profile menu, the category chooser
-     * and the week chooser close (a running move keeps its chooser).
+     * Shows [destination] under the editor. Its tab ([PlannerDestination.tab]) becomes [WeeklyPlannerUiState.tab]: its
+     * own for Weekly, Inbox and Profile, Profile for the review, the history and Lists. Weekly and Inbox also become
+     * [WeeklyPlannerUiState.listTab]. The selected week never changes. Leaving the review clears its selection; the
+     * history is observed only while it shows. The week picker, the details page, the category chooser and the week
+     * chooser close (a running move keeps its chooser).
      */
     private fun setDestination(destination: PlannerDestination) {
         val old = uiState.destination
-        if (uiState.isProfileMenuOpen) uiState = uiState.copy(isProfileMenuOpen = false)
+        if (uiState.weekPicker != null) uiState = uiState.copy(weekPicker = null)
+        if (uiState.detail != null) uiState = uiState.withDetailClosed()
         if (destination == old) return
         val chooser = uiState.weekChooser?.takeIf { it.isMoving }
-        val tab = PlannerTab.entries.firstOrNull { it.destination == destination } ?: uiState.tab
+        val tab = destination.tab
         uiState = uiState.copy(
             destination = destination,
             tab = tab,
+            listTab = if (tab == PlannerTab.Profile) uiState.listTab else tab,
             reminderNow = localNow(),
             reviewSelection = emptySet(),
             isCategoryChooserOpen = false,
@@ -1404,9 +1666,9 @@ class WeeklyPlannerViewModel(
         }
     }
 
-    /** A user navigation: [setDestination], ignored while an editor or a dialog is open. */
+    /** A user navigation: [setDestination], ignored while an editor, the details page or a dialog is open. */
     private fun navigate(destination: PlannerDestination) {
-        if (uiState.editor != null || uiState.deleteConfirmation != null) return
+        if (uiState.editor != null || uiState.detail != null || uiState.deleteConfirmation != null) return
         setDestination(destination)
     }
 
@@ -1417,6 +1679,7 @@ class WeeklyPlannerViewModel(
                 tasks.observeInbox().collect { list ->
                     uiState = uiState.copy(inbox = TaskListState.Loaded(list), reminderNow = localNow())
                     releaseDeletedNoLongerShown()
+                    refreshDetailFrom(list)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1455,6 +1718,7 @@ class WeeklyPlannerViewModel(
                     completedTasks = list
                     uiState = uiState.copy(history = HistoryState.Loaded(historyEntries(list)))
                     releaseDeletedNoLongerShown()
+                    refreshDetailFrom(list)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1470,6 +1734,11 @@ class WeeklyPlannerViewModel(
         return completed.mapNotNull { task ->
             task.completedAt?.let { HistoryEntry(task, it.toLocalDateTime(zone)) }
         }
+    }
+
+    private inline fun updatePicker(change: (WeekPickerState) -> WeekPickerState) {
+        val picker = uiState.weekPicker ?: return
+        uiState = uiState.copy(weekPicker = change(picker))
     }
 
     private inline fun updateChooser(change: (WeekChooserState) -> WeekChooserState) {
@@ -1558,33 +1827,44 @@ class WeeklyPlannerViewModel(
         uiState = uiState.copy(notificationRequest = NotificationRequest(nextRequestId()))
     }
 
-    /** Opens the editor on [task]'s stored values; see [startEditing]. */
-    private fun openEditorFor(task: Task) {
-        val fields = EditorFields(
-            title = task.title,
-            category = task.category,
-            notes = task.notes ?: "",
-            week = task.weekStart,
-            dueDate = task.dueDate,
-            repeat = initialRepeat(task),
-            reminderAt = task.reminderAt,
-            contentMode = task.contentMode,
-        )
+    /** Opens the editor on [task]'s stored values; see [startEditing] and [editFromDetail]. */
+    private fun openEditorFor(task: Task, fromDetail: Boolean = false) {
         val passed = task.reminderAt?.let { it.resolveReminderInstant(timeZone()) <= clock.now() } ?: false
-        openEditor(EditorTarget.Existing(task.id), fields, task.occurrence, task.isRecurring, task, passed)
-        // A checklist task's items load into the draft from the first emission; Save and checklist edits wait for it.
+        openEditor(
+            target = EditorTarget.Existing(task.id),
+            fields = fieldsOf(task),
+            occurrence = task.occurrence,
+            isRecurring = task.isRecurring,
+            task = task,
+            initialReminderPassed = passed,
+            fromDetail = fromDetail,
+        )
+        // A checklist task's items load into the draft from the first emission; Save and subtask edits wait for it.
         if (task.contentMode == TaskContentMode.CHECKLIST) {
             updateEditor { it.copy(isChecklistLoaded = false) }
             observeChecklist(task.id)
         }
     }
 
+    /** The editor values of [task] as stored; its subtasks load separately ([observeChecklist]). */
+    private fun fieldsOf(task: Task) = EditorFields(
+        title = task.title,
+        category = task.category,
+        notes = task.notes ?: "",
+        week = task.weekStart,
+        dueDate = task.dueDate,
+        repeat = initialRepeat(task),
+        reminderAt = task.reminderAt,
+        contentMode = task.contentMode,
+        weekdays = initialWeekdays(task),
+    )
+
     /**
-     * Shows [task] where it lives, then opens its editor (a reminder tap): its week on the weekly planner, or the Inbox.
-     * Any sheet or list dialog closes first.
+     * Shows [task] where it lives, then opens its details page (a reminder tap, D-64): its week on the weekly planner, or
+     * the Inbox; that tab is the page's origin. Any editor, details page, sheet or list dialog closes first.
      */
-    private fun showInEditor(task: Task) {
-        uiState = uiState.withEditorClosed().copy(deleteConfirmation = null, isCategoryChooserOpen = false)
+    private fun showInDetail(task: Task) {
+        uiState = uiState.withEditorClosed().withDetailClosed().copy(deleteConfirmation = null, isCategoryChooserOpen = false)
         val week = task.weekStart
         if (week == null) {
             setDestination(PlannerDestination.Inbox)
@@ -1593,7 +1873,46 @@ class WeeklyPlannerViewModel(
             showWeek(week)
         }
         if (uiState.weekChooser?.isMoving == false) uiState = uiState.copy(weekChooser = null)
-        openEditorFor(task)
+        openDetail(task)
+    }
+
+    /** Opens [task]'s details page over the current screen and observes its checklist; see [openTask]. */
+    private fun openDetail(task: Task) {
+        uiState = uiState.copy(
+            detail = TaskDetailState(task.id, task),
+            weekPicker = null,
+            isCategoryChooserOpen = false,
+        )
+        observeDetailChecklist(task.id)
+    }
+
+    /** Observes the details page's stored checklist (none for a Notes task); a failure offers Try again. */
+    private fun observeDetailChecklist(id: TaskId) {
+        detailChecklistJob?.cancel()
+        detailChecklistJob = viewModelScope.launch {
+            try {
+                tasks.observeTaskChecklist(id).collect { checklist ->
+                    updateDetailFor(id) { it.copy(checklist = checklist, checklistLoadFailed = false) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateDetailFor(id) { it.copy(checklistLoadFailed = true) }
+            }
+        }
+    }
+
+    /** Keeps the details page's task current with a list emission that contains it (completion, edits, moves). */
+    private fun refreshDetailFrom(list: List<Task>) {
+        val detail = uiState.detail ?: return
+        val listed = list.firstOrNull { it.id == detail.taskId } ?: return
+        if (listed != detail.task) uiState = uiState.copy(detail = detail.copy(task = listed, isMissing = false))
+    }
+
+    /** [change] applied to the details page only while it still shows [id]. */
+    private inline fun updateDetailFor(id: TaskId, change: (TaskDetailState) -> TaskDetailState) {
+        val detail = uiState.detail ?: return
+        if (detail.taskId == id) uiState = uiState.copy(detail = change(detail))
     }
 
     private fun openDatePicker(purpose: DatePickerPurpose) {
@@ -1609,24 +1928,29 @@ class WeeklyPlannerViewModel(
         isRecurring: Boolean = false,
         task: Task? = null,
         initialReminderPassed: Boolean = false,
+        fromDetail: Boolean = false,
+        requestsTitleFocus: Boolean = false,
+        initial: EditorFields = fields,
+        newTaskId: TaskId? = if (target == EditorTarget.New) TaskId.random() else null,
+        moreExpanded: Boolean = false,
+        isRestored: Boolean = false,
     ) {
         checklistJob?.cancel()
         checklistJob = null
         // Opening any editor dismisses the visible snackbar (AC-104); the root also dismisses a Lists message.
         uiState = uiState.copy(
             isCategoryChooserOpen = false,
-            isProfileMenuOpen = false,
+            weekPicker = null,
             message = null,
             editor = TaskEditorState(
                 target = target,
-                initial = fields,
+                initial = initial,
                 fields = fields,
                 showValidation = false,
                 isSaving = false,
                 failure = null,
                 isConfirmingDiscard = false,
                 rejectedErrors = emptyList(),
-                isWeekControlsOpen = false,
                 focusRequest = null,
                 isConfirmingDelete = false,
                 isDeleting = false,
@@ -1635,8 +1959,14 @@ class WeeklyPlannerViewModel(
                 isRecurring = isRecurring,
                 task = task,
                 initialReminderPassed = initialReminderPassed,
+                newTaskId = newTaskId,
+                moreExpanded = moreExpanded,
+                fromDetail = fromDetail,
+                requestsTitleFocus = requestsTitleFocus,
+                isRestored = isRestored,
             ),
         )
+        scheduleDraftWrite()
     }
 
     /** Due date [date] (Today or Tomorrow), only when it falls in the task's week or the task has none (section 9). */
@@ -1651,16 +1981,20 @@ class WeeklyPlannerViewModel(
         val fields = editor.fields
         return when (fields.contentMode) {
             TaskContentMode.CHECKLIST -> ContentRemovalPrompt.Notes.takeIf { fields.notes.isNotBlank() }
-            TaskContentMode.NOTES -> fields.willAttach.takeIf { it.isNotEmpty() }?.let { items ->
+            TaskContentMode.NOTES -> fields.savedSubtasks.takeIf { it.isNotEmpty() }?.let { items ->
                 ContentRemovalPrompt.Checklist(items.count { editor.isItemChecked(it.id) }, items.size)
             }
         }
     }
 
     /**
-     * Observes [id]'s stored checklist while its editor is open. The first emission becomes the draft's items (and the
-     * initial values, so loading is not an unsaved change); later ones only refresh the ticks. A failure lets the
-     * section offer Try again, with Save waiting, so a draft without the stored items can never delete them.
+     * Observes [id]'s stored checklist while its editor is open. The first emission becomes the draft's rows (and the
+     * initial values, so loading is not an unsaved change), with the stored ids, order and ticks, except in an editor
+     * restored from a draft that held its own rows ([TaskEditorState.subtasksFromDraft]), which keeps them. A draft
+     * restored with its checklist unknown takes the stored rows here, over its restored title, notes and other fields.
+     * Later emissions only refresh the ticks. The first load schedules a draft write, which is then complete (no pending
+     * checklist). A failure lets the section offer Try again, with Save waiting and the rows still unknown, so a draft
+     * without the stored items can never delete them.
      */
     private fun observeChecklist(id: TaskId) {
         checklistJob?.cancel()
@@ -1668,21 +2002,27 @@ class WeeklyPlannerViewModel(
         checklistJob = viewModelScope.launch {
             try {
                 tasks.observeTaskChecklist(id).collect { checklist ->
+                    var firstLoad = false
                     updateEditorFor(target) { editor ->
                         if (editor.isChecklistLoaded) {
                             editor.copy(storedChecklist = checklist)
                         } else {
+                            firstLoad = true
                             val drafts = checklist?.items.orEmpty().map {
                                 ChecklistDraftItem(it.id, it.title, it.sourceListId, it.sourceItemId)
                             }
                             editor.copy(
                                 storedChecklist = checklist,
                                 isChecklistLoaded = true,
-                                initial = editor.initial.copy(checklist = drafts),
-                                fields = editor.fields.copy(checklist = drafts),
+                                initial = editor.initial.copy(subtasks = drafts),
+                                fields = if (editor.subtasksFromDraft) editor.fields else editor.fields.copy(subtasks = drafts),
                             )
                         }
                     }
+                    // The first load writes a complete draft over a pending one (see currentDraft). Later updates only
+                    // refresh ticks, which the draft does not hold: rescheduling would cancel a pending write or stop
+                    // flush and delay it by another debounce (R4).
+                    if (firstLoad) scheduleDraftWrite()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1692,7 +2032,7 @@ class WeeklyPlannerViewModel(
         }
     }
 
-    /** Observes the Checklist templates for the editor's dropdown; a failure leaves only "None". */
+    /** Observes the Checklist templates for a new task's template sheet; a failure offers none. */
     private fun observeChecklistTemplates() {
         viewModelScope.launch {
             try {
@@ -1720,15 +2060,15 @@ class WeeklyPlannerViewModel(
         if (editor.target == target) uiState = uiState.copy(editor = change(editor))
     }
 
-    /** A checklist draft edit: ignored until an existing task's checklist has loaded, and while saving or deleting. */
-    private inline fun updateChecklist(change: (EditorFields) -> EditorFields) {
-        if (uiState.editor?.isChecklistLoaded != true) return
-        updateFields(change)
-    }
+    /** [template] with every item selected, as the template sheet shows a newly chosen template. */
+    private fun allItemsOf(template: ChecklistTemplate) =
+        TemplatePickerState(template.listId, template.items.mapTo(mutableSetOf()) { it.id })
 
-    private inline fun updateTemplateChoices(change: (TemplateChoice) -> TemplateChoice) = updateChecklist { fields ->
-        val template = fields.template ?: return@updateChecklist fields
-        fields.copy(template = template.copy(choices = template.choices.map(change)))
+    private inline fun updateTemplatePicker(change: (TemplatePickerState) -> TemplatePickerState) {
+        val editor = uiState.editor ?: return
+        val picker = editor.templatePicker ?: return
+        if (editor.isBusy) return
+        uiState = uiState.copy(editor = editor.copy(templatePicker = change(picker)))
     }
 
     private inline fun updateEditor(change: (TaskEditorState) -> TaskEditorState) {
@@ -1738,22 +2078,25 @@ class WeeklyPlannerViewModel(
 
     /**
      * Field edits are ignored while saving or deleting and never clear a failure, so the retry banner stays until Save.
-     * A reminder error clears once it no longer applies: any reminder change clears it (callers set a new one), and the
-     * window error also clears when the due date or repeat changes.
+     * A reminder error clears once it no longer applies: any reminder change clears it (callers set a new one), and a
+     * window error also clears when the due date, week or repeat changes. Every change schedules the draft write.
      */
     private inline fun updateFields(change: (EditorFields) -> EditorFields) {
         val editor = uiState.editor ?: return
         if (editor.isBusy) return
         val old = editor.fields
         val new = change(old)
+        if (new == old) return
+        val windowInputsChanged = new.dueDate != old.dueDate || new.week != old.week ||
+            new.repeat != old.repeat || new.weekdays != old.weekdays
         val error = when {
             editor.reminderError == null -> null
             new.reminderAt != old.reminderAt -> null
-            editor.reminderError == ReminderError.OUTSIDE_WINDOW &&
-                (new.dueDate != old.dueDate || new.repeat != old.repeat) -> null
+            editor.reminderError != ReminderError.PAST && windowInputsChanged -> null
             else -> editor.reminderError
         }
         uiState = uiState.copy(editor = editor.copy(fields = new, reminderError = error))
+        scheduleDraftWrite()
     }
 
     /**
@@ -1761,10 +2104,28 @@ class WeeklyPlannerViewModel(
      * category and reveals it. Into another week (or any week from the Inbox, review or history): offers "Saved to…"
      * with Show only for a new task or when the editor changed the week ([weekChanged]). Into the Inbox from anywhere
      * but the Inbox, under the same condition: offers "Saved to Inbox." with Show (AC-35). Otherwise (for example an edit
-     * opened from the due overview) it closes quietly and leaves the viewed week alone. A saved task that repeats then
-     * prepares occurrences (F-3).
+     * opened from the due overview) it closes quietly and leaves the viewed week alone. An editor opened from the
+     * details page ([fromDetail]) returns to it showing [saved], with "Saved to…" only when the week changed. A saved
+     * task that repeats then prepares occurrences (F-3).
      */
-    private fun onSaved(saved: Task, weekChanged: Boolean) {
+    private fun onSaved(saved: Task, weekChanged: Boolean, fromDetail: Boolean) {
+        if (fromDetail && uiState.detail != null) {
+            // Back to the updated details page (AC-TF15, AC-TF15a); a moved week is offered with Show.
+            val week = saved.weekStart
+            val message = when {
+                !weekChanged -> uiState.message
+                week == null -> PlannerMessage.SavedToInbox(nextMessageId(), saved.id)
+                else -> PlannerMessage.SavedToWeek(nextMessageId(), week, saved.id, saved.category)
+            }
+            val detail = checkNotNull(uiState.detail)
+            uiState = uiState.withEditorClosed().copy(
+                detail = detail.copy(taskId = saved.id, task = saved, isMissing = false),
+                message = message,
+            )
+            if (detail.taskId != saved.id) observeDetailChecklist(saved.id)
+            if (saved.isRecurring) prepare()
+            return
+        }
         val week = saved.weekStart
         val onWeek = uiState.destination == PlannerDestination.Week
         when {
@@ -1806,17 +2167,19 @@ class WeeklyPlannerViewModel(
     }
 
     private fun onRejected(errors: List<TaskInputError>) = updateEditor {
+        val focus = focusRequestFor(errors)
         it.copy(
             isSaving = false,
             showValidation = true,
             rejectedErrors = errors,
-            focusRequest = focusRequestFor(errors),
+            focusRequest = focus,
+            moreExpanded = it.moreExpanded || errors.any { e -> e.field.isInMore },
         )
     }
 
     private fun onSaveFailed(failure: SaveFailure) = updateEditor { it.copy(isSaving = false, failure = failure) }
 
-    /** Targets the first field with an error, in the order title, category, notes; null when there is none. */
+    /** Targets the first field with an error, in [TaskInputField] order (AC-TF17); null when there is none. */
     private fun focusRequestFor(errors: List<TaskInputError>): FieldFocusRequest? =
         errors.minByOrNull { it.field.ordinal }?.let { FieldFocusRequest(nextRequestId(), it.field) }
 
@@ -1825,12 +2188,264 @@ class WeeklyPlannerViewModel(
     private fun nextRequestId(): Long = ++lastRequestId
 
     /**
-     * This state with the editor closed, on every close path (save, discard, Back, delete and a reminder's task). A
-     * [PlannerMessage.ChecklistTickFailed] closes with it: its Retry ticks in the open editor and would do nothing.
+     * This state with the editor closed, on every close path (save, discard, Back, delete and a reminder's task); its
+     * week picker closes with it. The details page it was opened from, if any, shows again.
      */
-    private fun WeeklyPlannerUiState.withEditorClosed(): WeeklyPlannerUiState =
-        copy(editor = null, message = message.takeUnless { it is PlannerMessage.ChecklistTickFailed })
+    private fun WeeklyPlannerUiState.withEditorClosed(): WeeklyPlannerUiState {
+        checklistJob?.cancel()
+        checklistJob = null
+        return copy(editor = null, weekPicker = weekPicker?.takeUnless { it.purpose == WeekPickerPurpose.Editor })
+    }
+
+    /**
+     * This state with the details page closed. A [PlannerMessage.ChecklistTickFailed] closes with it: its Retry ticks on
+     * the page and would do nothing.
+     */
+    private fun WeeklyPlannerUiState.withDetailClosed(): WeeklyPlannerUiState {
+        detailChecklistJob?.cancel()
+        detailChecklistJob = null
+        return copy(detail = null, message = message.takeUnless { it is PlannerMessage.ChecklistTickFailed })
+    }
+
+    // Recoverable editor draft (plan revision 003 section D)
+
+    /** Restarts the debounced draft write: the open editor is written [DRAFT_DEBOUNCE] after its last change. */
+    private fun scheduleDraftWrite() {
+        if (uiState.editor == null) return
+        draftJob?.cancel()
+        draftJob = viewModelScope.launch {
+            delay(DRAFT_DEBOUNCE)
+            writeDraft()
+        }
+    }
+
+    /**
+     * Writes the open editor as the stored draft unless the same content was written last. Waits for the last clear, so
+     * a clear never overtakes it. A failure is ignored; the next change writes again.
+     */
+    private suspend fun writeDraft() {
+        clearJob?.join()
+        val draft = currentDraft() ?: return
+        val content = draft.copy(updatedAt = Instant.fromEpochMilliseconds(0))
+        if (content == lastWrittenDraft) return
+        try {
+            drafts.save(draft)
+            lastWrittenDraft = content
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Ignored: the next change or stop writes again.
+        }
+    }
+
+    /**
+     * Clears the stored draft after the pending write has been cancelled and joined, so no write lands after the clear
+     * (section D, point 2). The editor has already closed in the UI.
+     */
+    private fun clearStoredDraft() {
+        val pending = draftJob
+        draftJob = null
+        lastWrittenDraft = null
+        clearJob = viewModelScope.launch {
+            pending?.cancelAndJoin()
+            try {
+                drafts.clear()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Ignored: a stale draft is dropped on restore when its task is gone, or replaced by the next one.
+            }
+        }
+    }
+
+    /**
+     * Removes a stale stored draft at start-up while no editor is open. Unlike [clearStoredDraft] it cancels no pending
+     * write and keeps [lastWrittenDraft]; an editor opened afterwards waits for it ([writeDraft] joins [clearJob]).
+     */
+    private fun dropStaleDraft() {
+        clearJob = viewModelScope.launch {
+            try {
+                drafts.clear()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Ignored: the next start drops it again.
+            }
+        }
+    }
+
+    /**
+     * The open editor as a draft with its return context; null without an editor. While a stored task's checklist is
+     * loading or failed to load ([TaskEditorState.isChecklistUnknown]), the draft keeps every other field and marks its
+     * checklist pending with no items (F001 FU2): the rows are unknown, never empty, so a restore takes them from the
+     * stored checklist and a Save cannot delete them. The first successful load writes a complete draft.
+     */
+    private fun currentDraft(): EditorDraft? {
+        val editor = uiState.editor ?: return null
+        val checklistPending = editor.isChecklistUnknown
+        val fields = editor.fields
+        val origin = returnFor(uiState.destination)
+        return EditorDraft(
+            targetTaskId = (editor.target as? EditorTarget.Existing)?.id,
+            newTaskId = editor.newTaskId,
+            editorReturn = if (editor.fromDetail) EditorReturn.DETAIL else origin,
+            detailReturn = if (editor.fromDetail) origin else null,
+            listId = openListId.takeIf { uiState.destination == PlannerDestination.Lists },
+            tab = when (uiState.tab) {
+                PlannerTab.Week -> EditorDraftTab.WEEK
+                PlannerTab.Inbox -> EditorDraftTab.INBOX
+                PlannerTab.Profile -> EditorDraftTab.PROFILE
+            },
+            viewedWeek = uiState.selectedWeek,
+            title = fields.title,
+            category = fields.category,
+            notes = fields.notes,
+            contentMode = fields.contentMode,
+            weekStart = fields.week,
+            dueDate = fields.dueDate,
+            repeatRule = fields.repeat,
+            weekdays = fields.weekdays,
+            reminderAt = fields.reminderAt,
+            moreExpanded = editor.moreExpanded,
+            initialCategory = editor.initial.category,
+            initialWeekStart = editor.initial.week,
+            updatedAt = clock.now(),
+            items = if (checklistPending) emptyList() else fields.subtasks,
+            checklistPending = checklistPending,
+        )
+    }
+
+    /** The draft return value of the screen [destination] (Lists with an open list is its detail). */
+    private fun returnFor(destination: PlannerDestination): EditorReturn = when (destination) {
+        PlannerDestination.Week -> EditorReturn.WEEK
+        PlannerDestination.Inbox -> EditorReturn.INBOX
+        PlannerDestination.Profile -> EditorReturn.PROFILE
+        PlannerDestination.Review -> EditorReturn.REVIEW
+        PlannerDestination.History -> EditorReturn.HISTORY
+        PlannerDestination.Lists -> if (openListId != null) EditorReturn.LIST_DETAIL else EditorReturn.LISTS
+    }
+
+    /**
+     * Restores the stored draft at start-up (section D, point 4), then completes [draftReady]. A draft whose edited task
+     * is gone, or whose new task already exists (Save stored it but the process died before the clear), is dropped. A
+     * failed read leaves it stored for the next start. Nothing is restored or dropped while an editor the user opened
+     * meanwhile is open; that editor writes its own draft.
+     */
+    private fun restoreDraft() {
+        viewModelScope.launch {
+            try {
+                val draft = drafts.load() ?: return@launch
+                val target = draft.targetTaskId
+                val newId = draft.newTaskId
+                val task = if (target != null) tasks.getTask(target) else null
+                val gone = when {
+                    target != null -> task == null
+                    newId != null -> tasks.getTask(newId) != null
+                    else -> true
+                }
+                when {
+                    // An editor opened meanwhile writes its own draft over this one: leave its pending write alone (m4).
+                    uiState.editor != null -> Unit
+                    gone -> dropStaleDraft()
+                    else -> applyDraft(draft, task)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Unreadable now: kept for the next start.
+            } finally {
+                draftReady.complete(Unit)
+            }
+        }
+    }
+
+    /**
+     * Reopens [draft]'s editor with its return context: the viewed week and tab, then the screen it returns to (a list's
+     * detail asks Lists to open the list, which shows its overview when the list is gone; unknown values are Weekly),
+     * the details page when the editor came from it, then the editor. An edit takes its initial values from [task] and
+     * opens with no focus; a new task takes the draft's baseline and focuses Title (AC-TF14a). An edit whose draft
+     * marked its checklist pending ([EditorDraft.checklistPending]) restores its fields at once and its subtask rows
+     * from the stored checklist when that loads ([observeChecklist]).
+     */
+    private fun applyDraft(draft: EditorDraft, task: Task?) {
+        showWeek(draft.viewedWeek)
+        val tabDestination = when (draft.tab) {
+            EditorDraftTab.WEEK -> PlannerDestination.Week
+            EditorDraftTab.INBOX -> PlannerDestination.Inbox
+            EditorDraftTab.PROFILE -> PlannerDestination.Profile
+        }
+        // The tab first, so Back from the review, the history or Lists keeps its usual order.
+        setDestination(tabDestination)
+        val fromDetail = draft.editorReturn == EditorReturn.DETAIL && task != null
+        val origin = if (draft.editorReturn == EditorReturn.DETAIL) draft.detailReturn else draft.editorReturn
+        val destination = when (origin) {
+            EditorReturn.WEEK -> PlannerDestination.Week
+            EditorReturn.INBOX -> PlannerDestination.Inbox
+            EditorReturn.PROFILE -> PlannerDestination.Profile
+            EditorReturn.REVIEW -> PlannerDestination.Review
+            EditorReturn.HISTORY -> PlannerDestination.History
+            EditorReturn.LISTS, EditorReturn.LIST_DETAIL -> PlannerDestination.Lists
+            EditorReturn.DETAIL, null -> tabDestination
+        }
+        setDestination(destination)
+        val listId = draft.listId
+        if (origin == EditorReturn.LIST_DETAIL && listId != null) {
+            uiState = uiState.copy(listOpenRequest = ListOpenRequest(nextRequestId(), listId))
+        }
+        val fields = EditorFields(
+            title = draft.title,
+            category = draft.category,
+            notes = draft.notes,
+            week = draft.weekStart,
+            dueDate = draft.dueDate,
+            repeat = draft.repeatRule,
+            reminderAt = draft.reminderAt,
+            contentMode = draft.contentMode,
+            subtasks = draft.items,
+            weekdays = draft.weekdays,
+        )
+        if (task == null) {
+            openEditor(
+                target = EditorTarget.New,
+                fields = fields,
+                initial = EditorFields("", draft.initialCategory, "", draft.initialWeekStart),
+                newTaskId = draft.newTaskId,
+                moreExpanded = draft.moreExpanded,
+                requestsTitleFocus = true,
+                isRestored = true,
+            )
+            return
+        }
+        if (fromDetail) openDetail(task)
+        val passed = task.reminderAt?.let { it.resolveReminderInstant(timeZone()) <= clock.now() } ?: false
+        openEditor(
+            target = EditorTarget.Existing(task.id),
+            fields = fields,
+            initial = fieldsOf(task),
+            occurrence = task.occurrence,
+            isRecurring = task.isRecurring,
+            task = task,
+            initialReminderPassed = passed,
+            fromDetail = fromDetail,
+            moreExpanded = draft.moreExpanded,
+            isRestored = true,
+        )
+        // A draft written while the checklist was unknown has no rows of its own: they come from the stored checklist
+        // when it loads, and stay unknown (not empty) until then (F001 FU2). A draft that held rows keeps them.
+        if (task.contentMode == TaskContentMode.CHECKLIST || draft.checklistPending) {
+            updateEditor { it.copy(isChecklistLoaded = false, subtasksFromDraft = !draft.checklistPending) }
+            observeChecklist(task.id)
+        }
+    }
 }
+
+/** How long the editor waits after its last change before writing its draft (section D, point 1). */
+internal val DRAFT_DEBOUNCE = 400.milliseconds
+
+/** Whether [this] field's control is inside the editor's More section, which a failed save opens first (AC-TF17). */
+private val TaskInputField.isInMore: Boolean
+    get() = this == TaskInputField.WEEK || this == TaskInputField.WEEKDAYS || this == TaskInputField.DUE_DATE ||
+        this == TaskInputField.REMINDER
 
 private data class WeekRequest(val week: WeekStart, val generation: Long)
 

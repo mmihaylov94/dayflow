@@ -75,7 +75,7 @@ fun HistoryScreen(
                         Column(Modifier.widthIn(max = ListMaxContentWidth).fillMaxWidth()) {
                             when (row) {
                                 is HistoryRow.DateHeader -> Text(
-                                    text = formatHistoryDate(row.date, state.today),
+                                    text = formatHistoryDate(row.date, state.today, LocalTaskDateFormat.current),
                                     style = DayflowTextStyles.categoryName,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -108,11 +108,11 @@ private fun HistoryTaskRow(entry: HistoryEntry, today: LocalDate, onOpenTask: (T
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .clickable(onClickLabel = PlannerText.EDIT_LABEL) { onOpenTask(entry.task) }
+            .clickable(onClickLabel = PlannerText.OPEN_LABEL) { onOpenTask(entry.task) }
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Text(entry.task.title, style = MaterialTheme.typography.bodyLarge)
         Text(entry.detailText(), style = MaterialTheme.typography.bodyMedium, color = secondary)
-        entry.dueLabel(today)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = secondary) }
+        entry.dueLabel(today, LocalTaskDateFormat.current)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = secondary) }
     }
 }

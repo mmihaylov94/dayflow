@@ -4,6 +4,8 @@ import app.dayflow.task.Category
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputError
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.EnglishTaskDateFormat
+import app.dayflow.testing.EnglishWeekRangeFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -13,16 +15,16 @@ class PlannerTextTest {
 
     @Test
     fun everyInputErrorHasAMessage() {
-        assertEquals("Enter a title.", PlannerText.inputErrorMessage(TaskInputError.TitleBlank))
+        assertEquals("Enter a title.", PlannerText.inputErrorMessage(TaskInputError.TitleBlank, EnglishWeekRangeFormat, EnglishTaskDateFormat))
         assertEquals(
             "Title is too long: 201 of 200 characters.",
-            PlannerText.inputErrorMessage(TaskInputError.TitleTooLong(201, 200)),
+            PlannerText.inputErrorMessage(TaskInputError.TitleTooLong(201, 200), EnglishWeekRangeFormat, EnglishTaskDateFormat),
         )
-        assertEquals("Choose a category.", PlannerText.inputErrorMessage(TaskInputError.CategoryMissing))
-        assertEquals("Choose a category.", PlannerText.inputErrorMessage(TaskInputError.CategoryUnknown("gym")))
+        assertEquals("Choose a category.", PlannerText.inputErrorMessage(TaskInputError.CategoryMissing, EnglishWeekRangeFormat, EnglishTaskDateFormat))
+        assertEquals("Choose a category.", PlannerText.inputErrorMessage(TaskInputError.CategoryUnknown("gym"), EnglishWeekRangeFormat, EnglishTaskDateFormat))
         assertEquals(
             "Notes are too long: 10,234 of 10,000 characters.",
-            PlannerText.inputErrorMessage(TaskInputError.NotesTooLong(10_234, 10_000)),
+            PlannerText.inputErrorMessage(TaskInputError.NotesTooLong(10_234, 10_000), EnglishWeekRangeFormat, EnglishTaskDateFormat),
         )
     }
 
@@ -56,20 +58,20 @@ class PlannerTextTest {
         val missing = PlannerMessage.TaskMissing(3, "Buy milk")
         val saved = PlannerMessage.SavedToWeek(4, WeekStart.containing(LocalDate.parse("2026-12-14")), id, Category.SHOPPING)
 
-        assertEquals("Couldn't mark “Buy milk” complete.", PlannerText.messageText(complete))
+        assertEquals("Couldn't mark “Buy milk” complete.", PlannerText.messageText(complete, EnglishWeekRangeFormat))
         assertEquals("Retry", PlannerText.messageAction(complete))
-        assertEquals("Couldn't reopen “Buy milk”.", PlannerText.messageText(reopen))
+        assertEquals("Couldn't reopen “Buy milk”.", PlannerText.messageText(reopen, EnglishWeekRangeFormat))
         assertEquals("Retry", PlannerText.messageAction(reopen))
-        assertEquals("“Buy milk” no longer exists.", PlannerText.messageText(missing))
+        assertEquals("“Buy milk” no longer exists.", PlannerText.messageText(missing, EnglishWeekRangeFormat))
         assertNull(PlannerText.messageAction(missing))
-        assertEquals("Saved to 14 – 20 Dec 2026.", PlannerText.messageText(saved))
+        assertEquals("Saved to 14–20 Dec 2026.", PlannerText.messageText(saved, EnglishWeekRangeFormat))
         assertEquals("Show", PlannerText.messageAction(saved))
     }
 
     @Test
     fun deletionTextIsExact() {
         assertEquals("Are you sure you want to delete?", PlannerText.DELETE_CONFIRM_MESSAGE)
-        assertEquals("Delete task", PlannerText.DELETE_TASK_LABEL)
+        assertEquals("Delete task", PlannerText.DELETE_TASK)
         assertEquals("Cancel", PlannerText.CANCEL)
         assertEquals("Delete", PlannerText.DELETE)
         assertEquals("Couldn't delete the task. Your changes are still here.", PlannerText.DELETE_FAILED)
@@ -86,16 +88,16 @@ class PlannerTextTest {
         val failed = PlannerMessage.DeletionFailed(5, TaskId("t1"), "Buy milk")
         val long = PlannerMessage.DeletionFailed(6, TaskId("t1"), "x".repeat(50))
 
-        assertEquals("Couldn't delete “Buy milk”.", PlannerText.messageText(failed))
+        assertEquals("Couldn't delete “Buy milk”.", PlannerText.messageText(failed, EnglishWeekRangeFormat))
         assertEquals("Retry", PlannerText.messageAction(failed))
-        assertEquals("Couldn't delete “${"x".repeat(40)}…”.", PlannerText.messageText(long))
+        assertEquals("Couldn't delete “${"x".repeat(40)}…”.", PlannerText.messageText(long, EnglishWeekRangeFormat))
     }
 
     @Test
     fun messagesQuoteShortenedTitles() {
         val long = "x".repeat(50)
 
-        assertEquals("“${"x".repeat(40)}…” no longer exists.", PlannerText.messageText(PlannerMessage.TaskMissing(1, long)))
+        assertEquals("“${"x".repeat(40)}…” no longer exists.", PlannerText.messageText(PlannerMessage.TaskMissing(1, long), EnglishWeekRangeFormat))
     }
 
     // Category headers (plan 002 criteria 1.5 and 3.7)

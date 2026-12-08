@@ -46,3 +46,16 @@ value class WeekStart private constructor(val date: LocalDate) : Comparable<Week
         fun current(clock: Clock, timeZone: TimeZone): WeekStart = containing(clock.todayIn(timeZone))
     }
 }
+
+/**
+ * The ISO 8601 week number (1 to 53) of [week]: the week that contains a year's first Thursday is week 1 of that year,
+ * so a week belongs to the year of its Thursday. For example, Mon 28 Dec 2026 to Sun 3 Jan 2027 is week 53 of 2026 and
+ * the week of Mon 4 Jan 2027 is week 1 of 2027. Pure local-date arithmetic.
+ */
+fun isoWeekNumber(week: WeekStart): Int {
+    val thursday = week.date.plus(THURSDAY_OFFSET_DAYS, DateTimeUnit.DAY)
+    return (thursday.dayOfYear - 1) / DAYS_PER_WEEK + 1
+}
+
+private const val THURSDAY_OFFSET_DAYS = 3
+private const val DAYS_PER_WEEK = 7

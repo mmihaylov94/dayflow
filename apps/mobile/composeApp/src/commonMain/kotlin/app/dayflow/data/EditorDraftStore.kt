@@ -1,0 +1,116 @@
+package app.dayflow.data
+
+import app.dayflow.lists.ListId
+import app.dayflow.task.Category
+import app.dayflow.task.ChecklistDraftItem
+import app.dayflow.task.RepeatRule
+import app.dayflow.task.TaskContentMode
+import app.dayflow.task.TaskId
+import app.dayflow.task.WeekStart
+import kotlin.time.Instant
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+
+/**
+ * Local storage for the one recoverable task-editor draft (plan revision 003 sections C and D, owner decision Q2): it
+ * survives process death, force-stop and swipe-away. Holds at most one draft; it never writes a task.
+ *
+ * Every implementation serialises [save] and [clear], so a call that returns first is never overwritten by an earlier
+ * one, and each call writes the draft and all its items as one unit. Storage failures are thrown.
+ */
+interface EditorDraftStore {
+    /** The stored draft, or null when there is none. Reads only. */
+    suspend fun load(): EditorDraft?
+
+    /** Replaces the stored draft, items included, with [draft]. */
+    suspend fun save(draft: EditorDraft)
+
+    /** Removes the stored draft and its items; does nothing when there is none. */
+    suspend fun clear()
+}
+
+/**
+ * Where the editor returns when it closes, stored as [id] (`editor_return`, and `detail_return` for the details page's
+ * own origin). Persist [id] only, never the enum name or ordinal. An unknown stored id restores as [WEEK].
+ */
+enum class EditorReturn(val id: String) {
+    WEEK("week"),
+    INBOX("inbox"),
+    PROFILE("profile"),
+    REVIEW("review"),
+    HISTORY("history"),
+    LISTS("lists"),
+    LIST_DETAIL("list_detail"),
+
+    /** The task details page; its own origin is [EditorDraft.detailReturn]. */
+    DETAIL("detail"),
+    ;
+
+    companion object {
+        /** Exact, case-sensitive match on [id]; null when unknown. */
+        fun fromId(id: String): EditorReturn? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/** The bottom-bar tab the planner showed, stored as [id] (`tab`). Persist [id] only. */
+enum class EditorDraftTab(val id: String) {
+    WEEK("week"),
+    INBOX("inbox"),
+    PROFILE("profile"),
+    ;
+
+    companion object {
+        /** Exact, case-sensitive match on [id]; null when unknown. */
+        fun fromId(id: String): EditorDraftTab? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/**
+ * A snapshot of an open task editor, as typed and not validated, with the context needed to reopen it.
+ *
+ * - [targetTaskId] is the edited task, or null for a new task; [newTaskId] is the ID pre-generated when a new-task editor
+ *   opened (passed to [TaskOperations.createTask]), or null for an edit. Exactly one of them is set.
+ * - [editorReturn] is where the editor returns; [detailReturn] is the details page's own origin when [editorReturn] is
+ *   [EditorReturn.DETAIL], otherwise null. [listId] is the list whose detail was open, or null.
+ * - [tab] and [viewedWeek] restore the planner behind the editor.
+ * - [title], [category], [notes], [contentMode], [weekStart] (null: the Inbox), [dueDate], [reminderAt] and [items] (in row
+ *   order) are the editor fields. [repeatRule] and [weekdays] are kept apart, not as a
+ *   [app.dayflow.task.RepeatSchedule], because the editor may hold "Choose days" with no day selected yet.
+ * - [moreExpanded] is whether the editor's More section was open.
+ * - [initialCategory] and [initialWeekStart] are a new task's baseline for discard detection.
+ * - [updatedAt] is when the draft was last written.
+ * - [checklistPending] means the edited task's stored checklist had not loaded (or failed to) when the draft was written
+ *   (F001 FU2): the subtask rows are unknown, not empty, so [items] is empty and a restore takes the rows from the
+ *   stored checklist when it loads. Only an edit ([targetTaskId] set) can be pending.
+ */
+data class EditorDraft(
+    val targetTaskId: TaskId?,
+    val newTaskId: TaskId?,
+    val editorReturn: EditorReturn,
+    val detailReturn: EditorReturn?,
+    val listId: ListId?,
+    val tab: EditorDraftTab,
+    val viewedWeek: WeekStart,
+    val title: String,
+    val category: Category,
+    val notes: String,
+    val contentMode: TaskContentMode,
+    val weekStart: WeekStart?,
+    val dueDate: LocalDate?,
+    val repeatRule: RepeatRule?,
+    val weekdays: Set<DayOfWeek>,
+    val reminderAt: LocalDateTime?,
+    val moreExpanded: Boolean,
+    val initialCategory: Category,
+    val initialWeekStart: WeekStart?,
+    val updatedAt: Instant,
+    val items: List<ChecklistDraftItem>,
+    val checklistPending: Boolean = false,
+) {
+    init {
+        require(!checklistPending || (items.isEmpty() && targetTaskId != null)) {
+            "A draft with an unknown checklist is an edit and holds no items"
+        }
+    }
+}

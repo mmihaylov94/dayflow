@@ -36,11 +36,15 @@ import kotlinx.datetime.LocalDate
  * - A change that matches the stored task returns [TaskUnchanged] (D-17); [moveTasks] writes nothing for a task already
  *   in the target week.
  * - Preconditions throw [IllegalArgumentException] before any write:
- *   - a draft with a repeat but no due date, or with a repeat but no week;
+ *   - a draft with a repeat but no week (a repeat's due date is optional);
  *   - [ChangeScope.THIS_OCCURRENCE] with a changed repeat on a task that [Task.isRecurring];
  *   - an edit or [moveTasks] that would leave a task linked to a series ([Task.occurrence] != null) with no week;
  *   - a save that takes the series reminder template from the draft ([takesReminderTemplateFromDraft]) with a reminder
- *     outside the template window ([draftReminderFitsTemplate]).
+ *     outside the ±6-day template window. A create, an added repeat or a restart measures it from the draft's deadline
+ *     ([draftReminderFitsTemplate]) or, for an undated repeat, from the edited row's occurrence date. A "This and
+ *     following" split ([app.dayflow.task.splitsRecurringSeries]) measures only the placed reminder
+ *     ([app.dayflow.task.splitReminder]) from [app.dayflow.task.SplitPlacement.reminderBase], the deadline moved k weeks
+ *     or, undated, the row's new occurrence date, never from the draft's unmoved deadline (F002 G1).
  * - No implementation reads a time zone; "today" is always passed in.
  * - A null week means the Inbox. A task linked to a series always has a week.
  */
@@ -66,11 +70,25 @@ interface TaskOperations {
     /** Idempotent; writes nothing when no series needs generation. Throws on storage failure. */
     suspend fun prepareOccurrences(today: LocalDate, through: LocalDate)
 
-    /** Writes the task (and its series when draft.repeat != null) only; no further generation. */
-    suspend fun createTask(draft: TaskDraft): CreateTaskResult
+    /**
+     * Writes the task (and its series when draft.repeat != null) only; no further generation. The new task gets [id],
+     * which the caller generated (the editor does so once when it opens, so a retried save reuses it). An [id] that
+     * already belongs to a task fails as a storage error and writes nothing. [today] is the caller's local date, used by
+     * the series-start rule (plan revision 003 section A; implementations may ignore it until that rule lands).
+     */
+    suspend fun createTask(draft: TaskDraft, today: LocalDate, id: TaskId): CreateTaskResult
 
-    /** [scope] applies only when the stored task [Task.isRecurring]; otherwise it is ignored. */
-    suspend fun editTask(id: TaskId, draft: TaskDraft, scope: ChangeScope = ChangeScope.THIS_OCCURRENCE): EditTaskResult
+    /**
+     * [scope] applies only when the stored task [Task.isRecurring]; otherwise it is ignored. [today] is the caller's
+     * local date, used by the series-start rule when the edit adds or restarts a repeat (plan revision 003 section A;
+     * implementations may ignore it until that rule lands).
+     */
+    suspend fun editTask(
+        id: TaskId,
+        draft: TaskDraft,
+        scope: ChangeScope = ChangeScope.THIS_OCCURRENCE,
+        today: LocalDate,
+    ): EditTaskResult
 
     /**
      * Assigns every task in [ids] to [week], or to the Inbox when null, in one transaction. Only `weekStart` and

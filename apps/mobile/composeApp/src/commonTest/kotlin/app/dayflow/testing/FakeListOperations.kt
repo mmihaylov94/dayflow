@@ -271,7 +271,7 @@ class FakeListOperations(
             require(kindOf(item.listId) == ListKind.LIST) { "Only a List can schedule an item" }
             val existing = item.linkedTaskId?.let { taskId -> tasks.tasks.firstOrNull { it.id == taskId } }
             if (existing != null) return@write AlreadyScheduled(readItem(item), existing)
-            val created = tasks.createTask(TaskDraft(item.title, category.id, null, week))
+            val created = tasks.createTask(TaskDraft(item.title, category.id, null, week), clock.today(), TaskId.random())
             val task = checkNotNull((created as? TaskCreated)?.task) { "Scheduling created no task: $created" }
             val linked = item.copy(linkedTaskId = task.id, checkedAt = null)
             replaceItem(linked)

@@ -17,9 +17,9 @@ import app.dayflow.task.Category
  * `images/material/icons/materialiconsoutlined/<name>/outline_<name>_24.xml`. Icon versions come from that bundle's
  * `icons_metadata.txt` and are noted beside each icon. The one icon missing from that bundle, the outlined `eco` leaf,
  * comes verbatim from the google/material-design-icons repository at a pinned commit, noted beside it. The `inbox`
- * and `notifications` icons (plan 003) carry their own source notes. The Lists icons (`more_vert`, `close`) and the
- * navigation icons (`account_circle`, `calendar_view_week`, `circle`) come from the same Android Studio bundle as the
- * others. The strings are parsed at runtime by
+ * and `notifications` icons (plan 003) carry their own source notes. The Lists icons (`more_vert`, `close`), the
+ * navigation icons (`account_circle`, `calendar_view_week`) and the Profile page icons (`person`, `checklist`, `history`,
+ * `pending_actions`, `grid_view`, `tune`, `logout`) come from the same Android Studio bundle as the others. The strings are parsed at runtime by
  * Compose's common path parser, so no icon library is needed.
  */
 internal object PlannerIcons {
@@ -54,15 +54,6 @@ internal object PlannerIcons {
             "M12.5,8c-2.65,0 -5.05,0.99 -6.9,2.6L2,7v9h9l-3.62,-3.62c1.39,-1.16 3.16,-1.88 5.12,-1.88 " +
                 "3.54,0 6.55,2.31 7.6,5.5l2.37,-0.78C21.08,11.03 17.15,8 12.5,8z",
             autoMirror = true,
-        )
-    }
-
-    /** `today`, v17: the header's return-to-current-week mark, shown inside the range away from the current week. */
-    val Today: ImageVector by lazy {
-        materialIcon(
-            "Today",
-            "M19,3h-1L18,1h-2v2L8,3L8,1L6,1v2L5,3c-1.11,0 -1.99,0.9 -1.99,2L3,19c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2" +
-                "L21,5c0,-1.1 -0.9,-2 -2,-2zM19,19L5,19L5,8h14v11zM7,10h5v5L7,15z",
         )
     }
 
@@ -109,7 +100,7 @@ internal object PlannerIcons {
         )
     }
 
-    /** `account_circle`, v17 (outlined set): the Profile button at the top left of Weekly and Inbox. */
+    /** `account_circle`, v17 (outlined set): the bottom bar's Profile. */
     val Profile: ImageVector by lazy {
         materialIcon(
             "AccountCircle",
@@ -130,12 +121,71 @@ internal object PlannerIcons {
         )
     }
 
-    /** `circle`, v11 (outlined set): the bottom bar's disabled right-hand item ("Unavailable"). */
-    val Unavailable: ImageVector by lazy {
+    /** `person`, v17 (filled set): the Profile card's generic avatar. */
+    val Person: ImageVector by lazy {
         materialIcon(
-            "CircleOutline",
-            "M12,2C6.47,2 2,6.47 2,12c0,5.53 4.47,10 10,10s10,-4.47 10,-10C22,6.47 17.53,2 12,2zM12,20c-4.42,0 " +
-                "-8,-3.58 -8,-8c0,-4.42 3.58,-8 8,-8s8,3.58 8,8C20,16.42 16.42,20 12,20z",
+            "Person",
+            "M12,12c2.21,0 4,-1.79 4,-4s-1.79,-4 -4,-4 -4,1.79 -4,4 1.79,4 4,4zM12,14c-2.67,0 -8,1.34 -8,4v2h16v-2" +
+                "c0,-2.66 -5.33,-4 -8,-4z",
+        )
+    }
+
+    /** `checklist`, v3 (outlined set): the Profile page's Lists. */
+    val Lists: ImageVector by lazy {
+        materialIcon(
+            "Checklist",
+            "M22,7h-9v2h9V7zM22,15h-9v2h9V15zM5.54,11L2,7.46l1.41,-1.41l2.12,2.12l4.24,-4.24l1.41,1.41L5.54,11z" +
+                "M5.54,19L2,15.46l1.41,-1.41l2.12,2.12l4.24,-4.24l1.41,1.41L5.54,19z",
+        )
+    }
+
+    /** `history`, v12 (outlined set): the Profile page's Completion history. */
+    val History: ImageVector by lazy {
+        materialIcon(
+            "History",
+            "M13,3c-4.97,0 -9,4.03 -9,9L1,12l3.89,3.89 0.07,0.14L9,12L6,12c0,-3.87 3.13,-7 7,-7s7,3.13 7,7 -3.13,7 " +
+                "-7,7c-1.93,0 -3.68,-0.79 -4.94,-2.06l-1.42,1.42C8.27,19.99 10.51,21 13,21c4.97,0 9,-4.03 9,-9s-4.03," +
+                "-9 -9,-9zM12,8v5l4.25,2.52 0.77,-1.28 -3.52,-2.09L13.5,8z",
+        )
+    }
+
+    /** `pending_actions`, v7 (outlined set): the Profile page's Review unfinished tasks. */
+    val Review: ImageVector by lazy {
+        materialIcon(
+            "PendingActions",
+            "M17,12c-2.76,0 -5,2.24 -5,5s2.24,5 5,5c2.76,0 5,-2.24 5,-5S19.76,12 17,12zM18.65,19.35l-2.15,-2.15V14h1" +
+                "v2.79l1.85,1.85L18.65,19.35zM18,3h-3.18C14.4,1.84 13.3,1 12,1S9.6,1.84 9.18,3H6C4.9,3 4,3.9 4,5v15" +
+                "c0,1.1 0.9,2 2,2h6.11c-0.59,-0.57 -1.07,-1.25 -1.42,-2H6V5h2v3h8V5h2v5.08c0.71,0.1 1.38,0.31 2,0.6V5" +
+                "C20,3.9 19.1,3 18,3zM12,5c-0.55,0 -1,-0.45 -1,-1c0,-0.55 0.45,-1 1,-1c0.55,0 1,0.45 1,1C13,4.55 " +
+                "12.55,5 12,5z",
+        )
+    }
+
+    /** `grid_view`, v12 (outlined set): the Profile page's disabled Categories. */
+    val Categories: ImageVector by lazy {
+        materialIcon(
+            "GridView",
+            "M3,3v8h8V3H3zM9,9H5V5h4V9zM3,13v8h8v-8H3zM9,19H5v-4h4V19zM13,3v8h8V3H13zM19,9h-4V5h4V9zM13,13v8h8v-8H13z" +
+                "M19,19h-4v-4h4V19z",
+        )
+    }
+
+    /** `tune`, v12 (outlined set): the Profile page's disabled Profile settings. */
+    val Settings: ImageVector by lazy {
+        materialIcon(
+            "Tune",
+            "M3,17v2h6v-2L3,17zM3,5v2h10L13,5L3,5zM13,21v-2h8v-2h-8v-2h-2v6h2zM7,9v2L3,11v2h4v2h2L9,9L7,9z" +
+                "M21,13v-2L11,11v2h10zM15,9h2L17,7h4L21,5h-4L17,3h-2v6z",
+        )
+    }
+
+    /** `logout`, v12 (outlined set): the Profile page's disabled Log out. Mirrored in right-to-left layouts. */
+    val LogOut: ImageVector by lazy {
+        materialIcon(
+            "Logout",
+            "M17,8l-1.41,1.41L17.17,11H9v2h8.17l-1.58,1.58L17,16l4,-4L17,8zM5,5h7V3H5C3.9,3 3,3.9 3,5v14c0,1.1 0.9,2 " +
+                "2,2h7v-2H5V5z",
+            autoMirror = true,
         )
     }
 

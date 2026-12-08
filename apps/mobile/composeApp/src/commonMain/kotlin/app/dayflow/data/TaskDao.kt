@@ -16,7 +16,8 @@ import kotlinx.coroutines.flow.Flow
  */
 private const val TASK_WITH_SERIES =
     """
-    SELECT tasks.*, task_series.repeat_rule AS series_repeat_rule, task_series.until_date AS series_until_date,
+    SELECT tasks.*, task_series.repeat_rule AS series_repeat_rule, task_series.weekdays AS series_weekdays,
+        task_series.until_date AS series_until_date,
         EXISTS (
             SELECT 1 FROM task_series AS later
             WHERE later.chain_id = task_series.chain_id AND later.id != task_series.id

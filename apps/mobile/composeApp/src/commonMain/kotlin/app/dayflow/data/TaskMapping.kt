@@ -13,15 +13,17 @@ import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.isoDayNumber
 
 /**
  * Maps a stored row to the domain model. A category ID outside the catalog can only come from an out-of-band
  * database edit; it fails loudly instead of silently re-categorizing or dropping the task.
  *
- * [repeatRule], [seriesUntil], [chainContinues] and [chainActiveAfter] are the joined series columns
+ * [repeatRule], [seriesUntil], [seriesWeekdays], [chainContinues] and [chainActiveAfter] are the joined series columns
  * ([TaskWithSeries]); a row with a series link needs them, and a broken link (missing series, unknown rule or missing
  * occurrence date) fails loudly too. An unknown `content_mode` fails loudly as well. [checklistDone] and
  * [checklistTotal] are the row's item counts; they become [Task.checklistProgress] for a checklist task only.
@@ -29,6 +31,7 @@ import kotlinx.datetime.LocalTime
 internal fun TaskEntity.toTask(
     repeatRule: String? = null,
     seriesUntil: String? = null,
+    seriesWeekdays: String? = null,
     chainContinues: Boolean = false,
     chainActiveAfter: Boolean = false,
     checklistDone: Int = 0,
@@ -55,6 +58,7 @@ internal fun TaskEntity.toTask(
             seriesUntil = seriesUntil?.let(LocalDate::parse),
             chainContinues = chainContinues,
             chainActiveAfter = chainActiveAfter,
+            weekdays = weekdaysFromStorage(seriesWeekdays, "series $series"),
         )
     },
     reminderAt = reminderAt?.let(::reminderFromStorage),
@@ -66,7 +70,26 @@ internal fun TaskEntity.toTask(
 )
 
 internal fun TaskWithSeries.toTask(): Task =
-    task.toTask(repeatRule, untilDate, chainContinues, chainActiveAfter, checklistDone, checklistTotal)
+    task.toTask(repeatRule, untilDate, weekdays, chainContinues, chainActiveAfter, checklistDone, checklistTotal)
+
+/** Ascending ISO day numbers joined by commas (`1,3,5`), as stored in `weekdays`; null for an empty set. */
+internal fun Set<DayOfWeek>.toWeekdaysStorage(): String? =
+    takeIf { it.isNotEmpty() }?.map { it.isoDayNumber }?.sorted()?.joinToString(",")
+
+/**
+ * Reads a stored `weekdays` value of [owner]; null is the empty set. A malformed value (not ascending distinct day
+ * numbers 1 to 7) can only come from an out-of-band edit and fails loudly.
+ */
+internal fun weekdaysFromStorage(value: String?, owner: String): Set<DayOfWeek> {
+    if (value == null) return emptySet()
+    val numbers = value.split(',').map {
+        it.toIntOrNull()?.takeIf { n -> n in 1..7 } ?: throw IllegalStateException("$owner has invalid weekdays '$value'")
+    }
+    if (numbers.isEmpty() || numbers != numbers.distinct().sorted()) {
+        throw IllegalStateException("$owner has invalid weekdays '$value'")
+    }
+    return numbers.mapTo(linkedSetOf()) { DayOfWeek(it) }
+}
 
 /** The stored content mode; an unknown id can only come from an out-of-band edit and fails loudly. */
 internal fun TaskEntity.contentMode(): TaskContentMode = TaskContentMode.fromId(contentMode)

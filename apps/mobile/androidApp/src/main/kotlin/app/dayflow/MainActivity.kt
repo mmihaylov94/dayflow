@@ -53,6 +53,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The shared planner's draft flush while its content is composed; null otherwise. */
+    private var onAppStopped: (() -> Unit)? = null
+
+    /** Hands the planner's draft flush to this activity, called on every stop (AC-TF23). */
+    private val stopEffect: PlatformStopEffect = { onStop ->
+        DisposableEffect(onStop) {
+            onAppStopped = onStop
+            onDispose { if (onAppStopped === onStop) onAppStopped = null }
+        }
+    }
+
     /** A task to open from a reminder notification until the shared UI reports it handled (C-6). */
     private var openTaskRequest by mutableStateOf<TaskId?>(null)
 
@@ -84,12 +95,15 @@ class MainActivity : ComponentActivity() {
         refreshReminderAccess()
         val tasks = (application as DayflowApplication).taskRepository
         val lists = (application as DayflowApplication).listRepository
+        val drafts = (application as DayflowApplication).editorDraftStore
         setContent {
             App(
                 tasks = tasks,
                 lists = lists,
+                drafts = drafts,
                 backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
                 dateChangeEffect = dateChangeEffect,
+                stopEffect = stopEffect,
                 reminderAccess = reminderAccess,
                 openTaskRequest = openTaskRequest,
                 onOpenTaskRequestHandled = { openTaskRequest = null },
@@ -133,7 +147,9 @@ class MainActivity : ComponentActivity() {
         (application as DayflowApplication).requestReminderCheck(ReconcileReason.Resume)
     }
 
+    /** Writes a pending editor draft at once, so a process kill in the background keeps the latest edit (AC-TF23). */
     override fun onStop() {
+        onAppStopped?.invoke()
         unregisterReceiver(dateChangeReceiver)
         super.onStop()
     }

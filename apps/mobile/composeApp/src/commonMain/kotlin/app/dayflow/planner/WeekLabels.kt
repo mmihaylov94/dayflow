@@ -1,9 +1,12 @@
 package app.dayflow.planner
 
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
+import app.dayflow.task.Task
 import app.dayflow.task.WeekStart
 import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -11,26 +14,11 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
-import kotlinx.datetime.format.DayOfWeekNames
-import kotlinx.datetime.format.MonthNames
-import kotlinx.datetime.format.Padding
 import kotlinx.datetime.format.char
 
-private const val NO_BREAK_SPACE = '\u00A0'
-
-/** The visible week range, for example "7 – 13 Dec 2026", "28 Sep – 4 Oct 2026" or "28 Dec 2026 – 3 Jan 2027". */
-fun formatWeekRange(week: WeekStart): String = formatRange(week, MonthNames.ENGLISH_ABBREVIATED, " – ", ' ')
-
-/**
- * [formatWeekRange] for on-screen text that may wrap: each date and the dash stay together with no-break spaces, so the
- * only line break allowed is the one after the dash, for example "28\u00A0Dec\u00A02026\u00A0– 3\u00A0Jan\u00A02027"
- * ("28 Dec 2026 –" and "3 Jan 2027" never split).
- */
-fun formatWeekRangeForDisplay(week: WeekStart): String =
-    formatRange(week, MonthNames.ENGLISH_ABBREVIATED, "$NO_BREAK_SPACE– ", NO_BREAK_SPACE)
-
-/** The screen-reader form of [formatWeekRange], for example "7 to 13 December 2026". */
-fun describeWeekRange(week: WeekStart): String = formatRange(week, MonthNames.ENGLISH_FULL, " to ", ' ')
+// Week ranges come from a WeekRangeFormat (LocalWeekRangeFormat in composables) and task dates from a TaskDateFormat
+// (LocalTaskDateFormat), both in the device locale (F001 FU3). Only History's completion time keeps a fixed format,
+// the 24-hour clock (prototype hour12:false).
 
 /** Where a week lies relative to the current one, for the header's label under the range (AC-83). */
 enum class RelativeWeek { CURRENT, NEXT, PREVIOUS }
@@ -47,52 +35,97 @@ fun relativeWeek(selected: WeekStart, current: WeekStart): RelativeWeek? = when 
 }
 
 /**
- * The compact header range's accessible name (AC-83): the spoken range, then the relative label when there is one, then
- * the return action away from the current week, for example "7 to 13 December 2026, Current week" or
- * "14 to 20 December 2026, Next week, Return to current week".
+ * The header range button's accessible name on every week (AC-TF2): the spoken range from [ranges], then the relative
+ * label when there is one, then what a tap does, for example "7 to 13 December 2026, Current week, choose week" or
+ * "4 to 10 January 2027, choose week".
  */
-fun describeWeekHeader(selected: WeekStart, current: WeekStart): String = buildList {
-    add(describeWeekRange(selected))
+fun describeWeekHeader(selected: WeekStart, current: WeekStart, ranges: WeekRangeFormat): String = buildList {
+    add(ranges.describe(selected))
     relativeWeek(selected, current)?.let { add(PlannerText.relativeWeekLabel(it)) }
-    if (selected != current) add(PlannerText.RETURN_TO_CURRENT_WEEK)
+    add(PlannerText.CHOOSE_WEEK_ACTION)
 }.joinToString(", ")
 
 /**
- * A task row's due label (AC-21, C-4): "Due today"; "Due Fri 11 Dec" for any other date; "Overdue · 4 Dec" for an
- * unfinished task past its date. A [completed] task never shows "Overdue": a past date gets the plain due label.
- * The year is appended (" 2027") only when it differs from [today]'s.
+ * A task row's due label (AC-21, C-4), dates in [dates]: "Due today"; "Due Fri 11 Dec" (en-GB; en-US "Due Fri, Dec 11")
+ * for any other date; "Overdue · 4 Dec" for an unfinished task past its date. A [completed] task never shows "Overdue":
+ * a past date gets the plain due label. The year is added only when it differs from [today]'s.
  */
-fun formatDueLabel(due: LocalDate, today: LocalDate, completed: Boolean): String {
+fun formatDueLabel(due: LocalDate, today: LocalDate, completed: Boolean, dates: TaskDateFormat): String {
     val withYear = due.year != today.year
     return when {
         due == today -> PlannerText.DUE_TODAY
-        due < today && !completed -> PlannerText.overdueSince((if (withYear) DAY_MONTH_YEAR else DAY_MONTH).format(due))
-        else -> PlannerText.dueOn((if (withYear) WEEKDAY_DAY_MONTH_YEAR else WEEKDAY_DAY_MONTH).format(due))
+        due < today && !completed -> PlannerText.overdueSince(dates.dayMonth(due, withYear))
+        else -> PlannerText.dueOn(dates.weekdayDayMonth(due, withYear))
     }
 }
 
-/** A date without the year, for example "Fri 11 Dec": the deadline in conflict notices. */
-fun formatShortDate(date: LocalDate): String = WEEKDAY_DAY_MONTH.format(date)
+/** The editor's due-date value: the locale's full date, for example en-GB "Friday 11 December 2026". */
+fun formatEditorDate(date: LocalDate, dates: TaskDateFormat): String = dates.fullDate(date)
 
-/** The editor's due-date value, always with the year, for example "Fri 11 Dec 2026". */
-fun formatEditorDate(date: LocalDate): String = WEEKDAY_DAY_MONTH_YEAR.format(date)
-
-/** A 24-hour clock time with two-digit hours and minutes, for example "09:00" or "14:32". */
+/** A 24-hour clock time with two-digit hours and minutes, for example "09:00" or "14:32": History's completion time. */
 fun formatClockTime(time: LocalTime): String = HOUR_MINUTE.format(time)
 
-/** The editor's reminder value, for example "Fri 11 Dec 2026, 09:00". */
-fun formatReminder(value: LocalDateTime): String = "${formatEditorDate(value.date)}, ${formatClockTime(value.time)}"
+/**
+ * The editor's and details page's reminder value: the locale's numeric date and the time, on the 12-hour clock unless
+ * [is24Hour] (the system setting, C-11), for example en-GB "11/12/2026, 09:00".
+ */
+fun formatReminder(value: LocalDateTime, dates: TaskDateFormat, is24Hour: Boolean): String = dates.reminder(value, is24Hour)
 
-/** A history date heading: "Today", "Yesterday" relative to [today], otherwise "Fri 4 Dec 2026". */
-fun formatHistoryDate(date: LocalDate, today: LocalDate): String = when (date) {
+/**
+ * A history date heading: "Today", "Yesterday" relative to [today], otherwise the weekday, day and month in [dates]
+ * (prototype), with the year only when it differs from [today]'s: en-GB "Fri 4 Dec", en-US "Fri, Dec 4".
+ */
+fun formatHistoryDate(date: LocalDate, today: LocalDate, dates: TaskDateFormat): String = when (date) {
     today -> PlannerText.TODAY
     today.minus(1, DateTimeUnit.DAY) -> PlannerText.YESTERDAY
-    else -> formatEditorDate(date)
+    else -> dates.weekdayDayMonth(date, withYear = date.year != today.year)
 }
 
-/** The plain-language rule shown under Repeat, for example "Repeats every Saturday" for a weekly rule due on Saturday. */
-fun describeRepeatRule(rule: RepeatRule, dueDate: LocalDate): String =
-    PlannerText.repeatRuleText(rule, FULL_WEEKDAY.format(dueDate))
+/**
+ * A repeat in plain words (AC-TF27b), with locale weekday [names]: "Every day"; "Weekly · Mon, Wed, Fri" for chosen
+ * days; for Once per week, "Once per week" without a [seriesDay] or "Weekly · Fri" with one (the weekday a dated series
+ * keeps). Replaces the deadline-only `describeRepeatRule`.
+ */
+fun describeRepeat(schedule: RepeatSchedule, seriesDay: LocalDate?, names: WeekdayNames): String = when (schedule.rule) {
+    RepeatRule.DAILY -> PlannerText.EVERY_DAY
+    RepeatRule.WEEKDAYS -> PlannerText.weeklyOn(schedule.weekdays.sorted().map(names::short))
+    RepeatRule.WEEKLY -> seriesDay?.let { PlannerText.weeklyOn(listOf(names.short(it.dayOfWeek))) } ?: PlannerText.ONCE_PER_WEEK
+}
+
+/**
+ * The details page's recurrence line for [task], or null outside a series: [describeRepeat] then "This occurrence: Mon"
+ * for a Daily or Choose-days row. A dated Once per week series is named by its own weekday, the occurrence date, not by
+ * this row's deadline, which a "This occurrence" edit may have moved to another day (m3). A row without a deadline reads
+ * "Once per week".
+ */
+fun describeTaskRepeat(task: Task, names: WeekdayNames): String? {
+    val occurrence = task.occurrence ?: return null
+    val seriesDay = occurrence.occurrenceDate.takeIf { task.dueDate != null }
+    return PlannerText.repeatLine(describeRepeat(occurrence.schedule, seriesDay, names), occurrenceDay(task, names))
+}
+
+/**
+ * The help line under the editor's Repeat choices (prototype copy): Daily "One task for each day of the week."; Once per
+ * week "One task in the week, on any day." without a deadline, or "Repeats every Saturday." from [ruleDate] (see
+ * [repeatRuleDate]); Choose days "Repeats on Mon, Wed, Fri." or, with no day yet, "Select the days this task repeats."
+ */
+fun describeRepeatChoice(rule: RepeatRule, weekdays: Set<DayOfWeek>, ruleDate: LocalDate?, names: WeekdayNames): String =
+    when (rule) {
+        RepeatRule.DAILY -> PlannerText.DAILY_HELP
+        RepeatRule.WEEKLY -> ruleDate?.let { PlannerText.repeatsEvery(names.full(it.dayOfWeek)) } ?: PlannerText.ONCE_PER_WEEK_HELP
+        RepeatRule.WEEKDAYS ->
+            if (weekdays.isEmpty()) PlannerText.CHOOSE_DAYS_HELP else PlannerText.repeatsOn(weekdays.sorted().map(names::short))
+    }
+
+/**
+ * The details page's occurrence line suffix (prototype `detail`): the weekday a Daily or Choose-days occurrence is
+ * scheduled on, for example "Mon"; null for Once per week and a task outside a series.
+ */
+fun occurrenceDay(task: Task, names: WeekdayNames): String? {
+    val occurrence = task.occurrence ?: return null
+    if (occurrence.rule == RepeatRule.WEEKLY) return null
+    return names.short(occurrence.occurrenceDate.dayOfWeek)
+}
 
 /** The date picker's selection for [date]: UTC midnight in epoch milliseconds, as Material's date picker expects. */
 fun datePickerMillis(date: LocalDate): Long = date.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
@@ -101,57 +134,8 @@ fun datePickerMillis(date: LocalDate): Long = date.atStartOfDayIn(TimeZone.UTC).
 fun dateFromPickerMillis(millis: Long): LocalDate =
     Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.UTC).date
 
-/**
- * Repeats the month and year on the start date only when they differ from the end date's. [space] separates the
- * parts of each date.
- */
-private fun formatRange(week: WeekStart, months: MonthNames, separator: String, space: Char): String {
-    val start = week.date
-    val end = week.endDate
-    val startFormat = when {
-        start.year != end.year -> dayMonthYear(months, space)
-        start.month != end.month -> dayMonth(months, space)
-        else -> DAY
-    }
-    return startFormat.format(start) + separator + dayMonthYear(months, space).format(end)
-}
-
-private val DAY = LocalDate.Format { day(Padding.NONE) }
-
-private val DAY_MONTH = dayMonth(MonthNames.ENGLISH_ABBREVIATED, ' ')
-
-private val DAY_MONTH_YEAR = dayMonthYear(MonthNames.ENGLISH_ABBREVIATED, ' ')
-
-private val WEEKDAY_DAY_MONTH = LocalDate.Format {
-    dayOfWeek(DayOfWeekNames.ENGLISH_ABBREVIATED)
-    char(' ')
-    date(DAY_MONTH)
-}
-
 private val HOUR_MINUTE = LocalTime.Format {
     hour()
     char(':')
     minute()
-}
-
-private val FULL_WEEKDAY = LocalDate.Format { dayOfWeek(DayOfWeekNames.ENGLISH_FULL) }
-
-private val WEEKDAY_DAY_MONTH_YEAR = LocalDate.Format {
-    date(WEEKDAY_DAY_MONTH)
-    char(' ')
-    year()
-}
-
-private fun dayMonth(months: MonthNames, space: Char) = LocalDate.Format {
-    day(Padding.NONE)
-    char(space)
-    monthName(months)
-}
-
-private fun dayMonthYear(months: MonthNames, space: Char) = LocalDate.Format {
-    day(Padding.NONE)
-    char(space)
-    monthName(months)
-    char(space)
-    year()
 }

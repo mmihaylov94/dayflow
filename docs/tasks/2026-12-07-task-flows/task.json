@@ -1,0 +1,29 @@
+{
+  "id": "2026-12-07-task-flows",
+  "created_at": "2026-12-07T11:06:39.744Z",
+  "workflow": "feature",
+  "branch": "feat/2026-12-07-task-flows",
+  "branch_mode": "new",
+  "base_ref": "origin/main",
+  "base_commit": "331429986c38a953de645ab2955265bec3bc43f3",
+  "session_id": null,
+  "delivery": "pull-request",
+  "initial_state": "initialized",
+  "runtime": "kordrun-bootstrap-v1",
+  "runtime_artifact": {
+    "version": "0.2.0-dev.0.2c26b796b737",
+    "source_hash": "2c26b796b737d402cc9ccf82694aa622a96264c83a6f296c48c5c43a133e4528"
+  },
+  "default_branch": "main",
+  "launch_arguments": {
+    "slug": "task-flows",
+    "workflow": "feature",
+    "branch": null,
+    "base": null
+  },
+  "configuration": {
+    "mode": "configured",
+    "file": "kordrun.config.json",
+    "project_id": "dayflow"
+  }
+}

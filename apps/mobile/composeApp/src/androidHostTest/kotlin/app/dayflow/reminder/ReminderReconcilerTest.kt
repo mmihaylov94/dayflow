@@ -15,12 +15,14 @@ import app.dayflow.task.ChangeScope
 import app.dayflow.task.MAX_SCHEDULED_REMINDERS
 import app.dayflow.task.ReconcileReason
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
 import app.dayflow.testing.TestClock
+import app.dayflow.testing.today
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -109,9 +111,11 @@ internal class ReminderHarness(start: Instant, var zone: TimeZone = TimeZone.UTC
                 notes = null,
                 weekStart = week,
                 dueDate = due?.let(LocalDate::parse),
-                repeat = repeat,
+                repeat = repeat?.let(::RepeatSchedule),
                 reminderAt = reminder?.let(LocalDateTime::parse),
             ),
+            clock.today(zone),
+            TaskId.random(),
         ),
     ).task
 }
@@ -310,7 +314,8 @@ class ReminderReconcilerTest {
     @Test
     fun dailyMinusOneOffsetDeliversEveryDayForTenDaysAcrossReboot() = runTest {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
-        // Due every day from 9 Dec, reminder the evening before at 09:00 (offset -1). Only alarms run; the device reboots once.
+        // Due every day, reminder the day before at 09:00 (offset -1). Only alarms run; the device reboots once. Created on
+        // Mon 7 Dec, the series starts that day (plan revision 003 section A), so 8 Dec's reminder (7 Dec 09:00) is the first.
         h.create("Take vitamins", reminder = "2026-12-08T09:00", due = "2026-12-09", repeat = RepeatRule.DAILY)
         h.reconciler.reconcile(ReconcileReason.DataChanged)
 
@@ -331,7 +336,7 @@ class ReminderReconcilerTest {
             h.fire(next)
         }
 
-        val expected = (8..16).map { LocalDateTime.parse("2026-12-${it.toString().padStart(2, '0')}T09:00") }
+        val expected = (7..16).map { LocalDateTime.parse("2026-12-${it.toString().padStart(2, '0')}T09:00") }
         assertTrue(rebooted)
         assertEquals(expected, h.store.delivered().values.sorted(), "one delivery per day, none twice, none missed")
         assertEquals(expected.size, h.posts.get())
@@ -374,7 +379,11 @@ class ReminderReconcilerTest {
         }
 
         val rows = awaitMatching(h.repository.observeUnfinishedDueThrough(LocalDate.parse("2027-12-31"))) { true }
-        assertEquals(listOf(LocalDate.parse("2026-12-07")), rows.filter { it.title == "Stretch" }.map { it.dueDate })
+        // Only the first week, which the create itself generates (plan revision 003 section A): no background check adds more.
+        assertEquals(
+            (7..13).map { LocalDate.parse("2026-12-${it.toString().padStart(2, '0')}") },
+            rows.filter { it.title == "Stretch" }.map { it.dueDate },
+        )
         assertTrue(rows.count { it.title == "Water plants" } >= 4, "the template series is generated ahead: $rows")
         assertEquals(listOf("2026-12-09T09:00", "2026-12-16T09:00").map(LocalDateTime::parse), h.store.delivered().values.sorted())
     }

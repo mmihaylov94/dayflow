@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "rules": [
+    {"id": "shared-kotlin", "applies": true, "reason": "F002 adds splitsRecurringSeries in task/Reminder.kt and changes the split reminder check in shared Kotlin."},
+    {"id": "storage", "applies": true, "reason": "TaskRepository.requireTemplateInWindow now exempts a This-and-following split from the draft-deadline check; no schema change."},
+    {"id": "shared-ui", "applies": true, "reason": "WeeklyPlannerViewModel.startSave measures a split reminder from the placed row's deadline and chooses the dated or undated window error."},
+    {"id": "gradle-config", "applies": false, "reason": "No Gradle, version catalog, dependency or source-set file changed since the published head 93600e8; android-build is added below for lint and device-test APK compilation."},
+    {"id": "workflow-tooling", "applies": false, "reason": "No tools/workflow, .claude or Kordrun configuration file changed in F002."},
+    {"id": "prose", "applies": true, "reason": "DECISIONS (D-67 sentence, P-34 item 28) and V1_SPEC (Recurring tasks row, AC-TF44, ranges and status) were updated by the docs updater and checked by the coordinator and the reviewer's closure (D050) against the code."}
+  ],
+  "manual_acceptance": [
+    {"id": "android-ui", "applies": true, "reason": "Editor save validation changed: the reproduction on 45cd28f and the successful save on 9f194d0 (occurrence Tue 15 Dec, deadline Fri 18 Dec, reminder Fri 18 Dec 09:00, alarm, restart) are recorded in follow-ups/F002/evidence/001-reproduction.md and 002-device-verification.md."}
+  ],
+  "docs": [
+    {"path": "docs/ROADMAP.md", "applies": false, "reason": "A bug fix within the existing task flows entry; no milestone change."},
+    {"path": "docs/IMPLEMENTATION_PLAN.md", "applies": false, "reason": "No section superseded."},
+    {"path": "docs/DATA_MODEL.md", "applies": false, "reason": "No schema or stored-field change; the reminder rule is stated in D-67 and V1_SPEC."},
+    {"path": "docs/ARCHITECTURE.md", "applies": false, "reason": "No new component or data flow."},
+    {"path": "docs/DESIGN.md", "applies": false, "reason": "No visual or interaction change; only which reminders are accepted."},
+    {"path": "docs/CI.md", "applies": false, "reason": "No CI or required-check change."},
+    {"path": "docs/CLAUDE_WORKFLOW.md", "applies": false, "reason": "No workflow change."},
+    {"path": "docs/WORKFLOW_EXECUTION.md", "applies": false, "reason": "No workflow change."},
+    {"path": "docs/WORKFLOW_AUDIT_RECORDS.md", "applies": false, "reason": "No audit tooling change."},
+    {"path": "docs/AGENT_AUDIT.md", "applies": false, "reason": "No agent audit change."}
+  ],
+  "additional_commands": ["android-build"]
+}

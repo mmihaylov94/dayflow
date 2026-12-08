@@ -4,6 +4,7 @@ import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.sqlite.execSQL
 import app.dayflow.task.Category
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDisplayOrder
@@ -12,6 +13,7 @@ import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.WeekStart
 import app.dayflow.testing.TestClock
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -167,6 +169,7 @@ class TaskMigrationTest {
             repository.editTask(
                 TaskId(withNotes.id),
                 draftFor(withNotes, due = "2026-12-10"),
+                today = clock.today(),
             ),
         ).task
         assertEquals(date("2026-12-10"), dated.dueDate)
@@ -183,6 +186,8 @@ class TaskMigrationTest {
         val created = assertIs<TaskCreated>(
             repository.createTask(
                 draftFor(withNotes, due = "2026-12-12", repeat = RepeatRule.WEEKLY, title = "Water plants"),
+                clock.today(),
+                TaskId.random(),
             ),
         ).task
         repository.prepareOccurrences(date("2026-12-12"), date("2026-12-27"))
@@ -208,7 +213,7 @@ class TaskMigrationTest {
         databases.close(database)
 
         assertEquals(4L, rowCount(name))
-        assertEquals(6L, userVersion(name))
+        assertEquals(8L, userVersion(name))
     }
 
     private fun draftFor(
@@ -222,7 +227,7 @@ class TaskMigrationTest {
         notes = source.notes,
         weekStart = WeekStart.containing(date(source.week)),
         dueDate = due?.let(::date),
-        repeat = repeat,
+        repeat = repeat?.let(::RepeatSchedule),
     )
 
     @Test
@@ -232,7 +237,7 @@ class TaskMigrationTest {
 
         val database = databases.open(name)
 
-        // AC-73: the v1 file reaches v6 with the Lists and checklist tables empty and usable (the Lists migration test covers v4).
+        // AC-73: the v1 file reaches v8 with the Lists and checklist tables empty and usable (the Lists migration test covers v4).
         database.assertListTablesAreNewAndUsable(clock)
     }
 }

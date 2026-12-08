@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="2" failures="0" errors="0" skipped="0" time="0.000" timestamp="2026-12-07T19:15:20" hostname="localhost">
+  <testsuite name="app.dayflow.acceptance.EditorValidationAcceptanceTest" tests="2" failures="0" errors="0" skipped="0" time="79.520" timestamp="2026-12-07T19:15:20" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="v1_notesTooLong_errorVisibleAndActionsReachableWithGboard" classname="app.dayflow.acceptance.EditorValidationAcceptanceTest" time="45.744" />
+    <testcase name="v2_categoryRejected_errorVisibleAndActionsReachable" classname="app.dayflow.acceptance.EditorValidationAcceptanceTest" time="33.776" />
+  </testsuite>
+</testsuites>

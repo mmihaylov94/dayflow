@@ -21,7 +21,6 @@ object PlannerText {
     /** Collapses "Due today" back to its three-row preview. */
     const val SHOW_FEWER = "Show fewer"
     const val DUE_LOAD_FAILED = "Couldn't load due tasks."
-    const val RETURN_TO_CURRENT_WEEK = "Return to current week"
     /** A compact row's second line for an unfinished task past its deadline (error colour). */
     const val OVERDUE = "Overdue"
 
@@ -29,19 +28,34 @@ object PlannerText {
     const val CURRENT_WEEK = "Current week"
     const val PREVIOUS_WEEK = "Previous week"
 
-    // Bottom bar (Weekly and Inbox only)
+    // Week header button and week picker (AC-TF1, AC-TF2, AC-TF5 to AC-TF7)
+    /** The end of the header range button's accessible name: "{range}, Current week, choose week". */
+    const val CHOOSE_WEEK_ACTION = "choose week"
+    /** The week picker's title and the header range button's click label. */
+    const val CHOOSE_WEEK = "Choose week"
+    /** The week picker's confirm button when browsing the planner. */
+    const val SHOW_WEEK = "Show week"
+    /** The week picker's confirm button in the editor (slice B2). */
+    const val USE_WEEK = "Use week"
+    /** The week picker's ISO week number column heading. */
+    const val WEEK_NUMBER_COLUMN = "Wk"
+    const val PREVIOUS_MONTH_LABEL = "Previous month"
+    const val NEXT_MONTH_LABEL = "Next month"
+
+    // Bottom bar (Weekly, Inbox and Profile)
     const val INBOX = "Inbox"
     const val WEEKLY = "Weekly"
-    /** The disabled right-hand bar item's name; it has no destination. */
-    const val UNAVAILABLE = "Unavailable"
-
-    // Profile menu (no counts)
     const val PROFILE = "Profile"
+
+    // Profile page (no counts). Categories, Profile settings and Log out are visible but disabled: no accounts.
+    /** The Profile card's name: Dayflow has no accounts, so a fixed local name (owner decision Q1). */
+    const val PROFILE_NAME_FALLBACK = "Dayflow user"
     const val MENU_LISTS = "Lists"
     const val MENU_HISTORY = "Completion history"
     const val MENU_REVIEW = "Review unfinished tasks"
     const val MENU_CATEGORIES = "Categories"
     const val MENU_PROFILE_SETTINGS = "Profile settings"
+    const val LOG_OUT = "Log out"
 
     // Inbox
     const val ADD_TO_INBOX = "Add to Inbox"
@@ -91,7 +105,6 @@ object PlannerText {
     const val CLEAR = "Clear"
     const val REPEAT = "Repeat"
     const val CHOOSE_DUE_DATE = "Choose a due date"
-    const val CHOOSE_FIRST_DUE_DATE = "Choose the first due date"
     const val OK = "OK"
     const val NO_WEEK_INBOX = "No week · Inbox"
     const val MOVE_TO_INBOX = "Move to Inbox"
@@ -103,28 +116,51 @@ object PlannerText {
     const val CHOOSE_REMINDER_TIME = "Choose the reminder time"
     const val REMINDER_IN_PAST = "Choose a time in the future."
     const val REMINDER_OUTSIDE_WINDOW = "For a repeating task, choose a reminder within 6 days of the due date."
+    const val REMINDER_OUTSIDE_OCCURRENCE_WINDOW =
+        "For a repeating task without a due date, choose a reminder within 6 days of the day it is scheduled."
     const val NOTIFICATIONS_OFF = "Notifications are off for Dayflow, so reminders won't appear."
     const val SETTINGS = "Settings"
     const val REMINDERS_MAY_BE_LATE = "Reminders may arrive up to an hour late."
     const val ALLOW_EXACT_TIMING = "Allow exact timing"
 
-    // Notes | Checklist (the Notes slot, U-2)
+    // More (Week, Due date, Repeat, Reminder, Delete; AC-TF16)
+    const val MORE = "More"
+    const val DELETE_TASK = "Delete task"
+
+    // Repeat (AC-TF27, AC-TF27a, AC-TF27b)
+    const val WEEKLY_SCHEDULE = "Weekly schedule"
+    const val ONCE_PER_WEEK = "Once per week"
+    const val CHOOSE_DAYS = "Choose days"
+    const val REPEAT_WEEKDAYS_GROUP = "Repeat on weekdays"
+    const val EVERY_DAY = "Every day"
+    const val DAILY_HELP = "One task for each day of the week."
+    const val ONCE_PER_WEEK_HELP = "One task in the week, on any day."
+    const val CHOOSE_DAYS_HELP = "Select the days this task repeats."
+
+    // Notes | Subtasks (the Notes slot, U-2)
     const val NOTES_MODE = "Notes"
-    const val CHECKLIST_MODE = "Checklist"
+    const val CHECKLIST_MODE = "Subtasks"
     const val TEMPLATE = "Template"
-    const val NO_TEMPLATE = "None"
-    const val ADD_FROM_TEMPLATE = "Add from template"
-    const val ADD_ITEM_FOR_TASK = "Add item for this task"
-    const val ADD_ITEM_LABEL = "Add item"
-    const val ITEM = "Item"
+    const val USE_CHECKLIST_TEMPLATE = "Use a checklist template"
+    const val ADD_SUBTASK = "Add subtask"
+    const val CHECKED = "Checked"
     const val CHECKLIST_LOADING = "Loading the checklist…"
     const val CHECKLIST_LOAD_FAILED = "Couldn't load the checklist."
     const val CHECKLIST_SAVE_BLOCKED = "Try again before saving."
-    const val ALL_CHECKED_NOTICE =
-        "Every remaining item is checked. You can complete the task from its checkbox after saving."
+    const val ALL_CHECKED_NOTICE = "Every remaining item is checked. You can complete this task after saving."
     const val ADDING_REOPENS_NOTICE = "Adding items reopens this task."
     const val REMOVE_NOTES = "Remove the notes?"
     const val REMOVE_AND_SAVE = "Remove and save"
+
+    // Task details (AC-TF15)
+    const val TASK_DETAILS = "Task"
+    const val SUBTASKS = "Subtasks"
+    const val TASK_COMPLETED = "Task completed"
+    const val NOTES_HEADING = "Notes"
+    const val NO_SUBTASKS = "No subtasks yet."
+    const val DETAIL_MISSING = "This task no longer exists."
+    const val DETAIL_LOADING = "Loading the task…"
+    const val OPEN_LABEL = "Open"
 
     // Deadline conflicts (section 9)
     const val CHOOSE_DATE = "Choose date"
@@ -161,13 +197,10 @@ object PlannerText {
 
     // Accessibility labels
     const val BACK = "Back"
+    const val EDIT_LABEL = "Edit"
     const val PREVIOUS_WEEK_LABEL = "Previous week"
     const val NEXT_WEEK_LABEL = "Next week"
-    const val EDIT_LABEL = "Edit"
-    const val MOVE_EARLIER_LABEL = "Move to previous week"
-    const val MOVE_LATER_LABEL = "Move to next week"
     const val CHANGE_WEEK_LABEL = "Change week"
-    const val DELETE_TASK_LABEL = "Delete task"
     const val EXPANDED = "Expanded"
     const val COLLAPSED = "Collapsed"
     const val EXPAND = "Expand"
@@ -188,21 +221,49 @@ object PlannerText {
         RelativeWeek.PREVIOUS -> PREVIOUS_WEEK
     }
 
-    /** The checklist summary heading: "Will attach (3)", matching what Save stores. */
-    fun willAttach(count: Int): String = "Will attach ($count)"
+    /** The week picker's selected-week line, for example "Selected week: Dec 7–13, 2026". */
+    fun selectedWeek(range: String): String = "Selected week: $range"
 
-    /** The source template line of an existing checklist task: "From “Usual groceries”". */
-    fun fromTemplate(name: String): String = "From “${shortTitle(name)}”"
+    /** A week picker row's accessible name, for example "Week 53, 28 December 2026 to 3 January 2027". */
+    fun weekRowLabel(weekNumber: Int, spokenRange: String): String = "Week $weekNumber, $spokenRange"
 
-    /** An "Add from template" item's button name. */
-    fun addFromTemplateLabel(title: String): String = "Add “${shortTitle(title)}”"
+    /** A subtask row's accessible name: "Subtask 2" (1-based, rows in order). */
+    fun subtaskLabel(number: Int): String = "Subtask $number"
 
-    /** A draft checklist item's remove button name. */
-    fun removeItemLabel(title: String): String = "Remove “${shortTitle(title)}”"
+    /** The template sheet's confirm button: "Use 4 items", "Use 1 item". */
+    fun useItems(count: Int): String = if (count == 1) "Use 1 item" else "Use $count items"
 
-    /** A checklist item's tick name (an immediate write for a stored item). */
-    fun tickLabel(title: String, isChecked: Boolean): String =
-        if (isChecked) "Uncheck “${shortTitle(title)}”" else "Check “${shortTitle(title)}”"
+    /** The details page's subtask progress: "1 of 3". */
+    fun subtaskProgress(done: Int, total: Int): String = "$done of $total"
+
+    /** The details page's spoken subtask progress, for example "1 of 3 subtasks checked". */
+    fun subtaskProgressLabel(done: Int, total: Int): String =
+        if (total == 1) "$done of 1 subtask checked" else "$done of $total subtasks checked"
+
+    /** "Weekly · Mon, Wed, Fri" (U+00B7, ordinary spaces). */
+    fun weeklyOn(days: List<String>): String = "Weekly · ${days.joinToString(", ")}"
+
+    /** The editor's Choose days help line: "Repeats on Mon, Wed, Fri." */
+    fun repeatsOn(days: List<String>): String = "Repeats on ${days.joinToString(", ")}."
+
+    /** The editor's dated Once per week help line: "Repeats every Saturday." */
+    fun repeatsEvery(weekday: String): String = "Repeats every $weekday."
+
+    /** The details page's repeat line: "Weekly · Mon, Wed, Fri · This occurrence: Mon" (the suffix only with a day). */
+    fun repeatLine(description: String, occurrenceDay: String?): String =
+        if (occurrenceDay == null) description else "$description · This occurrence: $occurrenceDay"
+
+    /** A compact row's undated Daily or Choose-days occurrence: "Scheduled Mon". */
+    fun scheduledOn(day: String): String = "Scheduled $day"
+
+    /**
+     * The details page's week line, [due] already formatted: "Dec 7–13, 2026 · Due Thu, Dec 10" (en-US), "Inbox" or
+     * "Inbox · Due Thu 10 Dec" (en-GB).
+     */
+    fun detailWhen(place: String, due: String?): String = if (due == null) place else "$place · ${dueOn(due)}"
+
+    /** The details page's reminder line, [formatted] by the locale: en-GB "Reminder · 11/12/2026, 09:00". */
+    fun reminderLine(formatted: String): String = "Reminder · $formatted"
 
     /** The U-2 question for the checklist: "Remove the checklist? 2 of 5 items are checked." */
     fun removeChecklist(checked: Int, total: Int): String =
@@ -212,20 +273,24 @@ object PlannerText {
             "Remove the checklist? $checked of $total items are checked."
         }
 
-    /** The conflict notice and single-task dialog text: "Deadline Fri 11 Dec is outside 14 – 20 Dec 2026." */
-    fun deadlineOutsideWeek(due: LocalDate, week: WeekStart): String =
-        "Deadline ${formatShortDate(due)} is outside ${formatWeekRange(week)}."
+    /**
+     * The conflict notice and single-task dialog text, the deadline without its year in [dates] and the week in
+     * [ranges]: en-GB "Deadline Fri 11 Dec is outside 14–20 Dec 2026.".
+     */
+    fun deadlineOutsideWeek(due: LocalDate, week: WeekStart, ranges: WeekRangeFormat, dates: TaskDateFormat): String =
+        "Deadline ${dates.weekdayDayMonth(due, withYear = false)} is outside ${ranges.format(week)}."
 
-    /** The bulk conflict dialog text (U-3): "3 tasks have deadlines outside 14 – 20 Dec 2026." */
-    fun bulkDeadlineConflict(count: Int, week: WeekStart): String =
+    /** The bulk conflict dialog text (U-3): "3 tasks have deadlines outside 14–20 Dec 2026." */
+    fun bulkDeadlineConflict(count: Int, week: WeekStart, ranges: WeekRangeFormat): String =
         if (count == 1) {
-            "1 task has a deadline outside ${formatWeekRange(week)}."
+            "1 task has a deadline outside ${ranges.format(week)}."
         } else {
-            "$count tasks have deadlines outside ${formatWeekRange(week)}."
+            "$count tasks have deadlines outside ${ranges.format(week)}."
         }
 
-    /** The bulk dialog's resolution: "Use the same weekday in 14 – 20 Dec 2026". */
-    fun useSameWeekday(week: WeekStart): String = "Use the same weekday in ${formatWeekRange(week)}"
+    /** The bulk dialog's resolution: "Use the same weekday in 14–20 Dec 2026". */
+    fun useSameWeekday(week: WeekStart, ranges: WeekRangeFormat): String =
+        "Use the same weekday in ${ranges.format(week)}"
 
     /** A compact row's checklist progress: "Checklist · 1/3" (U+00B7, ordinary spaces). */
     fun checklistProgress(done: Int, total: Int): String = "Checklist · $done/$total"
@@ -255,7 +320,7 @@ object PlannerText {
     /** The label of an occurrence of a repeating task in the review: "Repeats daily" or "Repeats weekly". */
     fun repeatsLabel(rule: RepeatRule): String = when (rule) {
         RepeatRule.DAILY -> "Repeats daily"
-        RepeatRule.WEEKLY -> "Repeats weekly"
+        RepeatRule.WEEKLY, RepeatRule.WEEKDAYS -> "Repeats weekly"
     }
 
     /** A history row's detail line, for example "Work Tasks · 14:32" (U+00B7, ordinary spaces). */
@@ -267,6 +332,7 @@ object PlannerText {
     fun reminderErrorMessage(error: ReminderError): String = when (error) {
         ReminderError.PAST -> REMINDER_IN_PAST
         ReminderError.OUTSIDE_WINDOW -> REMINDER_OUTSIDE_WINDOW
+        ReminderError.OUTSIDE_OCCURRENCE_WINDOW -> REMINDER_OUTSIDE_OCCURRENCE_WINDOW
     }
 
     /** The visible "Overdue (N)" section toggle. */
@@ -283,17 +349,11 @@ object PlannerText {
 
     private fun taskCount(count: Int): String = if (count == 1) "1 task" else "$count tasks"
 
-    /** The Repeat choice names. */
+    /** The Repeat choice names: None, Daily and Weekly (Weekly covers Once per week and Choose days). */
     fun repeatName(rule: RepeatRule?): String = when (rule) {
         null -> "None"
         RepeatRule.DAILY -> "Daily"
-        RepeatRule.WEEKLY -> "Weekly"
-    }
-
-    /** The rule in plain words before Save: "Repeats daily" or "Repeats every Saturday" ([weekday] of the due date). */
-    fun repeatRuleText(rule: RepeatRule, weekday: String): String = when (rule) {
-        RepeatRule.DAILY -> "Repeats daily"
-        RepeatRule.WEEKLY -> "Repeats every $weekday"
+        RepeatRule.WEEKLY, RepeatRule.WEEKDAYS -> "Weekly"
     }
 
     /** A due label for a date other than today, for example "Due Fri 11 Dec". */
@@ -318,7 +378,8 @@ object PlannerText {
     fun completionLabel(title: String, isCompleted: Boolean): String =
         if (isCompleted) "Reopen “$title”" else "Mark “$title” complete"
 
-    fun inputErrorMessage(error: TaskInputError): String = when (error) {
+    /** [error]'s message; a deadline outside its week names the deadline with [dates] and the week with [ranges]. */
+    fun inputErrorMessage(error: TaskInputError, ranges: WeekRangeFormat, dates: TaskDateFormat): String = when (error) {
         TaskInputError.TitleBlank -> "Enter a title."
         is TaskInputError.TitleTooLong ->
             "Title is too long: ${groupThousands(error.codePoints)} of ${groupThousands(error.maxCodePoints)} characters."
@@ -328,10 +389,14 @@ object PlannerText {
         is TaskInputError.ChecklistItemBlank -> "Enter a title."
         is TaskInputError.ChecklistItemTooLong ->
             "Title is too long: ${groupThousands(error.codePoints)} of ${groupThousands(error.maxCodePoints)} characters."
-        is TaskInputError.DueOutsideWeek -> deadlineOutsideWeek(error.due, error.week)
+        // Prototype copy.
+        TaskInputError.RepeatNeedsWeek -> "Choose a week for this repeating task."
+        TaskInputError.NoWeekdays -> "Choose at least one weekday."
+        is TaskInputError.DueOutsideWeek -> deadlineOutsideWeek(error.due, error.week, ranges, dates)
     }
 
-    fun messageText(message: PlannerMessage): String = when (message) {
+    /** [message]'s snackbar text; weeks are named with [ranges]. */
+    fun messageText(message: PlannerMessage, ranges: WeekRangeFormat): String = when (message) {
         is PlannerMessage.CompletionFailed ->
             if (message.completed) {
                 "Couldn't mark “${shortTitle(message.title)}” complete."
@@ -340,12 +405,12 @@ object PlannerText {
             }
         is PlannerMessage.TaskMissing -> "“${shortTitle(message.title)}” no longer exists."
         is PlannerMessage.DeletionFailed -> "Couldn't delete “${shortTitle(message.title)}”."
-        is PlannerMessage.SavedToWeek -> "Saved to ${formatWeekRange(message.week)}."
+        is PlannerMessage.SavedToWeek -> "Saved to ${ranges.format(message.week)}."
         is PlannerMessage.SavedToInbox -> "Saved to Inbox."
         is PlannerMessage.MovedTasks -> when (message.count) {
             0 -> "Those tasks no longer exist."
-            1 -> "Moved 1 task to ${formatWeekRange(message.week)}"
-            else -> "Moved ${message.count} tasks to ${formatWeekRange(message.week)}"
+            1 -> "Moved 1 task to ${ranges.format(message.week)}"
+            else -> "Moved ${message.count} tasks to ${ranges.format(message.week)}"
         }
         is PlannerMessage.MoveFailed ->
             if (message.taskIds.size == 1) "Couldn't move the task." else "Couldn't move the tasks."

@@ -12,8 +12,10 @@ import app.dayflow.task.Category
 import app.dayflow.task.Task
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDraft
+import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
 import app.dayflow.testing.TestClock
+import app.dayflow.testing.today
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Instant
@@ -99,7 +101,7 @@ internal class ListHarness(start: Instant = Instant.parse("2026-12-05T09:00:00Z"
         notes: String? = null,
         due: String? = null,
     ): Task = assertIs<TaskCreated>(
-        tasks.createTask(TaskDraft(title, category.id, notes, week, due?.let(::date))),
+        tasks.createTask(TaskDraft(title, category.id, notes, week, due?.let(::date)), clock.today(), TaskId.random()),
     ).task
 
     /** All list tables and task tables together, to prove that an operation wrote nothing. */

@@ -1,0 +1,5 @@
+Coordinator dispositions for your A1 deviations are in `docs/tasks/2026-12-07-task-flows/decisions/003-a1-deviation-dispositions.md` (in the main worktree; read-only for you). I accept 1–4, 6 and 7. I reject 5.
+
+Fix 5 in your worktree `dayflow-task-flows-a1`. When a split's edited row lands on a slot S in a later week than its current week, because no new slot is left in D's week (for example Fri changed to Tue/Thu on Friday), move the row's week by those k whole weeks. Shift its deadline and reminder by k weeks, in the same way `planNewSeries` relocates on create. Monday and Wednesday, and anything before D, must stay unchanged. Update the `TaskWeekdayScheduleTest` assertion that pinned the old behaviour (old → new in your report). Add a test for the Friday Mon/Wed/Fri → Tue/Thu change covering dated and undated series.
+
+Then run `./gradlew.bat :composeApp:testAndroidHostTest` and `./gradlew.bat :composeApp:checkSharedSources` in your worktree. You do not need to rerun `build`, because the schema did not change. Report changed files, changed expectations and check results.

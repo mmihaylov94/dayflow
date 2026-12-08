@@ -9,6 +9,7 @@ import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUpdated
 import app.dayflow.testing.TestClock
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -226,7 +227,7 @@ class TaskMigrationV3Test {
         opened.repository.getTask(id(1)) // forces the open and the migration
         databases.close(opened.database)
 
-        assertEquals(6L, userVersion(name))
+        assertEquals(8L, userVersion(name))
         val reopened = open(name)
         assertEquals(taskRows.sortedBy { it[0] }, reopened.database.v2Tasks())
     }
@@ -344,7 +345,7 @@ class TaskMigrationV3Test {
         val target = checkNotNull(repository.getTask(id(4)))
 
         val saved = assertIs<TaskUpdated>(
-            repository.editTask(id(4), draftOf(target).copy(title = "Garden watering"), ChangeScope.THIS_AND_FOLLOWING),
+            repository.editTask(id(4), draftOf(target).copy(title = "Garden watering"), ChangeScope.THIS_AND_FOLLOWING, clock.today()),
         ).task
 
         assertEquals(id(4), saved.id)
@@ -387,11 +388,13 @@ class TaskMigrationV3Test {
         val inbox = assertIs<TaskCreated>(
             repository.createTask(
                 TaskDraft("Call the bank", "random", null, null, reminderAt = at("2026-12-09T09:00")),
+                clock.today(),
+                TaskId.random(),
             ),
         ).task
         val withTemplate = checkNotNull(repository.getTask(id(5)))
         assertIs<TaskUpdated>(
-            repository.editTask(id(5), draftOf(withTemplate).copy(reminderAt = at("2026-12-03T08:00")), ChangeScope.THIS_AND_FOLLOWING),
+            repository.editTask(id(5), draftOf(withTemplate).copy(reminderAt = at("2026-12-03T08:00")), ChangeScope.THIS_AND_FOLLOWING, clock.today()),
         )
 
         assertNull(inbox.weekStart)
@@ -408,16 +411,16 @@ class TaskMigrationV3Test {
     fun aNewerDatabaseVersionIsNotWiped() = runTest {
         val name = databases.newName()
         createV2Database(name)
-        // current schema version (6) + 1: a file written by a newer app version than this build knows (AC-73)
-        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 7") }
+        // current schema version (8) + 1: a file written by a newer app version than this build knows (AC-73)
+        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 9") }
 
         val database = databases.open(name)
         val failure = assertFailsWith<IllegalStateException> { TaskRepository(database, clock).getTask(id(1)) }
         // Room's missing-migration (downgrade) failure, not some other error: it names the two versions.
         val reasons = generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.toList()
         assertTrue(
-            reasons.any { it.contains("from 7 to 6") && it.contains("migration", ignoreCase = true) },
-            "expected Room's missing-migration failure from 7 to 6 but got $reasons",
+            reasons.any { it.contains("from 9 to 8") && it.contains("migration", ignoreCase = true) },
+            "expected Room's missing-migration failure from 9 to 8 but got $reasons",
         )
         databases.close(database)
 
@@ -437,7 +440,7 @@ class TaskMigrationV3Test {
 
         val database = databases.open(name)
 
-        // AC-73: the v2 file reaches v6 with the Lists and checklist tables empty and usable (the Lists migration test covers v4).
+        // AC-73: the v2 file reaches v8 with the Lists and checklist tables empty and usable (the Lists migration test covers v4).
         database.assertListTablesAreNewAndUsable(clock)
     }
 }

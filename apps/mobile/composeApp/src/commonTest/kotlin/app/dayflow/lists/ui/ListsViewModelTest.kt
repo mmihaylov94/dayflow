@@ -5,6 +5,7 @@ import app.dayflow.lists.ListKind
 import app.dayflow.lists.ListTextError
 import app.dayflow.task.Category
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.EnglishWeekRangeFormat
 import app.dayflow.testing.FakeListOperations
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
@@ -565,7 +566,7 @@ class ListsViewModelTest {
         runCurrent()
 
         assertNull(vm.state.schedule)
-        assertEquals("This item no longer exists.", ListsText.messageText(assertNotNull(vm.state.message)))
+        assertEquals("This item no longer exists.", ListsText.messageText(assertNotNull(vm.state.message), EnglishWeekRangeFormat))
         assertEquals(0, tasks.tasks.size)
     }
 
@@ -763,7 +764,7 @@ class ListsViewModelTest {
         assertEquals(listOf("Eggs", "Bread"), vm.items.map { it.title })
         val message = assertIs<ListsMessage.Imported>(vm.state.message)
         assertEquals(1 to 1, message.added to message.alreadyOnList)
-        assertEquals("Added 1 item. Skipped 1: 1 already on the list.", ListsText.messageText(message))
+        assertEquals("Added 1 item. Skipped 1: 1 already on the list.", ListsText.messageText(message, EnglishWeekRangeFormat))
         assertEquals(emptySet(), vm.state.importSelection)
         assertEquals(3, tasks.tasks.size, "importing changes no task")
     }

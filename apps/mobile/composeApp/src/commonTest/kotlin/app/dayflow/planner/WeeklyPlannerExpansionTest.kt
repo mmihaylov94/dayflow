@@ -1,10 +1,12 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputError
 import app.dayflow.task.TaskInputRejected
+import app.dayflow.testing.EnglishWeekRangeFormat
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
 import app.dayflow.testing.testTask
@@ -38,7 +40,7 @@ class WeeklyPlannerExpansionTest {
     private val tasks = FakeTaskOperations(clock)
 
     private fun TestScope.newViewModel(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
 
     private fun WeeklyPlannerViewModel.header(category: Category): PlannerRow.Header =
         uiState.plannerRows().filterIsInstance<PlannerRow.Header>().single { it.category == category }
@@ -472,7 +474,7 @@ class WeeklyPlannerExpansionTest {
         assertEquals(nextWeek, message.week)
         assertEquals(created.id, message.taskId)
         assertEquals(Category.FITNESS, message.category)
-        assertEquals("Saved to 14 – 20 Dec 2026.", PlannerText.messageText(message))
+        assertEquals("Saved to 14–20 Dec 2026.", PlannerText.messageText(message, EnglishWeekRangeFormat))
         assertEquals("Show", PlannerText.messageAction(message))
     }
 

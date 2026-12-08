@@ -20,6 +20,7 @@ import app.dayflow.task.EditTaskResult
 import app.dayflow.task.MoveTasksResult
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.SeriesId
 import app.dayflow.task.Task
 import app.dayflow.task.TaskChangeResult
@@ -50,6 +51,12 @@ import app.dayflow.task.planCompletion
 import app.dayflow.task.planReopen
 import app.dayflow.task.planTick
 import app.dayflow.task.reminderMinute
+import app.dayflow.task.reminderTemplateFor
+import app.dayflow.task.seriesStart
+import app.dayflow.task.splitPlacement
+import app.dayflow.task.splitReminder
+import app.dayflow.task.splitsRecurringSeries
+import app.dayflow.task.startReminder
 import app.dayflow.task.shiftedReminder
 import app.dayflow.task.takesReminderTemplateFromDraft
 import app.dayflow.task.validateTaskDraft
@@ -64,8 +71,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.plus
 
 /**
  * In-memory [TaskOperations] that honours the interface contract and mirrors [app.dayflow.data.TaskRepository]'s
@@ -73,8 +82,11 @@ import kotlinx.datetime.LocalDateTime
  *
  * Recurrence is row-level only (F-10): a repeat puts the row in a synthetic series, "This and following" moves the row
  * to a new series or stops its series, [prepareOccurrences] generates nothing and [deleteTask] removes only the target
- * row. Series reminder templates are not stored, but their window precondition is checked. Series-wide effects are
- * proved by the repository tests.
+ * row. The row is placed as the repository places it (plan revision 003 sections A and B: [seriesStart] with the call's
+ * `today` for a Daily or Choose-days create, add or restart, the split rule otherwise), moving its week, deadline and
+ * reminder forward whole weeks when the rule does. Series reminder templates are not stored, but their window
+ * precondition is checked, an undated one against the row's occurrence date. Series-wide effects are proved by the
+ * repository tests.
  *
  * Plan 003 behaviour shared with the repository (parity-tested): the write boundary applies [validateTaskDraft] and
  * [moveTasks] applies the week rule with [shiftedReminder]; a checklist task keeps its items here, ticks and drafts go
@@ -92,7 +104,6 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
 
     /** What [observeWeek] collections see: [store], except while [holdEmissions] withholds changes. */
     private val published = MutableStateFlow<List<Task>>(emptyList())
-    private var nextId = 0
     private var nextSeriesId = 0
 
     /** Every stored task, in insertion order. */
@@ -176,6 +187,12 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
 
     /** Scopes passed to [editTask], in call order. */
     val editScopes = mutableListOf<ChangeScope>()
+
+    /** The `today` passed to [createTask] and [editTask], in call order. */
+    val saveTodays = mutableListOf<LocalDate>()
+
+    /** The ids passed to [createTask], in call order. */
+    val createIds = mutableListOf<TaskId>()
 
     /** Scopes passed to [deleteTask], in call order. */
     val deleteScopes = mutableListOf<ChangeScope>()
@@ -389,11 +406,16 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         prepareFailures.removeFirstOrNull()?.let { throw it }
     }
 
-    override suspend fun createTask(draft: TaskDraft): CreateTaskResult {
+    override suspend fun createTask(draft: TaskDraft, today: LocalDate, id: TaskId): CreateTaskResult {
         createCalls++
         savedDrafts += draft
-        requireRepeatHasDueDate(draft)
+        saveTodays += today
+        createIds += id
+        requireRepeatHasWeek(draft)
         requireTemplateInWindow(null, draft, ChangeScope.THIS_OCCURRENCE)
+        val placement = draft.repeat?.let { startPlacement(it, draft, today, current = null, storedReminder = null) }
+        val placed = if (placement == null) draft else draft.shiftedByWeeks(placement.weekShift, placement.reminderAt)
+        if (placement != null) requireTemplateInWindowOf(placement)
         saveGate?.await()
         saveFailures.removeFirstOrNull()?.let { throw it }
         scriptedRejections.removeFirstOrNull()?.let { return it }
@@ -401,20 +423,22 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         val result = validateTaskInput(draft.title, draft.categoryId, notesToValidate(draft))
         rejection((result as? TaskInputValidationResult.Invalid)?.errors.orEmpty(), draft, null)?.let { return it }
         val input = result as TaskInputValidationResult.Valid
+        // As the repository's primary key: an id that already exists fails as a storage error and stores nothing.
+        check(find(id) == null) { "Task $id already exists" }
         val isChecklist = draft.contentMode == TaskContentMode.CHECKLIST
         val now = clock.now()
         val task = Task(
-            id = TaskId("task-${(++nextId).toString().padStart(4, '0')}"),
+            id = id,
             title = input.title,
             category = input.category,
             notes = if (isChecklist) null else input.notes,
-            weekStart = draft.weekStart,
+            weekStart = placed.weekStart,
             createdAt = now,
             updatedAt = now,
             completedAt = null,
-            dueDate = draft.dueDate,
-            occurrence = draft.repeat?.let { rule -> newOccurrence(draft.dueDate!!, rule) },
-            reminderAt = draft.reminderAt?.let(::reminderMinute),
+            dueDate = placed.dueDate,
+            occurrence = draft.repeat?.let { schedule -> newOccurrence(placement!!.date, schedule) },
+            reminderAt = placed.reminderAt?.let(::reminderMinute),
             contentMode = draft.contentMode,
         )
         // Atomic like the repository: a reused item id fails before anything is stored.
@@ -452,11 +476,12 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         }
     }
 
-    override suspend fun editTask(id: TaskId, draft: TaskDraft, scope: ChangeScope): EditTaskResult {
+    override suspend fun editTask(id: TaskId, draft: TaskDraft, scope: ChangeScope, today: LocalDate): EditTaskResult {
         editCalls++
         savedDrafts += draft
         editScopes += scope
-        requireRepeatHasDueDate(draft)
+        saveTodays += today
+        requireRepeatHasWeek(draft)
         saveGate?.await()
         saveFailures.removeFirstOrNull()?.let { throw it }
         val stored = find(id)
@@ -464,7 +489,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         // Null when the task does not repeat: no series, or its series stopped at or before this row (F-5).
         val repeating = stored?.occurrence?.takeIf { it.repeatsAfter }
         // C-8: this precondition is reported as soon as the stored row exists, ahead of scripted rejections and validation.
-        require(repeating == null || scope != ChangeScope.THIS_OCCURRENCE || repeat == repeating.rule) {
+        require(repeating == null || scope != ChangeScope.THIS_OCCURRENCE || repeat == repeating.schedule) {
             "This occurrence cannot change the repeat"
         }
         if (stored != null) {
@@ -500,20 +525,30 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             completedAt = if (reopens) null else stored.completedAt,
         )
         val edited = when {
-            // Plain update (a stopped series link is kept as history), or the task becomes recurring.
+            // Plain update (a stopped series link is kept as history), or the task becomes recurring: a new series, or a
+            // restart at the row's chain position, placed by the series-start rule.
             repeating == null ->
-                if (repeat == null) fields else fields.copy(occurrence = newOccurrence(draft.dueDate!!, repeat))
+                if (repeat == null) {
+                    fields
+                } else {
+                    val previous = stored.occurrence?.occurrenceDate
+                    val placement = startPlacement(repeat, draft, today, previous, storedReminder = stored.reminderAt)
+                    placedInSeries(fields, draft, placement, repeat, takesTemplate = true)
+                }
             scope == ChangeScope.THIS_OCCURRENCE -> fields
             // "This and following" with no series-wide change (at most the week changed) only updates the row.
             fields.title == stored.title && fields.category == stored.category && fields.notes == stored.notes &&
                 fields.dueDate == stored.dueDate && fields.reminderAt == stored.reminderAt && !structureChanged &&
-                repeat == repeating.rule -> fields
-            // Split: the row moves to a new series anchored at its occurrence date when the due date is unchanged (R-4;
-            // the row keeps its own due date), else at the new due date.
-            repeat != null -> {
-                val anchor = if (draft.dueDate == stored.dueDate) repeating.occurrenceDate else draft.dueDate!!
-                fields.copy(occurrence = newOccurrence(anchor, repeat))
-            }
+                repeat == repeating.schedule -> fields
+            // Split (plan revision 003 section B): Once per week anchors at the occurrence date when the due date is
+            // unchanged or removed (R-4), else at the new due date; Daily and Choose days place the row on a slot.
+            repeat != null -> placedInSeries(
+                fields,
+                draft,
+                placeSplit(repeat, draft, stored, repeating.occurrenceDate),
+                repeat,
+                takesTemplate = takesReminderTemplateFromDraft(stored, draft, scope),
+            )
             // Stop: the series ends at this occurrence.
             else -> fields.copy(occurrence = repeating.copy(seriesUntil = repeating.occurrenceDate))
         }
@@ -575,11 +610,91 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
 
     private fun find(id: TaskId): Task? = store.value.firstOrNull { it.id == id }
 
-    private fun newOccurrence(anchor: LocalDate, rule: RepeatRule): Occurrence =
-        Occurrence(SeriesId("series-${(++nextSeriesId).toString().padStart(4, '0')}"), anchor, rule, null)
+    private fun newOccurrence(date: LocalDate, schedule: RepeatSchedule): Occurrence = Occurrence(
+        SeriesId("series-${(++nextSeriesId).toString().padStart(4, '0')}"),
+        date,
+        schedule.rule,
+        null,
+        weekdays = schedule.weekdays,
+    )
 
-    private fun requireRepeatHasDueDate(draft: TaskDraft) {
-        require(draft.repeat == null || draft.dueDate != null) { "A repeat needs a due date" }
+    /**
+     * Where the row goes ([date]), how many whole weeks its week and deadline move ([weekShift]), its reminder there
+     * ([reminderAt], from the shared [startReminder] or [splitReminder]) and the date a draft template is measured from
+     * ([reminderBase]: the moved deadline, or [date] when undated).
+     */
+    private class Placement(val date: LocalDate, val weekShift: Int, val reminderAt: LocalDateTime?, val reminderBase: LocalDate)
+
+    /**
+     * As the repository's series start (plan revision 003 section A): Once per week at the deadline, else at [current]
+     * (a restart), else the week's Monday; Daily and Choose days at [seriesStart]'s slot. The reminder is placed by the
+     * shared [startReminder] ([storedReminder] null on create).
+     */
+    private fun startPlacement(
+        schedule: RepeatSchedule,
+        draft: TaskDraft,
+        today: LocalDate,
+        current: LocalDate?,
+        storedReminder: LocalDateTime?,
+    ): Placement {
+        val week = draft.weekStart!!
+        val deadline = draft.dueDate
+        val (date, weekShift) = if (schedule.rule == RepeatRule.WEEKLY) {
+            (deadline ?: current ?: week.date) to 0
+        } else {
+            seriesStart(schedule, week, today, deadline, position = current).let { it.slot to it.weekShift }
+        }
+        val reminder = startReminder(weekShift, deadline, draft.reminderAt, storedReminder)
+        return Placement(date, weekShift, reminder, deadline?.plus(weekShift * 7, DateTimeUnit.DAY) ?: date)
+    }
+
+    /**
+     * As the repository's split: the shared [splitPlacement] (plan revision 003 section B, decisions 003 to 005) and
+     * [splitReminder] (F001 FU1).
+     */
+    private fun placeSplit(schedule: RepeatSchedule, draft: TaskDraft, stored: Task, date: LocalDate): Placement {
+        val placement = splitPlacement(date, stored.occurrence!!.schedule, stored.weekStart, stored.dueDate, schedule, draft.weekStart!!, draft.dueDate)
+        val reminder = splitReminder(placement, date, draft.dueDate, draft.reminderAt, stored.reminderAt)
+        return Placement(placement.slot, placement.weekShift, reminder, placement.reminderBase)
+    }
+
+    /**
+     * [fields] in a new series at [placement]: the draft's week and deadline moved forward [Placement.weekShift] weeks and
+     * the placed reminder. When the save [takesTemplate] from the draft, that reminder must be within the window of
+     * [Placement.reminderBase], as in the repository.
+     */
+    private fun placedInSeries(
+        fields: Task,
+        draft: TaskDraft,
+        placement: Placement,
+        schedule: RepeatSchedule,
+        takesTemplate: Boolean,
+    ): Task {
+        val placed = draft.shiftedByWeeks(placement.weekShift, placement.reminderAt)
+        if (takesTemplate) requireTemplateInWindowOf(placement)
+        return fields.copy(
+            weekStart = placed.weekStart,
+            dueDate = placed.dueDate,
+            reminderAt = placed.reminderAt,
+            occurrence = newOccurrence(placement.date, schedule),
+        )
+    }
+
+    private fun TaskDraft.shiftedByWeeks(weeks: Int, reminder: LocalDateTime?): TaskDraft = copy(
+        weekStart = weekStart?.let { WeekStart.containing(it.date.plus(weeks * 7, DateTimeUnit.DAY)) },
+        dueDate = dueDate?.plus(weeks * 7, DateTimeUnit.DAY),
+        reminderAt = reminder,
+    )
+
+    /** A series template is measured from [Placement.reminderBase] for the placed reminder. */
+    private fun requireTemplateInWindowOf(placement: Placement) {
+        val reminder = placement.reminderAt ?: return
+        require(reminderTemplateFor(placement.reminderBase, reminder) != null) {
+            "A repeating task's reminder must be within 6 days of its due date or, without one, its occurrence date"
+        }
+    }
+
+    private fun requireRepeatHasWeek(draft: TaskDraft) {
         require(draft.repeat == null || draft.weekStart != null) { "A repeating task needs a week" }
     }
 
@@ -587,8 +702,15 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         require(task.occurrence == null) { "Task ${task.id} belongs to a series and needs a week" }
     }
 
+    /**
+     * As the repository: the draft's deadline window, except for a split ([splitsRecurringSeries], F002 G1), which
+     * [placedInSeries] measures from [Placement.reminderBase] (the deadline moved k weeks, or S) before anything is stored.
+     */
     private fun requireTemplateInWindow(stored: Task?, draft: TaskDraft, scope: ChangeScope) {
-        require(!takesReminderTemplateFromDraft(stored, draft, scope) || draftReminderFitsTemplate(draft)) {
+        require(
+            !takesReminderTemplateFromDraft(stored, draft, scope) || splitsRecurringSeries(stored, draft, scope) ||
+                draftReminderFitsTemplate(draft),
+        ) {
             "A repeating task's reminder must be within 6 days of its due date"
         }
     }

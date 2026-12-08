@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "sequence": 25,
+  "recorded_at": "2026-12-07T12:49:08.867Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D012",
+    "worker_id": "W-test",
+    "mode": "new",
+    "role": "kordrun:test-writer",
+    "runtime_id": null,
+    "profile": null,
+    "phase": "implement",
+    "group": "G5",
+    "dependencies": [],
+    "ownership": [
+      "commonTest planner/",
+      "androidHostTest planner/",
+      "androidDeviceTest acceptance/",
+      "commonTest testing/ (not FakeTaskOperations)"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/012-test-writer-b1-prompt.md",
+    "reason": null,
+    "profile_evidence": {
+      "schema": 1,
+      "role": "test-writer",
+      "config_record": 1,
+      "configured": {
+        "model": "sonnet",
+        "effort": "high",
+        "max_turns": 60
+      },
+      "effective": {
+        "model": "sonnet",
+        "effort": "high",
+        "max_turns": 60
+      },
+      "installed": {
+        "model": "sonnet",
+        "effort": "high",
+        "max_turns": 60
+      },
+      "requested": {
+        "model": {
+          "value": "sonnet",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "high",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 60,
+          "via": "definition"
+        }
+      },
+      "in_effect_from": null,
+      "in_effect": null,
+      "warnings": [],
+      "profile_change": null
+    }
+  },
+  "evidence": {
+    "path": "agents/012-test-writer-b1-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "b33ea4f5be9668b50dcaf3df976374dee3d747ab79853f35d16c5838fe7a1312"
+  }
+}

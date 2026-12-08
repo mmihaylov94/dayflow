@@ -9,6 +9,7 @@ import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.TasksMoved
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -393,7 +394,7 @@ class TaskMoveReviewRepositoryTest {
         val first = rows.getValue("2026-11-20")
 
         val renamed = assertIs<TaskUpdated>(
-            repository.editTask(first.id, draftOf(first).copy(title = "Garden watering"), ChangeScope.THIS_AND_FOLLOWING),
+            repository.editTask(first.id, draftOf(first).copy(title = "Garden watering"), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()),
         ).task
 
         assertEquals(first.id, renamed.id)
@@ -415,7 +416,7 @@ class TaskMoveReviewRepositoryTest {
         val stored = checkNotNull(repository.getTask(moved.id))
 
         val edited = assertIs<TaskUpdated>(
-            repository.editTask(moved.id, draftOf(stored).copy(title = "Only this one"), ChangeScope.THIS_OCCURRENCE),
+            repository.editTask(moved.id, draftOf(stored).copy(title = "Only this one"), ChangeScope.THIS_OCCURRENCE, harness.clock.today()),
         ).task
 
         assertEquals(current, edited.weekStart)
@@ -425,7 +426,7 @@ class TaskMoveReviewRepositoryTest {
 
     @Test
     fun aDailySeriesMoveLeavesTheOtherDaysAlone() = runTest {
-        harness.createDaily("2026-11-30")
+        harness.createDaily("2026-11-30", today = "2026-11-30")
         harness.prepare("2026-11-30", "2026-12-06")
         val missed = harness.taskOn("2026-12-02")
         val daysBefore = occurrenceDatesIn()

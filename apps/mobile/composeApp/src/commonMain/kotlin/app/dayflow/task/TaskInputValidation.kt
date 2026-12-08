@@ -8,8 +8,12 @@ const val TASK_TITLE_MAX_CODE_POINTS: Int = 200
 /** Inclusive notes limit, in Unicode code points, measured as stored (nonblank notes only). */
 const val TASK_NOTES_MAX_CODE_POINTS: Int = 10_000
 
-/** The editor fields an input error can belong to, in the editor's field order. */
-enum class TaskInputField { TITLE, CATEGORY, NOTES, CHECKLIST, DUE_DATE }
+/**
+ * The editor fields an input error can belong to, in validation order (AC-TF17): errors are reported sorted by ordinal.
+ * [WEEK] is the Week field, [WEEKDAYS] the "Choose days" chips of the Repeat field and [REMINDER] the Reminder field.
+ * Never persisted.
+ */
+enum class TaskInputField { TITLE, CATEGORY, NOTES, CHECKLIST, WEEK, WEEKDAYS, DUE_DATE, REMINDER }
 
 /** A typed validation error tied to its [field]. Message wording belongs to the UI, not shared code. */
 sealed interface TaskInputError {
@@ -43,6 +47,16 @@ sealed interface TaskInputError {
     /** The checklist item at [index] (draft order) has more than [maxCodePoints] code points after trimming. */
     data class ChecklistItemTooLong(val index: Int, val codePoints: Int, val maxCodePoints: Int) : TaskInputError {
         override val field: TaskInputField get() = TaskInputField.CHECKLIST
+    }
+
+    /** A repeat is set but the task has no week (it would be in the Inbox). */
+    data object RepeatNeedsWeek : TaskInputError {
+        override val field: TaskInputField get() = TaskInputField.WEEK
+    }
+
+    /** Repeat is Weekly with "Choose days" but no weekday is selected. */
+    data object NoWeekdays : TaskInputError {
+        override val field: TaskInputField get() = TaskInputField.WEEKDAYS
     }
 
     /** The deadline [due] falls outside the task's [week] ([deadlineFitsWeek]). */

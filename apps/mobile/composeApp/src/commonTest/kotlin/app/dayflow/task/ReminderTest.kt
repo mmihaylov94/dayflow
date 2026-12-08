@@ -547,7 +547,7 @@ class ReminderTest {
         notes = null,
         weekStart = week,
         dueDate = due?.let(::date),
-        repeat = repeat,
+        repeat = repeat?.let(::RepeatSchedule),
         reminderAt = reminder?.let(::at),
     )
 

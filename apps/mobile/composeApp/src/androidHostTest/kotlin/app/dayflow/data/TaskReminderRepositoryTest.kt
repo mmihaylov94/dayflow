@@ -7,6 +7,7 @@ import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,7 +45,7 @@ class TaskReminderRepositoryTest {
         harness.create(harness.reminderDraft(reminder, title = title, due = due, week = week))
 
     private suspend fun edit(task: Task, change: (TaskDraft) -> TaskDraft) =
-        repository.editTask(task.id, change(draftOf(task)))
+        repository.editTask(task.id, change(draftOf(task)), today = harness.clock.today())
 
     private suspend fun candidates() = repository.reminderCandidates()
 

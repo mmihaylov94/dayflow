@@ -1,0 +1,70 @@
+01-weekly: text=Dec 7 – 13, 2026 Current week Due today 1 Review the project brief Notes Overdue (1) Work Tasks 0/1 Review the project brief Notes Mon Personal Development 0/0 Fitness 0/1 Weekly stretch Notes Events 0/0 Shopping 0/1 Thursday shop Checklist · 1/3 Thu Random 0/0 Inbox Weekly Profile
+02-week-picker: ok
+02-week-picker: text=Dec 7 – 13, 2026 Current week Due today 1 Review the project brief Notes Overdue (1) Work Tasks 0/1 Review the project brief Notes Mon Personal Development 0/0 Fitness 0/1 Weekly stretch Notes Events 0/0 Shopping 0/1 Thursday shop Checklist · 1/3 Thu Random 0/0 Inbox Weekly Profile Choose week This week Next week Selected week: Dec 7 – 13, 2026 December 2026 Wk Mon Tue Wed Thu Fri Sat Sun 49 30 1 2 3 4 5 6 50 7 8 9 10 11 12 13 51 14 15 16 17 18 19 20 52 21 22 23 24 25 26 27 53 28 29 30 31 1 2 3 Cancel Show week
+03-week-picker-next-month: ok
+03-week-picker-next-month: ok
+03-week-picker-next-month: text=Dec 7 – 13, 2026 Current week Due today 1 Review the project brief Notes Overdue (1) Work Tasks 0/1 Review the project brief Notes Mon Personal Development 0/0 Fitness 0/1 Weekly stretch Notes Events 0/0 Shopping 0/1 Thursday shop Checklist · 1/3 Thu Random 0/0 Inbox Weekly Profile Choose week This week Next week Selected week: Jan 25 – 31, 2027 January 2027 Wk Mon Tue Wed Thu Fri Sat Sun 53 28 29 30 31 1 2 3 1 4 5 6 7 8 9 10 2 11 12 13 14 15 16 17 3 18 19 20 21 22 23 24 4 25 26 27 28 29 30 31 Cancel Show week
+04-weekly-after-cancel: ok
+04-weekly-after-cancel: text=Dec 7 – 13, 2026 Current week Due today 1 Review the project brief Notes Overdue (1) Work Tasks 0/1 Review the project brief Notes Mon Personal Development 0/0 Fitness 0/1 Weekly stretch Notes Events 0/0 Shopping 0/1 Thursday shop Checklist · 1/3 Thu Random 0/0 Inbox Weekly Profile
+05-next-week: ok
+05-next-week: text=Dec 14 – 20, 2026 Next week Nothing planned for this week yet. Work Tasks 0/0 Personal Development 0/0 Fitness 0/0 Events 0/0 Shopping 0/0 Random 0/0 Inbox Weekly Profile
+06-distant-week: ok
+06-distant-week: text=Dec 21 – 27, 2026 Nothing planned for this week yet. Work Tasks 0/0 Personal Development 0/0 Fitness 0/0 Events 0/0 Shopping 0/0 Random 0/0 Inbox Weekly Profile
+07-profile: ok
+07-profile: text=Profile Mihail Mihaylov Lists Completion history Review unfinished tasks Categories Profile settings Log out Inbox Weekly Profile
+08-weekly-preserved: ok
+08-weekly-preserved: text=Dec 21 – 27, 2026 Nothing planned for this week yet. Work Tasks 0/0 Personal Development 0/0 Fitness 0/0 Events 0/0 Shopping 0/0 Random 0/0 Inbox Weekly Profile
+09-inbox: ok
+09-inbox: text=Inbox Try a new walking route Random Schedule Inbox Weekly Profile
+10-weekly-current: ok
+10-weekly-current: ok
+10-weekly-current: ok
+10-weekly-current: ok
+10-weekly-current: text=Dec 7 – 13, 2026 Current week Due today 1 Review the project brief Notes Overdue (1) Work Tasks 0/1 Review the project brief Notes Mon Personal Development 0/0 Fitness 0/1 Weekly stretch Notes Events 0/0 Shopping 0/1 Thursday shop Checklist · 1/3 Thu Random 0/0 Inbox Weekly Profile
+11-category-picker: ok
+11-category-picker: text=Dec 7 – 13, 2026 Current week Due today 1 Review the project brief Notes Overdue (1) Work Tasks 0/1 Review the project brief Notes Mon Personal Development 0/0 Fitness 0/1 Weekly stretch Notes Events 0/0 Shopping 0/1 Thursday shop Checklist · 1/3 Thu Random 0/0 Inbox Weekly Profile Choose a category Work Tasks Personal Development Fitness Events Shopping Random
+12-new-editor: ok
+12-new-editor: title
+12-new-editor: text=New task Title Category Choose category Work Tasks Personal Development Fitness Events Shopping Random Notes Subtasks Notes More Cancel Save
+13-new-subtasks: ok
+13-new-subtasks: ok
+13-new-subtasks: ok
+13-new-subtasks: Subtask 1
+13-new-subtasks: 2
+13-new-subtasks: text=New task Title Category Choose category Work Tasks Personal Development Fitness Events Shopping Random Notes Subtasks Use a checklist template More Cancel Save
+14-template-sheet: ok
+14-template-sheet: text=New task Title Category Choose category Work Tasks Personal Development Fitness Events Shopping Random Notes Subtasks Use a checklist template More Cancel Save Use a checklist template Template Usual groceries Gym bag Select all Clear Bread Eggs Yogurt Coffee Cancel Use 4 items
+15-template-applied: ok
+15-template-applied: text=New task Title Category Choose category Work Tasks Personal Development Fitness Events Shopping Random Notes Subtasks Use a checklist template More Cancel Save
+16-more-expanded: ok
+16-more-expanded: text=New task Title Category Choose category Work Tasks Personal Development Fitness Events Shopping Random Notes Subtasks Use a checklist template More Week Dec 7 – 13, 2026 Change Due date None Today Tomorrow Pick date Clear Repeat None Daily Weekly Reminder None Set reminder Cancel Save
+17-weekly-days: ok
+17-weekly-days: ok
+17-weekly-days: ok
+17-weekly-days: ok
+17-weekly-days: ok
+17-weekly-days: 9999
+17-weekly-days: text=New task Title Category Choose category Work Tasks Personal Development Fitness Events Shopping Random Notes Subtasks Use a checklist template More Week Dec 7 – 13, 2026 Change Due date None Today Tomorrow Pick date Clear Repeat None Daily Weekly Weekly schedule Once per week Choose days Mon Tue Wed Thu Fri Sat Sun Repeats on Mon, Wed, Fri. Reminder None Set reminder Cancel Save
+18-saved: ok
+18-saved: text=Dec 7 – 13, 2026 Current week Due today 1 Review the project brief Notes Overdue (1) Work Tasks 0/1 Review the project brief Notes Mon Personal Development 0/0 Fitness 0/4 Gym session Scheduled Mon · Checklist · 0/5 Gym session Scheduled Wed · Checklist · 0/5 Gym session Scheduled Fri · Checklist · 0/5 Weekly stretch Notes Events 0/0 Shopping 0/1 Thursday shop Checklist · 1/3 Thu Random 0/0 Saved to Dec 7 – 13, 2026 Show Dismiss Inbox Weekly Profile Saved to Dec 7 – 13, 2026
+19-detail-shop: ok
+19-detail-shop: text=Task Shopping Thursday shop Dec 7 – 13, 2026 · Due Thu, Dec 10 Subtasks 1 of 3 Bread Eggs Coffee Edit task Saved to Dec 7 – 13, 2026
+20-detail-checked-all: ok
+20-detail-checked-all: text=Task Shopping Thursday shop Dec 7 – 13, 2026 · Due Thu, Dec 10 Task completed 3 of 3 Bread Eggs Coffee Edit task Task completed
+21-edit-existing: ok
+21-edit-existing: BODY
+21-edit-existing: text=Edit task Title Category Choose category Work Tasks Personal Development Fitness Events Shopping Random Notes Subtasks More Cancel Save Task completed
+22-editor-week-picker: ok
+22-editor-week-picker: ok
+22-editor-week-picker: text=Edit task Title Category Choose category Work Tasks Personal Development Fitness Events Shopping Random Notes Subtasks More Week Dec 7 – 13, 2026 Change Due date Thursday, December 10, 2026 Today Tomorrow Pick date Clear Repeat None Daily Weekly Reminder None Set reminder Delete task Cancel Save Choose week This week Next week Selected week: Dec 7 – 13, 2026 December 2026 Wk Mon Tue Wed Thu Fri Sat Sun 49 30 1 2 3 4 5 6 50 7 8 9 10 11 12 13 51 14 15 16 17 18 19 20 52 21 22 23 24 25 26 27 53 28 29 30 31 1 2 3 Move to Inbox Cancel Use week Task completed
+23-week-conflict-validation: ok
+23-week-conflict-validation: ok
+23-week-conflict-validation: ok
+23-week-conflict-validation: text=Task Shopping Thursday shop Dec 7 – 13, 2026 · Due Thu, Dec 10 Task completed 3 of 3 Bread Eggs Coffee Saved to Dec 7 – 13, 2026 Show Dismiss Edit task Saved to Dec 7 – 13, 2026
+24-inbox-new: missing [data-act="cancel"]
+24-inbox-new: missing [data-act="confirm"]
+24-inbox-new: missing [data-act="tab-inbox"]
+24-inbox-new: missing [data-act="new"]
+24-inbox-new: missing [data-act="choose-category"][data-i="0"]
+24-inbox-new: missing [data-act="more"]
+24-inbox-new: text=Task Shopping Thursday shop Dec 7 – 13, 2026 · Due Thu, Dec 10 Task completed 3 of 3 Bread Eggs Coffee Saved to Dec 7 – 13, 2026 Show Dismiss Edit task Saved to Dec 7 – 13, 2026
