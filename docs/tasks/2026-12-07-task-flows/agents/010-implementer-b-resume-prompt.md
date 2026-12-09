@@ -1,1 +1,0 @@
-Continue slice B1 from where you stopped (turn limit). Finish App.kt (formatter provider, Profile destination, picker wiring), then run the three checks from your brief and return the full report the brief asks for.

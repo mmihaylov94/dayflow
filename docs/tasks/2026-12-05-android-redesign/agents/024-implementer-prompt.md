@@ -1,6 +1,0 @@
-Assignment: D024, dayflow-implementer, W-impl, resume, phase implement (P2-8 revert).
-Delta since your last assignment: on the device the D023 wait did not fix 6G at 200%. Gboard appeared about 1.2–1.9 s after Save, after the 500 ms show timeout, and the error ended behind the row. The 6H keyboard-open path still passed. The user chose (clarifications.md Q4, decisions P2-8) to keep only the two-step scroll and record the keyboard-closed path at 200% as a known limit.
-Goal: remove the D023 additions (`awaitKeyboardSettled`, its constants, the `imeInsets` value and the new imports) and restore the single `withFrameNanos { }` with its original comment. Keep the D022 change exactly: FieldTarget.error, the requesters on the Title, Notes-error and Category-error Text, the second bringIntoView and the KDoc. Put the `density` line back where it was if that makes the diff against 3fb5061 minimal. The result should equal your D022 diff.
-Ownership: TaskEditorScreen.kt only.
-Checks: `./gradlew :androidApp:assembleDebug -q` then `./gradlew :androidApp:installDebug` (from apps/mobile). No full build. Do not touch emulator settings.
-Return: outcome, confirmation that `git diff` matches D022 (line counts), commands with results, install timestamp.

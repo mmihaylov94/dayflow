@@ -1,9 +1,0 @@
-Assignment: D014, dayflow-implementer, W-impl-a, resume, implement (data steps 3.4–3.6)
-
-Goal and done condition: Implement plan 003 section 14 steps 3.4 (`data/TaskCompletionWriter.kt` used inside callers' transactions by completeTask, reopenTask, setChecklistItemChecked (I1 auto-complete with the completing item flagged, I2 auto-reopen clearing flags, I3 only a tick auto-completes and never on an empty checklist) and I5 (Save that inserts items into a completed checklist task reopens via the writer in the same transaction); U-1 manual complete ticks+flags outstanding items, reopen unticks flagged items), 3.5 (series template sources at the four creation points per plan 003 section 8 table, written before generate()/adoption; `changesSeries` includes content mode and checklist structure; generation copies series items as unchecked task items only for inserted rows, including background generation; orphan sweep after every task-deleting transaction) and 3.6 (`ListRepository.setItemChecked` goes through TaskCompletionWriter for linked tasks; kinds/fromId/import counts already done — verify). Close the 3.3 gaps you listed (series items copy, changesSeries, split content mode). Done when main code compiles and your owned behaviour matches plan 003 sections 6–9.
-
-Delta: your 3.1–3.3 report (agents/010-implementer-a-result.md) is accepted as interim. Implementer B is doing UI part 2 in parallel (own files); the test writer is still writing tests and its host-test source set may not compile yet — do not edit test files; report test-side breakage instead.
-
-Ownership and checks: unchanged from D007 (compile-level `:composeApp:compileAndroidMain`; serialize Gradle with B; data host tests only if the test source set compiles, otherwise report NOT RUN).
-
-Return: outcome; changed files; commands/results; internal interface changes; deviations from plan 003; next action. ~400 words plus lists.
