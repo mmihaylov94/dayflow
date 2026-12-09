@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "sequence": 38,
+  "recorded_at": "2026-12-09T16:14:07.979Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "ci",
+    "next_action": "Wait for required CI on the final head of PR #27 (see the PR for the result).",
+    "open_items": [
+      "Required CI (Android checks) on the final PR head: see PR #27",
+      "PR stays draft by instruction: do not mark ready or merge"
+    ],
+    "summary": "Draft PR #27 published at the delivery commit; this audit-closure commit records the publication. Final-head CI (Android checks) and its result are observed on PR #27 and reported in the PR body and final reply, not in this snapshot."
+  },
+  "evidence": null,
+  "batch": {
+    "id": "B010",
+    "index": 2,
+    "count": 2,
+    "sha256": "f975af3231af505308c0b15ef53b155fdb8fb06597860fd466f9d4822fe31666"
+  }
+}

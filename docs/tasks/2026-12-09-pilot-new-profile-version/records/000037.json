@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "sequence": 37,
+  "recorded_at": "2026-12-09T16:14:07.977Z",
+  "event": {
+    "type": "delivery",
+    "state": "published",
+    "evidence_path": "evidence/delivery/001-published-pr-view.json",
+    "head_sha": "520563c9abcdfdc8628294ac9e4b0fea51282f59",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/27",
+    "open_items": [
+      "Required CI (Android checks) on the final PR head: see PR #27 for the final-head result",
+      "PR stays draft by instruction: do not mark ready or merge"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/delivery/001-published-pr-view.json",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "00290efbfe9b438db6081021001c2fb83dbaff2b7afd3323f4fa856e69fdcbbd"
+  },
+  "batch": {
+    "id": "B010",
+    "index": 1,
+    "count": 2,
+    "sha256": "f975af3231af505308c0b15ef53b155fdb8fb06597860fd466f9d4822fe31666"
+  }
+}

@@ -41,3 +41,5 @@ Generated from immutable records. Recording times are not runtime start/finish t
 | 2026-12-09T16:12:14.505Z | progress | — | delivery / wait command end android-build [records/000034.json](../records/000034.json) |
 | 2026-12-09T16:13:01.614Z | checkpoint | — | delivery · batch B009 1/2 [records/000035.json](../records/000035.json) |
 | 2026-12-09T16:13:01.615Z | outcome | — | task / completed · batch B009 2/2 [records/000036.json](../records/000036.json) · [outcomes/001.md](../outcomes/001.md) |
+| 2026-12-09T16:14:07.977Z | delivery | — | published · batch B010 1/2 [records/000037.json](../records/000037.json) · [evidence/delivery/001-published-pr-view.json](../evidence/delivery/001-published-pr-view.json) |
+| 2026-12-09T16:14:07.979Z | checkpoint | — | ci · batch B010 2/2 [records/000038.json](../records/000038.json) |

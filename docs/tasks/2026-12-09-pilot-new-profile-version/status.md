@@ -1,11 +1,11 @@
 <!-- dayflow-generated-task-record:1 -->
 # Task status
 
-Recorded through: 2026-12-09T16:13:01.615Z.
+Recorded through: 2026-12-09T16:14:07.979Z.
 
-Stage: delivery
+Stage: Delivery observed: published
 
-Next: Commit the reviewed change with its audit and open the draft PR.
+Next: See the linked PR for current-head CI and readiness; this saved observation does not certify later changes.
 
 Configuration: project dayflow; 1 recorded resolution, latest in record 1 (start; changed: none): [config/001-resolution.json](config/001-resolution.json).
 
@@ -13,12 +13,14 @@ Route: task lightweight (default), record 2: [prompts/001.md](prompts/001.md).
 
 Final outcome (task, reported completed): [outcomes/001.md](outcomes/001.md). This is not a delivery or acceptance gate.
 
-Re-review approved; final verification evidence/003-verification.json current and passed on snapshot 39d9af7b; device R001 and android-ui carried with reviewed scope none. Outcome report saved before the delivery commit.
+Evidence: [evidence/delivery/001-published-pr-view.json](evidence/delivery/001-published-pr-view.json)
+
+PR: https://github.com/mmihaylov94/dayflow/pull/27
+Observed head: 520563c9abcdfdc8628294ac9e4b0fea51282f59
 
 Recorded open items:
-- Commit, push and draft PR to main
-- Required CI (Android checks) on the final head
-- Keep the PR draft; do not mark ready or merge (prompt)
+- Required CI (Android checks) on the final PR head: see PR #27
+- PR stays draft by instruction: do not mark ready or merge
 
 | Worker | Role | Runtime ID | Reported state | Settings in effect |
 | --- | --- | --- | --- | --- |
