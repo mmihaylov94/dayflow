@@ -1,0 +1,1818 @@
+{
+  "schema_version": 1,
+  "fingerprint": "30e5cc4687316a6c719800112ac9729c62ac94d71e745ff864e8bc4dd44af274",
+  "files": [
+    {
+      "path": ".claude/settings.json",
+      "type": "file",
+      "mode": 0,
+      "sha256": "5e9661dfc7d79498bee246b35374a26e6e0c48f911abfc66645cc82b98d4b288"
+    },
+    {
+      "path": ".github/workflows/android-ci.yml",
+      "type": "file",
+      "mode": 0,
+      "sha256": "fd0efa9454d2ab8ebde8cd5e385bd60764fe0604528924b4eb27b4ed65c6b709"
+    },
+    {
+      "path": ".gitignore",
+      "type": "file",
+      "mode": 0,
+      "sha256": "b5214428fe4b97cc207bd3d2327d8feaf1b2ed41d9eba71a51ddbb843fc4e23d"
+    },
+    {
+      "path": "AGENTS.md",
+      "type": "file",
+      "mode": 0,
+      "sha256": "88dfac499694382952beb89f8f60945b12c44863e47a8e8201956ca951067d28"
+    },
+    {
+      "path": "CLAUDE.md",
+      "type": "file",
+      "mode": 0,
+      "sha256": "028588db4a054c091150ad39081cc971ca4d2b842d5ad72de334183f6c212f7f"
+    },
+    {
+      "path": "README.md",
+      "type": "file",
+      "mode": 0,
+      "sha256": "6a261de098209e3dff09f43c82788389c1949fc769096e114c4f2e40a380fc7c"
+    },
+    {
+      "path": "apps/mobile/.gitattributes",
+      "type": "file",
+      "mode": 0,
+      "sha256": "480147da7f78a67dffa8d6b964991d2ce7601bd516744b9e9cf705eba86a12ff"
+    },
+    {
+      "path": "apps/mobile/.gitignore",
+      "type": "file",
+      "mode": 0,
+      "sha256": "850f913f6b227973fd46dd6d06a438c39dccf061367a0d6648b7ef1bddaad8ec"
+    },
+    {
+      "path": "apps/mobile/androidApp/build.gradle.kts",
+      "type": "file",
+      "mode": 0,
+      "sha256": "42731c84ec3652aee7354fcc61fb3c092dc134a2cced3c757e345dbf4763d07a"
+    },
+    {
+      "path": "apps/mobile/androidApp/src/main/AndroidManifest.xml",
+      "type": "file",
+      "mode": 0,
+      "sha256": "9e2523408c05637cbae4ce66d490e0f2e55cfd53f872394281b5e8543c262979"
+    },
+    {
+      "path": "apps/mobile/androidApp/src/main/kotlin/app/dayflow/DayflowApplication.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "ee2079acf4f60728581c4092cbc501f7ae33980ea6fee02f0ebc3779e026b168"
+    },
+    {
+      "path": "apps/mobile/androidApp/src/main/kotlin/app/dayflow/MainActivity.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "6ec1cfcd790b52de3dcb7b2e91f7f5f44e83dc5dacccab7e8e53450706deaff3"
+    },
+    {
+      "path": "apps/mobile/androidApp/src/main/res/drawable/dayflow_launcher_foreground.xml",
+      "type": "file",
+      "mode": 0,
+      "sha256": "d8041b700726fc22935850e37db6bdccb3368ef35fd3b2d79d7e3d8e004e01b3"
+    },
+    {
+      "path": "apps/mobile/androidApp/src/main/res/drawable/dayflow_splash_mark.xml",
+      "type": "file",
+      "mode": 0,
+      "sha256": "e867c615c0423021cf37fba00ee693624516ccd8e76870eb22d9c867ed603684"
+    },
+    {
+      "path": "apps/mobile/androidApp/src/main/res/drawable/ic_stat_dayflow.xml",
+      "type": "file",
+      "mode": 0,
+      "sha256": "ef5055297a6e7a05e74eb80a219bf8477c0c1042d965fca2542ed5ff6637050a"
+    },
+    {
+      "path": "apps/mobile/androidApp/src/main/res/mipmap-anydpi/ic_launcher.xml",
+      "type": "file",
+      "mode": 0,
+      "sha256": "77531ecc148293da5ba3f36e1aabac016806a508beed835453ee0885414ebf1d"
+    },
+    {
+      "path": "apps/mobile/androidApp/src/main/res/mipmap-anydpi/ic_launcher_round.xml",
+      "type": "file",
+      "mode": 0,
+      "sha256": "77531ecc148293da5ba3f36e1aabac016806a508beed835453ee0885414ebf1d"
+    },
+    {
+      "path": "apps/mobile/androidApp/src/main/res/values-night/themes.xml",
+      "type": "file",
+      "mode": 0,
+      "sha256": "4280cb15208aba53fd54a0159362304342ac8e01d5cffecb47376298b6cd88c7"
+    },
+    {
+      "path": "apps/mobile/androidApp/src/main/res/values/colors.xml",
+      "type": "file",
+      "mode": 0,
+      "sha256": "68cce1544e366ea30a2f3371cca4286a1f92613d41838784581b8d3d2ab6c6fa"
+    },
+    {
+      "path": "apps/mobile/androidApp/src/main/res/values/strings.xml",
+      "type": "file",
+      "mode": 0,
+      "sha256": "0ee507679e323513831ee3cf35eeea09fb0cf6d3d3c9781e79fa84f23c86649b"
+    },
+    {
+      "path": "apps/mobile/androidApp/src/main/res/values/themes.xml",
+      "type": "file",
+      "mode": 0,
+      "sha256": "2132ff02967b617d03dcbc398739935d71053b61a88589a4537d256bd296c433"
+    },
+    {
+      "path": "apps/mobile/build.gradle.kts",
+      "type": "file",
+      "mode": 0,
+      "sha256": "2d14d76ebba697977ca04f9f5b6a63897ecad1c66b3c290c1ef4ff7d04b1cf91"
+    },
+    {
+      "path": "apps/mobile/composeApp/build.gradle.kts",
+      "type": "file",
+      "mode": 0,
+      "sha256": "7cbbee1f31b6fac550cd324d163a5fa8c4446f893a07b14d6bfef57aeaa43208"
+    },
+    {
+      "path": "apps/mobile/composeApp/schemas/app.dayflow.data.DayflowDatabase/1.json",
+      "type": "file",
+      "mode": 0,
+      "sha256": "61c1e9af7a36a3c5fe06fefcdb3387c52a7b80387ddc0d341937efe7a71f625f"
+    },
+    {
+      "path": "apps/mobile/composeApp/schemas/app.dayflow.data.DayflowDatabase/2.json",
+      "type": "file",
+      "mode": 0,
+      "sha256": "090bf62fb1d2e11255f52e3609f5c0c5768aa0dc75bd4d15c9a0c1e2e7cfcc62"
+    },
+    {
+      "path": "apps/mobile/composeApp/schemas/app.dayflow.data.DayflowDatabase/3.json",
+      "type": "file",
+      "mode": 0,
+      "sha256": "2efc3276ef7d83eb1786c4245a0185a206f373ca13198504de32b964c5edb271"
+    },
+    {
+      "path": "apps/mobile/composeApp/schemas/app.dayflow.data.DayflowDatabase/4.json",
+      "type": "file",
+      "mode": 0,
+      "sha256": "3a60e9e202b574c87fee066aaebd578aeb27490ba4a42e62635b1a866c6f087b"
+    },
+    {
+      "path": "apps/mobile/composeApp/schemas/app.dayflow.data.DayflowDatabase/5.json",
+      "type": "file",
+      "mode": 0,
+      "sha256": "b1bf6dc3ea9d483ff5d6247ec13cfe3050624e27e8ba687eb97c595b7bfa79cc"
+    },
+    {
+      "path": "apps/mobile/composeApp/schemas/app.dayflow.data.DayflowDatabase/6.json",
+      "type": "file",
+      "mode": 0,
+      "sha256": "db5ceb174712a775f3fab74d9626df154cf8af35f224a180acf9d60aa0194939"
+    },
+    {
+      "path": "apps/mobile/composeApp/schemas/app.dayflow.data.DayflowDatabase/7.json",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f7dacbfddfced0f0c6220d64c636bcafe7084651e40f4623fa375e80a85b6082"
+    },
+    {
+      "path": "apps/mobile/composeApp/schemas/app.dayflow.data.DayflowDatabase/8.json",
+      "type": "file",
+      "mode": 0,
+      "sha256": "2407e4b8801535d379560ef84d469ef304bf3d9e5f67fd11c3dc920f4abe90b4"
+    },
+    {
+      "path": "apps/mobile/composeApp/schemas/app.dayflow.data.DayflowDatabase/9.json",
+      "type": "file",
+      "mode": 0,
+      "sha256": "4b0614c45df96c97c97fc32f9e3ce533eb265c365822cb4cd3715c4102016058"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/AndroidManifest.xml",
+      "type": "file",
+      "mode": 0,
+      "sha256": "6c4b7951d52fa67d9e44d3a1a3325090fbb9c9fea5cdf11a1d79d723e7cafcc3"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/AcceptanceHostActivity.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "6e87460ba588537c87c89fc219abf233426aa4815569d7552785ad5c1ca5a9ab"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/AcceptanceSupport.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "b5853f43c0225f7e9c5f30fc22e825a90d4bf4095f747efce1b3e78ed87ba830"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/CompactRowAcceptanceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "223bdb596950a12874e7a1bd58e9c2c68c74226ab2851f4e33f6e8cbb6a92105"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/DateCalendarAcceptanceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "2e4455bd517afa4c923b2a80552c3a268b69743760c8f16b5c76bd34aee666e5"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/EditorFocusAcceptanceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "81eb68638ebd53616aa7adabc16174cc93919793d7a24dfefe3b58a22bcaf4b3"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/EditorValidationAcceptanceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f926a3d7460061c22fdb09661e2511f5a871f8f31f8e36e2c5104c5505267795"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/GestureGuardAcceptanceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "37c5a3492e36bbce8bd3e8d18f1bd29927bc7bd50176771037614c3e01733c72"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/GestureSupport.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "4207c7d8c10a4be7086e14bef814d9a5b1f906c6f1f25a79701e40c36c1c0f80"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/HarnessSmokeTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "83410a1fdba39590ad765d3e3f24d8a6af491af0d45ebcf5cc2dd4547cbc04f3"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/HeaderSemanticsAcceptanceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "43eb27b30f6fb288b1ec9035633150daebbcb1645cc72a1f7f792f8db2b8fb47"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/NavigationSemanticsAcceptanceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "acbc8ad16265471df9b0d7a760543f92be2c76c0c829364cc34ec410473bb2be"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/PickerWindowGuardAcceptanceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f8d15cc51b7a5ca5ec9f8ee0f26360f339d0e718dec853fe4e4a50ddb522aabe"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/PlannerShortcutsAcceptanceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "2765eac814a7a70c5ee0872be281ca4a433c41d58d9a29ed44d3dc01fe16097e"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/ProfileSemanticsAcceptanceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "4d9bc425a967bec55640d672154ff13eb7f3aee3f9ed4891b6a9e59aa7932f7f"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/RepeatPillsAcceptanceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "8446a37b2ac7f0c8c7b649dd1e08268d594bb48fde49507c213edd7029a7a0e4"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/RetryAcceptanceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "26e4a17a7686d8bf676aa99d9e57c63dbf0844f622d3080003b260b4ad0abef4"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/SubtaskImeAcceptanceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "33d150d060499a684e38ff4fb41be32f73599722f04c38bffa231fd7540e1ad8"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/TaskDetailSemanticsAcceptanceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "dcb57181ba4f59e7bb3f852f5af741dba99d1bd7f2cfe560eff935d6962816e8"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/WeekPickerSemanticsAcceptanceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "3e9566da92f6ee5f0d8cd75f2ef0baebd820df07182025e0593890f0a03b7062"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/WeekdayChipSemanticsAcceptanceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "097e3215d1048fdc678da1edb300a68b47fdfa72f6bfda8fcbc0656ac41fb884"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/ListImportTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "0021a4e04677cfa7c85c5dd64055c8b213ade22ddfe76971c60a5a2a5609c652"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/ListLinkedTaskTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f33c1b187482d60e2eec3a8d4b731141a24ffae0b8ddad09975e6b84f5091f80"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/ListMigrationV5Test.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "917b48f814b3e27e875d51f4419deeae0274b57014f9c6480305d673182cff4f"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/ListOperationsParityTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f0a8132bae13b5a1042ebb54307dab0f30eb126739823661d26452d7edbebe93"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/ListPersistenceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "d7a9f9643c5777fb39e6b5881b1a85964a46eab594b714bbf049ea80f587c882"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/ListRepositoryTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "c0cba22f757357765924cf08a6510bf332366679c88bb67a490b387ad9dd689c"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/ListTestSupport.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "cb97708c701c6d7550671f5cfcdde52d48512aef75354a2ac713dd898138bd84"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/RecurrenceReviewRegressionTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "e8c93c713a91d991e099d5c042762d13947d5dcf95fae456196a3fbdc79a99c0"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/RecurrenceTestSupport.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "7d86f9a1de98d390d6b55eda7242fbefc2d761a0b2ae3ffc87417a731c1260b2"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/RoomEditorDraftStoreRaceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "4265f5afbf0a9d44751a712ac0823d451aecc9379003636535fc701ea1a92238"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/RoomEditorDraftStoreTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "a461fd656c6c911debb8a53c0d83312e42c3d3ff65729d10f1c1eaa21ff9c250"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskChecklistRecurrenceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "1b77bf793ea204d05f6c6a45528cddb71747313d875267add806a825a637a7e0"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskChecklistRepositoryTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "13755913652a9c1bd0d610d3e43acc454bb137c4889474d61c7aa626379f3b9d"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskDeadlineRepositoryTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "1402b641ddc18520e030d3af0785d6102923c15d5a4c67219ab38e278993b497"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskDeadlineWeekRepositoryTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "2731b2920d227f8c6e6fcc993906ac5638e8923c07a4fb95da55af8e4b8733b4"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskHistoryRepositoryTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "bcf0643fdb69bbcc33b21877f88d167cae06a30bcebb198864a60621f58e2ada"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskInboxRepositoryTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "e55389702d7ecd9664564b4ee74f7f7d4f5cf8c87384350b3d9a76e795cfcca9"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskMigrationTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "7dbc6bcd620beb2e2fe708c4fbf841814f2e087bfe2e28ff82f6d6fe8d88b271"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskMigrationV3Test.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "70aa36e4cc2eefe08435076a02bf8b71f5fdc016e95199659b6096979c660cff"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskMigrationV4Test.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "4651f008912b6d9010d1c90b18166c5a33c1edcdddad944f6bd34a219a2ef7a7"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskMigrationV6Test.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "c5f0778d9b3007cb81560dce6c74fce5f59b39d219607269542fd9671339db4a"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskMigrationV7Test.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "38bff3361deab0b171f40b1531b4768eee3750cb6907819cf79eceb6e64978b0"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskMigrationV8Test.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "953c3d20f1bf9ffd11c709b90f486967079a7e71ebdfdea304176a3bb9d88a90"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskMigrationV9Test.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "abb2a29ba7cde5ccfa20cbefb5d192905d45a2d943bdc5ee2c9b20e3d65505c1"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskMoveReviewRepositoryTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f94b31cac2fb6cabb7b22b862e6c1e0ea77655fbecfe00280f363ffb165a66bc"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskOccurrenceGenerationTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "5fa8bee460d66309e14e638e1ec2e4a4a44aacd995137f43d7b2c0416faefb22"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskOperationsParityTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "8c3da547ca1bb447ccd10b747f7c6803dd7d825bbba27d1e1264c818bec3300a"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskReminderRepositoryTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "2ba80f8a3906e64a53685fd42528e4339da217306d1895410e6048b87ee1990c"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskReopenedAtRepositoryTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "12004b06931275d00d348334979e2db39c79cb8edbdbf73a508c18a56654d0d7"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskRepositoryTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "8ca7aa592fc020a18b7d5eb0a932bfb0206140bce26bbce4e0a9db56039e262b"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskSeriesChainTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "40099455d64bb7e8b15ceecf320d0fd0cdfcc1c66a9b9c56b89f046697cf0b95"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskSeriesOperationsTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f4875be51fcbd5e9e9388ac6b13187fb5fd0ee0b924b6d8dfc8997d1e03958b3"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskSeriesReminderTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "e75ff4f62901546944e3c69f80853d072da39905e8b4b95456a31c09b7dcc197"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskSeriesStartReminderTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "1043574e3c47a908c5c39769e39b4f82862c84e051a19b4452a133caab0aca63"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskSplitContentUnitTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f1283e245ecb1d2e7e5ff24eea7d7929cf004a7728fd7abf22d47def44567ab5"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskSplitMovedRowTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "58cb5afe60365934b1ac6e0ae780f6a8a8a022265f451f674f4f385964853577"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskSplitReminderTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "173fd4821b39daabf07f75e98b7a927dbb515c0a63a3b45187b0cff534b49c5d"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskStoragePersistenceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "9447a08078dbc4cae2a3e7c0e50363482e6ca0414f575de3ef79880fb9e1beb8"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskStorageTestSupport.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "7a39bddb54cecc31119ec7866b6c574d21cd94dcb554a81ec7b2e6f06ca5835d"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskWeekdayAcceptanceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "d4361365924e32b109d4e7d5f4b478b70a7d978b871c1ab57e6460c9cb63eba0"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TaskWeekdayScheduleTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "e6a426ecfccc7b36fb589a7d25741de501ce284e958b780a2a458a9e712fdfda"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/data/TrialReadinessTestSupport.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "72f250d84f34912406f68c396271bae1b7f1b885c05295839cfced9aba70f85e"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/planner/AndroidTaskDateFormatTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "edd08fb55816378c93184c6f9b8dc64defe6f0d6c2a6d3ede53b58b5cf163fa6"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/planner/AndroidWeekRangeFormatTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "6829354856a28fa582faf3905b4d344d9dbc3949fa63af079b5b752b8ef586b5"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/planner/WeeklyPlannerRepositoryIntegrationTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "abedaea689d27644f737d3de81ef72dbcbe614f73c047ce5cc85f5ac29bac659"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/planner/WorkedExampleIntegrationTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "8c93f7c12667e85bc8b218eed2fd0d79abd2311c732d3891d70ff831fbefdfd8"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/reminder/ChecklistCompletionReminderTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "728f02e1018aac6defd191e720bf5eeb4a255382fab39d9a0e6dac27b89d1670"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/reminder/OpenTaskIntentTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "465a2e74699b29caf67afb6addd2b6c0a8418b1f74f59f040360d5a512a84e0f"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/reminder/ReminderAlarmReceiverTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "b77c7491d975aeab371ec9955067956fb1b4c99222e1e619dcfc6f6e6000a791"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/reminder/ReminderFollowUpF001Test.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "e17a4c64a0c3a61c484a1352ba7744d4dd491acd4482da7dcb91e0cadf4e33aa"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/reminder/ReminderReconcilerTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "6ef7d7dd89ff5cae2cd66505fa0608a62dc08cd5bdc6f53610243b87cb62b3b2"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/reminder/ReminderReconcilerWeekdayTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "2c03501eb3bd148b2051182182ce8f14977de7c5e585964947fc259785530d3e"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/kotlin/app/dayflow/reminder/ReminderRescheduleReceiverTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "26b3393414d28982450335b6a2e05d46f1e6768fac2c12ffd292ce04b5b5f7a3"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidHostTest/resources/robolectric.properties",
+      "type": "file",
+      "mode": 0,
+      "sha256": "baf70f84357f068d2da9c43437c814ace66b28929fe3a456df783c3c35619c8e"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidMain/kotlin/app/dayflow/data/AndroidTaskStorage.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "4e0aa639dbe1bfd1af0e5238b2316d4245fb14d3e062d9855d0fdb168bb386db"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidMain/kotlin/app/dayflow/planner/TaskDateFormat.android.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "5d4640ae915ba121e2c2f814f7f3a82a82e3ffadfc6a0391ae31da2ac8e9b739"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidMain/kotlin/app/dayflow/planner/TimeFormat.android.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "9aa47f6a7dea8af6af938cf496b2c5f5b09a06e77e37f814b0d0dfd73b3cd9a8"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidMain/kotlin/app/dayflow/planner/WeekRangeFormat.android.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "657395a1d4fef310e0b707c311683274c9efe6e6041974a1f92d995ab1228762"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidMain/kotlin/app/dayflow/planner/WeekdayNames.android.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "269245ead9d26ee6595cf0bcd36aa2d3f4bde13a207c7dd90ef5868f3fcbe7e7"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidMain/kotlin/app/dayflow/planner/WindowGestureGuard.android.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "b3df81efb2824e88e81edfe5772f977c87607e613e3ac5cb287fa67ba3f06968"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidMain/kotlin/app/dayflow/reminder/OpenTaskIntent.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "dafad2dd09563ed2fffdf8f028e417b01c8f1dad1ebb8da66a0007f25f122381"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidMain/kotlin/app/dayflow/reminder/ReminderAlarmReceiver.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "8e7d9ba1561f44541688b6dc01fefee088f1b35f1c859f1e2debff4d4c63c942"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidMain/kotlin/app/dayflow/reminder/ReminderAlarms.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "8c332c3695889708dca60b3de42e7812426e7debd79544f8da2745e23265ab31"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidMain/kotlin/app/dayflow/reminder/ReminderChecks.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f9990c326c1c16a367476f481eaa3235233446b9acd546c3897e93c017fd4618"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidMain/kotlin/app/dayflow/reminder/ReminderHost.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "8582be1624550565a244c71a89d72b58de9f58fbdb8f86cd18f24e4499cfec3a"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidMain/kotlin/app/dayflow/reminder/ReminderNotifications.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "fe93db4faec1132fb3d46c951b9570cfb05fa0522c0c7a0902a6c0bcd58cf432"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidMain/kotlin/app/dayflow/reminder/ReminderReconciler.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "99e592dc296f38bf5b66fed1604d49159dadcd79717b03a7852342aa6f63937f"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidMain/kotlin/app/dayflow/reminder/ReminderRescheduleReceiver.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "0245b023b095605d80a77e816bd55ca959a387bccfa8a21cd0c13251c380ec9c"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/androidMain/kotlin/app/dayflow/reminder/ScheduledReminderStore.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "168e7cc85b2a59eebe76bffe20a47b802f4052205aa67db798c65c12e920a110"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/App.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "41d22061d8c2ed0d0b3567ba27b0df75487f230357d9c654e2d4f6c61a57296d"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/DayflowDatabase.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "15a3ad70c796966d138933f068817883f12fe556f6e7197fdbe9d7168eb11655"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/EditorDraftDao.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "e048c369b3b5096b75e8b42499b5ff6394f09bdc81be413d5fca57037abde07c"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/EditorDraftEntities.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "e0047a227ed40750d525e0d68de21ead7f9cd629afb21c8e1c95f3465b51e907"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/EditorDraftStore.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "dd01f00f4ba51de95a0edd704648cb4c5b191cfd31c78c042fc0c385b227ac56"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/ListDao.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "49f140fb3c656051a3394510d5c8ffc9ba6e10e3d502886d5ee6dbba9adbac26"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/ListEntities.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "3e14ff1108ce5c909b33576a9192df851fd70457b67b80c025d6c53ff0ec66f0"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/ListMapping.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "01b386d3024d33a4695dac5310c8934fcc08bbe2362e5b182a486db064e867de"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/ListOperations.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "8aff7c42d4a5d6afce8ae31856c1f4c7909471ab36aa0b9a640308c2c1dafa2a"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/ListRepository.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "6a2fadb7dd1fec93efbd2ed13122b7011e642663cf22e11339f6ab7cf066795f"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/RoomEditorDraftStore.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "9b704319d7cd21a2ee364cace9f8985e007b180a9ac54d834d049a3fbf7ef305"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskChecklistDao.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "2c782e32c5afa5023d496e98ef640202b1ab28bd72c67147ffce094f874b2fee"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskChecklistEntities.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "07fd64a391e12ce650581a42e95bca3862aa4470e935754b6d716d6aa91d82dd"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskCompletionWriter.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "d583d37b61354c0985573f1fc7cd61f20d245bad32c3f987ceaaf9f66f60fc39"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskDao.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "ca676a1d3a74728ca4ef46287b96878f2c72ddf7dacf63206bbfec6296ed6c3c"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskEntity.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "7f69b4b0d5dad3b41337269c5cafdda4ab154e6482ccfa7302f24f306ffcc489"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskMapping.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "658e4f705f0a4422aff59367552f34c04b190d631304595b0978c9aaf24513d8"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskOperations.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "826808c32b22945ad34c207e690849e8fd81ce120325bfcdd316414c7594403f"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskRepository.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "e6079f5e748f6dca86e35eff2f60143f47b7d62ec10d3eb2555d6fce6fd8c5df"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/TaskSeriesEntity.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f2c686aae52f58d7328bdea13db2a7d4b5a6507c28d2880cb0f32ddb025bb657"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/lists/ListModels.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "6ee7379e34137bbf1d70db03a79ffc1871d747c957d2a8cc943aa45254ff10c6"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/lists/ListResults.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "45153e5c12abf28106b67ecce6e7679e52b4fa14b4f05e9bc1c45d988e77ea5c"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/lists/ListValidation.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "bc8eb4eb15937e9af43e6a5c0b8b4994dbc4aad069b58ef9a146a33c1f537ca1"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/lists/ui/ImportTasksScreen.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "18ab73d398b871796b5aac832ebe7702887ed71617bf56c8d819dbb4f8bd0d36"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/lists/ui/ListDetailScreen.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "ca953272f2885f4e690384ebed4afdcfedd97a815d8aabd9ae122b56ca4b8430"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/lists/ui/ListDialogs.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "bf5b3b5077f6e025988372be52967ef57d0f152ce818682efd0ef99dd7d7a6ad"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/lists/ui/ListsOverviewScreen.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "de121e17b229aa1247eff404efcd41ce13ebed0860c8b5ffb55d958a84d93305"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/lists/ui/ListsRows.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "c9ee0208fb2a113f71729b8df2a7d7f3ba613c11f3a274735ac78f4278d6c7e5"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/lists/ui/ListsText.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "febc27429e589b866c9906917461a2c4b0bf648853eb30e2585f0c0c4ea51f94"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/lists/ui/ListsUiState.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "d5d322b2a0ba13cfaf4d1c850b40284fc856f0b83b7afdea7a7890dacc24ed58"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/lists/ui/ListsViewModel.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "d9471743e31b92a1c6be41e9351add40a1fdaef67fc032f744c530d78467dd85"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/BottomBar.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "ac7d10bf4ff78ef6097c727262b15de24148054acac59f8567b3ecf00ea806a8"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/CategoryChooserSheet.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "301a0e6aafbbd3ededa85eec16ce2e9cdb3133937ffe2b20a04f3e90678c329d"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/ChecklistEditorSection.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "7851754bc4d43dfdd64b40f5f8292a67dec327fabf1bc7e90c021ba524b806aa"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/CompactDueLabel.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "34ad28c178f6ebc8633139d0ab5398fecd47eca210f6e1babb61d8f7577c6611"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/DateCalendar.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "75211e76e993882ac874941a34027bd230b1feeb9acae40f833113c48bb57069"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/DeadlineConflictDialog.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "b49e59b2fb5c4879e9654b924dd33c179be4acd8105755822215b37d6f296bb1"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/DeleteConfirmationDialog.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f4672119c6ab05872cff6ef256f30b989bd5faf8d4e2c66c208c8b1fd60fa7f6"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/EditorScope.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "262a2cf39febc2a8ee1c145b7dc2a9a72cbef0c32450902cc8dffc8f7c263ba6"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/HistoryRows.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "7b4c2689dd5a3b236b1704283363cdfd1a796de2d3bdcd4ea9f84506b7ea6f5f"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/HistoryScreen.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "e35e235408aadb59d54e7d85bc15a9cec548f2f0714bd19d0067c15c20b2207a"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/InboxRows.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "249d7e1357390445fda85168eb9bbdc130a3ef6d4ec7bbc10bf059fdc0854be6"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/InboxScreen.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "a35866ec3b0ad869641a4139513ae15c34089013632b239e77e52ecbccd644c8"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/ListScreen.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "fb01175f9ba57eaf7ec27a052dc8a4285f37311a0c4b75fbe004e9fe7fcb6d1b"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/PlannerGestures.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "982eb70678159bb1e009af866622c59a8601affebe35f523bbac11fefc1e85b5"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/PlannerIcons.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "505ca8aa76d0ab1fbc198d97839f4faa0730f3ba93b27240d8b59547f4d530ab"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/PlannerRows.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "629d24c27748fa36005b50b9804239499e2dbe5e583ae5664437738586d6b693"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/PlannerTestTags.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "1c5bd72e320d6693af3902132b3ffb34ffd4896aacb9638e832a0c383175d0e2"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/PlannerText.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "9e02fb82d22c988c77229fc9a5effb4931dee6a89eaff78fca762523d412972c"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/PlannerUiState.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "c61f35bbfd2d78d88140950d8c86856f2a138bdefa8e7b5351a173a82280d4a1"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/ProfileScreen.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f07aa879ec376c9dc3b755e28425a26d23dc1daf72f415039334e97ccf6c683c"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/ReminderTimePickerDialog.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f5a4b3dcc5855a11af911e0beaff3719d8d8163d6d7eade74894ef3f714a937b"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/RepeatPills.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "1fa149ef1c0ed030b322a30d1de7daaffdd49c0925ed42a055d93242faba64cb"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/ReviewRows.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "6c640f54925bc623dbdf762ffa1010c78deae635248afd0acdd4e0ada8a90fdc"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/ReviewScreen.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "3277ab904d1f274ff52939c1d4496e2a479e38d5a4fc669f7985be0447ff5420"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/SwipeActionRow.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "34f6c272c62c6371e9b137650bb780e1e0a5d814b80252121ea3b306ff20443a"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/TaskDateFormat.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "e182c4109b564e845ec54ec85df46df2835b56bd573c40a8bcb10c2c98ebc008"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/TaskDetailScreen.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "799c7ce148f1bfeb42c7a45993d76b3a0a32f8d6b151f4f82585f1426e4a0452"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/TaskEditorScreen.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "abe0b1c74781fde9d825ccc1fbdcca5eb341ca75d29f6006fa5fc518b797473c"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/TaskGrouping.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "a436481fd18c3e1576852dbbcda659f616e8a65534fb0ab7ddbb75306694c472"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/TemplatePickerSheet.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "709b14293171b9267302c51a07d512f35d6ba67395415cb7e8d47ee85f8386e8"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/TimeFormat.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "55442cca1a4ddc5e7dcd4f4b66a2dc3d08ab31a4678e3886bea2cda65ab94227"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/WeekChooserSheet.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "5a5af4a805fcdd321a226a1c4e03d2d4ec2317d1a0d37798f7fb49a39e8e1c2b"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/WeekLabels.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "972f0e9a24a974f3c1817e4e30489f516b286c70040c98bee0af5dcbee8ccdec"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/WeekPickerDialog.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "dd7a565a39c7a33cfafc8ac7776eb962c6368b9f8f75a0e92714432a40a7fe61"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/WeekRangeFormat.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "77465380569cdb52254cd42ae0d81b1fb6f5969095841c624d0cfe004753dfc1"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/WeekRangeText.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "ce29e9b7c7ba9bde672bdf65932dee166bea5e5942111c1707ef142de7bd6dfc"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/WeekdayNames.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "0c7ec6dafe1ec01d42be804763aeac72dab107eabdc235772eb7eaaadb60570c"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/WeeklyPlannerScreen.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "8ce4ab81b816764861dad4d6bb300902bb1e32660b7767944fdd419a8ad3df8d"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/WeeklyPlannerViewModel.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "ffe6373c4422c0c6602c5d3c61e5d4f449e3c3997a8a03590258ccf0752cc300"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/planner/WindowGestureGuard.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "163a47608fd82d7bdc0ac68fe936034cf548448aa387b0eb025f9785587fdf7d"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/reminder/ReminderAccess.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "c114280ffb07661fe367a34e4400d2a7f35770712b8c6bfbc5b9abab6db3a1ff"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/task/Category.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "6d5a6d2f50a14d81484e6bc889b1f4c8ce59c55f3c527125d89dfbb672f94787"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/task/DayBoundary.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "5cd8eb48f6cca933da08babc94ef751c3f72177f397c0ac9b1093ce2a39f0152"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/task/DeadlineRule.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "1bf822d12fe65ab68dfb134f385977080e0de91eb5f26089f76e9e93af7c3d75"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/task/Recurrence.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "5f0f9aeacd2a9c68eaaff4ee3c5f1dcb7d52b8f4107031ea63ee1a0215324aa1"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/task/Reminder.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "33c793e15f0f01d827f7ee86c64f491bf51fcb7dbdb5e80a77d83b41513e4e1a"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/task/Task.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "49464de5576bc70ac6ec05f5f94b8781164d013e8ed259f76842b44f36efb784"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/task/TaskChecklist.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f84d1a616f470b9db6d6785740286c9350d723cbeace663aad7f640de5d4f878"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/task/TaskInputValidation.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "4dcc4eeb858a89f8d09d6db28398c1f79782cd82bf7e17d0e16ed74bb4c33bdb"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/task/TaskOrdering.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "2e3194b3a486ee12684f4bf17fb417316ed4ab5ea4a284589cddf749214e9809"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/task/TaskResults.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "caee43bcb6aa8251322fef407a76ef84cf28583b649f6f270a9ea39dfd5d04bb"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/task/WeekStart.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f9ab983d6f50c083c38974d131b94045711481fd1d0cc2a9a4ab90e59b2f0463"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/theme/DayflowTheme.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "e1cdc6a3c97e8aa8c1c13a9e964fac0f775769a4fa6dd1d1f2be98bbcca050e3"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/data/TaskMappingTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "b99d88ee692abf86f74aedf9ea4dbf42dea268bd7af6b8c22076e67571d070a2"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/lists/ListValidationTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "12221ab4cb5a1ac3eff8c6e2d29aedd386c335162054d3273a994e48638909d7"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/lists/ui/ListsRowsTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "c452682ad16bb8c7ae1a5b420ddff959064a50f52d89e40ba5fd02740acf5bb2"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/lists/ui/ListsViewModelTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "bacdad49e2c58c756b2a15ffc0227f4462115d959fe56f239f54798df0f2a443"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/ChoiceColumnsTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "349ecec38703fbf6cba7ecb6dc2fa1047f2631ebc26e25f0cb33747624d01ee6"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/CompactDueLabelTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "6f43d18f863a8de8faf4a7dad57c9fc657b4001768d0569c9ebff3beb9eb28af"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/DateCalendarTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "457c8fedee9f03e8cb26c6e6d441823e105b654eb5091752c2b5a2823593287f"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/DueLabelTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "61e4aea3986ca08bfa89c836cf61985162d9d060cf8bceefd9d2a9e1a95bcef7"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/EditorScopeTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "933a19eed64f7648ccf9e8ee1c4902df292cf972720952ec3a31122b5d5c5b74"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/EditorWeekSteps.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "8c960381c1e4a8c13a7ba9e588dff820d38a090d98a5d6eb46d17d6424297adf"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/PlannerGesturesTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "0b3570177651a8bc612db0a8846f08d57f8776cfe947706bf51dfbda70694cb0"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/PlannerIconsTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "0199b7fc142f0ac047678e6bff704e2619bd8636dc3df9f4702099c96f5d7507"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/PlannerRowsDueTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "a0a42f109ca68ec5b1fd10db3c49632e80ca2558973e996d367311d3726f3911"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/PlannerRowsTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "94010d99c1357083cb2b6bee06f647d941bd4a4fc4084124e2dde7dd0dda8514"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/PlannerTextTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "00b80f0e9886f98a00c3cd2e160e906d5c2adbb8d559a3569b9bd2e468fa4f5f"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/ProfileVersionCaptionTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "ff2cb59701133014f6e940fc18dd354f8f87c6a312f883061c92d592b7ae8759"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/TaskDateDisplayOnlyTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f1dd1c5d0951d1c02ec49158b3d098848ceccd661ae8f609bbc4a8e4f31dd48a"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/TaskGroupingTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "a3acf73180f88d7bca95f18a52ddbeaf6c044aa5c03f68a83949840c392b1a72"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeekHeaderLabelsTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "4ec1bd51d331bca9733553d79e625485912fb366a1fd2064ee71aaa06d269cbc"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeekLabelsTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "1acfeacb36d93e2db8479521d1a7fc2de2153940796ee55c0300bce4c6b3c69b"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeekdayColumnsTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "9a02f8198a2abe2238094dedfee73927b437bb5bbc2e78cdb5f70596aa365b36"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerChecklistEditorTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "627782223c2b06a2edfdb5d4c1f87135d7562e39cbf316cdc8e445c7fb60b8ed"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerCompletionTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "bf496fb8e05b20ccbf3c7ef9b1b21756395b1a055489d90c5b9a15fcf686eca7"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerCreationTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "58870136525f7e2e292aba27794cf67a584df4fbacf537760573be0769e4a9d9"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerDeadlineConflictTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f31aa9805fcae1174a534b66ef2ca87334749f12baf20b6a5eb4e263c841ec95"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerDeletionTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "a1b00f68ac30dfa033c123dc2761b6fe83668b68dcc559a9b92899b9f0b692e6"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerDraftTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "40605ed38296c057488eaa25f1eb57b4c38142b615d43d934a0ff72ba2bc68d4"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerDueOverviewTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "98f55e968267bfdc1f506d201b4f235938d038ce8049c9bccee0ca390b069ce5"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerEditorMoreTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "3fed766512dc2d9a454ca8d17b48a6dea2b4848a6f96f8efcf9f4328200c357a"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerEditorTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "10a58f9b54d9859053e7cf6f0335d3812acf74be0022a346d76492321902e4f5"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerEditorWeekPickerTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "e3656929ff57541ac5802c5dc595c31bafb08c0860e2b35ced0476b52b77f40c"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerExpansionTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "51eac8c44e96cf685bee591a8cdd1ab2159dbe44a87a259f8df2da79b869f95b"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerGenerationTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "5981c80980d5c36d20ab3d0465913e8d26c527b647689b12a4b9e0d4da60daff"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerHistoryTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "746f078ec4c7ac554ee306c0ad02b953cc923c11aa6da1abab62b062204333fc"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerInboxTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "6369087adccbb4cf36d8f30d57f1298033b50fa286b252251c8fff041bf89887"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerListsTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "9af3a0f3e4347f161af3a58dddf9f342c43a5dc406d10ff31d2dca0f67c678b2"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerNavigationTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "ef8708886d8f60bff1bc196eee599b16107f7bd79fedcc71a89139f7f2d04947"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerOpenTaskTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "a61f9e4e4d5b211d2df27c5ccad6f325932df716fa682fb77a44eb8d25a58da0"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerRecurrenceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "3cb28360014c932e10c01320cf76e100186b222b2708c8e78636d9bc4908d7ad"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerReminderTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "ec1c1283e8e4680930e50638ce4094354ccc5bb97875d2f845d3e7a5f63d77b7"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerReviewTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "a8fff064e64577226960c1c49dbd1eccd8d4d616f4c916108a3111beab187b57"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerShortcutsTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "0aecdc0f0259aa7760594d824c7db96222ea3b14eefd06e4d6a6f51079f6ff8b"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerShowGuardTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "7a53615d9367de4edb5baca9dcd51d9b02fa0ebc8f6f3d8877bd20a8dd61062c"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerTaskDetailTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "ead4d3bf33e957ea348bbf368689ceeb025fb774550386e7f0f4dcacfcebb9da"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerTaskFlowsGapsTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "23d045d6724c7a314ee4c12240de091202e909b0d82d36e8fd0fb00d68e8386c"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerValidationFocusTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "034b1ad0a063d6229be68973558bfa2c09782c538500bd646b98e3421142a501"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerWeekNavigationTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "e4a06b00d1d00a2727bafe4a9df33382360b6a7feb1c00f7249f366bfe74eaa0"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/WeeklyPlannerWeekPickerTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "56887e537909cba6b430fc8a73c9d55c876ddb32538d386daaf21f576ce9a3f0"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/task/CategoryTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "a515bd50df9723b6d5c73ea1d1c4e1e054ee805aaa34e5f590b42de7bc0cb9f1"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/task/DayBoundaryTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "0ef995e0d6c171d3fa56bfb10fd4af5def10a1f69bcb19ddd02d4a806d0107cf"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/task/DeadlineRuleTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "a61d7018bbded2ff6af7e61400559076ef277944169802c49483cb9522a7619c"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/task/IsoWeekNumberTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "8a561b566a6a9cc31cf9c87395d7294412401d201e03225ccbaa7144dec5d02e"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/task/OccurrenceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f77e3899b851d49c0b0ed0847d3e57ad845f5cf266d14e01261b3e99a52192ff"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/task/RecurrenceTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "35e67ff3231b4723d4faf2c77aa6c87c9c3b371bd2fc1e723506997bcb14f832"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/task/ReminderTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "0b05bd8a07f1884a8c1d691a552b8b30d0affff3fe1a1bfd46db981d3fce038e"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/task/SeriesStartTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "a403d82ffadfd8b67fd1108be94332ba99824307502a3b191b4a10c2f8feca28"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/task/SeriesStartYearBoundaryTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "083019a160c14554b5a7d0a1d6aa46b776ed035f231161f628d4217e05214459"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/task/TaskChecklistPlanTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "a93583a35068c58fa9927cb799b9c66c6ecd2ded321fb7eeb2d952a819269427"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/task/TaskInputValidationTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "40206506aef399dde7ca85cf0ca43da239319dde9c3f47ba8a69ebd534f7f3af"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/task/TaskOrderingDueDateTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "5d31613d6d657b89f02aa04dbc403d33016cd28e9eba73d80031140b7c26e711"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/task/TaskOrderingTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "d34ec1303bfe7a8ef6b7d18c1820e8ee1fea8b40df9498807f92636ccf9e3d28"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/task/TaskTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "694d6eb270324ecb5fdbdd224270330dc966f5bb97448efa2601ead607a525da"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/task/WeekStartTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "19e4999cb6e5ac940383c8bb3970801cfadc256636761a7ae532923f9242cd43"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/testing/EnglishTaskDateFormat.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "6c57a2862dc04bb8e6338f0f2d99d70729ab6a753e4087640464fee9773d2b0a"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/testing/EnglishWeekRangeFormat.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f345e03ba6c4df8b4b3fac84e011640542e0f28ca0c09d80a77256015801ec8d"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/testing/FakeEditorDraftStore.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "09a392eeb18fbba88376fcd89c9346660e1fea626c6244d00a52f9960b9f87eb"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/testing/FakeListOperations.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "0f09e2a95b148326272c04f913e440d0814481fb760248e503830385608f4499"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/testing/FakeTaskOperations.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "6beaf341c2c6e6a227fbdfb435a0c3580f8efe269b1473567a873a6bc81e83a3"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/testing/TaggingTaskDateFormat.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "5838fc9ed10b60a94952e944dcbd205068a82117dc4abf34e82bbb05a9c0d1e5"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/testing/TestClock.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "ef39c2957dd67136305f5674e1df6025204fe42378ef19438bfadf7eadd05a9c"
+    },
+    {
+      "path": "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/theme/DayflowThemeTest.kt",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f256960aacb2bc387ba2773d52e2212f626d0b1e7f1d08026bd812619ea5f242"
+    },
+    {
+      "path": "apps/mobile/gradle.properties",
+      "type": "file",
+      "mode": 0,
+      "sha256": "138579a9e397ff57b29acdab38b0121a56516225f425a630b4fab7acd3e88ee2"
+    },
+    {
+      "path": "apps/mobile/gradle/gradle-daemon-jvm.properties",
+      "type": "file",
+      "mode": 0,
+      "sha256": "6c0d292335839d17483770a3f220c9b7269a365d51cdc3e9fd546db97dae86c0"
+    },
+    {
+      "path": "apps/mobile/gradle/libs.versions.toml",
+      "type": "file",
+      "mode": 0,
+      "sha256": "d03f75e0e6756bfc8b6213b8e3299b9602fa172f58ba5f6453857a3686f5f6fc"
+    },
+    {
+      "path": "apps/mobile/gradle/wrapper/gradle-wrapper.jar",
+      "type": "file",
+      "mode": 0,
+      "sha256": "3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98"
+    },
+    {
+      "path": "apps/mobile/gradle/wrapper/gradle-wrapper.properties",
+      "type": "file",
+      "mode": 0,
+      "sha256": "a18f6a017e8dcbc671ff9860a1e6ce999224ca62055836b3b7aea8d749406598"
+    },
+    {
+      "path": "apps/mobile/gradlew",
+      "type": "file",
+      "mode": 0,
+      "sha256": "a5a5c199ba02189ae8c46a334223371a20599d9c298ef65e7540ede4a3f72d59"
+    },
+    {
+      "path": "apps/mobile/gradlew.bat",
+      "type": "file",
+      "mode": 0,
+      "sha256": "f17917f8dbe61182b149273ee78090fec1197442c3f38276af907bfa5190db16"
+    },
+    {
+      "path": "apps/mobile/settings.gradle.kts",
+      "type": "file",
+      "mode": 0,
+      "sha256": "86e22944fcf1a004cec41be29a213347f570548e33a5ab05268e034cf5eb5bad"
+    },
+    {
+      "path": "docs/ANDROID_UI_VERIFICATION.md",
+      "type": "file",
+      "mode": 0,
+      "sha256": "9c3025dd77952e974f3c3340d76c8e67b2ad911694fa78f954d5da2ce1ccc8c6"
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "type": "file",
+      "mode": 0,
+      "sha256": "bfcc9f77ddfaf18a3f379f154e73553fcfd99a1c28ea583855e3737dad409959"
+    },
+    {
+      "path": "docs/CI.md",
+      "type": "file",
+      "mode": 0,
+      "sha256": "a04a8b8b601cbbb7cb552001631dfaa00eb4efec3160cb80ced41d0dc4bac852"
+    },
+    {
+      "path": "docs/DATA_MODEL.md",
+      "type": "file",
+      "mode": 0,
+      "sha256": "9efb865213f9fa8af226ffdb004bea49695036e49ecbc7c31213d27927229014"
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "type": "file",
+      "mode": 0,
+      "sha256": "5df44f8d5c03580227b273d7dbed2be639cefaaa3c89f409377f7f6665f48886"
+    },
+    {
+      "path": "docs/DESIGN.md",
+      "type": "file",
+      "mode": 0,
+      "sha256": "d62ac0e4c46156e8009787d80fe5b765eba59fdccd62b0725dbaf60c4bf55d19"
+    },
+    {
+      "path": "docs/IMPLEMENTATION_PLAN.md",
+      "type": "file",
+      "mode": 0,
+      "sha256": "3769e44fbca79a395eee926c92c8c75e8bf40582ef26c1e583a2937455926165"
+    },
+    {
+      "path": "docs/PRODUCT_SPEC.md",
+      "type": "file",
+      "mode": 0,
+      "sha256": "9956db2ca9f281782bbb3782901eb9da4ae97228dfdd22dd257257b836a57f1f"
+    },
+    {
+      "path": "docs/ROADMAP.md",
+      "type": "file",
+      "mode": 0,
+      "sha256": "34b7b3d91a20e4be830d143bcbe4f6931d19378b4ac12841bb3ff512ad2398b5"
+    },
+    {
+      "path": "docs/V1_SPEC.md",
+      "type": "file",
+      "mode": 0,
+      "sha256": "8bb6cef26a7cd0bdafd0a3950d3fd651d9a64eebb9e23c7448e0dcb0a8fa7b26"
+    },
+    {
+      "path": "docs/branding/dayflow-launcher.svg",
+      "type": "file",
+      "mode": 0,
+      "sha256": "3d58e773b87d8dbd82dbad118d3011acddb9d19e1ef4621392175aebd7d11544"
+    },
+    {
+      "path": "docs/branding/dayflow-splash.svg",
+      "type": "file",
+      "mode": 0,
+      "sha256": "7d8bd65097770f861396c43030959660aa66287b9b5cddf60699cde7696c304f"
+    },
+    {
+      "path": "docs/branding/dayflow_launcher_foreground.xml",
+      "type": "file",
+      "mode": 0,
+      "sha256": "d8041b700726fc22935850e37db6bdccb3368ef35fd3b2d79d7e3d8e004e01b3"
+    },
+    {
+      "path": "docs/branding/dayflow_splash_mark.xml",
+      "type": "file",
+      "mode": 0,
+      "sha256": "0c2ab72feb833f21b4ddc88a646c5759948021370ed35d71affbe92bff48bdf7"
+    },
+    {
+      "path": "docs/design-comparison.html",
+      "type": "file",
+      "mode": 0,
+      "sha256": "05de1742a8abffb697cb436d1f6c8c396f86e018f26062d74e8a3dfbd31b110d"
+    },
+    {
+      "path": "docs/task-flow-prototype.html",
+      "type": "file",
+      "mode": 0,
+      "sha256": "777b2d669cde49e0abcce570f3f776b9219d2e8e917276b8294edf5bf7665c6f"
+    },
+    {
+      "path": "kordrun.config.json",
+      "type": "file",
+      "mode": 0,
+      "sha256": "bed954939c4faddb1bd1b208c31d2ccf14fccdc832c2a1c60d8a8d380cefcb87"
+    }
+  ]
+}

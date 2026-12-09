@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "sequence": 11,
+  "recorded_at": "2026-12-09T15:51:33.337Z",
+  "event": {
+    "type": "progress",
+    "phase": "device-acceptance",
+    "step": null,
+    "counter": null,
+    "wait": {
+      "kind": "device",
+      "action": "start",
+      "ref": "emulator-5554",
+      "expected_minutes": 20,
+      "resets_at": null,
+      "declared_after_fact": false,
+      "started_at": null
+    },
+    "note": null
+  },
+  "evidence": null,
+  "batch": {
+    "id": "B003",
+    "index": 2,
+    "count": 2,
+    "sha256": "29cea7866d459dc6ce321341efa43b94882a097624f8c9d583bb11d4dc9fb51a"
+  }
+}

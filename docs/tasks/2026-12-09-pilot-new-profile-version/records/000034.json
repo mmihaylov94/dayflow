@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "sequence": 34,
+  "recorded_at": "2026-12-09T16:12:14.505Z",
+  "event": {
+    "type": "progress",
+    "phase": "delivery",
+    "step": null,
+    "counter": null,
+    "wait": {
+      "kind": "command",
+      "action": "end",
+      "ref": "android-build",
+      "expected_minutes": null,
+      "resets_at": null,
+      "declared_after_fact": false,
+      "started_at": null
+    },
+    "note": null
+  },
+  "evidence": null
+}

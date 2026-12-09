@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
 import app.dayflow.theme.LocalDayflowColors
@@ -49,11 +50,14 @@ private val RowShape = RoundedCornerShape(12.dp)
  * the generic avatar and the local name "Dayflow user" (owner decision Q1; no account exists), then compact rounded
  * outlined rows with leading icons: Lists, Completion history and Review unfinished tasks (enabled, with a chevron),
  * Categories and Profile settings (disabled visually and semantically, with no click action), and Log out at the bottom
- * (disabled). The bottom bar shows Profile selected; there is no Add button. The toolbar arrow and system Back call
- * [onBack] (to the last of Weekly and Inbox). Stateless; the app stays offline.
+ * (disabled), followed by a small centered caption "Version [versionName]" in the secondary text color (D-75). The
+ * caption is plain text outside the Log out row, so it is read once with no role or action. [versionName] is supplied
+ * by the platform host (Android: Gradle `versionName`). The bottom bar shows Profile selected; there is no Add button.
+ * The toolbar arrow and system Back call [onBack] (to the last of Weekly and Inbox). Stateless; the app stays offline.
  */
 @Composable
 fun ProfileScreen(
+    versionName: String,
     snackbarHostState: SnackbarHostState,
     backHandler: PlatformBackHandler,
     onBack: () -> Unit,
@@ -95,6 +99,14 @@ fun ProfileScreen(
                 Spacer(Modifier.height(14.dp))
                 Spacer(Modifier.weight(1f))
                 ProfileRow(PlannerText.LOG_OUT, PlannerIcons.LogOut, onClick = null)
+                // Plain text outside the row's merged node: read once, no role, no click action (D-75).
+                Text(
+                    text = PlannerText.versionCaption(versionName),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LocalDayflowColors.current.secondaryText,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
             }
         }
     }

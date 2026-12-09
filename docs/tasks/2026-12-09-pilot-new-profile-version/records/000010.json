@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "sequence": 10,
+  "recorded_at": "2026-12-09T15:51:33.337Z",
+  "event": {
+    "type": "progress",
+    "phase": "verify",
+    "step": null,
+    "counter": null,
+    "wait": {
+      "kind": "command",
+      "action": "end",
+      "ref": "android-build",
+      "expected_minutes": null,
+      "resets_at": null,
+      "declared_after_fact": false,
+      "started_at": null
+    },
+    "note": null
+  },
+  "evidence": null,
+  "batch": {
+    "id": "B003",
+    "index": 1,
+    "count": 2,
+    "sha256": "29cea7866d459dc6ce321341efa43b94882a097624f8c9d583bb11d4dc9fb51a"
+  }
+}

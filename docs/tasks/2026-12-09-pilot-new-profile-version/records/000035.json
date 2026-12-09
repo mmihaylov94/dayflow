@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "sequence": 35,
+  "recorded_at": "2026-12-09T16:13:01.614Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "delivery",
+    "next_action": "Commit the reviewed change with its audit and open the draft PR.",
+    "open_items": [
+      "Commit, push and draft PR to main",
+      "Required CI (Android checks) on the final head",
+      "Keep the PR draft; do not mark ready or merge (prompt)"
+    ],
+    "summary": "Re-review approved; final verification evidence/003-verification.json current and passed on snapshot 39d9af7b; device R001 and android-ui carried with reviewed scope none. Outcome report saved before the delivery commit."
+  },
+  "evidence": null,
+  "batch": {
+    "id": "B009",
+    "index": 1,
+    "count": 2,
+    "sha256": "557ea7d76b25073aded92e7ff87b6ab3dbbedec3f725c32336ee06994a524010"
+  }
+}

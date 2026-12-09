@@ -37,6 +37,7 @@
 .profile-row:enabled:hover,.profile-row:enabled:active{background:var(--tint);border-color:var(--outline)}
 .profile-row:disabled{background:#f6f5f5;border-color:#e4e0e2;color:#817a7f}.profile-row:disabled svg{color:inherit}
 .profile-logout{margin-top:auto}
+.profile-version{margin:8px 0 0;text-align:center;font-size:12px;line-height:1.35;color:var(--muted)}
 .week-calendar{--columns:minmax(30px,1.15fr) repeat(7,minmax(0,1fr));font-variant-numeric:tabular-nums}
 .week-calendar-head,.week-option{display:grid;grid-template-columns:var(--columns);align-items:center;text-align:center;width:100%}
 .week-calendar-head{padding:7px 0;font-size:12px;color:var(--muted)}
@@ -424,12 +425,14 @@ function profileRow(label, path, destination) {
   if (!destination) return '<button type="button" class="profile-row" disabled>'+content+'</button>';
   return action('profile-link',label,content+icon('ChevronRight','chevron'),'profile-row','data-to="'+destination+'"');
 }
+// The Android app's Gradle versionName, shown below Log out (D-75).
+const APP_VERSION = '0.1.0';
 function profile() {
   const avatar = '<span class="profile-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/></svg></span>';
   const card = '<header class="profile-card">'+avatar+'<h3>Mihail Mihaylov</h3></header>';
   const rows = profileEntries.map(entry=>profileRow(...entry)).join('');
   const logout = profileRow('Log out','M10 4H4v16h6M9 12h12m-5-5 5 5-5 5');
-  return '<div class="profile-page">'+card+'<nav class="profile-links" aria-label="Profile options">'+rows+'</nav><div class="profile-logout">'+logout+'</div></div>';
+  return '<div class="profile-page">'+card+'<nav class="profile-links" aria-label="Profile options">'+rows+'</nav><div class="profile-logout">'+logout+'<p class="profile-version">'+esc('Version '+APP_VERSION)+'</p></div></div>';
 }
 function section(title,count){return '<div class="duehead"><strong class="sectiontitle">'+esc(title)+'</strong><span class="count">'+count+'</span></div>'}
 function empty(text){return '<p class="empty">'+esc(text)+'</p>'}

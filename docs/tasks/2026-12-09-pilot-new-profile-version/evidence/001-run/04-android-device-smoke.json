@@ -1,0 +1,27 @@
+{
+  "command_id": "android-device-smoke",
+  "sequence": 4,
+  "started_at": "2026-12-09T15:50:33.357Z",
+  "finished_at": "2026-12-09T15:50:49.174Z",
+  "duration_ms": 15817,
+  "exit_status": 0,
+  "timed_out": false,
+  "stdout": {
+    "path": "evidence/001-run/04-android-device-smoke.stdout.txt",
+    "sha256": "544a41853328f02f555740a7f24dfe22a540f0a6dead32865c84b5732d8f3b92",
+    "raw_sha256": "305f4cfef9fbc846df8079fa3004c8de391c49afb2316d57db0c94ac5755c725",
+    "bytes": 171,
+    "truncated": false,
+    "withheld": false
+  },
+  "stderr": {
+    "path": "evidence/001-run/04-android-device-smoke.stderr.txt",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "truncated": false,
+    "withheld": false
+  },
+  "summary": "4739",
+  "error": null
+}

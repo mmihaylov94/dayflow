@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "sequence": 33,
+  "recorded_at": "2026-12-09T16:07:31.222Z",
+  "event": {
+    "type": "progress",
+    "phase": "re-review",
+    "step": null,
+    "counter": null,
+    "wait": {
+      "kind": "agent",
+      "action": "end",
+      "ref": null,
+      "expected_minutes": null,
+      "resets_at": null,
+      "declared_after_fact": false,
+      "started_at": null
+    },
+    "note": null
+  },
+  "evidence": null,
+  "batch": {
+    "id": "B008",
+    "index": 2,
+    "count": 2,
+    "sha256": "11e26abba57753d39e2cf877e7575a06c45efad0e6ef82ec9c817a63b7c5eda8"
+  }
+}

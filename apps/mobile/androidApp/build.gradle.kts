@@ -20,6 +20,11 @@ android {
         versionName = "0.1.0"
     }
 
+    // BuildConfig.VERSION_NAME is passed to the shared App and shown on the Profile page (D-75).
+    buildFeatures {
+        buildConfig = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

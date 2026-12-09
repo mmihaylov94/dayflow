@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "sequence": 2,
+  "recorded_at": "2026-12-09T15:28:59.298Z",
+  "event": {
+    "type": "route",
+    "scope": null,
+    "route": "lightweight",
+    "source": "default",
+    "triggers": [],
+    "reason": null,
+    "evidence_path": "prompts/001.md",
+    "quote": null
+  },
+  "evidence": {
+    "path": "prompts/001.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "3cd0b5ea99aaa6824f21668635294bbc711b5d9e952a74d7c06ad24e84a54632"
+  },
+  "batch": {
+    "id": "B001",
+    "index": 1,
+    "count": 4,
+    "sha256": "3eb9df7feb5090b138fbe944f10605e9424a459f60953dff4ced78167f648626"
+  }
+}

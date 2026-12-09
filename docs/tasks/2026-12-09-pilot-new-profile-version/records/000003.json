@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "sequence": 3,
+  "recorded_at": "2026-12-09T15:28:59.300Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "implement",
+    "next_action": "Dispatch the implementer (D001).",
+    "open_items": [
+      "Implement caption, parameter, PlannerText and host test",
+      "Update Profile docs",
+      "Verification (verify run) and device acceptance on emulator-5554",
+      "Independent code review",
+      "Draft PR and required CI"
+    ],
+    "summary": "Task started on origin/pilot/2026-12-09-kordrun-routes and bound; coordinator defaults C1-C9 recorded (decisions/001-coordinator-defaults.md). Lightweight route: one implementer for code, host test and docs."
+  },
+  "evidence": null,
+  "batch": {
+    "id": "B001",
+    "index": 2,
+    "count": 4,
+    "sha256": "3eb9df7feb5090b138fbe944f10605e9424a459f60953dff4ced78167f648626"
+  }
+}

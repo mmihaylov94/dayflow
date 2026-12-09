@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "sequence": 16,
+  "recorded_at": "2026-12-09T15:56:49.057Z",
+  "event": {
+    "type": "progress",
+    "phase": "review",
+    "step": null,
+    "counter": null,
+    "wait": {
+      "kind": "agent",
+      "action": "start",
+      "ref": null,
+      "expected_minutes": null,
+      "resets_at": null,
+      "declared_after_fact": false,
+      "started_at": null
+    },
+    "note": null
+  },
+  "evidence": null,
+  "batch": {
+    "id": "B005",
+    "index": 2,
+    "count": 3,
+    "sha256": "03e1287e766c877330e63d668b2a82a39ef638de486dfa65f3f2a8e6387209c0"
+  }
+}

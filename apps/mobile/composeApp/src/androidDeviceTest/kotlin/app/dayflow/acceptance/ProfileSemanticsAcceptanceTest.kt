@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -13,9 +14,11 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.dayflow.planner.PlannerText
@@ -29,8 +32,10 @@ import org.junit.runner.RunWith
 /**
  * The Profile page's semantics on a device (AC-TF11): "Dayflow user" is shown; Lists, Completion history and Review
  * unfinished tasks are enabled buttons with a click action; Categories, Profile settings and Log out are buttons that
- * are announced as disabled and have no click action; every row is at least 48 dp high; Log out is the last row; and at
- * 360 dp wide with 200% font scale (the activity's display is forced, see [ForcedDisplay]) every row is reachable and whole.
+ * are announced as disabled and have no click action; every row is at least 48 dp high; Log out is the last row; the
+ * "Version …" caption (D-75) sits below Log out as one plain text node with no role and no click action; and at 360 dp
+ * wide with 200% font scale (the activity's display is forced, see [ForcedDisplay]) every row and the caption are
+ * reachable and whole.
  */
 @RunWith(AndroidJUnit4::class)
 class ProfileSemanticsAcceptanceTest {
@@ -44,6 +49,8 @@ class ProfileSemanticsAcceptanceTest {
     private val disabledRows = listOf(PlannerText.MENU_CATEGORIES, PlannerText.MENU_PROFILE_SETTINGS, PlannerText.LOG_OUT)
 
     private val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+    private val hasNoRole = SemanticsMatcher.keyNotDefined(SemanticsProperties.Role)
+    private val caption = PlannerText.versionCaption(TEST_VERSION_NAME)
 
     private fun openProfile() {
         rule.onNode(isSelectable() and hasText(PlannerText.PROFILE)).performClick()
@@ -110,6 +117,27 @@ class ProfileSemanticsAcceptanceTest {
     }
 
     @Test
+    fun theVersionCaptionIsPlainTextBelowLogOut() {
+        rule.startApp(FakeTaskOperations())
+        rule.waitForIdle()
+        openProfile()
+
+        assertEquals("Version 9.8.7-test", caption)
+        rule.onAllNodesWithText(caption).assertCountEquals(1)
+        val node = rule.onNodeWithText(caption)
+        node.assertIsDisplayed()
+        node.assertHasNoClickAction()
+        node.assert(hasNoRole)
+        // Not merged into the Log out row: the caption's node carries no other text, and Log out's carries no caption.
+        node.assert(SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(AnnotatedString(caption))))
+        rule.onNodeWithText(PlannerText.LOG_OUT).assert(!hasText(caption))
+        val logOutBottom = rule.onNodeWithText(PlannerText.LOG_OUT).windowBounds().bottom
+        val captionTop = node.windowBounds().top
+        assertTrue(captionTop >= logOutBottom, "the caption starts at $captionTop, Log out ends at $logOutBottom")
+        captureScreen("profile-version-caption")
+    }
+
+    @Test
     fun theRowsAreInTheOrderListsHistoryReviewCategoriesSettingsLogOut() {
         rule.startApp(FakeTaskOperations())
         rule.waitForIdle()
@@ -141,6 +169,9 @@ class ProfileSemanticsAcceptanceTest {
             assertTrue(bounds.left >= 0f && bounds.right <= windowWidth, "$label is inside the window width: $bounds")
             assertTrue(bounds.height / density > 0f)
         }
+        val captionNode = rule.onNodeWithText(caption)
+        captionNode.performScrollTo()
+        captionNode.assertCompletelyVisible(minTopPx = 0, maxBottomPx = bottom, name = caption)
         rule.onNodeWithText(PlannerText.LOG_OUT).assertIsNotEnabled()
         rule.onNodeWithText(PlannerText.MENU_REVIEW).assertIsEnabled()
         captureScreen("profile-360dp-200pct")

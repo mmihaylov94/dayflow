@@ -1,0 +1,443 @@
+{
+  "schema_version": 3,
+  "kind": "kordrun-verification",
+  "task_id": "2026-12-09-pilot-new-profile-version",
+  "project_id": "dayflow",
+  "configuration": {
+    "record_sequence": 1,
+    "resolution_path": "config/001-resolution.json",
+    "resolution_sha256": "1f6c0ad0f316d6a76129cb0ef936e57affacbdd438d31a64421cb005f559ec64",
+    "project_sha256": "fa714dcc57f642668669ead9e404f6ce6dc2d0c2550856739b30ddc3da2af671",
+    "shared_label": "shared:0.3.0-dev.0",
+    "shared_sha256": "16f0421ae139b606425244fa916662d53d44ddfda6b9f691481bea86e2e65bde",
+    "platform": "windows"
+  },
+  "content": {
+    "manifest_path": "evidence/003-content.json",
+    "fingerprint": "39d9af7b7312d67b7f793351d8af933a776accf102585d97dcf678c1cce24891",
+    "after_manifest_path": null
+  },
+  "shell": "powershell",
+  "shell_detail": "powershell.exe",
+  "decisions": {
+    "schema_version": 2,
+    "rules": [
+      {
+        "id": "shared-kotlin",
+        "applies": true,
+        "reason": "PlannerText.versionCaption is new shared Kotlin behavior with a new commonTest host test (ProfileVersionCaptionTest)."
+      },
+      {
+        "id": "storage",
+        "applies": false,
+        "reason": "No repository, schema, Room entity or storage change; the version is a compile-time BuildConfig string passed as a parameter."
+      },
+      {
+        "id": "shared-ui",
+        "applies": true,
+        "reason": "Shared Compose UI changed: ProfileScreen renders the caption and App/PlannerRoot gain the versionName parameter."
+      },
+      {
+        "id": "gradle-config",
+        "applies": true,
+        "reason": "apps/mobile/androidApp/build.gradle.kts enables buildFeatures.buildConfig; android-build also compiles the changed device tests (assembleAndroidDeviceTest) and runs lint."
+      },
+      {
+        "id": "prose",
+        "applies": false,
+        "reason": "Not a prose-only change; the doc edits (V1_SPEC, DESIGN, DECISIONS, ARCHITECTURE, README, prototype) accompany code and are covered by the independent review."
+      },
+      {
+        "id": "pilot-device-smoke",
+        "applies": true,
+        "reason": "Android shared UI change: install the debug APK on emulator-5554 and launch it after the debug assemble."
+      }
+    ],
+    "manual_acceptance": [
+      {
+        "id": "android-ui",
+        "applies": true,
+        "reason": "Android UI feature: the Profile page gains a visible caption with an accessibility requirement (read once, not a button); exercise on emulator-5554 with screenshots and a uiautomator hierarchy check."
+      }
+    ],
+    "docs": [
+      {
+        "path": "docs/ROADMAP.md",
+        "applies": false,
+        "reason": "No milestone or scope change; ROADMAP does not enumerate Profile page contents (checked by the implementer)."
+      },
+      {
+        "path": "docs/IMPLEMENTATION_PLAN.md",
+        "applies": true,
+        "reason": "App implementation and verification: consulted for verification guidance; no plan text describes Profile page contents, so no edit expected."
+      },
+      {
+        "path": "docs/DATA_MODEL.md",
+        "applies": false,
+        "reason": "No data model, schema or storage change."
+      },
+      {
+        "path": "docs/ARCHITECTURE.md",
+        "applies": true,
+        "reason": "The shared App(...) platform-slot signature gains versionName and Android wiring passes BuildConfig.VERSION_NAME; updated."
+      },
+      {
+        "path": "docs/DESIGN.md",
+        "applies": true,
+        "reason": "Android UI work on the Profile page; the Profile description is updated."
+      },
+      {
+        "path": "docs/CI.md",
+        "applies": false,
+        "reason": "No CI workflow or required-check change."
+      }
+    ],
+    "additional_commands": [],
+    "extra_args": {},
+    "reuse_reviews": []
+  },
+  "selection": {
+    "runner": "single-sequential",
+    "commands": [
+      {
+        "command_id": "android-host-tests",
+        "from_rules": [
+          "shared-kotlin",
+          "shared-ui"
+        ],
+        "extra_verification": false,
+        "additional": false,
+        "exclusive_group": "gradle",
+        "cwd": "apps/mobile",
+        "argv_sha256": "9a505eac952b459190cae1cc9d6cfa448495a82d30e4752ead22256dd5d660e8"
+      },
+      {
+        "command_id": "android-shared-check",
+        "from_rules": [
+          "shared-kotlin"
+        ],
+        "extra_verification": false,
+        "additional": false,
+        "exclusive_group": "gradle",
+        "cwd": "apps/mobile",
+        "argv_sha256": "38827483585dfabf5a9e22c8729775c2e6dcceb2608c5a6f5a30f64234a74840"
+      },
+      {
+        "command_id": "android-assemble-debug",
+        "from_rules": [
+          "shared-ui"
+        ],
+        "extra_verification": false,
+        "additional": false,
+        "exclusive_group": "gradle",
+        "cwd": "apps/mobile",
+        "argv_sha256": "bc7ff156d295e59fa262186d00c663d269b2c0d5a2ff71cfc48009a4f800a9d2"
+      },
+      {
+        "command_id": "android-build",
+        "from_rules": [
+          "gradle-config"
+        ],
+        "extra_verification": false,
+        "additional": false,
+        "exclusive_group": "gradle",
+        "cwd": "apps/mobile",
+        "argv_sha256": "c4234c4c1da68cbe285eefc7124fa0d17c349af4cc5b0d6aa5a19563cc72fd64"
+      },
+      {
+        "command_id": "android-install-debug",
+        "from_rules": [
+          "pilot-device-smoke"
+        ],
+        "extra_verification": false,
+        "additional": false,
+        "exclusive_group": "gradle",
+        "cwd": "apps/mobile",
+        "argv_sha256": "c2a53e58026c325f83a1ed55816c01c8c71c406b949f2036dd321eaf7cf8e1c2"
+      },
+      {
+        "command_id": "android-device-smoke",
+        "from_rules": [
+          "pilot-device-smoke"
+        ],
+        "extra_verification": false,
+        "additional": false,
+        "exclusive_group": null,
+        "cwd": "apps/mobile",
+        "argv_sha256": "3eff27fc3d04cd29ce3fab07830b5351bec5d5ce1ccd16f406fc7a2f74951dcd"
+      }
+    ],
+    "review_only": [],
+    "exclusive_groups": {
+      "gradle": [
+        "android-host-tests",
+        "android-shared-check",
+        "android-assemble-debug",
+        "android-build",
+        "android-install-debug"
+      ]
+    }
+  },
+  "prior": {
+    "path": "evidence/002-verification.json",
+    "sha256": "e23fdf723f8fc5f39ec3a326e2b305da0bfc8f7eb45ed66179fe5c40c90d183b"
+  },
+  "execution_context": {
+    "platform": "windows",
+    "shell": "powershell",
+    "project_sha256": "fa714dcc57f642668669ead9e404f6ce6dc2d0c2550856739b30ddc3da2af671",
+    "shared_sha256": "16f0421ae139b606425244fa916662d53d44ddfda6b9f691481bea86e2e65bde",
+    "tools": {
+      "adb": "1.0.41 (37.0.3-16887417)",
+      "gradle-wrapper": "9.8.1",
+      "java": "25.0.4.1"
+    },
+    "tools_source": "runner-reported"
+  },
+  "route": [
+    {
+      "command_id": "android-host-tests",
+      "action": "covered",
+      "reason_codes": [
+        "covered-by-run"
+      ],
+      "covered_by": "android-build",
+      "covering_action": "run",
+      "satisfies_rules": [
+        "shared-kotlin",
+        "shared-ui"
+      ],
+      "reuse": null
+    },
+    {
+      "command_id": "android-shared-check",
+      "action": "covered",
+      "reason_codes": [
+        "covered-by-run"
+      ],
+      "covered_by": "android-build",
+      "covering_action": "run",
+      "satisfies_rules": [
+        "shared-kotlin"
+      ],
+      "reuse": null
+    },
+    {
+      "command_id": "android-assemble-debug",
+      "action": "run",
+      "reason_codes": [
+        "content-affecting"
+      ],
+      "covered_by": null,
+      "covering_action": null,
+      "satisfies_rules": [
+        "shared-ui"
+      ],
+      "reuse": null
+    },
+    {
+      "command_id": "android-build",
+      "action": "run",
+      "reason_codes": [
+        "content-affecting"
+      ],
+      "covered_by": null,
+      "covering_action": null,
+      "satisfies_rules": [
+        "gradle-config"
+      ],
+      "reuse": null
+    },
+    {
+      "command_id": "android-install-debug",
+      "action": "run",
+      "reason_codes": [
+        "content-affecting"
+      ],
+      "covered_by": null,
+      "covering_action": null,
+      "satisfies_rules": [
+        "pilot-device-smoke"
+      ],
+      "reuse": null
+    },
+    {
+      "command_id": "android-device-smoke",
+      "action": "run",
+      "reason_codes": [
+        "content-affecting"
+      ],
+      "covered_by": null,
+      "covering_action": null,
+      "satisfies_rules": [
+        "pilot-device-smoke"
+      ],
+      "reuse": null
+    }
+  ],
+  "results": [
+    {
+      "command_id": "android-assemble-debug",
+      "sequence": 1,
+      "exit_status": 0,
+      "outcome": "passed",
+      "summary": "Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.1/userguide/configuration_cache_enabling.html",
+      "counts": null
+    },
+    {
+      "command_id": "android-build",
+      "sequence": 2,
+      "exit_status": 0,
+      "outcome": "passed",
+      "summary": "Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.1/userguide/configuration_cache_enabling.html",
+      "counts": null
+    },
+    {
+      "command_id": "android-install-debug",
+      "sequence": 3,
+      "exit_status": 0,
+      "outcome": "passed",
+      "summary": "Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.1/userguide/configuration_cache_enabling.html",
+      "counts": null
+    },
+    {
+      "command_id": "android-device-smoke",
+      "sequence": 4,
+      "exit_status": 0,
+      "outcome": "passed",
+      "summary": "6643",
+      "counts": null
+    }
+  ],
+  "reused_results": [],
+  "review_only_results": [],
+  "manual": [
+    {
+      "id": "android-ui",
+      "status": "satisfied",
+      "evidence_path": "evidence/device/002-device-scope-after-repair.md"
+    }
+  ],
+  "additional_checks": [],
+  "device": {
+    "scope": "none",
+    "reason_codes": [
+      "no-device-impact"
+    ],
+    "reason": "Repair round 1 changed only a commonTest host test and three docs; nothing under the shared path apps/mobile/composeApp/src/commonMain, androidMain, androidDeviceTest or androidApp changed since the device-verified snapshot of evidence/002-verification.json (run R001). See evidence/device/002-device-scope-after-repair.md.",
+    "policy_note": null,
+    "cases": [],
+    "reused_cases": [],
+    "runs": []
+  },
+  "execution": {
+    "runner": "kordrun-verify-run",
+    "shell_executable": "powershell.exe",
+    "started_at": "2026-12-09T16:06:36.063Z",
+    "finished_at": "2026-12-09T16:11:33.682Z",
+    "resumed": false,
+    "run_dir": "evidence/003-run",
+    "commands": [
+      {
+        "command_id": "android-assemble-debug",
+        "sequence": 1,
+        "started_at": "2026-12-09T16:06:36.086Z",
+        "finished_at": "2026-12-09T16:06:42.929Z",
+        "duration_ms": 6843,
+        "exit_status": 0,
+        "timed_out": false,
+        "stdout": {
+          "path": "evidence/003-run/01-android-assemble-debug.stdout.txt",
+          "sha256": "b83bfcaf47f5a343bf07ffcb68f393592faab5564615b16bd7c62f1d23687f5c",
+          "raw_sha256": "8ee3deedec7d05690333934827a686f3c304a6ed74fb35a30b70fb07e4280d87",
+          "bytes": 4040,
+          "truncated": false,
+          "withheld": false
+        },
+        "stderr": {
+          "path": "evidence/003-run/01-android-assemble-debug.stderr.txt",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "truncated": false,
+          "withheld": false
+        }
+      },
+      {
+        "command_id": "android-build",
+        "sequence": 2,
+        "started_at": "2026-12-09T16:06:42.948Z",
+        "finished_at": "2026-12-09T16:11:12.372Z",
+        "duration_ms": 269424,
+        "exit_status": 0,
+        "timed_out": false,
+        "stdout": {
+          "path": "evidence/003-run/02-android-build.stdout.txt",
+          "sha256": "3f8448ef9c50bfdac7a974376c98b9f7837ea154032f26d62076143b53b47d1a",
+          "raw_sha256": "a28164437e5f5a0f2bdb7a5b9d1923ca17c606573f30965b355c76c4e4e64e9a",
+          "bytes": 291626,
+          "truncated": true,
+          "withheld": false
+        },
+        "stderr": {
+          "path": "evidence/003-run/02-android-build.stderr.txt",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "truncated": false,
+          "withheld": false
+        }
+      },
+      {
+        "command_id": "android-install-debug",
+        "sequence": 3,
+        "started_at": "2026-12-09T16:11:12.397Z",
+        "finished_at": "2026-12-09T16:11:24.108Z",
+        "duration_ms": 11711,
+        "exit_status": 0,
+        "timed_out": false,
+        "stdout": {
+          "path": "evidence/003-run/03-android-install-debug.stdout.txt",
+          "sha256": "91820ec85fcce178b06e25837882caca281b34c8096790b777a54d11b32671c2",
+          "raw_sha256": "f7db6980be66fcd5ed534b283af9fa34670beec976695c5a4f18253f28178cfb",
+          "bytes": 4085,
+          "truncated": false,
+          "withheld": false
+        },
+        "stderr": {
+          "path": "evidence/003-run/03-android-install-debug.stderr.txt",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "truncated": false,
+          "withheld": false
+        }
+      },
+      {
+        "command_id": "android-device-smoke",
+        "sequence": 4,
+        "started_at": "2026-12-09T16:11:24.126Z",
+        "finished_at": "2026-12-09T16:11:33.471Z",
+        "duration_ms": 9345,
+        "exit_status": 0,
+        "timed_out": false,
+        "stdout": {
+          "path": "evidence/003-run/04-android-device-smoke.stdout.txt",
+          "sha256": "c79a878763ffbf05788575678fd3fb0fc684ded671f4c53306c15f221d51efbb",
+          "raw_sha256": "408bfcd018c0b559d26cacf3055e9b6b01bcb343e0db740ff3f550e5de00febc",
+          "bytes": 169,
+          "truncated": false,
+          "withheld": false
+        },
+        "stderr": {
+          "path": "evidence/003-run/04-android-device-smoke.stderr.txt",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "truncated": false,
+          "withheld": false
+        }
+      }
+    ]
+  }
+}

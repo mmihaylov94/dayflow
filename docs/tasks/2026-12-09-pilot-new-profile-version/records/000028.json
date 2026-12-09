@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "sequence": 28,
+  "recorded_at": "2026-12-09T16:06:27.033Z",
+  "event": {
+    "type": "progress",
+    "phase": "re-review",
+    "step": null,
+    "counter": null,
+    "wait": null,
+    "note": "Targeted re-review and verify run 003 on repaired snapshot 39d9af7b in parallel."
+  },
+  "evidence": null,
+  "batch": {
+    "id": "B007",
+    "index": 3,
+    "count": 6,
+    "sha256": "47172b6b394120d593fd39fa49df60876bc44848bcba886ff860528646fac980"
+  }
+}

@@ -1,0 +1,8 @@
+Starting: Intent { cmp=app.dayflow/.MainActivity }
+Status: ok
+LaunchState: WARM
+Activity: app.dayflow/.MainActivity
+TotalTime: 4758
+WaitTime: 4762
+Complete
+6643

@@ -1,0 +1,27 @@
+{
+  "command_id": "android-install-debug",
+  "sequence": 3,
+  "started_at": "2026-12-09T15:50:14.760Z",
+  "finished_at": "2026-12-09T15:50:33.335Z",
+  "duration_ms": 18575,
+  "exit_status": 0,
+  "timed_out": false,
+  "stdout": {
+    "path": "evidence/001-run/03-android-install-debug.stdout.txt",
+    "sha256": "4c077b7216e123305e49e842696c29df65672b0898414b7c3b55776031e5d6e1",
+    "raw_sha256": "efc210490d19c9fcb84a941420a3896120fc9a1b9dabab82c1813a1f444949c9",
+    "bytes": 4086,
+    "truncated": false,
+    "withheld": false
+  },
+  "stderr": {
+    "path": "evidence/001-run/03-android-install-debug.stderr.txt",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "truncated": false,
+    "withheld": false
+  },
+  "summary": "Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.1/userguide/configuration_cache_enabling.html",
+  "error": null
+}

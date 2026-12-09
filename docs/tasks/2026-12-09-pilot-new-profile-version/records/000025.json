@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "sequence": 25,
+  "recorded_at": "2026-12-09T16:03:03.655Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D004",
+    "worker_id": "W-implementer",
+    "mode": "resume",
+    "role": "kordrun:implementer",
+    "runtime_id": "a843ee1fd23ca7684",
+    "profile": null,
+    "phase": "repair",
+    "group": "G3",
+    "dependencies": [
+      "D003"
+    ],
+    "ownership": [
+      "docs/V1_SPEC.md",
+      "docs/DESIGN.md",
+      "docs/DECISIONS.md",
+      "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/ProfileVersionCaptionTest.kt"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/004-implementer-resume-prompt.md",
+    "reason": null,
+    "profile_evidence": {
+      "schema": 1,
+      "role": "implementer",
+      "config_record": 1,
+      "configured": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "effective": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "installed": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "requested": null,
+      "in_effect_from": "D001",
+      "in_effect": {
+        "model": {
+          "value": "opus",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "high",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 80,
+          "via": "definition"
+        }
+      },
+      "warnings": [],
+      "profile_change": null
+    }
+  },
+  "evidence": {
+    "path": "agents/004-implementer-resume-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "747b5522f58de530925a9e1ad7d11a7d723995cf4bb8b5a02ad576d094b85bf6"
+  },
+  "batch": {
+    "id": "B006",
+    "index": 4,
+    "count": 4,
+    "sha256": "f492ef2b126a33dbf254dc508f806c785e8808cdca07faba356e56ba36ebac7b"
+  }
+}

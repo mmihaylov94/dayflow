@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "sequence": 23,
+  "recorded_at": "2026-12-09T16:03:03.647Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "repair",
+    "next_action": "Resume the implementer (D004).",
+    "open_items": [
+      "Repair round 1 (docs status lines, host test, D-75 audit link)",
+      "Targeted re-review",
+      "Verify run on the repaired snapshot",
+      "Outcome report, commit, draft PR, required CI"
+    ],
+    "summary": "Review approved with one should-fix and three nits; all accepted (finding 4 in part) in decisions/002-review-dispositions.md. Verify run 002 passed (evidence/002-verification.json) on the pre-repair snapshot. Repair round 1 of 2 goes to the same implementer."
+  },
+  "evidence": null,
+  "batch": {
+    "id": "B006",
+    "index": 2,
+    "count": 4,
+    "sha256": "f492ef2b126a33dbf254dc508f806c785e8808cdca07faba356e56ba36ebac7b"
+  }
+}

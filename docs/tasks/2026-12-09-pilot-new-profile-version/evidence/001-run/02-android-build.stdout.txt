@@ -1,0 +1,216 @@
+> Task :androidApp:preBuild UP-TO-DATE
+> Task :androidApp:preDebugBuild UP-TO-DATE
+> Task :androidApp:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :androidApp:generateDebugBuildConfig UP-TO-DATE
+> Task :androidApp:generateDebugResources UP-TO-DATE
+> Task :androidApp:packageDebugResources UP-TO-DATE
+> Task :composeApp:androidPreBuild UP-TO-DATE
+> Task :composeApp:preAndroidMainBuild UP-TO-DATE
+> Task :composeApp:generateAndroidMainEmptyResourceFiles UP-TO-DATE
+> Task :androidApp:processDebugNavigationResources UP-TO-DATE
+> Task :androidApp:parseDebugLocalResources UP-TO-DATE
+> Task :androidApp:generateDebugRFile UP-TO-DATE
+> Task :composeApp:kmpPartiallyResolvedDependenciesChecker
+> Task :composeApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :composeApp:checkSharedSources UP-TO-DATE
+> Task :composeApp:kspAndroidMain UP-TO-DATE
+> Task :composeApp:compileAndroidMain UP-TO-DATE
+> Task :composeApp:bundleAndroidMainClassesToCompileJar UP-TO-DATE
+> Task :composeApp:preAndroidDeviceTestBuild UP-TO-DATE
+> Task :composeApp:generateAndroidDeviceTestResources UP-TO-DATE
+> Task :composeApp:packageAndroidDeviceTestResources UP-TO-DATE
+> Task :composeApp:processAndroidDeviceTestNavigationResources UP-TO-DATE
+> Task :composeApp:parseAndroidDeviceTestLocalResources UP-TO-DATE
+> Task :composeApp:generateAndroidDeviceTestRFile UP-TO-DATE
+> Task :composeApp:kspAndroidDeviceTest UP-TO-DATE
+> Task :composeApp:kspAndroidHostTest UP-TO-DATE
+> Task :composeApp:copyRoomSchemas NO-SOURCE
+> Task :androidApp:compileDebugKotlin UP-TO-DATE
+> Task :androidApp:javaPreCompileDebug UP-TO-DATE
+> Task :androidApp:compileDebugJavaWithJavac UP-TO-DATE
+> Task :androidApp:generateDebugAssets UP-TO-DATE
+> Task :androidApp:mergeDebugAssets UP-TO-DATE
+> Task :androidApp:compressDebugAssets UP-TO-DATE
+> Task :androidApp:generateDebugGlobalSynthetics UP-TO-DATE
+> Task :androidApp:processDebugJavaRes UP-TO-DATE
+> Task :composeApp:processAndroidMainJavaRes UP-TO-DATE
+> Task :androidApp:mergeDebugJavaResource UP-TO-DATE
+> Task :androidApp:checkDebugDuplicateClasses UP-TO-DATE
+> Task :androidApp:desugarDebugFileDependencies UP-TO-DATE
+> Task :androidApp:mergeExtDexDebug UP-TO-DATE
+> Task :composeApp:bundleLibRuntimeToDirAndroidMain UP-TO-DATE
+> Task :composeApp:writeAndroidMainAarMetadata UP-TO-DATE
+> Task :androidApp:checkDebugAarMetadata UP-TO-DATE
+> Task :androidApp:mapDebugSourceSetPaths UP-TO-DATE
+> Task :androidApp:mergeLibDexDebug UP-TO-DATE
+> Task :androidApp:compileDebugNavigationResources UP-TO-DATE
+> Task :androidApp:mergeDebugResources UP-TO-DATE
+> Task :androidApp:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :androidApp:extractDeepLinksDebug UP-TO-DATE
+> Task :composeApp:processAndroidMainManifest UP-TO-DATE
+> Task :androidApp:processDebugMainManifest UP-TO-DATE
+> Task :androidApp:processDebugManifest UP-TO-DATE
+> Task :androidApp:processDebugManifestForPackage UP-TO-DATE
+> Task :androidApp:processDebugResources UP-TO-DATE
+> Task :androidApp:dexBuilderDebug UP-TO-DATE
+> Task :androidApp:mergeProjectDexDebug UP-TO-DATE
+> Task :androidApp:mergeDebugJniLibFolders UP-TO-DATE
+> Task :composeApp:mergeAndroidMainJniLibFolders UP-TO-DATE
+> Task :composeApp:mergeAndroidMainNativeLibs NO-SOURCE
+> Task :composeApp:copyAndroidMainJniLibsProjectOnly UP-TO-DATE
+> Task :androidApp:mergeDebugNativeLibs UP-TO-DATE
+> Task :androidApp:stripDebugDebugSymbols UP-TO-DATE
+> Task :androidApp:validateSigningDebug UP-TO-DATE
+> Task :androidApp:writeDebugAppMetadata UP-TO-DATE
+> Task :androidApp:writeDebugSigningConfigVersions UP-TO-DATE
+> Task :androidApp:packageDebug UP-TO-DATE
+> Task :androidApp:createDebugApkListingFileRedirect UP-TO-DATE
+> Task :androidApp:assembleDebug UP-TO-DATE
+> Task :androidApp:preReleaseBuild UP-TO-DATE
+> Task :androidApp:mergeReleaseJniLibFolders
+> Task :androidApp:generateReleaseBuildConfig
+> Task :androidApp:mergeReleaseNativeLibs
+> Task :androidApp:checkReleaseDuplicateClasses
+> Task :androidApp:generateReleaseResources
+
+> Task :androidApp:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so. Run with --info option to learn more.
+
+> Task :androidApp:packageReleaseResources
+> Task :androidApp:extractReleaseNativeSymbolTables
+> Task :androidApp:processReleaseNavigationResources
+> Task :androidApp:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :androidApp:javaPreCompileRelease
+> Task :androidApp:checkReleaseAarMetadata
+> Task :androidApp:mapReleaseSourceSetPaths
+> Task :androidApp:compileReleaseNavigationResources
+> Task :androidApp:parseReleaseLocalResources
+> Task :androidApp:createReleaseCompatibleScreenManifests
+> Task :androidApp:extractDeepLinksRelease
+> Task :androidApp:generateReleaseRFile
+> Task :androidApp:processReleaseMainManifest
+> Task :androidApp:processReleaseManifest
+> Task :androidApp:desugarReleaseFileDependencies
+> Task :androidApp:mergeReleaseStartupProfile
+> Task :composeApp:prepareAndroidMainArtProfile
+> Task :androidApp:mergeReleaseResources
+> Task :composeApp:bundleAndroidMainClassesToRuntimeJar UP-TO-DATE
+> Task :androidApp:generateReleaseAssets UP-TO-DATE
+> Task :androidApp:mergeReleaseAssets
+> Task :androidApp:compressReleaseAssets
+> Task :androidApp:mergeReleaseArtProfile
+> Task :androidApp:extractReleaseVersionControlInfo
+> Task :androidApp:extractProguardFiles
+> Task :composeApp:createFullJarAndroidMain
+> Task :composeApp:prepareLintJarForPublish
+> Task :composeApp:checkAndroidMainAarMetadata
+> Task :composeApp:extractAndroidMainAnnotations
+> Task :composeApp:mergeAndroidMainJavaResource
+> Task :androidApp:collectReleaseDependencies
+> Task :androidApp:compileReleaseKotlin
+> Task :composeApp:syncAndroidMainLibJars
+> Task :androidApp:compileReleaseJavaWithJavac
+> Task :androidApp:generateReleaseLintVitalReportModel
+> Task :composeApp:bundleAndroidMainLocalLintAar
+> Task :androidApp:processReleaseJavaRes
+> Task :androidApp:processReleaseManifestForPackage
+> Task :androidApp:sdkReleaseDependencyData
+> Task :androidApp:writeReleaseAppMetadata
+> Task :androidApp:writeReleaseSigningConfigVersions
+> Task :androidApp:preDebugAndroidTestBuild SKIPPED
+> Task :androidApp:generateDebugLintReportModel
+> Task :androidApp:preDebugUnitTestBuild UP-TO-DATE
+> Task :androidApp:bundleDebugClassesToCompileJar
+> Task :androidApp:generateDebugAndroidTestLintModel
+> Task :androidApp:processReleaseResources
+> Task :androidApp:generateDebugUnitTestLintModel
+> Task :androidApp:dexBuilderRelease
+> Task :androidApp:mergeExtDexRelease
+> Task :androidApp:optimizeReleaseResources
+> Task :composeApp:preAndroidHostTestBuild UP-TO-DATE
+> Task :composeApp:generateAndroidHostTestLintModel
+> Task :androidApp:compileDebugUnitTestKotlin NO-SOURCE
+> Task :androidApp:javaPreCompileDebugUnitTest
+> Task :androidApp:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :androidApp:processDebugUnitTestJavaRes NO-SOURCE
+> Task :androidApp:bundleDebugClassesToRuntimeJar
+> Task :composeApp:generateProjectStructureMetadata
+> Task :androidApp:testDebugUnitTest NO-SOURCE
+> Task :androidApp:test UP-TO-DATE
+> Task :composeApp:allMetadataJar
+> Task :composeApp:mergeAndroidMainGeneratedProguardFiles
+> Task :composeApp:mergeAndroidMainConsumerProguardFiles
+> Task :composeApp:bundleAndroidMainAar
+> Task :composeApp:assembleAndroidMain
+> Task :composeApp:assemble
+> Task :composeApp:androidJar UP-TO-DATE
+> Task :composeApp:compileAndroidHostTest UP-TO-DATE
+> Task :composeApp:processAndroidHostTestJavaRes UP-TO-DATE
+> Task :androidApp:mergeReleaseJavaResource
+> Task :androidApp:lintAnalyzeDebugAndroidTest
+> Task :androidApp:lintVitalAnalyzeRelease
+> Task :androidApp:lintAnalyzeDebug
+> Task :composeApp:testAndroidHostTest
+> Task :androidApp:lintVitalReportRelease SKIPPED
+> Task :androidApp:lintVitalRelease SKIPPED
+> Task :androidApp:mergeReleaseGlobalSynthetics
+> Task :androidApp:lintAnalyzeDebugUnitTest
+> Task :composeApp:allTests
+> Task :composeApp:generateAndroidDeviceTestAssets UP-TO-DATE
+> Task :composeApp:mergeAndroidDeviceTestAssets UP-TO-DATE
+> Task :composeApp:compressAndroidDeviceTestAssets UP-TO-DATE
+> Task :composeApp:processAndroidDeviceTestJavaRes NO-SOURCE
+> Task :composeApp:mergeAndroidDeviceTestJavaResource UP-TO-DATE
+> Task :composeApp:checkAndroidDeviceTestDuplicateClasses UP-TO-DATE
+> Task :composeApp:desugarAndroidDeviceTestFileDependencies UP-TO-DATE
+> Task :composeApp:mergeExtDexAndroidDeviceTest UP-TO-DATE
+> Task :composeApp:mergeLibDexAndroidDeviceTest UP-TO-DATE
+> Task :composeApp:compileAndroidDeviceTest UP-TO-DATE
+> Task :composeApp:checkAndroidDeviceTestAarMetadata UP-TO-DATE
+> Task :composeApp:mapAndroidDeviceTestSourceSetPaths UP-TO-DATE
+> Task :composeApp:compileAndroidDeviceTestNavigationResources UP-TO-DATE
+> Task :composeApp:mergeAndroidDeviceTestResources UP-TO-DATE
+> Task :composeApp:mergeAndroidDeviceTestManifest UP-TO-DATE
+> Task :composeApp:processAndroidDeviceTestManifest UP-TO-DATE
+> Task :composeApp:processAndroidDeviceTestResources UP-TO-DATE
+> Task :composeApp:dexBuilderAndroidDeviceTest UP-TO-DATE
+> Task :composeApp:mergeProjectDexAndroidDeviceTest UP-TO-DATE
+> Task :composeApp:mergeAndroidDeviceTestJniLibFolders UP-TO-DATE
+> Task :composeApp:mergeAndroidDeviceTestNativeLibs UP-TO-DATE
+> Task :composeApp:stripAndroidDeviceTestDebugSymbols UP-TO-DATE
+> Task :composeApp:validateSigningAndroidDeviceTest UP-TO-DATE
+> Task :composeApp:writeAndroidDeviceTestSigningConfigVersions UP-TO-DATE
+> Task :composeApp:packageAndroidDeviceTest UP-TO-DATE
+> Task :composeApp:createAndroidDeviceTestApkListingFileRedirect UP-TO-DATE
+> Task :composeApp:assembleAndroidDeviceTest UP-TO-DATE
+> Task :composeApp:testAndroid
+> Task :composeApp:check
+> Task :composeApp:build
+> Task :androidApp:mergeDexRelease
+> Task :composeApp:lintAnalyzeAndroidHostTest
+> Task :androidApp:compileReleaseArtProfile
+> Task :androidApp:packageRelease
+> Task :androidApp:createReleaseApkListingFileRedirect
+> Task :androidApp:assembleRelease
+> Task :androidApp:assemble
+
+> Task :androidApp:lintReportDebug
+Wrote HTML report to file:///<repo>/apps/mobile/androidApp/build/reports/lint-results-debug.html
+Wrote SARIF report to file:///<repo>/apps/mobile/androidApp/build/reports/lint-results-debug.sarif
+
+> Task :androidApp:lintDebug
+> Task :androidApp:lint
+> Task :androidApp:check
+> Task :androidApp:build
+
+[Incubating] Problems report is available at: file:///<repo>/apps/mobile/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.8.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 10m 15s
+160 actionable tasks: 76 executed, 84 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.1/userguide/configuration_cache_enabling.html

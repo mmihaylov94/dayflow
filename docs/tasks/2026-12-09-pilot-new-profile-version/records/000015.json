@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "sequence": 15,
+  "recorded_at": "2026-12-09T15:56:49.057Z",
+  "event": {
+    "type": "progress",
+    "phase": "review",
+    "step": null,
+    "counter": null,
+    "wait": null,
+    "note": "Independent review in parallel with verify run 002 (read-only reviewer)."
+  },
+  "evidence": null,
+  "batch": {
+    "id": "B005",
+    "index": 1,
+    "count": 3,
+    "sha256": "03e1287e766c877330e63d668b2a82a39ef638de486dfa65f3f2a8e6387209c0"
+  }
+}

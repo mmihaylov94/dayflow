@@ -1,0 +1,590 @@
+{
+  "schema_version": 1,
+  "kind": "kordrun-config-resolution",
+  "resolution": {
+    "schema_version": 1,
+    "project_id": "dayflow",
+    "repository_slug": "mmihaylov94/dayflow",
+    "platform": "windows",
+    "task_id": "2026-12-09-pilot-new-profile-version",
+    "shared_defaults": {
+      "version": 1,
+      "label": "shared:0.3.0-dev.0",
+      "algorithm": "sha256-utf8-lf-v1",
+      "sha256": "16f0421ae139b606425244fa916662d53d44ddfda6b9f691481bea86e2e65bde"
+    },
+    "sources": [
+      {
+        "layer": "shared",
+        "label": "shared:0.3.0-dev.0",
+        "algorithm": "sha256-utf8-lf-v1",
+        "sha256": "16f0421ae139b606425244fa916662d53d44ddfda6b9f691481bea86e2e65bde"
+      },
+      {
+        "layer": "project",
+        "label": "kordrun.config.json",
+        "algorithm": "sha256-utf8-lf-v1",
+        "sha256": "fa714dcc57f642668669ead9e404f6ce6dc2d0c2550856739b30ddc3da2af671"
+      },
+      {
+        "layer": "machine-local",
+        "label": "default",
+        "algorithm": null,
+        "sha256": null
+      },
+      {
+        "layer": "task",
+        "label": "docs/tasks/2026-12-09-pilot-new-profile-version/task.json",
+        "algorithm": "sha256-utf8-lf-v1",
+        "sha256": "1654475c70e0a06aabeb6c4b56246dc7e1e6c4928384fa10e74c22fda40259a7"
+      }
+    ],
+    "effective": {
+      "platform": "windows",
+      "schema_version": 2,
+      "project": {
+        "id": "dayflow",
+        "name": "Dayflow"
+      },
+      "repository": {
+        "host": "github",
+        "slug": "mmihaylov94/dayflow",
+        "default_branch": "main",
+        "remote": "origin",
+        "protected_branches": []
+      },
+      "tasks": {
+        "root": "docs/tasks",
+        "scratch_dir": ".dayflow",
+        "branch_prefixes": {
+          "feature": "feat/",
+          "bug": "bug/"
+        },
+        "new_task": {
+          "base": "origin/main"
+        }
+      },
+      "commands": {
+        "android-build": {
+          "description": "Lint, release assemble, shared-code check, host tests and device-test APK compilation (assembleAndroidDeviceTest); does not run device tests.",
+          "cwd": "apps/mobile",
+          "platforms": {
+            "windows": {
+              "argv": [
+                "./gradlew.bat",
+                "build"
+              ]
+            },
+            "linux": {
+              "argv": [
+                "./gradlew",
+                "build"
+              ]
+            }
+          },
+          "exclusive_group": "gradle",
+          "covers": [
+            "android-host-tests",
+            "android-shared-check"
+          ],
+          "expected_minutes": 20
+        },
+        "android-host-tests": {
+          "description": "Shared commonTest and Robolectric database tests on the JVM host; extra arguments such as --tests filters may be appended.",
+          "cwd": "apps/mobile",
+          "platforms": {
+            "windows": {
+              "argv": [
+                "./gradlew.bat",
+                ":composeApp:testAndroidHostTest"
+              ]
+            },
+            "linux": {
+              "argv": [
+                "./gradlew",
+                ":composeApp:testAndroidHostTest"
+              ]
+            }
+          },
+          "exclusive_group": "gradle",
+          "extra_args": true,
+          "expected_minutes": 10
+        },
+        "android-shared-check": {
+          "description": "Rejects Android-specific references in shared source sets.",
+          "cwd": "apps/mobile",
+          "platforms": {
+            "windows": {
+              "argv": [
+                "./gradlew.bat",
+                ":composeApp:checkSharedSources"
+              ]
+            },
+            "linux": {
+              "argv": [
+                "./gradlew",
+                ":composeApp:checkSharedSources"
+              ]
+            }
+          },
+          "exclusive_group": "gradle",
+          "expected_minutes": 3
+        },
+        "android-assemble-debug": {
+          "description": "Builds the debug APK.",
+          "cwd": "apps/mobile",
+          "platforms": {
+            "windows": {
+              "argv": [
+                "./gradlew.bat",
+                ":androidApp:assembleDebug"
+              ]
+            },
+            "linux": {
+              "argv": [
+                "./gradlew",
+                ":androidApp:assembleDebug"
+              ]
+            }
+          },
+          "exclusive_group": "gradle",
+          "expected_minutes": 8
+        },
+        "android-install-debug": {
+          "description": "Installs the debug APK on the selected device; the device serial is chosen per run, not configured.",
+          "cwd": "apps/mobile",
+          "platforms": {
+            "windows": {
+              "argv": [
+                "./gradlew.bat",
+                ":androidApp:installDebug"
+              ]
+            },
+            "linux": {
+              "argv": [
+                "./gradlew",
+                ":androidApp:installDebug"
+              ]
+            }
+          },
+          "exclusive_group": "gradle",
+          "expected_minutes": 5
+        },
+        "android-device-smoke": {
+          "description": "Pilot only (Kordrun route pilot branch, never merged): launches the installed debug app on the single connected emulator or device and fails unless its process is running.",
+          "cwd": "apps/mobile",
+          "platforms": {
+            "windows": {
+              "argv": [
+                "adb.exe",
+                "shell",
+                "am start -W -n app.dayflow/.MainActivity && sleep 3 && pidof app.dayflow"
+              ]
+            },
+            "linux": {
+              "argv": [
+                "adb",
+                "shell",
+                "am start -W -n app.dayflow/.MainActivity && sleep 3 && pidof app.dayflow"
+              ]
+            }
+          },
+          "expected_minutes": 2
+        }
+      },
+      "resolved_commands": {
+        "android-build": {
+          "argv": [
+            "./gradlew.bat",
+            "build"
+          ],
+          "cwd": "apps/mobile",
+          "exclusive_group": "gradle",
+          "extra_args": false,
+          "description": "Lint, release assemble, shared-code check, host tests and device-test APK compilation (assembleAndroidDeviceTest); does not run device tests.",
+          "covers": [
+            "android-host-tests",
+            "android-shared-check"
+          ],
+          "expected_minutes": 20,
+          "reads_neutral_paths": false
+        },
+        "android-host-tests": {
+          "argv": [
+            "./gradlew.bat",
+            ":composeApp:testAndroidHostTest"
+          ],
+          "cwd": "apps/mobile",
+          "exclusive_group": "gradle",
+          "extra_args": true,
+          "description": "Shared commonTest and Robolectric database tests on the JVM host; extra arguments such as --tests filters may be appended.",
+          "covers": [],
+          "expected_minutes": 10,
+          "reads_neutral_paths": false
+        },
+        "android-shared-check": {
+          "argv": [
+            "./gradlew.bat",
+            ":composeApp:checkSharedSources"
+          ],
+          "cwd": "apps/mobile",
+          "exclusive_group": "gradle",
+          "extra_args": false,
+          "description": "Rejects Android-specific references in shared source sets.",
+          "covers": [],
+          "expected_minutes": 3,
+          "reads_neutral_paths": false
+        },
+        "android-assemble-debug": {
+          "argv": [
+            "./gradlew.bat",
+            ":androidApp:assembleDebug"
+          ],
+          "cwd": "apps/mobile",
+          "exclusive_group": "gradle",
+          "extra_args": false,
+          "description": "Builds the debug APK.",
+          "covers": [],
+          "expected_minutes": 8,
+          "reads_neutral_paths": false
+        },
+        "android-install-debug": {
+          "argv": [
+            "./gradlew.bat",
+            ":androidApp:installDebug"
+          ],
+          "cwd": "apps/mobile",
+          "exclusive_group": "gradle",
+          "extra_args": false,
+          "description": "Installs the debug APK on the selected device; the device serial is chosen per run, not configured.",
+          "covers": [],
+          "expected_minutes": 5,
+          "reads_neutral_paths": false
+        },
+        "android-device-smoke": {
+          "argv": [
+            "adb.exe",
+            "shell",
+            "am start -W -n app.dayflow/.MainActivity && sleep 3 && pidof app.dayflow"
+          ],
+          "cwd": "apps/mobile",
+          "exclusive_group": null,
+          "extra_args": false,
+          "description": "Pilot only (Kordrun route pilot branch, never merged): launches the installed debug app on the single connected emulator or device and fails unless its process is running.",
+          "covers": [],
+          "expected_minutes": 2,
+          "reads_neutral_paths": false
+        }
+      },
+      "verification": {
+        "rules": [
+          {
+            "id": "shared-kotlin",
+            "applies_when": "Pure shared Kotlin behavior",
+            "commands": [
+              "android-host-tests",
+              "android-shared-check"
+            ]
+          },
+          {
+            "id": "storage",
+            "applies_when": "Repository, schema or storage changes, including reopen and migration preservation",
+            "commands": [
+              "android-host-tests"
+            ]
+          },
+          {
+            "id": "shared-ui",
+            "applies_when": "Shared UI or state changes",
+            "commands": [
+              "android-host-tests",
+              "android-assemble-debug"
+            ]
+          },
+          {
+            "id": "gradle-config",
+            "applies_when": "Gradle, dependency or source-set configuration changes",
+            "commands": [
+              "android-build"
+            ]
+          },
+          {
+            "id": "prose",
+            "applies_when": "Prose-only changes",
+            "commands": []
+          },
+          {
+            "id": "pilot-device-smoke",
+            "applies_when": "Pilot only: Android UI or shared UI changes, after the debug assemble: install and launch the app on the connected emulator",
+            "commands": [
+              "android-install-debug",
+              "android-device-smoke"
+            ]
+          }
+        ],
+        "neutral_paths": []
+      },
+      "ci": {
+        "required_checks": [
+          "Android checks"
+        ]
+      },
+      "manual_acceptance": [
+        {
+          "id": "android-ui",
+          "applies_when": "Android UI feature or UI bug",
+          "requirement": "Exercise the affected flow on an emulator or authorized device and capture screenshot evidence; builds and unit tests do not establish visible, usable or accessible UI.",
+          "procedure": "docs/ANDROID_UI_VERIFICATION.md"
+        }
+      ],
+      "docs": [
+        {
+          "path": "AGENTS.md",
+          "when": "always"
+        },
+        {
+          "path": "README.md",
+          "when": "always"
+        },
+        {
+          "path": "docs/PRODUCT_SPEC.md",
+          "when": "always"
+        },
+        {
+          "path": "docs/V1_SPEC.md",
+          "when": "always"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "when": "always"
+        },
+        {
+          "path": "docs/ROADMAP.md",
+          "when": "Scope and milestone questions; defines milestone v1.1 within the active release (AGENTS.md Scope)"
+        },
+        {
+          "path": "docs/IMPLEMENTATION_PLAN.md",
+          "when": "App implementation and verification"
+        },
+        {
+          "path": "docs/DATA_MODEL.md",
+          "when": "Repository, schema or storage changes; update it alongside changes that affect the data model (AGENTS.md)"
+        },
+        {
+          "path": "docs/ARCHITECTURE.md",
+          "when": "Architecture or module-boundary changes; update it alongside changes that affect the architecture (AGENTS.md)"
+        },
+        {
+          "path": "docs/DESIGN.md",
+          "when": "Android UI/UX work only; not for tooling or backend-only tasks"
+        },
+        {
+          "path": "docs/CI.md",
+          "when": "CI or required-check changes"
+        }
+      ],
+      "agents": {
+        "profiles": {
+          "planner": {
+            "model": "opus",
+            "effort": "high",
+            "max_turns": 30
+          },
+          "plan-critic": {
+            "model": "opus",
+            "effort": "xhigh",
+            "max_turns": 25
+          },
+          "implementer": {
+            "model": "opus",
+            "effort": "high",
+            "max_turns": 80
+          },
+          "test-writer": {
+            "model": "sonnet",
+            "effort": "high",
+            "max_turns": 60
+          },
+          "code-reviewer": {
+            "model": "opus",
+            "effort": "xhigh",
+            "max_turns": 40
+          },
+          "docs-updater": {
+            "model": "sonnet",
+            "effort": "medium",
+            "max_turns": 30
+          },
+          "bug-investigator": {
+            "model": "opus",
+            "effort": "xhigh",
+            "max_turns": 50
+          }
+        }
+      },
+      "profiles": {
+        "configured": {
+          "planner": {
+            "model": "opus",
+            "effort": "high",
+            "max_turns": 30
+          },
+          "plan-critic": {
+            "model": "opus",
+            "effort": "xhigh",
+            "max_turns": 25
+          },
+          "implementer": {
+            "model": "opus",
+            "effort": "high",
+            "max_turns": 80
+          },
+          "test-writer": {
+            "model": "sonnet",
+            "effort": "high",
+            "max_turns": 60
+          },
+          "code-reviewer": {
+            "model": "opus",
+            "effort": "xhigh",
+            "max_turns": 40
+          },
+          "docs-updater": {
+            "model": "sonnet",
+            "effort": "medium",
+            "max_turns": 30
+          },
+          "bug-investigator": {
+            "model": "opus",
+            "effort": "xhigh",
+            "max_turns": 50
+          }
+        },
+        "effective": {
+          "planner": {
+            "model": "opus",
+            "effort": "high",
+            "max_turns": 30
+          },
+          "plan-critic": {
+            "model": "opus",
+            "effort": "xhigh",
+            "max_turns": 25
+          },
+          "implementer": {
+            "model": "opus",
+            "effort": "high",
+            "max_turns": 80
+          },
+          "test-writer": {
+            "model": "sonnet",
+            "effort": "high",
+            "max_turns": 60
+          },
+          "code-reviewer": {
+            "model": "opus",
+            "effort": "xhigh",
+            "max_turns": 40
+          },
+          "docs-updater": {
+            "model": "sonnet",
+            "effort": "medium",
+            "max_turns": 30
+          },
+          "bug-investigator": {
+            "model": "opus",
+            "effort": "xhigh",
+            "max_turns": 50
+          }
+        }
+      },
+      "concurrency": {
+        "max_active_agents": 3,
+        "max_implementers": 2
+      },
+      "task": {
+        "workflow": "feature",
+        "branch": "feat/2026-12-09-pilot-new-profile-version",
+        "base": "origin/pilot/2026-12-09-kordrun-routes",
+        "branch_mode": "new",
+        "delivery_mode": "pull-request",
+        "extra_verification": []
+      },
+      "machine": {
+        "audit_data_dir": "<redacted>",
+        "collector_install_dir": "<redacted>",
+        "claude_executable": null
+      },
+      "device_acceptance": {
+        "shared_paths": [
+          {
+            "path": "apps/mobile/composeApp/src/commonMain",
+            "kind": "directory"
+          }
+        ],
+        "full_suite_policy": null,
+        "environment_retry_limit": 2
+      },
+      "progress": {
+        "thresholds": {}
+      }
+    },
+    "configured_profiles": {
+      "planner": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 30
+      },
+      "plan-critic": {
+        "model": "opus",
+        "effort": "xhigh",
+        "max_turns": 25
+      },
+      "implementer": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "test-writer": {
+        "model": "sonnet",
+        "effort": "high",
+        "max_turns": 60
+      },
+      "code-reviewer": {
+        "model": "opus",
+        "effort": "xhigh",
+        "max_turns": 40
+      },
+      "docs-updater": {
+        "model": "sonnet",
+        "effort": "medium",
+        "max_turns": 30
+      },
+      "bug-investigator": {
+        "model": "opus",
+        "effort": "xhigh",
+        "max_turns": 50
+      }
+    },
+    "applied_overrides": [
+      {
+        "layer": "task",
+        "pointer": "/task/workflow",
+        "value": "feature",
+        "source": "launch-argument",
+        "evidence": "docs/tasks/2026-12-09-pilot-new-profile-version/task.json"
+      },
+      {
+        "layer": "task",
+        "pointer": "/task/base",
+        "value": "origin/pilot/2026-12-09-kordrun-routes",
+        "source": "launch-argument",
+        "evidence": "docs/tasks/2026-12-09-pilot-new-profile-version/task.json"
+      }
+    ],
+    "superseded_overrides": [],
+    "evidence_verification": "presence-and-consistency",
+    "remote_head_default": "main"
+  },
+  "warnings": []
+}

@@ -61,9 +61,13 @@ fun AndroidComposeTestRule<*, AcceptanceHostActivity>.startApp(fake: FakeTaskOpe
             lists = FakeListOperations(tasks = fake),
             drafts = FakeEditorDraftStore(),
             backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
+            versionName = TEST_VERSION_NAME,
         )
     }
 }
+
+/** The fixed version name the harness passes to App; the Profile page shows "Version $TEST_VERSION_NAME". */
+const val TEST_VERSION_NAME = "9.8.7-test"
 
 /** Reads or changes [fake] on the main thread once Compose is idle; the fake is not thread-safe. */
 fun <T> AndroidComposeTestRule<*, *>.onFake(fake: FakeTaskOperations, block: FakeTaskOperations.() -> T): T =

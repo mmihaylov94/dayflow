@@ -60,6 +60,9 @@ object PlannerText {
     const val MENU_PROFILE_SETTINGS = "Profile settings"
     const val LOG_OUT = "Log out"
 
+    /** The plain caption below Log out: the app's version name as supplied by the platform host (D-75). */
+    fun versionCaption(versionName: String): String = "Version $versionName"
+
     // Inbox
     const val ADD_TO_INBOX = "Add to Inbox"
     const val INBOX_EMPTY = "Nothing in your Inbox. Tasks without a week appear here."

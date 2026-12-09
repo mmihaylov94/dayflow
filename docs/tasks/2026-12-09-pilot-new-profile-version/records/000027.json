@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "sequence": 27,
+  "recorded_at": "2026-12-09T16:06:27.033Z",
+  "event": {
+    "type": "progress",
+    "phase": "repair",
+    "step": null,
+    "counter": null,
+    "wait": {
+      "kind": "agent",
+      "action": "end",
+      "ref": null,
+      "expected_minutes": null,
+      "resets_at": null,
+      "declared_after_fact": false,
+      "started_at": null
+    },
+    "note": null
+  },
+  "evidence": null,
+  "batch": {
+    "id": "B007",
+    "index": 2,
+    "count": 6,
+    "sha256": "47172b6b394120d593fd39fa49df60876bc44848bcba886ff860528646fac980"
+  }
+}

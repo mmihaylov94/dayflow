@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "sequence": 13,
+  "recorded_at": "2026-12-09T15:56:18.109Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "verify",
+    "next_action": "Run verify run 002 with annotations and no prior.",
+    "open_items": [
+      "Verify run 002 with device annotations",
+      "Independent code review",
+      "Draft PR and required CI"
+    ],
+    "summary": "Verify run 001 passed every command (android-assemble-debug, android-build covering host tests and shared check, android-install-debug, android-device-smoke) but has no device section. Device run R001 on the same fingerprint passed (Profile 7/7, Navigation 5/5, manual walkthrough). The second verify run with --prior evidence/001-verification.json was refused (exit 2 prior.invalid: the prior's null device section is expansion-unverifiable), so the documented two-step reuse is unavailable here; falling back to one verify run with the device annotations and no prior, which re-executes the commands."
+  },
+  "evidence": null,
+  "batch": {
+    "id": "B004",
+    "index": 2,
+    "count": 3,
+    "sha256": "cbe28a01e9e785a2594e57c5d3da1b6dd148994379c998132a55330e2e0d0dc7"
+  }
+}

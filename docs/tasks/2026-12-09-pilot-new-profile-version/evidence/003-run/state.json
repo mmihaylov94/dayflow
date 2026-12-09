@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "kind": "kordrun-verification-run-state",
+  "identity": {
+    "fingerprint": "39d9af7b7312d67b7f793351d8af933a776accf102585d97dcf678c1cce24891",
+    "configuration": {
+      "record_sequence": 1,
+      "resolution_sha256": "1f6c0ad0f316d6a76129cb0ef936e57affacbdd438d31a64421cb005f559ec64"
+    },
+    "decisions_sha256": "7592a5562db838aedeb6bb446567bffa857432bd6d39b746ae0fe3cc2832d799",
+    "context_sha256": "e80c256def2152015f10e3f574605e43ae9d2ebb8fb36fa3344c097ff2160279",
+    "shell": "powershell",
+    "shell_executable": "powershell.exe",
+    "platform": "windows",
+    "prior": {
+      "path": "evidence/002-verification.json",
+      "sha256": "e23fdf723f8fc5f39ec3a326e2b305da0bfc8f7eb45ed66179fe5c40c90d183b"
+    },
+    "run_order": [
+      "android-assemble-debug",
+      "android-build",
+      "android-install-debug",
+      "android-device-smoke"
+    ]
+  },
+  "started_at": "2026-12-09T16:06:36.063Z",
+  "abandoned": [],
+  "active": null
+}

@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "sequence": 5,
+  "recorded_at": "2026-12-09T15:28:59.304Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D001",
+    "worker_id": "W-implementer",
+    "mode": "new",
+    "role": "kordrun:implementer",
+    "runtime_id": null,
+    "profile": null,
+    "phase": "implement",
+    "group": "G1",
+    "dependencies": [],
+    "ownership": [
+      "apps/mobile/androidApp/build.gradle.kts",
+      "apps/mobile/androidApp/src/main/**",
+      "apps/mobile/composeApp/src/**",
+      "docs/*.md",
+      "docs/task-flow-prototype.html",
+      "README.md",
+      "AGENTS.md"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/001-implementer-prompt.md",
+    "reason": null,
+    "profile_evidence": {
+      "schema": 1,
+      "role": "implementer",
+      "config_record": 1,
+      "configured": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "effective": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "installed": {
+        "model": "opus",
+        "effort": "high",
+        "max_turns": 80
+      },
+      "requested": {
+        "model": {
+          "value": "opus",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "high",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 80,
+          "via": "definition"
+        }
+      },
+      "in_effect_from": null,
+      "in_effect": null,
+      "warnings": [],
+      "profile_change": null
+    }
+  },
+  "evidence": {
+    "path": "agents/001-implementer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "04bfbaadd52809b7ded152cc9bb24fc743d40674c1ee08c8b4426cabf04a55b9"
+  },
+  "batch": {
+    "id": "B001",
+    "index": 4,
+    "count": 4,
+    "sha256": "3eb9df7feb5090b138fbe944f10605e9424a459f60953dff4ced78167f648626"
+  }
+}
