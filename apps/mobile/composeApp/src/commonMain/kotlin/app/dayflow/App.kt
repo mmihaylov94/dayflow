@@ -72,9 +72,11 @@ typealias PlatformStopEffect = @Composable (onStop: () -> Unit) -> Unit
 
 /**
  * Shared root composable. Platform hosts call this with the task and list stores, the editor draft store, a back
- * handler and optionally a date-change effect and a stop effect (the defaults do nothing, so hosts without them still
- * compile); no platform APIs here.
+ * handler, the app's version name and optionally a date-change effect and a stop effect (the defaults do nothing, so
+ * hosts without them still compile); no platform APIs here.
  *
+ * - [versionName] is the app's version name as a plain string (Android: `BuildConfig.VERSION_NAME`), shown as the
+ *   Profile page's caption under Log out ("Version 0.1.0", D-75). It has no default, so every host supplies it.
  * - [reminderAccess] supplies the platform's notification and exact-alarm state and actions; the default reports full
  *   access with no-op actions. The planner decides when to ask for notification permission (once, when a reminder time
  *   is confirmed and permission was never asked) and which notices the editor shows.
@@ -99,6 +101,7 @@ fun App(
     lists: ListOperations,
     drafts: EditorDraftStore,
     backHandler: PlatformBackHandler,
+    versionName: String,
     dateChangeEffect: PlatformDateChangeEffect = {},
     stopEffect: PlatformStopEffect = {},
     reminderAccess: PlatformReminderAccess = { NoReminderAccess },
@@ -115,8 +118,8 @@ fun App(
         ) {
             Box(Modifier.fillMaxSize().shortcutGestureGuard(gestureGuard)) {
                 PlannerRoot(
-                    tasks, lists, drafts, backHandler, dateChangeEffect, stopEffect, reminderAccess, openTaskRequest,
-                    onOpenTaskRequestHandled,
+                    tasks, lists, drafts, backHandler, versionName, dateChangeEffect, stopEffect, reminderAccess,
+                    openTaskRequest, onOpenTaskRequestHandled,
                 )
             }
         }
@@ -130,6 +133,7 @@ private fun PlannerRoot(
     lists: ListOperations,
     drafts: EditorDraftStore,
     backHandler: PlatformBackHandler,
+    versionName: String,
     dateChangeEffect: PlatformDateChangeEffect,
     stopEffect: PlatformStopEffect,
     reminderAccess: PlatformReminderAccess,
@@ -401,6 +405,7 @@ private fun PlannerRoot(
                 onOpenLists = viewModel::openLists,
                 onOpenHistory = viewModel::openHistory,
                 onOpenReview = viewModel::openReview,
+                versionName = versionName,
             )
             PlannerDestination.Review -> ReviewScreen(
                 state = state,

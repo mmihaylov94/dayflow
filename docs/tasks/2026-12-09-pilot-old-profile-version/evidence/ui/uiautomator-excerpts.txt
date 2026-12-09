@@ -1,0 +1,9 @@
+== profile-light.xml
+<node text="Log out" class="android.widget.TextView" content-desc="" clickable="false" enabled="true" focusable="false" bounds="[161,1949][1004,2012]" />
+<node text="Version 0.1.0" class="android.widget.TextView" content-desc="" clickable="false" enabled="true" focusable="false" bounds="[42,2064][1038,2106]" />
+== profile-font200.xml
+<node text="Log out" class="android.widget.TextView" content-desc="" clickable="false" enabled="true" focusable="false" bounds="[161,1869][1004,1980]" />
+<node text="Version 0.1.0" class="android.widget.TextView" content-desc="" clickable="false" enabled="true" focusable="false" bounds="[42,2022][1038,2106]" />
+== profile-land.xml
+<node text="Log out" class="android.widget.TextView" content-desc="" clickable="false" enabled="true" focusable="false" bounds="[521,549][1964,660]" />
+<node text="Version 0.1.0" class="android.widget.TextView" content-desc="" clickable="false" enabled="true" focusable="false" bounds="[402,702][1998,786]" />

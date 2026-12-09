@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "sequence": 1,
+  "recorded_at": "2026-12-09T15:16:10.916Z",
+  "event": {
+    "type": "config-resolution",
+    "phase": "start",
+    "project_id": "dayflow",
+    "task_id": "2026-12-09-pilot-old-profile-version",
+    "changed_sources": [],
+    "note": null,
+    "resolution_path": "config/001-resolution.json"
+  },
+  "evidence": {
+    "path": "config/001-resolution.json",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "b668044e96cd92772f2f00bd181ed574fca067ea7aeedbcf53fc38e396469a37"
+  }
+}

@@ -47,6 +47,9 @@ const val ACCEPTANCE_TAG = "DayflowAcceptance"
 /** Outside the test package, so screenshots survive uninstalling the test APK. */
 const val SCREENSHOT_DIR = "/sdcard/Download/dayflow-acceptance"
 
+/** The version name the harness passes to App, so tests can look for the Profile page's version caption. */
+const val TEST_VERSION_NAME = "0.0.0-test"
+
 private const val POLL_INTERVAL_MS = 100L
 
 /**
@@ -61,6 +64,7 @@ fun AndroidComposeTestRule<*, AcceptanceHostActivity>.startApp(fake: FakeTaskOpe
             lists = FakeListOperations(tasks = fake),
             drafts = FakeEditorDraftStore(),
             backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
+            versionName = TEST_VERSION_NAME,
         )
     }
 }

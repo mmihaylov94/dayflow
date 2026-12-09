@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
 import app.dayflow.theme.LocalDayflowColors
@@ -49,8 +50,9 @@ private val RowShape = RoundedCornerShape(12.dp)
  * the generic avatar and the local name "Dayflow user" (owner decision Q1; no account exists), then compact rounded
  * outlined rows with leading icons: Lists, Completion history and Review unfinished tasks (enabled, with a chevron),
  * Categories and Profile settings (disabled visually and semantically, with no click action), and Log out at the bottom
- * (disabled). The bottom bar shows Profile selected; there is no Add button. The toolbar arrow and system Back call
- * [onBack] (to the last of Weekly and Inbox). Stateless; the app stays offline.
+ * (disabled). Below Log out, a small centered caption "Version [versionName]" in the secondary text colour (D-75): plain
+ * text, not a row, with no action. The bottom bar shows Profile selected; there is no Add button. The toolbar arrow and
+ * system Back call [onBack] (to the last of Weekly and Inbox). Stateless; the app stays offline.
  */
 @Composable
 fun ProfileScreen(
@@ -61,6 +63,7 @@ fun ProfileScreen(
     onOpenLists: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenReview: () -> Unit,
+    versionName: String,
 ) {
     ListScreen(
         title = PlannerText.PROFILE,
@@ -71,7 +74,8 @@ fun ProfileScreen(
         panelShape = RectangleShape,
     ) {
         BoxWithConstraints {
-            // At least the viewport's height, so Log out sits at the bottom; at large text the whole page scrolls.
+            // At least the viewport's height, so Log out and the version caption sit at the bottom; at large text the
+            // whole page scrolls.
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
@@ -95,6 +99,14 @@ fun ProfileScreen(
                 Spacer(Modifier.height(14.dp))
                 Spacer(Modifier.weight(1f))
                 ProfileRow(PlannerText.LOG_OUT, PlannerIcons.LogOut, onClick = null)
+                // Plain text outside any row, so TalkBack reads it once on its own, with no action or role (D-75).
+                Text(
+                    text = PlannerText.versionLabel(versionName),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
             }
         }
     }

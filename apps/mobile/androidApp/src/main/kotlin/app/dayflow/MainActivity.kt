@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
                 lists = lists,
                 drafts = drafts,
                 backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
+                versionName = BuildConfig.VERSION_NAME,
                 dateChangeEffect = dateChangeEffect,
                 stopEffect = stopEffect,
                 reminderAccess = reminderAccess,

@@ -37,6 +37,7 @@
 .profile-row:enabled:hover,.profile-row:enabled:active{background:var(--tint);border-color:var(--outline)}
 .profile-row:disabled{background:#f6f5f5;border-color:#e4e0e2;color:#817a7f}.profile-row:disabled svg{color:inherit}
 .profile-logout{margin-top:auto}
+.profile-version{margin:8px 0 0;text-align:center;font-size:12px;line-height:1.35;color:var(--muted)}
 .week-calendar{--columns:minmax(30px,1.15fr) repeat(7,minmax(0,1fr));font-variant-numeric:tabular-nums}
 .week-calendar-head,.week-option{display:grid;grid-template-columns:var(--columns);align-items:center;text-align:center;width:100%}
 .week-calendar-head{padding:7px 0;font-size:12px;color:var(--muted)}
@@ -429,7 +430,7 @@ function profile() {
   const card = '<header class="profile-card">'+avatar+'<h3>Mihail Mihaylov</h3></header>';
   const rows = profileEntries.map(entry=>profileRow(...entry)).join('');
   const logout = profileRow('Log out','M10 4H4v16h6M9 12h12m-5-5 5 5-5 5');
-  return '<div class="profile-page">'+card+'<nav class="profile-links" aria-label="Profile options">'+rows+'</nav><div class="profile-logout">'+logout+'</div></div>';
+  return '<div class="profile-page">'+card+'<nav class="profile-links" aria-label="Profile options">'+rows+'</nav><div class="profile-logout">'+logout+'<p class="profile-version">Version 0.1.0</p></div></div>';
 }
 function section(title,count){return '<div class="duehead"><strong class="sectiontitle">'+esc(title)+'</strong><span class="count">'+count+'</span></div>'}
 function empty(text){return '<p class="empty">'+esc(text)+'</p>'}

@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "sequence": 15,
+  "recorded_at": "2026-12-09T15:36:49.415Z",
+  "event": {
+    "type": "checkpoint",
+    "stage": "verify",
+    "next_action": "Dispatch reviewer and docs drafter; run checks.",
+    "open_items": [
+      "Configured checks (verify select)",
+      "Independent code review",
+      "Docs draft review",
+      "Manual Android acceptance on emulator-5554",
+      "Draft PR and required CI"
+    ],
+    "summary": "Writers joined; non-audit writes frozen at evidence/001-content.json. Stable verification wave: coordinator as single check runner, independent code reviewer, read-only docs drafter."
+  },
+  "evidence": null
+}

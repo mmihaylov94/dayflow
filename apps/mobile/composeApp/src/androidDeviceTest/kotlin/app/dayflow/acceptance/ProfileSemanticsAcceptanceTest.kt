@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -21,6 +22,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.dayflow.planner.PlannerText
 import app.dayflow.testing.FakeTaskOperations
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -29,8 +31,10 @@ import org.junit.runner.RunWith
 /**
  * The Profile page's semantics on a device (AC-TF11): "Dayflow user" is shown; Lists, Completion history and Review
  * unfinished tasks are enabled buttons with a click action; Categories, Profile settings and Log out are buttons that
- * are announced as disabled and have no click action; every row is at least 48 dp high; Log out is the last row; and at
- * 360 dp wide with 200% font scale (the activity's display is forced, see [ForcedDisplay]) every row is reachable and whole.
+ * are announced as disabled and have no click action; every row is at least 48 dp high; Log out is the last row; the
+ * version caption ("Version <name>", from the harness's [TEST_VERSION_NAME]) is a single plain text node with no click
+ * action and no role, below Log out and not merged into it; and at 360 dp wide with 200% font scale (the activity's
+ * display is forced, see [ForcedDisplay]) every row and the caption are reachable, whole and inside the window width.
  */
 @RunWith(AndroidJUnit4::class)
 class ProfileSemanticsAcceptanceTest {
@@ -121,6 +125,31 @@ class ProfileSemanticsAcceptanceTest {
     }
 
     @Test
+    fun theVersionCaptionIsPlainTextBelowLogOutAndNotPartOfIt() {
+        rule.startApp(FakeTaskOperations())
+        rule.waitForIdle()
+        openProfile()
+
+        val label = PlannerText.versionLabel(TEST_VERSION_NAME)
+        assertEquals("Version $TEST_VERSION_NAME", label)
+        assertEquals(1, rule.onAllNodesWithText(label).fetchSemanticsNodes().size, "exactly one node carries the caption")
+        val caption = rule.onNodeWithText(label)
+        caption.performScrollTo()
+        caption.assertIsDisplayed()
+        caption.assertHasNoClickAction()
+        caption.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Role))
+        caption.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+        caption.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Heading))
+
+        val logOut = rule.onNodeWithText(PlannerText.LOG_OUT)
+        val logOutBottom = logOut.windowBounds().bottom
+        val captionTop = caption.windowBounds().top
+        assertTrue(captionTop >= logOutBottom, "the caption starts at $captionTop, Log out ends at $logOutBottom")
+        val logOutText = logOut.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
+        assertFalse(logOutText.contains("Version"),"Log out is not merged with the caption: $logOutText")
+    }
+
+    @Test
     @ForcedDisplay(widthDp = 360, fontScale = 2f)
     fun everyRowIsReachableAndWholeAt360DpAndTwoHundredPercentFontScale() {
         rule.startApp(FakeTaskOperations())
@@ -143,6 +172,15 @@ class ProfileSemanticsAcceptanceTest {
         }
         rule.onNodeWithText(PlannerText.LOG_OUT).assertIsNotEnabled()
         rule.onNodeWithText(PlannerText.MENU_REVIEW).assertIsEnabled()
+
+        val caption = rule.onNodeWithText(PlannerText.versionLabel(TEST_VERSION_NAME))
+        caption.performScrollTo()
+        caption.assertCompletelyVisible(minTopPx = 0, maxBottomPx = bottom, name = "version caption")
+        val captionBounds = caption.windowBounds()
+        assertTrue(
+            captionBounds.left >= 0f && captionBounds.right <= windowWidth,
+            "the version caption is inside the window width: $captionBounds",
+        )
         captureScreen("profile-360dp-200pct")
     }
 }

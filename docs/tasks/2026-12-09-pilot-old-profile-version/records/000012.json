@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "sequence": 12,
+  "recorded_at": "2026-12-09T15:27:47.015Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D006",
+    "worker_id": "W-tests",
+    "mode": "new",
+    "role": "kordrun:test-writer",
+    "runtime_id": null,
+    "profile": null,
+    "phase": "implement",
+    "group": "G3",
+    "dependencies": [],
+    "ownership": [
+      "apps/mobile/composeApp/src/commonTest/kotlin/app/dayflow/planner/PlannerTextTest.kt",
+      "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/AcceptanceSupport.kt",
+      "apps/mobile/composeApp/src/androidDeviceTest/kotlin/app/dayflow/acceptance/ProfileSemanticsAcceptanceTest.kt"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/006-test-writer-prompt.md",
+    "reason": null,
+    "profile_evidence": {
+      "schema": 1,
+      "role": "test-writer",
+      "config_record": 1,
+      "configured": {
+        "model": "sonnet",
+        "effort": "high",
+        "max_turns": 60
+      },
+      "effective": {
+        "model": "sonnet",
+        "effort": "high",
+        "max_turns": 60
+      },
+      "installed": {
+        "model": "sonnet",
+        "effort": "high",
+        "max_turns": 60
+      },
+      "requested": {
+        "model": {
+          "value": "sonnet",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "high",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 60,
+          "via": "definition"
+        }
+      },
+      "in_effect_from": null,
+      "in_effect": null,
+      "warnings": [],
+      "profile_change": null
+    }
+  },
+  "evidence": {
+    "path": "agents/006-test-writer-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "06ebf98b40329a9622f4e4b4e549e6c3411c3188bb797915f6fa99dbb445b203"
+  }
+}

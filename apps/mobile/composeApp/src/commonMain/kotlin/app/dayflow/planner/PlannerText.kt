@@ -490,4 +490,8 @@ object PlannerText {
         }
         return title.substring(0, end) + "…"
     }
+
+    // Profile page (D-75)
+    /** The Profile page's caption under Log out, [versionName] verbatim: "Version 0.1.0". */
+    fun versionLabel(versionName: String): String = "Version $versionName"
 }

@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "sequence": 8,
+  "recorded_at": "2026-12-09T15:25:22.897Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D004",
+    "worker_id": "W-critic",
+    "mode": "resume",
+    "role": "kordrun:plan-critic",
+    "runtime_id": "af929ae1bd07ebdc9",
+    "profile": null,
+    "phase": "critique",
+    "group": "G2",
+    "dependencies": [],
+    "ownership": [
+      "READ ONLY"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/004-critic-resume-prompt.md",
+    "reason": null,
+    "profile_evidence": {
+      "schema": 1,
+      "role": "plan-critic",
+      "config_record": 1,
+      "configured": {
+        "model": "opus",
+        "effort": "xhigh",
+        "max_turns": 25
+      },
+      "effective": {
+        "model": "opus",
+        "effort": "xhigh",
+        "max_turns": 25
+      },
+      "installed": {
+        "model": "opus",
+        "effort": "xhigh",
+        "max_turns": 25
+      },
+      "requested": null,
+      "in_effect_from": "D003",
+      "in_effect": {
+        "model": {
+          "value": "opus",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "xhigh",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 25,
+          "via": "definition"
+        }
+      },
+      "warnings": [],
+      "profile_change": null
+    }
+  },
+  "evidence": {
+    "path": "agents/004-critic-resume-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "f3b38e357b52ec2a86a9ea5567b52d8278331f400b1ff0c16a0199d5e5bd6318"
+  }
+}

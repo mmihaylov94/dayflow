@@ -1,0 +1,210 @@
+{
+  "schema_version": 1,
+  "kind": "kordrun-verification",
+  "task_id": "2026-12-09-pilot-old-profile-version",
+  "project_id": "dayflow",
+  "configuration": {
+    "record_sequence": 1,
+    "resolution_path": "config/001-resolution.json",
+    "resolution_sha256": "b668044e96cd92772f2f00bd181ed574fca067ea7aeedbcf53fc38e396469a37",
+    "project_sha256": "fd3a7333a2a5baf316154edd112c927fe9f081ad9466f7147a4496fc7596589e",
+    "shared_label": "shared:0.1.0-dev.0",
+    "shared_sha256": "16f0421ae139b606425244fa916662d53d44ddfda6b9f691481bea86e2e65bde",
+    "platform": "windows"
+  },
+  "content": {
+    "manifest_path": "evidence/003-content.json",
+    "fingerprint": "049bdf7b047046408fbd30183fdcc2e0a3ce6bfff73645b9e972743fdc94174e",
+    "after_manifest_path": null
+  },
+  "shell": "posix",
+  "shell_detail": null,
+  "decisions": {
+    "schema_version": 1,
+    "rules": [
+      {
+        "id": "shared-kotlin",
+        "applies": true,
+        "reason": "PlannerText gains versionLabel formatting in commonMain with a commonTest host test; shared sources must stay free of Android references."
+      },
+      {
+        "id": "storage",
+        "applies": false,
+        "reason": "No repository, schema, Room or persisted-state change; the version is a host-supplied constant."
+      },
+      {
+        "id": "shared-ui",
+        "applies": true,
+        "reason": "Shared ProfileScreen and App signatures and the Profile layout change."
+      },
+      {
+        "id": "gradle-config",
+        "applies": true,
+        "reason": "androidApp/build.gradle.kts enables buildFeatures.buildConfig; full build also compiles the device tests touched by this task."
+      },
+      {
+        "id": "prose",
+        "applies": true,
+        "reason": "README.md, docs/*.md and the prototype HTML change alongside the code; reviewed for facts and links by the independent code reviewer and docs drafter."
+      }
+    ],
+    "manual_acceptance": [
+      {
+        "id": "android-ui",
+        "applies": true,
+        "reason": "Visible Profile UI change (caption, color, centering, TalkBack semantics); exercised on emulator-5554 with screenshots, dump and the Profile device-test class."
+      }
+    ],
+    "docs": [
+      {
+        "path": "docs/ROADMAP.md",
+        "applies": false,
+        "reason": "No scope or milestone change; the caption sits inside the existing Profile page."
+      },
+      {
+        "path": "docs/IMPLEMENTATION_PLAN.md",
+        "applies": true,
+        "reason": "App implementation and verification guidance; checked for Profile wording."
+      },
+      {
+        "path": "docs/DATA_MODEL.md",
+        "applies": false,
+        "reason": "No data model or storage change."
+      },
+      {
+        "path": "docs/ARCHITECTURE.md",
+        "applies": true,
+        "reason": "App platform-slot signature gains versionName and MainActivity wiring passes BuildConfig.VERSION_NAME."
+      },
+      {
+        "path": "docs/DESIGN.md",
+        "applies": true,
+        "reason": "Android UI change to the Profile page design reference."
+      },
+      {
+        "path": "docs/CI.md",
+        "applies": false,
+        "reason": "No CI workflow or required-check change."
+      }
+    ],
+    "additional_commands": [],
+    "extra_args": {}
+  },
+  "selection": {
+    "runner": "single-sequential",
+    "commands": [
+      {
+        "command_id": "android-host-tests",
+        "from_rules": [
+          "shared-kotlin",
+          "shared-ui"
+        ],
+        "extra_verification": false,
+        "additional": false,
+        "exclusive_group": "gradle",
+        "cwd": "apps/mobile",
+        "argv_sha256": "9a505eac952b459190cae1cc9d6cfa448495a82d30e4752ead22256dd5d660e8"
+      },
+      {
+        "command_id": "android-shared-check",
+        "from_rules": [
+          "shared-kotlin"
+        ],
+        "extra_verification": false,
+        "additional": false,
+        "exclusive_group": "gradle",
+        "cwd": "apps/mobile",
+        "argv_sha256": "38827483585dfabf5a9e22c8729775c2e6dcceb2608c5a6f5a30f64234a74840"
+      },
+      {
+        "command_id": "android-assemble-debug",
+        "from_rules": [
+          "shared-ui"
+        ],
+        "extra_verification": false,
+        "additional": false,
+        "exclusive_group": "gradle",
+        "cwd": "apps/mobile",
+        "argv_sha256": "bc7ff156d295e59fa262186d00c663d269b2c0d5a2ff71cfc48009a4f800a9d2"
+      },
+      {
+        "command_id": "android-build",
+        "from_rules": [
+          "gradle-config"
+        ],
+        "extra_verification": false,
+        "additional": false,
+        "exclusive_group": "gradle",
+        "cwd": "apps/mobile",
+        "argv_sha256": "c4234c4c1da68cbe285eefc7124fa0d17c349af4cc5b0d6aa5a19563cc72fd64"
+      }
+    ],
+    "review_only": [
+      "prose"
+    ],
+    "exclusive_groups": {
+      "gradle": [
+        "android-host-tests",
+        "android-shared-check",
+        "android-assemble-debug",
+        "android-build"
+      ]
+    }
+  },
+  "results": [
+    {
+      "command_id": "android-host-tests",
+      "sequence": 1,
+      "exit_status": 0,
+      "outcome": "passed",
+      "summary": "BUILD SUCCESSFUL in 4m 28s; JUnit XML: 1824 tests, 0 failures, 0 errors, 0 skipped",
+      "counts": {
+        "tests": 1824,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "command_id": "android-shared-check",
+      "sequence": 2,
+      "exit_status": 0,
+      "outcome": "passed",
+      "summary": "BUILD SUCCESSFUL (up-to-date after the host-test run on the same content)",
+      "counts": null
+    },
+    {
+      "command_id": "android-assemble-debug",
+      "sequence": 3,
+      "exit_status": 0,
+      "outcome": "passed",
+      "summary": "BUILD SUCCESSFUL",
+      "counts": null
+    },
+    {
+      "command_id": "android-build",
+      "sequence": 4,
+      "exit_status": 0,
+      "outcome": "passed",
+      "summary": "BUILD SUCCESSFUL in 6m 28s; includes assembleAndroidDeviceTest",
+      "counts": null
+    }
+  ],
+  "review_only_results": [
+    {
+      "rule_id": "prose",
+      "outcome": "reviewed",
+      "reviewer": "W-review (D007, D011) and W-docs (D008)",
+      "note": "Docs consistent with code and evidence; agents/011-reviewer-rereview-result.md"
+    }
+  ],
+  "manual": [
+    {
+      "id": "android-ui",
+      "status": "satisfied",
+      "evidence_path": "evidence/004-manual-android-ui.md"
+    }
+  ],
+  "additional_checks": [],
+  "reuse": null
+}

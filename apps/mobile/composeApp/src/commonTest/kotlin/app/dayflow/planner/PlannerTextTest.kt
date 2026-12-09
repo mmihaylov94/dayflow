@@ -179,4 +179,12 @@ class PlannerTextTest {
             PlannerText.tickAnnouncement("Charger", checked = false, parentCompleted = false),
         )
     }
+
+    // Profile version caption (AC-TF11, D-75)
+
+    @Test
+    fun theVersionLabelIsTheWordVersionBeforeTheVersionName() {
+        assertEquals("Version 0.1.0", PlannerText.versionLabel("0.1.0"))
+        assertEquals("Version 1.2.0-beta.1", PlannerText.versionLabel("1.2.0-beta.1"))
+    }
 }

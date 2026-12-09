@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "sequence": 17,
+  "recorded_at": "2026-12-09T15:37:11.245Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D008",
+    "worker_id": "W-docs",
+    "mode": "new",
+    "role": "kordrun:docs-updater",
+    "runtime_id": null,
+    "profile": null,
+    "phase": "review",
+    "group": "G4",
+    "dependencies": [],
+    "ownership": [
+      "READ ONLY"
+    ],
+    "snapshot": "a0a9396e9d87b309804896d229cad42f888feefb021f30fcccb32f4d0cf0d1a4",
+    "prompt_path": "agents/008-docs-drafter-prompt.md",
+    "reason": null,
+    "profile_evidence": {
+      "schema": 1,
+      "role": "docs-updater",
+      "config_record": 1,
+      "configured": {
+        "model": "sonnet",
+        "effort": "medium",
+        "max_turns": 30
+      },
+      "effective": {
+        "model": "sonnet",
+        "effort": "medium",
+        "max_turns": 30
+      },
+      "installed": {
+        "model": "sonnet",
+        "effort": "medium",
+        "max_turns": 30
+      },
+      "requested": {
+        "model": {
+          "value": "sonnet",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "medium",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 30,
+          "via": "definition"
+        }
+      },
+      "in_effect_from": null,
+      "in_effect": null,
+      "warnings": [],
+      "profile_change": null
+    }
+  },
+  "evidence": {
+    "path": "agents/008-docs-drafter-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "32ce2eb202876ce8323423273e6161c9231ae6811b98d54b306b4c6521040662"
+  }
+}

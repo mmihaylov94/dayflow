@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "sequence": 20,
+  "recorded_at": "2026-12-09T15:53:02.789Z",
+  "event": {
+    "type": "dispatch",
+    "dispatch_id": "D009",
+    "worker_id": "W-tests",
+    "mode": "resume",
+    "role": "kordrun:test-writer",
+    "runtime_id": "aa2e943a53848a14f",
+    "profile": null,
+    "phase": "repair",
+    "group": "G5",
+    "dependencies": [],
+    "ownership": [
+      "see reviews/002-review-dispositions.md"
+    ],
+    "snapshot": "WRITING",
+    "prompt_path": "agents/009-test-writer-repair-prompt.md",
+    "reason": null,
+    "profile_evidence": {
+      "schema": 1,
+      "role": "test-writer",
+      "config_record": 1,
+      "configured": {
+        "model": "sonnet",
+        "effort": "high",
+        "max_turns": 60
+      },
+      "effective": {
+        "model": "sonnet",
+        "effort": "high",
+        "max_turns": 60
+      },
+      "installed": {
+        "model": "sonnet",
+        "effort": "high",
+        "max_turns": 60
+      },
+      "requested": null,
+      "in_effect_from": "D006",
+      "in_effect": {
+        "model": {
+          "value": "sonnet",
+          "via": "parameter"
+        },
+        "effort": {
+          "value": "high",
+          "via": "parameter"
+        },
+        "max_turns": {
+          "value": 60,
+          "via": "definition"
+        }
+      },
+      "warnings": [],
+      "profile_change": null
+    }
+  },
+  "evidence": {
+    "path": "agents/009-test-writer-repair-prompt.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "c3b1f0e0f9a4a908bc1e6cca8b3e895c843fcc0b13836bc6736c437ebe0ccf60"
+  }
+}
