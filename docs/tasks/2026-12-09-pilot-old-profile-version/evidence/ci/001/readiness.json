@@ -1,0 +1,262 @@
+{
+  "kind": "kordrun-ci-readiness",
+  "schema_version": 1,
+  "decision": "pending",
+  "ready": false,
+  "ci_state": "success",
+  "head": {
+    "intended": "feeb1485c436ba658b4d16b82cb5b70c243a535e",
+    "pr": "feeb1485c436ba658b4d16b82cb5b70c243a535e",
+    "recheck": null,
+    "matches": false
+  },
+  "local_head": "feeb1485c436ba658b4d16b82cb5b70c243a535e",
+  "required_set": {
+    "readable": true,
+    "github_required": [
+      "Android checks"
+    ],
+    "requirements": [
+      {
+        "context": "Android checks",
+        "provider_id": 15368,
+        "source": "ruleset"
+      }
+    ],
+    "sources": {
+      "rulesets": {
+        "readable": true,
+        "checks": [
+          "Android checks"
+        ],
+        "ignored_rule_types": [
+          "deletion",
+          "non_fast_forward",
+          "pull_request"
+        ],
+        "uninspectable_rule_types": [],
+        "error": null
+      },
+      "legacy": {
+        "readable": true,
+        "via": "branch",
+        "checks": [],
+        "requirements": [],
+        "error": null
+      }
+    }
+  },
+  "declared": [
+    "Android checks"
+  ],
+  "checks": [
+    {
+      "name": "Android checks",
+      "sources": [
+        "declared",
+        "required",
+        "expected",
+        "actions"
+      ],
+      "state": "success",
+      "satisfied": true,
+      "effect": "ready",
+      "reason": "succeeded",
+      "providers": {
+        "required_ids": [
+          15368
+        ],
+        "matched": 1,
+        "other": 0,
+        "unattributed": 0
+      }
+    }
+  ],
+  "manual": [
+    {
+      "id": "android-ui",
+      "status": "satisfied",
+      "evidence_path": "evidence/004-manual-android-ui.md",
+      "reason": "Emulator-5554 screenshots, dump and ProfileSemanticsAcceptanceTest OK (7 tests); spoken TalkBack not run.",
+      "satisfied": true
+    }
+  ],
+  "carried_gates": [],
+  "verification": {
+    "evidence_path": "evidence/005-verification.json",
+    "status": "current",
+    "verdict": "passed",
+    "evidence_sha256": "31b8b3e5d5887575f63dcdb0229c48be6f48d9ec2960e254ec220f009e66a206",
+    "pending": {
+      "manual": [],
+      "review_only": []
+    }
+  },
+  "inventory": {
+    "files": [
+      ".github/workflows/android-ci.yml"
+    ],
+    "matched_runs": [
+      {
+        "file": ".github/workflows/android-ci.yml",
+        "name": "Dayflow CI",
+        "runs": [
+          {
+            "id": 48346461389,
+            "status": "completed",
+            "conclusion": "success",
+            "url": "https://github.com/mmihaylov94/dayflow/actions/runs/48346461389"
+          }
+        ]
+      }
+    ],
+    "other_runs": [],
+    "workflows": [
+      {
+        "file": ".github/workflows/android-ci.yml",
+        "name": "Dayflow CI",
+        "applicable": true,
+        "expected_checks": [
+          "Android checks"
+        ],
+        "note": null
+      }
+    ],
+    "unresolved": [],
+    "decisions": [],
+    "derived": {
+      "kind": "kordrun-ci-inventory",
+      "head": "feeb1485c436ba658b4d16b82cb5b70c243a535e",
+      "default_branch": "main",
+      "head_branch": "feat/2026-12-09-pilot-old-profile-version",
+      "workflows": [
+        {
+          "file": ".github/workflows/android-ci.yml",
+          "blob_sha": "e920192f38e21c22d1bee9a5cab2410e1a4db462",
+          "scan": {
+            "status": "parsed",
+            "reason_code": null,
+            "detail": null
+          },
+          "name": {
+            "status": "literal",
+            "value": "Dayflow CI"
+          },
+          "triggers": {
+            "status": "derived",
+            "events": [
+              "pull_request"
+            ],
+            "pull_request": {
+              "branches": [
+                "main"
+              ],
+              "types": [
+                "opened",
+                "synchronize",
+                "reopened"
+              ],
+              "paths_filtered": false
+            }
+          },
+          "applicability": {
+            "status": "derived",
+            "applicable": true,
+            "reason_code": "pull-request-default-branch"
+          },
+          "jobs": [
+            {
+              "key": "android",
+              "status": "derived",
+              "check_names": [
+                "Android checks"
+              ],
+              "reason_code": "job-name"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "reasons": [
+    {
+      "effect": "pending",
+      "area": "head",
+      "code": "head-recheck-missing",
+      "message": "re-fetch headRefOid immediately before gh pr ready and evaluate again with head_recheck"
+    }
+  ],
+  "warnings": [],
+  "notes": [],
+  "observed": {
+    "pr": {
+      "head": "feeb1485c436ba658b4d16b82cb5b70c243a535e",
+      "base": "main",
+      "is_draft": true,
+      "state": "OPEN",
+      "url": "https://github.com/mmihaylov94/dayflow/pull/28",
+      "readable": true,
+      "error": null
+    },
+    "head_recheck": null,
+    "rollup": {
+      "readable": true,
+      "error": null,
+      "entries": [
+        {
+          "name": "Android checks",
+          "kind": "CheckRun",
+          "source": "actions",
+          "workflow": "Dayflow CI",
+          "state": "success",
+          "effect": "success"
+        }
+      ]
+    },
+    "runs": {
+      "readable": true,
+      "error": null,
+      "on_head": [
+        {
+          "id": 48346461389,
+          "workflow": "Dayflow CI",
+          "head_sha": "feeb1485c436ba658b4d16b82cb5b70c243a535e",
+          "status": "completed",
+          "conclusion": "success",
+          "effect": "success",
+          "url": "https://github.com/mmihaylov94/dayflow/actions/runs/48346461389"
+        }
+      ],
+      "other_sha_count": 0
+    },
+    "check_runs": {
+      "readable": true,
+      "error": null,
+      "on_head": [
+        {
+          "name": "Android checks",
+          "head_sha": "feeb1485c436ba658b4d16b82cb5b70c243a535e",
+          "status": "completed",
+          "conclusion": "success",
+          "effect": "success",
+          "app_id": 15368,
+          "app_slug": "github-actions"
+        }
+      ],
+      "other_sha_count": 0
+    },
+    "exclusions": [],
+    "workflow_inventory": [
+      {
+        "file": ".github/workflows/android-ci.yml",
+        "name": "Dayflow CI",
+        "applicable": true,
+        "expected_checks": [
+          "Android checks"
+        ],
+        "note": null
+      }
+    ],
+    "branch_tasks": []
+  }
+}

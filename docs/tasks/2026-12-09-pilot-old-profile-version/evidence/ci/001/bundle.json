@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "intended_head": "feeb1485c436ba658b4d16b82cb5b70c243a535e",
+  "base_branch": "main",
+  "pr_view": {"path": "evidence/ci/001/pr_view.json", "exit_status": 0, "stderr_path": "evidence/ci/001/pr_view.stderr"},
+  "run_list": {"path": "evidence/ci/001/run_list.json", "exit_status": 0, "stderr_path": "evidence/ci/001/run_list.stderr"},
+  "head_recheck": null,
+  "rulesets": {"path": "evidence/ci/001/rulesets.json", "exit_status": 0, "stderr_path": "evidence/ci/001/rulesets.stderr"},
+  "branch": {"path": "evidence/ci/001/branch.json", "exit_status": 0, "stderr_path": "evidence/ci/001/branch.stderr"},
+  "branch_protection": null,
+  "check_runs": {"path": "evidence/ci/001/check_runs.json", "exit_status": 0, "stderr_path": "evidence/ci/001/check_runs.stderr"},
+  "decisions": [],
+  "exclusions": [],
+  "manual_acceptance": [{"id": "android-ui", "status": "satisfied", "evidence_path": "evidence/004-manual-android-ui.md", "reason": "Emulator-5554 screenshots, dump and ProfileSemanticsAcceptanceTest OK (7 tests); spoken TalkBack not run."}],
+  "carried_gates": [],
+  "verification": {"evidence_path": "evidence/005-verification.json"}
+}

@@ -32,3 +32,5 @@ Generated from immutable records. Recording times are not runtime start/finish t
 | 2026-12-09T16:12:40.685Z | result | D011 | completed [records/000025.json](../records/000025.json) · [agents/011-reviewer-rereview-result.md](../agents/011-reviewer-rereview-result.md) |
 | 2026-12-09T16:12:53.216Z | checkpoint | — | deliver [records/000026.json](../records/000026.json) |
 | 2026-12-09T16:13:31.405Z | outcome | — | task / completed [records/000027.json](../records/000027.json) · [outcomes/001.md](../outcomes/001.md) |
+| 2026-12-09T16:21:51.477Z | delivery | — | published [records/000028.json](../records/000028.json) · [evidence/006-publication.md](../evidence/006-publication.md) |
+| 2026-12-09T16:22:05.757Z | outcome | — | task / completed [records/000029.json](../records/000029.json) · [outcomes/002.md](../outcomes/002.md) |

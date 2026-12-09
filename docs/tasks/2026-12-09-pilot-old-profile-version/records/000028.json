@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "sequence": 28,
+  "recorded_at": "2026-12-09T16:21:51.477Z",
+  "event": {
+    "type": "delivery",
+    "state": "published",
+    "evidence_path": "evidence/006-publication.md",
+    "head_sha": "feeb1485c436ba658b4d16b82cb5b70c243a535e",
+    "pr_url": "https://github.com/mmihaylov94/dayflow/pull/28",
+    "open_items": [
+      "Required CI (Android checks) on the audit closure head: see the PR body",
+      "PR stays draft by pilot instruction; never marked ready or merged"
+    ]
+  },
+  "evidence": {
+    "path": "evidence/006-publication.md",
+    "algorithm": "sha256-utf8-lf-v1",
+    "sha256": "8edb8cbb4b6c04127854c40f42060efc41a9724dcccf4d61d9287292de8ef12a"
+  }
+}

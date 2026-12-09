@@ -1,10 +1,10 @@
 # Agent execution and token snapshot
 
-Generated: 2026-12-09T16:12:55.588Z. Report: 2cb45274-a29a-49ff-9c97-b0eb350be278. **Provisional.**
+Generated: 2026-12-09T16:22:06.696Z. Report: a5a49593-68a6-4b46-95ea-f8d5bab36216. **Provisional.**
 
-Observed API requests: 244. Total tokens with all fields present: 22271696.
+Observed API requests: 261. Total tokens with all fields present: 26426640.
 
-Observed event span: 3434515 ms. API-request time: 1761568 ms. These are not summed agent/task wall time.
+Observed event span: 3988709 ms. API-request time: 1888656 ms. These are not summed agent/task wall time.
 
 | Task / role | Runtime models | Request effort | Active ms | Requests | Input | Output | Cache read | Cache write | State | Source |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
@@ -14,7 +14,7 @@ Observed event span: 3434515 ms. API-request time: 1761568 ms. These are not sum
 | docs/tasks/2026-12-09-pilot-old-profile-version / kordrun:code-reviewer | claude-opus-5-5 | xhigh | 349206 | 46 | 94 | 29930 | 3336526 | 239420 | stopped | agent:custom |
 | docs/tasks/2026-12-09-pilot-old-profile-version / kordrun:docs-updater | claude-sonnet-5-5 | medium | 30913 | 5 | 10 | 3189 | 59608 | 27376 | stopped | agent:custom |
 | docs/tasks/2026-12-09-pilot-old-profile-version / kordrun:plan-critic | claude-opus-5-5 | xhigh | unavailable | 26 | 54 | 18575 | 1089255 | 62847 | stopped | agent:custom |
-| docs/tasks/2026-12-09-pilot-old-profile-version / coordinator | claude-opus-5-5 | high | unavailable | 87 | 188 | 64159 | 12829526 | 208229 | request_observations | sdk |
+| docs/tasks/2026-12-09-pilot-old-profile-version / coordinator | claude-opus-5-5 | high | unavailable | 104 | 224 | 74519 | 16954379 | 227924 | request_observations | sdk |
 
 ## Dispatch profiles
 
