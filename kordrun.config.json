@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "project": {
     "id": "dayflow",
     "name": "Dayflow"
@@ -32,7 +32,9 @@
         "windows": { "argv": ["./gradlew.bat", "build"] },
         "linux": { "argv": ["./gradlew", "build"] }
       },
-      "exclusive_group": "gradle"
+      "exclusive_group": "gradle",
+      "covers": ["android-host-tests", "android-shared-check"],
+      "expected_minutes": 20
     },
     "android-host-tests": {
       "description": "Shared commonTest and Robolectric database tests on the JVM host; extra arguments such as --tests filters may be appended.",
@@ -42,7 +44,8 @@
         "linux": { "argv": ["./gradlew", ":composeApp:testAndroidHostTest"] }
       },
       "exclusive_group": "gradle",
-      "extra_args": true
+      "extra_args": true,
+      "expected_minutes": 10
     },
     "android-shared-check": {
       "description": "Rejects Android-specific references in shared source sets.",
@@ -51,7 +54,8 @@
         "windows": { "argv": ["./gradlew.bat", ":composeApp:checkSharedSources"] },
         "linux": { "argv": ["./gradlew", ":composeApp:checkSharedSources"] }
       },
-      "exclusive_group": "gradle"
+      "exclusive_group": "gradle",
+      "expected_minutes": 3
     },
     "android-assemble-debug": {
       "description": "Builds the debug APK.",
@@ -60,7 +64,8 @@
         "windows": { "argv": ["./gradlew.bat", ":androidApp:assembleDebug"] },
         "linux": { "argv": ["./gradlew", ":androidApp:assembleDebug"] }
       },
-      "exclusive_group": "gradle"
+      "exclusive_group": "gradle",
+      "expected_minutes": 8
     },
     "android-install-debug": {
       "description": "Installs the debug APK on the selected device; the device serial is chosen per run, not configured.",
@@ -69,7 +74,17 @@
         "windows": { "argv": ["./gradlew.bat", ":androidApp:installDebug"] },
         "linux": { "argv": ["./gradlew", ":androidApp:installDebug"] }
       },
-      "exclusive_group": "gradle"
+      "exclusive_group": "gradle",
+      "expected_minutes": 5
+    },
+    "android-device-smoke": {
+      "description": "Pilot only (Kordrun route pilot branch, never merged): launches the installed debug app on the single connected emulator or device and fails unless its process is running.",
+      "cwd": "apps/mobile",
+      "platforms": {
+        "windows": { "argv": ["adb.exe", "shell", "am start -W -n app.dayflow/.MainActivity && sleep 3 && pidof app.dayflow"] },
+        "linux": { "argv": ["adb", "shell", "am start -W -n app.dayflow/.MainActivity && sleep 3 && pidof app.dayflow"] }
+      },
+      "expected_minutes": 2
     }
   },
   "verification": {
@@ -78,8 +93,13 @@
       { "id": "storage", "applies_when": "Repository, schema or storage changes, including reopen and migration preservation", "commands": ["android-host-tests"] },
       { "id": "shared-ui", "applies_when": "Shared UI or state changes", "commands": ["android-host-tests", "android-assemble-debug"] },
       { "id": "gradle-config", "applies_when": "Gradle, dependency or source-set configuration changes", "commands": ["android-build"] },
-      { "id": "prose", "applies_when": "Prose-only changes", "commands": [], "$comment": "Empty list: diff, link and factual review only." }
+      { "id": "prose", "applies_when": "Prose-only changes", "commands": [], "$comment": "Empty list: diff, link and factual review only." },
+      { "id": "pilot-device-smoke", "applies_when": "Pilot only: Android UI or shared UI changes, after the debug assemble: install and launch the app on the connected emulator", "commands": ["android-install-debug", "android-device-smoke"] }
     ]
+  },
+  "device_acceptance": {
+    "shared_paths": [{ "path": "apps/mobile/composeApp/src/commonMain", "kind": "directory" }],
+    "environment_retry_limit": 2
   },
   "ci": {
     "required_checks": [
