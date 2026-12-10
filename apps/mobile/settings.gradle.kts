@@ -8,7 +8,9 @@ pluginManagement {
             }
         }
         mavenCentral()
-        gradlePluginPortal()
+        maven("https://plugins.gradle.org/m2/") {
+            name = "Gradle Plugin Portal"
+        }
     }
 }
 
