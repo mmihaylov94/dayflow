@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 3,
   "project": {
     "id": "dayflow",
     "name": "Dayflow"
@@ -106,5 +106,6 @@
     { "path": "docs/ARCHITECTURE.md", "when": "Architecture or module-boundary changes; update it alongside changes that affect the architecture (AGENTS.md)" },
     { "path": "docs/DESIGN.md", "when": "Android UI/UX work only; not for tooling or backend-only tasks" },
     { "path": "docs/CI.md", "when": "CI or required-check changes" }
-  ]
+  ],
+  "audit": { "storage": "central", "summary": false }
 }
