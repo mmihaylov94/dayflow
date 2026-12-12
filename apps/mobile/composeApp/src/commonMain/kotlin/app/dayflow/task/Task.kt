@@ -6,6 +6,7 @@ import kotlin.uuid.Uuid
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 
 /** Stable task identifier: a canonical lowercase UUID string, generated once and never changed. */
 @JvmInline
@@ -61,6 +62,56 @@ data class RepeatSchedule(val rule: RepeatRule, val weekdays: Set<DayOfWeek> = e
 }
 
 /**
+ * A task's priority (V2). Persist [id] only; [rank] is the in-memory sort key (High first). Never persist the name or
+ * ordinal.
+ */
+enum class TaskPriority(val id: String, val rank: Int) {
+    HIGH("high", 0),
+    MEDIUM("medium", 1),
+    LOW("low", 2),
+    ;
+
+    companion object {
+        /** Exact, case-sensitive match on [id]; null when unknown. */
+        fun fromId(id: String): TaskPriority? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/**
+ * How a repeat ends (V2). Validated by the write boundary, not here: [AfterCount] may hold an out-of-range count and
+ * [OnDate] a date before the first slot.
+ */
+sealed interface RepeatEnd {
+    /** The repeat has no end. */
+    data object Never : RepeatEnd
+
+    /** The repeat ends on [date], an inclusive local day. */
+    data class OnDate(val date: LocalDate) : RepeatEnd
+
+    /** The repeat ends after [count] slots, the first one included. */
+    data class AfterCount(val count: Int) : RepeatEnd
+}
+
+/** The stored kind of a repeat end in an editor draft. Persist [id] only, never the enum name or ordinal. */
+enum class RepeatEndKind(val id: String) {
+    NEVER("never"),
+    UNTIL("until"),
+    COUNT("count"),
+    ;
+
+    companion object {
+        /** Exact, case-sensitive match on [id]; null when unknown. */
+        fun fromId(id: String): RepeatEndKind? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/** The smallest "After N" count a repeat end accepts. */
+const val MIN_REPEAT_COUNT: Int = 1
+
+/** The largest "After N" count a repeat end accepts. */
+const val MAX_REPEAT_COUNT: Int = 999
+
+/**
  * A task's place in a recurring series. [occurrenceDate] is the row's key within the series; it changes only when the
  * row moves to a new series. [seriesUntil] is the series' last date, inclusive, or null while it repeats indefinitely.
  * [chainContinues] is whether a later piece of the same recurring task (a series split off after this occurrence) is
@@ -69,6 +120,10 @@ data class RepeatSchedule(val rule: RepeatRule, val weekdays: Set<DayOfWeek> = e
  * own series' range, such as completed history past a split; adding a repeat there replaces that piece from this
  * position on, so the editor asks first. [weekdays] are the series' selected days, set for, and only for,
  * [RepeatRule.WEEKDAYS] (the [RepeatSchedule] invariant).
+ *
+ * [end] is how the chain ends as the editor shows it (V2), and [endDate] the chain's effective inclusive last occurrence
+ * date for display ("· ends {date}"): null exactly when [end] is [RepeatEnd.Never], and equal to [RepeatEnd.OnDate.date]
+ * for a date end.
  */
 data class Occurrence(
     val seriesId: SeriesId,
@@ -78,6 +133,8 @@ data class Occurrence(
     val chainContinues: Boolean = false,
     val chainActiveAfter: Boolean = false,
     val weekdays: Set<DayOfWeek> = emptySet(),
+    val end: RepeatEnd = RepeatEnd.Never,
+    val endDate: LocalDate? = null,
 ) {
     /** The series' repeat as a draft carries it; construction enforces the [RepeatSchedule] invariant. */
     val schedule: RepeatSchedule get() = RepeatSchedule(rule, weekdays)
@@ -85,6 +142,12 @@ data class Occurrence(
     init {
         require((rule == RepeatRule.WEEKDAYS) == weekdays.isNotEmpty()) {
             "Weekdays must be set for, and only for, the weekdays rule (rule ${rule.id}, ${weekdays.size} days)"
+        }
+        require((end == RepeatEnd.Never) == (endDate == null)) {
+            "An end date is set for, and only for, a repeat that ends (end $end, end date $endDate)"
+        }
+        require(end !is RepeatEnd.OnDate || end.date == endDate) {
+            "A date end's end date is its date (end $end, end date $endDate)"
         }
     }
 
@@ -100,12 +163,13 @@ data class Occurrence(
 /**
  * A stored task. [completedAt] is the only completion state: null means incomplete.
  * Instants are UTC with millisecond precision; [weekStart] is the assigned calendar week, or null while the task is in
- * the Inbox (never for a task linked to a series), and [dueDate] the optional local-date deadline, independent of the
- * week. [occurrence] is set when the task belongs to a recurring series. [reminderAt] is the optional reminder, a local
- * wall-clock date and time at minute precision, independent of the week and the deadline. [reopenedAt] is when the
- * task was last reopened (its completion cleared), or null if it never was; only a reopen sets it (F1-1).
- * [contentMode] is what the Notes slot stores (U-2); [checklistProgress] is set for a checklist task and null for a
- * notes task.
+ * the Inbox (never for a task linked to a series), and [dueDate] the planned day (V2; the v1.1 deadline), an optional
+ * local date independent of the week. [occurrence] is set when the task belongs to a recurring series. [reminderAt] is
+ * the optional reminder, a local wall-clock date and time at minute precision, independent of the week and the
+ * deadline. [reopenedAt] is when the task was last reopened (its completion cleared), or null if it never was; only a
+ * reopen sets it (F1-1). [contentMode] is what the Notes slot stores (U-2); [checklistProgress] is set for a checklist
+ * task and null for a notes task. [priority] is the task's priority (V2, Medium by default). [plannedTime] is the
+ * wall-clock time on the planned day [dueDate], at minute precision; null without a day.
  */
 data class Task(
     val id: TaskId,
@@ -122,6 +186,8 @@ data class Task(
     val reopenedAt: Instant? = null,
     val contentMode: TaskContentMode = TaskContentMode.NOTES,
     val checklistProgress: ChecklistProgress? = null,
+    val priority: TaskPriority = TaskPriority.MEDIUM,
+    val plannedTime: LocalTime? = null,
 ) {
     /** The persisted catalog key of [category]. */
     val categoryId: String get() = category.id
@@ -143,6 +209,9 @@ data class Task(
  *
  * A repeat's deadline is optional (schema v7): an undated repeat generates undated occurrences ([seriesStart]).
  *
+ * V2: [dueDate] is the planned day. [priority] is the task's priority; [plannedTime] the wall-clock time on the planned
+ * day; [repeatEnd] how the [repeat] ends.
+ *
  * Preconditions, checked by every [app.dayflow.data.TaskOperations] implementation before any write:
  * - a non-null [repeat] requires a non-null [weekStart];
  * - when the save takes the series reminder template from the draft ([takesReminderTemplateFromDraft]), [reminderAt]
@@ -162,6 +231,9 @@ data class TaskDraft(
     val reminderAt: LocalDateTime? = null,
     val contentMode: TaskContentMode = TaskContentMode.NOTES,
     val checklist: List<ChecklistDraftItem> = emptyList(),
+    val priority: TaskPriority = TaskPriority.MEDIUM,
+    val plannedTime: LocalTime? = null,
+    val repeatEnd: RepeatEnd = RepeatEnd.Never,
 )
 
 /**

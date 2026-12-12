@@ -434,6 +434,9 @@ object PlannerText {
         TaskInputError.RepeatNeedsWeek -> "Choose a week for this repeating task."
         TaskInputError.NoWeekdays -> "Choose at least one weekday."
         is TaskInputError.DueOutsideWeek -> deadlineOutsideWeek(error.due, error.week, ranges, dates)
+        // Agent-default copy (V2 Wave 1 placeholder; not yet reachable).
+        is TaskInputError.RepeatEndBeforeFirst -> "Choose an end on or after ${dates.fullDate(error.first)}."
+        is TaskInputError.RepeatCountOutOfRange -> "Enter a number from ${error.min} to ${error.max}."
     }
 
     /** [message]'s snackbar text; weeks are named with [ranges]. */

@@ -220,6 +220,9 @@ fun TaskEditorScreen(
             TaskInputField.WEEK -> week
             TaskInputField.WEEKDAYS -> weekdays
             TaskInputField.DUE_DATE -> dueDate
+            // V2 Wave 1 placeholders; the time row and end controls get their own targets in Wave 2.
+            TaskInputField.TIME -> dueDate
+            TaskInputField.REPEAT_END -> weekdays
             TaskInputField.REMINDER -> reminder
         }
         withFrameNanos { } // Let More (opened with the request) compose and lay out first.

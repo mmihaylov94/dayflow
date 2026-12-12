@@ -4,14 +4,17 @@ import app.dayflow.lists.ListId
 import app.dayflow.task.Category
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.RemovedSubtask
+import app.dayflow.task.RepeatEndKind
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskId
+import app.dayflow.task.TaskPriority
 import app.dayflow.task.WeekStart
 import kotlin.time.Instant
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 
 /**
  * Local storage for the one recoverable task-editor draft (plan revision 003 sections C and D, owner decision Q2): it
@@ -86,6 +89,11 @@ enum class EditorDraftTab(val id: String) {
  *   stored checklist when it loads. Only an edit ([targetTaskId] set) can be pending.
  * - [removedItems] are the subtasks removed in the editor and not yet saved, oldest first (the last is the one Undo
  *   restores next; AC-TF59). A pending draft stores none.
+ * - V2 fields: [priority] (null only for a draft written before schema v10, which inherits on restore; every v10 write
+ *   sets it), [plannedTime] (the time on the planned day [dueDate]), [repeatEndKind] (null only for a pre-v10 draft,
+ *   which inherits the stored occurrence's end on restore; v10 writes [RepeatEndKind.NEVER] when there is no repeat),
+ *   [repeatUntil] (the "Until" date) and [repeatCount] (the "After N" count as typed: null while empty, possibly out of
+ *   range until Save validates it).
  */
 data class EditorDraft(
     val targetTaskId: TaskId?,
@@ -111,6 +119,11 @@ data class EditorDraft(
     val items: List<ChecklistDraftItem>,
     val checklistPending: Boolean = false,
     val removedItems: List<RemovedSubtask> = emptyList(),
+    val priority: TaskPriority? = null,
+    val plannedTime: LocalTime? = null,
+    val repeatEndKind: RepeatEndKind? = null,
+    val repeatUntil: LocalDate? = null,
+    val repeatCount: Int? = null,
 ) {
     init {
         require(!checklistPending || (items.isEmpty() && targetTaskId != null)) {
