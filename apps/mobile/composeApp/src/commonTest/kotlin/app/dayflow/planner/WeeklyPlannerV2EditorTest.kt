@@ -273,7 +273,7 @@ class WeeklyPlannerV2EditorTest {
     }
 
     @Test
-    fun theCountMustBeOneTo999AndKeepsOnlyDigits() = runTest {
+    fun theCountMustBeOneTo999AndKeepsAllDigits() = runTest {
         val vm = viewModel()
         runCurrent()
         vm.startNewTask(Category.WORK_TASKS)
@@ -282,9 +282,9 @@ class WeeklyPlannerV2EditorTest {
         vm.selectRepeatEnd(RepeatEndKind.COUNT)
         vm.toggleMore() // closes More, so the refused Save has to open it
         vm.updateRepeatCount("1a2b34")
-        assertEquals("123", vm.editor.fields.repeatCountText, "digits only, at most three")
+        assertEquals("1234", vm.editor.fields.repeatCountText, "every digit is kept, never shortened (F001 F1)")
 
-        listOf("", "0").forEach { text ->
+        listOf("1234", "", "0").forEach { text ->
             vm.updateRepeatCount(text)
             vm.save()
             assertEquals(0, tasks.createCalls, "\"$text\" is refused")
@@ -386,7 +386,7 @@ class WeeklyPlannerV2EditorTest {
         assertEquals(TaskPriority.HIGH, full.priority)
         assertEquals(LocalTime(7, 15), full.plannedTime)
         assertEquals(RepeatEndKind.COUNT, full.repeatEndKind)
-        assertEquals(12, full.repeatCount)
+        assertEquals(12L, full.repeatCount)
 
         // A process restart restores all of it.
         val restored = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(full), backgroundScope)

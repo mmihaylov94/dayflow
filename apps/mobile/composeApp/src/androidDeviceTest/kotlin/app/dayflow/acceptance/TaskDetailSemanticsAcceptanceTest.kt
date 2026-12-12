@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
@@ -18,14 +19,17 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.TaskId
+import app.dayflow.task.TaskPriority
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.testChecklistItem
 import app.dayflow.testing.testTask
@@ -159,5 +163,29 @@ class TaskDetailSemanticsAcceptanceTest {
         rule.awaitText(PlannerText.SAVE)
         rule.editorField("Title").assertExists()
         assertEquals("Water plants", rule.editorField("Title").editableText())
+    }
+
+    /** F001 F3: one priority line for every value, read once as its text (the arrow is decorative). */
+    @Test
+    fun thePriorityLineIsReadOnceAsItsText() {
+        val fake = FakeTaskOperations().apply {
+            seed(
+                testTask("hi", title = "High task", weekStart = week, priority = TaskPriority.HIGH),
+                testTask("mid", title = "Medium task", weekStart = week),
+                testTask("lo", title = "Low task", weekStart = week, priority = TaskPriority.LOW),
+            )
+        }
+        rule.startApp(fake)
+        rule.waitForIdle()
+        listOf("High task" to TaskPriority.HIGH, "Medium task" to TaskPriority.MEDIUM, "Low task" to TaskPriority.LOW)
+            .forEach { (title, priority) ->
+                openDetails(title)
+                val line = rule.onNodeWithTag(PlannerTestTags.DETAIL_PRIORITY)
+                line.assertIsDisplayed()
+                line.assertTextEquals(PlannerText.priorityDetail(priority))
+                line.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+                rule.onNodeWithContentDescription(PlannerText.BACK).performClick()
+                rule.waitForIdle()
+            }
     }
 }

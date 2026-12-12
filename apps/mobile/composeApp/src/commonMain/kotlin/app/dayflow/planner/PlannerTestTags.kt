@@ -29,6 +29,9 @@ object PlannerTestTags {
     /** The editor's "After" number of occurrences (V2 repeat end). */
     const val REPEAT_END_COUNT = "repeatEndCount"
 
+    /** The details page's priority line (F001 F3): one merged node, spoken as its text. */
+    const val DETAIL_PRIORITY = "detailPriority"
+
     /** A details-page subtask row, a subtask swipe surface. */
     fun subtaskSwipe(id: ChecklistItemId) = "subtaskSwipe:${id.value}"
 

@@ -54,6 +54,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -895,17 +896,20 @@ internal fun CompactTitleLine(task: Task, due: CompactDueLabel?, showsBell: Bool
 /** The row marker of [priority]: an arrow up (High) or down (Low) with its spoken label; nothing for Medium. */
 @Composable
 internal fun PriorityMarker(priority: TaskPriority, tint: Color) {
-    val icon = when (priority) {
-        TaskPriority.HIGH -> PlannerIcons.ArrowUpward
-        TaskPriority.LOW -> PlannerIcons.ArrowDownward
-        TaskPriority.MEDIUM -> return
-    }
+    val icon = priorityMarkerIcon(priority) ?: return
     Icon(
         imageVector = icon,
         contentDescription = PlannerText.priorityLabel(priority),
         tint = tint,
         modifier = Modifier.padding(start = 6.dp, top = 2.dp).size(18.dp),
     )
+}
+
+/** The arrow of [priority]'s marker: up for High, down for Low, none for Medium (rows and the details page). */
+internal fun priorityMarkerIcon(priority: TaskPriority): ImageVector? = when (priority) {
+    TaskPriority.HIGH -> PlannerIcons.ArrowUpward
+    TaskPriority.LOW -> PlannerIcons.ArrowDownward
+    TaskPriority.MEDIUM -> null
 }
 
 /**

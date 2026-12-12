@@ -23,7 +23,6 @@ import app.dayflow.task.ChecklistItemUnchanged
 import app.dayflow.task.ChecklistItemUpdated
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeadlineConflicts
-import app.dayflow.task.MAX_REPEAT_COUNT
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RemovedSubtask
 import app.dayflow.task.RepeatEnd
@@ -1101,11 +1100,15 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * The "After" number as typed: digits only, at most three ([MAX_REPEAT_COUNT] has three digits); other characters
-     * are dropped. Save refuses an empty field, 0 or a number outside 1 to 999 ([TaskInputError.RepeatCountOutOfRange]).
+     * The "After" number as typed or pasted (F001 F1): every digit is kept and anything else (spaces, separators) is
+     * dropped, so " 1,000 " is "1000"; a number is never shortened into another one. An edit that would leave more than
+     * [MAX_COUNT_DIGITS] digits is refused as a whole and the field keeps its text. Save refuses an empty field, 0 and
+     * anything above 999 ([TaskInputError.RepeatCountOutOfRange]).
      */
-    fun updateRepeatCount(text: String) = updateFields {
-        it.copy(repeatCountText = text.filter { c -> c in '0'..'9' }.take(MAX_REPEAT_COUNT.toString().length))
+    fun updateRepeatCount(text: String) {
+        val digits = text.filter { it in '0'..'9' }
+        if (digits.length > MAX_COUNT_DIGITS) return
+        updateFields { it.copy(repeatCountText = digits) }
     }
 
     /**
@@ -2667,8 +2670,9 @@ internal fun EditorFields.withV2From(draft: EditorDraft, task: Task?): EditorFie
             .takeIf { dueDate != null },
         repeatEndKind = draft.repeatEndKind ?: storedEnd.kind,
         repeatUntil = draft.repeatUntil ?: (storedEnd as? RepeatEnd.OnDate)?.date?.takeIf { legacy },
-        repeatCountText = (draft.repeatCount ?: (storedEnd as? RepeatEnd.AfterCount)?.count?.takeIf { legacy })
-            ?.toString() ?: "",
+        repeatCountText = (draft.repeatCount ?: (storedEnd as? RepeatEnd.AfterCount)?.count?.takeIf { legacy }?.toLong())
+            ?.toString()
+            ?: "",
     )
 }
 

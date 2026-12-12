@@ -5,6 +5,7 @@ import app.dayflow.task.Category
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.RemovedSubtask
+import app.dayflow.task.RepeatEndKind
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskId
@@ -307,5 +308,20 @@ class RoomEditorDraftStoreTest {
         assertEquals(emptyList(), store.load()?.removedItems)
         assertEquals(listOf(listOf<String?>("0")), database.rawRows("SELECT COUNT(*) FROM editor_draft_removed_items"))
         assertFailsWith<IllegalArgumentException> { pending.copy(removedItems = listOf(removal(1, "x", 0))) }
+    }
+
+    // F001 F1: the "After N" count is a Long on the same INTEGER column, so long counts survive verbatim.
+    @Test
+    fun longRepeatCountsSurviveReopening() = runTest {
+        listOf(1000L, 3650L, 999_999_999_999_999_999L, Long.MAX_VALUE / 10).forEach { count ->
+            val draft = full.copy(repeatRule = RepeatRule.DAILY, weekdays = emptySet(), repeatEndKind = RepeatEndKind.COUNT, repeatCount = count)
+            store.save(draft)
+            databases.close(database)
+            database = databases.open(name)
+            store = RoomEditorDraftStore(database)
+
+            assertEquals(count, store.load()?.repeatCount, "count $count")
+            assertEquals(listOf(listOf<String?>(count.toString())), database.rawRows("SELECT repeat_count FROM editor_draft"))
+        }
     }
 }
