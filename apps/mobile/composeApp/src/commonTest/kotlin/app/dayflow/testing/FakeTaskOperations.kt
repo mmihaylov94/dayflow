@@ -11,8 +11,18 @@ import app.dayflow.task.ChecklistItemNotFound
 import app.dayflow.task.ChecklistItemResult
 import app.dayflow.task.ChecklistItemUnchanged
 import app.dayflow.task.ChecklistItemUpdated
+import app.dayflow.task.ChecklistItemDeleted
 import app.dayflow.task.ChecklistProgress
+import app.dayflow.task.ConversionAlreadySaved
+import app.dayflow.task.ConversionSource
+import app.dayflow.task.ConvertSubtaskResult
 import app.dayflow.task.CreateTaskResult
+import app.dayflow.task.DeleteChecklistItemResult
+import app.dayflow.task.DeletedSubtask
+import app.dayflow.task.OpenSubtaskChoice
+import app.dayflow.task.SubtaskConverted
+import app.dayflow.task.TaskNeedsSubtaskChoice
+import app.dayflow.task.openSubtaskCount
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeadlineConflicts
 import app.dayflow.task.DeleteTaskResult
@@ -153,6 +163,29 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         private set
     var moveCalls = 0
         private set
+
+    /** The choices passed to [completeTask], in call order. */
+    val completeChoices = mutableListOf<OpenSubtaskChoice?>()
+
+    /** Calls of [convertSubtaskToTask], and its (source, id) requests in call order. */
+    var convertCalls = 0
+        private set
+    val convertRequests = mutableListOf<Pair<ConversionSource, TaskId>>()
+
+    /** (source, new id) passed to [cloneChecklistItem], in call order. */
+    val cloneItemRequests = mutableListOf<Pair<ChecklistItemId, ChecklistItemId>>()
+
+    /** Ids passed to [deleteChecklistItem], in call order. */
+    val deleteItemRequests = mutableListOf<ChecklistItemId>()
+
+    /** Deleted subtasks passed to [restoreChecklistItem], in call order. */
+    val restoreRequests = mutableListOf<DeletedSubtask>()
+
+    /** When set, [cloneChecklistItem], [deleteChecklistItem] and [restoreChecklistItem] wait for it first. */
+    var subtaskActionGate: CompletableDeferred<Unit>? = null
+
+    /** Thrown, one per call, by the subtask actions after their gate and before any read or write. */
+    val subtaskActionFailures = ArrayDeque<Throwable>()
 
     /** (ids, week) passed to [moveTasks], in call order. */
     val moveRequests = mutableListOf<Pair<Set<TaskId>, WeekStart?>>()
@@ -377,10 +410,10 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
     }
 
     /**
-     * Completes [id] for a linked List item ([FakeListOperations]) exactly as [completeTask] does, but without counting
-     * as a planner call, without the planner's gate and without its queued failures.
+     * Completes [id] for a linked List item ([FakeListOperations]) exactly as [completeTask] does with [choice], but
+     * without counting as a planner call, without the planner's gate and without its queued failures.
      */
-    internal fun completeLinked(id: TaskId): TaskChangeResult = applyChange(id, ::completed)
+    internal fun completeLinked(id: TaskId, choice: OpenSubtaskChoice?): TaskChangeResult = completeNow(id, choice)
 
     /** Reopens [id] for a linked List item ([FakeListOperations]); see [completeLinked]. */
     internal fun reopenLinked(id: TaskId): TaskChangeResult = applyChange(id, ::reopened)
@@ -388,10 +421,74 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
     /** Replaces the templates [observeChecklistTemplates] emits; used by [FakeListOperations]. */
     internal fun publishTemplates(value: List<ChecklistTemplate>) = setTemplates(value)
 
-    private fun completed(stored: Task): Task? {
+    private fun completed(stored: Task, choice: OpenSubtaskChoice): Task? {
         if (stored.isCompleted) return null
-        setItems(stored.id, planCompletion(checklists.value[stored.id].orEmpty(), clock.now()))
+        setItems(stored.id, planCompletion(checklists.value[stored.id].orEmpty(), clock.now(), choice))
         return stored.copy(completedAt = clock.now(), updatedAt = clock.now())
+    }
+
+    /** [items] with positions 0..n-1 in the order given. */
+    private fun renumbered(items: List<ChecklistItem>): List<ChecklistItem> =
+        items.mapIndexed { index, item -> item.copy(position = index) }
+
+    /** The task whose checklist holds item [id], with its items in position order; null when no task has it. */
+    private fun ownerOf(id: ChecklistItemId): Pair<TaskId, List<ChecklistItem>>? =
+        checklists.value.entries.firstOrNull { (_, list) -> list.any { it.id == id } }
+            ?.let { (taskId, list) -> taskId to list.sortedBy { it.position } }
+
+    /** Records a subtask action, then honours [subtaskActionGate] and [subtaskActionFailures]. */
+    private suspend fun beginSubtaskAction() {
+        subtaskActionGate?.await()
+        subtaskActionFailures.removeFirstOrNull()?.let { throw it }
+    }
+
+    override suspend fun cloneChecklistItem(id: ChecklistItemId, newId: ChecklistItemId): ChecklistItemResult {
+        cloneItemRequests += id to newId
+        beginSubtaskAction()
+        ownerOf(newId)?.let { (taskId, items) ->
+            return ChecklistItemUnchanged(checkNotNull(find(taskId)), items.first { it.id == newId })
+        }
+        val (taskId, items) = ownerOf(id) ?: return ChecklistItemNotFound(id)
+        val index = items.indexOfFirst { it.id == id } + 1
+        val copy = items[index - 1].copy(
+            id = newId,
+            checkedAt = null,
+            checkedByCompletion = false,
+            sourceListId = null,
+            sourceItemId = null,
+        )
+        val after = renumbered(items.subList(0, index) + copy + items.subList(index, items.size))
+        setItems(taskId, after)
+        val task = replace(checkNotNull(find(taskId)))
+        return ChecklistItemUpdated(task, after.first { it.id == newId })
+    }
+
+    override suspend fun deleteChecklistItem(id: ChecklistItemId): DeleteChecklistItemResult {
+        deleteItemRequests += id
+        beginSubtaskAction()
+        val (taskId, items) = ownerOf(id) ?: return ChecklistItemNotFound(id)
+        val task = checkNotNull(find(taskId))
+        val item = items.first { it.id == id }
+        setItems(taskId, renumbered(items.filterNot { it.id == id }))
+        return ChecklistItemDeleted(replace(task), DeletedSubtask(taskId, item, task.completedAt))
+    }
+
+    override suspend fun restoreChecklistItem(deleted: DeletedSubtask): ChecklistItemResult {
+        restoreRequests += deleted
+        beginSubtaskAction()
+        val item = deleted.item
+        ownerOf(item.id)?.let { (taskId, items) ->
+            return ChecklistItemUnchanged(checkNotNull(find(taskId)), items.first { it.id == item.id })
+        }
+        val task = find(deleted.taskId) ?: return ChecklistItemNotFound(item.id)
+        val items = checklistOf(task.id)
+        val index = item.position.coerceIn(0, items.size)
+        // M3: the flag comes back only while the task is completed with the very completion the delete saw.
+        val flagged = item.checkedByCompletion && task.completedAt != null && task.completedAt == deleted.parentCompletedAt
+        val restored = item.copy(checkedByCompletion = flagged)
+        val after = renumbered(items.subList(0, index) + restored + items.subList(index, items.size))
+        checklists.value = checklists.value + (task.id to after)
+        return ChecklistItemUpdated(replace(task), after.first { it.id == item.id })
     }
 
     private fun reopened(stored: Task): Task? {
@@ -416,15 +513,60 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         savedDrafts += draft
         saveTodays += today
         createIds += id
+        val placement = createPreconditions(draft, today)
+        saveGate?.await()
+        saveFailures.removeFirstOrNull()?.let { throw it }
+        scriptedRejections.removeFirstOrNull()?.let { return it }
+        return createValidated(draft, placement, id)
+    }
+
+    /**
+     * As the repository's conversion (m7): [createTask]'s preconditions, then [saveGate] and [saveFailures]; an [id] that
+     * already exists returns [ConversionAlreadySaved] before anything else; then [scriptedRejections] and validation; then
+     * the task is created and the source item removed from its parent's checklist only while it is still there, in one
+     * step. Never changes the parent's completion.
+     */
+    override suspend fun convertSubtaskToTask(
+        source: ConversionSource,
+        draft: TaskDraft,
+        today: LocalDate,
+        id: TaskId,
+    ): ConvertSubtaskResult {
+        convertCalls++
+        convertRequests += source to id
+        savedDrafts += draft
+        saveTodays += today
+        val placement = createPreconditions(draft, today)
+        saveGate?.await()
+        saveFailures.removeFirstOrNull()?.let { throw it }
+        find(id)?.let { return ConversionAlreadySaved(it) }
+        scriptedRejections.removeFirstOrNull()?.let { return it }
+        when (val created = createValidated(draft, placement, id)) {
+            is TaskInputRejected -> return created
+            is TaskCreated -> Unit
+        }
+        val parentItems = checklists.value[source.parentTaskId]
+        val removes = parentItems?.any { it.id == source.itemId } == true
+        if (removes) {
+            setItems(source.parentTaskId, renumbered(parentItems.orEmpty().filterNot { it.id == source.itemId }))
+            find(source.parentTaskId)?.let(::replace)
+        }
+        return SubtaskConverted(checkNotNull(find(id)), sourceRemoved = removes)
+    }
+
+    /** The preconditions [createTask] checks before its gate, and the row's placement in a new series (null: none). */
+    private fun createPreconditions(draft: TaskDraft, today: LocalDate): Placement? {
         requireRepeatHasWeek(draft)
         requireV2Preconditions(draft)
         requireTemplateInWindow(null, draft, ChangeScope.THIS_OCCURRENCE)
         val placement = draft.repeat?.let { startPlacement(it, draft, today, current = null, storedReminder = null) }
-        val placed = if (placement == null) draft else draft.shiftedByWeeks(placement.weekShift, placement.reminderAt)
         if (placement != null) requireTemplateInWindowOf(placement)
-        saveGate?.await()
-        saveFailures.removeFirstOrNull()?.let { throw it }
-        scriptedRejections.removeFirstOrNull()?.let { return it }
+        return placement
+    }
+
+    /** Validates [draft] and stores it as task [id] at [placement]: [TaskCreated], or [TaskInputRejected]. */
+    private fun createValidated(draft: TaskDraft, placement: Placement?, id: TaskId): CreateTaskResult {
+        val placed = if (placement == null) draft else draft.shiftedByWeeks(placement.weekShift, placement.reminderAt)
         // Notes are validated only in Notes mode (U-2); the repository does the same.
         val result = validateTaskInput(draft.title, draft.categoryId, notesToValidate(draft))
         rejection((result as? TaskInputValidationResult.Invalid)?.errors.orEmpty(), draft, null, placement?.date)
@@ -536,13 +678,10 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         checkNotNull(stored)
         val isChecklist = draft.contentMode == TaskContentMode.CHECKLIST
         val currentItems = checklistOf(id)
-        val newItems = if (isChecklist) itemsFor(id, draft.checklist, currentItems) else emptyList()
-        val inserted = newItems.any { item -> currentItems.none { it.id == item.id } }
-        // I5: a save that adds an item to a completed task reopens it and unticks the items its completion ticked.
-        val reopens = stored.isCompleted && inserted
-        val storedItems = if (reopens) planReopen(newItems) else newItems
+        // D-91 (I5 withdrawn): a save that adds items to a completed task keeps it completed, the new items open.
+        val storedItems = if (isChecklist) itemsFor(id, draft.checklist, currentItems) else emptyList()
         val structureChanged = stored.contentMode != draft.contentMode ||
-            checklistStructure(newItems) != checklistStructure(currentItems)
+            checklistStructure(storedItems) != checklistStructure(currentItems)
         val fields = stored.copy(
             title = input.title,
             category = input.category,
@@ -551,7 +690,6 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             dueDate = draft.dueDate,
             reminderAt = draft.reminderAt?.let(::reminderMinute),
             contentMode = draft.contentMode,
-            completedAt = if (reopens) null else stored.completedAt,
             priority = draft.priority,
             plannedTime = draft.plannedTime?.let(::minuteOf),
         )
@@ -609,11 +747,25 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         return TaskUpdated(replace(edited.copy(updatedAt = clock.now(), checklistProgress = null)))
     }
 
-    override suspend fun completeTask(id: TaskId): TaskChangeResult {
+    /**
+     * As the repository (D-91): missing is [TaskNotFound], completed [TaskUnchanged]; with [choice] null and open items it
+     * writes nothing and returns [TaskNeedsSubtaskChoice]; otherwise it completes with [choice] (Complete all when null).
+     */
+    override suspend fun completeTask(id: TaskId, choice: OpenSubtaskChoice?): TaskChangeResult {
         completeCalls++
+        completeChoices += choice
         changeGate?.await()
         changeFailures.removeFirstOrNull()?.let { throw it }
-        return applyChange(id, ::completed)
+        return completeNow(id, choice)
+    }
+
+    private fun completeNow(id: TaskId, choice: OpenSubtaskChoice?): TaskChangeResult {
+        val stored = find(id) ?: return TaskNotFound(id)
+        if (stored.isCompleted) return TaskUnchanged(stored)
+        val items = checklists.value[id].orEmpty()
+        val open = openSubtaskCount(items)
+        if (choice == null && open > 0) return TaskNeedsSubtaskChoice(stored, open, items.size)
+        return applyChange(id) { completed(it, choice ?: OpenSubtaskChoice.COMPLETE_ALL) }
     }
 
     override suspend fun reopenTask(id: TaskId): TaskChangeResult {

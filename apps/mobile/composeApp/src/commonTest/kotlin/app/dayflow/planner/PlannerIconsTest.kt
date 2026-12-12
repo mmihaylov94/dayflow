@@ -54,6 +54,9 @@ class PlannerIconsTest {
             PlannerIcons.Categories,
             PlannerIcons.Settings,
             PlannerIcons.LogOut,
+            PlannerIcons.ContentCopy,
+            PlannerIcons.NorthEast,
+            PlannerIcons.DragIndicator,
         ).forEach {
             assertEquals(24.dp, it.defaultWidth, "${it.name} width")
             assertEquals(24.dp, it.defaultHeight, "${it.name} height")

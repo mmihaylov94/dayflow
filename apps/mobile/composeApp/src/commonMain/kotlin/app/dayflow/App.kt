@@ -27,6 +27,7 @@ import app.dayflow.planner.HistoryScreen
 import app.dayflow.planner.InboxScreen
 import app.dayflow.planner.LocalShortcutGestureGuard
 import app.dayflow.planner.LocalTaskDateFormat
+import app.dayflow.planner.OpenSubtasksDialog
 import app.dayflow.planner.rememberShortcutGestureGuard
 import app.dayflow.planner.shortcutGestureGuard
 import app.dayflow.planner.LocalWeekRangeFormat
@@ -325,6 +326,7 @@ private fun PlannerRoot(
                 onSelectRepeatEnd = viewModel::selectRepeatEnd,
                 onOpenRepeatEndPicker = viewModel::openRepeatEndPicker,
                 onRepeatCountChange = viewModel::updateRepeatCount,
+                onMoveSubtask = viewModel::moveSubtask,
             ),
         )
     } else if (detail != null) {
@@ -338,6 +340,10 @@ private fun PlannerRoot(
             onTick = viewModel::setChecklistItemChecked,
             onTickAnnounced = viewModel::acknowledgeTickAnnouncement,
             onRetryChecklist = viewModel::retryDetailChecklist,
+            onCloneSubtask = viewModel::cloneSubtask,
+            onConvertSubtask = viewModel::convertSubtask,
+            onDeleteSubtask = viewModel::deleteSubtask,
+            onUndoSubtaskDelete = viewModel::undoSubtaskDelete,
         )
     } else {
         when (state.destination) {
@@ -373,6 +379,10 @@ private fun PlannerRoot(
                 onRetryDueOverview = viewModel::retryDueOverview,
                 onSelectTab = viewModel::selectTab,
                 onSwipeWeek = viewModel::swipeToWeek,
+                onCloneTask = viewModel::cloneTask,
+                onToggleDueTodayCollapsed = viewModel::toggleDueTodayCollapsed,
+                onChooseOpenSubtasks = viewModel::chooseOpenSubtasks,
+                onCancelOpenSubtasks = viewModel::cancelOpenSubtasks,
             )
             PlannerDestination.Inbox -> InboxScreen(
                 state = state,
@@ -400,6 +410,12 @@ private fun PlannerRoot(
                 onClearConflictDeadlines = viewModel::clearConflictDeadlines,
                 onCancelConflict = viewModel::cancelConflict,
                 onSelectTab = viewModel::selectTab,
+                onCloneTask = viewModel::cloneTask,
+                onRequestDelete = viewModel::requestDelete,
+                onDismissDelete = viewModel::dismissDelete,
+                onConfirmDelete = viewModel::confirmDelete,
+                onChooseOpenSubtasks = viewModel::chooseOpenSubtasks,
+                onCancelOpenSubtasks = viewModel::cancelOpenSubtasks,
             )
             PlannerDestination.Profile -> ProfileScreen(
                 snackbarHostState = snackbarHostState,
@@ -442,16 +458,28 @@ private fun PlannerRoot(
                 onRetry = viewModel::retryHistory,
                 onOpenTask = viewModel::openTask,
             )
-            PlannerDestination.Lists -> ListsDestination(
-                viewModel = listsViewModel,
-                snackbarHostState = snackbarHostState,
-                backHandler = backHandler,
-                overviewListState = listsOverviewListState,
-                detailListState = listDetailListState,
-                importListState = importListState,
-                onExit = viewModel::navigateBack,
-                onOpenTask = viewModel::openTaskInPlace,
-            )
+            PlannerDestination.Lists -> {
+                ListsDestination(
+                    viewModel = listsViewModel,
+                    snackbarHostState = snackbarHostState,
+                    backHandler = backHandler,
+                    overviewListState = listsOverviewListState,
+                    detailListState = listDetailListState,
+                    importListState = importListState,
+                    onExit = viewModel::navigateBack,
+                    onOpenTask = viewModel::openTaskInPlace,
+                )
+                // Checking off a list item whose linked task has open subtasks asks first (D-91, AC-TA37). Drawn here
+                // because ListsDestination passes the list detail screen a fixed set of actions.
+                listsState.subtaskChoice?.let { prompt ->
+                    OpenSubtasksDialog(
+                        open = prompt.open,
+                        total = prompt.total,
+                        onChoose = listsViewModel::chooseOpenSubtasks,
+                        onCancel = listsViewModel::cancelOpenSubtasks,
+                    )
+                }
+            }
         }
     }
 }

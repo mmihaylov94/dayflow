@@ -24,7 +24,7 @@ data class TaskUnchanged(val task: Task) : EditTaskResult, TaskChangeResult
  * Input failed [validateTaskInput] or [validateTaskDraft]; nothing was written. [errors] is non-empty, ordered by
  * [TaskInputField] (TITLE, CATEGORY, NOTES, CHECKLIST, DUE_DATE).
  */
-data class TaskInputRejected(val errors: List<TaskInputError>) : CreateTaskResult, EditTaskResult
+data class TaskInputRejected(val errors: List<TaskInputError>) : CreateTaskResult, EditTaskResult, ConvertSubtaskResult
 
 /** No task with [id] exists. Nothing was created. */
 data class TaskNotFound(val id: TaskId) : EditTaskResult, TaskChangeResult, DeleteTaskResult
@@ -56,5 +56,33 @@ data class ChecklistItemUpdated(val task: Task, val item: ChecklistItem) : Check
 /** The item was already in the requested state, so nothing was written. */
 data class ChecklistItemUnchanged(val task: Task, val item: ChecklistItem) : ChecklistItemResult
 
-/** No checklist item with [id] exists. Nothing was written. */
-data class ChecklistItemNotFound(val id: ChecklistItemId) : ChecklistItemResult
+/** No checklist item with [id] exists (or, for a restore, its task is gone). Nothing was written. */
+data class ChecklistItemNotFound(val id: ChecklistItemId) : ChecklistItemResult, DeleteChecklistItemResult
+
+/**
+ * A manual completion was asked without a choice while [open] of [total] checklist items are open (D-91, AC-TA42):
+ * nothing was written; the caller asks "Complete open subtasks too?" and completes again with the answer. [task] is
+ * the row as stored.
+ */
+data class TaskNeedsSubtaskChoice(val task: Task, val open: Int, val total: Int) : TaskChangeResult
+
+/** Outcome of deleting one checklist item on the details page (AC-TA16). */
+sealed interface DeleteChecklistItemResult
+
+/**
+ * The item was deleted and the remaining positions renumbered; the task's completion is unchanged (AC-TA18). [task] is
+ * the row as stored after it and [deleted] the Undo record.
+ */
+data class ChecklistItemDeleted(val task: Task, val deleted: DeletedSubtask) : DeleteChecklistItemResult
+
+/** Outcome of saving a new task converted from a subtask (AC-TA23 to AC-TA27). */
+sealed interface ConvertSubtaskResult
+
+/**
+ * The new [task] was created. [sourceRemoved] is whether the source item was deleted in the same transaction; false when
+ * it no longer existed or no longer belonged to the parent, so only the task was written (AC-TA27).
+ */
+data class SubtaskConverted(val task: Task, val sourceRemoved: Boolean) : ConvertSubtaskResult
+
+/** A task with the pre-generated id already exists (a repeated Save, AC-TA25); nothing was written. */
+data class ConversionAlreadySaved(val task: Task) : ConvertSubtaskResult

@@ -17,13 +17,23 @@ import app.dayflow.task.ChecklistItemResult
 import app.dayflow.task.ChecklistItemUnchanged
 import app.dayflow.task.ChecklistItemUpdated
 import app.dayflow.task.ChecklistItem
+import app.dayflow.task.ChecklistItemDeleted
+import app.dayflow.task.ConversionAlreadySaved
+import app.dayflow.task.ConversionSource
+import app.dayflow.task.ConvertSubtaskResult
 import app.dayflow.task.CreateTaskResult
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeadlineConflicts
+import app.dayflow.task.DeleteChecklistItemResult
 import app.dayflow.task.DeleteTaskResult
+import app.dayflow.task.DeletedSubtask
 import app.dayflow.task.EditTaskResult
 import app.dayflow.task.MoveTasksResult
 import app.dayflow.task.Occurrence
+import app.dayflow.task.OpenSubtaskChoice
+import app.dayflow.task.SubtaskConverted
+import app.dayflow.task.TaskNeedsSubtaskChoice
+import app.dayflow.task.openSubtaskCount
 import app.dayflow.task.MAX_REPEAT_COUNT
 import app.dayflow.task.MIN_REPEAT_COUNT
 import app.dayflow.task.ReminderTemplate
@@ -137,7 +147,9 @@ import kotlinx.datetime.plus
  * ([TaskChecklistDao.deleteOrphans]).
  *
  * Completion: every complete and reopen goes through [TaskCompletionWriter] inside this repository's transaction
- * (U-1, I1 to I5): completing ticks and flags the outstanding items, reopening unticks the flagged ones.
+ * (U-1, I1 to I4, D-91): a manual completion with open items needs the user's [OpenSubtaskChoice] (Complete all ticks
+ * and flags the outstanding items, Keep subtasks open ticks none), reopening unticks the flagged ones. Subtask clone,
+ * delete, restore and conversion never write a completion, and a save that adds items no longer reopens (I5 withdrawn).
  */
 class TaskRepository internal constructor(
     private val database: DayflowDatabase,
@@ -288,6 +300,30 @@ class TaskRepository internal constructor(
      * outside 1..999 too ([TaskInputError.RepeatCountOutOfRange]), with nothing written.
      */
     override suspend fun createTask(draft: TaskDraft, today: LocalDate, id: TaskId): CreateTaskResult {
+        val prepared = when (val result = prepareNewTask(draft, today)) {
+            is NewTaskRejected -> return result.rejection
+            is NewTask -> result
+        }
+        return writeTransaction {
+            insertNewTask(id, prepared, clock.nowForStorage().toStorage())
+            TaskCreated(checkNotNull(find(id.value)))
+        }
+    }
+
+    /** What [prepareNewTask] decided before any write: the task to insert, or its rejection. */
+    private sealed interface NewTaskPlan
+
+    /** A valid new task: its validated, placed [details], its series [plan] (null without a repeat) and [template]. */
+    private class NewTask(val details: Details, val plan: NewSeriesPlan?, val template: ReminderTemplate?) : NewTaskPlan
+
+    private class NewTaskRejected(val rejection: TaskInputRejected) : NewTaskPlan
+
+    /**
+     * The checks and planning of a create, run before any transaction ([createTask] and [convertSubtaskToTask], m7):
+     * the draft preconditions and the template window throw first (C-8), then the series is planned with [today] and the
+     * draft validated. Reads and writes nothing.
+     */
+    private fun prepareNewTask(draft: TaskDraft, today: LocalDate): NewTaskPlan {
         requireDraftPreconditions(draft)
         requireTemplateInWindow(stored = null, draft, ChangeScope.THIS_OCCURRENCE)
         // A count validation refuses is planned as no end: the row's slot is the same, so the reminder-window
@@ -300,23 +336,62 @@ class TaskRepository internal constructor(
         val placed = draft.shiftedByWeeks(weekShift, startReminder(weekShift, draft.dueDate, draft.reminderAt, null))
         val template = plan?.let { requireSeriesTemplate(placed.reminderAt, placed.dueDate ?: it.rowDate) }
         val input = when (val result = validateDraft(draft, stored = null, firstSlot = plan?.rowDate)) {
-            is Rejected -> return result.rejection
+            is Rejected -> return NewTaskRejected(result.rejection)
             is Accepted -> result.input
         }
-        val details = Details(input, placed)
+        return NewTask(Details(input, placed), plan, template)
+    }
+
+    /**
+     * Inserts the [prepared] task as [id] at [now] inside the caller's write transaction; opens none itself, so a caller
+     * may combine it with other writes ([convertSubtaskToTask], m7). Stores the series and its template items when it
+     * repeats, the row, its items unchecked, and a Daily or Choose-days series' first week. A reused id throws.
+     */
+    private suspend fun insertNewTask(id: TaskId, prepared: NewTask, now: Long) {
+        val details = prepared.details
+        val plan = prepared.plan
+        val series = plan?.let {
+            newSeries(details, it, generatedThrough = it.initialRange.upper, now = now, template = prepared.template)
+        }
+        if (series != null) {
+            dao.insertSeries(series)
+            insertSeriesItems(series.id, details.checklist, now)
+        }
+        dao.insert(newTaskRow(id, details, series?.id, plan?.rowDate, now))
+        insertItems(id, details.checklist.withIndex(), now)
+        if (series != null && plan != null && plan.generatesFirstWeek) generate(series, plan.initialRange, now)
+    }
+
+    /**
+     * Creates [draft] as [createTask] does and deletes [source]'s item from its parent in the same immediate write
+     * transaction (AC-TA23, m7): the preconditions and validation are decided first ([prepareNewTask]); inside the
+     * transaction a task [id] that already exists returns [ConversionAlreadySaved] (AC-TA25), a rejection returns
+     * [TaskInputRejected], and otherwise the task is inserted ([insertNewTask]) and the item, when it still exists with
+     * task [ConversionSource.parentTaskId], is deleted and the parent's positions renumbered. No completion is written,
+     * so the parent never completes (AC-TA18). A failure anywhere rolls everything back.
+     */
+    override suspend fun convertSubtaskToTask(
+        source: ConversionSource,
+        draft: TaskDraft,
+        today: LocalDate,
+        id: TaskId,
+    ): ConvertSubtaskResult {
+        val prepared = prepareNewTask(draft, today)
         return writeTransaction {
+            find(id.value)?.let { return@writeTransaction ConversionAlreadySaved(it) }
+            val task = when (prepared) {
+                is NewTaskRejected -> return@writeTransaction prepared.rejection
+                is NewTask -> prepared
+            }
             val now = clock.nowForStorage().toStorage()
-            val series = plan?.let {
-                newSeries(details, it, generatedThrough = it.initialRange.upper, now = now, template = template)
+            insertNewTask(id, task, now)
+            val row = checklistDao.findItem(source.itemId.value)
+            val removes = row != null && row.taskId == source.parentTaskId.value
+            if (removes) {
+                checklistDao.deleteItems(listOf(source.itemId.value))
+                renumberItems(source.parentTaskId.value, checklistDao.findItems(source.parentTaskId.value), now)
             }
-            if (series != null) {
-                dao.insertSeries(series)
-                insertSeriesItems(series.id, details.checklist, now)
-            }
-            dao.insert(newTaskRow(id, details, series?.id, plan?.rowDate, now))
-            insertItems(id, details.checklist.withIndex(), now)
-            if (series != null && plan != null && plan.generatesFirstWeek) generate(series, plan.initialRange, now)
-            TaskCreated(checkNotNull(find(id.value)))
+            SubtaskConverted(checkNotNull(find(id.value)), sourceRemoved = removes)
         }
     }
 
@@ -633,11 +708,22 @@ class TaskRepository internal constructor(
     }
 
     /**
-     * Records the current instant as the completion time and ticks every outstanding checklist item, flagged as ticked
-     * by the completion (U-1). An already completed task is left untouched.
+     * Records the current instant as the completion time (D-91). A missing task is [TaskNotFound] and a completed one
+     * [TaskUnchanged], untouched. With [choice] null and open checklist items nothing is written and the result is
+     * [TaskNeedsSubtaskChoice] (AC-TA42); otherwise [TaskCompletionWriter] completes it with [choice] (Complete all ticks
+     * and flags the open items, U-1; Keep subtasks open changes none), in one immediate write transaction that reads
+     * the items first.
      */
-    override suspend fun completeTask(id: TaskId): TaskChangeResult =
-        updateAndReadBack(id) { completion.complete(id.value, clock.nowForStorage().toStorage()) }
+    override suspend fun completeTask(id: TaskId, choice: OpenSubtaskChoice?): TaskChangeResult = writeTransaction {
+        val stored = find(id.value) ?: return@writeTransaction TaskNotFound(id)
+        if (stored.isCompleted) return@writeTransaction TaskUnchanged(stored)
+        val items = checklistDao.findItems(id.value).map { it.toChecklistItem() }
+        val open = openSubtaskCount(items)
+        if (choice == null && open > 0) return@writeTransaction TaskNeedsSubtaskChoice(stored, open, items.size)
+        val changed = completion.complete(id.value, clock.nowForStorage().toStorage(), choice ?: OpenSubtaskChoice.COMPLETE_ALL)
+        val after = checkNotNull(find(id.value))
+        if (changed > 0) TaskUpdated(after) else TaskUnchanged(after)
+    }
 
     /**
      * Clears the completion time and records the same instant as [Task.reopenedAt], in one statement, and unticks the
@@ -741,7 +827,8 @@ class TaskRepository internal constructor(
             val after = if (plan.completes && !completes) plan.items.map { it.unflagged(id) } else plan.items
             completion.writeTicks(before, after, now)
             when {
-                completes -> completion.complete(taskId, now)
+                // The last open item was just ticked, so the choice has no item to act on (D-53 I1, unchanged by D-91).
+                completes -> completion.complete(taskId, now, OpenSubtaskChoice.COMPLETE_ALL)
                 plan.reopens -> completion.reopen(taskId, now)
             }
             val task = checkNotNull(find(taskId))
@@ -751,6 +838,103 @@ class TaskRepository internal constructor(
 
     private fun ChecklistItem.unflagged(id: ChecklistItemId): ChecklistItem =
         if (this.id == id) copy(checkedByCompletion = false) else this
+
+    /**
+     * Inserts an unchecked, unflagged copy of item [id] (same title, no template source) as [newId] right after it and
+     * renumbers the task's items 0..n-1, in one immediate write transaction (AC-TA15). Writes only
+     * `task_checklist_items`; the task row, its completion and every series template are untouched (AC-TA19, AC-TA20).
+     */
+    override suspend fun cloneChecklistItem(id: ChecklistItemId, newId: ChecklistItemId): ChecklistItemResult =
+        writeTransaction {
+            checklistDao.findItem(newId.value)?.let { existing ->
+                val owner = checkNotNull(find(existing.taskId)) { "Checklist item $newId has no task" }
+                return@writeTransaction ChecklistItemUnchanged(owner, existing.toChecklistItem())
+            }
+            val source = checklistDao.findItem(id.value) ?: return@writeTransaction ChecklistItemNotFound(id)
+            val taskId = source.taskId
+            val now = clock.nowForStorage().toStorage()
+            val items = checklistDao.findItems(taskId)
+            val index = items.indexOfFirst { it.id == source.id } + 1
+            val copy = source.copy(
+                id = newId.value,
+                position = index,
+                checkedAt = null,
+                checkedByCompletion = false,
+                sourceListId = null,
+                sourceItemId = null,
+                createdAt = now,
+                updatedAt = now,
+            )
+            checklistDao.insertItems(listOf(copy))
+            renumberItems(taskId, items.subList(0, index) + copy + items.subList(index, items.size), now)
+            ChecklistItemUpdated(
+                checkNotNull(find(taskId)),
+                checkNotNull(checklistDao.findItem(newId.value)).toChecklistItem(),
+            )
+        }
+
+    /**
+     * Deletes item [id] and renumbers the rest of its task's items, in one immediate write transaction (AC-TA16). The Undo
+     * record keeps the item as stored and the task's `completed_at` then (M3). No completion is written, so a task whose
+     * remaining items are all checked stays open (AC-TA18). Writes only `task_checklist_items` (AC-TA20).
+     */
+    override suspend fun deleteChecklistItem(id: ChecklistItemId): DeleteChecklistItemResult = writeTransaction {
+        val row = checklistDao.findItem(id.value) ?: return@writeTransaction ChecklistItemNotFound(id)
+        val taskId = row.taskId
+        val task = checkNotNull(find(taskId)) { "Checklist item $id has no task" }
+        val now = clock.nowForStorage().toStorage()
+        checklistDao.deleteItems(listOf(id.value))
+        renumberItems(taskId, checklistDao.findItems(taskId), now)
+        ChecklistItemDeleted(
+            task = checkNotNull(find(taskId)),
+            deleted = DeletedSubtask(task.id, row.toChecklistItem(), parentCompletedAt = task.completedAt),
+        )
+    }
+
+    /**
+     * Puts [deleted]'s item back, in one immediate write transaction (AC-TA17): same id, title, tick and template source,
+     * at its old position limited to the current count, the task's items renumbered 0..n-1. The completion flag comes
+     * back only while the task is completed with the very completion the delete saw (M3); otherwise the item returns
+     * unflagged. No completion is written, so an open item restored into a completed task leaves it completed (AC-TA19).
+     */
+    override suspend fun restoreChecklistItem(deleted: DeletedSubtask): ChecklistItemResult = writeTransaction {
+        val item = deleted.item
+        checklistDao.findItem(item.id.value)?.let { existing ->
+            val owner = checkNotNull(find(existing.taskId)) { "Checklist item ${item.id} has no task" }
+            return@writeTransaction ChecklistItemUnchanged(owner, existing.toChecklistItem())
+        }
+        val task = find(deleted.taskId.value) ?: return@writeTransaction ChecklistItemNotFound(item.id)
+        val now = clock.nowForStorage().toStorage()
+        val items = checklistDao.findItems(task.id.value)
+        val index = item.position.coerceIn(0, items.size)
+        val flagged = item.checkedByCompletion && task.completedAt != null && task.completedAt == deleted.parentCompletedAt
+        val restored = TaskChecklistItemEntity(
+            id = item.id.value,
+            taskId = task.id.value,
+            title = item.title,
+            position = index,
+            checkedAt = item.checkedAt?.toStorage(),
+            checkedByCompletion = flagged,
+            sourceListId = item.sourceListId,
+            sourceItemId = item.sourceItemId,
+            createdAt = now,
+            updatedAt = now,
+        )
+        checklistDao.insertItems(listOf(restored))
+        renumberItems(task.id.value, items.subList(0, index) + restored + items.subList(index, items.size), now)
+        ChecklistItemUpdated(
+            checkNotNull(find(task.id.value)),
+            checkNotNull(checklistDao.findItem(item.id.value)).toChecklistItem(),
+        )
+    }
+
+    /** Writes positions 0..n-1 to [ordered] (items of [taskId], in their new order), only where a position changed. */
+    private suspend fun renumberItems(taskId: String, ordered: List<TaskChecklistItemEntity>, now: Long) {
+        ordered.forEachIndexed { position, row ->
+            check(row.taskId == taskId) { "Item ${row.id} is not in task $taskId" }
+            checklistDao.updateStructure(row.id, row.title, position, now)
+        }
+    }
 
     /** Unlinks the list items linked to [task], leaving them checked at its completion time or unchecked. */
     private suspend fun detachListItems(task: Task, now: Long) {
@@ -1260,8 +1444,8 @@ class TaskRepository internal constructor(
      * Applies the draft's checklist to the row's stored items by id (finding 8): ids no longer in it are deleted, new
      * ids are inserted unchecked and unflagged, and existing ids get only their title and position. Never writes a tick
      * or completion flag of an existing item. A notes-mode save has no items, so it deletes every stored one (U-2).
-     * I5: when it inserts an item into a completed task, it then reopens the task through [TaskCompletionWriter], which
-     * unticks the flagged items. It never completes a task (I3). Returns whether any item changed.
+     * It never completes a task (I3) and, since D-91 (Q1 agent default, withdrawing I5), never reopens one: an item added
+     * to a completed task stays open and the task stays completed (AC-TA19). Returns whether any item changed.
      */
     private suspend fun saveChecklist(id: TaskId, details: Details, now: Long): Boolean {
         val storedIds = checklistDao.findItems(id.value).mapTo(mutableSetOf()) { it.id }
@@ -1273,7 +1457,6 @@ class TaskRepository internal constructor(
             checklistDao.updateStructure(item.id.value, item.title, position, now)
         }
         insertItems(id, added, now)
-        if (added.isNotEmpty()) completion.reopen(id.value, now)
         return deleted > 0 || renamed > 0 || added.isNotEmpty()
     }
 

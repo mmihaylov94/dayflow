@@ -8,7 +8,10 @@ import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
+import app.dayflow.task.ConversionSource
 import app.dayflow.task.DeadlineChoice
+import app.dayflow.task.DeletedSubtask
+import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.MAX_REPEAT_COUNT
 import app.dayflow.task.MIN_REPEAT_COUNT
 import app.dayflow.task.Occurrence
@@ -127,6 +130,17 @@ data class WeeklyPlannerUiState(
      * root opens it only when the list still exists (else Lists shows its overview). Cleared by its id.
      */
     val listOpenRequest: ListOpenRequest? = null,
+    /**
+     * The "Complete open subtasks too?" dialog (D-91, AC-TA37): a manual completion found open checklist items and asks
+     * what to do with them; null while hidden. While it shows, completion, delete and clone requests are ignored and the
+     * week does not change (AC-TA44); it clears when its task is no longer shown.
+     */
+    val subtaskChoice: SubtaskChoicePrompt? = null,
+    /**
+     * Whether "Planned today" is collapsed to its header (AC-TA54, AC-TA56): kept for the ViewModel's lifetime, not reset
+     * by a date change and never stored, so a new process shows it expanded.
+     */
+    val isDueTodayCollapsed: Boolean = false,
 ) {
     /** Whether [task]'s row shows the small bell: an unfinished task whose reminder is after [reminderNow]. */
     fun showsReminderBell(task: Task): Boolean = task.hasUpcomingReminder(reminderNow)
@@ -197,6 +211,13 @@ data class TaskDetailState(
     val pendingTicks: Set<ChecklistItemId> = emptySet(),
     /** The polite announcement of the last subtask tick that storage applied (AC-TF55); cleared by its id. */
     val tickAnnouncement: TickAnnouncement? = null,
+    /**
+     * The latest subtask deleted on this page, which the "Subtask deleted" bar's Undo restores (AC-TA16); null while the
+     * bar is hidden. Held in memory only: it goes when the page closes or the process dies.
+     */
+    val deletedSubtask: DeletedSubtask? = null,
+    /** Items whose Clone, Delete or Undo waits for storage; their menu, tick and swipe are off meanwhile (AC-TA14). */
+    val pendingSubtaskActions: Set<ChecklistItemId> = emptySet(),
 ) {
     /** The checklist items in position order, or empty while none is loaded. */
     val items get() = checklist?.items?.sortedBy { it.position }.orEmpty()
@@ -227,6 +248,15 @@ sealed interface SubtaskFocusTarget {
 
 /** Asks Lists to open [listId]; [id] is unique per request. */
 data class ListOpenRequest(val id: Long, val listId: ListId)
+
+/**
+ * The "Complete open subtasks too?" question for task [taskId] titled [title] (AC-TA37): [open] of [total] checklist
+ * items are open. Answered by [WeeklyPlannerViewModel.chooseOpenSubtasks] or [WeeklyPlannerViewModel.cancelOpenSubtasks].
+ */
+data class SubtaskChoicePrompt(val taskId: TaskId, val title: String, val open: Int, val total: Int)
+
+/** A details-page subtask action whose failure a [PlannerMessage.SubtaskActionFailed] Retry repeats. */
+enum class SubtaskAction { CLONE, DELETE, RESTORE }
 
 /**
  * The open week picker (AC-TF5, AC-TF6): [selected] is the chosen week, [month] the month whose Monday-first grid shows.
@@ -587,6 +617,12 @@ data class TaskEditorState(
     val removedSubtasks: List<RemovedSubtask> = emptyList(),
     /** Where focus moves after a removal or Undo; cleared by its id. */
     val subtaskFocusRequest: SubtaskFocusRequest? = null,
+    /**
+     * Set for a new-task editor opened by a subtask's "Convert to task" (AC-TA22): Save creates the task and deletes that
+     * subtask in one write ([app.dayflow.data.TaskOperations.convertSubtaskToTask]). Kept in the recoverable draft and
+     * across a failed Save, so Retry converts.
+     */
+    val conversion: ConversionSource? = null,
 ) {
     /**
      * Whether the "Subtask removed" bar with Undo shows (AC-TF57): something was removed, the checklist has loaded and the
@@ -658,14 +694,6 @@ data class TaskEditorState(
             return items.isNotEmpty() && items.all { isItemChecked(it.id) }
         }
 
-    /** I5: a completed existing task whose draft adds at least one item says that Save reopens it. */
-    val showsReopenNotice: Boolean
-        get() {
-            val stored = task ?: return false
-            if (!stored.isCompleted || fields.contentMode != TaskContentMode.CHECKLIST) return false
-            return fields.savedSubtasks.any { !isStoredItem(it.id) }
-        }
-
     /**
      * Whether "Move to Backlog" is offered: the task has a week, no repeat is set and the task was never part of a series
      * (AC-38).
@@ -730,9 +758,37 @@ data class TaskEditorState(
 sealed interface PlannerMessage {
     val id: Long
 
-    /** Action: Retry. */
-    data class CompletionFailed(override val id: Long, val taskId: TaskId, val title: String, val completed: Boolean) :
-        PlannerMessage
+    /**
+     * Action: Retry, which repeats the request with the same [choice] for open subtasks without asking again (M2); a
+     * request made without a choice ([choice] null) asks if open items exist by then.
+     */
+    data class CompletionFailed(
+        override val id: Long,
+        val taskId: TaskId,
+        val title: String,
+        val completed: Boolean,
+        val choice: OpenSubtaskChoice? = null,
+    ) : PlannerMessage
+
+    /**
+     * "Couldn't clone/delete/restore “{title}”." for a details-page subtask [action] on item [itemId]. Action: Retry,
+     * which repeats it on the same details page (it closes with the page). For a Clone, [newItemId] is the id the failed
+     * write generated for the copy; Retry reuses it, so a write that did land is not copied twice (storage's
+     * "id already exists" no-op). Null for Delete and Restore.
+     */
+    data class SubtaskActionFailed(
+        override val id: Long,
+        val itemId: ChecklistItemId,
+        val title: String,
+        val action: SubtaskAction,
+        val newItemId: ChecklistItemId? = null,
+    ) : PlannerMessage
+
+    /** A conversion saved its task but the source subtask was already gone or moved (AC-TA27). */
+    data class ConvertedSourceGone(override val id: Long) : PlannerMessage
+
+    /** Reading task [taskId]'s checklist for Clone failed; nothing opened. Action: Retry, which clones it again. */
+    data class CloneFailed(override val id: Long, val taskId: TaskId, val title: String) : PlannerMessage
 
     data class TaskMissing(override val id: Long, val title: String) : PlannerMessage
 

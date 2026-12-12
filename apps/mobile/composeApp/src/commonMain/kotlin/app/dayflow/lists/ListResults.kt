@@ -46,6 +46,13 @@ data class ItemDeleted(val id: ListItemId) : ItemResult
 /** No item with [id] exists. Nothing was written. */
 data class ItemNotFound(val id: ListItemId) : ItemResult, ScheduleResult
 
+/**
+ * Checking [item] without a choice would complete its linked task [taskId], which exists, is not completed and has
+ * [open] of [total] checklist items open (D-91, AC-TA42): nothing was written; the caller asks "Complete open subtasks
+ * too?" and checks again with the answer.
+ */
+data class ItemNeedsSubtaskChoice(val item: ListItem, val taskId: TaskId, val open: Int, val total: Int) : ItemResult
+
 /** One task was created from the item and linked to it. */
 data class ItemScheduled(val item: ListItem, val task: Task) : ScheduleResult
 

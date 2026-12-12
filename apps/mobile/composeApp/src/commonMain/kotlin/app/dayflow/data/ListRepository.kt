@@ -9,6 +9,7 @@ import app.dayflow.lists.ImportCandidateOrder
 import app.dayflow.lists.ImportResult
 import app.dayflow.lists.ItemAdded
 import app.dayflow.lists.ItemDeleted
+import app.dayflow.lists.ItemNeedsSubtaskChoice
 import app.dayflow.lists.ItemNotFound
 import app.dayflow.lists.ItemResult
 import app.dayflow.lists.ItemScheduled
@@ -32,10 +33,12 @@ import app.dayflow.lists.ListUpdated
 import app.dayflow.lists.ScheduleResult
 import app.dayflow.lists.validateListText
 import app.dayflow.task.Category
+import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputValidationResult
 import app.dayflow.task.WeekStart
+import app.dayflow.task.openSubtaskCount
 import app.dayflow.task.validateTaskInput
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
@@ -53,7 +56,8 @@ import kotlinx.coroutines.flow.map
  * - A request that matches the stored state writes nothing and returns the `Unchanged` outcome.
  * - Storage exceptions propagate unchanged. It never reads a time zone.
  * - Only [scheduleItem] (inserts one task) and [setItemChecked] on a linked item write `tasks`; the latter completes or
- *   reopens the task through [TaskCompletionWriter], so its checklist follows (U-1).
+ *   reopens the task through [TaskCompletionWriter], so its checklist follows (U-1) and the user's completion choice
+ *   for open subtasks (D-91).
  * - The trip tables kept from schema v5 are never read or written (C-2), not even by [deleteList], so a retained trip
  *   row of a deleted list stays as an orphan.
  */
@@ -64,6 +68,7 @@ class ListRepository internal constructor(
 ) : ListOperations {
     private val dao = database.listDao()
     private val taskDao = database.taskDao()
+    private val checklistDao = database.taskChecklistDao()
     private val completion = TaskCompletionWriter(database)
 
     override fun observeLists(): Flow<List<ListSummary>> =
@@ -200,7 +205,17 @@ class ListRepository internal constructor(
         }
     }
 
-    override suspend fun setItemChecked(id: ListItemId, checked: Boolean): ItemResult = writeTransaction {
+    /**
+     * On an item linked to an existing task, checking completes the task and unchecking reopens it through
+     * [TaskCompletionWriter]. Checking it while the task is not completed and has open checklist items needs [choice]
+     * (D-91): without one nothing is written and [ItemNeedsSubtaskChoice] is returned (m2: only for an existing,
+     * unfinished task). An unlinked item, or one whose link dangles, sets or clears its own check-off as before.
+     */
+    override suspend fun setItemChecked(
+        id: ListItemId,
+        checked: Boolean,
+        choice: OpenSubtaskChoice?,
+    ): ItemResult = writeTransaction {
         val row = dao.findItem(id.value)
         if (row == null) {
             ItemNotFound(id)
@@ -211,8 +226,13 @@ class ListRepository internal constructor(
             val linkedTask = item.link?.taskId
             when {
                 linkedTask != null -> {
+                    if (checked && choice == null && item.link?.completedAt == null) {
+                        val items = checklistDao.findItems(linkedTask.value).map { it.toChecklistItem() }
+                        val open = openSubtaskCount(items)
+                        if (open > 0) return@writeTransaction ItemNeedsSubtaskChoice(item, linkedTask, open, items.size)
+                    }
                     val changed = if (checked) {
-                        completion.complete(linkedTask.value, now)
+                        completion.complete(linkedTask.value, now, choice ?: OpenSubtaskChoice.COMPLETE_ALL)
                     } else {
                         completion.reopen(linkedTask.value, now)
                     }

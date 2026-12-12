@@ -12,6 +12,7 @@ import app.dayflow.lists.ListSummary
 import app.dayflow.lists.ScheduleResult
 import app.dayflow.lists.validateListText
 import app.dayflow.task.Category
+import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
@@ -66,10 +67,13 @@ interface ListOperations {
     suspend fun moveItem(id: ListItemId, toIndex: Int): ItemResult
 
     /**
-     * ItemUpdated | ItemUnchanged | ItemNotFound. On a linked item it completes or reopens the task (D-17 no-ops and
-     * `reopenedAt` as for the planner); otherwise it sets or clears the item's own check-off.
+     * ItemUpdated | ItemUnchanged | ItemNotFound | ItemNeedsSubtaskChoice. On a linked item it completes or reopens the
+     * task (D-17 no-ops and `reopenedAt` as for the planner); otherwise it sets or clears the item's own check-off.
+     * Checking an item whose linked task exists, is not completed and has open checklist items needs [choice] (D-91,
+     * AC-TA42): without one nothing is written and the result is [app.dayflow.lists.ItemNeedsSubtaskChoice]; with one
+     * the task completes as [TaskOperations.completeTask] does with it. A dangling link and unchecking behave as before.
      */
-    suspend fun setItemChecked(id: ListItemId, checked: Boolean): ItemResult
+    suspend fun setItemChecked(id: ListItemId, checked: Boolean, choice: OpenSubtaskChoice? = null): ItemResult
 
     /**
      * ItemScheduled | AlreadyScheduled | ItemNotFound. Creates one task with only the item's title, [category] and

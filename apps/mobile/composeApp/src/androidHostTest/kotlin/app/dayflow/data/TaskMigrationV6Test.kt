@@ -486,8 +486,8 @@ class TaskMigrationV6Test {
         val first = databases.open(name)
         TaskRepository(first, clock).getTask(TaskId(id(1)))
         databases.close(first)
-        // current schema version (10) + 1: a file written by a newer app version than this build knows
-        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 11") }
+        // current schema version (11) + 1: a file written by a newer app version than this build knows
+        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 12") }
 
         val newer = databases.open(name)
         val failure = assertFailsWith<IllegalStateException> {
@@ -497,8 +497,8 @@ class TaskMigrationV6Test {
 
         val reasons = generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.toList()
         assertTrue(
-            reasons.any { it.contains("from 11 to 10") && it.contains("migration", ignoreCase = true) },
-            "expected Room's missing-migration failure from 11 to 10 but got $reasons",
+            reasons.any { it.contains("from 12 to 11") && it.contains("migration", ignoreCase = true) },
+            "expected Room's missing-migration failure from 12 to 11 but got $reasons",
         )
         AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { connection ->
             fun count(sql: String) = connection.prepare(sql).use { statement ->
@@ -510,7 +510,7 @@ class TaskMigrationV6Test {
             assertEquals(itemRows.size.toLong(), count("SELECT COUNT(*) FROM list_items"))
             assertEquals(tripRows.size.toLong(), count("SELECT COUNT(*) FROM checklist_trips"))
             assertEquals(tripItemRows.size.toLong(), count("SELECT COUNT(*) FROM checklist_trip_items"))
-            assertEquals(11L, count("PRAGMA user_version"), "the newer file keeps its version")
+            assertEquals(12L, count("PRAGMA user_version"), "the newer file keeps its version")
         }
     }
 

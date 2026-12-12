@@ -32,7 +32,7 @@ import kotlinx.datetime.TimeZone
 /**
  * The editor's Notes | Subtasks section (AC-TF18, AC-87, AC-93, plan 003 section 8, slice B2): inline subtask rows
  * with one trailing empty row, a new task's template sheet copying items with new ids, retained ids keeping their
- * checks, the U-2 question and the I3 and I5 notices; and ticks, which moved to the task's details page (AC-TF15), with
+ * checks, the U-2 question and the I3 notice (I5 was withdrawn by D-91); and ticks, which moved to the task's details page (AC-TF15), with
  * a failed tick and its Retry.
  */
 class WeeklyPlannerChecklistEditorTest {
@@ -388,7 +388,7 @@ class WeeklyPlannerChecklistEditorTest {
         assertEquals(emptySet(), vm.detail.pendingTicks)
     }
 
-    // I3 and I5
+    // I3 (I5 was withdrawn by D-91)
 
     @Test
     fun keepingOnlyTickedItemsShowsTheI3NoticeAndSavingDoesNotCompleteTheTask() = runTest {
@@ -411,20 +411,19 @@ class WeeklyPlannerChecklistEditorTest {
     }
 
     @Test
-    fun addingAnItemToACompletedTaskShowsTheI5NoticeAndSaveReopensIt() = runTest {
+    fun addingAnItemToACompletedTaskKeepsItCompletedWithTheNewItemOpen() = runTest {
         val vm = vm()
         val done = ticked
         val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread", checkedAt = done)), completedAt = done)
         vm.startEditing(task)
         runCurrent()
-        assertFalse(vm.editor.showsReopenNotice)
 
         vm.addSubtask("Eggs")
-        assertTrue(vm.editor.showsReopenNotice)
         vm.save()
         runCurrent()
 
-        assertNull(tasks.tasks.single().completedAt, "I5")
+        // D-91 withdraws I5: the save keeps the completion and the new item is open.
+        assertEquals(done, tasks.tasks.single().completedAt)
         assertEquals(listOf(true, false), tasks.checklistOf(task.id).map { it.isChecked })
     }
 

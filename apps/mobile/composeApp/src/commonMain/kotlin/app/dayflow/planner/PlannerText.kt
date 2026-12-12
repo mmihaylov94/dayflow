@@ -157,7 +157,6 @@ object PlannerText {
     const val CHECKLIST_LOAD_FAILED = "Couldn't load the checklist."
     const val CHECKLIST_SAVE_BLOCKED = "Try again before saving."
     const val ALL_CHECKED_NOTICE = "Every remaining item is checked. You can complete this task after saving."
-    const val ADDING_REOPENS_NOTICE = "Adding items reopens this task."
     const val REMOVE_NOTES = "Remove the notes?"
     const val REMOVE_AND_SAVE = "Remove and save"
 
@@ -178,6 +177,34 @@ object PlannerText {
     /** The hint revealed while a subtask row is dragged right (AC-TF55): it checks an open item, reopens a checked one. */
     const val SWIPE_CHECK = "Check"
     const val SWIPE_REOPEN = "Reopen"
+
+    // Task and subtask actions (V2 section 2; agent-default copy from the prototype, pending owner review)
+    /** The task and subtask menus' Clone item. */
+    const val CLONE = "Clone"
+    /** The subtask menu's Convert item, also its accessibility action. */
+    const val CONVERT_TO_TASK = "Convert to task"
+    /** A task row's custom accessibility actions (AC-TA5); "Delete task" is [DELETE_TASK]. */
+    const val CLONE_TASK = "Clone task"
+    /** A task row's long-click label (AC-TA5). */
+    const val SHOW_TASK_ACTIONS = "Show task actions"
+    /** A details subtask row's custom accessibility actions (AC-TA21); Convert is [CONVERT_TO_TASK]. */
+    const val CLONE_SUBTASK = "Clone subtask"
+    const val DELETE_SUBTASK = "Delete subtask"
+    /** A details subtask row's long-click label (AC-TA21). */
+    const val SHOW_SUBTASK_ACTIONS = "Show subtask actions"
+    /** The details page's state-driven bar after a subtask Delete, with [UNDO] (AC-TA16). */
+    const val SUBTASK_DELETED = "Subtask deleted"
+    /** The editor's reorder accessibility actions (AC-TA35). */
+    const val MOVE_UP = "Move up"
+    const val MOVE_DOWN = "Move down"
+
+    // Completion with open subtasks (D-91, AC-TA37)
+    const val COMPLETE_OPEN_SUBTASKS_TITLE = "Complete open subtasks too?"
+    const val COMPLETE_ALL = "Complete all"
+    const val KEEP_SUBTASKS_OPEN = "Keep subtasks open"
+
+    /** A conversion whose source subtask was gone (AC-TA27). */
+    const val CONVERTED_SOURCE_GONE = "The original subtask no longer exists. Saved as a new task."
 
     // Planned-day conflicts (section 9)
     const val CHOOSE_DATE = "Choose date"
@@ -301,6 +328,33 @@ object PlannerText {
             false -> "$tick. Task reopened"
         }
     }
+
+    /** The task menu's accessible name: "Task actions for Groceries". */
+    fun taskActionsLabel(title: String): String = "Task actions for $title"
+
+    /** The subtask menu's accessible name: "Subtask actions for Milk". */
+    fun subtaskActionsLabel(title: String): String = "Subtask actions for $title"
+
+    /** The completion dialog's body (AC-TA37): "2 of 3 subtasks are still open." */
+    fun openSubtasksBody(open: Int, total: Int): String =
+        if (total == 1) "$open of 1 subtask is still open." else "$open of $total subtasks are still open."
+
+    /**
+     * An editor subtask row's drag handle name (AC-TA35): "Reorder Milk", or "Reorder Subtask 2" (its 1-based row
+     * [number]) when the title is blank.
+     */
+    fun reorderSubtaskLabel(title: String, number: Int): String =
+        "Reorder ${title.trim().ifEmpty { subtaskLabel(number) }}"
+
+    /**
+     * The polite announcement after a reorder (AC-TA35): "Milk moved to position 2 of 4", with "Subtask n" (its new
+     * 1-based [position]) for a blank title.
+     */
+    fun subtaskMoved(title: String, position: Int, count: Int): String =
+        "${title.trim().ifEmpty { subtaskLabel(position) }} moved to position $position of $count"
+
+    /** The polite announcement after a details-page subtask Delete: "Milk deleted". */
+    fun subtaskDeleted(title: String): String = "$title deleted"
 
     /** The template sheet's confirm button: "Use 4 items", "Use 1 item". */
     fun useItems(count: Int): String = if (count == 1) "Use 1 item" else "Use $count items"
@@ -533,6 +587,13 @@ object PlannerText {
         is PlannerMessage.OpenedTaskMissing -> "This task no longer exists."
         is PlannerMessage.OpenTaskFailed -> "Couldn't open the task."
         is PlannerMessage.ChecklistTickFailed -> "Couldn't update “${shortTitle(message.title)}”."
+        is PlannerMessage.SubtaskActionFailed -> when (message.action) {
+            SubtaskAction.CLONE -> "Couldn't clone “${shortTitle(message.title)}”."
+            SubtaskAction.DELETE -> "Couldn't delete “${shortTitle(message.title)}”."
+            SubtaskAction.RESTORE -> "Couldn't restore “${shortTitle(message.title)}”."
+        }
+        is PlannerMessage.ConvertedSourceGone -> CONVERTED_SOURCE_GONE
+        is PlannerMessage.CloneFailed -> "Couldn't clone “${shortTitle(message.title)}”."
     }
 
     fun messageAction(message: PlannerMessage): String? = when (message) {
@@ -546,6 +607,9 @@ object PlannerText {
         is PlannerMessage.OpenedTaskMissing -> null
         is PlannerMessage.OpenTaskFailed -> RETRY
         is PlannerMessage.ChecklistTickFailed -> RETRY
+        is PlannerMessage.SubtaskActionFailed -> RETRY
+        is PlannerMessage.ConvertedSourceGone -> null
+        is PlannerMessage.CloneFailed -> RETRY
     }
 
     /** "10,234" for 10234. */

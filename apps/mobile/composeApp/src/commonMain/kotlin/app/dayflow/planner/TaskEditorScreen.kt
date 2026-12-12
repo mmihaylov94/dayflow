@@ -108,6 +108,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import kotlinx.coroutines.launch
 
 /** The time picker's starting time for a new reminder. */
 private val DEFAULT_REMINDER_TIME = LocalTime(9, 0)
@@ -155,7 +160,7 @@ internal class FieldTarget(
  * The full-screen task editor for creating and editing a task (AC-TF16): a compact plum top bar with Back and the screen
  * title, the scrolling form and a pinned full-width Cancel/Save row that stays above the navigation bar or the open
  * keyboard (A-11, AC-17). The form always shows Title, Category and the Notes | Subtasks slot (notes, or the inline
- * subtask rows with the I3/I5 notices) and, below Category, the Priority pills (V2); More, collapsed by default, holds
+ * subtask rows with the I3 notice) and, below Category, the Priority pills (V2); More, collapsed by default, holds
  * Week (the week picker in editor mode), Planned day with its conflict notice and time row, Repeat with the Weekly
  * schedule, weekday chips and end controls, Reminder, and "Delete task" for a stored task. Back, Cancel and system Back all request closing.
  *
@@ -291,6 +296,18 @@ fun TaskEditorScreen(
         }
         currentActions.onSubtaskFocusHandled(request.id)
     }
+    // Subtask reordering (AC-TA30 to AC-TA35): the form's scroll state and its viewport in the root, for the drag's
+    // auto-scroll near the edges; each finished move is announced, cleared for a frame first so a repeat is spoken.
+    val formScroll = rememberScrollState()
+    var formViewport by remember { mutableStateOf<Rect?>(null) }
+    val announcementScope = rememberCoroutineScope()
+    val announceSubtaskMove: (String) -> Unit = { text ->
+        announcementScope.launch {
+            subtaskAnnouncement = null
+            withFrameNanos { }
+            subtaskAnnouncement = text
+        }
+    }
 
     val screenTitle = if (editor.target == EditorTarget.New) PlannerText.NEW_TASK else PlannerText.EDIT_TASK
     // Short editor (T-09): when the height left between the status bar and the keyboard (or navigation bar) cannot hold
@@ -357,7 +374,8 @@ fun TaskEditorScreen(
                     .fillMaxSize()
                     .padding(innerPadding)
                     .consumeWindowInsets(innerPadding)
-                    .verticalScroll(rememberScrollState()),
+                    .onGloballyPositioned { formViewport = it.boundsInRoot() }
+                    .verticalScroll(formScroll),
             ) {
                 if (isShort) {
                     CompactTopBar(
@@ -438,9 +456,13 @@ fun TaskEditorScreen(
                             enabled = editable,
                             target = checklist,
                             focusRegistry = subtaskFocus,
+                            scrollState = formScroll,
+                            viewportInRoot = { formViewport },
                             onOpenTemplates = actions.onOpenTemplatePicker,
                             onSubtaskChange = actions.onSubtaskChange,
                             onRemoveSubtask = actions.onRemoveSubtask,
+                            onMoveSubtask = actions.onMoveSubtask,
+                            onAnnounce = announceSubtaskMove,
                         )
                     } else {
                         NotesField(
@@ -729,6 +751,8 @@ class TaskEditorActions(
     val onSelectRepeatEnd: (RepeatEndKind) -> Unit,
     val onOpenRepeatEndPicker: () -> Unit,
     val onRepeatCountChange: (String) -> Unit,
+    /** Moves a subtask to a new place in the draft (the reorder drag and the Move up and Move down actions). */
+    val onMoveSubtask: (ChecklistItemId, Int) -> Unit = { _, _ -> },
 )
 
 /** The Notes field with its persistent label; the counter shows only near the limit. */

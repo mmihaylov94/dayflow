@@ -1,6 +1,6 @@
 # Dayflow v2 · Weekly planning and goals
 
-Planned on 2026-12-12. Section 1 (Scheduling and ordering) is implemented on the feature branch (D-76 to D-90, P-37, P-38, schema v10), pending owner review of the agent defaults listed in P-37 and P-38; verification: see the task audit 2026-12-12-2026-12-12-v2-scheduling. Sections 2 to 5 are not implemented. The numbers below refer to the owner's 17 requests. The **Scope** paragraphs are confirmed. **Defaults** are recommendations for implementation, including edge cases the owner did not specify. Use the [five Claude prompts](V2_TASKS.md) in order.
+Planned on 2026-12-12. Section 1 (Scheduling and ordering) is implemented on the feature branch (D-76 to D-90, P-37, P-38, schema v10), pending owner review of the agent defaults listed in P-37 and P-38; verification: see the task audit 2026-12-12-2026-12-12-v2-scheduling. Section 2 (Task actions and subtasks) is implemented on the feature branch (D-91 to D-98, P-39, P-40, schema v11), pending owner review of the P-39 agent defaults; verification: see the task audit 2026-12-12-v2-task-actions. Host tests, device acceptance classes and an emulator walkthrough are recorded there; spoken TalkBack was not run. Sections 3 to 5 are not implemented. The numbers below refer to the owner's 17 requests. The **Scope** paragraphs are confirmed. **Defaults** are recommendations for implementation, including edge cases the owner did not specify. Use the [five Claude prompts](V2_TASKS.md) in order.
 
 Keep the weekly planner as home, offline on Android. Preserve [v1.1 behavior](V1_SPEC.md) except where explicitly changed below. No separate Today screen, second deadline, accounts, sync or projects. Design each change in the [prototype](task-flow-prototype.html) before implementing it. Keep the existing design until that step.
 
@@ -19,6 +19,8 @@ Keep the weekly planner as home, offline on Android. Preserve [v1.1 behavior](V1
 **Acceptance.** Upgrade a populated schema 9 database and recover a draft. Verify times and ordering after restart, week changes, Sunday, Backlog and reminder independence. Test N=1 and Mon/Wed/Fri with N=4 ending next Monday. Delete Wednesday and verify no fifth slot appears. Test an inclusive end, split, repeated generation and navigation beyond the end without duplicates or stray reminders.
 
 ## 2. Task actions and subtasks
+
+**Status.** Implemented on the feature branch (D-91 to D-98); the Defaults below that the implementation settled differently or added to are recorded in P-39 and are pending owner review. The line "This revises D-53 and AC-TF25/26 where they conflict" is applied in D-91 (the AC-TF26 reopen clause is withdrawn as an agent default, Q1).
 
 **Scope (#10, #11, #13, #14, #15).** Long-press a task or subtask for Clone and Delete. Subtasks also offer Convert to task. Reorder subtasks. Completing a task with unfinished subtasks asks whether to complete them too. Either answer completes the parent. Fully collapse the current-day overview and support the same swipes and holds there as on regular task rows.
 

@@ -3,6 +3,7 @@ package app.dayflow.data
 import app.dayflow.lists.ListId
 import app.dayflow.task.Category
 import app.dayflow.task.ChecklistDraftItem
+import app.dayflow.task.ConversionSource
 import app.dayflow.task.RemovedSubtask
 import app.dayflow.task.RepeatEndKind
 import app.dayflow.task.RepeatRule
@@ -94,6 +95,8 @@ enum class EditorDraftTab(val id: String) {
  *   which inherits the stored occurrence's end on restore; v10 writes [RepeatEndKind.NEVER] when there is no repeat),
  *   [repeatUntil] (the "Until" date) and [repeatCount] (the "After N" count as typed: null while empty, possibly out of
  *   range until Save validates it; a Long, so every count the editor accepts, up to 18 digits, survives verbatim).
+ * - [conversion] (schema v11) is set only for a new-task editor opened by "Convert to task" on a subtask (AC-TA26): its
+ *   Save converts that item ([TaskOperations.convertSubtaskToTask]). Null for every other draft.
  */
 data class EditorDraft(
     val targetTaskId: TaskId?,
@@ -124,8 +127,10 @@ data class EditorDraft(
     val repeatEndKind: RepeatEndKind? = null,
     val repeatUntil: LocalDate? = null,
     val repeatCount: Long? = null,
+    val conversion: ConversionSource? = null,
 ) {
     init {
+        require(conversion == null || newTaskId != null) { "Only a new-task draft converts a subtask" }
         require(!checklistPending || (items.isEmpty() && targetTaskId != null)) {
             "A draft with an unknown checklist is an edit and holds no items"
         }

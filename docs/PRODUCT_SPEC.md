@@ -1,6 +1,6 @@
 # Product specification
 
-Status: agreed product scope, with implementation defaults identified in the [decision log](DECISIONS.md). Updated 2026-12-06 for milestone v1.1. Since v2 section 1 (D-76 to D-90) the product has a Planned day (with an optional time) in place of the deadline, a Backlog in place of the Inbox, and a priority; where this specification says deadline or Inbox, read [V2_SPEC](V2_SPEC.md) section 1.
+Status: agreed product scope, with implementation defaults identified in the [decision log](DECISIONS.md). Updated 2026-12-06 for milestone v1.1. Since v2 section 1 (D-76 to D-90) the product has a Planned day (with an optional time) in place of the deadline, a Backlog in place of the Inbox, and a priority; where this specification says deadline or Inbox, read [V2_SPEC](V2_SPEC.md) section 1. Since v2 section 2 (D-91 to D-98) tasks and subtasks also have Clone, Delete and Convert actions; see [V2_SPEC](V2_SPEC.md) section 2.
 
 ## Goal
 
@@ -45,7 +45,7 @@ v1.1 follows v1 (D-32). The owner will start using Dayflow after the whole miles
 | FR-20 | Checklist templates (kind Checklist): a reusable set of items with no check-off, scheduling or trips, used when creating or editing a task (FR-23). Editing or deleting a template never changes tasks that used it (D-51). |
 | FR-21 | Import: explicitly select tasks, unfinished or completed, and copy their titles into a list. Duplicates are skipped and the original tasks are unchanged (D-47). The report counts tasks added, already on the list, repeated in the selection and no longer existing (D-57). |
 | FR-22 | Navigation: a bottom bar on Weekly and Inbox (Inbox, Weekly, a disabled third item) and a Profile menu (Lists, Completion history, Review unfinished tasks, and disabled Categories and Profile settings). The week header names the current, next or previous week. Selecting a tab never changes the selected week (D-49, D-50). |
-| FR-23 | Task checklists: a task holds notes or its own checklist, optionally attached from a Checklist template. Items tick off per task. Ticking the last item completes the task, and completing the task ticks the rest (D-52 to D-54). |
+| FR-23 | Task checklists: a task holds notes or its own checklist, optionally attached from a Checklist template. Items tick off per task. Ticking the last item completes the task. Completing a task with open items asks whether to complete them too: "Complete all" checks them, "Keep subtasks open" leaves them open, and both complete the task (D-52 to D-54, revised by D-91). |
 
 ## Scope boundary
 

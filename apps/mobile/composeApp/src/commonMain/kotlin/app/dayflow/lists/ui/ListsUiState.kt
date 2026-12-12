@@ -8,6 +8,7 @@ import app.dayflow.lists.ListKind
 import app.dayflow.lists.ListSummary
 import app.dayflow.lists.ListTextError
 import app.dayflow.task.Category
+import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
@@ -56,6 +57,11 @@ data class ListsUiState(
      * AC-63); cleared by its id.
      */
     val openTaskRequest: OpenTaskRequest? = null,
+    /**
+     * The "Complete open subtasks too?" dialog for a linked item whose check would complete a task with open checklist
+     * items (D-91, AC-TA37); null while hidden. It clears when the item is no longer shown or Lists resets.
+     */
+    val subtaskChoice: ListSubtaskChoicePrompt? = null,
 ) {
     /** The list whose detail or import shows; null on the overview. */
     val openListId: ListId?
@@ -177,11 +183,23 @@ sealed interface ScheduleFlow {
 /** A one-shot request to open [taskId]'s editor over Lists. [id] is unique per request. */
 data class OpenTaskRequest(val id: Long, val taskId: TaskId)
 
+/**
+ * The "Complete open subtasks too?" question for checking item [itemId] titled [title]: its linked task has [open] of
+ * [total] checklist items open. Answered by [ListsViewModel.chooseOpenSubtasks] or [ListsViewModel.cancelOpenSubtasks].
+ */
+data class ListSubtaskChoicePrompt(val itemId: ListItemId, val title: String, val open: Int, val total: Int)
+
 /** A write that failed and that a message's Retry runs again with the same arguments. */
 sealed interface ListWrite {
     data class AddItem(val listId: ListId, val title: String) : ListWrite
 
-    data class SetChecked(val itemId: ListItemId, val title: String, val checked: Boolean) : ListWrite
+    /** [choice] is the answer for a linked task's open subtasks, repeated by Retry without asking again (M2). */
+    data class SetChecked(
+        val itemId: ListItemId,
+        val title: String,
+        val checked: Boolean,
+        val choice: OpenSubtaskChoice? = null,
+    ) : ListWrite
 
     data class MoveItem(val itemId: ListItemId, val title: String, val toIndex: Int) : ListWrite
 
