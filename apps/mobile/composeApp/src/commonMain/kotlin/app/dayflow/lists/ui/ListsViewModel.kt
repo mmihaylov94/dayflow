@@ -10,6 +10,7 @@ import app.dayflow.lists.AlreadyScheduled
 import app.dayflow.lists.ImportResult
 import app.dayflow.lists.ItemAdded
 import app.dayflow.lists.ItemDeleted
+import app.dayflow.lists.ItemNeedsSubtaskChoice
 import app.dayflow.lists.ItemNotFound
 import app.dayflow.lists.ItemResult
 import app.dayflow.lists.ItemScheduled
@@ -30,6 +31,7 @@ import app.dayflow.lists.ListUpdated
 import app.dayflow.lists.ScheduleResult
 import app.dayflow.lists.validateListText
 import app.dayflow.task.Category
+import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.WeekStart
 import kotlin.time.Clock
@@ -307,12 +309,32 @@ class ListsViewModel(
         addItem(detail.list.id, entry.text)
     }
 
-    /** A List item's checkbox or swipe: checks or unchecks it by the opposite of its latest shown state. */
+    /**
+     * A List item's checkbox or swipe: checks or unchecks it by the opposite of its latest shown state. Checking a linked
+     * item whose task has open checklist items opens [ListsUiState.subtaskChoice] instead (D-91, AC-TA37). Ignored while
+     * that dialog shows.
+     */
     fun toggleChecked(item: ListItem) {
         val detail = editableDetail() ?: return
-        if (!detail.list.kind.supportsCheckOff) return
+        if (!detail.list.kind.supportsCheckOff || uiState.subtaskChoice != null) return
         val shown = uiState.shownItem(item.id) ?: return
         perform(ListWrite.SetChecked(shown.id, shown.title, !shown.isChecked))
+    }
+
+    /**
+     * The "Complete open subtasks too?" answer for a linked item: hides the dialog and checks the item again with
+     * [choice], which completes its task accordingly (AC-TA38, AC-TA39). The row's pending guard keeps a repeated answer
+     * to one write. Ignored while no dialog shows.
+     */
+    fun chooseOpenSubtasks(choice: OpenSubtaskChoice) {
+        val prompt = uiState.subtaskChoice ?: return
+        uiState = uiState.copy(subtaskChoice = null)
+        perform(ListWrite.SetChecked(prompt.itemId, prompt.title, checked = true, choice = choice))
+    }
+
+    /** The dialog's Cancel, Back or a tap outside (AC-TA40): hides it; nothing is written. */
+    fun cancelOpenSubtasks() {
+        if (uiState.subtaskChoice != null) uiState = uiState.copy(subtaskChoice = null)
     }
 
     /** Opens or closes a List's "Done (N)" section. */
@@ -528,7 +550,8 @@ class ListsViewModel(
         viewModelScope.launch {
             try {
                 when (write) {
-                    is ListWrite.SetChecked -> onItemResult(lists.setItemChecked(write.itemId, write.checked))
+                    is ListWrite.SetChecked ->
+                        onItemResult(lists.setItemChecked(write.itemId, write.checked, write.choice), write)
                     is ListWrite.MoveItem -> lists.moveItem(write.itemId, write.toIndex)
                     is ListWrite.DeleteItem -> lists.deleteItem(write.itemId)
                     is ListWrite.DeleteList -> lists.deleteList(write.listId)
@@ -546,10 +569,20 @@ class ListsViewModel(
         }
     }
 
-    private fun onItemResult(result: ItemResult) {
+    /**
+     * A missing list or item posts its message. [ItemNeedsSubtaskChoice] opens the completion dialog for [write]'s item,
+     * only while that item still shows and no other dialog is open.
+     */
+    private fun onItemResult(result: ItemResult, write: ListWrite.SetChecked) {
         when (result) {
             is ItemNotFound -> postMessage { ListsMessage.ItemMissing(it) }
             is ListNotFound -> postMessage { ListsMessage.ListMissing(it) }
+            is ItemNeedsSubtaskChoice ->
+                if (uiState.shownItem(write.itemId) != null && !hasOpenDialog()) {
+                    uiState = uiState.copy(
+                        subtaskChoice = ListSubtaskChoicePrompt(write.itemId, result.item.title, result.open, result.total),
+                    )
+                }
             is ItemAdded, is ItemUpdated, is ItemUnchanged, is ItemDeleted, is ListTextRejected -> Unit
         }
     }
@@ -685,7 +718,7 @@ class ListsViewModel(
 
     private fun hasOpenDialog(): Boolean = with(uiState) {
         newList != null || rename != null || deleteListConfirm != null || itemEdit != null ||
-            deleteItemConfirm != null || schedule != null
+            deleteItemConfirm != null || schedule != null || subtaskChoice != null
     }
 
     private fun showDetail(id: ListId) {
@@ -705,6 +738,7 @@ class ListsViewModel(
         itemEdit = null,
         deleteItemConfirm = null,
         schedule = null,
+        subtaskChoice = null,
         importSelection = emptySet(),
         quickAdd = TextEntry(isSaving = state.quickAdd.isSaving),
     )
@@ -731,6 +765,10 @@ class ListsViewModel(
                     uiState = uiState.copy(
                         detail = if (detail == null) ListDetailState.Missing else ListDetailState.Loaded(detail),
                     )
+                    // The completion dialog closes with its item (AC-TA44).
+                    uiState.subtaskChoice?.let { prompt ->
+                        if (uiState.shownItem(prompt.itemId) == null) uiState = uiState.copy(subtaskChoice = null)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e

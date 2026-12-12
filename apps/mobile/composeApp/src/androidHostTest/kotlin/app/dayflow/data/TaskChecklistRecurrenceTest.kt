@@ -4,6 +4,7 @@ import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.DeadlineChoice
+import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
@@ -246,7 +247,7 @@ class TaskChecklistRecurrenceTest {
         generate()
         val first = rowOn("2026-12-04")
         val second = rowOn("2026-12-11")
-        repository.completeTask(first.id)
+        repository.completeTask(first.id, OpenSubtaskChoice.COMPLETE_ALL)
 
         val saved = edit(second, ChangeScope.THIS_AND_FOLLOWING) {
             it.copy(checklist = it.checklist + ChecklistDraftItem(ChecklistItemId.random(), "Coffee"))
@@ -346,7 +347,7 @@ class TaskChecklistRecurrenceTest {
         repository.setChecklistItemChecked(thirdItems[0].id, true)
         repository.setChecklistItemChecked(thirdItems[1].id, true)
         val doneFuture = rowOn("2026-12-25")
-        repository.completeTask(doneFuture.id) // a completed later row is not deleted by a split
+        repository.completeTask(doneFuture.id, OpenSubtaskChoice.COMPLETE_ALL) // a completed later row is not deleted by a split
         assertEquals(2, harness.database.rawChecklistItems().count { it.taskId == third.id.value && it.checkedAt != null })
 
         val renamed = edit(first, ChangeScope.THIS_AND_FOLLOWING) {

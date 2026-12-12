@@ -8,6 +8,7 @@ import app.dayflow.lists.ImportResult
 import app.dayflow.lists.ItemAdded
 import app.dayflow.lists.ItemDeleted
 import app.dayflow.lists.ItemList
+import app.dayflow.lists.ItemNeedsSubtaskChoice
 import app.dayflow.lists.ItemNotFound
 import app.dayflow.lists.ItemResult
 import app.dayflow.lists.ItemScheduled
@@ -33,8 +34,10 @@ import app.dayflow.lists.ScheduleResult
 import app.dayflow.lists.TemplateItem
 import app.dayflow.lists.validateListText
 import app.dayflow.task.Category
+import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.TaskChangeResult
+import app.dayflow.task.TaskNeedsSubtaskChoice
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
@@ -244,16 +247,22 @@ class FakeListOperations(
         ItemUpdated(readItem(checkNotNull(state.value.items.firstOrNull { it.id == id })))
     }
 
-    override suspend fun setItemChecked(id: ListItemId, checked: Boolean): ItemResult = write("setItemChecked") {
+    override suspend fun setItemChecked(
+        id: ListItemId,
+        checked: Boolean,
+        choice: OpenSubtaskChoice?,
+    ): ItemResult = write("setItemChecked") {
         val item = state.value.items.firstOrNull { it.id == id } ?: return@write ItemNotFound(id)
         require(kindOf(item.listId) == ListKind.LIST) { "Only a List supports check-off" }
         val task = item.linkedTaskId?.let { taskId -> tasks.tasks.firstOrNull { it.id == taskId } }
         if (task != null) {
-            // The shared completion path (plan 003 section 13): the task fake plans the checklist ticks (U-1), not the planner call.
-            val result: TaskChangeResult = if (checked) tasks.completeLinked(task.id) else tasks.reopenLinked(task.id)
+            // The shared completion path (plan 003 section 13): the task fake plans the checklist ticks (U-1), not the planner
+            // call. D-91: with open subtasks and no choice it writes nothing and asks.
+            val result: TaskChangeResult = if (checked) tasks.completeLinked(task.id, choice) else tasks.reopenLinked(task.id)
             return@write when (result) {
                 is TaskUpdated -> ItemUpdated(readItem(item))
                 is TaskUnchanged -> ItemUnchanged(readItem(item))
+                is TaskNeedsSubtaskChoice -> ItemNeedsSubtaskChoice(readItem(item), task.id, result.open, result.total)
                 is TaskNotFound -> error("Task ${task.id} vanished")
             }
         }

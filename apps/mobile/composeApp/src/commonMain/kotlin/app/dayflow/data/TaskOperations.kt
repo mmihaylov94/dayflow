@@ -4,11 +4,16 @@ import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.ChecklistItemResult
+import app.dayflow.task.ConversionSource
+import app.dayflow.task.ConvertSubtaskResult
 import app.dayflow.task.CreateTaskResult
 import app.dayflow.task.DeadlineChoice
+import app.dayflow.task.DeleteChecklistItemResult
 import app.dayflow.task.DeleteTaskResult
+import app.dayflow.task.DeletedSubtask
 import app.dayflow.task.EditTaskResult
 import app.dayflow.task.MoveTasksResult
+import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.TaskChangeResult
 import app.dayflow.task.TaskChecklist
@@ -115,7 +120,14 @@ interface TaskOperations {
         deadlines: Map<TaskId, DeadlineChoice> = emptyMap(),
     ): MoveTasksResult
 
-    suspend fun completeTask(id: TaskId): TaskChangeResult
+    /**
+     * A manual completion (D-91, AC-TA42): a missing task is [app.dayflow.task.TaskNotFound] and a completed one
+     * [TaskUnchanged]. With [choice] null and at least one open checklist item nothing is written and the result is
+     * [app.dayflow.task.TaskNeedsSubtaskChoice], so the caller asks; otherwise the task completes and its open items
+     * follow [choice] (null, with no open items, behaves as [OpenSubtaskChoice.COMPLETE_ALL], which then changes
+     * nothing).
+     */
+    suspend fun completeTask(id: TaskId, choice: OpenSubtaskChoice? = null): TaskChangeResult
 
     suspend fun reopenTask(id: TaskId): TaskChangeResult
 
@@ -133,4 +145,46 @@ interface TaskOperations {
      * checklist fully checked completes an unfinished task; an untick on a completed task reopens it.
      */
     suspend fun setChecklistItemChecked(id: ChecklistItemId, checked: Boolean): ChecklistItemResult
+
+    /**
+     * The details page's subtask Clone (AC-TA15): inserts an unchecked, unflagged copy of item [id] titled as it, with
+     * [newId] and no template source, right after it, and renumbers the task's positions 0..n-1, in one write. Returns
+     * [app.dayflow.task.ChecklistItemUpdated] with the copy, [app.dayflow.task.ChecklistItemNotFound] when [id] is gone,
+     * or [app.dayflow.task.ChecklistItemUnchanged] with the existing item when [newId] already exists (a retry). Never
+     * changes the task's completion (AC-TA19) and writes only `task_checklist_items` (AC-TA20).
+     */
+    suspend fun cloneChecklistItem(id: ChecklistItemId, newId: ChecklistItemId): ChecklistItemResult
+
+    /**
+     * The details page's subtask Delete (AC-TA16): deletes item [id] and renumbers the remaining positions in one write;
+     * returns [app.dayflow.task.ChecklistItemDeleted] with the Undo record, or
+     * [app.dayflow.task.ChecklistItemNotFound]. Never completes the task, even when every remaining item is checked
+     * (AC-TA18), and writes only `task_checklist_items` (AC-TA20).
+     */
+    suspend fun deleteChecklistItem(id: ChecklistItemId): DeleteChecklistItemResult
+
+    /**
+     * Undo of [deleteChecklistItem] (AC-TA17): puts [deleted]'s item back in its task with the same id, title, tick and
+     * template source at its old position (at most the current count), renumbering 0..n-1, in one write. Its completion
+     * flag comes back only while the task's `completed_at` is non-null and equals [DeletedSubtask.parentCompletedAt]
+     * (M3). Returns [app.dayflow.task.ChecklistItemUpdated]; [app.dayflow.task.ChecklistItemNotFound] when the task is
+     * gone; [app.dayflow.task.ChecklistItemUnchanged] when the id already exists. Never changes the task's completion
+     * (AC-TA19).
+     */
+    suspend fun restoreChecklistItem(deleted: DeletedSubtask): ChecklistItemResult
+
+    /**
+     * Saves a task converted from a subtask (AC-TA23 to AC-TA27): creates [draft] as [createTask] does, with [id], and in
+     * the same write transaction deletes [source]'s item when it still belongs to [ConversionSource.parentTaskId],
+     * renumbering the parent's positions. Everything rolls back together. A task [id] that already exists returns
+     * [app.dayflow.task.ConversionAlreadySaved] and writes nothing; invalid input returns
+     * [app.dayflow.task.TaskInputRejected]. A source item that is gone or moved leaves everything else untouched
+     * ([app.dayflow.task.SubtaskConverted] with `sourceRemoved` false). Never changes the parent's completion.
+     */
+    suspend fun convertSubtaskToTask(
+        source: ConversionSource,
+        draft: TaskDraft,
+        today: LocalDate,
+        id: TaskId,
+    ): ConvertSubtaskResult
 }

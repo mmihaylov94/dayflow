@@ -411,20 +411,19 @@ class WeeklyPlannerChecklistEditorTest {
     }
 
     @Test
-    fun addingAnItemToACompletedTaskShowsTheI5NoticeAndSaveReopensIt() = runTest {
+    fun addingAnItemToACompletedTaskKeepsItCompletedWithTheNewItemOpen() = runTest {
         val vm = vm()
         val done = ticked
         val task = checklistTask("c", listOf(testChecklistItem("x1", "Bread", checkedAt = done)), completedAt = done)
         vm.startEditing(task)
         runCurrent()
-        assertFalse(vm.editor.showsReopenNotice)
 
         vm.addSubtask("Eggs")
-        assertTrue(vm.editor.showsReopenNotice)
         vm.save()
         runCurrent()
 
-        assertNull(tasks.tasks.single().completedAt, "I5")
+        // D-91 withdraws I5: the save keeps the completion and the new item is open.
+        assertEquals(done, tasks.tasks.single().completedAt)
         assertEquals(listOf(true, false), tasks.checklistOf(task.id).map { it.isChecked })
     }
 

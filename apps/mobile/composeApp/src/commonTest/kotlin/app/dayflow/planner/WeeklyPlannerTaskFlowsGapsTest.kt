@@ -7,6 +7,7 @@ import app.dayflow.lists.ListId
 import app.dayflow.task.Category
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.Occurrence
+import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.SeriesId
@@ -237,6 +238,13 @@ class WeeklyPlannerTaskFlowsGapsTest {
 
         vm.setCompleted(task, true)
         runCurrent()
+        // D-91: one item is open, so the planner asks first and nothing is written yet.
+        assertEquals(SubtaskChoicePrompt(task.id, task.title, open = 1, total = 2), vm.uiState.subtaskChoice)
+        assertNull(tasks.tasks.single().completedAt)
+        vm.chooseOpenSubtasks(OpenSubtaskChoice.COMPLETE_ALL)
+        runCurrent()
+        assertNull(vm.uiState.subtaskChoice)
+        assertEquals(listOf(OpenSubtaskChoice.COMPLETE_ALL), tasks.completeChoices.filterNotNull())
         assertTrue(vm.detail.items.all { it.checkedAt != null })
         assertEquals(listOf(false, true), vm.detail.items.map { it.checkedByCompletion })
 

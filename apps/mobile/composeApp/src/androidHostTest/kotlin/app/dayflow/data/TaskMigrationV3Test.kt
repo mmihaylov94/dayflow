@@ -411,16 +411,16 @@ class TaskMigrationV3Test {
     fun aNewerDatabaseVersionIsNotWiped() = runTest {
         val name = databases.newName()
         createV2Database(name)
-        // current schema version (10) + 1: a file written by a newer app version than this build knows (AC-73)
-        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 11") }
+        // current schema version (11) + 1: a file written by a newer app version than this build knows (AC-73)
+        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 12") }
 
         val database = databases.open(name)
         val failure = assertFailsWith<IllegalStateException> { TaskRepository(database, clock).getTask(id(1)) }
         // Room's missing-migration (downgrade) failure, not some other error: it names the two versions.
         val reasons = generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.toList()
         assertTrue(
-            reasons.any { it.contains("from 11 to 10") && it.contains("migration", ignoreCase = true) },
-            "expected Room's missing-migration failure from 11 to 10 but got $reasons",
+            reasons.any { it.contains("from 12 to 11") && it.contains("migration", ignoreCase = true) },
+            "expected Room's missing-migration failure from 12 to 11 but got $reasons",
         )
         databases.close(database)
 

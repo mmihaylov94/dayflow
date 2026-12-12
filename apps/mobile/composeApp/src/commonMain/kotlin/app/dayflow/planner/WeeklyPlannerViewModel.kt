@@ -17,13 +17,20 @@ import app.dayflow.reminder.NotificationAccess
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistDraftItem
+import app.dayflow.task.ChecklistItem
+import app.dayflow.task.ChecklistItemDeleted
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.ChecklistItemNotFound
 import app.dayflow.task.ChecklistItemUnchanged
 import app.dayflow.task.ChecklistItemUpdated
+import app.dayflow.task.ConversionAlreadySaved
+import app.dayflow.task.ConversionSource
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeadlineConflicts
 import app.dayflow.task.Occurrence
+import app.dayflow.task.OpenSubtaskChoice
+import app.dayflow.task.SubtaskConverted
+import app.dayflow.task.TaskNeedsSubtaskChoice
 import app.dayflow.task.RemovedSubtask
 import app.dayflow.task.RepeatEnd
 import app.dayflow.task.RepeatEndKind
@@ -67,6 +74,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
@@ -229,7 +237,7 @@ class WeeklyPlannerViewModel(
         val state = uiState
         return state.destination == PlannerDestination.Week && state.editor == null && state.detail == null &&
             state.weekPicker == null && state.deleteConfirmation == null && !state.isCategoryChooserOpen &&
-            state.weekChooser == null
+            state.weekChooser == null && state.subtaskChoice == null
     }
 
     /**
@@ -625,27 +633,88 @@ class WeeklyPlannerViewModel(
         publish(uiState.selectedWeek)
     }
 
-    /** Asks storage to complete or reopen [task]. The list changes only when storage confirms. */
-    fun setCompleted(task: Task, completed: Boolean) = changeCompletion(task.id, task.title, completed)
+    /**
+     * Asks storage to complete or reopen [task]. The list changes only when storage confirms. A completion of a task with
+     * open checklist items opens [WeeklyPlannerUiState.subtaskChoice] instead (D-91, AC-TA37).
+     */
+    fun setCompleted(task: Task, completed: Boolean) = changeCompletion(task.id, task.title, completed, choice = null)
 
     /**
      * Swipe left to right: completes or reopens the task with [task]'s id by the opposite of its latest shown state, not
      * [task]'s snapshot, so a stale row follows the list. A task no longer shown is left alone. Goes through the
-     * checkbox's path, so storage decides the result.
+     * checkbox's path, so storage decides the result, and a completion with open items asks first.
      */
     fun toggleCompletionBySwipe(task: Task) {
         val shown = shownTask(task.id) ?: return
-        changeCompletion(shown.id, shown.title, !shown.isCompleted)
+        changeCompletion(shown.id, shown.title, !shown.isCompleted, choice = null)
     }
 
     /**
-     * Swipe right to left: asks to confirm deleting [task]; the task stays listed. Ignored while an editor is open, while
-     * a confirmation is showing or while [task] has a completion or delete pending.
+     * The "Complete open subtasks too?" answer (AC-TA38, AC-TA39): hides the dialog and completes its task with [choice]
+     * through the checkbox's path, so the pending-completion guard keeps a repeated answer to one completion (m4).
+     * Ignored while no dialog shows.
+     */
+    fun chooseOpenSubtasks(choice: OpenSubtaskChoice) {
+        val prompt = uiState.subtaskChoice ?: return
+        uiState = uiState.copy(subtaskChoice = null)
+        changeCompletion(prompt.taskId, prompt.title, completed = true, choice = choice)
+    }
+
+    /** The dialog's Cancel, Back or a tap outside (AC-TA40): hides it; nothing is written. */
+    fun cancelOpenSubtasks() {
+        if (uiState.subtaskChoice != null) uiState = uiState.copy(subtaskChoice = null)
+    }
+
+    /**
+     * Swipe right to left, or the task menu's Delete: asks to confirm deleting [task]; the task stays listed. Ignored
+     * while an editor is open, while a confirmation or the completion dialog is showing or while [task] has a completion
+     * or delete pending (AC-TA2).
      */
     fun requestDelete(task: Task) {
         if (uiState.editor != null || uiState.deleteConfirmation != null || uiState.isTaskPending(task.id)) return
+        if (uiState.subtaskChoice != null) return
         val isRecurring = deleteScopeChoice(task) == ScopeChoice.BOTH
         uiState = uiState.copy(deleteConfirmation = DeleteConfirmation(task.id, task.title, isRecurring))
+    }
+
+    /**
+     * The task menu's Clone (AC-TA8 to AC-TA13): reads [task]'s stored checklist once and opens an unsaved new-task editor
+     * on [cloneFields] with a new task id; nothing is written until Save. The cloned values are the editor's initial
+     * ones, so Cancel closes without asking (AC-TA12). Ignored while an editor or details page is open, while a dialog
+     * shows, or while [task] has a completion or delete pending. A failed read posts [PlannerMessage.CloneFailed] and opens
+     * nothing; a task gone by then posts [PlannerMessage.TaskMissing].
+     */
+    fun cloneTask(task: Task) {
+        if (!canStartTaskAction(task.id)) return
+        viewModelScope.launch {
+            val checklist = try {
+                tasks.observeTaskChecklist(task.id).first()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                uiState = uiState.copy(message = PlannerMessage.CloneFailed(nextMessageId(), task.id, task.title))
+                return@launch
+            }
+            if (checklist == null) {
+                uiState = uiState.copy(message = PlannerMessage.TaskMissing(nextMessageId(), task.title))
+                return@launch
+            }
+            if (!canStartTaskAction(task.id)) return@launch
+            val source = shownTask(task.id) ?: task
+            openEditor(EditorTarget.New, cloneFields(source, checklist.items), requestsTitleFocus = true)
+        }
+    }
+
+    /** Whether a row's Clone may start for [id]: nothing is open over the list and [id] has nothing pending. */
+    private fun canStartTaskAction(id: TaskId): Boolean = uiState.editor == null && uiState.detail == null &&
+        uiState.deleteConfirmation == null && uiState.subtaskChoice == null && !uiState.isTaskPending(id)
+
+    /**
+     * The "Planned today" header toggle (AC-TA54): collapses the section to its header or expands it again. Kept for the
+     * ViewModel's lifetime; a date change does not reset it (AC-TA56).
+     */
+    fun toggleDueTodayCollapsed() {
+        uiState = uiState.copy(isDueTodayCollapsed = !uiState.isDueTodayCollapsed)
     }
 
     /** Cancel, Back or tapping outside the list's delete dialog: hides it and keeps the task. */
@@ -734,7 +803,7 @@ class WeeklyPlannerViewModel(
     fun editFromDetail() {
         val detail = uiState.detail ?: return
         val task = detail.task ?: return
-        if (uiState.editor != null || detail.pendingTicks.isNotEmpty()) return
+        if (uiState.editor != null || detail.pendingTicks.isNotEmpty() || detail.pendingSubtaskActions.isNotEmpty()) return
         openEditorFor(task, fromDetail = true)
     }
 
@@ -935,7 +1004,7 @@ class WeeklyPlannerViewModel(
      */
     fun setChecklistItemChecked(id: ChecklistItemId, checked: Boolean) {
         val detail = uiState.detail ?: return
-        if (uiState.editor != null || id in detail.pendingTicks) return
+        if (uiState.editor != null || id in detail.pendingTicks || id in detail.pendingSubtaskActions) return
         val item = detail.items.firstOrNull { it.id == id } ?: return
         val taskId = detail.taskId
         val wasCompleted = detail.task?.isCompleted
@@ -973,6 +1042,134 @@ class WeeklyPlannerViewModel(
     fun acknowledgeTickAnnouncement(id: Long) {
         val detail = uiState.detail ?: return
         if (detail.tickAnnouncement?.id == id) uiState = uiState.copy(detail = detail.copy(tickAnnouncement = null))
+    }
+
+    // Subtask actions on the details page (AC-TA14 to AC-TA29)
+
+    /**
+     * The subtask menu's Clone (AC-TA15): storage inserts an unchecked copy with a new id right after item [id]; the
+     * page shows it when the checklist emits. Never reopens a completed task (AC-TA19). Ignored while an editor is open
+     * and while the item's tick or action waits for storage; a failure offers Retry.
+     */
+    fun cloneSubtask(id: ChecklistItemId) = runSubtaskAction(id, SubtaskAction.CLONE) { taskId ->
+        when (val result = tasks.cloneChecklistItem(id, ChecklistItemId.random())) {
+            is ChecklistItemUpdated -> updateDetailFor(taskId) { it.copy(task = result.task) }
+            is ChecklistItemUnchanged, is ChecklistItemNotFound -> Unit
+        }
+    }
+
+    /**
+     * The subtask menu's Delete (AC-TA16): storage deletes item [id] at once and the "Subtask deleted" bar offers Undo
+     * for it, replacing an earlier one. Never completes the task (AC-TA18). Ignored like [cloneSubtask].
+     */
+    fun deleteSubtask(id: ChecklistItemId) = runSubtaskAction(id, SubtaskAction.DELETE) { taskId ->
+        when (val result = tasks.deleteChecklistItem(id)) {
+            is ChecklistItemDeleted -> updateDetailFor(taskId) {
+                it.copy(task = result.task, deletedSubtask = result.deleted)
+            }
+            is ChecklistItemNotFound -> Unit
+        }
+    }
+
+    /**
+     * The "Subtask deleted" bar's Undo (AC-TA17): storage puts the deleted item back with its id, title, tick and
+     * template source at its old position; its completion flag only while the task's completion is unchanged (M3). The
+     * bar hides once storage answers; a failure keeps it and offers Retry.
+     */
+    fun undoSubtaskDelete() {
+        val deleted = uiState.detail?.deletedSubtask ?: return
+        runSubtaskAction(deleted.item.id, SubtaskAction.RESTORE, item = deleted.item) { taskId ->
+            when (val result = tasks.restoreChecklistItem(deleted)) {
+                is ChecklistItemUpdated -> updateDetailFor(taskId) {
+                    it.copy(task = result.task, deletedSubtask = it.deletedSubtask.takeUnless { d -> d == deleted })
+                }
+                is ChecklistItemUnchanged, is ChecklistItemNotFound -> updateDetailFor(taskId) {
+                    it.copy(deletedSubtask = it.deletedSubtask.takeUnless { d -> d == deleted })
+                }
+            }
+        }
+    }
+
+    /** Hides the "Subtask deleted" bar without restoring (its timeout or dismissal); the delete stays. */
+    fun dismissSubtaskDeleteUndo() {
+        val detail = uiState.detail ?: return
+        if (detail.deletedSubtask != null) uiState = uiState.copy(detail = detail.copy(deletedSubtask = null))
+    }
+
+    /**
+     * The subtask menu's "Convert to task" (AC-TA22): opens an unsaved new-task editor titled as item [id], with the
+     * parent's category, week (or the Backlog) and priority, no planned day, time, reminder or repeat, and notes mode.
+     * Its Save creates the task and deletes the item in one write and returns to this page (AC-TA29); Cancel leaves the
+     * item. Offered only on the saved details page; ignored while the item's tick or action is pending.
+     */
+    fun convertSubtask(id: ChecklistItemId) {
+        val detail = uiState.detail ?: return
+        val parent = detail.task ?: return
+        if (uiState.editor != null || id in detail.pendingTicks || id in detail.pendingSubtaskActions) return
+        val item = detail.items.firstOrNull { it.id == id } ?: return
+        val fields = EditorFields(
+            title = item.title,
+            category = parent.category,
+            notes = "",
+            week = parent.weekStart,
+            priority = parent.priority,
+        )
+        openEditor(
+            target = EditorTarget.New,
+            fields = fields,
+            fromDetail = true,
+            requestsTitleFocus = true,
+            conversion = ConversionSource(id, parent.id),
+        )
+    }
+
+    /**
+     * Runs a details-page subtask [action] on item [id] of the open page's task: the item joins
+     * [TaskDetailState.pendingSubtaskActions] until storage answers (the duplicate-tap guard), and a failure posts
+     * [PlannerMessage.SubtaskActionFailed] while the page still shows that task. [item] is the item for a restore, which
+     * the page no longer lists.
+     */
+    private fun runSubtaskAction(
+        id: ChecklistItemId,
+        action: SubtaskAction,
+        item: ChecklistItem? = null,
+        write: suspend (TaskId) -> Unit,
+    ) {
+        val detail = uiState.detail ?: return
+        if (uiState.editor != null || id in detail.pendingTicks || id in detail.pendingSubtaskActions) return
+        val title = (item ?: detail.items.firstOrNull { it.id == id } ?: return).title
+        val taskId = detail.taskId
+        updateDetailFor(taskId) { it.copy(pendingSubtaskActions = it.pendingSubtaskActions + id) }
+        viewModelScope.launch {
+            try {
+                write(taskId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (uiState.detail?.taskId == taskId) {
+                    uiState = uiState.copy(message = PlannerMessage.SubtaskActionFailed(nextMessageId(), id, title, action))
+                }
+            } finally {
+                updateDetailFor(taskId) { it.copy(pendingSubtaskActions = it.pendingSubtaskActions - id) }
+            }
+        }
+    }
+
+    // Subtask reordering in the editor (AC-TA30 to AC-TA36)
+
+    /**
+     * A drag drop or "Move up" / "Move down" in the editor: moves row [id] to [toIndex] (limited to the rows) in the draft
+     * only, keeping its id, title and template source; Save writes the order, Cancel drops it (AC-TA33). A removal's Undo
+     * index is not adjusted (m5). Ignored while saving or deleting, until an existing task's checklist has loaded, and for
+     * the trailing row or an unknown id.
+     */
+    fun moveSubtask(id: ChecklistItemId, toIndex: Int) {
+        val editor = uiState.editor ?: return
+        if (editor.isBusy || !editor.isChecklistLoaded || id == editor.trailingSubtaskId) return
+        val rows = editor.fields.subtasks
+        val from = rows.indexOfFirst { it.id == id }
+        if (from < 0) return
+        updateFields { it.copy(subtasks = app.dayflow.task.moveSubtask(it.subtasks, from, toIndex)) }
     }
 
     /** Re-reads the open task's stored checklist after a load failure. */
@@ -1308,17 +1505,29 @@ class WeeklyPlannerViewModel(
         val initialWeek = editor.initial.week
         val newTaskId = editor.newTaskId
         val fromDetail = editor.fromDetail
+        val conversion = editor.conversion
         val pendingDraft = draftJob
         draftJob = null
         viewModelScope.launch {
             pendingDraft?.cancelAndJoin()
+            var sourceGone = false
             val saved = try {
-                when (target) {
-                    EditorTarget.New -> when (val result = tasks.createTask(draft, today, checkNotNull(newTaskId))) {
+                when {
+                    target == EditorTarget.New && conversion != null ->
+                        when (val result = tasks.convertSubtaskToTask(conversion, draft, today, checkNotNull(newTaskId))) {
+                            is SubtaskConverted -> {
+                                sourceGone = !result.sourceRemoved
+                                result.task to (result.task.weekStart != initialWeek)
+                            }
+                            // A repeated Save after the task was stored (AC-TA25): it is saved; nothing else is written.
+                            is ConversionAlreadySaved -> result.task to (result.task.weekStart != initialWeek)
+                            is TaskInputRejected -> null.also { onRejected(result.errors) }
+                        }
+                    target == EditorTarget.New -> when (val result = tasks.createTask(draft, today, checkNotNull(newTaskId))) {
                         is TaskCreated -> result.task to true
                         is TaskInputRejected -> null.also { onRejected(result.errors) }
                     }
-                    is EditorTarget.Existing -> when (val result = tasks.editTask(target.id, draft, scope, today)) {
+                    target is EditorTarget.Existing -> when (val result = tasks.editTask(target.id, draft, scope, today)) {
                         is TaskUpdated -> result.task to (result.task.weekStart != initialWeek)
                         is TaskUnchanged -> result.task to (result.task.weekStart != initialWeek)
                         is TaskInputRejected -> null.also { onRejected(result.errors) }
@@ -1328,6 +1537,7 @@ class WeeklyPlannerViewModel(
                             updateDetailFor(target.id) { detail -> detail.copy(isMissing = true) }
                         }
                     }
+                    else -> null
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1336,9 +1546,38 @@ class WeeklyPlannerViewModel(
                 null
             }
             if (saved != null) {
-                onSaved(saved.first, weekChanged = saved.second, fromDetail = fromDetail)
+                if (conversion != null) {
+                    onConverted(saved.first, weekChanged = saved.second, conversion, sourceGone)
+                } else {
+                    onSaved(saved.first, weekChanged = saved.second, fromDetail = fromDetail)
+                }
                 clearStoredDraft()
             }
+        }
+    }
+
+    /**
+     * Closes a conversion editor after storage stored [saved] (AC-TA29). With its parent's details page open, the page
+     * stays on the parent (its checklist emits without the item); otherwise it closes as a new task does ([onSaved]).
+     * "The original subtask no longer exists. Saved as a new task." replaces any other message when [sourceGone]
+     * (AC-TA27); else "Saved to…" with Show when [weekChanged] (the task is not in the parent's week).
+     */
+    private fun onConverted(saved: Task, weekChanged: Boolean, conversion: ConversionSource, sourceGone: Boolean) {
+        val detail = uiState.detail
+        if (detail != null && detail.taskId == conversion.parentTaskId) {
+            val week = saved.weekStart
+            val message = when {
+                sourceGone -> PlannerMessage.ConvertedSourceGone(nextMessageId())
+                !weekChanged -> uiState.message
+                week == null -> PlannerMessage.SavedToInbox(nextMessageId(), saved.id)
+                else -> PlannerMessage.SavedToWeek(nextMessageId(), week, saved.id, saved.category)
+            }
+            uiState = uiState.withEditorClosed().copy(message = message)
+            if (saved.isRecurring) prepare()
+        } else {
+            // The parent's page is gone (a restored draft whose parent was deleted): the details origin shows (D-66).
+            onSaved(saved, weekChanged = true, fromDetail = false)
+            if (sourceGone) uiState = uiState.copy(message = PlannerMessage.ConvertedSourceGone(nextMessageId()))
         }
     }
 
@@ -1504,7 +1743,9 @@ class WeeklyPlannerViewModel(
         if (uiState.message?.id != message.id) return
         uiState = uiState.copy(message = null)
         when (message) {
-            is PlannerMessage.CompletionFailed -> changeCompletion(message.taskId, message.title, message.completed)
+            // M2: the chosen action repeats without asking again; a request made without a choice asks if needed.
+            is PlannerMessage.CompletionFailed ->
+                changeCompletion(message.taskId, message.title, message.completed, message.choice)
             is PlannerMessage.TaskMissing -> Unit
             // Skipped while an editor is open (on any task) or while the task's delete is already pending again. While
             // its completion is pending, nothing is deleted now; the Retry is offered again when the completion ends.
@@ -1528,6 +1769,13 @@ class WeeklyPlannerViewModel(
             is PlannerMessage.OpenTaskFailed ->
                 if (message.inPlace) openTaskInPlace(message.taskId) else openTaskFromReminder(message.taskId)
             is PlannerMessage.ChecklistTickFailed -> setChecklistItemChecked(message.itemId, message.checked)
+            is PlannerMessage.SubtaskActionFailed -> when (message.action) {
+                SubtaskAction.CLONE -> cloneSubtask(message.itemId)
+                SubtaskAction.DELETE -> deleteSubtask(message.itemId)
+                SubtaskAction.RESTORE -> undoSubtaskDelete()
+            }
+            is PlannerMessage.ConvertedSourceGone -> Unit
+            is PlannerMessage.CloneFailed -> shownTask(message.taskId)?.let(::cloneTask)
         }
     }
 
@@ -1688,8 +1936,14 @@ class WeeklyPlannerViewModel(
         }
     }
 
-    /** Releases deleted tasks that neither the week list nor the due overview shows any more. */
+    /**
+     * Releases deleted tasks that neither the week list nor the due overview shows any more, and hides the completion
+     * dialog when its task is no longer shown anywhere (AC-TA44). Every applied list emission calls it.
+     */
     private fun releaseDeletedNoLongerShown() {
+        uiState.subtaskChoice?.let { prompt ->
+            if (shownTask(prompt.taskId) == null) uiState = uiState.copy(subtaskChoice = null)
+        }
         val gone = deletedAwaitingListUpdate.filterTo(mutableSetOf()) { shownTask(it) == null }
         if (gone.isEmpty()) return
         deletedAwaitingListUpdate = deletedAwaitingListUpdate - gone
@@ -1697,18 +1951,25 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * Ignored while [id] has a completion or delete pending. When it finishes, a deletion Retry deferred meanwhile is
-     * offered again, replacing a completion failure's message; it is dropped instead if the task was not found or is
-     * being deleted (see [isBeingDeleted]).
+     * Ignored while [id] has a completion or delete pending and while the completion dialog shows (m4). A completion with
+     * [choice] null that storage answers with [TaskNeedsSubtaskChoice] opens the dialog; a failure keeps [choice] for
+     * Retry (M2). When it finishes, a deletion Retry deferred meanwhile is offered again, replacing a completion
+     * failure's message; it is dropped instead if the task was not found or is being deleted (see [isBeingDeleted]).
      */
-    private fun changeCompletion(id: TaskId, title: String, completed: Boolean) {
+    private fun changeCompletion(id: TaskId, title: String, completed: Boolean, choice: OpenSubtaskChoice?) {
         if (id in uiState.pendingCompletion || id in uiState.pendingDeletion) return
+        if (uiState.subtaskChoice != null) return
         uiState = uiState.copy(pendingCompletion = uiState.pendingCompletion + id)
         viewModelScope.launch {
             var taskMissing = false
             try {
-                when (if (completed) tasks.completeTask(id) else tasks.reopenTask(id)) {
+                when (val result = if (completed) tasks.completeTask(id, choice) else tasks.reopenTask(id)) {
                     is TaskUpdated, is TaskUnchanged -> Unit
+                    is TaskNeedsSubtaskChoice -> if (uiState.subtaskChoice == null && shownTask(id) != null) {
+                        uiState = uiState.copy(
+                            subtaskChoice = SubtaskChoicePrompt(id, result.task.title, result.open, result.total),
+                        )
+                    }
                     is TaskNotFound -> {
                         taskMissing = true
                         uiState = uiState.copy(message = PlannerMessage.TaskMissing(nextMessageId(), title))
@@ -1717,7 +1978,9 @@ class WeeklyPlannerViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                uiState = uiState.copy(message = PlannerMessage.CompletionFailed(nextMessageId(), id, title, completed))
+                uiState = uiState.copy(
+                    message = PlannerMessage.CompletionFailed(nextMessageId(), id, title, completed, choice),
+                )
             } finally {
                 uiState = uiState.copy(pendingCompletion = uiState.pendingCompletion - id)
                 val deferred = deferredDeletionRetries[id]
@@ -1856,6 +2119,7 @@ class WeeklyPlannerViewModel(
     /** A user navigation: [setDestination], ignored while an editor, the details page or a dialog is open. */
     private fun navigate(destination: PlannerDestination) {
         if (uiState.editor != null || uiState.detail != null || uiState.deleteConfirmation != null) return
+        if (uiState.subtaskChoice != null) return
         setDestination(destination)
     }
 
@@ -2062,7 +2326,8 @@ class WeeklyPlannerViewModel(
      * the Backlog; that tab is the page's origin. Any editor, details page, sheet or list dialog closes first.
      */
     private fun showInDetail(task: Task) {
-        uiState = uiState.withEditorClosed().withDetailClosed().copy(deleteConfirmation = null, isCategoryChooserOpen = false)
+        uiState = uiState.withEditorClosed().withDetailClosed()
+            .copy(deleteConfirmation = null, isCategoryChooserOpen = false, subtaskChoice = null)
         val week = task.weekStart
         if (week == null) {
             setDestination(PlannerDestination.Inbox)
@@ -2133,6 +2398,7 @@ class WeeklyPlannerViewModel(
         moreExpanded: Boolean = false,
         isRestored: Boolean = false,
         removedSubtasks: List<RemovedSubtask> = emptyList(),
+        conversion: ConversionSource? = null,
     ) {
         checklistJob?.cancel()
         checklistJob = null
@@ -2164,6 +2430,7 @@ class WeeklyPlannerViewModel(
                 requestsTitleFocus = requestsTitleFocus,
                 isRestored = isRestored,
                 removedSubtasks = removedSubtasks,
+                conversion = conversion,
             ),
         )
         scheduleDraftWrite()
@@ -2400,13 +2667,17 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * This state with the details page closed. A [PlannerMessage.ChecklistTickFailed] closes with it: its Retry ticks on
-     * the page and would do nothing.
+     * This state with the details page closed. A [PlannerMessage.ChecklistTickFailed] or
+     * [PlannerMessage.SubtaskActionFailed] closes with it: its Retry acts on the page and would do nothing. The page's
+     * subtask Undo goes with it (AC-TA16).
      */
     private fun WeeklyPlannerUiState.withDetailClosed(): WeeklyPlannerUiState {
         detailChecklistJob?.cancel()
         detailChecklistJob = null
-        return copy(detail = null, message = message.takeUnless { it is PlannerMessage.ChecklistTickFailed })
+        return copy(
+            detail = null,
+            message = message.takeUnless { it is PlannerMessage.ChecklistTickFailed || it is PlannerMessage.SubtaskActionFailed },
+        )
     }
 
     // Recoverable editor draft (plan revision 003 section D)
@@ -2522,6 +2793,7 @@ class WeeklyPlannerViewModel(
             items = if (checklistPending) emptyList() else fields.subtasks,
             checklistPending = checklistPending,
             removedItems = if (checklistPending) emptyList() else editor.removedSubtasks,
+            conversion = editor.conversion,
         )
     }
 
@@ -2537,9 +2809,10 @@ class WeeklyPlannerViewModel(
 
     /**
      * Restores the stored draft at start-up (section D, point 4), then completes [draftReady]. A draft whose edited task
-     * is gone, or whose new task already exists (Save stored it but the process died before the clear), is dropped. A
-     * failed read leaves it stored for the next start. Nothing is restored or dropped while an editor the user opened
-     * meanwhile is open; that editor writes its own draft.
+     * is gone, or whose new task already exists (Save stored it but the process died before the clear), is dropped; a
+     * conversion draft too, so a conversion that committed is never saved twice (AC-TA26). A failed read leaves it stored
+     * for the next start. Nothing is restored or dropped while an editor the user opened meanwhile is open; that editor
+     * writes its own draft.
      */
     private fun restoreDraft() {
         viewModelScope.launch {
@@ -2553,11 +2826,13 @@ class WeeklyPlannerViewModel(
                     newId != null -> tasks.getTask(newId) != null
                     else -> true
                 }
+                // A conversion returns to its parent's details page while the parent exists (AC-TA29).
+                val parent = draft.conversion?.takeUnless { gone }?.let { tasks.getTask(it.parentTaskId) }
                 when {
                     // An editor opened meanwhile writes its own draft over this one: leave its pending write alone (m4).
                     uiState.editor != null -> Unit
                     gone -> dropStaleDraft()
-                    else -> applyDraft(draft, task)
+                    else -> applyDraft(draft, task, parent)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -2577,9 +2852,11 @@ class WeeklyPlannerViewModel(
      * marked its checklist pending ([EditorDraft.checklistPending]) restores its fields at once and its subtask rows
      * from the stored checklist when that loads ([observeChecklist]). The draft's removed subtasks come back, so Undo still
      * restores them; a restored stored item's tick is read from the stored checklist, so it comes back checked only while
-     * that item still exists.
+     * that item still exists. A conversion draft reopens its [parent]'s details page under the editor when the parent
+     * still exists and the editor came from it; otherwise the details origin shows (D-66). Its conversion is restored,
+     * so Save converts.
      */
-    private fun applyDraft(draft: EditorDraft, task: Task?) {
+    private fun applyDraft(draft: EditorDraft, task: Task?, parent: Task? = null) {
         showWeek(draft.viewedWeek)
         val tabDestination = when (draft.tab) {
             EditorDraftTab.WEEK -> PlannerDestination.Week
@@ -2617,15 +2894,19 @@ class WeeklyPlannerViewModel(
             weekdays = draft.weekdays,
         ).withV2From(draft, task)
         if (task == null) {
+            val toParent = draft.editorReturn == EditorReturn.DETAIL && parent != null
+            if (toParent) openDetail(checkNotNull(parent))
             openEditor(
                 target = EditorTarget.New,
                 fields = fields,
                 initial = EditorFields("", draft.initialCategory, "", draft.initialWeekStart),
                 newTaskId = draft.newTaskId,
                 moreExpanded = draft.moreExpanded,
+                fromDetail = toParent,
                 requestsTitleFocus = true,
                 isRestored = true,
                 removedSubtasks = draft.removedItems,
+                conversion = draft.conversion,
             )
             return
         }

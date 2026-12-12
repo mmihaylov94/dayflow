@@ -25,6 +25,10 @@ internal const val EDITOR_DRAFT_ID: Int = 1
  *   restore): [priority] a `TaskPriority` id, [plannedTime] `HH:mm`, [repeatEnd] a `RepeatEndKind` id (`never`,
  *   `until`, `count`), [repeatUntil] a date and [repeatCount] the "After N" count as typed (null while empty;
  *   a Kotlin Long on the same INTEGER column, so the exported schema is unchanged).
+ * - Schema v11, both nullable with no default, so a version 10 row reads them as null (no conversion):
+ *   [convertItemId] and [convertTaskId] are the subtask a "Convert to task" editor converts and the task it belonged
+ *   to ([app.dayflow.task.ConversionSource]). Both are set together or neither; a row with only one loads as no
+ *   conversion. The parent is kept so Save deletes the item only while it still belongs to that task (m8).
  */
 @Entity(tableName = "editor_draft")
 data class EditorDraftEntity(
@@ -55,6 +59,8 @@ data class EditorDraftEntity(
     @ColumnInfo(name = "repeat_end") val repeatEnd: String? = null,
     @ColumnInfo(name = "repeat_until") val repeatUntil: String? = null,
     @ColumnInfo(name = "repeat_count") val repeatCount: Long? = null,
+    @ColumnInfo(name = "convert_item_id") val convertItemId: String? = null,
+    @ColumnInfo(name = "convert_task_id") val convertTaskId: String? = null,
 )
 
 /** One subtask row of the draft, in [position] order; [itemId] is the draft item's stable id. */

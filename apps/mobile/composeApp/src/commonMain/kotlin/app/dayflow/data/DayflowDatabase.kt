@@ -59,6 +59,10 @@ import androidx.sqlite.execSQL
  *   version 9 draft, which the editor restores by inheriting). Room generates the 9 -> 10 migration ([AutoMigration],
  *   no spec) as `ALTER TABLE ... ADD COLUMN` statements only, so no row changes and there is no data step. Version 9 was
  *   published, so its schema is never changed in place.
+ * - Version 11 (v2 task actions): the nullable `editor_draft` columns `convert_item_id` and `convert_task_id`, the
+ *   subtask a "Convert to task" editor converts and the task it belonged to (AC-TA26). Room generates the 10 -> 11
+ *   migration ([AutoMigration], no spec) as two `ALTER TABLE ... ADD COLUMN` statements, so no row changes and a stored
+ *   version 10 draft reads as no conversion. Version 10 was published, so its schema is never changed in place.
  */
 @Database(
     entities = [
@@ -74,7 +78,7 @@ import androidx.sqlite.execSQL
         EditorDraftItemEntity::class,
         EditorDraftRemovedItemEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -86,6 +90,7 @@ import androidx.sqlite.execSQL
         AutoMigration(from = 7, to = 8),
         AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10),
+        AutoMigration(from = 10, to = 11),
     ],
 )
 @ConstructedBy(DayflowDatabaseConstructor::class)

@@ -3,6 +3,8 @@ package app.dayflow.data
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
+import app.dayflow.task.OpenSubtaskChoice
+import app.dayflow.task.TaskNeedsSubtaskChoice
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeadlineConflicts
 import app.dayflow.task.RepeatEnd
@@ -264,7 +266,10 @@ class TaskOperationsParityTest {
         checklist = items.map { (id, itemTitle) -> ChecklistDraftItem(ChecklistItemId(id), itemTitle) },
     )
 
-    /** Plan 003 section 8 on both implementations: U-1, I1 to I5 and the Save diff that never writes a tick. */
+    /**
+     * Plan 003 section 8 on both implementations: U-1, I1 to I4, the D-91 completion choice (I5 withdrawn) and the Save
+     * diff that never writes a tick.
+     */
     private suspend fun checklistScenario(
         ops: TaskOperations,
         clock: TestClock,
@@ -301,9 +306,17 @@ class TaskOperationsParityTest {
         tick(eggs, false) // an untick reopens (I2) and clears every flag
         log += "unknown item: " + ops.setChecklistItemChecked(ChecklistItemId("c0000000-0000-4000-8000-0000000000ff"), true)::class.simpleName
 
-        // U-1: a manual completion ticks the outstanding item; a reopen unticks only the flagged one.
+        // D-91: a manual completion with an open item and no choice asks and writes nothing; "Keep open" completes and
+        // changes no item. U-1: "Complete all" ticks the outstanding item; a reopen unticks only the flagged one.
         clock.advanceBy(1.minutes)
-        log += "complete: " + ops.completeTask(task.id)::class.simpleName + "; " + state()
+        val asked = ops.completeTask(task.id)
+        log += "complete, no choice: ${asked::class.simpleName} " +
+            "${(asked as? TaskNeedsSubtaskChoice)?.let { "${it.open} of ${it.total}" }}; " + state()
+        log += "keep open: " + ops.completeTask(task.id, OpenSubtaskChoice.KEEP_OPEN)::class.simpleName + "; " + state()
+        clock.advanceBy(1.minutes)
+        log += "reopen kept: " + ops.reopenTask(task.id)::class.simpleName + "; " + state()
+        clock.advanceBy(1.minutes)
+        log += "complete: " + ops.completeTask(task.id, OpenSubtaskChoice.COMPLETE_ALL)::class.simpleName + "; " + state()
         clock.advanceBy(1.minutes)
         log += "reopen: " + ops.reopenTask(task.id)::class.simpleName + "; " + state()
 
@@ -318,9 +331,9 @@ class TaskOperationsParityTest {
         val removed = checklistDraft("Shopping", week, milk to "Milk", bread to "Sourdough")
         log += "remove unticked: " + ops.editTask(task.id, removed, today = clock.today())::class.simpleName + "; " + state()
 
-        // I4 then I5: complete, then a save that adds an item reopens the task and unticks the flagged items.
+        // I4, then D-91: a save that adds an item to the completed task keeps it completed, the new item open.
         clock.advanceBy(1.minutes)
-        ops.completeTask(task.id)
+        ops.completeTask(task.id, OpenSubtaskChoice.COMPLETE_ALL)
         log += "completed: " + state()
         clock.advanceBy(1.minutes)
         val added = checklistDraft("Shopping", week, milk to "Milk", bread to "Sourdough", coffee to "Coffee")

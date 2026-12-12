@@ -71,7 +71,7 @@ class TaskChecklistPlanTest {
     fun aManualCompletionTicksAndFlagsOnlyTheOutstandingItems() {
         val items = listOf(testChecklistItem("a", checkedAt = before), testChecklistItem("b"), testChecklistItem("c"))
 
-        val done = planCompletion(items, now)
+        val done = planCompletion(items, now, OpenSubtaskChoice.COMPLETE_ALL)
 
         assertEquals(listOf("a:x", "b:x!", "c:x!"), done.state())
         assertEquals(before, done[0].checkedAt)
@@ -80,13 +80,14 @@ class TaskChecklistPlanTest {
 
     @Test
     fun completingAnEmptyChecklistChangesNoItems() {
-        assertEquals(emptyList(), planCompletion(emptyList(), now))
+        assertEquals(emptyList(), planCompletion(emptyList(), now, OpenSubtaskChoice.COMPLETE_ALL))
         assertEquals(emptyList(), planReopen(emptyList()))
     }
 
     @Test
     fun aReopenUnticksTheFlaggedItemsAndKeepsTheHandMadeTicks() {
-        val done = planCompletion(listOf(testChecklistItem("a", checkedAt = before), testChecklistItem("b")), now)
+        val items = listOf(testChecklistItem("a", checkedAt = before), testChecklistItem("b"))
+        val done = planCompletion(items, now, OpenSubtaskChoice.COMPLETE_ALL)
 
         val reopened = planReopen(done)
 
@@ -98,10 +99,44 @@ class TaskChecklistPlanTest {
     fun completingAndReopeningTwiceIsStable() {
         val items = listOf(testChecklistItem("a", checkedAt = before), testChecklistItem("b"))
 
-        val once = planReopen(planCompletion(items, now))
-        val twice = planReopen(planCompletion(once, now))
+        val once = planReopen(planCompletion(items, now, OpenSubtaskChoice.COMPLETE_ALL))
+        val twice = planReopen(planCompletion(once, now, OpenSubtaskChoice.COMPLETE_ALL))
 
         assertEquals(items.state(), once.state())
         assertEquals(once.state(), twice.state())
+    }
+
+    /** D-91: "Keep open" completes the task and changes no item. */
+    @Test
+    fun aCompletionThatKeepsSubtasksOpenChangesNoItem() {
+        val items = listOf(testChecklistItem("a", checkedAt = before), testChecklistItem("b"), testChecklistItem("c"))
+
+        val kept = planCompletion(items, now, OpenSubtaskChoice.KEEP_OPEN)
+
+        assertEquals(items, kept)
+        assertEquals(listOf("a:x", "b:-", "c:-"), planReopen(kept).state(), "a later reopen has nothing to untick")
+    }
+
+    @Test
+    fun theOpenSubtaskCountIsTheUncheckedItems() {
+        val items = listOf(testChecklistItem("a", checkedAt = before), testChecklistItem("b"), testChecklistItem("c"))
+
+        assertEquals(2, openSubtaskCount(items))
+        assertEquals(0, openSubtaskCount(planCompletion(items, now, OpenSubtaskChoice.COMPLETE_ALL)))
+        assertEquals(0, openSubtaskCount(emptyList()))
+    }
+
+    /** AC-TA33: one step moves an item one place; out-of-range targets are clamped, an unknown source changes nothing. */
+    @Test
+    fun movingASubtaskReordersTheList() {
+        val items = listOf("a", "b", "c", "d")
+
+        assertEquals(listOf("b", "a", "c", "d"), moveSubtask(items, 0, 1))
+        assertEquals(listOf("a", "c", "b", "d"), moveSubtask(items, 2, 1))
+        assertEquals(listOf("b", "c", "d", "a"), moveSubtask(items, 0, 3))
+        assertEquals(listOf("b", "c", "d", "a"), moveSubtask(items, 0, 9), "the target is clamped to the last index")
+        assertEquals(listOf("a", "b", "c", "d"), moveSubtask(items, 2, 2))
+        assertEquals(items, moveSubtask(items, 4, 0), "a source outside the list changes nothing")
+        assertEquals(items, moveSubtask(items, -1, 0))
     }
 }

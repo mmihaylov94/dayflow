@@ -95,11 +95,58 @@ fun checklistStructure(items: List<ChecklistDraftItem>): List<String> = items.ma
 data class TickPlan(val items: List<ChecklistItem>, val completes: Boolean, val reopens: Boolean)
 
 /**
- * A manual completion (U-1, I4): ticks every outstanding item at [now] and flags it as ticked by the completion.
- * Items already checked keep their tick and flag.
+ * What a manual completion does with the open items of a checklist (D-91, revising D-53): the user chooses it in the
+ * "Complete open subtasks too?" dialog. Only asked while at least one item is open ([openSubtaskCount] > 0).
  */
-fun planCompletion(items: List<ChecklistItem>, now: Instant): List<ChecklistItem> =
-    items.map { if (it.isChecked) it else it.copy(checkedAt = now, checkedByCompletion = true) }
+enum class OpenSubtaskChoice {
+    /** "Complete all": every open item is checked and flagged as checked by the completion. */
+    COMPLETE_ALL,
+
+    /** "Keep subtasks open": the task completes and no item changes. */
+    KEEP_OPEN,
+}
+
+/**
+ * Where a new task converted from a subtask came from (AC-TA22 to AC-TA27): item [itemId] of task [parentTaskId], kept in
+ * the editor and its recoverable draft. Saving deletes the item only while it still belongs to [parentTaskId].
+ */
+data class ConversionSource(val itemId: ChecklistItemId, val parentTaskId: TaskId)
+
+/**
+ * The Undo record of a subtask deleted on the details page (AC-TA16, AC-TA17): [item] as it was stored (id, title, tick,
+ * flag, template source and position) in task [taskId], and [parentCompletedAt], the task's `completed_at` when it was
+ * deleted. A restore keeps the completion flag only while the task's completion is still that one (M3).
+ */
+data class DeletedSubtask(val taskId: TaskId, val item: ChecklistItem, val parentCompletedAt: Instant?)
+
+/**
+ * A manual completion (U-1, I4, D-91) with the user's [choice]: [OpenSubtaskChoice.COMPLETE_ALL] ticks every outstanding
+ * item at [now] and flags it as ticked by the completion; [OpenSubtaskChoice.KEEP_OPEN] changes nothing. Items already
+ * checked keep their tick and flag either way.
+ */
+fun planCompletion(items: List<ChecklistItem>, now: Instant, choice: OpenSubtaskChoice): List<ChecklistItem> =
+    when (choice) {
+        OpenSubtaskChoice.COMPLETE_ALL ->
+            items.map { if (it.isChecked) it else it.copy(checkedAt = now, checkedByCompletion = true) }
+        OpenSubtaskChoice.KEEP_OPEN -> items
+    }
+
+/** The number of [items] that are not checked: the "open" count the completion dialog asks about (AC-TA37). */
+fun openSubtaskCount(items: List<ChecklistItem>): Int = items.count { !it.isChecked }
+
+/**
+ * [items] with the element at [from] moved to [to], the others keeping their order (AC-TA33, the editor's drag and
+ * Move up / Move down). A [from] outside [items] changes nothing; [to] is limited to the list's indices.
+ */
+fun <T> moveSubtask(items: List<T>, from: Int, to: Int): List<T> {
+    if (from !in items.indices) return items
+    val target = to.coerceIn(items.indices)
+    if (target == from) return items
+    val moved = items.toMutableList()
+    val element = moved.removeAt(from)
+    moved.add(target, element)
+    return moved
+}
 
 /**
  * Ticks or unticks item [id] at [now]. A request that matches the item's state, or an unknown [id], changes nothing.

@@ -11,6 +11,7 @@ import app.dayflow.task.Category
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItem
 import app.dayflow.task.ChecklistItemId
+import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.ReconcileReason
 import app.dayflow.task.Task
 import app.dayflow.task.TaskContentMode
@@ -159,7 +160,7 @@ class ChecklistCompletionReminderTest {
     }
 
     @Test
-    fun savingANewItemIntoACompletedChecklistTaskBringsItsFutureReminderBack() = runTest {
+    fun addingAnItemToACompletedTaskKeepsItsReminderOff() = runTest {
         val task = checklistTask("2026-12-08T09:30", "Passport")
         tick(task.id, "Passport")
         reconcile()
@@ -179,8 +180,9 @@ class ChecklistCompletionReminderTest {
         )
         reconcile()
 
-        assertNull(h.repository.getTask(task.id)?.completedAt, "I5: the new item is unchecked")
-        assertNotNull(h.alarmFor(task.id))
+        // D-91 withdraws I5: the task stays completed, so its reminder does not come back.
+        assertEquals(stored.completedAt, h.repository.getTask(task.id)?.completedAt)
+        assertNull(h.alarmFor(task.id))
     }
 
     @Test
@@ -205,7 +207,7 @@ class ChecklistCompletionReminderTest {
         assertNotNull(h.alarmFor(scheduled.id))
 
         h.clock.now = instant("2026-12-07T08:20:00Z")
-        assertIs<ItemUpdated>(lists.setItemChecked(item.id, true))
+        assertIs<ItemUpdated>(lists.setItemChecked(item.id, true, OpenSubtaskChoice.COMPLETE_ALL))
         reconcile()
 
         assertNull(h.alarmFor(scheduled.id))

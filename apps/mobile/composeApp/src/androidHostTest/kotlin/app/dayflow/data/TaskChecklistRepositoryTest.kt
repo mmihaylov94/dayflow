@@ -8,11 +8,16 @@ import app.dayflow.lists.ListKind
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItem
+import app.dayflow.task.ChecklistItemDeleted
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.ChecklistItemNotFound
 import app.dayflow.task.ChecklistItemUnchanged
 import app.dayflow.task.ChecklistItemUpdated
 import app.dayflow.task.ChecklistProgress
+import app.dayflow.task.ConversionAlreadySaved
+import app.dayflow.task.ConversionSource
+import app.dayflow.task.OpenSubtaskChoice
+import app.dayflow.task.SubtaskConverted
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.TASK_TITLE_MAX_CODE_POINTS
 import app.dayflow.task.Task
@@ -22,6 +27,7 @@ import app.dayflow.task.TaskDeleted
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputError
 import app.dayflow.task.TaskInputRejected
+import app.dayflow.task.TaskNeedsSubtaskChoice
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
 import app.dayflow.testing.today
@@ -433,7 +439,7 @@ class TaskChecklistRepositoryTest {
         tick(task.items()[0]) // ticked by the user before
         harness.clock.advanceBy(5.minutes)
 
-        val done = assertIs<TaskUpdated>(repository.completeTask(task.id)).task
+        val done = assertIs<TaskUpdated>(repository.completeTask(task.id, OpenSubtaskChoice.COMPLETE_ALL)).task
 
         assertEquals(listOf("Bread:x", "Eggs:x!", "Milk:x!"), task.items().view())
         assertTrue(task.items().all { it.isChecked }, "a completed task has every item checked")
@@ -446,6 +452,45 @@ class TaskChecklistRepositoryTest {
         assertNull(reopened.completedAt)
         assertEquals(harness.clock.now, reopened.reopenedAt)
         assertEquals(listOf("Bread:x", "Eggs:-", "Milk:-"), task.items().view(), "only the items the completion ticked are unticked")
+    }
+
+    // D-91: a manual completion with open items asks first
+
+    @Test
+    fun aManualCompleteWithOpenItemsAndNoChoiceAsksAndWritesNothing() = runTest {
+        val task = checklistTask("Bread", "Eggs", "Milk")
+        tick(task.items()[0])
+        val before = harness.rawSnapshot() + harness.database.rawRows("SELECT * FROM task_checklist_items ORDER BY id")
+        harness.clock.advanceBy(5.minutes)
+
+        val asked = assertIs<TaskNeedsSubtaskChoice>(repository.completeTask(task.id))
+
+        assertEquals(task.id to (2 to 3), asked.task.id to (asked.open to asked.total))
+        assertEquals(before, harness.rawSnapshot() + harness.database.rawRows("SELECT * FROM task_checklist_items ORDER BY id"))
+    }
+
+    @Test
+    fun keepingItemsOpenCompletesTheTaskAndChangesNoItem() = runTest {
+        val task = checklistTask("Bread", "Eggs", "Milk")
+        tick(task.items()[0])
+        val itemsBefore = harness.database.rawChecklistItems()
+
+        val done = assertIs<TaskUpdated>(repository.completeTask(task.id, OpenSubtaskChoice.KEEP_OPEN)).task
+
+        assertNotNull(done.completedAt)
+        assertEquals(itemsBefore, harness.database.rawChecklistItems(), "no item row is written")
+        assertEquals(ChecklistProgress(1, 3), harness.completedTasks().single().checklistProgress)
+        assertIs<TaskUpdated>(repository.reopenTask(task.id))
+        assertEquals(listOf("Bread:x", "Eggs:-", "Milk:-"), task.items().view(), "the reopen has nothing to untick")
+    }
+
+    @Test
+    fun aTaskWithoutOpenItemsCompletesWithoutAChoice() = runTest {
+        val notes = harness.create(harness.draft(title = "Plain"))
+        val empty = harness.create(harness.draft(title = "Empty").withChecklist())
+
+        assertIs<TaskUpdated>(repository.completeTask(notes.id))
+        assertIs<TaskUpdated>(repository.completeTask(empty.id))
     }
 
     @Test
@@ -482,7 +527,7 @@ class TaskChecklistRepositoryTest {
     @Test
     fun completeAndReopenAreIdempotentAndNeverWriteTwice() = runTest {
         val task = checklistTask("Bread", "Eggs")
-        repository.completeTask(task.id)
+        repository.completeTask(task.id, OpenSubtaskChoice.COMPLETE_ALL)
         val before = harness.rawSnapshot() + harness.database.rawRows("SELECT * FROM task_checklist_items ORDER BY id")
         harness.clock.advanceBy(2.minutes)
 
@@ -500,7 +545,7 @@ class TaskChecklistRepositoryTest {
     fun anInboxChecklistTaskCompletesAndReopensLikeAnyOther() = runTest {
         val task = assertIs<TaskCreated>(repository.createTask(harness.inboxDraft("Inbox list").withChecklist("A", "B"), harness.clock.today(), TaskId.random())).task
 
-        assertIs<TaskUpdated>(repository.completeTask(task.id))
+        assertIs<TaskUpdated>(repository.completeTask(task.id, OpenSubtaskChoice.COMPLETE_ALL))
         assertEquals(listOf("A:x!", "B:x!"), task.items().view())
         assertEquals(ChecklistProgress(2, 2), harness.inbox().single().checklistProgress)
         assertIs<TaskUpdated>(repository.reopenTask(task.id))
@@ -601,7 +646,7 @@ class TaskChecklistRepositoryTest {
         assertEquals(before, harness.rawSnapshot() + harness.database.rawRows("SELECT * FROM task_checklist_items ORDER BY id"))
     }
 
-    // I3 and I5
+    // I3, and I5 as withdrawn by D-91
 
     @Test
     fun aSaveThatLeavesEveryRemainingItemTickedDoesNotCompleteTheTask() = runTest {
@@ -630,25 +675,27 @@ class TaskChecklistRepositoryTest {
     }
 
     @Test
-    fun aSaveThatAddsAnItemToACompletedTaskReopensIt() = runTest {
+    fun aSaveThatAddsAnItemToACompletedTaskKeepsItCompletedWithTheNewItemOpen() = runTest {
         val task = checklistTask("Bread", "Eggs", "Milk")
         tick(task.items()[0]) // the user's own tick
-        repository.completeTask(task.id) // ticks and flags Eggs and Milk
+        repository.completeTask(task.id, OpenSubtaskChoice.COMPLETE_ALL) // ticks and flags Eggs and Milk
         assertEquals(listOf("Bread:x", "Eggs:x!", "Milk:x!"), task.items().view())
+        val completedAt = task.stored().completedAt
         harness.clock.advanceBy(10.minutes)
 
         val saved = assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { it + draftItem("Coffee") }, today = harness.clock.today())).task
 
-        assertNull(saved.completedAt, "I5: the task is reopened")
-        assertEquals(harness.clock.now, saved.reopenedAt)
-        assertEquals(listOf("Bread:x", "Eggs:-", "Milk:-", "Coffee:-"), task.items().view())
-        assertEquals(emptyList(), harness.completedTasks())
+        // D-91 withdraws I5: adding an item no longer reopens a completed task.
+        assertEquals(completedAt, saved.completedAt)
+        assertNull(saved.reopenedAt)
+        assertEquals(listOf("Bread:x", "Eggs:x!", "Milk:x!", "Coffee:-"), task.items().view())
+        assertEquals(listOf(task.id), harness.completedTasks().map { it.id })
     }
 
     @Test
     fun savingARenameOrARemovalOnACompletedTaskKeepsItCompleted() = runTest {
         val task = checklistTask("Bread", "Eggs")
-        repository.completeTask(task.id)
+        repository.completeTask(task.id, OpenSubtaskChoice.COMPLETE_ALL)
         val completedAt = task.stored().completedAt
 
         assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { listOf(it[0].copy(title = "Sourdough"), it[1]) }, today = harness.clock.today()))
@@ -814,5 +861,94 @@ class TaskChecklistRepositoryTest {
         assertIs<TaskUpdated>(repository.editTask(task.id, draftWith(task) { it + draftItem("Milk") }, ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()))
 
         assertEquals(listOf("Bread:x", "Eggs:-", "Milk:-"), task.items().view())
+    }
+
+    // V2 task actions: subtask clone, delete with Undo, and conversion
+
+    @Test
+    fun cloningASubtaskInsertsAnOpenCopyAfterItAndARetryAddsNoSecondCopy() = runTest {
+        val task = checklistTask("Bread", "Eggs")
+        tick(task.items()[0])
+        val copyId = ChecklistItemId.random()
+
+        val cloned = assertIs<ChecklistItemUpdated>(repository.cloneChecklistItem(task.items()[0].id, copyId))
+
+        assertEquals(copyId, cloned.item.id)
+        assertEquals(listOf("Bread:x", "Bread:-", "Eggs:-"), task.items().view())
+        assertEquals(listOf(0, 1, 2), task.items().map { it.position })
+        assertIs<ChecklistItemUnchanged>(repository.cloneChecklistItem(task.items()[0].id, copyId))
+        assertEquals(3, task.items().size)
+        assertIs<ChecklistItemNotFound>(repository.cloneChecklistItem(ChecklistItemId.random(), ChecklistItemId.random()))
+    }
+
+    @Test
+    fun deletingASubtaskThenUndoRestoresItAtItsPlaceWithItsTick() = runTest {
+        val task = checklistTask("Bread", "Eggs", "Milk")
+        tick(task.items()[1])
+        val eggs = task.items()[1]
+
+        val deleted = assertIs<ChecklistItemDeleted>(repository.deleteChecklistItem(eggs.id))
+
+        assertEquals(listOf("Bread:-", "Milk:-"), task.items().view())
+        assertNull(task.stored().completedAt, "deleting never completes the task")
+        val restored = assertIs<ChecklistItemUpdated>(repository.restoreChecklistItem(deleted.deleted))
+        assertEquals(eggs.checkedAt, restored.item.checkedAt)
+        assertEquals(listOf("Bread:-", "Eggs:x", "Milk:-"), task.items().view())
+        assertIs<ChecklistItemUnchanged>(repository.restoreChecklistItem(deleted.deleted), "a repeated Undo adds nothing")
+    }
+
+    @Test
+    fun anUndoKeepsTheCompletionFlagOnlyWhileTheSameCompletionStands() = runTest {
+        val task = checklistTask("Bread", "Eggs")
+        repository.completeTask(task.id, OpenSubtaskChoice.COMPLETE_ALL)
+        val first = assertIs<ChecklistItemDeleted>(repository.deleteChecklistItem(task.items()[0].id))
+
+        assertIs<ChecklistItemUpdated>(repository.restoreChecklistItem(first.deleted))
+        assertEquals(listOf("Bread:x!", "Eggs:x!"), task.items().view(), "the same completion: the flag comes back")
+
+        val second = assertIs<ChecklistItemDeleted>(repository.deleteChecklistItem(task.items()[0].id))
+        repository.reopenTask(task.id)
+        assertIs<ChecklistItemUpdated>(repository.restoreChecklistItem(second.deleted))
+        assertEquals(listOf("Bread:x", "Eggs:-"), task.items().view(), "after a reopen the restored tick is the user's")
+    }
+
+    @Test
+    fun convertingASubtaskCreatesTheTaskAndRemovesTheItem() = runTest {
+        val task = checklistTask("Bread", "Eggs")
+        val eggs = task.items()[1]
+        val source = ConversionSource(eggs.id, task.id)
+        val id = TaskId.random()
+
+        val converted = assertIs<SubtaskConverted>(
+            repository.convertSubtaskToTask(source, harness.draft(title = "Eggs"), harness.clock.today(), id),
+        )
+
+        assertTrue(converted.sourceRemoved)
+        assertEquals("Eggs", assertNotNull(repository.getTask(id)).title)
+        assertEquals(listOf("Bread:-"), task.items().view())
+        assertEquals(listOf(0), task.items().map { it.position })
+        assertIs<ConversionAlreadySaved>(
+            repository.convertSubtaskToTask(source, harness.draft(title = "Eggs"), harness.clock.today(), id),
+        )
+        assertEquals(listOf("Bread:-"), task.items().view())
+    }
+
+    @Test
+    fun aRejectedConversionWritesNothingAndAGoneSourceStillCreatesTheTask() = runTest {
+        val task = checklistTask("Bread", "Eggs")
+        val source = ConversionSource(task.items()[1].id, task.id)
+        val before = harness.rawSnapshot() + harness.database.rawRows("SELECT * FROM task_checklist_items ORDER BY id")
+
+        assertIs<TaskInputRejected>(
+            repository.convertSubtaskToTask(source, harness.draft(title = "  "), harness.clock.today(), TaskId.random()),
+        )
+        assertEquals(before, harness.rawSnapshot() + harness.database.rawRows("SELECT * FROM task_checklist_items ORDER BY id"))
+
+        repository.deleteChecklistItem(source.itemId)
+        val converted = assertIs<SubtaskConverted>(
+            repository.convertSubtaskToTask(source, harness.draft(title = "Eggs"), harness.clock.today(), TaskId.random()),
+        )
+        assertFalse(converted.sourceRemoved)
+        assertEquals(listOf("Bread:-"), task.items().view())
     }
 }

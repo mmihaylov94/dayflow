@@ -26,14 +26,18 @@ sealed interface PlannerRow {
         override val key: String get() = "task-${task.id.value}"
     }
 
-    /** The "Planned today" section heading of the current week's overview, with the number of tasks planned today. */
-    data class DueTodayHeader(val count: Int) : PlannerRow {
+    /**
+     * The "Planned today" section heading of the current week's overview, with the number of tasks planned today. It is
+     * a toggle (AC-TA54): while [isCollapsed] only this header shows. One key in both states, so focus stays on it.
+     */
+    data class DueTodayHeader(val count: Int, val isCollapsed: Boolean = false) : PlannerRow {
         override val key: String get() = "due-today-header"
     }
 
     /**
      * A task in the due overview. The same task may also be listed under its category, so the key is prefixed by
-     * [section]; overview rows have a checkbox and open the editor, but no swipe actions.
+     * [section]; overview rows have a checkbox, open the details page, swipe like Weekly rows and offer the task menu
+     * (AC-TA57).
      */
     data class DueItem(val task: Task, val section: DueSection) : PlannerRow {
         override val key: String
@@ -80,26 +84,29 @@ fun PlannerRow.dateStyle(): RowDateStyle = when (this) {
 }
 
 /**
- * The current week's overview rows (O1): "Planned today" only when tasks are planned today, listing at most
- * [DUE_TODAY_PREVIEW] of them unless [isDueTodayExpanded], then the toggle when more than [DUE_TODAY_PREVIEW] are
- * planned today; then "Past planned day (N)" when unfinished tasks have a planned day before today, with its tasks only
- * while [isOverdueExpanded]. Empty sections are hidden;
- * a failed load shows one row.
+ * The current week's overview rows (O1): "Planned today" only when tasks are planned today. Collapsed
+ * ([isDueTodayCollapsed], AC-TA54) it is only its header; otherwise it lists at most [DUE_TODAY_PREVIEW] of them unless
+ * [isDueTodayExpanded], then the toggle when more than [DUE_TODAY_PREVIEW] are planned today. Then "Past planned day
+ * (N)" when unfinished tasks have a planned day before today, with its tasks only while [isOverdueExpanded]. Empty
+ * sections are hidden; a failed load shows one row.
  */
 fun dueOverviewRows(
     overview: DueOverviewState,
     isDueTodayExpanded: Boolean,
     isOverdueExpanded: Boolean,
+    isDueTodayCollapsed: Boolean = false,
 ): List<PlannerRow> = when (overview) {
     DueOverviewState.Hidden -> emptyList()
     DueOverviewState.Failed -> listOf(PlannerRow.DueFailed)
     is DueOverviewState.Loaded -> buildList {
         val today = overview.dueToday
         if (today.isNotEmpty()) {
-            add(PlannerRow.DueTodayHeader(today.size))
-            val shown = if (isDueTodayExpanded) today else today.take(DUE_TODAY_PREVIEW)
-            shown.forEach { add(PlannerRow.DueItem(it, DueSection.TODAY)) }
-            if (today.size > DUE_TODAY_PREVIEW) add(PlannerRow.DueTodayToggle(today.size, isDueTodayExpanded))
+            add(PlannerRow.DueTodayHeader(today.size, isDueTodayCollapsed))
+            if (!isDueTodayCollapsed) {
+                val shown = if (isDueTodayExpanded) today else today.take(DUE_TODAY_PREVIEW)
+                shown.forEach { add(PlannerRow.DueItem(it, DueSection.TODAY)) }
+                if (today.size > DUE_TODAY_PREVIEW) add(PlannerRow.DueTodayToggle(today.size, isDueTodayExpanded))
+            }
         }
         val overdue = overview.overdue
         if (overdue.isNotEmpty()) {
@@ -130,7 +137,7 @@ fun plannerRows(content: WeekContent.Loaded, choices: Map<Category, Boolean>): L
 fun WeeklyPlannerUiState.plannerRows(): List<PlannerRow> {
     val loaded = content as? WeekContent.Loaded ?: return emptyList()
     val overview = if (selectedWeek == currentWeek) {
-        dueOverviewRows(dueOverview, isDueTodayExpanded, isOverdueExpanded)
+        dueOverviewRows(dueOverview, isDueTodayExpanded, isOverdueExpanded, isDueTodayCollapsed)
     } else {
         emptyList()
     }

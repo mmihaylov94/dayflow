@@ -8,6 +8,7 @@ import app.dayflow.lists.ListId
 import app.dayflow.task.Category
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
+import app.dayflow.task.ConversionSource
 import app.dayflow.task.RemovedSubtask
 import app.dayflow.task.RepeatEndKind
 import app.dayflow.task.RepeatRule
@@ -36,6 +37,9 @@ import kotlinx.datetime.LocalTime
  * Schema v10 fields round-trip as given, nulls included: a row written before v10 loads with a null priority, planned
  * time and repeat end kind (a legacy draft the editor restores by inheriting from the stored task). The editor writes a non-null
  * priority and repeat end kind on every save.
+ *
+ * Schema v11: a draft's [EditorDraft.conversion] is stored as `convert_item_id` and `convert_task_id`; a row written
+ * before v11 (both null) loads with no conversion, and so does a row with only one of them.
  */
 class RoomEditorDraftStore internal constructor(private val database: DayflowDatabase) : EditorDraftStore {
     private val dao = database.editorDraftDao()
@@ -114,6 +118,8 @@ internal fun EditorDraft.toEntity(): EditorDraftEntity = EditorDraftEntity(
     repeatEnd = repeatEndKind?.id,
     repeatUntil = repeatUntil?.toStorage(),
     repeatCount = repeatCount,
+    convertItemId = conversion?.itemId?.value,
+    convertTaskId = conversion?.parentTaskId?.value,
 )
 
 /**
@@ -164,6 +170,11 @@ internal fun EditorDraftEntity.toDraftOrNull(
         repeatEndKind = repeatEnd?.let { RepeatEndKind.fromId(it) ?: return null },
         repeatUntil = repeatUntil?.let(LocalDate::parse),
         repeatCount = repeatCount,
+        conversion = if (convertItemId != null && convertTaskId != null) {
+            ConversionSource(ChecklistItemId(convertItemId), TaskId(convertTaskId))
+        } else {
+            null
+        },
     )
 } catch (e: IllegalArgumentException) {
     null // a malformed date or reminder (kotlinx-datetime parse failures are IllegalArgumentException)

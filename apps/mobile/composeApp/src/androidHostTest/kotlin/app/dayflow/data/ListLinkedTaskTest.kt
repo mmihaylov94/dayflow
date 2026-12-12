@@ -2,6 +2,7 @@ package app.dayflow.data
 
 import app.dayflow.lists.AlreadyScheduled
 import app.dayflow.lists.ItemDeleted
+import app.dayflow.lists.ItemNeedsSubtaskChoice
 import app.dayflow.lists.ItemNotFound
 import app.dayflow.lists.ItemScheduled
 import app.dayflow.lists.ItemUnchanged
@@ -13,6 +14,7 @@ import app.dayflow.lists.ListKind
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistDraftItem
+import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.TaskContentMode
@@ -383,8 +385,14 @@ class ListLinkedTaskTest {
         val (list, itemId, taskId) = linkedChecklistTask(listOf("Bread", "Eggs", "Milk"))
         tickByTitle(taskId, "Bread")
         clock.advanceBy(10.minutes)
+        val before = harness.everything() + mapOf("task_checklist_items" to harness.database.rawRows("SELECT * FROM task_checklist_items ORDER BY id"))
 
-        val updated = assertIs<ItemUpdated>(lists.setItemChecked(itemId, true)).item
+        // D-91: with open items and no choice the check asks first and writes nothing.
+        val asked = assertIs<ItemNeedsSubtaskChoice>(lists.setItemChecked(itemId, true))
+        assertEquals(Triple(taskId, 2, 3), Triple(asked.taskId, asked.open, asked.total))
+        assertEquals(before, harness.everything() + mapOf("task_checklist_items" to harness.database.rawRows("SELECT * FROM task_checklist_items ORDER BY id")))
+
+        val updated = assertIs<ItemUpdated>(lists.setItemChecked(itemId, true, OpenSubtaskChoice.COMPLETE_ALL)).item
 
         assertTrue(updated.isChecked)
         val stored = assertNotNull(tasks.getTask(taskId))
@@ -398,10 +406,23 @@ class ListLinkedTaskTest {
     }
 
     @Test
+    fun checkingTheItemOfAChecklistTaskAndKeepingItemsOpenCompletesItAndChangesNoItem() = runTest {
+        val (list, itemId, taskId) = linkedChecklistTask(listOf("Bread", "Eggs", "Milk"))
+        tickByTitle(taskId, "Bread")
+        val itemsBefore = harness.database.rawChecklistItems()
+
+        assertIs<ItemUpdated>(lists.setItemChecked(itemId, true, OpenSubtaskChoice.KEEP_OPEN))
+
+        assertNotNull(tasks.getTask(taskId)?.completedAt)
+        assertTrue(itemOf(list, itemId).isChecked)
+        assertEquals(itemsBefore, harness.database.rawChecklistItems(), "no item row is written")
+    }
+
+    @Test
     fun uncheckingTheItemReopensTheTaskAndUnticksOnlyTheItemsTheCompletionTicked() = runTest {
         val (list, itemId, taskId) = linkedChecklistTask(listOf("Bread", "Eggs", "Milk"))
         tickByTitle(taskId, "Bread")
-        lists.setItemChecked(itemId, true)
+        lists.setItemChecked(itemId, true, OpenSubtaskChoice.COMPLETE_ALL)
         clock.advanceBy(10.minutes)
 
         val updated = assertIs<ItemUpdated>(lists.setItemChecked(itemId, false)).item
@@ -421,7 +442,7 @@ class ListLinkedTaskTest {
         val (_, itemId, taskId) = linkedChecklistTask(listOf("Bread", "Eggs"))
         val before = checklistOf(taskId)
 
-        lists.setItemChecked(itemId, true)
+        lists.setItemChecked(itemId, true, OpenSubtaskChoice.COMPLETE_ALL)
         lists.setItemChecked(itemId, false)
 
         assertEquals(before.map { it.title to it.isChecked }, checklistOf(taskId).map { it.title to it.isChecked })
@@ -480,10 +501,10 @@ class ListLinkedTaskTest {
     }
 
     @Test
-    fun savingANewItemIntoTheCompletedTaskReopensItAndTheLinkedItemShowsUnchecked() = runTest {
+    fun savingANewItemIntoTheCompletedTaskKeepsItCompletedAndTheLinkedItemChecked() = runTest {
         val (list, itemId, taskId) = linkedChecklistTask(listOf("Bread", "Eggs"))
         tickByTitle(taskId, "Bread")
-        lists.setItemChecked(itemId, true) // completes the task and ticks and flags Eggs
+        lists.setItemChecked(itemId, true, OpenSubtaskChoice.COMPLETE_ALL) // completes the task and ticks and flags Eggs
         val stored = assertNotNull(tasks.getTask(taskId))
         val draft = draftOf(stored).copy(
             contentMode = TaskContentMode.CHECKLIST,
@@ -493,9 +514,10 @@ class ListLinkedTaskTest {
 
         assertIs<TaskUpdated>(tasks.editTask(taskId, draft.copy(checklist = draft.checklist + checklistDraftItem("Milk")), today = clock.today()))
 
-        assertNull(tasks.getTask(taskId)?.completedAt, "I5: the new item is unchecked, so the task is not complete")
-        assertFalse(itemOf(list, itemId).isChecked)
-        assertEquals(listOf(true, false, false), checklistOf(taskId).map { it.isChecked }, "the reopen unticked only the item the completion ticked")
+        // D-91 withdraws I5: the task stays completed and only the new item is open.
+        assertEquals(stored.completedAt, tasks.getTask(taskId)?.completedAt)
+        assertTrue(itemOf(list, itemId).isChecked)
+        assertEquals(listOf(true, true, false), checklistOf(taskId).map { it.isChecked })
     }
 
     @Test
@@ -507,7 +529,7 @@ class ListLinkedTaskTest {
         )
         val before = harness.everything() + mapOf("task_checklist_items" to harness.database.rawRows("SELECT * FROM task_checklist_items ORDER BY id"))
 
-        assertFailsWith<Exception> { lists.setItemChecked(itemId, true) }
+        assertFailsWith<Exception> { lists.setItemChecked(itemId, true, OpenSubtaskChoice.COMPLETE_ALL) }
 
         assertEquals(
             before,
@@ -515,7 +537,7 @@ class ListLinkedTaskTest {
             "the tick and the completion are one transaction",
         )
         harness.database.rawExecute("DROP TRIGGER refuse_complete")
-        assertIs<ItemUpdated>(lists.setItemChecked(itemId, true))
+        assertIs<ItemUpdated>(lists.setItemChecked(itemId, true, OpenSubtaskChoice.COMPLETE_ALL))
         assertNotNull(tasks.getTask(taskId)?.completedAt)
         assertEquals(listOf(true, true), checklistOf(taskId).map { it.isChecked })
     }
@@ -524,7 +546,7 @@ class ListLinkedTaskTest {
     fun theLinkedChecklistStateSurvivesARestart() = runTest {
         val (list, itemId, taskId) = linkedChecklistTask(listOf("Bread", "Eggs"))
         tickByTitle(taskId, "Bread")
-        lists.setItemChecked(itemId, true)
+        lists.setItemChecked(itemId, true, OpenSubtaskChoice.COMPLETE_ALL)
 
         harness.reopen()
 
