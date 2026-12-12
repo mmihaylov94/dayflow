@@ -178,6 +178,6 @@ The catalog is hardcoded in v1. Persist IDs rather than display names or enum or
 
 ## Future migrations
 
-Day assignment (v2) needs a defined relationship between optional planned days and weeks. v3 introduces managed category records. v4 adds account ownership and the metadata required by the chosen sync protocol. Specify and test each migration when that release is built.
+[App v2](V2_SPEC.md) reuses the existing due date as Planned day within the assigned week, with optional local time. Preserve weekless dates and stable IDs. Plan migrations for priority, repeat limits, managed categories, goals and task links. Preserve completion with open subtasks, draft ordering and visibility preferences across restarts and backup round trips. App v2 starts from Room schema 9. v4 adds account ownership and the metadata required by the chosen sync protocol. Specify and test each migration when that release is built.
 
-No priority, project, day, account, agent assignment or remote version fields exist yet.
+Schema 9 has due dates and occurrence dates but no separate planned day, priority, project, account, agent assignment or remote version fields.
