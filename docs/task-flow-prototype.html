@@ -62,6 +62,19 @@
 .prioritypills{margin:-4px 0 14px}.prioritypills .choice{margin-bottom:0}.timeactions{display:flex;gap:6px}
 .prio.high{color:var(--primary)}.prio.low{color:var(--muted)}.detailprio svg{width:16px;height:16px;margin:0 4px 0 0;vertical-align:-3px}
 .endcount{display:flex;align-items:center;gap:10px;margin:4px 0 2px}.endcount input{width:76px;border:1px solid var(--outline);border-radius:8px;padding:10px 12px;font:400 16px/1.35 Roboto,"Segoe UI",sans-serif;text-align:center}
+/* v2 section 2: row menus, the open-subtasks dialog, overview toggles and subtask reordering. */
+[data-press-task] .open-task,.subcheck,.subhandle{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.taskrow.menu-open,.subtrack.menu-open .subcheck{background:var(--tint)}
+.overlay.menuscrim{background:transparent;display:block}
+.popmenu{position:absolute;min-width:180px;max-width:calc(100% - 16px);padding:6px 0;background:var(--paper);border-radius:6px;box-shadow:0 6px 18px #2c172133,0 1px 4px #2c172124}
+.popitem{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:0 18px 0 14px;text-align:left;font-size:15px;font-weight:500}
+.popitem svg{width:20px;height:20px;color:var(--muted)}.popitem.danger,.popitem.danger svg{color:var(--error)}.popitem:disabled svg{color:inherit}
+.popitem:enabled:hover,.popitem:focus-visible{background:var(--tint)}
+.sheetactions.stack{flex-direction:column}.sheetactions.stack .pill{flex:none;width:100%}
+.duehead .duetoggle{display:flex;align-items:center;gap:7px;flex:1;min-width:0;min-height:52px;text-align:left;padding:0}.duehead .chev{width:19px;color:var(--muted)}
+.subhandle{color:var(--muted);touch-action:none;cursor:grab}
+#rows .subrow.lifted{position:relative;z-index:2;background:#efe5eb;border-radius:8px;border-color:transparent;box-shadow:0 6px 16px #2c172133;cursor:grabbing}
+#rows.reordering .subrow:not(.lifted){transition:transform .15s ease}
 </style></head>
 <body><main class="workspace"><aside class="rail"><div class="brand"><svg viewBox="0 0 160 160" aria-hidden="true"><rect width="160" height="160" fill="#553249"/><path transform="translate(80 80)" d="M-42,-21 H42 M-42,0 H7 M-42,21 H-15 M9,13 L19,23 L42,-2" fill="none" stroke="#f8eef3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>Dayflow</div><div><h1>Task flows</h1><p id="guide"></p></div><nav class="screenlinks" aria-label="Prototype starting screens" id="shortcuts"></nav><button class="reset" data-act="reset"></button></aside>
 <section class="stage" aria-label="Interactive Android preview"><div class="device" id="device"><div class="status" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 44 14"><path d="M1 3Q7 -1 13 3L7 11Z M16 11L26 2V11Z M33 3h8v9h-8z M35 1h4v2h-4z"/></svg></div><header class="top" id="top"></header><div class="surface" id="surface"><div class="body" id="body"></div><div class="bottom-controls"><div id="feedback" role="status" hidden></div><div id="actions"></div></div></div><div class="sysnav" aria-hidden="true"></div><div id="modal"></div><span class="sr" id="announce" aria-live="polite"></span></div></section></main>
@@ -71,6 +84,11 @@ const paths={"Add":"M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z","Check":"M9,16.17L4.83,
 
 paths.ArrowUpward="M4,12l1.41,1.41L11,7.83V20h2V7.83l5.58,5.59L20,12l-8,-8 -8,8z";
 paths.ArrowDownward="M20,12l-1.41,-1.41L13,16.17V4h-2v12.17l-5.58,-5.59L4,12l8,8 8,-8z";
+// v2 section 2 (verbatim baseline Material Icons from the Android Studio bundle, as in PlannerIcons, P-12):
+// content_copy v17 (Clone), north_east v7 (Convert to task), drag_indicator v15 (subtask reorder handle).
+paths.ContentCopy="M16,1L4,1c-1.1,0 -2,0.9 -2,2v14h2L4,3h12L16,1zM19,5L8,5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h11c1.1,0 2,-0.9 2,-2L21,7c0,-1.1 -0.9,-2 -2,-2zM19,21L8,21L8,7h11v14z";
+paths.NorthEast="M9,5v2h6.59L4,18.59L5.41,20L17,8.41V15h2V5H9z";
+paths.DragIndicator="M11,18c0,1.1 -0.9,2 -2,2s-2,-0.9 -2,-2 0.9,-2 2,-2 2,0.9 2,2zM9,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM9,4c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM15,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM15,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM15,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z";
 
 const categories = ['Work Tasks','Personal Development','Events','Shopping','Random','Fitness'];
 const categoryIcons = ['Work','Eco','Event','ShoppingCart','AutoAwesome','FitnessCenter'];
@@ -173,6 +191,9 @@ persist();
 let week=current, page='weekly', tab='weekly', origin='weekly', active=null, draft=null, editingId=null, before='', more=false;
 let expanded={}, modal=null, error='', errorAt='', editingFrom='weekly', guideKey='', focusAfterModal=null;
 let removedSubtasks=[];
+// v2 section 2. `conversion` is the Convert to task intent ({itemId, parentTaskId}); it travels with the draft.
+// `deletedSub` is the details page's latest subtask delete (memory only). `dueCollapsed` lasts for the session.
+let conversion=null,deletedSub=null,dueCollapsed=false;
 const returnToList=()=>show(origin);
 function nextSlots(rule){return rule.repeat==='Daily'?[0,1,2,3,4,5,6]:rule.weekly==='days'?rule.days:['week']}
 function ensureWeek(w){
@@ -289,9 +310,9 @@ function saveTask(t,scope){
 }
 const currentTask=()=>db.tasks.find(t=>t.id===active);
 const announce=s=>{$('announce').textContent=s};
-function draftCache(){if(draft)write(draftKey,{draft,editingId,before,editingFrom,origin,tab,week,more,listId,removedSubtasks})}
+function draftCache(){if(draft)write(draftKey,{draft,editingId,before,editingFrom,origin,tab,week,more,listId,removedSubtasks,conversion})}
 function begin(t=null,cat=null,openMore=false){
-  removedSubtasks=[];
+  removedSubtasks=[];conversion=null;
   editingFrom=page;
   editingId=t?.id||null;
   draft=t?normalizeTask(clone(t)):baseTask(uid(),'',cat,tab==='inbox'?null:week);
@@ -300,7 +321,30 @@ function begin(t=null,cat=null,openMore=false){
   draftCache();render();
   if(!t)$('title').focus();
 }
-function endDraft(){draft=null;editingId=null;removedSubtasks=[];before='';write(draftKey,null)}
+// An unsaved "New task" editor that starts from prefilled fields (Clone, Convert to task). The prefilled values are
+// the initial state, so Cancel without edits closes with no "Discard changes?".
+function beginPrefilled(fields,intent=null){
+  removedSubtasks=[];conversion=intent;
+  editingFrom=page;editingId=null;draft=normalizeTask(fields);
+  before=JSON.stringify(draft);more=false;error='';errorAt='';page='editor';modal=null;
+  draftCache();render();$('title').focus();
+}
+// Clone copies title, category, notes and content mode, week (or Backlog), planned day and time, priority and the
+// subtask titles in order. Identity, completion, subtask IDs and checks, repeat and series, reminder, List links and
+// template sources start fresh: a cloned occurrence is an independent task with Repeat None.
+function cloneTask(id){
+  const t=taskById(id);if(!t)return;
+  const c=baseTask(uid(),t.title,t.cat,t.week);
+  Object.assign(c,{mode:t.mode,notes:t.notes,due:t.due,time:t.due?t.time:'',priority:t.priority||'medium',items:t.items.map(i=>item(i.title))});
+  beginPrefilled(c);
+}
+// Convert to task: the subtask's title with the parent's category, week and priority. No day, time, reminder or repeat.
+function convertSubtask(id){
+  const t=currentTask(),sub=t?.items.find(i=>i.id===id);if(!sub)return;
+  const f=baseTask(uid(),sub.title,t.cat,t.week);f.priority=t.priority||'medium';
+  beginPrefilled(f,{itemId:sub.id,parentTaskId:t.id});
+}
+function endDraft(){draft=null;editingId=null;removedSubtasks=[];conversion=null;before='';write(draftKey,null)}
 function cancelEdit(){
   if(JSON.stringify(draft)!==before){openModal({type:'discard'});return}
   discard();
@@ -322,9 +366,51 @@ function closePage(){
   if(page==='profile'){show(tab);return}
   if(page==='inbox')show('weekly');
 }
+const openSubtasks=t=>t.mode==='subtasks'?t.items.filter(i=>!i.checked).length:0;
+// Manual completion with open subtasks asks first (checkbox and swipe, every surface, linked List items).
+// Returns true when the dialog opened; nothing has changed yet.
+function askOpenSubtasks(t,from){
+  const open=openSubtasks(t);
+  if(t.done||!open)return false;
+  openModal({type:'open-subtasks',taskId:t.id,open,total:t.items.length,from});
+  return true;
+}
 function checkTask(id){
   const t=db.tasks.find(x=>x.id===id);if(!t)return;
+  if(askOpenSubtasks(t,{act:'check',id}))return;
   setDone(t,!t.done,true);persist();render();announce(t.done?'Task completed':'Task reopened');
+}
+// Complete all checks and flags the open items (checked ones keep their tick and flag); Keep subtasks open changes none.
+function chooseOpenSubtasks(completeAll){
+  const m=modal;closeModal();
+  const t=taskById(m.taskId);if(!t||t.done)return;
+  setDone(t,true,completeAll);persist();render(true);announce('Task completed');
+  $('body').querySelector('[data-act="'+m.from.act+'"][data-id="'+m.from.id+'"]')?.focus({preventScroll:true});
+}
+// Details subtask menu. None of these complete, reopen or touch Lists or the repeat's template.
+function cloneSubtask(id){
+  const t=currentTask(),at=t?t.items.findIndex(i=>i.id===id):-1;if(at<0)return;
+  const copy=item(t.items[at].title);t.items.splice(at+1,0,copy);persist();render(true);
+  $('body').querySelector('[data-act="checkitem"][data-id="'+copy.id+'"]')?.focus({preventScroll:true});
+}
+function deleteSubtask(id){
+  const t=currentTask(),at=t?t.items.findIndex(i=>i.id===id):-1;if(at<0)return;
+  const [row]=t.items.splice(at,1);
+  // Only the latest delete can be undone. `completed` is the parent's completion at delete time.
+  deletedSub={taskId:t.id,row,index:at,completed:t.completed};
+  persist();render(true);announce('Subtask deleted');
+  const rows=$('body').querySelectorAll('[data-act="checkitem"]');
+  (rows[at]||rows[at-1]||$('feedback').querySelector('button'))?.focus({preventScroll:true});
+}
+function undoSubtaskDelete(){
+  const d=deletedSub;deletedSub=null;
+  const t=taskById(d?.taskId);
+  if(!t||t.items.some(i=>i.id===d.row.id)){render(true);return}
+  // The completion flag comes back only while the same completion still stands; adding never reopens the parent.
+  const row={...d.row,auto:!!d.row.auto&&t.done&&t.completed===d.completed};
+  t.items.splice(Math.min(d.index,t.items.length),0,row);persist();render(true);
+  $('body').querySelector('[data-act="checkitem"][data-id="'+row.id+'"]')?.focus({preventScroll:true});
+  announce(row.title+' restored');
 }
 function checkItem(id){
   const t=currentTask(),i=t.items.find(x=>x.id===id);i.checked=!i.checked;i.auto=false;
@@ -358,12 +444,24 @@ function commit(confirmed=false,scope=null){
   if(t.end.kind==='count')t.end.count=String(Number(t.end.count));
   if(!confirmed && ((t.mode==='notes'&&t.items.length)||(t.mode==='subtasks'&&t.notes.trim()))){openModal({type:'switch'});return}
   if(t.mode==='notes')t.items=[];else t.notes='';
-  if(t.done&&t.items.some(i=>!i.checked))setDone(t,false,false);
+  // v2 (D-91, Q1 default): saving open subtasks into a completed task keeps it completed with those items open.
   const old=taskById(editingId);
   if(old?.series&&!scope){
     const changedRule=repeatChanged(old,t)||endChanged(old,t);
     const changedContent=['title','cat','mode','notes','items','due','time','priority','reminder'].some(k=>JSON.stringify(old[k])!==JSON.stringify(t[k]));
     if(changedRule||changedContent){openModal({type:'save-scope',followingOnly:changedRule});return}
+  }
+  const intent=conversion;
+  if(intent){
+    // One write: the new task and the source subtask's removal (only while it still belongs to that parent).
+    // Removing it never completes the parent.
+    const parent=taskById(intent.parentTaskId),at=parent?parent.items.findIndex(i=>i.id===intent.itemId):-1;
+    if(at>=0)parent.items.splice(at,1);
+    const saved=saveTask(t,scope);endDraft();
+    if(parent){active=parent.id;show('detail')}else show(origin);
+    if(at<0)notice('The original subtask no longer exists. Saved as a new task.');
+    else if(saved.week!==parent.week)notice(saved.week?'Saved to '+range(saved.week):'Saved to Backlog',saved.id);
+    return;
   }
   const saved=saveTask(t,scope);
   const source=editingFrom;endDraft();active=saved.id;
@@ -380,10 +478,12 @@ function taskRow(t,inOverview=false){
   const outside=t.due&&t.week&&monday(t.due)!==t.week;
   // Trailing text: the planned weekday (or date), then the time when set. Planned today shows only the time.
   const d=[t.due&&(!inOverview||past)?fmt(t.due,outside?{day:'numeric',month:'short'}:page==='inbox'||inOverview?{weekday:'short',day:'numeric',month:'short'}:{weekday:'short'}):'',t.due?clock(t.time):''].filter(Boolean).join(' ');
-  const swipe=page==='weekly'&&!inOverview?' data-swipe-task="'+esc(t.id)+'"':'';
+  // Weekly and overview rows swipe (right completes, left asks to delete); Backlog rows keep Schedule and no swipe.
+  // Every task row's body opens Clone / Delete on a long-press (or the context-menu key / Shift+F10).
+  const swipe=page==='weekly'?' data-swipe-task="'+esc(t.id)+'"':'';
   const schedule=page==='inbox'&&!t.done?cmd('inbox-schedule','Schedule',t.id):'';
 
-  return '<div class="taskrow '+(t.done?'complete':'')+'"'+swipe+'>'+action('check',t.done?'Reopen '+t.title:'Complete '+t.title,tick(t.done),'checktarget','data-id="'+esc(t.id)+'" aria-pressed="'+t.done+'"')+
+  return '<div class="taskrow '+(t.done?'complete':'')+'" data-press-task="'+esc(t.id)+'"'+swipe+'>'+action('check',t.done?'Reopen '+t.title:'Complete '+t.title,tick(t.done),'checktarget','data-id="'+esc(t.id)+'" aria-pressed="'+t.done+'"')+
     action('open',spoken(t.title,t),'<span><span class="titletext">'+esc(t.title)+priorityMarker(t)+(t.reminder&&!t.done&&new Date(t.reminder)>new Date()?icon('Notifications','bell'):'')+'</span>'+(metadata?'<small class="meta">'+(page==='inbox'?icon(categoryIcons[t.cat],'bell')+' ':'')+esc(metadata)+'</small>':'')+'</span><span class="day">'+esc(d)+'</span>','open-task','data-id="'+esc(t.id)+'"')+schedule+'</div>';
 }
 // Empty values sort last; equal values fall through to the next key.
@@ -396,13 +496,15 @@ const compareTasks=(a,b)=>a.done-b.done||planCompare(a,b);
 function planner(){
   // Planned today compares dates only, so a time that has passed today keeps the task here until midnight.
   let html='',due=db.tasks.filter(t=>!t.done&&t.due===today).sort(planCompare);
+  // Planned today collapses to its header and count (zero rows, no Show all); a horizontal drag on it still
+  // changes the week and never toggles it. Past planned day keeps its collapsed default.
   if(week===current&&due.length){
-    html='<div class="duehead"><strong class="sectiontitle">Planned today</strong><span class="count">'+due.length+'</span></div>'+
-      (expanded.due?due:due.slice(0,3)).map(t=>taskRow(t,true)).join('')+
-      (due.length>3?action('show-due','Toggle planned today tasks',expanded.due?'Show fewer':'Show all '+due.length,'textbtn'):'');
+    html=overviewToggle('due-toggle','Planned today',due.length,!dueCollapsed,'Planned today, '+due.length+(due.length===1?' task':' tasks'))+
+      (dueCollapsed?'':(expanded.due?due:due.slice(0,3)).map(t=>taskRow(t,true)).join('')+
+      (due.length>3?action('show-due','Toggle planned today tasks',expanded.due?'Show fewer':'Show all '+due.length,'textbtn'):''));
   }
   const overdue=db.tasks.filter(t=>!t.done&&t.due&&t.due<today).sort(planCompare);
-  if(week===current&&overdue.length)html+=cmd('overdue','Past planned day ('+overdue.length+')','','menurow')+(expanded.overdue?overdue.map(t=>taskRow(t,true)).join(''):'');
+  if(week===current&&overdue.length)html+=overviewToggle('overdue','Past planned day ('+overdue.length+')',null,!!expanded.overdue)+(expanded.overdue?overdue.map(t=>taskRow(t,true)).join(''):'');
   if(!db.tasks.some(t=>t.week===week))html+=empty('Nothing planned for this week yet.');
   categoryOrder.forEach(i=>{
     const c=categories[i];
@@ -412,6 +514,11 @@ function planner(){
       action('addcat','Add task to '+c,icon('Add'),'iconbtn','data-i="'+i+'"')+'</div>';
     if(open)html+=tasks.map(t=>taskRow(t)).join('');
   });return html;
+}
+// The overview's collapsible headings: chevron, name and (Planned today) the count, one heading with its state.
+function overviewToggle(act,name,count,open,label=name){
+  return '<div class="duehead" role="heading" aria-level="2">'+action(act,label,icon(open?'ExpandMore':'ChevronRight','chev')+'<strong class="sectiontitle">'+esc(name)+'</strong>'+
+    (count===null?'':'<span class="count" aria-hidden="true">'+count+'</span>'),'duetoggle','aria-expanded="'+open+'"')+'</div>';
 }
 function tabs(){
   const add=page==='profile'?'':action('new',page==='inbox'?'Add to Backlog':'Add task',icon('Add'),'fab');
@@ -506,9 +613,39 @@ function subRemoveLabel(title,index){return 'Remove subtask '+(title.trim()||Str
 function subRemoveButton(i,index){
   return action('remove-subtask',subRemoveLabel(i.title,index),icon('Delete'),'iconbtn subremove','data-id="'+esc(i.id)+'"');
 }
+// The reorder handle sits between the text and the trash, away from the left-edge back gesture. The trailing
+// "Add subtask" row has none and is never a drop target.
+function subHandleLabel(title,index){return 'Reorder '+(title.trim()||'Subtask '+(index+1))}
+function subHandle(i,index){
+  return action('sub-handle',subHandleLabel(i.title,index),icon('DragIndicator'),'iconbtn subhandle','data-id="'+esc(i.id)+'" aria-haspopup="menu"');
+}
 function subInput(i,index){
   const input='<input class="subinput" aria-label="'+(i?'Subtask '+(index+1):'Add subtask')+'" autocomplete="off" enterkeyhint="next" data-sub="'+esc(i?.id||'')+'" value="'+esc(i?.title||'')+'" '+(i?'':'placeholder="Add subtask"')+'>';
-  return '<div class="subrow">'+input+(i?subRemoveButton(i,index):'')+'</div>';
+  return '<div class="subrow">'+input+(i?subHandle(i,index)+subRemoveButton(i,index):'')+'</div>';
+}
+function relabelSubtasks(){
+  draft.items.forEach((it,index)=>{
+    const row=$('rows').querySelector('[data-sub="'+it.id+'"]')?.closest('.subrow');if(!row)return;
+    row.querySelector('.subinput').setAttribute('aria-label','Subtask '+(index+1));
+    row.querySelector('.subhandle').setAttribute('aria-label',subHandleLabel(it.title,index));
+    row.querySelector('.subremove').setAttribute('aria-label',subRemoveLabel(it.title,index));
+  });
+}
+// Moves one editor subtask. Only the moved row's DOM node moves, so other rows keep focus, caret and IME; a focused
+// field inside the moved row gets its focus and selection back. IDs, checks and template sources travel with it.
+function moveSubtask(from,to){
+  const n=draft.items.length;
+  if(from===to||from<0||to<0||from>=n||to>=n)return false;
+  const [it]=draft.items.splice(from,1);draft.items.splice(to,0,it);
+  const box=$('rows'),row=box.querySelector('[data-sub="'+it.id+'"]').closest('.subrow'),next=draft.items[to+1];
+  const ref=next?box.querySelector('[data-sub="'+next.id+'"]').closest('.subrow'):box.lastElementChild;
+  const focused=row.contains(document.activeElement)?document.activeElement:null;
+  const range=focused?.matches('input')?[focused.selectionStart,focused.selectionEnd,focused.selectionDirection]:null;
+  box.insertBefore(row,ref);
+  if(focused&&document.activeElement!==focused){focused.focus({preventScroll:true});if(range)focused.setSelectionRange(...range)}
+  relabelSubtasks();draftCache();
+  announce((it.title.trim()||'Subtask')+' moved to position '+(to+1)+' of '+n);
+  return true;
 }
 function removeSubtask(id){
   const index=draft.items.findIndex(i=>i.id===id);
@@ -539,7 +676,6 @@ function editor(){
   }
   if(editingId&&draft.mode==='subtasks'){
     const stored=taskById(editingId),rows=draft.items.filter(i=>i.title.trim());
-    if(stored?.done&&rows.some(i=>!i.checked))s+='<p class="form-status">Adding items reopens this task.</p>';
     if(!stored?.done&&rows.length&&rows.every(i=>i.checked))s+='<p class="form-status">Every remaining item is checked. You can complete this task after saving.</p>';
   }
   return (error&&errorAt!=='end'?'<p role="alert" class="error">'+esc(error)+'</p>':'')+s+action('more','More','<span>More</span>'+icon(more?'ExpandMore':'ChevronRight'),'moretoggle','aria-expanded="'+more+'"')+options();
@@ -628,10 +764,10 @@ function inbox(){
 
 const startScreens=[['weekly','Weekly planner','Weekly'],['detail','Task details','Check'],['new','New task','Add'],['edit','Edit subtasks','ShoppingCart'],['repeat','Weekly repeat','Event'],['profile','Profile','Profile']];
 const tips={
-  weekly:'Drag the date header or a category heading to change weeks. Tap Weekly again to return to this week.',
-  detail:'Swipe a subtask right to check or reopen it. Try the last unchecked item to complete the task.',
+  weekly:'Drag the date header or a category heading to change weeks. Press and hold a task (or use the context-menu key) for Clone and Delete. Completing Thursday shop asks about its open subtasks.',
+  detail:'Swipe a subtask right to check or reopen it. Press and hold a subtask for Clone, Convert to task and Delete.',
   new:'Start typing a title, then choose Notes or Subtasks.',
-  edit:'Remove a subtask with its trash button. Undo restores it in place. Save applies your edits.',
+  edit:'Drag a subtask by its handle to reorder it, or tap the handle for Move up and Move down. The trash button removes it, and Undo restores it in place.',
   repeat:'Try Monday, Wednesday and Friday with the planned day empty, then end it after 4 occurrences.',profile:'Open Lists, completion history, or tasks left in earlier weeks.',inbox:'Capture a task here and assign it to a week later.',lists:'Manage lists and reusable checklist templates.',list:'Use the row menu for item actions.',import:'Choose task titles to copy into this list.',history:'Open a completed task to see its details.',review:'Select unfinished tasks and move them into a week together.'
 };
 function render(keepScroll=false){
@@ -662,21 +798,59 @@ function render(keepScroll=false){
   $('guide').textContent=tips[guideKey]||tips.detail;
   $('shortcuts').innerHTML=startScreens.map(([k,label,ic])=>action('jump',label,icon(ic)+label,'','data-to="'+k+'" '+(k===guideKey?'aria-current="page"':''))).join('');
   const removed=page==='editor'&&draft.mode==='subtasks'&&removedSubtasks.at(-1);
-  const message=$('feedback');message.hidden=!toast&&!pendingWrites.size&&!removed;
+  // The details Undo bar ends when details closes or shows another task.
+  if(page!=='detail'||deletedSub?.taskId!==active)deletedSub=null;
+  const message=$('feedback');message.hidden=!toast&&!pendingWrites.size&&!removed&&!deletedSub;
   message.innerHTML=pendingWrites.size?'<span>Changes are only saved in this tab.</span>'+cmd('retry-storage','Retry',''):
     removed?'<span>Subtask removed</span>'+cmd('undo-subtask','Undo',''):
+    deletedSub?'<span>Subtask deleted</span>'+cmd('undo-delete','Undo',''):
     toast?'<span>'+esc(toast.message)+'</span>'+(toast.target?cmd('reveal','Show',toast.target):'')+cmd('hide-notice','Dismiss',''):'';
   renderModal();
 }
 
 function openModal(value){focusAfterModal=document.activeElement;modal=value;renderModal();$('modal').querySelector('select,button,input')?.focus()}
 function closeModal(){modal=null;renderModal();if(focusAfterModal?.isConnected)focusAfterModal.focus();focusAfterModal=null}
+const rowMenus=['task-menu','sub-menu','move-menu'];
+// An anchored menu at the press point (or below the focused control), kept inside the phone. Items are 48 px with a
+// leading icon; Delete uses the error colour. Tapping outside or Esc closes it and does nothing else.
+function rowMenu(m){
+  const entry=(act,label,glyph,cls='',off=false)=>'<button type="button" role="menuitem" class="popitem '+cls+'" data-act="'+act+'" data-id="'+esc(m.id)+'"'+(off?' disabled':'')+'>'+icon(glyph)+'<span>'+esc(label)+'</span></button>';
+  let name='',items='';
+  if(m.type==='task-menu'){
+    name='Task actions for '+(taskById(m.id)?.title||'');
+    items=entry('menu-clone','Clone','ContentCopy')+entry('menu-delete','Delete','Delete','danger');
+  }else if(m.type==='sub-menu'){
+    name='Subtask actions for '+(currentTask()?.items.find(i=>i.id===m.id)?.title||'');
+    items=entry('sub-clone','Clone','ContentCopy')+entry('sub-convert','Convert to task','NorthEast')+entry('sub-delete','Delete','Delete','danger');
+  }else{
+    // Prototype stand-in for the Android handle's Move up / Move down accessibility actions.
+    const at=draft.items.findIndex(i=>i.id===m.id);
+    name='Move '+(draft.items[at]?.title.trim()||'Subtask '+(at+1));
+    items=entry('sub-up','Move up','ArrowUpward','',at<=0)+entry('sub-down','Move down','ArrowDownward','',at>=draft.items.length-1);
+  }
+  return '<div class="overlay menuscrim"><div class="popmenu" role="menu" aria-label="'+esc(name)+'">'+items+'</div></div>';
+}
+function placeMenu(m){
+  const menu=$('modal').querySelector('.popmenu'),dev=$('device');
+  const w=menu.offsetWidth,h=menu.offsetHeight,W=dev.clientWidth,H=dev.clientHeight;
+  const x=Math.max(8,Math.min(m.x,W-w-8)),y=m.y+h>H-8?Math.max(8,m.y-h-8):m.y;
+  menu.style.left=x+'px';menu.style.top=y+'px';
+}
+function openRowMenu(type,id,anchor,x,y){
+  const dev=$('device'),box=dev.getBoundingClientRect();
+  openModal({type,id,x:x-box.left-dev.clientLeft,y:y-box.top-dev.clientTop+4});
+  focusAfterModal=anchor;
+  anchor.closest('.taskrow,.subtrack')?.classList.add('menu-open');
+  $('modal').querySelector('[role=menuitem]:enabled')?.focus({preventScroll:true});
+}
 function renderModal(){
   const target=$('modal');target.innerHTML='';
+  for(const el of document.querySelectorAll('.menu-open'))if(!rowMenus.includes(modal?.type))el.classList.remove('menu-open');
   if(!modal)return;
-  let title='',body='',buttons='';
+  if(rowMenus.includes(modal.type)){target.innerHTML=rowMenu(modal);placeMenu(modal);return}
+  let title='',body='',buttons='',stack=false;
   const extra=flowSheet(modal);
-  if(extra){({title,body='',buttons=''}=extra)}
+  if(extra){({title,body='',buttons='',stack=false}=extra)}
   else if(modal.type==='category'){
     title=modal.listItem?'Schedule as task · Choose a category':'Choose a category';
     body=categoryOrder.map(i=>action('choose-category',categories[i],
@@ -695,7 +869,7 @@ function renderModal(){
     const cancelLabel=modal.type==='reset'||modal.type==='delete'?'Cancel':'Keep editing';
     buttons=action('dismiss',cancelLabel,cancelLabel,'pill')+action('confirm',copy[2],copy[2],'pill primary');
   }
-  target.innerHTML='<div class="overlay"><section role="dialog" aria-modal="true" aria-labelledby="dialog-title" class="sheet"><h3 id="dialog-title">'+esc(title)+'</h3>'+body+(buttons?'<div class="sheetactions">'+buttons+'</div>':'')+'</section></div>';
+  target.innerHTML='<div class="overlay"><section role="dialog" aria-modal="true" aria-labelledby="dialog-title" class="sheet"><h3 id="dialog-title">'+esc(title)+'</h3>'+body+(buttons?'<div class="sheetactions'+(stack?' stack':'')+'">'+buttons+'</div>':'')+'</section></div>';
 }
 function applyTemplate(){
   const source=listById(modal.list);
@@ -846,6 +1020,11 @@ function flowSheet(m){
     case 'delete-scope':
       title='Are you sure you want to delete?';
       buttons=cancelButton()+confirmButton('delete-one','Delete this occurrence')+cmd('delete-following','Delete this and following','','pill');break;
+    case 'open-subtasks':
+      // Cancel, Esc or a tap outside changes nothing; a swiped row is already back at rest.
+      title='Complete open subtasks too?';body='<p>'+m.open+' of '+m.total+' subtasks are still open.</p>';
+      buttons=confirmButton('subtasks-all','Complete all')+cmd('subtasks-keep','Keep subtasks open','','pill')+cancelButton();
+      return {title,body,buttons,stack:true};
     default:return null;
   }
   return {title,body,buttons};
@@ -933,6 +1112,7 @@ function handleFlowAction(a,id,b=null){
       modal=null;persist();render(true);break;
     }
     case 'list-check':{const i=l.items.find(i=>i.id===id),linked=taskById(i.taskId);
+      if(linked&&askOpenSubtasks(linked,{act:'list-check',id}))break;
       if(linked)setDone(linked,!linked.done,true);else i.checked=!i.checked;
       persist();render(true);break}
     case 'quick-add':quickAdd();break;
@@ -948,7 +1128,21 @@ function handleFlowAction(a,id,b=null){
     case 'review-move':openWeek('move',{ids:[...reviewSelection]});break;
     case 'inbox-schedule':openWeek('move',{ids:[id]});break;
     case 'inbox-completed':showCompleted=!showCompleted;render(true);break;
-    case 'overdue':expanded.overdue=!expanded.overdue;render(true);break;
+    case 'overdue':expanded.overdue=!expanded.overdue;render(true);$('body').querySelector('[data-act="overdue"]')?.focus({preventScroll:true});break;
+    case 'due-toggle':dueCollapsed=!dueCollapsed;render(true);$('body').querySelector('[data-act="due-toggle"]')?.focus({preventScroll:true});break;
+    case 'subtasks-all':case 'subtasks-keep':chooseOpenSubtasks(a==='subtasks-all');break;
+    case 'menu-clone':modal=null;renderModal();cloneTask(id);break;
+    case 'menu-delete':closeModal();requestDelete(id);break;
+    case 'sub-clone':closeModal();cloneSubtask(id);break;
+    case 'sub-convert':modal=null;renderModal();convertSubtask(id);break;
+    case 'sub-delete':closeModal();deleteSubtask(id);break;
+    case 'undo-delete':undoSubtaskDelete();break;
+    case 'sub-handle':{const r=b.getBoundingClientRect();openRowMenu('move-menu',id,b,r.left,r.bottom);break}
+    case 'sub-up':case 'sub-down':{
+      const at=draft.items.findIndex(i=>i.id===id);closeModal();
+      moveSubtask(at,at+(a==='sub-up'?-1:1));
+      $('rows').querySelector('.subhandle[data-id="'+id+'"]')?.focus({preventScroll:true});break;
+    }
     case 'editor-week':openWeek('editor');break;
     case 'week-prev':case 'week-next':
     case 'month-prev':case 'month-next':{
@@ -1037,10 +1231,84 @@ function endSwipe(){
   delete surface.dataset.turn;
   swipeStart=null;
 }
+// Long-press (v2 section 2): a hold of about 450 ms within the 9 px slop on a task row's body or a details subtask
+// opens its menu. Moving past the slop first, a second contact, a cancelled pointer or losing the window cancels it.
+// Once it fires, the rest of that gesture does nothing: no swipe, tap, toggle, scroll or week change. A stationary
+// hold in the 18 px edge zone still opens the menu (as a tap works there); edge drags still never swipe.
+const PRESS_MS=450,SLOP=9;
+let pressStart=null,pressFired=false;
+function pressTarget(target){
+  if(modal||!target?.closest||!target.closest('#body'))return null;
+  const open=target.closest('[data-press-task] [data-act="open"]');
+  if(open)return {type:'task-menu',id:open.dataset.id,el:open};
+  const sub=page==='detail'&&target.closest('[data-swipe-sub] [data-act="checkitem"]');
+  return sub?{type:'sub-menu',id:sub.dataset.id,el:sub}:null;
+}
+function cancelPress(){if(pressStart){clearTimeout(pressStart.timer);pressStart=null}}
+function firePress(){
+  const p=pressStart;pressStart=null;
+  if(!p||modal||!p.el.isConnected)return;
+  pressFired=true;suppressClick=true;endSwipe();
+  navigator.vibrate?.(10);
+  openRowMenu(p.type,p.id,p.el,p.x,p.y);
+}
+// Editor subtask reorder: a drag on the handle starts after the slop with no delay; the row lifts, the others move
+// aside, and the editor scrolls near its top and bottom edges. A second contact, Esc or a cancelled pointer restores
+// the drag's starting order (nothing is written until the drop). A handle tap opens Move up / Move down instead.
+let reorder=null;
+function startReorder(e,handle){
+  const box=$('rows'),row=handle.closest('.subrow');
+  const rows=[...box.querySelectorAll('.subrow')].filter(r=>r.querySelector('.subhandle'));
+  reorder={pointer:e.pointerId,handle,row,rows,from:rows.indexOf(row),to:rows.indexOf(row),y:e.clientY,lastY:e.clientY,scroll:$('body').scrollTop,active:false,frame:0};
+  handle.setPointerCapture(e.pointerId);
+}
+function dragReorder(y){
+  const r=reorder,body=$('body');r.lastY=y;
+  const dy=y-r.y+body.scrollTop-r.scroll;
+  if(!r.active){
+    if(Math.abs(dy)<SLOP)return;
+    r.active=true;suppressClick=true;
+    // Row centres in content coordinates, measured once at lift.
+    r.centres=r.rows.map(el=>{const b=el.getBoundingClientRect();return b.top+b.height/2+body.scrollTop});
+    r.height=r.row.getBoundingClientRect().height;
+    r.row.classList.add('lifted');$('rows').classList.add('reordering');
+    r.frame=requestAnimationFrame(autoScroll);
+  }
+  const centre=r.centres[r.from]+dy;let to=r.from;
+  r.centres.forEach((c,j)=>{if(j<r.from&&centre<c)to=Math.min(to,j);if(j>r.from&&centre>c)to=Math.max(to,j)});
+  r.to=to;
+  r.row.style.transform='translateY('+dy+'px)';
+  r.rows.forEach((el,j)=>{
+    if(j===r.from)return;
+    const shift=to<r.from&&j>=to&&j<r.from?r.height:to>r.from&&j>r.from&&j<=to?-r.height:0;
+    el.style.transform=shift?'translateY('+shift+'px)':'';
+  });
+}
+function autoScroll(){
+  const r=reorder;if(!r?.active)return;
+  const body=$('body'),box=body.getBoundingClientRect(),edge=48;
+  const v=r.lastY<box.top+edge?(r.lastY-box.top-edge)/4:r.lastY>box.bottom-edge?(r.lastY-box.bottom+edge)/4:0;
+  if(v){const before=body.scrollTop;body.scrollTop+=Math.max(-14,Math.min(14,v));if(body.scrollTop!==before)dragReorder(r.lastY)}
+  r.frame=requestAnimationFrame(autoScroll);
+}
+function endReorder(drop){
+  const r=reorder;if(!r)return;reorder=null;
+  cancelAnimationFrame(r.frame);
+  if(r.handle.hasPointerCapture(r.pointer))r.handle.releasePointerCapture(r.pointer);
+  for(const el of r.rows){el.style.removeProperty('transform');el.classList.remove('lifted')}
+  $('rows')?.classList.remove('reordering');
+  if(drop&&r.active)moveSubtask(r.from,r.to);
+}
 document.addEventListener('pointerdown',e=>{
-  endSwipe();
+  endSwipe();cancelPress();endReorder(false);
+  if(e.isPrimary)pressFired=false;
   if(!e.isPrimary||e.button!==0)return;
   suppressClick=false;
+  const handle=page==='editor'&&!modal&&e.target.closest('.subhandle');
+  // Keep focus, caret and keyboard in the field being edited while a handle is dragged.
+  if(handle){e.preventDefault();startReorder(e,handle);return}
+  const press=pressTarget(e.target);
+  if(press){pressStart={...press,x:e.clientX,y:e.clientY,pointer:e.pointerId,timer:setTimeout(firePress,PRESS_MS)}}
   const surface=swipeSurface(e.target);
   if(!surface)return;
   const bounds=$('device').getBoundingClientRect();
@@ -1061,6 +1329,8 @@ function dragDistance(e){
   return dx;
 }
 document.addEventListener('pointermove',e=>{
+  if(reorder?.pointer===e.pointerId){dragReorder(e.clientY);return}
+  if(pressStart?.pointer===e.pointerId&&Math.max(Math.abs(e.clientX-pressStart.x),Math.abs(e.clientY-pressStart.y))>=SLOP)cancelPress();
   const dx=dragDistance(e);
   if(dx===null)return;
   const {surface}=swipeStart;
@@ -1072,10 +1342,31 @@ document.addEventListener('pointermove',e=>{
     header.dataset.turn=dx<0?'next':dx>0?'prev':'';
   }
 });
-document.addEventListener('pointercancel',e=>{if(swipeStart?.pointer===e.pointerId)endSwipe()});
-document.addEventListener('lostpointercapture',e=>{if(swipeStart?.surface===e.target&&swipeStart.pointer===e.pointerId)endSwipe()});
-window.addEventListener('blur',endSwipe);
+document.addEventListener('pointercancel',e=>{
+  if(pressStart?.pointer===e.pointerId)cancelPress();
+  if(reorder?.pointer===e.pointerId)endReorder(false);
+  if(swipeStart?.pointer===e.pointerId)endSwipe();
+});
+document.addEventListener('lostpointercapture',e=>{
+  if(reorder?.handle===e.target&&reorder.pointer===e.pointerId)endReorder(false);
+  if(swipeStart?.surface===e.target&&swipeStart.pointer===e.pointerId)endSwipe();
+});
+window.addEventListener('blur',()=>{cancelPress();endReorder(false);endSwipe()});
+// After a long-press fires, the same touch must not scroll the list; a handle drag never scrolls either.
+document.addEventListener('touchmove',e=>{if(pressFired||reorder?.active)e.preventDefault()},{passive:false});
+// The keyboard and mouse alternative: the context-menu key, Shift+F10 or a right-click on a row opens the same menu.
+// During a touch hold the browser's own menu is suppressed and the timer above decides.
+document.addEventListener('contextmenu',e=>{
+  const p=pressTarget(e.target);
+  if(!p)return;
+  e.preventDefault();
+  if(pressStart||pressFired)return;
+  const r=p.el.getBoundingClientRect(),inside=e.clientX>r.left&&e.clientX<r.right&&e.clientY>r.top&&e.clientY<r.bottom;
+  openRowMenu(p.type,p.id,p.el,inside?e.clientX:r.left+16,inside?e.clientY:r.bottom);
+});
 document.addEventListener('pointerup',e=>{
+  if(reorder?.pointer===e.pointerId){endReorder(true);return}
+  if(pressStart?.pointer===e.pointerId)cancelPress();
   const s=swipeStart;
   if(!s||s.pointer!==e.pointerId)return;
   const dx=dragDistance(e),width=s.surface.clientWidth;
@@ -1168,12 +1459,13 @@ document.addEventListener('input',e=>{
     if(!el.dataset.sub&&el.value.trim()){
       const added=item(el.value);draft.items.push(added);el.dataset.sub=added.id;el.removeAttribute('placeholder');
       el.setAttribute('aria-label','Subtask '+draft.items.length);
-      el.insertAdjacentHTML('afterend',subRemoveButton(added,draft.items.length-1));
+      el.insertAdjacentHTML('afterend',subHandle(added,draft.items.length-1)+subRemoveButton(added,draft.items.length-1));
       $('rows').insertAdjacentHTML('beforeend',subInput(null,draft.items.length));
     }else if(el.dataset.sub){
-      const index=draft.items.findIndex(i=>i.id===el.dataset.sub);
+      const index=draft.items.findIndex(i=>i.id===el.dataset.sub),row=el.closest('.subrow');
       draft.items[index].title=el.value;
-      el.nextElementSibling.setAttribute('aria-label',subRemoveLabel(el.value,index));
+      row.querySelector('.subhandle').setAttribute('aria-label',subHandleLabel(el.value,index));
+      row.querySelector('.subremove').setAttribute('aria-label',subRemoveLabel(el.value,index));
     }
     draftCache();
   }else if(el.id==='end-count'){draft.end.count=el.value;draftCache()}
@@ -1194,7 +1486,21 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('keydown',e=>{
   if(e.isComposing)return;
+  if(e.key==='Escape'&&reorder){e.preventDefault();endReorder(false);return}
   if(e.key==='Escape'){e.preventDefault();closePage();return}
+  // Menus: arrow keys, Home and End move between enabled items.
+  if(rowMenus.includes(modal?.type)&&['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
+    e.preventDefault();
+    const items=[...$('modal').querySelectorAll('[role=menuitem]:enabled')],at=items.indexOf(document.activeElement);
+    const next=e.key==='Home'?0:e.key==='End'?items.length-1:(at+(e.key==='ArrowDown'?1:-1)+items.length)%items.length;
+    items[next]?.focus();return;
+  }
+  // The handle's keyboard alternative: arrow keys move the subtask; focus stays on its handle.
+  if(!modal&&e.target.matches?.('.subhandle')&&(e.key==='ArrowUp'||e.key==='ArrowDown')){
+    e.preventDefault();
+    const id=e.target.dataset.id,at=draft.items.findIndex(i=>i.id===id);
+    moveSubtask(at,at+(e.key==='ArrowUp'?-1:1));return;
+  }
   if(modal&&e.key==='Tab'){
     const focusable=[...$('modal').querySelectorAll('input,select,button:not(:disabled)')];
     if(e.shiftKey&&document.activeElement===focusable[0]){e.preventDefault();focusable.at(-1)?.focus()}
@@ -1206,7 +1512,9 @@ document.addEventListener('keydown',e=>{
 $('shortcuts').nextElementSibling.innerHTML=icon('Reopen')+'Reset demo';
 ensureWeek(week);
 const cached=read(draftKey);
-if(cached?.draft&&(!cached.editingId||db.tasks.some(t=>t.id===cached.editingId))){
+// An edit draft needs its task; a new-task draft (including Clone and Convert to task) is dropped once its own task
+// exists, for example after a conversion that saved just before the page closed.
+if(cached?.draft&&(cached.editingId?db.tasks.some(t=>t.id===cached.editingId):!taskById(cached.draft.id))){
   ({draft,editingId,before,editingFrom,origin,tab,week,more}=cached);listId=cached.listId||null;
   // A draft saved before v2 inherits the stored task's priority, time and repeat end (Medium, none, Never when new).
   const inherit=d=>{
@@ -1218,8 +1526,11 @@ if(cached?.draft&&(!cached.editingId||db.tasks.some(t=>t.id===cached.editingId))
   };
   draft=inherit(draft);before=JSON.stringify(inherit(JSON.parse(before)));
   removedSubtasks=cached.removedSubtasks||[];
+  // A restored conversion still converts on Save and returns to its parent's details, or to the details origin.
+  conversion=cached.conversion||null;
   if(origin==='list'&&!selectedList())origin='lists';
-  active=editingId;page='editor';
+  active=editingId||conversion?.parentTaskId||null;page='editor';
+  if(editingFrom==='detail'&&!taskById(active))editingFrom=origin==='detail'?'weekly':origin;
 }
 render();
 </script></body></html>
