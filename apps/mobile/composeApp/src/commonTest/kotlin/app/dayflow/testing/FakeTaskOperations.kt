@@ -17,8 +17,11 @@ import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeadlineConflicts
 import app.dayflow.task.DeleteTaskResult
 import app.dayflow.task.EditTaskResult
+import app.dayflow.task.MAX_REPEAT_COUNT
+import app.dayflow.task.MIN_REPEAT_COUNT
 import app.dayflow.task.MoveTasksResult
 import app.dayflow.task.Occurrence
+import app.dayflow.task.RepeatEnd
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.SeriesId
@@ -38,6 +41,7 @@ import app.dayflow.task.TaskInputError
 import app.dayflow.task.TaskInputRejected
 import app.dayflow.task.TaskInputValidationResult
 import app.dayflow.task.TaskNotFound
+import app.dayflow.task.TaskPriority
 import app.dayflow.task.TaskReviewOrder
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
@@ -52,6 +56,7 @@ import app.dayflow.task.planReopen
 import app.dayflow.task.planTick
 import app.dayflow.task.reminderMinute
 import app.dayflow.task.reminderTemplateFor
+import app.dayflow.task.repeatEndUntil
 import app.dayflow.task.seriesStart
 import app.dayflow.task.splitPlacement
 import app.dayflow.task.splitReminder
@@ -74,6 +79,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.plus
 
 /**
@@ -326,7 +332,8 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             when (val choice = choices[task.id]) {
                 is DeadlineChoice.SetTo ->
                     moveTo.copy(dueDate = choice.date, reminderAt = shiftedReminder(task.reminderAt, task.dueDate, choice.date))
-                DeadlineChoice.Clear -> moveTo.copy(dueDate = null)
+                // V2 B3: clearing the planned day clears its time; SetTo keeps it.
+                DeadlineChoice.Clear -> moveTo.copy(dueDate = null, plannedTime = null)
                 null -> moveTo
             }
         }
@@ -412,6 +419,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         saveTodays += today
         createIds += id
         requireRepeatHasWeek(draft)
+        requireV2Preconditions(draft)
         requireTemplateInWindow(null, draft, ChangeScope.THIS_OCCURRENCE)
         val placement = draft.repeat?.let { startPlacement(it, draft, today, current = null, storedReminder = null) }
         val placed = if (placement == null) draft else draft.shiftedByWeeks(placement.weekShift, placement.reminderAt)
@@ -421,7 +429,8 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         scriptedRejections.removeFirstOrNull()?.let { return it }
         // Notes are validated only in Notes mode (U-2); the repository does the same.
         val result = validateTaskInput(draft.title, draft.categoryId, notesToValidate(draft))
-        rejection((result as? TaskInputValidationResult.Invalid)?.errors.orEmpty(), draft, null)?.let { return it }
+        rejection((result as? TaskInputValidationResult.Invalid)?.errors.orEmpty(), draft, null, placement?.date)
+            ?.let { return it }
         val input = result as TaskInputValidationResult.Valid
         // As the repository's primary key: an id that already exists fails as a storage error and stores nothing.
         check(find(id) == null) { "Task $id already exists" }
@@ -437,9 +446,11 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             updatedAt = now,
             completedAt = null,
             dueDate = placed.dueDate,
-            occurrence = draft.repeat?.let { schedule -> newOccurrence(placement!!.date, schedule) },
+            occurrence = draft.repeat?.let { schedule -> newOccurrence(placement!!.date, schedule, draft.repeatEnd) },
             reminderAt = placed.reminderAt?.let(::reminderMinute),
             contentMode = draft.contentMode,
+            priority = draft.priority,
+            plannedTime = draft.plannedTime?.let(::minuteOf),
         )
         // Atomic like the repository: a reused item id fails before anything is stored.
         val items = if (isChecklist) itemsFor(task.id, draft.checklist, emptyList()) else null
@@ -450,8 +461,25 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
 
     private fun notesToValidate(draft: TaskDraft): String? = if (draft.contentMode == TaskContentMode.CHECKLIST) null else draft.notes
 
-    private fun rejection(inputErrors: List<TaskInputError>, draft: TaskDraft, stored: Task?): TaskInputRejected? {
-        val errors = (inputErrors + validateTaskDraft(draft, stored)).sortedBy { it.field.ordinal }
+    /**
+     * The input, week-rule and V2 repeat-end errors of [draft], sorted by field. [first] is the first slot of the piece
+     * the save would start (null when it starts none): an "On date" end before it is [TaskInputError.RepeatEndBeforeFirst].
+     * An "After" count outside 1..999 is [TaskInputError.RepeatCountOutOfRange].
+     */
+    private fun rejection(
+        inputErrors: List<TaskInputError>,
+        draft: TaskDraft,
+        stored: Task?,
+        first: LocalDate? = null,
+    ): TaskInputRejected? {
+        val end = draft.repeatEnd
+        val endErrors = buildList {
+            if (draft.repeat != null && end is RepeatEnd.AfterCount && end.count !in MIN_REPEAT_COUNT..MAX_REPEAT_COUNT) {
+                add(TaskInputError.RepeatCountOutOfRange(end.count))
+            }
+            if (first != null && end is RepeatEnd.OnDate && end.date < first) add(TaskInputError.RepeatEndBeforeFirst(first))
+        }
+        val errors = (inputErrors + validateTaskDraft(draft, stored) + endErrors).sortedBy { it.field.ordinal }
         return errors.takeIf { it.isNotEmpty() }?.let(::TaskInputRejected)
     }
 
@@ -482,6 +510,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         editScopes += scope
         saveTodays += today
         requireRepeatHasWeek(draft)
+        requireV2Preconditions(draft)
         saveGate?.await()
         saveFailures.removeFirstOrNull()?.let { throw it }
         val stored = find(id)
@@ -491,6 +520,10 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         // C-8: this precondition is reported as soon as the stored row exists, ahead of scripted rejections and validation.
         require(repeating == null || scope != ChangeScope.THIS_OCCURRENCE || repeat == repeating.schedule) {
             "This occurrence cannot change the repeat"
+        }
+        // V2 B12: nor its end.
+        require(repeating == null || scope != ChangeScope.THIS_OCCURRENCE || draft.repeatEnd == repeating.end) {
+            "This occurrence cannot change the repeat end"
         }
         if (stored != null) {
             if (draft.weekStart == null) requireMayLeaveWeek(stored)
@@ -523,7 +556,17 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             reminderAt = draft.reminderAt?.let(::reminderMinute),
             contentMode = draft.contentMode,
             completedAt = if (reopens) null else stored.completedAt,
+            priority = draft.priority,
+            plannedTime = draft.plannedTime?.let(::minuteOf),
         )
+        // A new piece's first slot decides whether an "On date" end is before it (V2 B11, AC 15).
+        val first = when {
+            repeat == null -> null
+            repeating == null -> startPlacement(repeat, draft, today, stored.occurrence?.occurrenceDate, stored.reminderAt).date
+            scope == ChangeScope.THIS_OCCURRENCE -> null
+            else -> placeSplit(repeat, draft, stored, repeating.occurrenceDate).date
+        }
+        rejection(emptyList(), draft, stored, first)?.let { return it }
         val edited = when {
             // Plain update (a stopped series link is kept as history), or the task becomes recurring: a new series, or a
             // restart at the row's chain position, placed by the series-start rule.
@@ -539,7 +582,8 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             // "This and following" with no series-wide change (at most the week changed) only updates the row.
             fields.title == stored.title && fields.category == stored.category && fields.notes == stored.notes &&
                 fields.dueDate == stored.dueDate && fields.reminderAt == stored.reminderAt && !structureChanged &&
-                repeat == repeating.schedule -> fields
+                fields.priority == stored.priority && fields.plannedTime == stored.plannedTime &&
+                repeat == repeating.schedule && draft.repeatEnd == repeating.end -> fields
             // Split (plan revision 003 section B): Once per week anchors at the occurrence date when the due date is
             // unchanged or removed (R-4), else at the new due date; Daily and Choose days place the row on a slot.
             repeat != null -> placedInSeries(
@@ -549,8 +593,14 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
                 repeat,
                 takesTemplate = takesReminderTemplateFromDraft(stored, draft, scope),
             )
-            // Stop: the series ends at this occurrence.
-            else -> fields.copy(occurrence = repeating.copy(seriesUntil = repeating.occurrenceDate))
+            // Stop: the series ends at this occurrence, which reads as a date end there.
+            else -> fields.copy(
+                occurrence = repeating.copy(
+                    seriesUntil = repeating.occurrenceDate,
+                    end = RepeatEnd.OnDate(repeating.occurrenceDate),
+                    endDate = repeating.occurrenceDate,
+                ),
+            )
         }
         // A checklist-mode edit that only renames or reorders items is still a change; a notes task has no items.
         val itemsChanged = storedItems != currentItems
@@ -610,13 +660,34 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
 
     private fun find(id: TaskId): Task? = store.value.firstOrNull { it.id == id }
 
-    private fun newOccurrence(date: LocalDate, schedule: RepeatSchedule): Occurrence = Occurrence(
-        SeriesId("series-${(++nextSeriesId).toString().padStart(4, '0')}"),
-        date,
-        schedule.rule,
-        null,
-        weekdays = schedule.weekdays,
-    )
+    /**
+     * A new piece from its first slot [date] with [end] (V2): the until is [repeatEndUntil] counted from [date] (U2: a
+     * limited series starts at this slot), and the occurrence reads the end as seen from that first slot.
+     */
+    private fun newOccurrence(date: LocalDate, schedule: RepeatSchedule, end: RepeatEnd = RepeatEnd.Never): Occurrence {
+        val until = repeatEndUntil(schedule, date, end)
+        return Occurrence(
+            SeriesId("series-${(++nextSeriesId).toString().padStart(4, '0')}"),
+            date,
+            schedule.rule,
+            until,
+            weekdays = schedule.weekdays,
+            end = when (end) {
+                RepeatEnd.Never -> RepeatEnd.Never
+                is RepeatEnd.OnDate -> end
+                is RepeatEnd.AfterCount -> end
+            },
+            endDate = until,
+        )
+    }
+
+    /** As the repository's V2 preconditions: a time needs a day, and an end needs a repeat. */
+    private fun requireV2Preconditions(draft: TaskDraft) {
+        require(draft.plannedTime == null || draft.dueDate != null) { "A planned time needs a planned day" }
+        require(draft.repeat != null || draft.repeatEnd == RepeatEnd.Never) { "A repeat end needs a repeat" }
+    }
+
+    private fun minuteOf(time: LocalTime): LocalTime = LocalTime(time.hour, time.minute)
 
     /**
      * Where the row goes ([date]), how many whole weeks its week and deadline move ([weekShift]), its reminder there
@@ -676,7 +747,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             weekStart = placed.weekStart,
             dueDate = placed.dueDate,
             reminderAt = placed.reminderAt,
-            occurrence = newOccurrence(placement.date, schedule),
+            occurrence = newOccurrence(placement.date, schedule, draft.repeatEnd),
         )
     }
 
@@ -747,6 +818,8 @@ fun testTask(
     reopenedAt: Instant? = null,
     contentMode: TaskContentMode = TaskContentMode.NOTES,
     checklistProgress: ChecklistProgress? = null,
+    priority: TaskPriority = TaskPriority.MEDIUM,
+    plannedTime: LocalTime? = null,
 ): Task = Task(
     id = TaskId(id),
     title = title,
@@ -762,4 +835,6 @@ fun testTask(
     reopenedAt = reopenedAt,
     contentMode = contentMode,
     checklistProgress = checklistProgress,
+    priority = priority,
+    plannedTime = plannedTime,
 )

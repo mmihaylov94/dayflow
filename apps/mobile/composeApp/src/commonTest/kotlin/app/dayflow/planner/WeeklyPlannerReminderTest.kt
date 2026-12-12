@@ -319,7 +319,7 @@ class WeeklyPlannerReminderTest {
 
         assertEquals(ReminderError.OUTSIDE_WINDOW, vm.editor.reminderError)
         assertEquals(
-            "For a repeating task, choose a reminder within 6 days of the due date.",
+            "For a repeating task, choose a reminder within 6 days of the planned day.",
             PlannerText.reminderErrorMessage(ReminderError.OUTSIDE_WINDOW),
         )
         assertEquals(0, tasks.createCalls, "nothing is written")

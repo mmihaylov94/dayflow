@@ -51,10 +51,10 @@ import app.dayflow.theme.LocalDayflowColors
 private val InboxBottomPadding = 96.dp
 
 /**
- * The Inbox tab: tasks with no week. The plum header has the title only (no Back arrow, prototype `toolbar`); a flat list of
+ * The Backlog tab: tasks with no week. The plum header has the title only (no Back arrow, prototype `toolbar`); a flat list of
  * unfinished tasks (with a due date first, earliest first, then undated), each with its checkbox, "Mon 7 Dec" deadline,
  * category and a Schedule button that opens the week chooser, then a collapsed "Completed (N)" section; the plus-only
- * Add button ("Add to Inbox") opens the category chooser for a new task with no week; the bottom bar (Inbox, Weekly,
+ * Add button ("Add to Backlog") opens the category chooser for a new task with no week; the bottom bar (Backlog, Weekly,
  * Profile). System Back calls
  * [onBack], which returns to Weekly. Stateless.
  */
@@ -190,7 +190,7 @@ fun InboxScreen(
 }
 
 /**
- * The Inbox's "Completed (N)" toggle, laid out and spoken like the due overview's "Overdue (N)": the disclosure chevron
+ * The Backlog's "Completed (N)" toggle, laid out and spoken like the due overview's "Past planned day (N)": the disclosure chevron
  * and the text, one heading with the count in words, the expansion state and the tap action.
  */
 @Composable
@@ -230,7 +230,7 @@ private fun CompletedHeader(header: InboxRow.CompletedHeader, onToggle: () -> Un
 }
 
 /**
- * The Inbox tab's plum header: the title "Inbox" (a heading) on one line at the start, at least 48 dp high below the
+ * The Backlog tab's plum header: the title "Backlog" (a heading) on one line at the start, at least 48 dp high below the
  * status bar and growing with large text. System Back still returns to Weekly.
  */
 @Composable

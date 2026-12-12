@@ -73,12 +73,12 @@ class TaskDateDisplayOnlyTest {
         val tagged = texts(due, reminder, TaggingTaskDateFormat)
 
         assertEquals(
-            listOf("Due Fri 1 Jan 2027", "Friday 1 January 2027", "03/01/2027, 09:05", "03/01/2027, 9:05 am", "Fri 1 Jan 2027"),
+            listOf("Planned Fri 1 Jan 2027", "Friday 1 January 2027", "03/01/2027, 09:05", "03/01/2027, 9:05 am", "Fri 1 Jan 2027"),
             english,
         )
         assertEquals(
             listOf(
-                "Due wdm+y(2027-01-01)",
+                "Planned wdm+y(2027-01-01)",
                 "full(2027-01-01)",
                 "reminder24(2027-01-03T09:05)",
                 "reminder12(2027-01-03T09:05)",

@@ -2,12 +2,12 @@ package app.dayflow.planner
 
 import app.dayflow.task.Task
 
-/** One row of the Inbox list. The screen renders [inboxRows] in order. */
+/** One row of the Backlog list. The screen renders [inboxRows] in order. */
 sealed interface InboxRow {
-    /** A stable list key, unique within the Inbox's rows. */
+    /** A stable list key, unique within the Backlog's rows. */
     val key: String
 
-    /** "Nothing in your Inbox…", shown while the Inbox has no unfinished task. */
+    /** "Nothing in your Backlog…", shown while the Backlog has no unfinished task. */
     data object Empty : InboxRow {
         override val key: String get() = "inbox-empty"
     }
@@ -24,7 +24,7 @@ sealed interface InboxRow {
 }
 
 /**
- * The Inbox's rows from [inbox] (in Inbox order: unfinished with a due date, earliest first, then undated, then
+ * The Backlog's rows from [inbox] (in Backlog order: unfinished with a due date, earliest first, then undated, then
  * completed): the empty line when nothing is unfinished, the unfinished tasks, then "Completed (N)" when any are
  * completed, with those tasks only while [isCompletedExpanded].
  */

@@ -9,8 +9,12 @@ import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.DeadlineChoice
+import app.dayflow.task.MAX_REPEAT_COUNT
+import app.dayflow.task.MIN_REPEAT_COUNT
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RemovedSubtask
+import app.dayflow.task.RepeatEnd
+import app.dayflow.task.RepeatEndKind
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
@@ -21,6 +25,7 @@ import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputError
 import app.dayflow.task.TaskInputField
 import app.dayflow.task.TaskInputValidationResult
+import app.dayflow.task.TaskPriority
 import app.dayflow.task.WeekStart
 import app.dayflow.task.contains
 import app.dayflow.task.validateTaskDraft
@@ -28,6 +33,7 @@ import app.dayflow.task.validateTaskInput
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.YearMonth
 
 /**
@@ -330,6 +336,11 @@ data class FieldFocusRequest(val id: Long, val field: TaskInputField)
  * The Notes slot holds both modes' content in the draft (U-2); only [contentMode] is stored. [subtasks] are the inline
  * rows in order, the trailing empty row excluded; a cleared row stays until Save, which stores only [savedSubtasks].
  * Row ids are generated once, so a retried save never duplicates items and retained ids keep their ticks.
+ *
+ * V2 section 1: [dueDate] is the planned day; [plannedTime] its optional wall-clock time, kept only with a day (clearing
+ * the day clears it). [priority] defaults to Medium. The repeat end is [repeatEndKind] with its [repeatUntil] date and
+ * [repeatCountText] (digits as typed, validated on Save); like [weekdays], the inactive kind's value is kept while
+ * another kind or no repeat is chosen, so switching back restores it.
  */
 data class EditorFields(
     val title: String,
@@ -342,7 +353,28 @@ data class EditorFields(
     val contentMode: TaskContentMode = TaskContentMode.NOTES,
     val subtasks: List<ChecklistDraftItem> = emptyList(),
     val weekdays: Set<DayOfWeek> = emptySet(),
+    val priority: TaskPriority = TaskPriority.MEDIUM,
+    val plannedTime: LocalTime? = null,
+    val repeatEndKind: RepeatEndKind = RepeatEndKind.NEVER,
+    val repeatUntil: LocalDate? = null,
+    val repeatCountText: String = "",
 ) {
+    /** The "After N" count typed, or null while it is empty or not a number. */
+    val repeatCount: Int? get() = repeatCountText.trim().toIntOrNull()
+
+    /**
+     * How the repeat Save stores ends: [RepeatEnd.Never] without a repeat. An "After" count that is empty or not a number
+     * is sent as 0, which validation refuses ([TaskInputError.RepeatCountOutOfRange]); "On date" without a date (never
+     * shown: choosing it opens the calendar first) is Never.
+     */
+    val repeatEnd: RepeatEnd
+        get() = when {
+            repeat == null -> RepeatEnd.Never
+            repeatEndKind == RepeatEndKind.UNTIL -> repeatUntil?.let { RepeatEnd.OnDate(it) } ?: RepeatEnd.Never
+            repeatEndKind == RepeatEndKind.COUNT -> RepeatEnd.AfterCount(repeatCount ?: 0)
+            else -> RepeatEnd.Never
+        }
+
     /** The subtasks Save stores: the nonblank rows in order, titles trimmed. */
     val savedSubtasks: List<ChecklistDraftItem>
         get() = subtasks.filter { it.title.isNotBlank() }.map { it.copy(title = it.title.trim()) }
@@ -359,10 +391,17 @@ data class EditorFields(
      * These values as they count for unsaved changes: cleared rows are dropped and the kept [weekdays] count only while
      * "Choose days" is selected.
      */
-    internal fun comparable(): EditorFields = copy(
-        subtasks = subtasks.filter { it.title.isNotBlank() },
-        weekdays = if (repeat == RepeatRule.WEEKDAYS) weekdays else emptySet(),
-    )
+    internal fun comparable(): EditorFields {
+        val kind = if (repeat == null) RepeatEndKind.NEVER else repeatEndKind
+        return copy(
+            subtasks = subtasks.filter { it.title.isNotBlank() },
+            weekdays = if (repeat == RepeatRule.WEEKDAYS) weekdays else emptySet(),
+            plannedTime = plannedTime.takeIf { dueDate != null },
+            repeatEndKind = kind,
+            repeatUntil = repeatUntil.takeIf { kind == RepeatEndKind.UNTIL },
+            repeatCountText = if (kind == RepeatEndKind.COUNT) repeatCountText.trim() else "",
+        )
+    }
 }
 
 /**
@@ -393,8 +432,11 @@ sealed interface EditorTarget {
 
 /** What the editor's open date picker sets. */
 sealed interface DatePickerPurpose {
-    /** The due date (Pick date). */
+    /** The planned day (Pick date). */
     data object Due : DatePickerPurpose
+
+    /** The repeat's "On date" end; picking one selects "On date", cancelling leaves the end unchanged. */
+    data object RepeatEnd : DatePickerPurpose
 
     /** The reminder's date; picking one opens the time picker, cancelling leaves the reminder unchanged. */
     data object Reminder : DatePickerPurpose
@@ -481,6 +523,8 @@ data class TaskEditorState(
     val deleteScope: ChangeScope = ChangeScope.THIS_OCCURRENCE,
     /** The stored task as it was when the editor opened; null for a new task. */
     val task: Task? = null,
+    /** Whether the planned time's picker ("Add time" or "Change") shows. */
+    val isPickingPlannedTime: Boolean = false,
     /** The reminder date picked in the date picker while its time picker shows; null while none shows. */
     val reminderTimeDate: LocalDate? = null,
     /** The reminder's inline error; set by Save and by picking a reminder time, cleared when it no longer applies. */
@@ -503,7 +547,7 @@ data class TaskEditorState(
      * reuses it) and kept in its recoverable draft; null for an existing task.
      */
     val newTaskId: TaskId? = null,
-    /** Whether More (Week, Due date, Repeat, Reminder and Delete) is open. Not an unsaved change. */
+    /** Whether More (Week, Planned day, Repeat, Reminder and Delete) is open. Not an unsaved change. */
     val moreExpanded: Boolean = false,
     /** Opened by the details page's Edit task: Save and closing return to the details page. */
     val fromDetail: Boolean = false,
@@ -575,6 +619,9 @@ data class TaskEditorState(
             reminderAt = fields.reminderAt,
             contentMode = fields.contentMode,
             checklist = if (isChecklist) fields.savedSubtasks else emptyList(),
+            priority = fields.priority,
+            plannedTime = fields.plannedTime.takeIf { fields.dueDate != null },
+            repeatEnd = fields.repeatEnd,
         )
     }
 
@@ -610,7 +657,7 @@ data class TaskEditorState(
         }
 
     /**
-     * Whether "Move to Inbox" is offered: the task has a week, no repeat is set and the task was never part of a series
+     * Whether "Move to Backlog" is offered: the task has a week, no repeat is set and the task was never part of a series
      * (AC-38).
      */
     val canMoveToInbox: Boolean get() = fields.week != null && fields.repeat == null && occurrence == null
@@ -647,6 +694,11 @@ data class TaskEditorState(
         val repeat = buildList {
             if (fields.repeat != null && fields.week == null) add(TaskInputError.RepeatNeedsWeek)
             if (fields.repeat == RepeatRule.WEEKDAYS && fields.weekdays.isEmpty()) add(TaskInputError.NoWeekdays)
+            // V2: "After N" must be 1 to 999; an end before the first slot is refused by storage (it knows the slot).
+            val end = draft.repeatEnd
+            if (end is RepeatEnd.AfterCount && end.count !in MIN_REPEAT_COUNT..MAX_REPEAT_COUNT) {
+                add(TaskInputError.RepeatCountOutOfRange(end.count))
+            }
         }
         return (input + repeat + validateTaskDraft(draft, task)).distinct()
     }

@@ -42,7 +42,7 @@ import app.dayflow.task.Task
 import app.dayflow.theme.DayflowTextStyles
 
 /**
- * "Add from tasks" (U-5, AC-71): every task, unfinished and completed, grouped "Inbox" first and then weeks newest
+ * "Add from tasks" (U-5, AC-71): every task, unfinished and completed, grouped "Backlog" first and then weeks newest
  * first. Each row is one selection target named "Select “{title}”" (never a completion control); a completed task
  * says "Completed" under its title in normal weight, and a task whose title is already on the list says "Already on
  * the list". Nothing is preselected. The pinned "Add N to list" copies the selected titles. Back returns to the list.
@@ -116,7 +116,7 @@ internal fun ImportTasksScreen(
     }
 }
 
-/** A group heading: "Inbox" or the week range, and the number of tasks, spoken as one heading. */
+/** A group heading: "Backlog" or the week range, and the number of tasks, spoken as one heading. */
 @Composable
 private fun ImportGroupHeader(header: ImportRow.Header) {
     val ranges = LocalWeekRangeFormat.current

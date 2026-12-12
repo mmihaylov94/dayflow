@@ -236,7 +236,7 @@ class WeeklyPlannerHistoryTest {
         val plain = recurring.copy(occurrence = null)
         fun entry(task: app.dayflow.task.Task) = HistoryEntry(task, LocalDateTime.parse("2026-12-08T10:00"))
 
-        assertEquals("Due Thu 3 Dec", entry(recurring).dueLabel(today, EnglishTaskDateFormat))
+        assertEquals("Planned Thu 3 Dec", entry(recurring).dueLabel(today, EnglishTaskDateFormat))
         assertNull(entry(plain).dueLabel(today, EnglishTaskDateFormat), "only occurrences of repeating tasks carry a due label")
     }
 }

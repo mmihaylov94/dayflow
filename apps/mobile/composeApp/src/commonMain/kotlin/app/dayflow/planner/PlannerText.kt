@@ -17,12 +17,12 @@ object PlannerText {
     const val LOAD_FAILED = "Couldn't load tasks for this week."
     const val TRY_AGAIN = "Try again"
     const val NOTES_INDICATOR = "Notes"
-    const val DUE_TODAY = "Due today"
-    /** Collapses "Due today" back to its three-row preview. */
+    const val DUE_TODAY = "Planned today"
+    /** Collapses "Planned today" back to its three-row preview. */
     const val SHOW_FEWER = "Show fewer"
-    const val DUE_LOAD_FAILED = "Couldn't load due tasks."
-    /** A compact row's second line for an unfinished task past its deadline (error colour). */
-    const val OVERDUE = "Overdue"
+    const val DUE_LOAD_FAILED = "Couldn't load planned tasks."
+    /** A compact row's second line for an unfinished task past its planned day (error colour). */
+    const val OVERDUE = "Past planned day"
 
     // Week header relative label (AC-83)
     const val CURRENT_WEEK = "Current week"
@@ -42,8 +42,8 @@ object PlannerText {
     const val PREVIOUS_MONTH_LABEL = "Previous month"
     const val NEXT_MONTH_LABEL = "Next month"
 
-    // Bottom bar (Weekly, Inbox and Profile)
-    const val INBOX = "Inbox"
+    // Bottom bar (Backlog, Weekly and Profile). The Backlog keeps the internal Inbox identifiers (V2 section 1).
+    const val INBOX = "Backlog"
     const val WEEKLY = "Weekly"
 
     /** The active Weekly tab's name on another week, whose tap returns to the current week (AC-TF49). */
@@ -60,10 +60,10 @@ object PlannerText {
     const val MENU_PROFILE_SETTINGS = "Profile settings"
     const val LOG_OUT = "Log out"
 
-    // Inbox
-    const val ADD_TO_INBOX = "Add to Inbox"
-    const val INBOX_EMPTY = "Nothing in your Inbox. Tasks without a week appear here."
-    const val INBOX_LOAD_FAILED = "Couldn't load the Inbox."
+    // Backlog (the Inbox screen)
+    const val ADD_TO_INBOX = "Add to Backlog"
+    const val INBOX_EMPTY = "Nothing in your Backlog. Tasks without a week appear here."
+    const val INBOX_LOAD_FAILED = "Couldn't load the Backlog."
     const val SCHEDULE = "Schedule"
 
     // Review
@@ -100,23 +100,23 @@ object PlannerText {
     const val NOTES_OPTIONAL = "Notes (optional)"
     const val WEEK = "Week"
     const val CHANGE = "Change"
-    const val DUE_DATE = "Due date"
+    const val DUE_DATE = "Planned day"
     const val NO_DUE_DATE = "None"
     const val TODAY = "Today"
     const val TOMORROW = "Tomorrow"
     const val PICK_DATE = "Pick date"
     const val CLEAR = "Clear"
     const val REPEAT = "Repeat"
-    const val CHOOSE_DUE_DATE = "Choose a due date"
+    const val CHOOSE_DUE_DATE = "Choose a planned day"
     const val OK = "OK"
 
-    /** The date calendar's confirm button for the due date and a conflict's date (AC-TF61). */
+    /** The date calendar's confirm button for the planned day, a conflict's date and the repeat end (AC-TF61). */
     const val USE_DATE = "Use date"
 
     /** The date calendar's confirm button for the reminder date; the time picker follows (AC-TF61). */
     const val NEXT = "Next"
-    const val NO_WEEK_INBOX = "No week · Inbox"
-    const val MOVE_TO_INBOX = "Move to Inbox"
+    const val NO_WEEK_INBOX = "No week · Backlog"
+    const val MOVE_TO_INBOX = "Move to Backlog"
     const val REMINDER = "Reminder"
     const val NO_REMINDER = "None"
     const val SET_REMINDER = "Set reminder"
@@ -124,15 +124,15 @@ object PlannerText {
     const val CHOOSE_REMINDER_DATE = "Choose the reminder date"
     const val CHOOSE_REMINDER_TIME = "Choose the reminder time"
     const val REMINDER_IN_PAST = "Choose a time in the future."
-    const val REMINDER_OUTSIDE_WINDOW = "For a repeating task, choose a reminder within 6 days of the due date."
+    const val REMINDER_OUTSIDE_WINDOW = "For a repeating task, choose a reminder within 6 days of the planned day."
     const val REMINDER_OUTSIDE_OCCURRENCE_WINDOW =
-        "For a repeating task without a due date, choose a reminder within 6 days of the day it is scheduled."
+        "For a repeating task without a planned day, choose a reminder within 6 days of the day it is scheduled."
     const val NOTIFICATIONS_OFF = "Notifications are off for Dayflow, so reminders won't appear."
     const val SETTINGS = "Settings"
     const val REMINDERS_MAY_BE_LATE = "Reminders may arrive up to an hour late."
     const val ALLOW_EXACT_TIMING = "Allow exact timing"
 
-    // More (Week, Due date, Repeat, Reminder, Delete; AC-TF16)
+    // More (Week, Planned day, Repeat, Reminder, Delete; AC-TF16)
     const val MORE = "More"
     const val DELETE_TASK = "Delete task"
 
@@ -179,11 +179,40 @@ object PlannerText {
     const val SWIPE_CHECK = "Check"
     const val SWIPE_REOPEN = "Reopen"
 
-    // Deadline conflicts (section 9)
+    // Planned-day conflicts (section 9)
     const val CHOOSE_DATE = "Choose date"
-    const val CLEAR_DEADLINE = "Clear deadline"
-    const val CLEAR_DEADLINES = "Clear deadlines"
-    const val REMINDERS_MOVE = "Reminders move with their deadlines."
+    const val CLEAR_DEADLINE = "Clear planned day"
+    const val CLEAR_DEADLINES = "Clear planned days"
+    const val REMINDERS_MOVE = "Reminders move with their planned days."
+
+    // Priority (V2 section 1; agent-default copy pending owner review)
+    const val PRIORITY = "Priority"
+    const val PRIORITY_HIGH = "High"
+    const val PRIORITY_MEDIUM = "Medium"
+    const val PRIORITY_LOW = "Low"
+    /** The spoken priority marker of a High row. Medium shows and says nothing. */
+    const val HIGH_PRIORITY_LABEL = "High priority"
+    /** The spoken priority marker of a Low row. */
+    const val LOW_PRIORITY_LABEL = "Low priority"
+
+    // Planned time (V2 section 1)
+    const val ADD_TIME = "Add time"
+    const val REMOVE_TIME = "Remove time"
+    const val CHOOSE_TIME = "Choose a time"
+    const val USE_TIME = "Use time"
+    const val CHANGE_TIME_LABEL = "Change time"
+
+    // Repeat end (V2 section 1)
+    const val ENDS = "Ends"
+    const val ENDS_NEVER = "Never"
+    const val ENDS_ON_DATE = "On date"
+    const val ENDS_AFTER = "After"
+    const val OCCURRENCES = "occurrences"
+    const val OCCURRENCE_COUNT_LABEL = "Number of occurrences"
+    const val CHANGE_END_DATE_LABEL = "Change end date"
+    const val CHOOSE_END_DATE = "Choose end date"
+    const val END_COUNT_HELP = "Includes the first occurrence."
+    const val END_DATE_HELP = "Includes the end date."
 
     // Scope prompts for repeating tasks
     const val SAVE_SCOPE_MESSAGE = "This task repeats. Which occurrences should change?"
@@ -298,10 +327,45 @@ object PlannerText {
     fun scheduledOn(day: String): String = "Scheduled $day"
 
     /**
-     * The details page's week line, [due] already formatted: "Dec 7–13, 2026 · Due Thu, Dec 10" (en-US), "Inbox" or
-     * "Inbox · Due Thu 10 Dec" (en-GB).
+     * The details page's week line, [due] (the planned day) already formatted and [time] the planned time when set:
+     * "Dec 7–13, 2026 · Planned Thu, Dec 10 · 9:00 AM" (en-US), "No week · Backlog" or "No week · Backlog · Planned Thu
+     * 10 Dec" (en-GB).
      */
-    fun detailWhen(place: String, due: String?): String = if (due == null) place else "$place · ${dueOn(due)}"
+    fun detailWhen(place: String, due: String?, time: String? = null): String = when {
+        due == null -> place
+        time == null -> "$place · ${dueOn(due)}"
+        else -> "$place · ${dueOn(due)} · $time"
+    }
+
+    /** The details page's repeat line end suffix: "Every day · ends Mon, Dec 21" ([date] already formatted). */
+    fun withRepeatEnd(line: String, date: String?): String = if (date == null) line else "$line · ends $date"
+
+    /** A planned label with its time: "Planned Fri 11 Dec · 9:00 AM" (the notification's text, B18). */
+    fun withTime(label: String, time: String?): String = if (time == null) label else "$label · $time"
+
+    /** The priority marker's spoken text, or null for [app.dayflow.task.TaskPriority.MEDIUM]. */
+    fun priorityLabel(priority: app.dayflow.task.TaskPriority): String? = when (priority) {
+        app.dayflow.task.TaskPriority.HIGH -> HIGH_PRIORITY_LABEL
+        app.dayflow.task.TaskPriority.MEDIUM -> null
+        app.dayflow.task.TaskPriority.LOW -> LOW_PRIORITY_LABEL
+    }
+
+    /** The priority pill names: High, Medium and Low. */
+    fun priorityName(priority: app.dayflow.task.TaskPriority): String = when (priority) {
+        app.dayflow.task.TaskPriority.HIGH -> PRIORITY_HIGH
+        app.dayflow.task.TaskPriority.MEDIUM -> PRIORITY_MEDIUM
+        app.dayflow.task.TaskPriority.LOW -> PRIORITY_LOW
+    }
+
+    /** The repeat end pill names: Never, On date and After. */
+    fun repeatEndName(kind: app.dayflow.task.RepeatEndKind): String = when (kind) {
+        app.dayflow.task.RepeatEndKind.NEVER -> ENDS_NEVER
+        app.dayflow.task.RepeatEndKind.UNTIL -> ENDS_ON_DATE
+        app.dayflow.task.RepeatEndKind.COUNT -> ENDS_AFTER
+    }
+
+    /** The editor's planned time value: "Time · 9:00 AM" ([time] already formatted). */
+    fun timeValue(time: String): String = "Time · $time"
 
     /** The details page's reminder line, [formatted] by the locale: en-GB "Reminder · 11/12/2026, 09:00". */
     fun reminderLine(formatted: String): String = "Reminder · $formatted"
@@ -315,18 +379,18 @@ object PlannerText {
         }
 
     /**
-     * The conflict notice and single-task dialog text, the deadline without its year in [dates] and the week in
-     * [ranges]: en-GB "Deadline Fri 11 Dec is outside 14–20 Dec 2026.".
+     * The conflict notice and single-task dialog text, the planned day without its year in [dates] and the week in
+     * [ranges]: en-GB "Planned day Fri 11 Dec is outside 14–20 Dec 2026.".
      */
     fun deadlineOutsideWeek(due: LocalDate, week: WeekStart, ranges: WeekRangeFormat, dates: TaskDateFormat): String =
-        "Deadline ${dates.weekdayDayMonth(due, withYear = false)} is outside ${ranges.format(week)}."
+        "Planned day ${dates.weekdayDayMonth(due, withYear = false)} is outside ${ranges.format(week)}."
 
-    /** The bulk conflict dialog text (U-3): "3 tasks have deadlines outside 14–20 Dec 2026." */
+    /** The bulk conflict dialog text (U-3): "3 tasks have planned days outside 14–20 Dec 2026." */
     fun bulkDeadlineConflict(count: Int, week: WeekStart, ranges: WeekRangeFormat): String =
         if (count == 1) {
-            "1 task has a deadline outside ${ranges.format(week)}."
+            "1 task has a planned day outside ${ranges.format(week)}."
         } else {
-            "$count tasks have deadlines outside ${ranges.format(week)}."
+            "$count tasks have planned days outside ${ranges.format(week)}."
         }
 
     /** The bulk dialog's resolution: "Use the same weekday in 14–20 Dec 2026". */
@@ -340,10 +404,10 @@ object PlannerText {
     fun checklistProgressLabel(done: Int, total: Int): String =
         if (total == 1) "Checklist, $done of 1 item checked" else "Checklist, $done of $total items checked"
 
-    /** A grandfathered deadline outside its task's week (C-1), spoken "Due Monday 7 December, outside this week". */
-    fun dueOutsideWeekLabel(spokenDate: String): String = "Due $spokenDate, outside this week"
+    /** A grandfathered planned day outside its task's week (C-1), spoken "Planned Monday 7 December, outside this week". */
+    fun dueOutsideWeekLabel(spokenDate: String): String = "Planned $spokenDate, outside this week"
 
-    /** The Inbox's "Completed (N)" section toggle. */
+    /** The Backlog's "Completed (N)" section toggle. */
     fun completedHeader(count: Int): String = "Completed ($count)"
 
     /** The "Completed" toggle's spoken text, for example "Completed, 2 tasks". */
@@ -376,16 +440,16 @@ object PlannerText {
         ReminderError.OUTSIDE_OCCURRENCE_WINDOW -> REMINDER_OUTSIDE_OCCURRENCE_WINDOW
     }
 
-    /** The visible "Overdue (N)" section toggle. */
-    fun overdueHeader(count: Int): String = "Overdue ($count)"
+    /** The visible "Past planned day (N)" section toggle. */
+    fun overdueHeader(count: Int): String = "Past planned day ($count)"
 
-    /** The "Due today" section's spoken heading, for example "Due today, 2 tasks". */
+    /** The "Planned today" section's spoken heading, for example "Planned today, 2 tasks". */
     fun dueTodayHeaderLabel(count: Int): String = "$DUE_TODAY, ${taskCount(count)}"
 
-    /** The "Overdue" toggle's spoken text, for example "Overdue, 4 tasks". */
-    fun overdueHeaderLabel(count: Int): String = "Overdue, ${taskCount(count)}"
+    /** The "Past planned day" toggle's spoken text, for example "Past planned day, 4 tasks". */
+    fun overdueHeaderLabel(count: Int): String = "Past planned day, ${taskCount(count)}"
 
-    /** Expands "Due today" inline. */
+    /** Expands "Planned today" inline. */
     fun showAllDue(count: Int): String = "Show all $count"
 
     private fun taskCount(count: Int): String = if (count == 1) "1 task" else "$count tasks"
@@ -397,11 +461,11 @@ object PlannerText {
         RepeatRule.WEEKLY, RepeatRule.WEEKDAYS -> "Weekly"
     }
 
-    /** A due label for a date other than today, for example "Due Fri 11 Dec". */
-    fun dueOn(date: String): String = "Due $date"
+    /** A planned label for a date other than today, for example "Planned Fri 11 Dec". */
+    fun dueOn(date: String): String = "Planned $date"
 
-    /** The label of an unfinished task past its due date, for example "Overdue · 4 Dec" (U+00B7, ordinary spaces). */
-    fun overdueSince(date: String): String = "Overdue · $date"
+    /** The label of an unfinished task past its planned day: "Past planned day · 4 Dec" (U+00B7, ordinary spaces). */
+    fun overdueSince(date: String): String = "Past planned day · $date"
 
     /** The visible header count: "3/6" means three of six tasks completed. */
     fun countText(completed: Int, total: Int): String = "$completed/$total"
@@ -419,7 +483,7 @@ object PlannerText {
     fun completionLabel(title: String, isCompleted: Boolean): String =
         if (isCompleted) "Reopen “$title”" else "Mark “$title” complete"
 
-    /** [error]'s message; a deadline outside its week names the deadline with [dates] and the week with [ranges]. */
+    /** [error]'s message; a planned day outside its week names the day with [dates] and the week with [ranges]. */
     fun inputErrorMessage(error: TaskInputError, ranges: WeekRangeFormat, dates: TaskDateFormat): String = when (error) {
         TaskInputError.TitleBlank -> "Enter a title."
         is TaskInputError.TitleTooLong ->
@@ -434,7 +498,7 @@ object PlannerText {
         TaskInputError.RepeatNeedsWeek -> "Choose a week for this repeating task."
         TaskInputError.NoWeekdays -> "Choose at least one weekday."
         is TaskInputError.DueOutsideWeek -> deadlineOutsideWeek(error.due, error.week, ranges, dates)
-        // Agent-default copy (V2 Wave 1 placeholder; not yet reachable).
+        // Agent-default copy (prototype), pending owner review.
         is TaskInputError.RepeatEndBeforeFirst -> "Choose an end on or after ${dates.fullDate(error.first)}."
         is TaskInputError.RepeatCountOutOfRange -> "Enter a number from ${error.min} to ${error.max}."
     }
@@ -450,7 +514,7 @@ object PlannerText {
         is PlannerMessage.TaskMissing -> "“${shortTitle(message.title)}” no longer exists."
         is PlannerMessage.DeletionFailed -> "Couldn't delete “${shortTitle(message.title)}”."
         is PlannerMessage.SavedToWeek -> "Saved to ${ranges.format(message.week)}."
-        is PlannerMessage.SavedToInbox -> "Saved to Inbox."
+        is PlannerMessage.SavedToInbox -> "Saved to Backlog."
         is PlannerMessage.MovedTasks -> when (message.count) {
             0 -> "Those tasks no longer exist."
             1 -> "Moved 1 task to ${ranges.format(message.week)}"

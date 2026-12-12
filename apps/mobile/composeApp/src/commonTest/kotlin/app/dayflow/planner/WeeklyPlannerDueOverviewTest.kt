@@ -63,8 +63,9 @@ class WeeklyPlannerDueOverviewTest {
     @Test
     fun overviewHoldsUnfinishedTasksDueTodayAndOverdueFromAnyWeekInDueOrder() = runTest {
         tasks.seed(
-            due("todayLater", "2026-12-09", createdMinute = 5),
-            due("todayNextWeek", "2026-12-09", week = nextWeek, createdMinute = 1),
+            // Equal day and priority: ids and creation times agree, so the order holds with the V2 id tie-break (B19).
+            due("today2Later", "2026-12-09", createdMinute = 5),
+            due("today1NextWeek", "2026-12-09", week = nextWeek, createdMinute = 1),
             due("overdueOld", "2026-11-20", week = thisWeek.previous().previous(), createdMinute = 3),
             due("overdueYesterday", "2026-12-08"),
             due("future", "2026-12-10"),
@@ -76,7 +77,7 @@ class WeeklyPlannerDueOverviewTest {
         runCurrent()
 
         val overview = vm.overview()
-        assertEquals(listOf("todayNextWeek", "todayLater"), overview.dueToday.map { it.id.value })
+        assertEquals(listOf("today1NextWeek", "today2Later"), overview.dueToday.map { it.id.value })
         assertEquals(listOf("overdueOld", "overdueYesterday"), overview.overdue.map { it.id.value })
     }
 

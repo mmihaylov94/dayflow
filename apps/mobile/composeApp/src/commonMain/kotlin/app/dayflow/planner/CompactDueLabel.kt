@@ -33,7 +33,10 @@ data class CompactDueLabel(val text: String, val spoken: String)
  * - [RowDateStyle.WEEKDAY]: the short weekday, spoken "Due Friday 11 December" ("Due Friday, December 11"). A
  *   grandfathered deadline outside the task's week (C-1) never shows a bare weekday: "7 Dec" ("Dec 7"), spoken
  *   "Due Monday 7 December, outside this week". A task without a week falls back to [RowDateStyle.DATE].
- * - [RowDateStyle.DATE]: "Mon 7 Dec" ("Mon, Dec 7"), spoken "Due Monday 7 December".
+ * - [RowDateStyle.DATE]: "Mon 7 Dec" ("Mon, Dec 7"), spoken "Planned Monday 7 December".
+ *
+ * The planned time (V2), when set, follows the date after a space ("Fri 09:00"), on the 12-hour clock unless [is24Hour];
+ * [RowDateStyle.NONE] (Planned today) then shows the time alone.
  */
 fun compactDueLabel(
     task: Task,
@@ -41,12 +44,13 @@ fun compactDueLabel(
     today: LocalDate,
     names: WeekdayNames,
     dates: TaskDateFormat,
+    is24Hour: Boolean = true,
 ): CompactDueLabel? {
     val due = task.dueDate ?: return null
     val withYear = due.year != today.year
     val spokenDate = dates.spokenDate(due, withYear)
     val week = task.weekStart
-    return when {
+    val date = when {
         style == RowDateStyle.NONE -> null
         style == RowDateStyle.WEEKDAY && week != null && !week.contains(due) ->
             CompactDueLabel(dates.dayMonth(due, withYear), PlannerText.dueOutsideWeekLabel(spokenDate))
@@ -54,11 +58,13 @@ fun compactDueLabel(
             CompactDueLabel(names.short(due.dayOfWeek), PlannerText.dueOn(spokenDate))
         else -> CompactDueLabel(dates.weekdayDayMonth(due, withYear), PlannerText.dueOn(spokenDate))
     }
+    val time = task.plannedTime?.let { dates.time(it, is24Hour) } ?: return date
+    return if (date == null) CompactDueLabel(time, time) else CompactDueLabel("${date.text} $time", "${date.spoken}, $time")
 }
 
 /**
- * The second line of a compact row: [isOverdue] ("Overdue", in the error colour, for an unfinished task past its
- * deadline), [scheduled] ("Scheduled Mon" for an undated Daily or Choose-days occurrence, AC-TF28; spoken
+ * The second line of a compact row: [isOverdue] ("Past planned day", in the error colour, for an unfinished task
+ * whose planned day is before today, by date only, V2 B6), [scheduled] ("Scheduled Mon" for an undated Daily or Choose-days occurrence, AC-TF28; spoken
  * [scheduledSpoken], "Scheduled Monday") and [content], "Notes" or "Checklist · 1/3" ([contentSpoken] is the spoken
  * form). Null when none applies.
  */

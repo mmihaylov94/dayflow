@@ -42,9 +42,10 @@ fun describeWeekHeader(selected: WeekStart, current: WeekStart, ranges: WeekRang
 }.joinToString(", ")
 
 /**
- * A task row's due label (AC-21, C-4), dates in [dates]: "Due today"; "Due Fri 11 Dec" (en-GB; en-US "Due Fri, Dec 11")
- * for any other date; "Overdue · 4 Dec" for an unfinished task past its date. A [completed] task never shows "Overdue":
- * a past date gets the plain due label. The year is added only when it differs from [today]'s.
+ * A task's planned-day label (AC-21, C-4; V2 wording), dates in [dates]: "Planned today"; "Planned Fri 11 Dec" (en-GB;
+ * en-US "Planned Fri, Dec 11") for any other date; "Past planned day · 4 Dec" for an unfinished task past its day. A
+ * [completed] task never shows "Past planned day": a past date gets the plain label. The year is added only when it
+ * differs from [today]'s. History rows use it.
  */
 fun formatDueLabel(due: LocalDate, today: LocalDate, completed: Boolean, dates: TaskDateFormat): String {
     val withYear = due.year != today.year
@@ -55,7 +56,30 @@ fun formatDueLabel(due: LocalDate, today: LocalDate, completed: Boolean, dates: 
     }
 }
 
-/** The editor's due-date value: the locale's full date, for example en-GB "Friday 11 December 2026". */
+/**
+ * [formatDueLabel] with the planned [time] when set, on the 12-hour clock unless [is24Hour] (B18, the reminder
+ * notification's text): "Planned today · 09:00", "Planned Fri 11 Dec", "Past planned day · 4 Dec · 9:00 am". A time
+ * passing today never changes the date part: a task stays "Planned today" until midnight (B6).
+ */
+fun formatPlannedLabel(
+    day: LocalDate,
+    time: LocalTime?,
+    today: LocalDate,
+    completed: Boolean,
+    dates: TaskDateFormat,
+    is24Hour: Boolean,
+): String = PlannerText.withTime(formatDueLabel(day, today, completed, dates), time?.let { dates.time(it, is24Hour) })
+
+/**
+ * The details page's end suffix date of [task]'s repeat (V2, "· ends Mon 21 Dec"): the chain's last occurrence date
+ * from [app.dayflow.task.Occurrence.endDate], or null for a repeat that never ends and a task outside a series.
+ */
+fun repeatEndDate(task: Task, today: LocalDate, dates: TaskDateFormat): String? {
+    val end = task.occurrence?.endDate ?: return null
+    return dates.weekdayDayMonth(end, withYear = end.year != today.year)
+}
+
+/** The editor's planned-day value: the locale's full date, for example en-GB "Friday 11 December 2026". */
 fun formatEditorDate(date: LocalDate, dates: TaskDateFormat): String = dates.fullDate(date)
 
 /** A 24-hour clock time with two-digit hours and minutes, for example "09:00" or "14:32": History's completion time. */

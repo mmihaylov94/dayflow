@@ -12,6 +12,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.toInstant
@@ -34,6 +35,7 @@ internal actual fun rememberTaskDateFormat(): TaskDateFormat {
  * - [reminder]: "yMdHHmm" on the 24-hour clock or "yMdhmm" on the 12-hour clock (the locale adds the day period), with
  *   the skeleton's hour width kept, so a 24-hour time always has two digits: en-US "12/30/2026, 9:00 AM", en-GB
  *   "30/12/2026, 09:00", bg-BG "30.12.2026 г., 09:00". No seconds (the prototype's `toLocaleString` shows them).
+ * - [time]: "HHmm" or "hmm" the same way, en-US "9:00 AM", en-GB "09:00" (V2 planned time).
  *
  * Every formatter runs in GMT on UTC instants of the calendar values, so no time zone can shift a date or time. ICU
  * formatters are not thread-safe, so each use is synchronized.
@@ -49,6 +51,8 @@ class AndroidTaskDateFormat(private val locale: Locale) : TaskDateFormat {
     private val dayNumber: NumberFormat = NumberFormat.getIntegerInstance(locale).apply { isGroupingUsed = false }
     private val reminder24 = matchedHourWidth("yMdHHmm")
     private val reminder12 = matchedHourWidth("yMdhmm")
+    private val time24 = matchedHourWidth("HHmm")
+    private val time12 = matchedHourWidth("hmm")
 
     override fun weekdayDayMonth(date: LocalDate, withYear: Boolean): String =
         (if (withYear) weekdayDayMonthYear else weekdayDayMonth).formatDate(date)
@@ -66,6 +70,12 @@ class AndroidTaskDateFormat(private val locale: Locale) : TaskDateFormat {
     override fun reminder(value: LocalDateTime, is24Hour: Boolean): String {
         val format = if (is24Hour) reminder24 else reminder12
         val millis = value.toInstant(TimeZone.UTC).toEpochMilliseconds()
+        return synchronized(format) { format.format(Date(millis)) }
+    }
+
+    override fun time(value: LocalTime, is24Hour: Boolean): String {
+        val format = if (is24Hour) time24 else time12
+        val millis = value.toMillisecondOfDay().toLong()
         return synchronized(format) { format.format(Date(millis)) }
     }
 

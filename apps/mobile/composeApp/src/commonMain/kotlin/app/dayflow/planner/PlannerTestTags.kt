@@ -26,6 +26,9 @@ object PlannerTestTags {
     /** The editor's "Subtask removed" bar. */
     const val SUBTASK_UNDO = "subtaskUndo"
 
+    /** The editor's "After" number of occurrences (V2 repeat end). */
+    const val REPEAT_END_COUNT = "repeatEndCount"
+
     /** A details-page subtask row, a subtask swipe surface. */
     fun subtaskSwipe(id: ChecklistItemId) = "subtaskSwipe:${id.value}"
 

@@ -7,7 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import app.dayflow.planner.AndroidTaskDateFormat
-import app.dayflow.planner.formatDueLabel
+import app.dayflow.planner.formatPlannedLabel
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import java.util.Locale
@@ -38,9 +38,10 @@ class ReminderNotifications(
     }
 
     /**
-     * Posts [task]'s reminder. Title: the task title. Text: its due label relative to [today] when it has a due date,
-     * the date in the configuration's current locale (F001 FU3), otherwise its category name. [shownAt] is the reminder
-     * time shown on the notification.
+     * Posts [task]'s reminder. Title: the task title. Text: its planned label relative to [today] when it has a planned
+     * day, with its planned time when set (B18: "Planned today · 09:00", "Planned Fri 11 Dec", "Past planned day · 4
+     * Dec"), the date in the configuration's current locale (F001 FU3) and the time on the device's 12- or 24-hour clock;
+     * otherwise its category name. [shownAt] is the reminder time shown on the notification.
      */
     fun post(task: Task, today: LocalDate, shownAt: Instant) {
         ensureChannel()
@@ -50,8 +51,10 @@ class ReminderNotifications(
             openTaskIntent(task.id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val text = task.dueDate?.let { formatDueLabel(it, today, completed = false, AndroidTaskDateFormat(currentLocale())) }
-            ?: task.category.displayName
+        val is24Hour = android.text.format.DateFormat.is24HourFormat(context)
+        val text = task.dueDate?.let {
+            formatPlannedLabel(it, task.plannedTime, today, completed = false, AndroidTaskDateFormat(currentLocale()), is24Hour)
+        } ?: task.category.displayName
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(smallIcon)
             .setContentTitle(task.title)

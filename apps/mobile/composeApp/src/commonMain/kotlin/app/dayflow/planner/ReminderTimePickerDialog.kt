@@ -17,18 +17,25 @@ import androidx.compose.ui.Modifier
 import kotlinx.datetime.LocalTime
 
 /**
- * The reminder's Material 3 time picker in a dialog, opened on [initial], with a title, OK and Cancel. It shows a 12- or
+ * The reminder's Material 3 time picker in a dialog, opened on [initial], with a [title], OK ([confirmText]) and Cancel;
+ * the planned time (V2) reuses it with "Choose a time" and "Use time". It shows a 12- or
  * 24-hour dial as the device is set ([rememberIs24HourFormat], the only source of that setting, C-11). The selection
  * survives rotation. Back and tapping outside cancel.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReminderTimePickerDialog(initial: LocalTime, onConfirm: (LocalTime) -> Unit, onDismiss: () -> Unit) {
+internal fun ReminderTimePickerDialog(
+    initial: LocalTime,
+    onConfirm: (LocalTime) -> Unit,
+    onDismiss: () -> Unit,
+    title: String = PlannerText.CHOOSE_REMINDER_TIME,
+    confirmText: String = PlannerText.OK,
+) {
     val is24Hour = rememberIs24HourFormat()
     val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = is24Hour)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(PlannerText.CHOOSE_REMINDER_TIME, style = MaterialTheme.typography.titleSmall) },
+        title = { Text(title, style = MaterialTheme.typography.titleSmall) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -38,7 +45,7 @@ internal fun ReminderTimePickerDialog(initial: LocalTime, onConfirm: (LocalTime)
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(LocalTime(state.hour, state.minute)) }) { Text(PlannerText.OK) }
+            TextButton(onClick = { onConfirm(LocalTime(state.hour, state.minute)) }) { Text(confirmText) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(PlannerText.CANCEL) } },
     )
