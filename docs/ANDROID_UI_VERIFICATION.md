@@ -19,3 +19,21 @@ were a web page. Use available Android UI tools or adb, and distinguish inspecti
 Report findings by severity with screen/state, reproduction, observed result and expected behavior.
 Separate defects from design preferences. If no emulator/tool is available, mark NOT RUN and provide
 the small manual checklist. Never claim UI acceptance from compilation or host tests alone.
+
+## TalkBack walkthrough
+
+**Passed on 2026-12-11.** The owner manually tested Dayflow v1.1 on a Samsung Galaxy S26 Ultra running Android 17 with TalkBack 17.2.0.1032531236. The owner confirmed all nine areas passed.
+
+| Area | Result |
+| --- | --- |
+| Weekly planner | Pass |
+| Week navigation | Pass |
+| Task creation | Pass |
+| Task completion | Pass |
+| Subtasks | Pass |
+| Removal and Undo | Pass |
+| Date picker | Pass |
+| Deletion | Pass |
+| Remaining screens | Pass |
+
+When checking Milk, the owner heard "Checked" followed by "Milk checked" and accepted this behavior. No code change was required. This result covers the reported walkthrough on that device. Earlier emulator reports describe their original test scope. New v2 interactions require separate verification.

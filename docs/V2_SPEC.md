@@ -1,0 +1,67 @@
+# Dayflow v2 · Weekly planning and goals
+
+Planned on 2026-12-12. No v2 functionality is claimed as delivered. The numbers below refer to the owner's 17 requests. The **Scope** paragraphs are confirmed. **Defaults** are recommendations for implementation, including edge cases the owner did not specify. Use the [five Claude prompts](V2_TASKS.md) in order.
+
+Keep the weekly planner as home, offline on Android. Preserve [v1.1 behavior](V1_SPEC.md) except where explicitly changed below. No separate Today screen, second deadline, accounts, sync or projects. Design each change in the [prototype](task-flow-prototype.html) before implementing it. Keep the existing design until that step.
+
+## 1. Scheduling and ordering
+
+**Scope (#1, #2, #5, #6, #9, #17).** Replace Due date with one optional Planned day and an optional time on that day. Rename Inbox to Backlog. Use High, Medium (default) and Low. Sort by planned date then priority. Hide Today and Tomorrow in create and edit when the selected week is outside the current week. Daily and weekly repeats can end on a date or after a number of occurrences.
+
+**Defaults**
+
+- Reuse existing dates unchanged, including Backlog dates, draft dates and recurring occurrences. Existing tasks start at Medium with no time. Keep assigned days inside their week. A weekless task stays in Backlog even with a day. Clearing the day clears its time. Store wall-clock time at minute precision. A reminder remains separate and optional. Adding a time alone sends no notification.
+- Apply Backlog and planned terminology to navigation, details, editor, empty states, accessibility labels and notification copy. Keep internal identifiers where safe. Use “Planned today” and “Past planned day” in the overview. Passing a time today does not move a task to yesterday's group.
+- Sort within each category or overview group and in Backlog by day ascending (undated last), then High to Low, then time ascending (untimed last), then a stable ID. A High task at 17:00 precedes a Medium task at 09:00 on the same day. Keep History newest completion first and preserve manual list order.
+- Recompute shortcuts when the editor week changes. In the current week show only valid shortcuts (no Tomorrow on Sunday). Allow both for weekless tasks. Keep the calendar available.
+- Offer Never (existing series default), Until date (inclusive local day), or After N occurrences (positive integer including the first). Apply to Daily, Once per week and Choose days, dated or undated. The end date limits the rule, never the task's planned day. Count scheduled slots, not completions, generated rows or weeks. Reject an end before the first slot. Editing one occurrence cannot change the rule. For “This and following” preserve the remaining limit unless the user sets a new one, counted from the split. Preserve history and reconcile future reminders.
+
+**Acceptance.** Upgrade a populated schema 9 database and recover a draft. Verify times and ordering after restart, week changes, Sunday, Backlog and reminder independence. Test N=1 and Mon/Wed/Fri with N=4 ending next Monday. Delete Wednesday and verify no fifth slot appears. Test an inclusive end, split, repeated generation and navigation beyond the end without duplicates or stray reminders.
+
+## 2. Task actions and subtasks
+
+**Scope (#10, #11, #13, #14, #15).** Long-press a task or subtask for Clone and Delete. Subtasks also offer Convert to task. Reorder subtasks. Completing a task with unfinished subtasks asks whether to complete them too. Either answer completes the parent. Fully collapse the current-day overview and support the same swipes and holds there as on regular task rows.
+
+**Defaults**
+
+- Use the same actions for task rows across Weekly, Backlog and the overview, including past planned days. Keep a header and count when collapsed, with zero task rows. Reuse existing swipe directions, delete confirmations, series scope and linked-list behavior. Provide accessible equivalents for gestures.
+- Long-press the row for its menu. Hold and drag a dedicated handle in the editor to reorder, with Move up/down alternatives. Keep taps, scrolling, text selection, week swipes and subtask swipes distinct. Preserve IDs, checked state, template source, removal Undo, draft recovery and Cancel behavior.
+- Clone into an unsaved, open copy with new IDs. Copy content, category, week, planned day/time, priority and unchecked copies of subtasks. Omit series membership, reminders, completion, list links and goal links. A cloned subtask starts unchecked beside its source.
+- Convert opens a new task with the subtask title and parent category, week and priority. Default to open and unplanned. Remove the source only on successful Save, atomically with creation. Cancel or failure leaves it intact. Use the saved details view for conversion so unsaved editor changes cannot be lost. Do not silently complete the parent on removal.
+- Ask “Complete open subtasks too?” with “Complete all”, “Keep subtasks open” and Cancel. Route all manual paths through this decision, including linked List items. Cancel changes nothing. Both completion choices update History, linked items and reminders once. Keep-open must survive reload, edits to unrelated fields and checking remaining items without rewriting completion time. Reopen reverses only checks caused by completion. Keep last-check auto-completion and explicit uncheck-to-reopen for ordinary cases. This revises D-53 and AC-TF25/26 where they conflict.
+
+**Acceptance.** Exercise both choices and Cancel from swipe, checkbox, overview and linked List. Reopen after restart. Test a recurring clone, failed and cancelled conversion, drag vs menu vs swipe, reorder followed by removal/Undo and process death, collapsed overview and accessible actions.
+
+## 3. Categories, search and visibility
+
+**Scope (#4, #7, #12, #16).** Enable category management, task search and filters. Persist Show completed and category expansion across closing and reopening the app.
+
+**Defaults**
+
+- Enable Profile → Categories. Seed the six existing categories in their existing order with stable IDs. Support create, rename, reorder and delete. Reject blank or duplicate names and deletion of the last category. Require a replacement before deleting a referenced category. Reassign tasks, series and drafts atomically, preserving history and links. Use the same catalog everywhere, including list scheduling and filtering.
+- Search across all weeks and Backlog from either planner tab. Match title, notes and subtask text case-insensitively. Return one result per task with its week or Backlog label. Combine category, priority, completion, week/Backlog and planned-day range filters. Include an undated choice and Clear all. Search stored occurrences without expanding an infinite series. Open normal details and refresh results on return.
+- Show completed defaults on. Share it across Weekly and Backlog. Start search with that preference but allow explicit status filters to override it locally. Keep History complete and the overview unfinished-only. Store collapsed categories by stable ID across weeks, separately from the overview. Hiding tasks never changes stored progress.
+
+**Acceptance.** Rename, reorder and reassign a populated category containing a repeat and a draft. Verify restart, new occurrences, selection and counts. Check combined filters, empty results, duplicate text matches, reset, hidden completed tasks and History. Force-stop and relaunch with a collapsed category and completed tasks hidden.
+
+## 4. Goals
+
+**Scope (#8).** A dedicated Goals screen with measurable progress and task linking.
+
+**Defaults**
+
+- Enter through Profile → Goals to retain the three tabs. Create, edit and delete named goals. Choose either a numeric target with unit and manually updated current value, or a target number of completed linked tasks. Show current, target, progress bar and linked tasks. Require a positive target and nonnegative current value. Cap the bar at 100% while showing actual totals.
+- Link or unlink existing tasks from Goals using the task search, or choose a goal in the task editor. Start with one optional goal per task and many tasks per goal. Count distinct completed linked tasks, including individually linked occurrences. Do not implicitly link an entire series. Manual metrics never change on task completion. Deleting a goal only removes its links.
+
+**Acceptance.** With a target of three, complete two linked tasks and verify 2/3. Reopen, unlink, relink and delete a task and verify totals after each change and restart. Include a completed parent with open subtasks. Verify a manual distance goal stays unchanged and deleting it preserves its tasks.
+
+## 5. Manual backup and restore
+
+**Scope (#3).** Export and restore Dayflow data manually, offline.
+
+**Defaults**
+
+- Add Profile → Backup and restore using the Android file picker. Export a consistent, versioned snapshot. Include tasks and completion history, categories and order, series and exceptions, reminders and delivery state, lists, templates, subtasks, links, goals, recoverable drafts and visibility preferences. Exclude device permissions and OS alarm handles. Explain file sensitivity and whether it is encrypted.
+- Validate format, supported version, integrity and relationships before writing. Preview counts and require explicit confirmation to replace local data. No merge. Keep current data intact on cancellation, invalid input or interrupted writes. Rebuild derived state and reconcile alarms after commit without duplicate deliveries. Distinguish a successful restore with unavailable notifications from a failed import.
+
+**Acceptance.** Round-trip a populated installation into a clean one and an existing one. Compare IDs, values, order, relationships, repeat limits, settings and history after relaunch. Test cancelled, truncated, unsupported, corrupt and dangling-link files, simulated write failure, old alarm removal and denied notification permission. Keep a fixture for future format compatibility tests.
