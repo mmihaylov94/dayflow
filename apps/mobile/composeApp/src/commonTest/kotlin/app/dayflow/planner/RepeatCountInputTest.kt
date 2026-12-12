@@ -23,17 +23,20 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.TimeZone
 
 /**
- * The "After N" field (F001 F1, D028): every digit is kept (never shortened into another number), thousands separators
- * dropped, signs, decimals and letters refused whole, at most 18 digits, 1..999 valid, no Int overflow, and the typed
- * count survives the recoverable draft.
+ * The "After N" field (F001 F1, D028, D031): every digit is kept (never shortened into another number), surrounding
+ * spaces trimmed, thousands separators dropped, signs, decimals, zero-led groups, non-thousands inner spaces and letters
+ * refused whole, at most 18 digits, 1..999 valid, no Int overflow, and the typed count survives the recoverable draft.
  */
 class RepeatCountInputTest {
 
     private val clock = TestClock(Instant.parse("2026-12-09T09:00:00Z"))
     private val tasks = FakeTaskOperations(clock)
 
-    /** Edits that would change the value silently if their non-digits were dropped. */
-    private val refusedEdits = listOf("-5", "+5", "0.5", "1.5", "1,5", "1,00", "1.000,000", "abc", ",", "1,000.5", "5-")
+    /** Edits that would change the value silently if their non-digits were dropped (D028, D031). */
+    private val refusedEdits = listOf(
+        "-5", "+5", "0.5", "1.5", "1,5", "1,00", "1.000,000", "abc", ",", "1,000.5", "5-",
+        "0.500", "0,005", "0 500", "1 5", "0 5", "12 34", "1  000", "1 000,000", "1  000",
+    )
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
 
@@ -113,12 +116,28 @@ class RepeatCountInputTest {
 
     @Test
     fun groupedThousandsAreAcceptedAsDigits() = runTest {
-        listOf("1.000" to "1000", "12,345,678" to "12345678", "1 000" to "1000").forEach { (pasted, digits) ->
+        listOf(
+            "1.000" to "1000",
+            "12,345,678" to "12345678",
+            "1 000" to "1000",
+            "1 000" to "1000",
+            "12 345 678" to "12345678",
+            "1 000 000" to "1000000",
+        ).forEach { (pasted, digits) ->
             val vm = counting()
             vm.updateRepeatCount(pasted)
             assertEquals(digits, vm.editor.fields.repeatCountText, pasted)
             vm.save()
             vm.assertRefused(pasted)
+        }
+    }
+
+    @Test
+    fun surroundingSpacesAreTrimmedAndDigitsKeptAsTyped() = runTest {
+        listOf(" 42 " to "42", "0005" to "0005", " 7\t" to "7").forEach { (pasted, kept) ->
+            val vm = counting()
+            vm.updateRepeatCount(pasted)
+            assertEquals(kept, vm.editor.fields.repeatCountText, "\"$pasted\"")
         }
     }
 

@@ -783,27 +783,47 @@ sealed interface PlannerMessage {
 /** The most digits the "After N" field keeps: every such number fits in a Long (F001 F1, agent default). */
 internal const val MAX_COUNT_DIGITS = 18
 
-private val COMMA_GROUPED_COUNT = Regex("^[0-9]{1,3}(,[0-9]{3})+$")
-private val DOT_GROUPED_COUNT = Regex("^[0-9]{1,3}(\\.[0-9]{3})+$")
-
 /**
  * The "After N" field's new text for a typed or pasted [text], or null when the edit is refused as a whole and the field
- * keeps its previous text (F001 F1 and D028, agent default pending owner review). All whitespace is removed first; what
- * remains is accepted when it is empty, only digits, or digits grouped in threes by one kind of separator (`,` or `.`,
- * the same one throughout), whose separators are dropped: " 1,000 ", "1.000" and "12,345,678" give "1000", "1000" and
- * "12345678". Anything else is refused, so a value never changes silently: a sign ("-5", "+5"), a decimal ("0.5",
- * "1.5", "1,5"), a short group ("1,00"), mixed separators ("1.000,000"), letters, a lone separator, and more than
- * [MAX_COUNT_DIGITS] digits.
+ * keeps its previous text (F001 F1, D028 and D031, agent default pending owner review). Only leading and trailing
+ * whitespace is trimmed; the rest is accepted when it is:
+ * - empty;
+ * - only digits, kept as typed ("0005" is the number 5);
+ * - digits grouped in threes after a first group of one to three digits that starts with 1-9, separated throughout by
+ *   one kind of separator: `,`, `.`, or exactly one whitespace character (a space, a no-break space) between groups.
+ *   The separators are dropped: " 1,000 ", "1.000", "1 000" and "12 345 678" give "1000", "1000", "1000" and
+ *   "12345678". A grouped value is therefore always 1000 or more, so Save refuses it and no in-range count comes from
+ *   a grouped form.
+ *
+ * Anything else is refused, so a value never changes silently: a sign ("-5", "+5"), a decimal ("0.5", "1.5", "1,5"),
+ * a zero first group ("0.500", "0,005", "0 500"), inner spaces that are not thousands ("1 5", "12 34", "1  000"), a
+ * short group ("1,00"), mixed separators ("1.000,000"), letters, a lone separator, and more than [MAX_COUNT_DIGITS]
+ * digits.
  */
 internal fun acceptedRepeatCountText(text: String): String? {
-    val compact = text.filterNot { it.isWhitespace() }
-    val digits = when {
-        compact.all { it in '0'..'9' } -> compact
-        COMMA_GROUPED_COUNT.matches(compact) || DOT_GROUPED_COUNT.matches(compact) ->
-            compact.filter { it in '0'..'9' }
+    val trimmed = text.trim()
+    val digits = if (trimmed.all { it in '0'..'9' }) trimmed else groupedCountDigits(trimmed) ?: return null
+    return digits.takeIf { it.length <= MAX_COUNT_DIGITS }
+}
+
+/** The digits of [text] grouped in threes as [acceptedRepeatCountText] allows, or null when it is not such a number. */
+private fun groupedCountDigits(text: String): String? {
+    if (text.isEmpty() || text[0] !in '1'..'9') return null
+    val firstSeparator = text.indexOfFirst { it !in '0'..'9' }
+    if (firstSeparator !in 1..3) return null
+    val kind = text[firstSeparator]
+    val isSeparator: (Char) -> Boolean = when {
+        kind == ',' || kind == '.' -> { c -> c == kind }
+        kind.isWhitespace() -> { c -> c.isWhitespace() }
         else -> return null
     }
-    return digits.takeIf { it.length <= MAX_COUNT_DIGITS }
+    var at = firstSeparator
+    while (at < text.length) {
+        if (!isSeparator(text[at]) || at + 4 > text.length) return null
+        if ((at + 1..at + 3).any { text[it] !in '0'..'9' }) return null
+        at += 4
+    }
+    return text.filter { it in '0'..'9' }
 }
 
 /**

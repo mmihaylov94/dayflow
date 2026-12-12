@@ -1100,10 +1100,10 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * The "After" number as typed or pasted (F001 F1, D028): [acceptedRepeatCountText] keeps every digit, drops
-     * whitespace and thousands separators (" 1,000 " is "1000"), and refuses any other edit as a whole (a sign, a
-     * decimal, letters, more than [MAX_COUNT_DIGITS] digits), so the field keeps its text and a number never turns into
-     * another one. Save refuses an empty field, 0 and anything above 999 ([TaskInputError.RepeatCountOutOfRange]).
+     * The "After" number as typed or pasted (F001 F1, D028, D031): [acceptedRepeatCountText] keeps every digit, trims
+     * surrounding whitespace, drops thousands separators (" 1,000 " is "1000"), and refuses any other edit as a whole
+     * (a sign, a decimal, inner spaces that are not thousands, letters, more than [MAX_COUNT_DIGITS] digits), so the
+     * field keeps its text and a number never turns into another one. Save refuses an empty field, 0 and anything above 999 ([TaskInputError.RepeatCountOutOfRange]).
      */
     fun updateRepeatCount(text: String) {
         val digits = acceptedRepeatCountText(text) ?: return
