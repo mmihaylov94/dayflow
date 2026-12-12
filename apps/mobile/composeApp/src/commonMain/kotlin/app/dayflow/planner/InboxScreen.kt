@@ -41,6 +41,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
 import app.dayflow.task.Category
+import app.dayflow.task.ChangeScope
+import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.WeekStart
 import app.dayflow.theme.DayflowTextStyles
@@ -55,8 +57,9 @@ private val InboxBottomPadding = 96.dp
  * unfinished tasks (by planned day, undated last, then priority and time), each with its checkbox, "Mon 7 Dec" day,
  * category and a Schedule button that opens the week chooser, then a collapsed "Completed (N)" section; the plus-only
  * Add button ("Add to Backlog") opens the category chooser for a new task with no week; the bottom bar (Backlog, Weekly,
- * Profile). System Back calls
- * [onBack], which returns to Weekly. Stateless.
+ * Profile). A long press on a row's body (or its "Clone task" and "Delete task" accessibility actions) opens the task
+ * menu; the Backlog draws the delete confirmation and the "Complete open subtasks too?" dialog itself (M1). System Back
+ * calls [onBack], which returns to Weekly. Stateless.
  */
 @Composable
 fun InboxScreen(
@@ -85,8 +88,16 @@ fun InboxScreen(
     onClearConflictDeadlines: () -> Unit,
     onCancelConflict: () -> Unit,
     onSelectTab: (PlannerTab) -> Unit,
+    onCloneTask: (Task) -> Unit,
+    onRequestDelete: (Task) -> Unit,
+    onDismissDelete: () -> Unit,
+    onConfirmDelete: (ChangeScope) -> Unit,
+    onChooseOpenSubtasks: (OpenSubtaskChoice) -> Unit,
+    onCancelOpenSubtasks: () -> Unit,
 ) {
     val weekdayNames = rememberWeekdayNames()
+    // Backlog rows offer the task menu too (unfinished and Completed, AC-TA1); they keep Schedule and gain no swipe.
+    val rowActions = TaskRowActions(onClone = onCloneTask, onDelete = onRequestDelete)
     ListScreen(
         title = PlannerText.INBOX,
         snackbarHostState = snackbarHostState,
@@ -136,6 +147,7 @@ fun InboxScreen(
                                         onSetCompleted = onSetCompleted,
                                         showsBell = state.showsReminderBell(task),
                                         showCategory = true,
+                                        actions = rowActions,
                                         trailing = if (task.isCompleted) {
                                             null
                                         } else {
@@ -185,6 +197,23 @@ fun InboxScreen(
             onUseSameWeekday = onUseSameWeekday,
             onClearConflictDeadlines = onClearConflictDeadlines,
             onCancelConflict = onCancelConflict,
+        )
+    }
+
+    // The menu's Delete and a completion with open subtasks ask over the Backlog itself (M1, AC-TA3).
+    state.deleteConfirmation?.let { confirmation ->
+        DeleteConfirmationDialog(
+            onConfirm = onConfirmDelete,
+            onDismiss = onDismissDelete,
+            isRecurring = confirmation.isRecurring,
+        )
+    }
+    state.subtaskChoice?.let { prompt ->
+        OpenSubtasksDialog(
+            open = prompt.open,
+            total = prompt.total,
+            onChoose = onChooseOpenSubtasks,
+            onCancel = onCancelOpenSubtasks,
         )
     }
 }

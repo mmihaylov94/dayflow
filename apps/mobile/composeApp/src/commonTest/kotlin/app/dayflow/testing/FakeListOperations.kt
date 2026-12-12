@@ -94,6 +94,9 @@ class FakeListOperations(
     /** Names of the operations called, in call order, as the interface method names (for example "scheduleItem"). */
     val calls = mutableListOf<String>()
 
+    /** (item, checked, choice) passed to [setItemChecked], in call order, recorded before its gate and failures. */
+    val checkChoices = mutableListOf<Triple<ListItemId, Boolean, OpenSubtaskChoice?>>()
+
     /** (item, category, week) passed to [scheduleItem], in call order. */
     val scheduleRequests = mutableListOf<Triple<ListItemId, Category, WeekStart>>()
 
@@ -248,6 +251,15 @@ class FakeListOperations(
     }
 
     override suspend fun setItemChecked(
+        id: ListItemId,
+        checked: Boolean,
+        choice: OpenSubtaskChoice?,
+    ): ItemResult {
+        checkChoices += Triple(id, checked, choice)
+        return checkItem(id, checked, choice)
+    }
+
+    private suspend fun checkItem(
         id: ListItemId,
         checked: Boolean,
         choice: OpenSubtaskChoice?,

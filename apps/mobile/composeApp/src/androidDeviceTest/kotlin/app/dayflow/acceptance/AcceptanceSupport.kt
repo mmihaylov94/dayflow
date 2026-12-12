@@ -6,7 +6,9 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
@@ -400,3 +402,19 @@ class ForcedDisplayRule : TestRule {
         }
     }
 }
+
+/** The system Back (also reaches a popup or dialog window, unlike the activity's dispatcher), then waits for idle. */
+fun ComposeTestRule.pressSystemBack() {
+    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+    val now = SystemClock.uptimeMillis()
+    for (action in intArrayOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
+        automation.injectInputEvent(android.view.KeyEvent(now, now, action, android.view.KeyEvent.KEYCODE_BACK, 0), true)
+    }
+    SystemClock.sleep(600)
+    waitForIdle()
+}
+
+/** The window-coordinates semantics custom-action labels of this node. */
+fun SemanticsNodeInteraction.customActionLabels(): List<String> =
+    fetchSemanticsNode("customActions").config
+        .getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }

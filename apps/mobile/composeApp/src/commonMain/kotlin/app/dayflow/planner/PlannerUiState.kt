@@ -695,14 +695,6 @@ data class TaskEditorState(
         }
 
     /**
-     * Always false: the I5 notice "Adding items reopens this task." is withdrawn with I5 (D-91, Q1 agent default), since
-     * a Save that adds items to a completed task keeps it completed. Kept only until the editor stops reading it.
-     */
-    @Deprecated("I5 is withdrawn (D-91); the notice never shows.")
-    val showsReopenNotice: Boolean
-        get() = false
-
-    /**
      * Whether "Move to Backlog" is offered: the task has a week, no repeat is set and the task was never part of a series
      * (AC-38).
      */
@@ -780,13 +772,16 @@ sealed interface PlannerMessage {
 
     /**
      * "Couldn't clone/delete/restore “{title}”." for a details-page subtask [action] on item [itemId]. Action: Retry,
-     * which repeats it on the same details page (it closes with the page).
+     * which repeats it on the same details page (it closes with the page). For a Clone, [newItemId] is the id the failed
+     * write generated for the copy; Retry reuses it, so a write that did land is not copied twice (storage's
+     * "id already exists" no-op). Null for Delete and Restore.
      */
     data class SubtaskActionFailed(
         override val id: Long,
         val itemId: ChecklistItemId,
         val title: String,
         val action: SubtaskAction,
+        val newItemId: ChecklistItemId? = null,
     ) : PlannerMessage
 
     /** A conversion saved its task but the source subtask was already gone or moved (AC-TA27). */

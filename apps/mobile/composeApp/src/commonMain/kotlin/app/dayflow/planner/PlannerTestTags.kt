@@ -32,6 +32,30 @@ object PlannerTestTags {
     /** The details page's priority line (F001 F3): one merged node, spoken as its text. */
     const val DETAIL_PRIORITY = "detailPriority"
 
+    /** The task long-press menu (V2 section 2, AC-TA1). */
+    const val TASK_MENU = "taskMenu"
+
+    /** The details-page subtask long-press menu (AC-TA14). */
+    const val SUBTASK_MENU = "subtaskMenu"
+
+    /** The details page's "Subtask deleted" bar with Undo (AC-TA16). */
+    const val SUBTASK_DELETED_UNDO = "subtaskDeletedUndo"
+
+    /** The "Complete open subtasks too?" dialog (AC-TA37). */
+    const val OPEN_SUBTASKS_DIALOG = "openSubtasksDialog"
+
+    /** The overview's "Planned today" header toggle (AC-TA54). */
+    const val DUE_TODAY_HEADER = "dueTodayHeader"
+
+    /** A task row's body (tap opens details, long-press opens the task menu). */
+    fun taskRowBody(id: app.dayflow.task.TaskId) = "taskRowBody:${id.value}"
+
+    /** A details-page subtask row's toggle (tap or long-press). */
+    fun subtaskToggle(id: ChecklistItemId) = "subtaskToggle:${id.value}"
+
+    /** An editor subtask row's reorder handle (AC-TA30). */
+    fun subtaskHandle(id: ChecklistItemId) = "subtaskHandle:${id.value}"
+
     /** A details-page subtask row, a subtask swipe surface. */
     fun subtaskSwipe(id: ChecklistItemId) = "subtaskSwipe:${id.value}"
 

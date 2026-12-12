@@ -76,6 +76,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.dayflow.task.Category
+import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
@@ -120,8 +121,12 @@ private val RangeShape = CircleShape
  * chooser, the week picker the range opens, and the bottom bar (Backlog, Weekly, Profile). Stateless.
  *
  * A horizontal drag that starts on the header or the panel's open space, a category heading or the Planned today heading
- * changes the week at release ([onSwipeWeek], true for the next week; AC-TF45 to AC-TF48). Task rows keep their own
- * swipes, and overview rows, the category plus, the due toggles and failure row and pending task rows block it.
+ * changes the week at release ([onSwipeWeek], true for the next week; AC-TF45 to AC-TF48). Task rows and overview rows
+ * keep their own swipes, and the category plus, the due toggles and failure row and pending task rows block it.
+ *
+ * A long press on a task row (Weekly or the due overview) opens its Clone and Delete menu at the press; those are also
+ * the row's accessibility actions (AC-TA1 to AC-TA9). The Planned today heading collapses and expands the overview
+ * ([onToggleDueTodayCollapsed]). Completing a task with open subtasks asks first ([WeeklyPlannerUiState.subtaskChoice]).
  */
 @Composable
 fun WeeklyPlannerScreen(
@@ -156,6 +161,10 @@ fun WeeklyPlannerScreen(
     onRetryDueOverview: () -> Unit,
     onSelectTab: (PlannerTab) -> Unit,
     onSwipeWeek: (Boolean) -> Unit,
+    onCloneTask: (Task) -> Unit,
+    onToggleDueTodayCollapsed: () -> Unit,
+    onChooseOpenSubtasks: (OpenSubtaskChoice) -> Unit,
+    onCancelOpenSubtasks: () -> Unit,
 ) {
     // The Scaffold stacks a visible snackbar right above the floating button, so the list keeps that much more room
     // at its end and the reveal treats it as covered too.
@@ -244,6 +253,8 @@ fun WeeklyPlannerScreen(
                             onShowAllDue = onShowAllDue,
                             onToggleOverdue = onToggleOverdue,
                             onRetryDueOverview = onRetryDueOverview,
+                            rowActions = TaskRowActions(onClone = onCloneTask, onDelete = onRequestDelete),
+                            onToggleDueTodayCollapsed = onToggleDueTodayCollapsed,
                         )
                     }
                 }
@@ -276,6 +287,15 @@ fun WeeklyPlannerScreen(
             onConfirm = onConfirmDelete,
             onDismiss = onDismissDelete,
             isRecurring = deleteConfirmation.isRecurring,
+        )
+    }
+
+    state.subtaskChoice?.let { prompt ->
+        OpenSubtasksDialog(
+            open = prompt.open,
+            total = prompt.total,
+            onChoose = onChooseOpenSubtasks,
+            onCancel = onCancelOpenSubtasks,
         )
     }
 }
@@ -442,6 +462,8 @@ private fun LoadedBody(
     onShowAllDue: () -> Unit,
     onToggleOverdue: () -> Unit,
     onRetryDueOverview: () -> Unit,
+    rowActions: TaskRowActions,
+    onToggleDueTodayCollapsed: () -> Unit,
 ) {
     KeepAtTopEffect(rows.firstOrNull()?.key, listState)
     RevealEffect(rows, pendingReveal, listState, snackbarClearancePx, onRevealHandled)
@@ -494,23 +516,38 @@ private fun LoadedBody(
                                 onOpenTask = onOpenTask,
                                 onSetCompleted = onSetCompleted,
                                 showsBell = showsBell(task),
+                                actions = rowActions,
                             )
                         }
                     }
-                    is PlannerRow.DueTodayHeader -> DueTodayHeader(row.count)
-                    // Overview rows have no swipe actions; the checkbox and the tappable body are their actions. A drag
-                    // on them never changes the week.
-                    is PlannerRow.DueItem -> Box(Modifier.blocksPeriodSwipe()) {
-                        TaskRow(
-                            row.task,
-                            today,
-                            isPending = isTaskPending(row.task.id),
-                            dateStyle = row.dateStyle(),
-                            weekdayNames = weekdayNames,
-                            onOpenTask = onOpenTask,
-                            onSetCompleted = onSetCompleted,
-                            showsBell = showsBell(row.task),
-                        )
+                    is PlannerRow.DueTodayHeader -> DueTodayHeader(row, onToggleDueTodayCollapsed)
+                    // Overview rows swipe like Weekly rows (AC-TA57): right to left asks to delete, left to right
+                    // completes or reopens; an enabled row owns its horizontal drags, so a drag on it never changes the
+                    // week (AC-TA58). A pending row blocks the week swipe instead.
+                    is PlannerRow.DueItem -> {
+                        val task = row.task
+                        val isPending = isTaskPending(task.id)
+                        SwipeActionRow(
+                            enabled = !isPending,
+                            onSwipeLeft = { onRequestDelete(task) },
+                            onSwipeRight = { onToggleCompletionBySwipe(task) },
+                            swipeRightIcon = if (task.isCompleted) PlannerIcons.Reopen else PlannerIcons.Check,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (isPending) Modifier.blocksPeriodSwipe() else Modifier),
+                        ) {
+                            TaskRow(
+                                task,
+                                today,
+                                isPending = isPending,
+                                dateStyle = row.dateStyle(),
+                                weekdayNames = weekdayNames,
+                                onOpenTask = onOpenTask,
+                                onSetCompleted = onSetCompleted,
+                                showsBell = showsBell(task),
+                                actions = rowActions,
+                            )
+                        }
                     }
                     is PlannerRow.DueTodayToggle -> TextButton(
                         onClick = {
@@ -696,25 +733,49 @@ private fun CategoryHeader(header: PlannerRow.Header, onToggle: () -> Unit, onAd
 }
 
 /**
- * The "Planned today" heading of the current week's overview: the section name and the number of tasks due today, laid out
- * like a category header without its toggle and plus, and spoken as one heading.
+ * The "Planned today" toggle of the current week's overview (AC-TA54): the disclosure chevron, the section name and the
+ * number of tasks planned today, laid out like a category header's toggle area and spoken like "Past planned day (N)":
+ * one heading with the count, the expansion state and the tap action. Collapsed, the section shows only this header. It
+ * stays a week swipe surface (D-70): a horizontal drag changes the week and its consumed moves cancel the tap, so a drag
+ * never toggles it (AC-TA58).
  */
 @Composable
-private fun DueTodayHeader(count: Int) {
+private fun DueTodayHeader(header: PlannerRow.DueTodayHeader, onToggle: () -> Unit) {
+    val isExpanded = !header.isCollapsed
+    val label = PlannerText.dueTodayHeaderLabel(header.count)
+    val stateText = PlannerText.expansionState(isExpanded)
+    val action = PlannerText.expansionAction(isExpanded)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
+            .testTag(PlannerTestTags.DUE_TODAY_HEADER)
+            .clickable(onClickLabel = action, role = Role.Button, onClick = onToggle)
             .clearAndSetSemantics {
                 heading()
-                contentDescription = PlannerText.dueTodayHeaderLabel(count)
+                contentDescription = label
+                stateDescription = stateText
+                role = Role.Button
+                onClick(label = action) {
+                    onToggle()
+                    true
+                }
             }
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = PlannerText.DUE_TODAY, style = DayflowTextStyles.categoryName, modifier = Modifier.weight(1f))
+        Icon(
+            imageVector = if (isExpanded) PlannerIcons.ExpandMore else PlannerIcons.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Text(
-            text = count.toString(),
+            text = PlannerText.DUE_TODAY,
+            style = DayflowTextStyles.categoryName,
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
+        )
+        Text(
+            text = header.count.toString(),
             style = DayflowTextStyles.count,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 8.dp),
@@ -794,8 +855,13 @@ internal fun TaskRow(
     onSetCompleted: (Task, Boolean) -> Unit,
     showsBell: Boolean = false,
     showCategory: Boolean = false,
+    actions: TaskRowActions? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    // The long-press menu (V2 section 2, AC-TA1 to AC-TA7): off while the task has a completion or delete pending.
+    val menu = remember { RowMenuState() }
+    val hasMenu = actions != null && !isPending
+    LaunchedEffect(hasMenu) { if (!hasMenu) menu.close() }
     Row(modifier = Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.Top) {
         Checkbox(
             checked = task.isCompleted,
@@ -815,9 +881,38 @@ internal fun TaskRow(
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 52.dp)
-                .clickable(onClickLabel = PlannerText.OPEN_LABEL) { onOpenTask(task) }
+                .testTag(PlannerTestTags.taskRowBody(task.id))
+                // Tap opens ("Open"), long press shows the menu ("Show task actions"); Clone and Delete are also
+                // custom accessibility actions (AC-TA5). The checkbox is unchanged (M4).
+                .longPressMenuTarget(
+                    menu = menu,
+                    enabled = true,
+                    onClickLabel = PlannerText.OPEN_LABEL,
+                    onLongClickLabel = PlannerText.SHOW_TASK_ACTIONS,
+                    hasMenu = hasMenu,
+                    customActions = if (actions == null) {
+                        emptyList()
+                    } else {
+                        listOf(
+                            PlannerText.CLONE_TASK to { actions.onClone(task) },
+                            PlannerText.DELETE_TASK to { actions.onDelete(task) },
+                        )
+                    },
+                    onClick = { onOpenTask(task) },
+                )
                 .padding(start = 4.dp, end = if (trailing != null) 4.dp else 16.dp, top = 14.dp, bottom = 14.dp),
         ) {
+            if (actions != null) {
+                RowActionMenu(
+                    state = menu,
+                    label = PlannerText.taskActionsLabel(task.title),
+                    testTag = PlannerTestTags.TASK_MENU,
+                    entries = taskMenuEntries(
+                        onClone = { actions.onClone(task) },
+                        onDelete = { actions.onDelete(task) },
+                    ),
+                )
+            }
             val due = compactDueLabel(
                 task,
                 dateStyle,

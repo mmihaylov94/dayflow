@@ -20,9 +20,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -55,12 +55,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
 import app.dayflow.task.ChecklistItem
+import app.dayflow.task.DeletedSubtask
 import app.dayflow.task.TaskPriority
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.Task
@@ -93,6 +96,10 @@ fun TaskDetailScreen(
     onTick: (ChecklistItemId, Boolean) -> Unit,
     onTickAnnounced: (Long) -> Unit,
     onRetryChecklist: () -> Unit,
+    onCloneSubtask: (ChecklistItemId) -> Unit,
+    onConvertSubtask: (ChecklistItemId) -> Unit,
+    onDeleteSubtask: (ChecklistItemId) -> Unit,
+    onUndoSubtaskDelete: () -> Unit,
 ) {
     backHandler(true, onBack)
     val task = detail.task
@@ -107,6 +114,30 @@ fun TaskDetailScreen(
             onTickAnnounced(tick.id)
         }
     }
+    // A subtask Delete is announced ("Milk deleted") when its Undo bar appears; an Undo ("Milk restored") once the item
+    // is listed again (AC-TA16, AC-TA17).
+    val deleted = detail.deletedSubtask
+    var restoring by remember { mutableStateOf<DeletedSubtask?>(null) }
+    LaunchedEffect(deleted) {
+        if (deleted != null) {
+            announcement = null
+            withFrameNanos { }
+            announcement = PlannerText.subtaskDeleted(deleted.item.title)
+        }
+    }
+    val items = detail.items
+    LaunchedEffect(restoring, items) {
+        val pending = restoring ?: return@LaunchedEffect
+        val index = items.indexOfFirst { it.id == pending.item.id }
+        if (index >= 0) {
+            restoring = null
+            announcement = null
+            withFrameNanos { }
+            announcement = PlannerText.subtaskRestored(pending.item.title, index + 1)
+        } else if (detail.deletedSubtask == null && pending.item.id !in detail.pendingSubtaskActions) {
+            restoring = null // The restore did not happen (the task is gone); its failure has its own message.
+        }
+    }
     Scaffold(
         topBar = {
             CompactTopBar(
@@ -118,20 +149,31 @@ fun TaskDetailScreen(
         },
         bottomBar = {
             if (task != null && !detail.isMissing) {
-                Surface(color = MaterialTheme.colorScheme.surface) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .windowInsetsPadding(
-                                WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
-                            )
-                            .wrapContentWidth()
-                            .widthIn(max = DetailMaxWidth)
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                    ) {
-                        Button(onClick = onEdit, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                            Text(PlannerText.EDIT_TASK, textAlign = TextAlign.Center)
+                Column {
+                    if (deleted != null) {
+                        SubtaskDeletedBar(
+                            enabled = deleted.item.id !in detail.pendingSubtaskActions,
+                            onUndo = {
+                                restoring = deleted
+                                onUndoSubtaskDelete()
+                            },
+                        )
+                    }
+                    Surface(color = MaterialTheme.colorScheme.surface) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .windowInsetsPadding(
+                                    WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
+                                )
+                                .wrapContentWidth()
+                                .widthIn(max = DetailMaxWidth)
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Button(onClick = onEdit, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                                Text(PlannerText.EDIT_TASK, textAlign = TextAlign.Center)
+                            }
                         }
                     }
                 }
@@ -158,7 +200,14 @@ fun TaskDetailScreen(
                 when {
                     detail.isMissing -> Text(PlannerText.DETAIL_MISSING, style = MaterialTheme.typography.bodyLarge)
                     task == null -> Text(PlannerText.DETAIL_LOADING, style = MaterialTheme.typography.bodyLarge)
-                    else -> DetailContent(detail, task, today, onTick, onRetryChecklist)
+                    else -> DetailContent(
+                        detail,
+                        task,
+                        today,
+                        onTick,
+                        onRetryChecklist,
+                        SubtaskMenuActions(onCloneSubtask, onConvertSubtask, onDeleteSubtask),
+                    )
                 }
             }
         }
@@ -172,6 +221,7 @@ private fun DetailContent(
     today: LocalDate,
     onTick: (ChecklistItemId, Boolean) -> Unit,
     onRetryChecklist: () -> Unit,
+    subtaskActions: SubtaskMenuActions,
 ) {
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     val ranges = LocalWeekRangeFormat.current
@@ -227,7 +277,7 @@ private fun DetailContent(
     }
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
     if (task.contentMode == TaskContentMode.CHECKLIST) {
-        SubtaskProgress(detail, task, onTick, onRetryChecklist)
+        SubtaskProgress(detail, task, onTick, onRetryChecklist, subtaskActions)
     } else {
         val notes = task.notes?.takeUnless { it.isBlank() }
         if (notes != null) {
@@ -274,6 +324,7 @@ private fun SubtaskProgress(
     task: Task,
     onTick: (ChecklistItemId, Boolean) -> Unit,
     onRetryChecklist: () -> Unit,
+    subtaskActions: SubtaskMenuActions,
 ) {
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     if (detail.checklistLoadFailed) {
@@ -315,23 +366,36 @@ private fun SubtaskProgress(
             key(item.id.value) {
                 SubtaskRow(
                     item = item,
-                    isPending = item.id in detail.pendingTicks,
+                    isPending = item.id in detail.pendingTicks || item.id in detail.pendingSubtaskActions,
                     onToggle = { checked -> onTick(item.id, checked) },
+                    actions = subtaskActions,
                 )
             }
         }
     }
 }
 
+/** The details subtask menu's callbacks (AC-TA14): Clone, Convert to task and Delete of an item. */
+internal class SubtaskMenuActions(
+    val onClone: (ChecklistItemId) -> Unit,
+    val onConvert: (ChecklistItemId) -> Unit,
+    val onDelete: (ChecklistItemId) -> Unit,
+)
+
 /**
  * One subtask check row, at least 48 dp high: a tap or a right swipe of at least [SubtaskSwipeThreshold] calls [onToggle]
  * with the opposite of its checked state (AC-TF55). While dragging right the row slides (at most [HintRevealWidth]) over
- * a decorative "Check" or "Reopen" hint. A row with a pending tick ignores both.
+ * a decorative "Check" or "Reopen" hint. A long press (or the "Show subtask actions" long click) opens the subtask menu
+ * (Clone, Convert to task, Delete), which are also custom accessibility actions (AC-TA14, AC-TA21). The row keeps its
+ * checkbox role, toggle state and tap/keyboard activation (M4): `combinedClickable` with [Role.Checkbox] and the
+ * toggleable state, plus the [longPressArbiter]. A row with a pending tick or action ignores all of them.
  */
 @Composable
-private fun SubtaskRow(item: ChecklistItem, isPending: Boolean, onToggle: (Boolean) -> Unit) {
+private fun SubtaskRow(item: ChecklistItem, isPending: Boolean, onToggle: (Boolean) -> Unit, actions: SubtaskMenuActions) {
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     val isChecked = item.checkedAt != null
+    val menu = remember { RowMenuState() }
+    LaunchedEffect(isPending) { if (isPending) menu.close() }
     var offset by remember { mutableFloatStateOf(0f) }
     val maxSlide = with(LocalDensity.current) { HintRevealWidth.toPx() }
     Box(
@@ -374,14 +438,34 @@ private fun SubtaskRow(item: ChecklistItem, isPending: Boolean, onToggle: (Boole
                 .background(MaterialTheme.colorScheme.surface)
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .toggleable(
-                    value = isChecked,
+                .testTag(PlannerTestTags.subtaskToggle(item.id))
+                .longPressMenuTarget(
+                    menu = menu,
                     enabled = !isPending,
+                    onClickLabel = null,
+                    onLongClickLabel = PlannerText.SHOW_SUBTASK_ACTIONS,
+                    hasMenu = true,
+                    customActions = listOf(
+                        PlannerText.CLONE_SUBTASK to { actions.onClone(item.id) },
+                        PlannerText.CONVERT_TO_TASK to { actions.onConvert(item.id) },
+                        PlannerText.DELETE_SUBTASK to { actions.onDelete(item.id) },
+                    ),
                     role = Role.Checkbox,
-                    onValueChange = onToggle,
-                ),
+                    onClick = { onToggle(!isChecked) },
+                )
+                .semantics { toggleableState = ToggleableState(isChecked) },
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            RowActionMenu(
+                state = menu,
+                label = PlannerText.subtaskActionsLabel(item.title),
+                testTag = PlannerTestTags.SUBTASK_MENU,
+                entries = subtaskMenuEntries(
+                    onClone = { actions.onClone(item.id) },
+                    onConvert = { actions.onConvert(item.id) },
+                    onDelete = { actions.onDelete(item.id) },
+                ),
+            )
             Checkbox(checked = isChecked, onCheckedChange = null, enabled = !isPending, colors = checkboxColors())
             Text(
                 text = item.title,
@@ -390,6 +474,40 @@ private fun SubtaskRow(item: ChecklistItem, isPending: Boolean, onToggle: (Boole
                 textDecoration = if (isChecked) TextDecoration.LineThrough else null,
                 modifier = Modifier.weight(1f).padding(start = 12.dp),
             )
+        }
+    }
+}
+
+/**
+ * The details page's "Subtask deleted" bar with Undo (AC-TA16), above Edit task while
+ * [TaskDetailState.deletedSubtask] is set: driven by state, on the inverse surface like the editor's "Subtask removed".
+ * Undo is off while the restore waits for storage.
+ */
+@Composable
+private fun SubtaskDeletedBar(enabled: Boolean, onUndo: () -> Unit) {
+    val insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+    Surface(
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        modifier = Modifier.fillMaxWidth().testTag(PlannerTestTags.SUBTASK_DELETED_UNDO),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(insets)
+                .wrapContentWidth()
+                .widthIn(max = DetailMaxWidth)
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = PlannerText.SUBTASK_DELETED, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            TextButton(
+                onClick = onUndo,
+                enabled = enabled,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.inversePrimary),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(PlannerText.UNDO) }
         }
     }
 }

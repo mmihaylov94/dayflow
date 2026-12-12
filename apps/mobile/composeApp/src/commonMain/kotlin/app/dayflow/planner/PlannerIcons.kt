@@ -54,6 +54,38 @@ internal object PlannerIcons {
         materialIcon("Delete", "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z")
     }
 
+    /**
+     * `content_copy`, v17 (Android Studio bundle, `materialicons/content_copy/baseline_content_copy_24.xml`): the task
+     * and subtask menus' Clone (V2 section 2, prototype `paths.ContentCopy`).
+     */
+    val ContentCopy: ImageVector by lazy {
+        materialIcon(
+            "ContentCopy",
+            "M16,1L4,1c-1.1,0 -2,0.9 -2,2v14h2L4,3h12L16,1zM19,5L8,5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h11c1.1,0 " +
+                "2,-0.9 2,-2L21,7c0,-1.1 -0.9,-2 -2,-2zM19,21L8,21L8,7h11v14z",
+        )
+    }
+
+    /**
+     * `north_east`, v7 (Android Studio bundle, `materialicons/north_east/baseline_north_east_24.xml`): the subtask menu's
+     * "Convert to task" (prototype `paths.NorthEast`).
+     */
+    val NorthEast: ImageVector by lazy { materialIcon("NorthEast", "M9,5v2h6.59L4,18.59L5.41,20L17,8.41V15h2V5H9z") }
+
+    /**
+     * `drag_indicator`, v15 (Android Studio bundle, `materialicons/drag_indicator/baseline_drag_indicator_24.xml`): an
+     * editor subtask row's reorder handle (prototype `paths.DragIndicator`).
+     */
+    val DragIndicator: ImageVector by lazy {
+        materialIcon(
+            "DragIndicator",
+            "M11,18c0,1.1 -0.9,2 -2,2s-2,-0.9 -2,-2 0.9,-2 2,-2 2,0.9 2,2zM9,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 " +
+                "2,-2 -0.9,-2 -2,-2zM9,4c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM15,8c1.1,0 2,-0.9 " +
+                "2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM15,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 " +
+                "-2,-2zM15,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z",
+        )
+    }
+
     /** `expand_more`, v14: an expanded category. */
     val ExpandMore: ImageVector by lazy { materialIcon("ExpandMore", "M16.59,8.59L12,13.17 7.41,8.59 6,10l6,6 6,-6z") }
 

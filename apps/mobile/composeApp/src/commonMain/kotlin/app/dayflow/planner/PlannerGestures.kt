@@ -150,7 +150,7 @@ internal fun Modifier.periodSwipe(
                 absorbEdgeDrag(down.id, down.position, slop, consumeAnyDirection)
                 return@awaitEachGesture
             }
-            if (!beginShortcut(down.id, guard) { currentOnTurn(0) }) return@awaitEachGesture
+            val shortcut = beginShortcut(down.id, guard) { currentOnTurn(0) } ?: return@awaitEachGesture
             try {
                 val claimed = when (val wait = awaitSlop(down.id, down.position, slop, guard, watchOthers = true)) {
                     is SlopResult.Crossed -> if (wait.axis == DragAxis.Horizontal) {
@@ -184,7 +184,7 @@ internal fun Modifier.periodSwipe(
                     DragEnd.Cancelled -> Unit
                 }
             } finally {
-                guard?.end(down.id)
+                shortcut.end()
             }
         }
     }
@@ -231,7 +231,7 @@ internal fun Modifier.subtaskSwipe(enabled: Boolean, onOffset: (Float) -> Unit, 
                 absorbEdgeDrag(down.id, down.position, slop, anyDirection = false)
                 return@awaitEachGesture
             }
-            if (!beginShortcut(down.id, guard) { currentOnOffset(0f) }) return@awaitEachGesture
+            val shortcut = beginShortcut(down.id, guard) { currentOnOffset(0f) } ?: return@awaitEachGesture
             try {
                 val claimed = when (val wait = awaitSlop(down.id, down.position, slop, guard, watchOthers = true)) {
                     is SlopResult.Crossed ->
@@ -258,7 +258,183 @@ internal fun Modifier.subtaskSwipe(enabled: Boolean, onOffset: (Float) -> Unit, 
                     DragEnd.Cancelled -> Unit
                 }
             } finally {
-                guard?.end(down.id)
+                shortcut.end()
+            }
+        }
+    }
+}
+
+/**
+ * One touch gesture's long-press state, shared by a row's [longPressArbiter] and its `combinedClickable` (V2 section 2,
+ * AC-TA60, AC-TA61). The clickable decides the platform long-press timeout and calls its long click; that callback asks
+ * [tryFire] whether the menu may open. A gesture that moved past the touch slop or met a second pointer before the
+ * timeout may not; once it fires, the arbiter makes the rest of the gesture inert.
+ */
+internal class LongPressLatch {
+    /** Whether a touch gesture is in progress on the row. */
+    internal var isActive = false
+
+    /** The gesture moved past the slop or met a second pointer before firing: no menu for it. */
+    internal var isBlocked = false
+
+    /** The long press fired for this gesture: every later change is consumed until all pointers lift. */
+    internal var hasFired = false
+
+    /** Where the gesture went down, in the row's own coordinates (the menu's anchor). */
+    internal var downPosition: Offset? = null
+
+    /**
+     * Called by the long click: true when the menu may open. An accessibility or keyboard long click (no touch gesture in
+     * progress) always may.
+     */
+    fun tryFire(): Boolean {
+        if (!isActive) return true
+        if (isBlocked) return false
+        hasFired = true
+        return true
+    }
+
+    /** Whether this long click came from a touch gesture (the menu anchors at [downPosition] and gives haptic feedback). */
+    val isTouch: Boolean get() = isActive
+}
+
+/**
+ * The long-press arbiter of a row whose `combinedClickable` opens a menu (V2 section 2, plan section 6, AC-TA60,
+ * AC-TA61). It watches the Initial pass of the same node, so it sees each change before the clickable and before every
+ * ancestor's Main pass (the row's [SwipeActionRow], [subtaskSwipe], [periodSwipe] and the list's scrolling):
+ * - movement past the touch slop before the timeout blocks the menu ([LongPressLatch.isBlocked]) without consuming
+ *   anything, so the swipe or scroll that owns the drag carries on;
+ * - a second pointer before the timeout (on the row, or anywhere the window's [ShortcutGestureGuard] covers) blocks the
+ *   menu and, until the drag has moved, consumes the gesture's changes so neither the tap nor the long press happens;
+ * - once the long press fired, every later change is consumed until all pointers lift, so the rest of the gesture does
+ *   nothing: no tap, swipe, toggle, scroll or week change.
+ * The edge zone is not inert here: a stationary long press there opens the menu, as a stationary tap works (P-39).
+ */
+internal fun Modifier.longPressArbiter(latch: LongPressLatch): Modifier = composed {
+    val guard = LocalShortcutGestureGuard.current
+    pointerInput(latch, guard) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            latch.isActive = true
+            latch.isBlocked = false
+            latch.hasFired = false
+            latch.downPosition = down.position
+            val othersAtDown = currentEvent.changes.any { it.id != down.id && it.pressed }
+            var owner = if (othersAtDown) null else guard?.begin(down.id) { latch.isBlocked = true }
+            if (othersAtDown || (guard != null && owner == null)) latch.isBlocked = true
+            // Gives up this gesture's window ownership (once).
+            fun release() {
+                owner?.let { guard?.end(it) }
+                owner = null
+            }
+            val slop = viewConfiguration.touchSlop
+            var moved = false
+            try {
+                var event = currentEvent
+                while (true) {
+                    if (latch.hasFired) {
+                        event.changes.forEach { it.consume() }
+                        release()
+                    } else {
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (!moved && change != null) {
+                            val travel = change.position - down.position
+                            if (max(abs(travel.x), abs(travel.y)) >= slop) {
+                                moved = true
+                                latch.isBlocked = true
+                                // The drag belongs to a swipe or the list now; give up the window ownership as the
+                                // shortcut detectors do when they give up.
+                                release()
+                            }
+                        }
+                        if (interrupted(event, down.id, guard)) {
+                            latch.isBlocked = true
+                            if (!moved) event.changes.forEach { it.consume() }
+                        }
+                    }
+                    if (event.changes.none { it.pressed }) break
+                    event = awaitPointerEvent(PointerEventPass.Initial)
+                }
+            } finally {
+                release()
+                latch.isActive = false
+            }
+        }
+    }
+}
+
+/**
+ * An editor subtask's reorder handle gesture (AC-TA30, AC-TA36): a drag on the handle starts once it crosses the touch
+ * slop, in any direction, with no extra delay; [onStart] then gets the down's y in the root and every later move's
+ * pointer y in the root goes to [onDrag], consuming it. Root positions are the finger's real ones, unaffected by the row
+ * moving or lifting under it. Lifting calls [onDrop]. A second pointer (on the handle or
+ * anywhere the window's [ShortcutGestureGuard] covers), a cancelled pointer or leaving the composition calls [onCancel],
+ * and the rest of the gesture is inert until every pointer lifts. While [enabled] is false nothing is detected.
+ */
+internal fun Modifier.reorderHandle(
+    enabled: Boolean,
+    onStart: (rootY: Float) -> Unit,
+    onDrag: (rootY: Float) -> Unit,
+    onDrop: () -> Unit,
+    onCancel: () -> Unit,
+): Modifier = composed {
+    val currentOnStart by rememberUpdatedState(onStart)
+    val currentOnDrag by rememberUpdatedState(onDrag)
+    val currentOnDrop by rememberUpdatedState(onDrop)
+    val currentOnCancel by rememberUpdatedState(onCancel)
+    val placement = remember { Placement() }
+    val guard = LocalShortcutGestureGuard.current
+    onPlaced { placement.coordinates = it }.pointerInput(enabled, guard) {
+        if (!enabled) return@pointerInput
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val shortcut = beginShortcut(down.id, guard) { currentOnCancel() } ?: return@awaitEachGesture
+            val downRootY = placement.rootY(down.position)
+            var dragging = false
+            try {
+                val slop = viewConfiguration.touchSlop
+                while (!dragging) {
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    if (interrupted(event, down.id, guard)) {
+                        absorbRest(event)
+                        return@awaitEachGesture
+                    }
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                    if (!change.pressed || change.isConsumed) return@awaitEachGesture
+                    val travel = change.position - down.position
+                    if (max(abs(travel.x), abs(travel.y)) >= slop) {
+                        change.consume()
+                        dragging = true
+                        currentOnStart(downRootY)
+                        currentOnDrag(placement.rootY(change.position))
+                    }
+                }
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    if (interrupted(event, down.id, guard)) {
+                        dragging = false
+                        currentOnCancel()
+                        absorbRest(event)
+                        return@awaitEachGesture
+                    }
+                    val change = event.changes.firstOrNull { it.id == down.id }
+                    if (change == null || (!change.pressed && change.isConsumed)) {
+                        dragging = false
+                        currentOnCancel()
+                        return@awaitEachGesture
+                    }
+                    if (!change.pressed) {
+                        change.consume()
+                        dragging = false
+                        currentOnDrop()
+                        return@awaitEachGesture
+                    }
+                    change.consume()
+                    currentOnDrag(placement.rootY(change.position))
+                }
+            } finally {
+                if (dragging) currentOnCancel()
+                shortcut.end()
             }
         }
     }
@@ -299,8 +475,11 @@ internal class ShortcutGestureGuard {
         val pressed = mutableSetOf<PointerId>()
     }
 
-    /** A shortcut gesture in progress: its [pointer] and what to do when it is cancelled. */
-    private class Owner(val pointer: PointerId, val onCancel: () -> Unit)
+    /**
+     * A shortcut gesture in progress: its [pointer] and what to do when it is cancelled. [begin] hands it out and [end]
+     * takes it back, so two detectors following the same pointer each end only their own entry.
+     */
+    class Owner internal constructor(val pointer: PointerId, internal val onCancel: () -> Unit)
 
     private val installations = mutableListOf<Installation>()
 
@@ -326,18 +505,20 @@ internal class ShortcutGestureGuard {
     }
 
     /**
-     * Starts a shortcut gesture of [pointer], whose [onCancel] runs once if a second pointer cancels it; false (and
-     * nothing starts) when cancelled or another pointer is down.
+     * Starts a shortcut gesture of [pointer], whose [onCancel] runs once if a second pointer cancels it, and returns
+     * its [Owner] for [end]; null (and nothing starts) when cancelled or another pointer is down.
      */
-    fun begin(pointer: PointerId, onCancel: () -> Unit): Boolean {
-        if (cancelled || othersPressed(listOf(pointer))) return false
-        owners += Owner(pointer, onCancel)
-        return true
+    fun begin(pointer: PointerId, onCancel: () -> Unit): Owner? {
+        if (cancelled || othersPressed(listOf(pointer))) return null
+        return Owner(pointer, onCancel).also { owners += it }
     }
 
-    /** Ends the shortcut gesture of [pointer] (released, given up or cancelled). */
-    fun end(pointer: PointerId) {
-        owners.firstOrNull { it.pointer == pointer }?.let { owners.remove(it) }
+    /**
+     * Ends the shortcut gesture [owner] (released, given up or cancelled): removes exactly that entry, never another
+     * detector's entry for the same pointer. Ending it again does nothing.
+     */
+    fun end(owner: Owner) {
+        owners.removeAll { it === owner }
     }
 
     /** Records a node's Initial-pass event and consumes it while cancelled. */
@@ -429,6 +610,9 @@ private class Placement {
         val width = layout.findRootCoordinates().size.width.toFloat()
         return startsInEdgeZone(x, width, zones.left, zones.right)
     }
+
+    /** [local]'s y in the root; [local]'s own y while not attached. */
+    fun rootY(local: Offset): Float = coordinates?.takeIf { it.isAttached }?.localToRoot(local)?.y ?: local.y
 }
 
 /** How the wait for a drag to cross the touch slop ended. */
@@ -464,16 +648,25 @@ private fun interrupted(event: PointerEvent, pointer: PointerId, guard: Shortcut
 
 /**
  * Starts a shortcut gesture of [pointer] (just down) unless another pointer is already pressed, in this detector's
- * event or (through [guard]) in the window; false when it must not start. [onCancel] clears the gesture's cue or
+ * event or (through [guard]) in the window; null when it must not start. [onCancel] clears the gesture's cue or
  * offset as soon as the guard sees a second pointer.
  */
 private fun AwaitPointerEventScope.beginShortcut(
     pointer: PointerId,
     guard: ShortcutGestureGuard?,
     onCancel: () -> Unit,
-): Boolean {
-    if (currentEvent.changes.any { it.id != pointer && it.pressed }) return false
-    return guard?.begin(pointer, onCancel) ?: true
+): ShortcutStart? {
+    if (currentEvent.changes.any { it.id != pointer && it.pressed }) return null
+    if (guard == null) return ShortcutStart(null, null)
+    val owner = guard.begin(pointer, onCancel) ?: return null
+    return ShortcutStart(guard, owner)
+}
+
+/** A shortcut gesture [beginShortcut] started: [end] gives back exactly its own guard entry (nothing without a guard). */
+private class ShortcutStart(private val guard: ShortcutGestureGuard?, private val owner: ShortcutGestureGuard.Owner?) {
+    fun end() {
+        if (guard != null && owner != null) guard.end(owner)
+    }
 }
 
 /**

@@ -157,7 +157,6 @@ object PlannerText {
     const val CHECKLIST_LOAD_FAILED = "Couldn't load the checklist."
     const val CHECKLIST_SAVE_BLOCKED = "Try again before saving."
     const val ALL_CHECKED_NOTICE = "Every remaining item is checked. You can complete this task after saving."
-    const val ADDING_REOPENS_NOTICE = "Adding items reopens this task."
     const val REMOVE_NOTES = "Remove the notes?"
     const val REMOVE_AND_SAVE = "Remove and save"
 

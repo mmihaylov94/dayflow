@@ -32,7 +32,7 @@ import kotlinx.datetime.TimeZone
 /**
  * The editor's Notes | Subtasks section (AC-TF18, AC-87, AC-93, plan 003 section 8, slice B2): inline subtask rows
  * with one trailing empty row, a new task's template sheet copying items with new ids, retained ids keeping their
- * checks, the U-2 question and the I3 and I5 notices; and ticks, which moved to the task's details page (AC-TF15), with
+ * checks, the U-2 question and the I3 notice (I5 was withdrawn by D-91); and ticks, which moved to the task's details page (AC-TF15), with
  * a failed tick and its Retry.
  */
 class WeeklyPlannerChecklistEditorTest {
@@ -388,7 +388,7 @@ class WeeklyPlannerChecklistEditorTest {
         assertEquals(emptySet(), vm.detail.pendingTicks)
     }
 
-    // I3 and I5
+    // I3 (I5 was withdrawn by D-91)
 
     @Test
     fun keepingOnlyTickedItemsShowsTheI3NoticeAndSavingDoesNotCompleteTheTask() = runTest {

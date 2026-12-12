@@ -1049,14 +1049,18 @@ class WeeklyPlannerViewModel(
     /**
      * The subtask menu's Clone (AC-TA15): storage inserts an unchecked copy with a new id right after item [id]; the
      * page shows it when the checklist emits. Never reopens a completed task (AC-TA19). Ignored while an editor is open
-     * and while the item's tick or action waits for storage; a failure offers Retry.
+     * and while the item's tick or action waits for storage; a failure offers Retry, which reuses the copy's id (m3).
      */
-    fun cloneSubtask(id: ChecklistItemId) = runSubtaskAction(id, SubtaskAction.CLONE) { taskId ->
-        when (val result = tasks.cloneChecklistItem(id, ChecklistItemId.random())) {
-            is ChecklistItemUpdated -> updateDetailFor(taskId) { it.copy(task = result.task) }
-            is ChecklistItemUnchanged, is ChecklistItemNotFound -> Unit
+    fun cloneSubtask(id: ChecklistItemId) = cloneSubtask(id, ChecklistItemId.random())
+
+    /** [cloneSubtask] with the copy's id [newId]: a fresh one, or the failed attempt's on Retry. */
+    private fun cloneSubtask(id: ChecklistItemId, newId: ChecklistItemId) =
+        runSubtaskAction(id, SubtaskAction.CLONE, newItemId = newId) { taskId ->
+            when (val result = tasks.cloneChecklistItem(id, newId)) {
+                is ChecklistItemUpdated -> updateDetailFor(taskId) { it.copy(task = result.task) }
+                is ChecklistItemUnchanged, is ChecklistItemNotFound -> Unit
+            }
         }
-    }
 
     /**
      * The subtask menu's Delete (AC-TA16): storage deletes item [id] at once and the "Subtask deleted" bar offers Undo
@@ -1127,12 +1131,13 @@ class WeeklyPlannerViewModel(
      * Runs a details-page subtask [action] on item [id] of the open page's task: the item joins
      * [TaskDetailState.pendingSubtaskActions] until storage answers (the duplicate-tap guard), and a failure posts
      * [PlannerMessage.SubtaskActionFailed] while the page still shows that task. [item] is the item for a restore, which
-     * the page no longer lists.
+     * the page no longer lists; [newItemId] is a Clone's copy id, kept in the failure for its Retry.
      */
     private fun runSubtaskAction(
         id: ChecklistItemId,
         action: SubtaskAction,
         item: ChecklistItem? = null,
+        newItemId: ChecklistItemId? = null,
         write: suspend (TaskId) -> Unit,
     ) {
         val detail = uiState.detail ?: return
@@ -1147,7 +1152,9 @@ class WeeklyPlannerViewModel(
                 throw e
             } catch (e: Exception) {
                 if (uiState.detail?.taskId == taskId) {
-                    uiState = uiState.copy(message = PlannerMessage.SubtaskActionFailed(nextMessageId(), id, title, action))
+                    uiState = uiState.copy(
+                        message = PlannerMessage.SubtaskActionFailed(nextMessageId(), id, title, action, newItemId),
+                    )
                 }
             } finally {
                 updateDetailFor(taskId) { it.copy(pendingSubtaskActions = it.pendingSubtaskActions - id) }
@@ -1770,7 +1777,7 @@ class WeeklyPlannerViewModel(
                 if (message.inPlace) openTaskInPlace(message.taskId) else openTaskFromReminder(message.taskId)
             is PlannerMessage.ChecklistTickFailed -> setChecklistItemChecked(message.itemId, message.checked)
             is PlannerMessage.SubtaskActionFailed -> when (message.action) {
-                SubtaskAction.CLONE -> cloneSubtask(message.itemId)
+                SubtaskAction.CLONE -> cloneSubtask(message.itemId, message.newItemId ?: ChecklistItemId.random())
                 SubtaskAction.DELETE -> deleteSubtask(message.itemId)
                 SubtaskAction.RESTORE -> undoSubtaskDelete()
             }
@@ -1965,7 +1972,10 @@ class WeeklyPlannerViewModel(
             try {
                 when (val result = if (completed) tasks.completeTask(id, choice) else tasks.reopenTask(id)) {
                     is TaskUpdated, is TaskUnchanged -> Unit
-                    is TaskNeedsSubtaskChoice -> if (uiState.subtaskChoice == null && shownTask(id) != null) {
+                    // m1: only Weekly and Backlog draw the dialog; elsewhere the answer is dropped (nothing was written).
+                    is TaskNeedsSubtaskChoice -> if (
+                        uiState.subtaskChoice == null && shownTask(id) != null && uiState.destination.drawsSubtaskChoice
+                    ) {
                         uiState = uiState.copy(
                             subtaskChoice = SubtaskChoicePrompt(id, result.task.title, result.open, result.total),
                         )
@@ -2105,6 +2115,8 @@ class WeeklyPlannerViewModel(
             reviewSelection = emptySet(),
             isCategoryChooserOpen = false,
             weekChooser = chooser,
+            // m1: a screen that does not draw the completion dialog drops it; nothing was written yet.
+            subtaskChoice = uiState.subtaskChoice.takeIf { destination.drawsSubtaskChoice },
         )
         if (old == PlannerDestination.History) {
             historyJob?.cancel()
@@ -2970,3 +2982,7 @@ private data class DueRequest(val today: LocalDate, val generation: Long)
 
 /** A save or delete is waiting for storage; the editor ignores edits, closing and further writes meanwhile. */
 private val TaskEditorState.isBusy: Boolean get() = isSaving || isDeleting
+
+/** Whether [this] destination draws the open-subtasks dialog ([WeeklyPlannerUiState.subtaskChoice]): Weekly and Backlog. */
+private val PlannerDestination.drawsSubtaskChoice: Boolean
+    get() = this == PlannerDestination.Week || this == PlannerDestination.Inbox
