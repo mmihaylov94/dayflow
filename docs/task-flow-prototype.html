@@ -60,7 +60,7 @@
 #rows .subinput{flex:1;min-width:0;height:48px;margin:0;border:0;background:transparent}
 .subremove{color:var(--error)}.subremove svg{width:17px;height:17px}
 .prioritypills{margin:-4px 0 14px}.prioritypills .choice{margin-bottom:0}.timeactions{display:flex;gap:6px}
-.prio.high{color:var(--primary)}.prio.low{color:var(--muted)}
+.prio.high{color:var(--primary)}.prio.low{color:var(--muted)}.detailprio svg{width:16px;height:16px;margin:0 4px 0 0;vertical-align:-3px}
 .endcount{display:flex;align-items:center;gap:10px;margin:4px 0 2px}.endcount input{width:76px;border:1px solid var(--outline);border-radius:8px;padding:10px 12px;font:400 16px/1.35 Roboto,"Segoe UI",sans-serif;text-align:center}
 </style></head>
 <body><main class="workspace"><aside class="rail"><div class="brand"><svg viewBox="0 0 160 160" aria-hidden="true"><rect width="160" height="160" fill="#553249"/><path transform="translate(80 80)" d="M-42,-21 H42 M-42,0 H7 M-42,21 H-15 M9,13 L19,23 L42,-2" fill="none" stroke="#f8eef3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>Dayflow</div><div><h1>Task flows</h1><p id="guide"></p></div><nav class="screenlinks" aria-label="Prototype starting screens" id="shortcuts"></nav><button class="reset" data-act="reset"></button></aside>
@@ -116,6 +116,8 @@ function seed() {
 const priorities=[['high','High'],['medium','Medium'],['low','Low']];
 const priorityRank={high:0,medium:1,low:2};
 const priorityLabel=t=>t.priority==='high'?'High priority':t.priority==='low'?'Low priority':'';
+// The details page names every priority, Medium included; the row's arrow (decorative) leads High and Low.
+const priorityDetail=t=>{const p=t.priority||'medium';return (p==='high'?icon('ArrowUpward','prio high'):p==='low'?icon('ArrowDownward','prio low'):'')+esc(priorities.find(([v])=>v===p)[1]+' priority')};
 // Medium shows nothing; the marker is decorative and the spoken text joins the row's label.
 const priorityMarker=t=>t.priority==='high'?icon('ArrowUpward','bell prio high'):t.priority==='low'?icon('ArrowDownward','bell prio low'):'';
 const spoken=(title,t)=>[title,priorityLabel(t)].filter(Boolean).join(', ');
@@ -435,7 +437,8 @@ function switchWeek(destination){
 function detail(t){
   if(!t)return '<p class="empty">This task no longer exists.</p>';
   const when=[t.week?range(t.week):'Backlog',t.due?'Planned '+fmt(t.due,{weekday:'short',day:'numeric',month:'short'})+(t.time?' · '+clock(t.time):''):''].filter(Boolean).join(' · ');
-  let html='<div class="detail"><div class="detailCat">'+icon(categoryIcons[t.cat])+esc(categories[t.cat])+'</div><h3>'+esc(t.title)+'</h3><p class="meta small">'+esc(when)+'</p>';
+  let html='<div class="detail"><div class="detailCat">'+icon(categoryIcons[t.cat])+esc(categories[t.cat])+'</div><h3>'+esc(t.title)+'</h3><p class="meta small">'+esc(when)+'</p>'+
+    '<p class="meta small detailprio">'+priorityDetail(t)+'</p>';
   if(t.repeat!=='None')html+='<p class="meta small">'+esc(recurrence(t))+(typeof t.slot==='number'?' · This occurrence: '+weekdays[t.slot]:'')+'</p>';
   if(t.reminder)html+='<p class="meta small">Reminder · '+esc(new Date(t.reminder).toLocaleString())+'</p>';
   if(t.mode==='subtasks'){
