@@ -21,6 +21,9 @@ internal const val EDITOR_DRAFT_ID: Int = 1
  * - [checklistPending] (`checklist_pending`, schema v8, 0 or 1, default 0, so a version 7 row reads as not pending) is
  *   [EditorDraft.checklistPending]: the edited task's checklist was unknown when the draft was written, so the row has
  *   no items.
+ * - Schema v10, all nullable with no default, so a version 9 row reads them as null (a legacy draft that inherits on
+ *   restore): [priority] a `TaskPriority` id, [plannedTime] `HH:mm`, [repeatEnd] a `RepeatEndKind` id (`never`,
+ *   `until`, `count`), [repeatUntil] a date and [repeatCount] the "After N" count as typed (null while empty).
  */
 @Entity(tableName = "editor_draft")
 data class EditorDraftEntity(
@@ -46,6 +49,11 @@ data class EditorDraftEntity(
     @ColumnInfo(name = "initial_week_start") val initialWeekStart: String?,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     @ColumnInfo(name = "checklist_pending", defaultValue = "0") val checklistPending: Boolean = false,
+    val priority: String? = null,
+    @ColumnInfo(name = "planned_time") val plannedTime: String? = null,
+    @ColumnInfo(name = "repeat_end") val repeatEnd: String? = null,
+    @ColumnInfo(name = "repeat_until") val repeatUntil: String? = null,
+    @ColumnInfo(name = "repeat_count") val repeatCount: Int? = null,
 )
 
 /** One subtask row of the draft, in [position] order; [itemId] is the draft item's stable id. */

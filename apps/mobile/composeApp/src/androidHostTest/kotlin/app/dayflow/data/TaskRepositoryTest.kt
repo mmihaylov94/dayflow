@@ -500,13 +500,14 @@ class TaskRepositoryTest {
 
         clock.advanceBy(1.minutes)
         val second = create(draft(title = "Second", categoryId = Category.WORK_TASKS.id))
-        recorder.awaitMatching { it == listOf(first, second) }
+        // Two unfinished undated Medium tasks: the plan order puts the lower id first (V2 U1), not the older one.
+        recorder.awaitMatching { it == listOf(first, second).sortedBy { task -> task.id.value } }
 
         clock.advanceBy(1.minutes)
         val editedFirst = assertIs<TaskUpdated>(
             repository.editTask(first.id, draft(title = "First, edited", categoryId = Category.WORK_TASKS.id), today = clock.today()),
         ).task
-        recorder.awaitMatching { it == listOf(editedFirst, second) }
+        recorder.awaitMatching { it == listOf(editedFirst, second).sortedBy { task -> task.id.value } }
 
         clock.advanceBy(1.minutes)
         val completedFirst = assertIs<TaskUpdated>(repository.completeTask(first.id)).task

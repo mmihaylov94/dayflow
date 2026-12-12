@@ -237,21 +237,10 @@ data class TaskDraft(
 )
 
 /**
- * The order of [app.dayflow.data.TaskOperations.observeInbox]: unfinished tasks with a due date, earliest first; then
- * unfinished tasks without one; then completed tasks. Ties go by oldest [Task.createdAt], then [TaskId.value].
+ * The order of [app.dayflow.data.TaskOperations.observeInbox] (the Backlog, V2): unfinished before completed (owner
+ * decision U1), then [TaskPlanOrder] within each.
  */
-val TaskInboxOrder: Comparator<Task> = compareBy<Task>(
-    {
-        when {
-            it.isCompleted -> 2
-            it.dueDate == null -> 1
-            else -> 0
-        }
-    },
-    { if (it.isCompleted) null else it.dueDate },
-    { it.createdAt },
-    { it.id.value },
-)
+val TaskInboxOrder: Comparator<Task> = compareBy<Task> { it.isCompleted }.then(TaskPlanOrder)
 
 /** The order of [app.dayflow.data.TaskOperations.observeCompleted]: latest [Task.completedAt] first, then [TaskId.value]. */
 val TaskCompletedOrder: Comparator<Task> =

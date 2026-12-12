@@ -149,7 +149,7 @@ class TaskMigrationV9Test {
         assertEquals(listOf(listOf<String?>("Groceries", "checklist")), database.rawRows("SELECT title, content_mode FROM tasks"))
         assertEquals(listOf(listOf<String?>("0")), database.rawRows("SELECT COUNT(*) FROM editor_draft_removed_items"), "starts empty")
         databases.close(database)
-        assertEquals(9L, userVersion(name))
+        assertEquals(LATEST_SCHEMA_VERSION, userVersion(name))
     }
 
     @Test
@@ -234,7 +234,7 @@ class TaskMigrationV9Test {
         assertEquals(v8Draft, RoomEditorDraftStore(database).load())
         assertEquals(listOf(listOf<String?>("0")), database.rawRows("SELECT COUNT(*) FROM editor_draft_removed_items"))
         databases.close(database)
-        assertEquals(9L, userVersion(name))
+        assertEquals(LATEST_SCHEMA_VERSION, userVersion(name))
     }
 
     @Test
@@ -250,7 +250,7 @@ class TaskMigrationV9Test {
         assertEquals(listOf(listOf<String?>("0")), database.rawRows("SELECT COUNT(*) FROM editor_draft_removed_items"))
         assertNull(RoomEditorDraftStore(database).load())
         databases.close(database)
-        assertEquals(9L, userVersion(name))
+        assertEquals(LATEST_SCHEMA_VERSION, userVersion(name))
     }
 
     @Test
@@ -266,7 +266,7 @@ class TaskMigrationV9Test {
 
         assertEquals(v8Draft.copy(removedItems = removals), RoomEditorDraftStore(reopened).load())
         databases.close(reopened)
-        assertEquals(9L, userVersion(name))
+        assertEquals(LATEST_SCHEMA_VERSION, userVersion(name))
     }
 
     @Test

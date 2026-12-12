@@ -1,16 +1,22 @@
 package app.dayflow.data
 
 import app.dayflow.task.Category
+import app.dayflow.task.ChainPiece
 import app.dayflow.task.ChecklistItem
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.ChecklistProgress
+import app.dayflow.task.MIN_REPEAT_COUNT
 import app.dayflow.task.Occurrence
+import app.dayflow.task.RepeatEnd
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.SeriesId
 import app.dayflow.task.Task
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskId
+import app.dayflow.task.TaskPriority
 import app.dayflow.task.WeekStart
+import app.dayflow.task.remainingSlots
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.datetime.DayOfWeek
@@ -25,8 +31,9 @@ import kotlinx.datetime.isoDayNumber
  *
  * [repeatRule], [seriesUntil], [seriesWeekdays], [chainContinues] and [chainActiveAfter] are the joined series columns
  * ([TaskWithSeries]); a row with a series link needs them, and a broken link (missing series, unknown rule or missing
- * occurrence date) fails loudly too. An unknown `content_mode` fails loudly as well. [checklistDone] and
- * [checklistTotal] are the row's item counts; they become [Task.checklistProgress] for a checklist task only.
+ * occurrence date) fails loudly too. An unknown `content_mode` or `priority`, or a malformed `planned_time`, fails loudly
+ * as well. [checklistDone] and [checklistTotal] are the row's item counts; they become [Task.checklistProgress] for a
+ * checklist task only. [end] and [endDate] become the occurrence's repeat end ([TaskWithSeries.toTask] computes them).
  */
 internal fun TaskEntity.toTask(
     repeatRule: String? = null,
@@ -36,6 +43,8 @@ internal fun TaskEntity.toTask(
     chainActiveAfter: Boolean = false,
     checklistDone: Int = 0,
     checklistTotal: Int = 0,
+    end: RepeatEnd = RepeatEnd.Never,
+    endDate: LocalDate? = null,
 ): Task = Task(
     id = TaskId(id),
     title = title,
@@ -59,6 +68,8 @@ internal fun TaskEntity.toTask(
             chainContinues = chainContinues,
             chainActiveAfter = chainActiveAfter,
             weekdays = weekdaysFromStorage(seriesWeekdays, "series $series"),
+            end = end,
+            endDate = endDate,
         )
     },
     reminderAt = reminderAt?.let(::reminderFromStorage),
@@ -67,10 +78,97 @@ internal fun TaskEntity.toTask(
     checklistProgress = ChecklistProgress(checklistDone, checklistTotal).takeIf {
         contentMode() == TaskContentMode.CHECKLIST
     },
+    priority = TaskPriority.fromId(priority)
+        ?: throw IllegalStateException("Task $id has unknown priority '$priority'"),
+    plannedTime = plannedTime?.let(::plannedTimeFromStorage),
 )
 
-internal fun TaskWithSeries.toTask(): Task =
-    task.toTask(repeatRule, untilDate, weekdays, chainContinues, chainActiveAfter, checklistDone, checklistTotal)
+/**
+ * The row as a [Task], with [Occurrence.end] and [Occurrence.endDate] from its chain's end piece:
+ * - the chain has no end ([TaskWithSeries.chainEnd] null): [RepeatEnd.Never];
+ * - the end piece has an "After N" count: [RepeatEnd.AfterCount] with the slots left from this occurrence through the
+ *   chain's end ([chainRemaining]) over [pieces], the active pieces of the row's chain; it falls back to a date end when
+ *   they are not given or the count cannot be taken (an open or inconsistent piece, or no slot left);
+ * - otherwise [RepeatEnd.OnDate] of the chain end.
+ *
+ * The end date is the chain end in both limited cases. A chain with no active piece left (every piece ended before its
+ * anchor) reads as ending on the row's own series' last date.
+ */
+internal fun TaskWithSeries.toTask(pieces: Map<String, List<TaskSeriesEntity>> = emptyMap()): Task {
+    val (end, endDate) = occurrenceEnd(pieces)
+    return task.toTask(
+        repeatRule,
+        untilDate,
+        weekdays,
+        chainContinues,
+        chainActiveAfter,
+        checklistDone,
+        checklistTotal,
+        end,
+        endDate,
+    )
+}
+
+private fun TaskWithSeries.occurrenceEnd(pieces: Map<String, List<TaskSeriesEntity>>): Pair<RepeatEnd, LocalDate?> {
+    val seriesId = task.seriesId ?: return RepeatEnd.Never to null
+    if (!chainActive) {
+        val own = untilDate?.let(LocalDate::parse) ?: return RepeatEnd.Never to null
+        return RepeatEnd.OnDate(own) to own
+    }
+    val end = chainEnd?.let(LocalDate::parse) ?: return RepeatEnd.Never to null
+    val count = chainEndCount ?: return RepeatEnd.OnDate(end) to end
+    val chain = chainId?.let(pieces::get) ?: return RepeatEnd.OnDate(end) to end
+    val occurrenceDate = task.occurrenceDate?.let(LocalDate::parse) ?: return RepeatEnd.OnDate(end) to end
+    val own = ChainPiece(
+        schedule = scheduleFromStorage(repeatRule, weekdays, "Series $seriesId"),
+        anchor = LocalDate.parse(checkNotNull(anchorDate) { "Series $seriesId has no anchor" }),
+        start = LocalDate.parse(checkNotNull(startDate) { "Series $seriesId has no start" }),
+        until = untilDate?.let(LocalDate::parse),
+    )
+    val remaining = chainRemaining(seriesId, own, occurrenceDate, chain)
+    return if (remaining != null && remaining >= MIN_REPEAT_COUNT && count >= MIN_REPEAT_COUNT) {
+        RepeatEnd.AfterCount(remaining) to end
+    } else {
+        RepeatEnd.OnDate(end) to end
+    }
+}
+
+/**
+ * The slots left from the occurrence on [occurrenceDate] of the piece [own] (series [ownId]) through its chain's end
+ * ([remainingSlots]), where [chain] are the chain's active pieces; null when [own] or a piece after the occurrence's
+ * chain position has no end, which only an open chain (never counted) or an inconsistent read can give.
+ */
+internal fun chainRemaining(
+    ownId: String,
+    own: ChainPiece,
+    occurrenceDate: LocalDate,
+    chain: List<TaskSeriesEntity>,
+): Int? {
+    if (own.until == null) return null
+    val position = maxOf(occurrenceDate, own.start)
+    val later = chain.filter { it.id != ownId && LocalDate.parse(it.startDate) > position }.map { it.toChainPiece() }
+    if (later.any { it.until == null }) return null
+    return remainingSlots(own, occurrenceDate, later)
+}
+
+/** This piece as the remaining-count rule sees it. */
+internal fun TaskSeriesEntity.toChainPiece(): ChainPiece = ChainPiece(
+    schedule = scheduleFromStorage(repeatRule, weekdays, "Series $id"),
+    anchor = LocalDate.parse(anchorDate),
+    start = LocalDate.parse(startDate),
+    until = untilDate?.let(LocalDate::parse),
+)
+
+/** A stored rule and weekdays as a [RepeatSchedule]; an unknown rule or mismatched weekdays fail loudly. */
+internal fun scheduleFromStorage(rule: String?, weekdays: String?, owner: String): RepeatSchedule {
+    val repeatRule = rule?.let(RepeatRule::fromId) ?: throw IllegalStateException("$owner has unknown rule '$rule'")
+    val days = weekdaysFromStorage(weekdays, owner)
+    check((repeatRule == RepeatRule.WEEKDAYS) == days.isNotEmpty()) { "$owner has rule '$rule' with weekdays '$weekdays'" }
+    return RepeatSchedule(repeatRule, days)
+}
+
+/** Reads a stored `planned_time` (`HH:mm`); a malformed value can only come from an out-of-band edit and fails loudly. */
+internal fun plannedTimeFromStorage(value: String): LocalTime = LocalTime.parse(value)
 
 /** Ascending ISO day numbers joined by commas (`1,3,5`), as stored in `weekdays`; null for an empty set. */
 internal fun Set<DayOfWeek>.toWeekdaysStorage(): String? =

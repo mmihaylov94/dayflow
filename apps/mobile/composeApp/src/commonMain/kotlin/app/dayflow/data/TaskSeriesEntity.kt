@@ -33,6 +33,12 @@ import androidx.room.PrimaryKey
  *   both are null; the repository enforces that and the range (no SQL CHECK).
  * - [contentMode] is the template's `TaskContentMode.id`; generated occurrences take it. A checklist template's items
  *   are in `series_checklist_items`.
+ * - Schema v10: [priority] (`TaskPriority.id`, default `medium`) and [plannedTime] (`HH:mm` or null) are the template's
+ *   priority and planned time; every generated occurrence takes the priority, and the time only when it has a planned
+ *   day (a dated series). [endCount] is the "After N" count chosen for this piece, counted from its [anchorDate], whose
+ *   Nth grid date is [untilDate]. The repeat end's kind is: a count when [endCount] is set; otherwise a date when
+ *   [untilDate] is set (stops and splits included); otherwise none. Every statement that cuts [untilDate] back clears
+ *   [endCount], so a cut-back piece reads as a date end. Rows from before v10 get null: they behave as in v9.
  */
 @Entity(tableName = "task_series", indices = [Index("chain_id")])
 data class TaskSeriesEntity(
@@ -53,6 +59,9 @@ data class TaskSeriesEntity(
     @ColumnInfo(name = "content_mode", defaultValue = "'notes'") val contentMode: String = CONTENT_MODE_NOTES,
     val weekdays: String? = null,
     @ColumnInfo(name = "due_offset_days") val dueOffsetDays: Int? = null,
+    @ColumnInfo(defaultValue = "'medium'") val priority: String = PRIORITY_MEDIUM,
+    @ColumnInfo(name = "planned_time") val plannedTime: String? = null,
+    @ColumnInfo(name = "end_count") val endCount: Int? = null,
 )
 
 /**
@@ -62,6 +71,11 @@ data class TaskSeriesEntity(
  * [chainActiveAfter] is whether another active piece of the chain covers the row's chain position: it starts on or
  * before it and has no end or ends on or after it. [checklistDone] and [checklistTotal] count the row's checklist
  * items, ticked and all, from subqueries in the same SELECT, so observed reads re-run after a tick.
+ *
+ * Schema v10 adds what the repeat end needs (`Occurrence.end`): the series' [anchorDate], [startDate] and [chainId];
+ * [chainEnd] and [chainEndCount], the `until_date` and `end_count` of the chain's end piece (the active piece with the
+ * greatest start, as `TaskDao.findChainEnd` picks it); and [chainActive], whether the chain has any active piece. All
+ * are null (or false) without a series.
  */
 data class TaskWithSeries(
     @Embedded val task: TaskEntity,
@@ -72,4 +86,10 @@ data class TaskWithSeries(
     @ColumnInfo(name = "series_chain_active_after") val chainActiveAfter: Boolean,
     @ColumnInfo(name = "checklist_done") val checklistDone: Int,
     @ColumnInfo(name = "checklist_total") val checklistTotal: Int,
+    @ColumnInfo(name = "series_anchor_date") val anchorDate: String? = null,
+    @ColumnInfo(name = "series_start_date") val startDate: String? = null,
+    @ColumnInfo(name = "series_chain_id") val chainId: String? = null,
+    @ColumnInfo(name = "series_chain_end") val chainEnd: String? = null,
+    @ColumnInfo(name = "series_chain_end_count") val chainEndCount: Int? = null,
+    @ColumnInfo(name = "series_chain_active") val chainActive: Boolean = false,
 )

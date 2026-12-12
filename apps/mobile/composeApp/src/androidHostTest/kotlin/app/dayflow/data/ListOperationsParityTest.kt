@@ -76,9 +76,12 @@ class ListOperationsParityTest {
         }
         suspend fun add(list: ListId, title: String): ListItem = assertIs<ItemAdded>(ops.addItem(list, title)).item
         suspend fun detail(list: ListId) = awaitMatching(ops.observeList(list)) { true }
+        // The same ids in both runs: since v2 (U1) ties in the plan order fall to the id, not the creation time.
+        var created = 0
         suspend fun task(title: String, week: WeekStart?): Task {
             clock.advanceBy(1.minutes)
-            return assertIs<TaskCreated>(taskOps.createTask(TaskDraft(title, Category.RANDOM.id, null, week), clock.today(), TaskId.random())).task
+            val id = TaskId("00000000-0000-4000-8000-" + (++created).toString().padStart(12, '0'))
+            return assertIs<TaskCreated>(taskOps.createTask(TaskDraft(title, Category.RANDOM.id, null, week), clock.today(), id)).task
         }
 
         // Duplicate scheduling and linked completion (AC-62 to AC-65).

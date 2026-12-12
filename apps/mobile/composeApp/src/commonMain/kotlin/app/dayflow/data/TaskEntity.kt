@@ -23,6 +23,9 @@ import androidx.room.PrimaryKey
  *   reopen statement writes it; every other update keeps it, and new rows start with null.
  * - [contentMode] is the stable `TaskContentMode.id` (`notes`, `checklist`): what the Notes slot stores (U-2). A
  *   checklist task keeps [notes] null and its items in `task_checklist_items`; a notes task has no items.
+ * - Schema v10: [dueDate] is the planned day. [priority] is the stable `TaskPriority.id` (`high`, `medium`, `low`;
+ *   default `medium`, so rows from before v10 are Medium), never the enum name or ordinal. [plannedTime] is the optional
+ *   wall-clock time on the planned day, `HH:mm`; the repository stores it only with a [dueDate].
  */
 @Entity(
     tableName = "tasks",
@@ -49,7 +52,12 @@ data class TaskEntity(
     @ColumnInfo(name = "reminder_at") val reminderAt: String? = null,
     @ColumnInfo(name = "reopened_at") val reopenedAt: Long? = null,
     @ColumnInfo(name = "content_mode", defaultValue = "'notes'") val contentMode: String = CONTENT_MODE_NOTES,
+    @ColumnInfo(defaultValue = "'medium'") val priority: String = PRIORITY_MEDIUM,
+    @ColumnInfo(name = "planned_time") val plannedTime: String? = null,
 )
 
 /** The stored `content_mode` of a notes task, also the column default for rows from before schema v6. */
 internal const val CONTENT_MODE_NOTES = "notes"
+
+/** The stored `priority` of a Medium task, also the column default for rows from before schema v10. */
+internal const val PRIORITY_MEDIUM = "medium"

@@ -13,11 +13,31 @@ import kotlinx.coroutines.flow.Flow
  * or before it and has no end or ends on or after it. Without a series every comparison is NULL, so both flags are 0.
  * The checklist counts (ticked, all) are subqueries on `task_checklist_items`, so every observed read also re-runs
  * after a tick that changes no task row.
+ *
+ * Schema v10 adds the series' anchor, start and chain, and the chain's end piece (the active piece with the greatest
+ * start, equal starts going to the one created last, exactly as [TaskDao.findChainEnd] picks it): its `until_date` and
+ * `end_count`, and whether any piece of the chain is active. The repository turns them into `Occurrence.end`.
  */
 private const val TASK_WITH_SERIES =
     """
     SELECT tasks.*, task_series.repeat_rule AS series_repeat_rule, task_series.weekdays AS series_weekdays,
-        task_series.until_date AS series_until_date,
+        task_series.until_date AS series_until_date, task_series.anchor_date AS series_anchor_date,
+        task_series.start_date AS series_start_date, task_series.chain_id AS series_chain_id,
+        (
+            SELECT ending.until_date FROM task_series AS ending
+            WHERE ending.chain_id = task_series.chain_id AND (ending.until_date IS NULL OR ending.until_date >= ending.anchor_date)
+            ORDER BY ending.start_date DESC, ending.created_at DESC, ending.rowid DESC LIMIT 1
+        ) AS series_chain_end,
+        (
+            SELECT ending.end_count FROM task_series AS ending
+            WHERE ending.chain_id = task_series.chain_id AND (ending.until_date IS NULL OR ending.until_date >= ending.anchor_date)
+            ORDER BY ending.start_date DESC, ending.created_at DESC, ending.rowid DESC LIMIT 1
+        ) AS series_chain_end_count,
+        EXISTS (
+            SELECT 1 FROM task_series AS active
+            WHERE active.chain_id = task_series.chain_id
+                AND (active.until_date IS NULL OR active.until_date >= active.anchor_date)
+        ) AS series_chain_active,
         EXISTS (
             SELECT 1 FROM task_series AS later
             WHERE later.chain_id = task_series.chain_id AND later.id != task_series.id
@@ -42,7 +62,8 @@ private const val TASK_WITH_SERIES =
 /**
  * Focused statements on `tasks` and `task_series`. Each task update writes only its own columns and only when
  * something actually changes (`IS NOT` is null-safe and case-sensitive), returning the number of rows changed (0 or 1).
- * `id` and `created_at` are never updated. Ordering is applied in Kotlin by `TaskDisplayOrder` and `TaskDueOrder`.
+ * `id` and `created_at` are never updated. Ordering is applied in Kotlin by `TaskDisplayOrder`, `TaskInboxOrder` and
+ * `TaskPlanOrder`.
  * Dates are ISO-8601 strings, so SQL compares them in calendar order.
  */
 @Dao
@@ -95,10 +116,12 @@ interface TaskDao {
         """
         UPDATE tasks
         SET title = :title, category_id = :categoryId, notes = :notes, week_start = :weekStart, due_date = :dueDate,
-            reminder_at = :reminderAt, content_mode = :contentMode, updated_at = :updatedAt
+            reminder_at = :reminderAt, content_mode = :contentMode, priority = :priority, planned_time = :plannedTime,
+            updated_at = :updatedAt
         WHERE id = :id AND (
             title IS NOT :title OR category_id IS NOT :categoryId OR notes IS NOT :notes OR week_start IS NOT :weekStart
             OR due_date IS NOT :dueDate OR reminder_at IS NOT :reminderAt OR content_mode IS NOT :contentMode
+            OR priority IS NOT :priority OR planned_time IS NOT :plannedTime
         )
         """,
     )
@@ -111,6 +134,8 @@ interface TaskDao {
         dueDate: String?,
         reminderAt: String?,
         contentMode: String,
+        priority: String,
+        plannedTime: String?,
         updatedAt: Long,
     ): Int
 
@@ -123,8 +148,8 @@ interface TaskDao {
         """
         UPDATE tasks
         SET title = :title, category_id = :categoryId, notes = :notes, week_start = :weekStart, due_date = :dueDate,
-            reminder_at = :reminderAt, content_mode = :contentMode, series_id = :seriesId,
-            occurrence_date = :occurrenceDate, updated_at = :updatedAt
+            reminder_at = :reminderAt, content_mode = :contentMode, priority = :priority, planned_time = :plannedTime,
+            series_id = :seriesId, occurrence_date = :occurrenceDate, updated_at = :updatedAt
         WHERE id = :id
         """,
     )
@@ -137,6 +162,8 @@ interface TaskDao {
         dueDate: String?,
         reminderAt: String?,
         contentMode: String,
+        priority: String,
+        plannedTime: String?,
         seriesId: String,
         occurrenceDate: String,
         updatedAt: Long,
@@ -146,10 +173,14 @@ interface TaskDao {
     @Query("UPDATE tasks SET week_start = :weekStart, updated_at = :updatedAt WHERE id = :id AND week_start IS NOT :weekStart")
     suspend fun updateWeek(id: String, weekStart: String?, updatedAt: Long): Int
 
-    /** A move that also resolves the deadline: week, due date and reminder in one statement; always a change. */
+    /**
+     * A move that also resolves the deadline: week, due date (the planned day), its planned time and reminder in one
+     * statement; always a change. Clearing the day passes a null [plannedTime] too.
+     */
     @Query(
         """
-        UPDATE tasks SET week_start = :weekStart, due_date = :dueDate, reminder_at = :reminderAt, updated_at = :updatedAt
+        UPDATE tasks SET week_start = :weekStart, due_date = :dueDate, planned_time = :plannedTime,
+            reminder_at = :reminderAt, updated_at = :updatedAt
         WHERE id = :id
         """,
     )
@@ -157,6 +188,7 @@ interface TaskDao {
         id: String,
         weekStart: String?,
         dueDate: String?,
+        plannedTime: String?,
         reminderAt: String?,
         updatedAt: Long,
     ): Int
@@ -238,14 +270,26 @@ interface TaskDao {
     @Query("UPDATE task_series SET generated_through = :generatedThrough WHERE id = :id")
     suspend fun updateGeneratedThrough(id: String, generatedThrough: String): Int
 
-    /** Moves the series' last date back to [untilDate]; never later, so a stop is never undone. */
+    /**
+     * Moves the series' last date back to [untilDate]; never later, so a stop is never undone. A piece cut back loses its
+     * "After N" count (`end_count`), so it reads as a date end from then on.
+     */
     @Query(
         """
-        UPDATE task_series SET until_date = :untilDate, updated_at = :updatedAt
+        UPDATE task_series SET until_date = :untilDate, end_count = NULL, updated_at = :updatedAt
         WHERE id = :id AND (until_date IS NULL OR until_date > :untilDate)
         """,
     )
     suspend fun updateUntil(id: String, untilDate: String, updatedAt: Long): Int
+
+    /** The active pieces (not ended before their anchor) of the chains [chainIds], for the remaining-count rule. */
+    @Query(
+        """
+        SELECT * FROM task_series
+        WHERE chain_id IN (:chainIds) AND (until_date IS NULL OR until_date >= anchor_date)
+        """,
+    )
+    suspend fun findActivePieces(chainIds: List<String>): List<TaskSeriesEntity>
 
     /**
      * The active pieces of [chainId] other than [keepSeriesId] (not ended before their anchor) that have no end or end

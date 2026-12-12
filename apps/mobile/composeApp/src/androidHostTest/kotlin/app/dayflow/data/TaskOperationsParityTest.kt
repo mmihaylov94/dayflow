@@ -63,8 +63,10 @@ class TaskOperationsParityTest {
 
     private suspend fun script(ops: TaskOperations, clock: TestClock): List<String> {
         val log = mutableListOf<String>()
-        // One minute between creations: ties on the creation time would fall to ids, which differ between the two.
-        suspend fun create(draft: TaskDraft): Task = assertIs<TaskCreated>(ops.createTask(draft, clock.today(), TaskId.random())).task.also { clock.advanceBy(1.minutes) }
+        // The same ids in both runs: since v2 (U1) ties in the plan order fall to the id, not the creation time.
+        var created = 0
+        fun nextId() = TaskId("00000000-0000-4000-8000-" + (++created).toString().padStart(12, '0'))
+        suspend fun create(draft: TaskDraft): Task = assertIs<TaskCreated>(ops.createTask(draft, clock.today(), nextId())).task.also { clock.advanceBy(1.minutes) }
         suspend fun refused(label: String, block: suspend () -> Unit) {
             log += try {
                 block()
@@ -119,15 +121,15 @@ class TaskOperationsParityTest {
         refused("move series to inbox") { ops.moveTasks(setOf(b.id, e.id), null) }
         log += "b stays: " + checkNotNull(ops.getTask(b.id)).weekStart
         refused("edit series to no week") { ops.editTask(e.id, draft("F weekly", null, due = "2026-12-11", repeat = RepeatRule.WEEKLY), today = clock.today()) }
-        refused("create repeat without week") { ops.createTask(draft("G", null, due = "2026-12-11", repeat = RepeatRule.DAILY), clock.today(), TaskId.random()) }
+        refused("create repeat without week") { ops.createTask(draft("G", null, due = "2026-12-11", repeat = RepeatRule.DAILY), clock.today(), nextId()) }
         val nextWeek = weekOf("2026-12-14")
         refused("create repeat reminder -7") {
-            ops.createTask(draft("G", nextWeek, due = "2026-12-20", reminder = "2026-12-13T08:00", repeat = RepeatRule.DAILY), clock.today(), TaskId.random())
+            ops.createTask(draft("G", nextWeek, due = "2026-12-20", reminder = "2026-12-13T08:00", repeat = RepeatRule.DAILY), clock.today(), nextId())
         }
         // Once per week: a Daily series would generate the rest of its first week (plan revision 003 section A), which
         // the fake's row-level recurrence does not model; the window rule is the same for every rule.
         refused("create repeat reminder +6 is accepted") {
-            ops.createTask(draft("H", nextWeek, due = "2026-12-20", reminder = "2026-12-26T08:00", repeat = RepeatRule.WEEKLY), clock.today(), TaskId.random())
+            ops.createTask(draft("H", nextWeek, due = "2026-12-20", reminder = "2026-12-26T08:00", repeat = RepeatRule.WEEKLY), clock.today(), nextId())
         }
         refused("this and following reminder out of window") {
             ops.editTask(e.id, draft("F weekly", current, due = "2026-12-11", reminder = "2026-12-01T08:00", repeat = RepeatRule.WEEKLY), ChangeScope.THIS_AND_FOLLOWING, clock.today())
@@ -165,8 +167,8 @@ class TaskOperationsParityTest {
         log += "completed after delete: " + awaitMatching(ops.observeCompleted()) { true }.titles()
         log += "unchanged edit: " + (ops.editTask(b.id, draft("B missed", null), today = clock.today()) is TaskUnchanged)
 
-        weekRule(ops, clock, log) { create(it) }
-        checklistScenario(ops, clock, log) { create(it) }
+        weekRule(ops, clock, log, ::nextId) { create(it) }
+        checklistScenario(ops, clock, log, ::nextId) { create(it) }
         return log
     }
 
@@ -175,15 +177,16 @@ class TaskOperationsParityTest {
         ops: TaskOperations,
         clock: TestClock,
         log: MutableList<String>,
+        nextId: () -> TaskId,
         create: suspend (TaskDraft) -> Task,
     ) {
         val w1 = weekOf("2026-11-30")
         val w2 = weekOf("2026-12-07")
         val w3 = weekOf("2026-12-21")
-        log += "create outside week: " + ops.createTask(draft("R1", w1, due = "2026-12-07"), clock.today(), TaskId.random())
-        log += "create Sunday ok: " + (ops.createTask(draft("R2", w1, due = "2026-12-06"), clock.today(), TaskId.random()) as? TaskCreated)?.task?.line()
+        log += "create outside week: " + ops.createTask(draft("R1", w1, due = "2026-12-07"), clock.today(), nextId())
+        log += "create Sunday ok: " + (ops.createTask(draft("R2", w1, due = "2026-12-06"), clock.today(), nextId()) as? TaskCreated)?.task?.line()
         clock.advanceBy(1.minutes)
-        log += "create Monday ok: " + (ops.createTask(draft("R3", w2, due = "2026-12-07"), clock.today(), TaskId.random()) as? TaskCreated)?.task?.line()
+        log += "create Monday ok: " + (ops.createTask(draft("R3", w2, due = "2026-12-07"), clock.today(), nextId()) as? TaskCreated)?.task?.line()
         clock.advanceBy(1.minutes)
         val inbox = create(draft("R4 inbox", null, due = "2026-12-22", reminder = "2026-12-21T18:00"))
         val inboxPlain = create(draft("R5 inbox", null, due = "2026-12-23"))
@@ -247,6 +250,7 @@ class TaskOperationsParityTest {
         ops: TaskOperations,
         clock: TestClock,
         log: MutableList<String>,
+        nextId: () -> TaskId,
         create: suspend (TaskDraft) -> Task,
     ) {
         val bread = "c0000000-0000-4000-8000-000000000001"
@@ -254,7 +258,7 @@ class TaskOperationsParityTest {
         val milk = "c0000000-0000-4000-8000-000000000003"
         val coffee = "c0000000-0000-4000-8000-000000000004"
         val week = weekOf("2026-12-14")
-        val rejected = ops.createTask(checklistDraft("Bad", week, bread to "  "), clock.today(), TaskId.random())
+        val rejected = ops.createTask(checklistDraft("Bad", week, bread to "  "), clock.today(), nextId())
         log += "blank item: $rejected"
         val task = create(checklistDraft("Shopping", week, bread to " Bread ", eggs to "Eggs", milk to "Milk"))
         suspend fun state(): String {
@@ -304,7 +308,7 @@ class TaskOperationsParityTest {
         log += "add to completed: " + ops.editTask(task.id, added, today = clock.today())::class.simpleName + "; " + state()
 
         // Atomic create: a reused item id fails and no task is left behind.
-        log += "reused item id: " + runCatching { ops.createTask(checklistDraft("Dup", week, milk to "Milk again"), clock.today(), TaskId.random()) }.exceptionOrNull()?.let { "threw" }
+        log += "reused item id: " + runCatching { ops.createTask(checklistDraft("Dup", week, milk to "Milk again"), clock.today(), nextId()) }.exceptionOrNull()?.let { "threw" }
         log += "week after reused id: " + awaitMatching(ops.observeWeek(week)) { true }.titles()
 
         // U-2: switching to notes stores the notes only and drops the items.

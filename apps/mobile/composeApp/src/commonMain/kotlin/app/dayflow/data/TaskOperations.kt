@@ -17,6 +17,7 @@ import app.dayflow.task.TaskDisplayOrder
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInboxOrder
+import app.dayflow.task.TaskPlanOrder
 import app.dayflow.task.TaskReviewOrder
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.WeekStart
@@ -37,7 +38,10 @@ import kotlinx.datetime.LocalDate
  *   in the target week.
  * - Preconditions throw [IllegalArgumentException] before any write:
  *   - a draft with a repeat but no week (a repeat's due date is optional);
- *   - [ChangeScope.THIS_OCCURRENCE] with a changed repeat on a task that [Task.isRecurring];
+ *   - a draft without a repeat whose repeat end is not [app.dayflow.task.RepeatEnd.Never];
+ *   - a draft with a planned time but no planned day (its due date);
+ *   - [ChangeScope.THIS_OCCURRENCE] with a changed repeat, or a repeat end other than its
+ *     [app.dayflow.task.Occurrence.end], on a task that [Task.isRecurring];
  *   - an edit or [moveTasks] that would leave a task linked to a series ([Task.occurrence] != null) with no week;
  *   - a save that takes the series reminder template from the draft ([takesReminderTemplateFromDraft]) with a reminder
  *     outside the ±6-day template window. A create, an added repeat or a restart measures it from the draft's deadline
@@ -46,13 +50,18 @@ import kotlinx.datetime.LocalDate
  *     ([app.dayflow.task.splitReminder]) from [app.dayflow.task.SplitPlacement.reminderBase], the deadline moved k weeks
  *     or, undated, the row's new occurrence date, never from the draft's unmoved deadline (F002 G1).
  * - No implementation reads a time zone; "today" is always passed in.
- * - A null week means the Inbox. A task linked to a series always has a week.
+ * - A null week means the Inbox (the Backlog). A task linked to a series always has a week.
+ * - V2 repeat ends: a create or edit refuses an "After N" count outside 1..999
+ *   ([app.dayflow.task.TaskInputError.RepeatCountOutOfRange]) and an end date before the first slot of the piece it
+ *   starts ([app.dayflow.task.TaskInputError.RepeatEndBeforeFirst]), writing nothing. Every occurrence carries its
+ *   chain's end ([app.dayflow.task.Occurrence.end], a count as the slots left from it, and
+ *   [app.dayflow.task.Occurrence.endDate]).
  */
 interface TaskOperations {
     /** The week's tasks in [TaskDisplayOrder]. */
     fun observeWeek(weekStart: WeekStart): Flow<List<Task>>
 
-    /** Unfinished tasks with dueDate <= [date], any assigned week or the Inbox; ordered dueDate, createdAt, id. */
+    /** Unfinished tasks with dueDate (planned day) <= [date], any assigned week or the Inbox, in [TaskPlanOrder]. */
     fun observeUnfinishedDueThrough(date: LocalDate): Flow<List<Task>>
 
     /** Tasks with no week (the Inbox), finished or not, in [TaskInboxOrder]. */

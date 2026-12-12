@@ -17,7 +17,7 @@ fun deadlineFitsWeek(week: WeekStart?, due: LocalDate?): Boolean = week == null 
 
 /**
  * The draft checks beyond [validateTaskInput], used at the write boundary by every
- * [app.dayflow.data.TaskOperations] implementation. Pure; ordered CHECKLIST, WEEK, then DUE_DATE.
+ * [app.dayflow.data.TaskOperations] implementation. Pure; ordered CHECKLIST, WEEK, DUE_DATE, then REPEAT_END.
  *
  * - In [TaskContentMode.CHECKLIST], each item title follows the task title rule: trimmed, nonblank and at most
  *   [TASK_TITLE_MAX_CODE_POINTS] code points ([TaskInputError.ChecklistItemBlank],
@@ -26,6 +26,9 @@ fun deadlineFitsWeek(week: WeekStart?, due: LocalDate?): Boolean = week == null 
  *   precondition before validating, so this error is what the editor reports before saving.
  * - The due date must fit the week ([deadlineFitsWeek]), else [TaskInputError.DueOutsideWeek]. Grandfathering (C-1):
  *   an edit of [stored] that changes neither the week nor the due date keeps an existing mismatch.
+ * - A repeat's "After N" count must be [MIN_REPEAT_COUNT]..[MAX_REPEAT_COUNT] ([TaskInputError.RepeatCountOutOfRange]).
+ *   An end date before the first slot ([TaskInputError.RepeatEndBeforeFirst]) depends on where the series starts, so
+ *   only the write boundary reports it.
  */
 fun validateTaskDraft(draft: TaskDraft, stored: Task?): List<TaskInputError> = buildList {
     if (draft.contentMode == TaskContentMode.CHECKLIST) {
@@ -45,6 +48,10 @@ fun validateTaskDraft(draft: TaskDraft, stored: Task?): List<TaskInputError> = b
     val due = draft.dueDate
     if (!grandfathered && week != null && due != null && !week.contains(due)) {
         add(TaskInputError.DueOutsideWeek(week, due))
+    }
+    val end = draft.repeatEnd
+    if (draft.repeat != null && end is RepeatEnd.AfterCount && end.count !in MIN_REPEAT_COUNT..MAX_REPEAT_COUNT) {
+        add(TaskInputError.RepeatCountOutOfRange(end.count))
     }
 }
 

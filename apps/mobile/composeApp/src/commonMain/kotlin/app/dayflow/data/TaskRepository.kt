@@ -24,7 +24,10 @@ import app.dayflow.task.DeleteTaskResult
 import app.dayflow.task.EditTaskResult
 import app.dayflow.task.MoveTasksResult
 import app.dayflow.task.Occurrence
+import app.dayflow.task.MAX_REPEAT_COUNT
+import app.dayflow.task.MIN_REPEAT_COUNT
 import app.dayflow.task.ReminderTemplate
+import app.dayflow.task.RepeatEnd
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.SplitPlacement
@@ -38,13 +41,14 @@ import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDeleted
 import app.dayflow.task.TaskDisplayOrder
 import app.dayflow.task.TaskDraft
-import app.dayflow.task.TaskDueOrder
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInboxOrder
 import app.dayflow.task.TaskInputError
 import app.dayflow.task.TaskInputRejected
 import app.dayflow.task.TaskInputValidationResult
 import app.dayflow.task.TaskNotFound
+import app.dayflow.task.TaskPlanOrder
+import app.dayflow.task.TaskPriority
 import app.dayflow.task.TaskReviewOrder
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
@@ -62,6 +66,7 @@ import app.dayflow.task.occurrenceDates
 import app.dayflow.task.planTick
 import app.dayflow.task.reminderMinute
 import app.dayflow.task.reminderTemplateFor
+import app.dayflow.task.repeatEndUntil
 import app.dayflow.task.seriesStart
 import app.dayflow.task.splitPlacement
 import app.dayflow.task.splitReminder
@@ -102,7 +107,15 @@ import kotlinx.datetime.plus
  * replaced pieces' mark (F-2, K-2). The pieces a recurring task is split into share a chain (C-13). A change at an
  * occurrence's chain position (a split, stop or delete of "This and following", or adding a repeat) ends or cuts back
  * every other active piece still running there ([clearChainFrom]), so no chain position past a piece's high-water mark
- * lies in two active pieces (I-1): a date is never generated twice in a chain, and a stop is never undone.
+ * lies in two active pieces (I-1): a date is never generated twice in a chain, and a stop is never undone except by an
+ * explicit repeat end edit on "This and following" (V2, revising P-22).
+ *
+ * Repeat end (V2): a series piece may end after a count (`end_count`, its Nth grid date stored as `until_date`) or on a
+ * date; generation never passes `until_date`. A piece with an end starts at the saved row's own slot (owner decision
+ * U2), so nothing before it is generated. Each occurrence's [Occurrence.end] is read from its chain's end piece, a count
+ * as the slots left from that occurrence ([toTasks]).
+ *
+ * Order: week lists in [TaskDisplayOrder], the Backlog in [TaskInboxOrder], the planned-day overview in [TaskPlanOrder].
  *
  * Inbox: a task with no week (`week_start` NULL). A task linked to a series always has a week, so occurrences are never
  * week-less; the preconditions in [TaskOperations] reject anything else before writing.
@@ -142,22 +155,22 @@ class TaskRepository internal constructor(
      */
     override fun observeWeek(weekStart: WeekStart): Flow<List<Task>> =
         dao.observeByWeek(weekStart.toStorage())
-            .map { rows -> rows.map { it.toTask() }.sortedWith(TaskDisplayOrder) }
+            .map { rows -> toTasks(rows).sortedWith(TaskDisplayOrder) }
             .distinctUntilChanged()
 
     /**
-     * Unfinished tasks due on or before [date], whatever week they are assigned to, in [TaskDueOrder]. Emitted like
+     * Unfinished tasks planned on or before [date], whatever week they are assigned to, in [TaskPlanOrder]. Emitted like
      * [observeWeek].
      */
     override fun observeUnfinishedDueThrough(date: LocalDate): Flow<List<Task>> =
         dao.observeUnfinishedDueThrough(date.toStorage())
-            .map { rows -> rows.map { it.toTask() }.sortedWith(TaskDueOrder) }
+            .map { rows -> toTasks(rows).sortedWith(TaskPlanOrder) }
             .distinctUntilChanged()
 
-    /** Tasks with no week (the Inbox), finished or not, in [TaskInboxOrder]. Emitted like [observeWeek]. */
+    /** Tasks with no week (the Backlog), finished or not, in [TaskInboxOrder]. Emitted like [observeWeek]. */
     override fun observeInbox(): Flow<List<Task>> =
         dao.observeInbox()
-            .map { rows -> rows.map { it.toTask() }.sortedWith(TaskInboxOrder) }
+            .map { rows -> toTasks(rows).sortedWith(TaskInboxOrder) }
             .distinctUntilChanged()
 
     /**
@@ -166,14 +179,32 @@ class TaskRepository internal constructor(
      */
     override fun observeUnfinishedBefore(week: WeekStart): Flow<List<Task>> =
         dao.observeUnfinishedBefore(week.toStorage())
-            .map { rows -> rows.map { it.toTask() }.sortedWith(TaskReviewOrder) }
+            .map { rows -> toTasks(rows).sortedWith(TaskReviewOrder) }
             .distinctUntilChanged()
 
     /** Every completed task, any week or the Inbox, in [TaskCompletedOrder]. Emitted like [observeWeek]. */
     override fun observeCompleted(): Flow<List<Task>> =
         dao.observeCompleted()
-            .map { rows -> rows.map { it.toTask() }.sortedWith(TaskCompletedOrder) }
+            .map { rows -> toTasks(rows).sortedWith(TaskCompletedOrder) }
             .distinctUntilChanged()
+
+    /**
+     * [rows] as tasks, each occurrence with its repeat end ([TaskWithSeries.toTask]). Only when a row's chain ends after
+     * a count does it read that chain's active pieces ([TaskDao.findActivePieces]) to count the slots left. An observed
+     * read runs this after its query, so a change committed in between can give one emission a date end in place of the
+     * count; the change's own emission follows with the count.
+     */
+    private suspend fun toTasks(rows: List<TaskWithSeries>): List<Task> {
+        val counted = rows.mapNotNullTo(linkedSetOf()) { row -> row.chainId.takeIf { row.chainEndCount != null } }
+        val pieces = counted.chunked(CHAINS_PER_QUERY).flatMap { dao.findActivePieces(it) }.groupBy { it.chainId }
+        return rows.map { it.toTask(pieces) }
+    }
+
+    /** This row as a task with its repeat end ([toTasks]). */
+    private suspend fun TaskWithSeries.read(): Task = toTasks(listOf(this)).single()
+
+    /** The stored task [id] with its repeat end, or null; inside a transaction, a consistent read. */
+    private suspend fun find(id: String): Task? = dao.findWithSeriesById(id)?.read()
 
     /**
      * Unfinished tasks with a reminder, any week or the Inbox, ordered by reminder then id: what the platform reminder
@@ -181,7 +212,7 @@ class TaskRepository internal constructor(
      * checklist tick that neither completes nor reopens a task leaves the list equal.
      */
     suspend fun reminderCandidates(): List<Task> =
-        dao.findReminderCandidates().map { it.toReminderCandidate() }.sortedWith(ReminderOrder)
+        toReminderCandidates(dao.findReminderCandidates()).sortedWith(ReminderOrder)
 
     /**
      * [reminderCandidates], emitted on collection and after every committed change that alters the list. A tick alone
@@ -189,11 +220,12 @@ class TaskRepository internal constructor(
      */
     fun observeReminderCandidates(): Flow<List<Task>> =
         dao.observeReminderCandidates()
-            .map { rows -> rows.map { it.toReminderCandidate() }.sortedWith(ReminderOrder) }
+            .map { rows -> toReminderCandidates(rows).sortedWith(ReminderOrder) }
             .distinctUntilChanged()
 
-    /** A reminder candidate without checklist progress, which the reminder check never reads. */
-    private fun TaskWithSeries.toReminderCandidate(): Task = toTask().copy(checklistProgress = null)
+    /** Reminder candidates without checklist progress, which the reminder check never reads. */
+    private suspend fun toReminderCandidates(rows: List<TaskWithSeries>): List<Task> =
+        toTasks(rows).map { it.copy(checklistProgress = null) }
 
     /**
      * Whether any series with a reminder template can still generate occurrences on or after [today] (it repeats
@@ -244,7 +276,9 @@ class TaskRepository internal constructor(
     }
 
     /** The stored task, or null when no task has [id]. */
-    override suspend fun getTask(id: TaskId): Task? = dao.findWithSeriesById(id.value)?.toTask()
+    override suspend fun getTask(id: TaskId): Task? = database.useReaderConnection { connection ->
+        connection.deferredTransaction { find(id.value) }
+    }
 
     /**
      * Validates [draft] and stores it as a new incomplete task with the caller's [id]. Every call creates a new task;
@@ -258,15 +292,23 @@ class TaskRepository internal constructor(
      * on create every reminder is picked in this save ([startReminder], F001 FU1). A Daily or Choose-days series also generates the rest of its first
      * week in the same transaction; a Once-per-week series generates nothing further (F-3). A null week stores the task
      * in the Inbox. Any failure, including a reused item id (inserts never replace), stores nothing.
+     *
+     * Repeat end (V2): with Never the above holds unchanged. With an end date or a count (owner decision U2) the series
+     * starts at the saved row's own slot S instead: its anchor and start are S, nothing before S is generated, a count
+     * is counted from S (its Nth grid date becomes the series' last date, with `end_count` N) and the first generation is
+     * capped at that last date. An end date before S is refused ([TaskInputError.RepeatEndBeforeFirst]) and a count
+     * outside 1..999 too ([TaskInputError.RepeatCountOutOfRange]), with nothing written.
      */
     override suspend fun createTask(draft: TaskDraft, today: LocalDate, id: TaskId): CreateTaskResult {
         requireDraftPreconditions(draft)
         requireTemplateInWindow(stored = null, draft, ChangeScope.THIS_OCCURRENCE)
-        val plan = draft.repeat?.let { planNewSeries(it, draft.weekStart, draft.dueDate, today, position = null, current = null) }
+        val plan = draft.repeat?.let {
+            planNewSeries(it, draft.weekStart, draft.dueDate, today, position = null, current = null, end = draft.repeatEnd)
+        }
         val weekShift = plan?.weekShift ?: 0
         val placed = draft.shiftedByWeeks(weekShift, startReminder(weekShift, draft.dueDate, draft.reminderAt, null))
         val template = plan?.let { requireSeriesTemplate(placed.reminderAt, placed.dueDate ?: it.rowDate) }
-        val input = when (val result = validateDraft(draft, stored = null)) {
+        val input = when (val result = validateDraft(draft, stored = null, firstSlot = plan?.rowDate)) {
             is Rejected -> return result.rejection
             is Accepted -> result.input
         }
@@ -283,7 +325,7 @@ class TaskRepository internal constructor(
             dao.insert(newTaskRow(id, details, series?.id, plan?.rowDate, now))
             insertItems(id, details.checklist.withIndex(), now)
             if (series != null && plan != null && plan.generatesFirstWeek) generate(series, plan.initialRange, now)
-            TaskCreated(checkNotNull(dao.findWithSeriesById(id.value)).toTask())
+            TaskCreated(checkNotNull(find(id.value)))
         }
     }
 
@@ -303,6 +345,8 @@ class TaskRepository internal constructor(
             occurrenceDate = occurrenceDate?.toStorage(),
             reminderAt = details.reminderAt?.toReminderStorage(),
             contentMode = details.contentMode.id,
+            priority = details.priority.id,
+            plannedTime = details.plannedTime?.toStorage(),
         )
 
     /**
@@ -311,6 +355,7 @@ class TaskRepository internal constructor(
      * reminder: [startReminder]). [anchor] fixes the grid; [dueOffset] is the series' `due_offset_days` (null: undated). [initialRange] is
      * what a create or a repeat added to a task that never had a series generates at once, and its high-water mark;
      * [generatesFirstWeek] is false for Once per week, which keeps the v6 rule of generating nothing beyond the row.
+     * [until] and [endCount] are the series' last date and "After N" count from the draft's repeat end ([limitOf]).
      */
     private class NewSeriesPlan(
         val schedule: RepeatSchedule,
@@ -320,16 +365,20 @@ class TaskRepository internal constructor(
         val dueOffset: Int?,
         val initialRange: GenerationRange,
         val generatesFirstWeek: Boolean,
+        val until: LocalDate?,
+        val endCount: Int?,
     )
 
     /**
      * Plans a series created, added to a task that never had a series ([position] null) or restarted at chain position
-     * [position], for a draft assigned to [week] and due on [deadline] (null: undated).
+     * [position], for a draft assigned to [week] and due on [deadline] (null: undated), ending as [end] says.
      * - Once per week: dated, anchored at the deadline (v6, offset 0). Undated, anchored at [current] (the row's
      *   occurrence date on a restart), else at the week's Monday. The row is never moved and nothing further is
-     *   generated.
-     * - Daily and Choose days: [seriesStart] with [today]. The anchor is the floor F and the row goes to the slot S,
-     *   moved k weeks; F through the end of F's week is generated at once.
+     *   generated. The anchor is the first slot S, so an end is counted from it.
+     * - Daily and Choose days: [seriesStart] with [today]. The row goes to the slot S, moved k weeks. With
+     *   [RepeatEnd.Never] the anchor is the floor F and F through the end of F's week is generated at once (D-67). With
+     *   an end (owner decision U2) the anchor is S, nothing before S is generated, and S through the end of S's week,
+     *   capped at the last date, is generated at once.
      */
     private fun planNewSeries(
         schedule: RepeatSchedule,
@@ -338,10 +387,12 @@ class TaskRepository internal constructor(
         today: LocalDate,
         position: LocalDate?,
         current: LocalDate?,
+        end: RepeatEnd,
     ): NewSeriesPlan {
         val assigned = checkNotNull(week) { "A repeating task needs a week" }
         if (schedule.rule == RepeatRule.WEEKLY) {
             val anchor = deadline ?: current ?: assigned.date
+            val limit = limitOf(schedule, anchor, end)
             return NewSeriesPlan(
                 schedule = schedule,
                 anchor = anchor,
@@ -350,18 +401,44 @@ class TaskRepository internal constructor(
                 dueOffset = if (deadline != null) 0 else null,
                 initialRange = GenerationRange(anchor, anchor),
                 generatesFirstWeek = false,
+                until = limit.until,
+                endCount = limit.count,
             )
         }
         val start = seriesStart(schedule, assigned, today, deadline, position)
+        val limit = limitOf(schedule, start.slot, end)
+        val anchor = if (end == RepeatEnd.Never) start.floor else start.slot
+        val lower = anchor.dayBefore()
+        val weekEnd = WeekStart.containing(anchor).endDate
         return NewSeriesPlan(
             schedule = schedule,
-            anchor = start.floor,
+            anchor = anchor,
             rowDate = start.slot,
             weekShift = start.weekShift,
             dueOffset = start.dueOffset,
-            initialRange = GenerationRange(start.floor.dayBefore(), WeekStart.containing(start.floor).endDate),
+            initialRange = GenerationRange(lower, limit.until?.let { maxOf(lower, minOf(weekEnd, it)) } ?: weekEnd),
             generatesFirstWeek = true,
+            until = limit.until,
+            endCount = limit.count,
         )
+    }
+
+    /** A new piece's last date ([until], null: none) and "After N" ([count], null: not a count end). */
+    private class Limit(val until: LocalDate?, val count: Int?)
+
+    /**
+     * The [Limit] a new piece of [schedule] gets for [end], counted from its first slot [first] ([repeatEndUntil]). A
+     * count outside 1..999 gives no limit here; the write boundary refuses it before anything is written.
+     */
+    private fun limitOf(schedule: RepeatSchedule, first: LocalDate, end: RepeatEnd): Limit = when (end) {
+        RepeatEnd.Never -> Limit(null, null)
+        is RepeatEnd.OnDate -> Limit(end.date, null)
+        is RepeatEnd.AfterCount ->
+            if (end.count in MIN_REPEAT_COUNT..MAX_REPEAT_COUNT) {
+                Limit(repeatEndUntil(schedule, first, end), end.count)
+            } else {
+                Limit(null, null)
+            }
     }
 
     /**
@@ -397,23 +474,68 @@ class TaskRepository internal constructor(
      * stopped-series link as history; adding a repeat makes it the first occurrence of a new series (see [restart] when
      * it already had one). Adding or restarting a Daily or Choose-days repeat uses [today] for its series start
      * ([planNewSeries]), so the row may move forward whole weeks with its deadline and reminder.
+     *
+     * V2: priority and planned time are saved with the row and, like the title, are part of the series template, so a
+     * change to them on a recurring occurrence is a series change. The repeat end ([TaskDraft.repeatEnd]) is a series
+     * change too; [ChangeScope.THIS_OCCURRENCE] cannot change it (precondition). A new piece with an end date or a count
+     * starts at the edited row's slot S (owner decision U2; see [split] and [restart]); an end date before S is refused
+     * ([TaskInputError.RepeatEndBeforeFirst]) with nothing written. That check needs a valid title, category and notes,
+     * so a draft whose input is also invalid reports only the input errors.
      */
     override suspend fun editTask(id: TaskId, draft: TaskDraft, scope: ChangeScope, today: LocalDate): EditTaskResult {
         requireDraftPreconditions(draft)
         if (validateInput(draft) is TaskInputValidationResult.Invalid) {
             // C-8: a precondition violation is reported ahead of the rejection. Reads only.
-            val stored = dao.findWithSeriesById(id.value)?.toTask()
+            val stored = getTask(id)
             stored?.let { requireEditPreconditions(it, draft, scope) }
-            return (validateDraft(draft, stored) as Rejected).rejection
+            return (validateDraft(draft, stored, firstSlot = null) as Rejected).rejection
         }
         return writeTransaction<EditTaskResult> {
             // A row deleted while its editor was open is not found; the week rule needs the stored row (C-1).
-            val stored = dao.findWithSeriesById(id.value)?.toTask() ?: return@writeTransaction TaskNotFound(id)
+            val stored = find(id.value) ?: return@writeTransaction TaskNotFound(id)
             requireEditPreconditions(stored, draft, scope)
-            when (val result = validateDraft(draft, stored)) {
+            val input = validateInput(draft) as TaskInputValidationResult.Valid
+            val firstSlot = newPieceFirstSlot(stored, Details(input, draft), draft, scope, today)
+            when (val result = validateDraft(draft, stored, firstSlot)) {
                 is Rejected -> result.rejection
-                is Accepted -> editStored(stored, Details(result.input, draft), draft.repeat, scope, today)
+                is Accepted -> editStored(stored, Details(result.input, draft), draft.repeat, draft.repeatEnd, scope, today)
             }
+        }
+    }
+
+    /**
+     * The first slot S of the piece this edit would start with a limited repeat end, or null when it starts none: the
+     * draft has no repeat or no end, or the save keeps the series (an occurrence-only save, or one that changes nothing
+     * the series shares). Mirrors [editStored]: [planNewSeries] for an added or restarted repeat, [planSplit] for a
+     * split. Reads only.
+     */
+    private suspend fun newPieceFirstSlot(
+        stored: Task,
+        details: Details,
+        draft: TaskDraft,
+        scope: ChangeScope,
+        today: LocalDate,
+    ): LocalDate? {
+        val repeat = draft.repeat ?: return null
+        if (draft.repeatEnd == RepeatEnd.Never) return null
+        val occurrence = stored.occurrence?.takeIf { it.repeatsAfter }
+        return when {
+            occurrence == null -> {
+                val previous = stored.occurrence
+                val position = previous?.let { seriesOf(stored.id, it).positionOf(it.occurrenceDate) }
+                planNewSeries(
+                    repeat,
+                    details.weekStart,
+                    details.dueDate,
+                    today,
+                    position,
+                    previous?.occurrenceDate,
+                    draft.repeatEnd,
+                ).rowDate
+            }
+            scope == ChangeScope.THIS_OCCURRENCE -> null
+            !changesSeries(stored, details, repeat, draft.repeatEnd, occurrence, contentChanged(stored, details)) -> null
+            else -> planSplit(repeat, details, stored, occurrence.occurrenceDate).slot
         }
     }
 
@@ -424,10 +546,21 @@ class TaskRepository internal constructor(
         notes = draft.notes.takeIf { draft.contentMode == TaskContentMode.NOTES },
     )
 
-    /** Every input and draft error ([validateTaskDraft] against [stored]) together, in field order. */
-    private fun validateDraft(draft: TaskDraft, stored: Task?): DraftValidation {
+    /**
+     * Every input and draft error ([validateTaskDraft] against [stored]) together, in field order. [firstSlot] is the
+     * first slot of the new piece the save starts with a limited end, if any: an end date before it is refused
+     * ([TaskInputError.RepeatEndBeforeFirst]).
+     */
+    private fun validateDraft(draft: TaskDraft, stored: Task?, firstSlot: LocalDate?): DraftValidation {
         val input = validateInput(draft)
-        val errors = (input as? TaskInputValidationResult.Invalid)?.errors.orEmpty() + validateTaskDraft(draft, stored)
+        val end = draft.repeatEnd
+        val endBeforeFirst = if (firstSlot != null && end is RepeatEnd.OnDate && end.date < firstSlot) {
+            listOf(TaskInputError.RepeatEndBeforeFirst(firstSlot))
+        } else {
+            emptyList()
+        }
+        val errors = (input as? TaskInputValidationResult.Invalid)?.errors.orEmpty() + validateTaskDraft(draft, stored) +
+            endBeforeFirst
         return if (errors.isEmpty()) {
             Accepted(input as TaskInputValidationResult.Valid)
         } else {
@@ -452,14 +585,15 @@ class TaskRepository internal constructor(
      * row in a series. A row without a choice keeps its due date and reminder. When any moving row's due date would
      * fall outside [week], or its choice is invalid, nothing is written and [DeadlineConflicts] lists those rows. A move
      * to the Inbox never conflicts and ignores [deadlines]. A moved row's week, due date, reminder and `updated_at` are
-     * written in one statement.
+     * written in one statement. The planned time stays with its day: [DeadlineChoice.SetTo] keeps it and
+     * [DeadlineChoice.Clear] clears it with the day (V2).
      */
     override suspend fun moveTasks(
         ids: Set<TaskId>,
         week: WeekStart?,
         deadlines: Map<TaskId, DeadlineChoice>,
     ): MoveTasksResult = writeTransaction {
-        val found = ids.sortedBy { it.value }.mapNotNull { id -> dao.findWithSeriesById(id.value)?.toTask() }
+        val found = ids.sortedBy { it.value }.mapNotNull { id -> find(id.value) }
         if (week == null) found.forEach(::requireMayLeaveWeek)
         val missing = ids - found.mapTo(mutableSetOf()) { it.id }
         val toMove = found.filter { it.weekStart != week }
@@ -475,6 +609,7 @@ class TaskRepository internal constructor(
                         id = task.id.value,
                         weekStart = week.toStorage(),
                         dueDate = null,
+                        plannedTime = null,
                         reminderAt = task.reminderAt?.toReminderStorage(),
                         updatedAt = now,
                     )
@@ -482,6 +617,7 @@ class TaskRepository internal constructor(
                         id = task.id.value,
                         weekStart = week.toStorage(),
                         dueDate = choice.date.toStorage(),
+                        plannedTime = task.plannedTime?.toStorage(),
                         reminderAt = shiftedReminder(task.reminderAt, task.dueDate, choice.date)?.toReminderStorage(),
                         updatedAt = now,
                     )
@@ -489,7 +625,7 @@ class TaskRepository internal constructor(
             }
         }
         val moved = found.map { task ->
-            if (task.weekStart == week) task else checkNotNull(dao.findWithSeriesById(task.id.value)).toTask()
+            if (task.weekStart == week) task else checkNotNull(find(task.id.value))
         }
         TasksMoved(moved = moved, missing = missing)
     }
@@ -530,7 +666,7 @@ class TaskRepository internal constructor(
      */
     override suspend fun deleteTask(id: TaskId, scope: ChangeScope): DeleteTaskResult =
         writeTransaction<DeleteTaskResult> {
-            val stored = dao.findWithSeriesById(id.value)?.toTask()
+            val stored = find(id.value)
             val occurrence = stored?.occurrence?.takeIf { it.repeatsAfter }
             when {
                 stored == null -> TaskNotFound(id)
@@ -602,7 +738,7 @@ class TaskRepository internal constructor(
         writeTransaction {
             val row = checklistDao.findItem(id.value) ?: return@writeTransaction ChecklistItemNotFound(id)
             val taskId = row.taskId
-            val stored = checkNotNull(dao.findWithSeriesById(taskId)) { "Checklist item $id has no task" }.toTask()
+            val stored = checkNotNull(find(taskId)) { "Checklist item $id has no task" }
             val now = clock.nowForStorage().toStorage()
             val before = checklistDao.findItems(taskId).map { it.toChecklistItem() }
             val plan = planTick(before, id, checked, Instant.fromEpochMilliseconds(now))
@@ -613,7 +749,7 @@ class TaskRepository internal constructor(
                 completes -> completion.complete(taskId, now)
                 plan.reopens -> completion.reopen(taskId, now)
             }
-            val task = checkNotNull(dao.findWithSeriesById(taskId)).toTask()
+            val task = checkNotNull(find(taskId))
             val item = checkNotNull(checklistDao.findItem(id.value)).toChecklistItem()
             if (after != before) ChecklistItemUpdated(task, item) else ChecklistItemUnchanged(task, item)
         }
@@ -632,7 +768,8 @@ class TaskRepository internal constructor(
     /**
      * The validated fields a create or edit writes to the row (and to a new series' template). Only the selected
      * content mode is kept (U-2): a checklist-mode draft has null [notes], and a notes-mode draft an empty [checklist].
-     * Checklist titles are trimmed.
+     * Checklist titles are trimmed. [priority] and [plannedTime] (minute precision) are the V2 fields; the planned time
+     * belongs to the planned day [dueDate], so it moves with it.
      */
     private class Details private constructor(
         val title: String,
@@ -643,6 +780,8 @@ class TaskRepository internal constructor(
         val weekStart: WeekStart?,
         val dueDate: LocalDate?,
         val reminderAt: LocalDateTime?,
+        val priority: TaskPriority,
+        val plannedTime: LocalTime?,
     ) {
         constructor(input: TaskInputValidationResult.Valid, draft: TaskDraft) : this(
             title = input.title,
@@ -657,11 +796,13 @@ class TaskRepository internal constructor(
             weekStart = draft.weekStart,
             dueDate = draft.dueDate,
             reminderAt = draft.reminderAt?.let(::reminderMinute),
+            priority = draft.priority,
+            plannedTime = draft.plannedTime?.let { LocalTime(it.hour, it.minute) },
         )
 
         /**
          * These fields with the week and deadline moved forward [weeks] whole weeks (series start or split, k > 0) and
-         * the row's [reminder] as placed by [startReminder] or [splitReminder].
+         * the row's [reminder] as placed by [startReminder] or [splitReminder]. The planned time is kept.
          */
         fun placed(weeks: Int, reminder: LocalDateTime?): Details = Details(
             title = title,
@@ -672,23 +813,33 @@ class TaskRepository internal constructor(
             weekStart = weekStart?.let { WeekStart.containing(it.date.plusWeeks(weeks)) },
             dueDate = dueDate?.plusWeeks(weeks),
             reminderAt = reminder,
+            priority = priority,
+            plannedTime = plannedTime,
         )
     }
 
-    /** Applies an edit to [stored] inside the caller's write transaction. */
+    /**
+     * Whether the content unit (S-F1-1) changes: mode, notes (null in checklist mode, as in [Details]) and checklist
+     * structure against [stored]'s items. Reads only.
+     */
+    private suspend fun contentChanged(stored: Task, details: Details): Boolean {
+        val storedStructure = checklistStructure(checklistDao.findItems(stored.id.value).map { it.toChecklistItem() })
+        return details.contentMode != stored.contentMode || details.notes != stored.notes ||
+            checklistStructure(details.checklist) != storedStructure
+    }
+
+    /** Applies an edit to [stored] inside the caller's write transaction; [end] is the draft's repeat end. */
     private suspend fun editStored(
         stored: Task,
         details: Details,
         repeat: RepeatSchedule?,
+        end: RepeatEnd,
         scope: ChangeScope,
         today: LocalDate,
     ): EditTaskResult {
         val now = clock.nowForStorage().toStorage()
         val occurrence = stored.occurrence?.takeIf { it.repeatsAfter }
-        val storedStructure = checklistStructure(checklistDao.findItems(stored.id.value).map { it.toChecklistItem() })
-        // Content is one unit (S-F1-1): mode, notes (null in checklist mode, as in Details) and checklist structure.
-        val contentChanged = details.contentMode != stored.contentMode || details.notes != stored.notes ||
-            checklistStructure(details.checklist) != storedStructure
+        val contentChanged = contentChanged(stored, details)
         return when {
             occurrence == null && repeat == null -> readBack(stored.id, saveRow(stored.id, details, now))
             occurrence == null -> {
@@ -698,7 +849,8 @@ class TaskRepository internal constructor(
                     // Adding a repeat to a task that never had a series: a new chain started where the series-start rule
                     // puts it, with the draft's reminder as its template; the row may move forward whole weeks, and
                     // its reminder with it unless it is undated with a date picked in this save ([startReminder]).
-                    val plan = planNewSeries(schedule, details.weekStart, details.dueDate, today, null, null)
+                    // With an end it starts at the row's slot (U2).
+                    val plan = planNewSeries(schedule, details.weekStart, details.dueDate, today, null, null, end)
                     val placed = details.placed(
                         plan.weekShift,
                         startReminder(plan.weekShift, details.dueDate, details.reminderAt, stored.reminderAt),
@@ -711,12 +863,13 @@ class TaskRepository internal constructor(
                     saveChecklist(stored.id, placed, now)
                     if (plan.generatesFirstWeek) generate(series, plan.initialRange, now)
                 } else {
-                    restart(stored, details, schedule, previous, today, now)
+                    restart(stored, details, schedule, end, previous, today, now)
                     checklistDao.deleteOrphans()
                 }
                 readBack(stored.id, changedRows = 1)
             }
-            scope == ChangeScope.THIS_OCCURRENCE || !changesSeries(stored, details, repeat, occurrence, contentChanged) ->
+            scope == ChangeScope.THIS_OCCURRENCE ||
+                !changesSeries(stored, details, repeat, end, occurrence, contentChanged) ->
                 readBack(stored.id, saveRow(stored.id, details, now))
             repeat == null -> {
                 // Stop: this occurrence stays as the recurring task's last; completed later ones stay too.
@@ -730,7 +883,7 @@ class TaskRepository internal constructor(
                 readBack(stored.id, changedRows = 1)
             }
             else -> {
-                split(stored, details, repeat, occurrence, contentChanged, now)
+                split(stored, details, repeat, end, occurrence, contentChanged, now)
                 checklistDao.deleteOrphans()
                 readBack(stored.id, changedRows = 1)
             }
@@ -765,11 +918,19 @@ class TaskRepository internal constructor(
      *    move to N ([adoptFromChain]).
      * 6. N regenerates up to G*, capped at E, never before P ([GenerationRange]; R-3, R-12); a Daily or Choose-days
      *    piece generates from F (never before P) through at least F.
+     *
+     * Repeat end (V2, B13): [end] is the draft's. Unchanged from the occurrence's [Occurrence.end], a date end or Never
+     * keeps E as N's last date (as above), and a count keeps the slots left from this occurrence through the chain's
+     * end, R ([Occurrence.end] read in this transaction), counted again from S on N's schedule: N's last date is its Rth
+     * grid date from S and its `end_count` R. A changed end is counted from S ([limitOf]); a later end, or Never, may
+     * extend a chain a stop or limit had ended. With any end other than Never, N starts at S (U2): A is S, so nothing
+     * from F to the day before S is generated or adopted. The generation and adoption are capped at N's last date.
      */
     private suspend fun split(
         stored: Task,
         details: Details,
         repeat: RepeatSchedule,
+        end: RepeatEnd,
         occurrence: Occurrence,
         contentChanged: Boolean,
         now: Long,
@@ -779,6 +940,10 @@ class TaskRepository internal constructor(
         val position = old.positionOf(date)
         val chainEnd = dao.findChainEnd(old.chainId)?.let(LocalDate::parse)
         val split = planSplit(repeat, details, stored, date)
+        val anchor = if (end == RepeatEnd.Never) split.anchor else split.slot
+        // An unchanged count is R itself: Occurrence.end counts the slots left from this occurrence.
+        val keepsChainEnd = end == occurrence.end && end !is RepeatEnd.AfterCount
+        val limit = if (keepsChainEnd) Limit(chainEnd, null) else limitOf(repeat, split.slot, end)
         val placed = details.placed(
             split.weekShift,
             splitReminder(split, date, details.dueDate, details.reminderAt, stored.reminderAt),
@@ -791,19 +956,20 @@ class TaskRepository internal constructor(
 
         val highWater = (cleared + old).maxOf { it.highWaterMark() }
         val range = if (repeat.rule == RepeatRule.WEEKLY) {
-            GenerationRange.replacing(split.anchor, position, highWater, chainEnd)
+            GenerationRange.replacing(anchor, position, highWater, limit.until)
         } else {
-            GenerationRange.fromFloor(split.anchor, position, listOf(split.anchor, highWater), chainEnd)
+            GenerationRange.fromFloor(anchor, position, listOf(anchor, highWater), limit.until)
         }
         val series = newSeries(
             details = placed,
             schedule = repeat,
-            anchor = split.anchor,
+            anchor = anchor,
             dueOffset = placed.dueDate?.let { if (repeat.rule == RepeatRule.WEEKLY) 0 else dueOffsetDays(repeat, it) },
             generatedThrough = range.upper,
             now = now,
             chainId = old.chainId,
-            until = chainEnd,
+            until = limit.until,
+            endCount = limit.count,
             startDate = position,
             template = template,
             contentMode = if (contentChanged) placed.contentMode.id else old.contentMode,
@@ -854,18 +1020,23 @@ class TaskRepository internal constructor(
      *    (K-2, [GenerationRange]). With nothing cleared it generates nothing and its high-water mark is
      *    max(A, P − 1 day). A Daily or Choose-days piece instead generates from F (on or after today and P) through
      *    the later of the end of F's week and the cleared high-water mark.
+     *
+     * Repeat end (V2, B14): N takes the draft's [end], counted from the row's slot S. With an end other than Never, N is
+     * anchored at S (U2), and its generation and adoption are capped at its last date.
      */
     private suspend fun restart(
         stored: Task,
         details: Details,
         repeat: RepeatSchedule,
+        end: RepeatEnd,
         previous: Occurrence,
         today: LocalDate,
         now: Long,
     ) {
         val old = seriesOf(stored.id, previous)
         val position = old.positionOf(previous.occurrenceDate)
-        val plan = planNewSeries(repeat, details.weekStart, details.dueDate, today, position, previous.occurrenceDate)
+        val plan =
+            planNewSeries(repeat, details.weekStart, details.dueDate, today, position, previous.occurrenceDate, end)
         val placed = details.placed(
             plan.weekShift,
             startReminder(plan.weekShift, details.dueDate, details.reminderAt, stored.reminderAt),
@@ -875,9 +1046,9 @@ class TaskRepository internal constructor(
 
         val highWater = cleared.maxOfOrNull { it.highWaterMark() }
         val range = if (plan.generatesFirstWeek) {
-            GenerationRange.fromFloor(plan.anchor, position, listOfNotNull(plan.initialRange.upper, highWater), until = null)
+            GenerationRange.fromFloor(plan.anchor, position, listOfNotNull(plan.initialRange.upper, highWater), plan.until)
         } else {
-            GenerationRange.replacing(plan.anchor, position, highWater, until = null)
+            GenerationRange.replacing(plan.anchor, position, highWater, plan.until)
         }
         val series = newSeries(
             details = placed,
@@ -1050,18 +1221,21 @@ class TaskRepository internal constructor(
 
     /**
      * Whether an edit changes anything the series shares: title, category, notes, content mode or checklist structure
-     * ([contentChanged]), due date, reminder or repeat (rule and weekdays). Ticks are not part of it.
+     * ([contentChanged]), due date (the planned day), its planned time, priority, reminder, repeat (rule and weekdays) or
+     * repeat [end]. Ticks are not part of it.
      */
     private fun changesSeries(
         stored: Task,
         details: Details,
         repeat: RepeatSchedule?,
+        end: RepeatEnd,
         occurrence: Occurrence,
         contentChanged: Boolean,
     ): Boolean =
         details.title != stored.title || details.category != stored.category || details.notes != stored.notes ||
             contentChanged || details.dueDate != stored.dueDate || details.reminderAt != stored.reminderAt ||
-            repeat != occurrence.schedule
+            details.priority != stored.priority || details.plannedTime != stored.plannedTime ||
+            repeat != occurrence.schedule || end != occurrence.end
 
     private suspend fun updateDetails(id: TaskId, details: Details, now: Long): Int = dao.updateDetails(
         id = id.value,
@@ -1072,6 +1246,8 @@ class TaskRepository internal constructor(
         dueDate = details.dueDate?.toStorage(),
         reminderAt = details.reminderAt?.toReminderStorage(),
         contentMode = details.contentMode.id,
+        priority = details.priority.id,
+        plannedTime = details.plannedTime?.toStorage(),
         updatedAt = now,
     )
 
@@ -1161,13 +1337,15 @@ class TaskRepository internal constructor(
             dueDate = details.dueDate?.toStorage(),
             reminderAt = details.reminderAt?.toReminderStorage(),
             contentMode = details.contentMode.id,
+            priority = details.priority.id,
+            plannedTime = details.plannedTime?.toStorage(),
             seriesId = seriesId,
             occurrenceDate = date.toStorage(),
             updatedAt = now,
         )
     }
 
-    /** [newSeries] with the schedule, anchor and deadline offset of [plan]. */
+    /** [newSeries] with the schedule, anchor, deadline offset, last date and count of [plan]. */
     private fun newSeries(
         details: Details,
         plan: NewSeriesPlan,
@@ -1184,6 +1362,8 @@ class TaskRepository internal constructor(
         generatedThrough = generatedThrough,
         now = now,
         chainId = chainId,
+        until = plan.until,
+        endCount = plan.endCount,
         startDate = startDate,
         template = template,
     )
@@ -1192,6 +1372,8 @@ class TaskRepository internal constructor(
      * A new series; without [chainId] it starts its own chain. Its chain position [startDate] defaults to [anchor].
      * [dueOffset] is its `due_offset_days` (null: undated). [template] is its reminder template, null for none.
      * [contentMode] and [notes] default to the draft's; the caller writes its template items right after inserting it.
+     * [until] is its last date and [endCount] its "After N" count (both null: no end). Its priority and planned time
+     * are the draft's.
      */
     private fun newSeries(
         details: Details,
@@ -1202,6 +1384,7 @@ class TaskRepository internal constructor(
         now: Long,
         chainId: String? = null,
         until: LocalDate? = null,
+        endCount: Int? = null,
         startDate: LocalDate = anchor,
         template: ReminderTemplate?,
         contentMode: String = details.contentMode.id,
@@ -1226,6 +1409,9 @@ class TaskRepository internal constructor(
             reminderOffsetDays = template?.offsetDays,
             reminderTime = template?.time?.toStorage(),
             contentMode = contentMode,
+            priority = details.priority.id,
+            plannedTime = details.plannedTime?.toStorage(),
+            endCount = endCount,
         )
     }
 
@@ -1233,7 +1419,7 @@ class TaskRepository internal constructor(
      * A new incomplete occurrence of this series on [date], in the week containing it, due on [generatedDueDate] (none
      * for an undated series) and with the reminder the series' template gives its deadline, or its date when undated,
      * if any. A catch-up row's reminder may already be past; it is stored anyway and never fires, because it was never
-     * scheduled.
+     * scheduled. It takes the series' priority, and its planned time when it has a planned day.
      */
     private fun TaskSeriesEntity.occurrenceRow(date: LocalDate, now: Long): TaskEntity {
         val due = generatedDueDate(date, dueOffsetDays)
@@ -1254,6 +1440,8 @@ class TaskRepository internal constructor(
         occurrenceDate = date.toStorage(),
         reminderAt = reminder?.toReminderStorage(),
         contentMode = contentMode,
+        priority = priority,
+        plannedTime = plannedTime.takeIf { due != null },
     )
 
     /** The stored reminder template; both columns are written together, so exactly one being set fails loudly. */
@@ -1264,34 +1452,32 @@ class TaskRepository internal constructor(
         return ReminderTemplate(offset, LocalTime.parse(time))
     }
 
-    private fun TaskSeriesEntity.rule(): RepeatRule =
-        RepeatRule.fromId(repeatRule) ?: throw IllegalStateException("Series $id has unknown rule '$repeatRule'")
-
-    /** The stored rule and weekdays; weekdays that do not match the rule fail loudly. */
-    private fun TaskSeriesEntity.schedule(): RepeatSchedule {
-        val days = weekdaysFromStorage(weekdays, "Series $id")
-        val rule = rule()
-        check((rule == RepeatRule.WEEKDAYS) == days.isNotEmpty()) {
-            "Series $id has rule '$repeatRule' with weekdays '$weekdays'"
-        }
-        return RepeatSchedule(rule, days)
-    }
+    /** The stored rule and weekdays; an unknown rule or weekdays that do not match the rule fail loudly. */
+    private fun TaskSeriesEntity.schedule(): RepeatSchedule = scheduleFromStorage(repeatRule, weekdays, "Series $id")
 
     /** Reads the row back inside the caller's transaction; it exists because the caller found it there. */
     private suspend fun readBack(id: TaskId, changedRows: Int): EditTaskResult {
-        val stored = checkNotNull(dao.findWithSeriesById(id.value)).toTask()
+        val stored = checkNotNull(find(id.value))
         return if (changedRows > 0) TaskUpdated(stored) else TaskUnchanged(stored)
     }
 
-    /** The draft-only precondition: a repeat needs a week (its deadline is optional). */
+    /**
+     * The draft-only preconditions: a repeat needs a week (its deadline is optional); a draft without a repeat has no
+     * repeat end; a planned time needs a planned day.
+     */
     private fun requireDraftPreconditions(draft: TaskDraft) {
         require(draft.repeat == null || draft.weekStart != null) { "A repeating task needs a week" }
+        require(draft.repeat != null || draft.repeatEnd == RepeatEnd.Never) { "A task without a repeat has no repeat end" }
+        require(draft.plannedTime == null || draft.dueDate != null) { "A planned time needs a planned day" }
     }
 
     /** The preconditions that depend on the stored task; reads nothing itself. */
     private fun requireEditPreconditions(stored: Task, draft: TaskDraft, scope: ChangeScope) {
         require(!stored.isRecurring || scope != ChangeScope.THIS_OCCURRENCE || draft.repeat == stored.occurrence?.schedule) {
             "This occurrence cannot change the repeat"
+        }
+        require(!stored.isRecurring || scope != ChangeScope.THIS_OCCURRENCE || draft.repeatEnd == stored.occurrence?.end) {
+            "This occurrence cannot change the repeat end"
         }
         if (draft.weekStart == null) requireMayLeaveWeek(stored)
         requireTemplateInWindow(stored, draft, scope)
@@ -1326,7 +1512,7 @@ class TaskRepository internal constructor(
     private suspend fun updateAndReadBack(id: TaskId, update: suspend () -> Int): TaskChangeResult =
         writeTransaction {
             val changedRows = update()
-            val stored = dao.findWithSeriesById(id.value)?.toTask()
+            val stored = find(id.value)
             when {
                 stored == null -> TaskNotFound(id)
                 changedRows > 0 -> TaskUpdated(stored)
@@ -1349,6 +1535,9 @@ class TaskRepository internal constructor(
     private companion object {
         /** [reminderCandidates] order: earliest reminder first, then id. */
         val ReminderOrder: Comparator<Task> = compareBy<Task>({ it.reminderAt }, { it.id.value })
+
+        /** Chains per [TaskDao.findActivePieces] call, well under SQLite's bound-parameter limit. */
+        const val CHAINS_PER_QUERY = 500
     }
 }
 
