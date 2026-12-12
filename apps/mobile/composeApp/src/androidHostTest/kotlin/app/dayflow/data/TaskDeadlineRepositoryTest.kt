@@ -179,14 +179,18 @@ class TaskDeadlineRepositoryTest {
     }
 
     @Test
-    fun theDueQueryIsOrderedByDueDateThenCreationTimeThenId() = runTest {
+    fun theDueQueryIsOrderedByDueDateThenIdNotCreationTime() = runTest {
+        // V2 (U1, B19): the plan order breaks ties on day, priority and time by id; the creation time plays no part.
         val laterDue = harness.create(harness.draft(title = "Later", due = "2026-12-04", week = thisWeek))
         harness.clock.advanceBy(1.minutes)
         val earlierDueCreatedSecond = harness.createInbox(title = "B", due = "2026-12-01")
         harness.clock.advanceBy(1.minutes)
         val earlierDueCreatedThird = harness.create(harness.draft(title = "C", due = "2026-12-01", week = thisWeek))
 
-        assertEquals(listOf(earlierDueCreatedSecond, earlierDueCreatedThird, laterDue), dueThrough("2026-12-05"))
+        assertEquals(
+            listOf(earlierDueCreatedSecond, earlierDueCreatedThird).sortedBy { it.id.value } + laterDue,
+            dueThrough("2026-12-05"),
+        )
     }
 
     @Test

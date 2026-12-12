@@ -142,7 +142,7 @@ class TaskMigrationV8Test {
         )
         assertEquals(listOf(listOf<String?>("Groceries")), database.rawRows("SELECT title FROM tasks"))
         databases.close(database)
-        assertEquals(9L, userVersion(name))
+        assertEquals(LATEST_SCHEMA_VERSION, userVersion(name))
     }
 
     @Test
@@ -185,7 +185,7 @@ class TaskMigrationV8Test {
         )
         assertEquals(listOf(listOf<String?>("INTEGER", "1", "0")), column)
         databases.close(database)
-        assertEquals(9L, userVersion(name))
+        assertEquals(LATEST_SCHEMA_VERSION, userVersion(name))
     }
 
     @Test

@@ -5,11 +5,12 @@ import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 
 /**
  * Locale-aware text for task dates and reminder times (F001 FU3), beside [WeekRangeFormat]. The Android implementation
  * uses the platform's best patterns for the configured locale; shared code receives an instance and never reads a
- * locale or time zone itself. Only dates and times follow the locale: the app's own words ("Due", "Reminder",
+ * locale or time zone itself. Only dates and times follow the locale: the app's own words ("Planned", "Reminder",
  * "Today") stay English. Dates are calendar dates, so no time zone can shift them.
  *
  * Examples are for Thu 31 Dec 2026 and a reminder on Wed 30 Dec 2026 at 09:00, in en-US / en-GB / bg-BG.
@@ -17,13 +18,13 @@ import kotlinx.datetime.LocalDateTime
 interface TaskDateFormat {
     /**
      * Weekday, day and abbreviated month, with the year when [withYear]: "Thu, Dec 31" / "Thu 31 Dec" / "чт, 31.12".
-     * Due labels in rows, details, Inbox, Review, the overview and History, and History date headings.
+     * Planned labels in rows, details, the Backlog, Review, the overview and History, and History date headings.
      */
     fun weekdayDayMonth(date: LocalDate, withYear: Boolean): String
 
     /**
-     * Day and abbreviated month, with the year when [withYear]: "Dec 31" / "31 Dec" / "31.12". The overdue label and a
-     * deadline outside its row's week.
+     * Day and abbreviated month, with the year when [withYear]: "Dec 31" / "31 Dec" / "31.12". The past planned day label and a
+     * planned day outside its row's week.
      */
     fun dayMonth(date: LocalDate, withYear: Boolean): String
 
@@ -50,6 +51,18 @@ interface TaskDateFormat {
      * (AC-TF61). The default is Latin digits; the Android implementation uses the locale's.
      */
     fun dayOfMonth(date: LocalDate): String = date.day.toString()
+
+    /**
+     * A planned time (V2) without seconds, on the 12-hour clock unless [is24Hour]: "9:00 AM" / "09:00" / "09:00". Rows,
+     * the details page, the editor and the notification. The default is a fixed English shape for shared tests; the
+     * Android implementation uses the locale's pattern.
+     */
+    fun time(value: LocalTime, is24Hour: Boolean): String {
+        val minute = value.minute.toString().padStart(2, '0')
+        if (is24Hour) return "${value.hour.toString().padStart(2, '0')}:$minute"
+        val hour = (value.hour + 11) % 12 + 1
+        return "$hour:$minute ${if (value.hour < 12) "am" else "pm"}"
+    }
 }
 
 /**

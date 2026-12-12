@@ -10,10 +10,10 @@ const val TASK_NOTES_MAX_CODE_POINTS: Int = 10_000
 
 /**
  * The editor fields an input error can belong to, in validation order (AC-TF17): errors are reported sorted by ordinal.
- * [WEEK] is the Week field, [WEEKDAYS] the "Choose days" chips of the Repeat field and [REMINDER] the Reminder field.
- * Never persisted.
+ * [WEEK] is the Week field, [WEEKDAYS] the "Choose days" chips of the Repeat field, [DUE_DATE] the planned day, [TIME]
+ * the planned time on it, [REPEAT_END] the repeat's end controls and [REMINDER] the Reminder field. Never persisted.
  */
-enum class TaskInputField { TITLE, CATEGORY, NOTES, CHECKLIST, WEEK, WEEKDAYS, DUE_DATE, REMINDER }
+enum class TaskInputField { TITLE, CATEGORY, NOTES, CHECKLIST, WEEK, WEEKDAYS, DUE_DATE, TIME, REPEAT_END, REMINDER }
 
 /** A typed validation error tied to its [field]. Message wording belongs to the UI, not shared code. */
 sealed interface TaskInputError {
@@ -62,6 +62,20 @@ sealed interface TaskInputError {
     /** The deadline [due] falls outside the task's [week] ([deadlineFitsWeek]). */
     data class DueOutsideWeek(val week: WeekStart, val due: LocalDate) : TaskInputError {
         override val field: TaskInputField get() = TaskInputField.DUE_DATE
+    }
+
+    /** The repeat's end date falls before its first slot [first], so the repeat would have no occurrence. */
+    data class RepeatEndBeforeFirst(val first: LocalDate) : TaskInputError {
+        override val field: TaskInputField get() = TaskInputField.REPEAT_END
+    }
+
+    /** The repeat's "After N" [count] is outside [min]..[max]. */
+    data class RepeatCountOutOfRange(
+        val count: Int,
+        val min: Int = MIN_REPEAT_COUNT,
+        val max: Int = MAX_REPEAT_COUNT,
+    ) : TaskInputError {
+        override val field: TaskInputField get() = TaskInputField.REPEAT_END
     }
 }
 

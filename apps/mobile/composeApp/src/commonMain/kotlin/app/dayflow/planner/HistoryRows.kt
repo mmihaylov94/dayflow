@@ -38,7 +38,7 @@ fun historyRows(entries: List<HistoryEntry>): List<HistoryRow> = buildList {
 fun HistoryEntry.detailText(): String = PlannerText.historyDetail(task.category, formatClockTime(completedAt.time))
 
 /**
- * A history row's due label, the date in [dates]: the plain label (never "Overdue", C-4) for an occurrence of a
+ * A history row's due label, the date in [dates]: the plain label (never "Past planned day", C-4) for an occurrence of a
  * repeating task with a due date, otherwise null.
  */
 fun HistoryEntry.dueLabel(today: LocalDate, dates: TaskDateFormat): String? {

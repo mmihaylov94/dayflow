@@ -6,6 +6,7 @@ import app.dayflow.planner.deleteScopeChoice
 import app.dayflow.planner.initialRepeat
 import app.dayflow.planner.saveScopeChoice
 import app.dayflow.task.ChangeScope
+import app.dayflow.task.RepeatEnd
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
@@ -74,14 +75,22 @@ class TaskSeriesChainTest {
         assertEquals(1, it.size, "exactly one task due $due")
     }.single()
 
-    private fun draftOf(task: Task) = TaskDraft(
-        title = task.title,
-        categoryId = task.categoryId,
-        notes = task.notes,
-        weekStart = task.weekStart,
-        dueDate = task.dueDate,
-        repeat = initialRepeat(task)?.let(::RepeatSchedule),
-    )
+    /**
+     * The editor's draft for [task] with nothing changed. Since v2 the editor carries the series end it shows
+     * ([app.dayflow.task.Occurrence.end]), so an unchanged save keeps a stop rather than asking to remove it.
+     */
+    private fun draftOf(task: Task): TaskDraft {
+        val repeat = initialRepeat(task)?.let(::RepeatSchedule)
+        return TaskDraft(
+            title = task.title,
+            categoryId = task.categoryId,
+            notes = task.notes,
+            weekStart = task.weekStart,
+            dueDate = task.dueDate,
+            repeat = repeat,
+            repeatEnd = if (repeat == null) RepeatEnd.Never else task.occurrence?.end ?: RepeatEnd.Never,
+        )
+    }
 
     /** Renames [due]'s occurrence for it and every following one. */
     private suspend fun renameFrom(due: String, title: String): Task {
@@ -95,7 +104,7 @@ class TaskSeriesChainTest {
 
     private suspend fun stopAt(due: String) {
         val target = on(due)
-        assertIs<TaskUpdated>(repository.editTask(target.id, draftOf(target).copy(repeat = null), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()))
+        assertIs<TaskUpdated>(repository.editTask(target.id, draftOf(target).copy(repeat = null, repeatEnd = RepeatEnd.Never), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()))
         harness.assertChainInvariant("after stopping at $due")
     }
 
@@ -544,7 +553,7 @@ class TaskSeriesChainTest {
         val oldEighth = allTasks().single { it.dueDate == date("2026-12-08") && it.id != moved.id }
         assertTrue(oldEighth.isRecurring)
 
-        assertIs<TaskUpdated>(repository.editTask(oldEighth.id, draftOf(oldEighth).copy(repeat = null), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()))
+        assertIs<TaskUpdated>(repository.editTask(oldEighth.id, draftOf(oldEighth).copy(repeat = null, repeatEnd = RepeatEnd.Never), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()))
 
         assertTrue(allTasks().all { it.dueDate!! <= date("2026-12-08") })
         assertTrue(allTasks().any { it.id == oldEighth.id })
@@ -780,7 +789,7 @@ class TaskSeriesChainTest {
         val ninth = on("2026-12-09")
         assertTrue(ninth.isRecurring)
 
-        assertIs<TaskUpdated>(repository.editTask(ninth.id, draftOf(ninth).copy(repeat = null), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()))
+        assertIs<TaskUpdated>(repository.editTask(ninth.id, draftOf(ninth).copy(repeat = null, repeatEnd = RepeatEnd.Never), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()))
 
         assertTrue(allTasks().all { it.dueDate!! <= date("2026-12-09") })
         assertEquals(ninth.id, on("2026-12-09").id)
@@ -1033,7 +1042,7 @@ class TaskSeriesChainTest {
 
         // Stopping the restarted row and restarting it again keeps one row per date, whatever the extra flag says.
         assertIs<TaskUpdated>(
-            repository.editTask(restarted.id, draftOf(restarted).copy(repeat = null), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()),
+            repository.editTask(restarted.id, draftOf(restarted).copy(repeat = null, repeatEnd = RepeatEnd.Never), ChangeScope.THIS_AND_FOLLOWING, harness.clock.today()),
         )
         harness.assertChainInvariant("after stopping the restarted row")
         val stopped = allTasks().single { it.id == restarted.id }

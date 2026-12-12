@@ -39,12 +39,12 @@ fun boundedPickerStart(due: LocalDate?, week: WeekStart?, today: LocalDate): Loc
 }
 
 /**
- * The deadline conflict dialog over the week chooser (section 9). For one task ([MoveConflict.isBulk] false): "Deadline
- * {Fri 11 Dec} is outside {range}." with "Choose date" (filled), "Clear deadline" (outlined, not for a task in a series)
- * and Cancel. For several (U-3): "{N} tasks have deadlines outside {range}." with "Use the same weekday in {range}",
- * "Clear deadlines" (only when no conflicting task belongs to a series) and Cancel. Either adds "Reminders move with
- * their deadlines." when a conflicting task has a reminder. Cancel, Back and a tap outside return to the chooser and
- * write nothing.
+ * The planned-day conflict dialog over the week chooser (section 9, V2 wording). For one task ([MoveConflict.isBulk]
+ * false): "Planned day {Fri 11 Dec} is outside {range}." with "Choose date" (filled), "Clear planned day" (outlined, not
+ * for a task in a series) and Cancel. For several (U-3): "{N} tasks have planned days outside {range}." with "Use the
+ * same weekday in {range}", "Clear planned days" (only when no conflicting task belongs to a series) and Cancel. Either
+ * adds "Reminders move with their planned days." when a conflicting task has a reminder. Clearing the planned day also
+ * clears its time (storage). Cancel, Back and a tap outside return to the chooser and write nothing.
  */
 @Composable
 internal fun MoveConflictDialog(
@@ -95,7 +95,7 @@ internal fun MoveConflictDialog(
 }
 
 /**
- * The week chooser of the Inbox and the review with its deadline conflict flow: the "Move to week" sheet, the conflict
+ * The week chooser of the Backlog and the review with its deadline conflict flow: the "Move to week" sheet, the conflict
  * dialog over it when the move returned conflicts, and the single-task dialog's bounded date picker.
  */
 @Composable

@@ -28,7 +28,7 @@ class CompactDueLabelTest {
         val label = label(task("2026-12-11"), RowDateStyle.WEEKDAY)
 
         assertEquals("Fri", label?.text)
-        assertEquals("Due Friday 11 December", label?.spoken)
+        assertEquals("Planned Friday 11 December", label?.spoken)
     }
 
     @Test
@@ -36,7 +36,7 @@ class CompactDueLabelTest {
         val label = label(task("2026-12-14"), RowDateStyle.WEEKDAY)
 
         assertEquals("14 Dec", label?.text)
-        assertEquals("Due Monday 14 December, outside this week", label?.spoken)
+        assertEquals("Planned Monday 14 December, outside this week", label?.spoken)
     }
 
     @Test
@@ -44,14 +44,14 @@ class CompactDueLabelTest {
         val dates = app.dayflow.testing.TaggingTaskDateFormat
         fun tagged(task: app.dayflow.task.Task, style: RowDateStyle) = compactDueLabel(task, style, today, names, dates)
 
-        assertEquals(CompactDueLabel("Fri", "Due spoken(2026-12-11)"), tagged(task("2026-12-11"), RowDateStyle.WEEKDAY))
+        assertEquals(CompactDueLabel("Fri", "Planned spoken(2026-12-11)"), tagged(task("2026-12-11"), RowDateStyle.WEEKDAY))
         assertEquals(
-            CompactDueLabel("dm(2026-12-14)", "Due spoken(2026-12-14), outside this week"),
+            CompactDueLabel("dm(2026-12-14)", "Planned spoken(2026-12-14), outside this week"),
             tagged(task("2026-12-14"), RowDateStyle.WEEKDAY),
         )
-        assertEquals(CompactDueLabel("wdm(2026-12-07)", "Due spoken(2026-12-07)"), tagged(task("2026-12-07", null), RowDateStyle.DATE))
+        assertEquals(CompactDueLabel("wdm(2026-12-07)", "Planned spoken(2026-12-07)"), tagged(task("2026-12-07", null), RowDateStyle.DATE))
         assertEquals(
-            CompactDueLabel("wdm+y(2027-01-04)", "Due spoken+y(2027-01-04)"),
+            CompactDueLabel("wdm+y(2027-01-04)", "Planned spoken+y(2027-01-04)"),
             tagged(task("2027-01-04", null), RowDateStyle.DATE),
         )
     }
@@ -68,13 +68,13 @@ class CompactDueLabelTest {
         val label = label(task("2026-12-07", week = null), RowDateStyle.DATE)
 
         assertEquals("Mon 7 Dec", label?.text)
-        assertEquals("Due Monday 7 December", label?.spoken)
+        assertEquals("Planned Monday 7 December", label?.spoken)
     }
 
     @Test
     fun aDifferentYearIsAddedToEveryDateForm() {
         assertEquals("Mon 4 Jan 2027", label(task("2027-01-04", week = null), RowDateStyle.DATE)?.text)
-        assertEquals("Due Monday 4 January 2027", label(task("2027-01-04", week = null), RowDateStyle.DATE)?.spoken)
+        assertEquals("Planned Monday 4 January 2027", label(task("2027-01-04", week = null), RowDateStyle.DATE)?.spoken)
         assertEquals("1 Jan 2027", label(task("2027-01-01"), RowDateStyle.WEEKDAY)?.text, "outside its week, in another year")
     }
 

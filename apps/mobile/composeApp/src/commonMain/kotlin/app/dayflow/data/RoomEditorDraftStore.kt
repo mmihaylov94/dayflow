@@ -9,14 +9,17 @@ import app.dayflow.task.Category
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.RemovedSubtask
+import app.dayflow.task.RepeatEndKind
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskId
+import app.dayflow.task.TaskPriority
 import app.dayflow.task.WeekStart
 import kotlin.time.Instant
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
 /**
  * The production [EditorDraftStore] on the `editor_draft`, `editor_draft_items` and `editor_draft_removed_items` tables
@@ -26,8 +29,13 @@ import kotlinx.datetime.LocalDate
  *
  * [load] reads the row and its items in one read transaction. Stored [EditorReturn] and [EditorDraftTab] ids that are
  * unknown restore as [EditorReturn.WEEK] and [EditorDraftTab.WEEK] (plan section D fallback). A row whose other values
- * cannot be read (an unknown category, content mode or repeat rule, or a malformed date, week or weekday list, which only
- * an out-of-band edit can cause) loads as no draft; it stays stored until the next [save] or [clear] replaces it.
+ * cannot be read (an unknown category, content mode, repeat rule, priority or repeat end kind, or a malformed date, time,
+ * week or weekday list, which only an out-of-band edit can cause) loads as no draft; it stays stored until the next
+ * [save] or [clear] replaces it.
+ *
+ * Schema v10 fields round-trip as given, nulls included: a row written before v10 loads with a null priority, planned
+ * time and repeat end kind (a legacy draft the editor restores by inheriting from the stored task). The editor writes a non-null
+ * priority and repeat end kind on every save.
  */
 class RoomEditorDraftStore internal constructor(private val database: DayflowDatabase) : EditorDraftStore {
     private val dao = database.editorDraftDao()
@@ -101,6 +109,11 @@ internal fun EditorDraft.toEntity(): EditorDraftEntity = EditorDraftEntity(
     initialWeekStart = initialWeekStart.toStorage(),
     updatedAt = updatedAt.toStorage(),
     checklistPending = checklistPending,
+    priority = priority?.id,
+    plannedTime = plannedTime?.toStorage(),
+    repeatEnd = repeatEndKind?.id,
+    repeatUntil = repeatUntil?.toStorage(),
+    repeatCount = repeatCount,
 )
 
 /**
@@ -146,6 +159,11 @@ internal fun EditorDraftEntity.toDraftOrNull(
                 )
             }
         },
+        priority = priority?.let { TaskPriority.fromId(it) ?: return null },
+        plannedTime = plannedTime?.let(LocalTime::parse),
+        repeatEndKind = repeatEnd?.let { RepeatEndKind.fromId(it) ?: return null },
+        repeatUntil = repeatUntil?.let(LocalDate::parse),
+        repeatCount = repeatCount,
     )
 } catch (e: IllegalArgumentException) {
     null // a malformed date or reminder (kotlinx-datetime parse failures are IllegalArgumentException)

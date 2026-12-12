@@ -4,8 +4,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
-/** Display order with deadlines (D4): per category, unfinished dated by date, then unfinished undated, then completed. */
+/**
+ * Display order with planned days (V2, B19 and owner decision U1): per category, unfinished before completed, each in
+ * [TaskPlanOrder] (planned day, priority, time, occurrence date, ID). Creation time no longer orders anything.
+ */
 class TaskOrderingDueDateTest {
 
     private val week = WeekStart.containing(LocalDate.parse("2026-12-07"))
@@ -19,6 +23,8 @@ class TaskOrderingDueDateTest {
         category: Category = Category.WORK_TASKS,
         createdMinute: Int = 0,
         completedMinute: Int? = null,
+        priority: TaskPriority = TaskPriority.MEDIUM,
+        time: String? = null,
     ) = Task(
         id = TaskId(id),
         title = "Task $id",
@@ -29,6 +35,8 @@ class TaskOrderingDueDateTest {
         updatedAt = at(createdMinute),
         completedAt = completedMinute?.let(::at),
         dueDate = due?.let(LocalDate::parse),
+        priority = priority,
+        plannedTime = time?.let(LocalTime::parse),
     )
 
     private fun List<Task>.ids() = sortedWith(TaskDisplayOrder).map { it.id.value }
@@ -45,7 +53,7 @@ class TaskOrderingDueDateTest {
     }
 
     @Test
-    fun datedUnfinishedAreOrderedByEarliestDeadlineWhateverTheirCreationOrder() {
+    fun datedUnfinishedAreOrderedByEarliestPlannedDayWhateverTheirCreationOrder() {
         val tasks = listOf(
             task("later", due = "2026-12-20", createdMinute = 1),
             task("overdue", due = "2026-11-30", createdMinute = 30),
@@ -57,61 +65,30 @@ class TaskOrderingDueDateTest {
     }
 
     @Test
-    fun equalDeadlinesAreBrokenByCreatedAtThenById() {
+    fun equalPlannedDaysGoByPriorityThenTimeThenId() {
         val tasks = listOf(
             task("b", due = "2026-12-10", createdMinute = 5),
             task("z-oldest", due = "2026-12-10", createdMinute = 1),
             task("a", due = "2026-12-10", createdMinute = 5),
-            task("c", due = "2026-12-10", createdMinute = 5),
+            task("high-evening", due = "2026-12-10", priority = TaskPriority.HIGH, time = "17:00"),
+            task("medium-morning", due = "2026-12-10", time = "09:00"),
+            task("low", due = "2026-12-10", priority = TaskPriority.LOW),
         )
 
-        assertEquals(listOf("z-oldest", "a", "b", "c"), tasks.ids())
+        assertEquals(listOf("high-evening", "medium-morning", "a", "b", "z-oldest", "low"), tasks.ids())
     }
 
     @Test
-    fun undatedUnfinishedKeepTheCreatedAtThenIdOrder() {
+    fun completedTasksFollowThePlanOrderToo() {
+        // U1: completed after unfinished, then the same plan order; completion time plays no part.
         val tasks = listOf(
-            task("b", createdMinute = 5),
-            task("late", createdMinute = 9),
-            task("a", createdMinute = 5),
-            task("early", createdMinute = 1),
+            task("undatedDone", createdMinute = 5, completedMinute = 12),
+            task("laterDone", due = "2027-01-01", createdMinute = 1, completedMinute = 11),
+            task("earlierDone", due = "2026-11-01", createdMinute = 9, completedMinute = 10),
+            task("pending"),
         )
 
-        assertEquals(listOf("early", "a", "b", "late"), tasks.ids())
-    }
-
-    @Test
-    fun aCompletedTaskWithAnOverdueDeadlineSortsWithTheCompletedNotAmongTheDatedUnfinished() {
-        val tasks = listOf(
-            task("doneOverdue", due = "2026-11-01", createdMinute = 0, completedMinute = 3),
-            task("undated", createdMinute = 10),
-            task("pending", due = "2026-12-24", createdMinute = 20),
-        )
-
-        assertEquals(listOf("pending", "undated", "doneOverdue"), tasks.ids())
-    }
-
-    @Test
-    fun completedTasksKeepTheCreatedAtThenIdOrder() {
-        val tasks = listOf(
-            task("b", due = "2026-12-10", createdMinute = 5, completedMinute = 50),
-            task("late", due = "2026-12-10", createdMinute = 9, completedMinute = 10),
-            task("a", due = "2026-12-10", createdMinute = 5, completedMinute = 60),
-            task("early", due = "2026-12-10", createdMinute = 1, completedMinute = 70),
-        )
-
-        assertEquals(listOf("early", "a", "b", "late"), tasks.ids())
-    }
-
-    @Test
-    fun completedTasksIgnoreTheirDeadlineAndKeepCreationOrder() {
-        val tasks = listOf(
-            task("laterCreatedEarlierDue", due = "2026-11-01", createdMinute = 9, completedMinute = 10),
-            task("earlierCreatedLaterDue", due = "2027-01-01", createdMinute = 1, completedMinute = 11),
-            task("earlierCreatedUndated", createdMinute = 5, completedMinute = 12),
-        )
-
-        assertEquals(listOf("earlierCreatedLaterDue", "earlierCreatedUndated", "laterCreatedEarlierDue"), tasks.ids())
+        assertEquals(listOf("pending", "earlierDone", "laterDone", "undatedDone"), tasks.ids())
     }
 
     @Test
@@ -141,6 +118,34 @@ class TaskOrderingDueDateTest {
     }
 
     @Test
+    fun theBacklogOrderIsUnfinishedFirstThenThePlanOrder() {
+        val tasks = listOf(
+            task("done", due = "2026-12-01", completedMinute = 3),
+            task("undated"),
+            task("lowSoon", due = "2026-12-08", priority = TaskPriority.LOW),
+            task("highSoon", due = "2026-12-08", priority = TaskPriority.HIGH),
+            task("doneUndated", completedMinute = 1),
+        )
+
+        assertEquals(
+            listOf("highSoon", "lowSoon", "undated", "done", "doneUndated"),
+            tasks.sortedWith(TaskInboxOrder).map { it.id.value },
+        )
+    }
+
+    @Test
+    fun theDueOverviewOrderIsThePlanOrder() {
+        val tasks = listOf(
+            task("b", due = "2026-12-08"),
+            task("a", due = "2026-12-08", time = "08:00"),
+            task("pastHigh", due = "2026-12-01", priority = TaskPriority.HIGH),
+        )
+
+        assertEquals(tasks.sortedWith(TaskPlanOrder), tasks.sortedWith(TaskDueOrder))
+        assertEquals(listOf("pastHigh", "a", "b"), tasks.sortedWith(TaskDueOrder).map { it.id.value })
+    }
+
+    @Test
     fun orderIsIndependentOfInputOrder() {
         val tasks = listOf(
             task("1", due = "2026-12-12", createdMinute = 4),
@@ -150,7 +155,7 @@ class TaskOrderingDueDateTest {
             task("5", due = "2026-12-09", createdMinute = 7),
             task("6", category = Category.SHOPPING, due = "2026-12-01", createdMinute = 0),
         )
-        val expected = listOf("5", "2", "1", "3", "4", "6")
+        val expected = listOf("5", "1", "2", "3", "4", "6")
         val permutations = listOf(
             tasks,
             tasks.reversed(),

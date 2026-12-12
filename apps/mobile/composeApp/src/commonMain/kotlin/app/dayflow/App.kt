@@ -317,6 +317,14 @@ private fun PlannerRoot(
                 onRetryChecklist = viewModel::retryChecklist,
                 onConfirmContentRemoval = viewModel::confirmContentRemoval,
                 onDismissContentRemoval = viewModel::dismissContentRemoval,
+                onSelectPriority = viewModel::selectPriority,
+                onOpenPlannedTimePicker = viewModel::openPlannedTimePicker,
+                onPickPlannedTime = viewModel::pickPlannedTime,
+                onDismissPlannedTimePicker = viewModel::dismissPlannedTimePicker,
+                onRemovePlannedTime = viewModel::removePlannedTime,
+                onSelectRepeatEnd = viewModel::selectRepeatEnd,
+                onOpenRepeatEndPicker = viewModel::openRepeatEndPicker,
+                onRepeatCountChange = viewModel::updateRepeatCount,
             ),
         )
     } else if (detail != null) {

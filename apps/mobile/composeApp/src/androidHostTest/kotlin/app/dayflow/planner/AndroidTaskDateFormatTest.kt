@@ -113,13 +113,13 @@ class AndroidTaskDateFormatTest {
 
     @Test
     fun theDueLabelMatchesThePrototypeInEachLocale() {
-        assertEquals("Due Thu, Dec 31", formatDueLabel(thu31, today, completed = false, us))
-        assertEquals("Due Thu 31 Dec", formatDueLabel(thu31, today, completed = false, gb))
-        assertEquals("Due чт, 31.12", formatDueLabel(thu31, today, completed = false, bg))
-        assertEquals("Due Fri, Jan 1, 2027", formatDueLabel(fri1, today, completed = false, us), "another year")
-        assertEquals("Overdue · Dec 29, 2026", formatDueLabel(tue29, fri1, completed = false, us))
-        assertEquals("Overdue · 29.12.2026${NNBSP}г.", formatDueLabel(tue29, fri1, completed = false, bg))
-        assertEquals("Due today", formatDueLabel(thu31, thu31, completed = false, bg), "the app's words stay English")
+        assertEquals("Planned Thu, Dec 31", formatDueLabel(thu31, today, completed = false, us))
+        assertEquals("Planned Thu 31 Dec", formatDueLabel(thu31, today, completed = false, gb))
+        assertEquals("Planned чт, 31.12", formatDueLabel(thu31, today, completed = false, bg))
+        assertEquals("Planned Fri, Jan 1, 2027", formatDueLabel(fri1, today, completed = false, us), "another year")
+        assertEquals("Past planned day · Dec 29, 2026", formatDueLabel(tue29, fri1, completed = false, us))
+        assertEquals("Past planned day · 29.12.2026${NNBSP}г.", formatDueLabel(tue29, fri1, completed = false, bg))
+        assertEquals("Planned today", formatDueLabel(thu31, thu31, completed = false, bg), "the app's words stay English")
     }
 
     @Test
@@ -130,13 +130,13 @@ class AndroidTaskDateFormatTest {
         val label = compactDueLabel(task, RowDateStyle.WEEKDAY, today, bgNames, bg)!!
 
         assertEquals("чт", label.text)
-        assertEquals("Due четвъртък, 31 декември", label.spoken)
+        assertEquals("Planned четвъртък, 31 декември", label.spoken)
         assertEquals(
-            CompactDueLabel("Thu, Dec 31", "Due Thursday, December 31"),
+            CompactDueLabel("Thu, Dec 31", "Planned Thursday, December 31"),
             compactDueLabel(task, RowDateStyle.DATE, today, weekdayNames(Locale.US), us),
         )
         assertEquals(
-            CompactDueLabel("пт, 1.01.2027${NNBSP}г.", "Due петък, 1 януари 2027${NNBSP}г."),
+            CompactDueLabel("пт, 1.01.2027${NNBSP}г.", "Planned петък, 1 януари 2027${NNBSP}г."),
             compactDueLabel(task.copy(weekStart = null, dueDate = fri1), RowDateStyle.DATE, today, bgNames, bg),
         )
     }
@@ -150,7 +150,7 @@ class AndroidTaskDateFormatTest {
         assertEquals("четвъртък, 31 декември 2026${NNBSP}г.", formatEditorDate(thu31, bg))
         assertEquals("30.12.2026${NNBSP}г., 09:00", formatReminder(LocalDateTime(2026, 12, 30, 9, 0), bg, is24Hour = true))
         assertEquals(
-            "Deadline Thu, Dec 31 is outside Dec 7–13, 2026.",
+            "Planned day Thu, Dec 31 is outside Dec 7–13, 2026.",
             PlannerText.deadlineOutsideWeek(thu31, WeekStart.containing(today), AndroidWeekRangeFormat(Locale.US), us),
         )
     }
@@ -170,7 +170,7 @@ class AndroidTaskDateFormatTest {
 
         assertEquals(before, task, "formatting changes no stored value")
         assertEquals(3, texts.distinct().size, "each locale has its own text")
-        texts.forEach { assertTrue(it.first().startsWith("Due "), "the app's word stays English: $it") }
+        texts.forEach { assertTrue(it.first().startsWith("Planned "), "the app's word stays English: $it") }
     }
 
     @Test

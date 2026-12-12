@@ -259,7 +259,7 @@ class ListMigrationV5Test {
         TaskRepository(database, clock).getTask(id(1)) // forces the open and the migration
         databases.close(database)
 
-        assertEquals(9L, userVersion(name))
+        assertEquals(LATEST_SCHEMA_VERSION, userVersion(name))
         val reopened = databases.open(name)
         assertEquals(taskRows.sortedBy { it[0] }, reopened.v4Tasks())
         assertEquals(seriesRows.sortedBy { it[0] }, reopened.v4Series())
@@ -297,8 +297,8 @@ class ListMigrationV5Test {
         val list = assertIs<ListCreated>(lists.createList("Keep me", ListKind.CHECKLIST)).list
         lists.addItem(list.id, "Passport")
         databases.close(first)
-        // current schema version (9) + 1: a file written by a newer app version than this build knows
-        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 10") }
+        // current schema version (10) + 1: a file written by a newer app version than this build knows
+        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 11") }
 
         val newer = databases.open(name)
         val failure = assertFailsWith<IllegalStateException> { ListRepository(newer, clock).observeLists().let { awaitMatching(it) { true } } }
@@ -306,8 +306,8 @@ class ListMigrationV5Test {
 
         val reasons = generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.toList()
         assertTrue(
-            reasons.any { it.contains("from 10 to 9") && it.contains("migration", ignoreCase = true) },
-            "expected Room's missing-migration failure from 10 to 9 but got $reasons",
+            reasons.any { it.contains("from 11 to 10") && it.contains("migration", ignoreCase = true) },
+            "expected Room's missing-migration failure from 11 to 10 but got $reasons",
         )
         AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { connection ->
             fun count(sql: String) = connection.prepare(sql).use { statement ->
@@ -317,7 +317,7 @@ class ListMigrationV5Test {
             assertEquals(taskRows.size.toLong(), count("SELECT COUNT(*) FROM tasks"))
             assertEquals(1L, count("SELECT COUNT(*) FROM lists"))
             assertEquals(1L, count("SELECT COUNT(*) FROM list_items"))
-            assertEquals(10L, count("PRAGMA user_version"))
+            assertEquals(11L, count("PRAGMA user_version"), "the newer file keeps its version")
         }
     }
 }

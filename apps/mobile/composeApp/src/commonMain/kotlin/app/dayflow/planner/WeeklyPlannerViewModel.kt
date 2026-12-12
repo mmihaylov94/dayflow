@@ -25,6 +25,8 @@ import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeadlineConflicts
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RemovedSubtask
+import app.dayflow.task.RepeatEnd
+import app.dayflow.task.RepeatEndKind
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
@@ -36,6 +38,7 @@ import app.dayflow.task.TaskInputError
 import app.dayflow.task.TaskInputField
 import app.dayflow.task.TaskInputRejected
 import app.dayflow.task.TaskNotFound
+import app.dayflow.task.TaskPriority
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.TasksMoved
@@ -91,8 +94,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * every date check and after a save whose result repeats (F-3). Generation runs beside the week and due observations
  * and its failures are ignored (F-4): the next trigger retries.
  *
- * Beside the weekly planner (home) the ViewModel holds the other destinations: the Inbox and Profile tabs and, from the
- * Profile page, the review, the history and Lists ([PlannerTab], [WeeklyPlannerUiState.tab]). The Inbox and the review are observed
+ * Beside the weekly planner (home) the ViewModel holds the other destinations: the Backlog and Profile tabs and, from the
+ * Profile page, the review, the history and Lists ([PlannerTab], [WeeklyPlannerUiState.tab]). The Backlog and the review are observed
  * for its lifetime, the history only while it shows. Opening, selecting in and leaving the review writes nothing and
  * generates nothing (AC-40).
  *
@@ -195,7 +198,7 @@ class WeeklyPlannerViewModel(
     // Destinations
 
     /**
-     * The bottom bar's Inbox, Weekly or Profile: shows that tab. The selected week never changes (AC-79, AC-TF9), except
+     * The bottom bar's Backlog, Weekly or Profile: shows that tab. The selected week never changes (AC-79, AC-TF9), except
      * that tapping the active Weekly tab on another week shows the current week (AC-TF49); on the current week that tap
      * does nothing. Ignored while an editor, the details page or a dialog is open; while a picker, sheet or chooser is
      * open the tap never changes the week (AC-TF54) and keeps its earlier effect (an open week picker closes).
@@ -248,7 +251,7 @@ class WeeklyPlannerViewModel(
     /**
      * Back (toolbar or system) outside the editor (AC-TF10): an open week picker closes, keeping the week; the review,
      * the history and Lists' overview return to the Profile page; the Profile page returns to the last of Weekly and
-     * Inbox ([WeeklyPlannerUiState.listTab]); the Inbox tab returns to Weekly. On Weekly it does nothing (the platform
+     * Backlog ([WeeklyPlannerUiState.listTab]); the Backlog tab returns to Weekly. On Weekly it does nothing (the platform
      * handles Back there). The details page closes first, back to its origin. The selected week never changes. Ignored
      * while an editor is open.
      */
@@ -303,8 +306,8 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * The editor's Week "Change" (or "Schedule" for an Inbox task): opens the week picker in editor mode on the draft's
-     * week, or the current week for an Inbox task (AC-TF6). Ignored while saving or deleting.
+     * The editor's Week "Change" (or "Schedule" for a Backlog task): opens the week picker in editor mode on the draft's
+     * week, or the current week for a Backlog task (AC-TF6). Ignored while saving or deleting.
      */
     fun openEditorWeekPicker() {
         val editor = uiState.editor ?: return
@@ -372,7 +375,7 @@ class WeeklyPlannerViewModel(
         expandAndReveal(week, category, taskId)
     }
 
-    /** Re-observes the Inbox after a load failure; does nothing otherwise. */
+    /** Re-observes the Backlog after a load failure; does nothing otherwise. */
     fun retryInbox() {
         if (uiState.inbox != TaskListState.Failed) return
         uiState = uiState.copy(inbox = TaskListState.Loading)
@@ -393,7 +396,7 @@ class WeeklyPlannerViewModel(
         observeHistory()
     }
 
-    /** Opens or closes the Inbox's "Completed (N)" section. */
+    /** Opens or closes the Backlog's "Completed (N)" section. */
     fun toggleInboxCompletedExpanded() {
         uiState = uiState.copy(isInboxCompletedExpanded = !uiState.isInboxCompletedExpanded)
     }
@@ -422,7 +425,7 @@ class WeeklyPlannerViewModel(
 
     // Week chooser
 
-    /** An Inbox task's "Schedule": opens the week chooser for [task] on the current week. */
+    /** A Backlog task's "Schedule": opens the week chooser for [task] on the current week. */
     fun openScheduleChooser(task: Task) {
         if (uiState.editor != null || uiState.weekChooser != null) return
         syncToday()
@@ -523,7 +526,7 @@ class WeeklyPlannerViewModel(
     /**
      * Opens the task a reminder notification was tapped for (AC-47, D-64): first waits until the stored editor draft is
      * restored ([draftReady], AC-TF23c), then reads the task with [TaskOperations.getTask]. A missing task shows "This
-     * task no longer exists."; otherwise its week (or the Inbox) shows with its details page open, replacing another
+     * task no longer exists."; otherwise its week (or the Backlog) shows with its details page open, replacing another
      * task's details. An editor with unsaved changes on another task, or one restored from a draft, first asks "Discard
      * changes?", and the details open only after Discard; a clean editor on another task closes. An editor already open
      * on the task stays as it is, and one that is saving or deleting is left alone (the tap is ignored).
@@ -663,7 +666,7 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * Opens the Add task button's category chooser (the weekly planner's, or the Inbox's "Add to Inbox"). Ignored while
+     * Opens the Add task button's category chooser (the weekly planner's, or the Backlog's "Add to Backlog"). Ignored while
      * an editor is open.
      */
     fun openCategoryChooser() {
@@ -698,7 +701,7 @@ class WeeklyPlannerViewModel(
 
     /**
      * Opens a new-task editor for [category] (category-first creation): in the viewed week from the weekly planner
-     * (AC-15), with no week ("No week · Inbox") from the Inbox (AC-35). Title gets focus with the keyboard open
+     * (AC-15), with no week ("No week · Backlog") from the Backlog (AC-35). Title gets focus with the keyboard open
      * (AC-TF14a). Ignored while an editor or details page is open. Leaves the category's expansion unchanged.
      */
     fun startNewTask(category: Category) {
@@ -708,7 +711,7 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * A row tap (Weekly, the due overview, the Inbox or the history, AC-TF15): opens [task]'s details page over the
+     * A row tap (Weekly, the due overview, the Backlog or the history, AC-TF15): opens [task]'s details page over the
      * current screen, which stays as its origin. Ignored while an editor or details page is open or while [task]'s
      * delete is pending.
      */
@@ -744,7 +747,7 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * Opens the editor on [task]'s current values (week or Inbox, reminder included) without the details page, closing
+     * Opens the editor on [task]'s current values (week or Backlog, reminder included) without the details page, closing
      * as a plain editor does (expand-and-reveal or "Saved to…"). Repeat shows the task's rule only while its series
      * repeats after it (F-5). Ignored while an editor is open or while [task]'s delete is pending.
      */
@@ -993,7 +996,7 @@ class WeeklyPlannerViewModel(
     fun dismissContentRemoval() = updateEditor { it.copy(contentRemovalPrompt = null) }
 
     /**
-     * The week picker's "Move to Inbox" (editor mode): removes the week and closes the picker. Offered only while
+     * The week picker's "Move to Backlog" (editor mode): removes the week and closes the picker. Offered only while
      * [TaskEditorState.canMoveToInbox] (no repeat, never part of a series, AC-38); ignored otherwise.
      */
     fun moveEditorToInbox() {
@@ -1003,16 +1006,22 @@ class WeeklyPlannerViewModel(
         updateFields { it.copy(week = null) }
     }
 
-    /** Due date: today. The week is unchanged; ignored when today is outside the task's week (section 9). */
-    fun setDueToday() = setDueInWeek(uiState.today)
+    /**
+     * Planned day: today. The week is unchanged; ignored unless Today is a shortcut the editor shows
+     * ([plannedDayShortcuts], V2 B8).
+     */
+    fun setDueToday() = setDueByShortcut(DayShortcut.TODAY)
 
-    /** Due date: tomorrow. The week is unchanged; ignored when tomorrow is outside the task's week (section 9). */
-    fun setDueTomorrow() = setDueInWeek(uiState.today.plus(1, DateTimeUnit.DAY))
+    /** Planned day: tomorrow; ignored unless Tomorrow is a shortcut the editor shows ([plannedDayShortcuts], V2 B8). */
+    fun setDueTomorrow() = setDueByShortcut(DayShortcut.TOMORROW)
 
-    /** "Pick date": opens the date picker for the due date. Ignored while saving or deleting. */
+    /** "Pick date": opens the date picker for the planned day. Ignored while saving or deleting. */
     fun openDuePicker() = openDatePicker(DatePickerPurpose.Due)
 
-    /** The picker's confirmed [date]: the due date, or the reminder's date (its time picker opens next). */
+    /**
+     * The picker's confirmed [date]: the planned day, the repeat's end date (which selects "On date", V2), or the
+     * reminder's date (its time picker opens next).
+     */
     fun pickDate(date: LocalDate) {
         val editor = uiState.editor ?: return
         val purpose = editor.datePicker ?: return
@@ -1022,14 +1031,84 @@ class WeeklyPlannerViewModel(
             return
         }
         updateEditor { it.copy(datePicker = null) }
-        updateFields { it.copy(dueDate = date) }
+        if (purpose == DatePickerPurpose.RepeatEnd) {
+            updateFields { it.copy(repeatEndKind = RepeatEndKind.UNTIL, repeatUntil = date) }
+        } else {
+            updateFields { it.copy(dueDate = date) }
+        }
     }
 
-    /** Cancels the date picker. */
+    /** Cancels the date picker; an end kind that was waiting for its date stays as it was. */
     fun dismissDatePicker() = updateEditor { it.copy(datePicker = null) }
 
-    /** Removes the due date, also on a repeating task: a repeat needs a week, not a deadline (D-67). */
-    fun clearDueDate() = updateFields { it.copy(dueDate = null) }
+    /**
+     * Removes the planned day, also on a repeating task: a repeat needs a week, not a planned day (D-67). Its time goes
+     * with it (V2 B3): a time never exists without a day.
+     */
+    fun clearDueDate() = updateFields { it.copy(dueDate = null, plannedTime = null) }
+
+    /** Priority: High, Medium or Low (V2 U3). A change on an occurrence asks the save scope, like the title. */
+    fun selectPriority(priority: TaskPriority) = updateFields { it.copy(priority = priority) }
+
+    /** "Add time" or "Change": opens the planned time's picker; ignored without a planned day or while busy (V2 B3). */
+    fun openPlannedTimePicker() {
+        val editor = uiState.editor ?: return
+        if (editor.isBusy || editor.fields.dueDate == null) return
+        uiState = uiState.copy(editor = editor.copy(isPickingPlannedTime = true))
+    }
+
+    /**
+     * The planned time's picker confirmed [time], at minute precision. A wall-clock time on the planned day only: it may
+     * be in the past and schedules no reminder (V2 B4). Ignored without a planned day.
+     */
+    fun pickPlannedTime(time: LocalTime) {
+        val editor = uiState.editor ?: return
+        if (editor.isBusy) return
+        updateEditor { it.copy(isPickingPlannedTime = false) }
+        if (editor.fields.dueDate == null) return
+        updateFields { it.copy(plannedTime = LocalTime(time.hour, time.minute)) }
+    }
+
+    /** Cancels the planned time's picker; the time stays as it was. */
+    fun dismissPlannedTimePicker() = updateEditor { it.copy(isPickingPlannedTime = false) }
+
+    /** "Remove time": clears the planned time; the planned day stays. */
+    fun removePlannedTime() = updateFields { it.copy(plannedTime = null) }
+
+    /**
+     * Ends: Never, On date or After (V2 B9), ignored without a repeat. "On date" without a date yet opens the end's
+     * calendar first ([openRepeatEndPicker]); the end becomes "On date" only when a date is picked. "After" keeps the
+     * number typed before, if any.
+     */
+    fun selectRepeatEnd(kind: RepeatEndKind) {
+        val editor = uiState.editor ?: return
+        if (editor.isBusy || editor.fields.repeat == null) return
+        if (kind == RepeatEndKind.UNTIL && editor.fields.repeatUntil == null) {
+            openDatePicker(DatePickerPurpose.RepeatEnd)
+            return
+        }
+        updateFields { it.copy(repeatEndKind = kind) }
+    }
+
+    /**
+     * "Change" of the end date, or "On date" without a date: the calendar, which opens on the end date or else the
+     * series' first slot ([repeatEndPickerStart]). Ignored without a repeat.
+     */
+    fun openRepeatEndPicker() {
+        if (uiState.editor?.fields?.repeat == null) return
+        openDatePicker(DatePickerPurpose.RepeatEnd)
+    }
+
+    /**
+     * The "After" number as typed or pasted (F001 F1, D028, D031): [acceptedRepeatCountText] keeps every digit, trims
+     * surrounding whitespace, drops thousands separators (" 1,000 " is "1000"), and refuses any other edit as a whole
+     * (a sign, a decimal, inner spaces that are not thousands, letters, more than [MAX_COUNT_DIGITS] digits), so the
+     * field keeps its text and a number never turns into another one. Save refuses an empty field, 0 and anything above 999 ([TaskInputError.RepeatCountOutOfRange]).
+     */
+    fun updateRepeatCount(text: String) {
+        val digits = acceptedRepeatCountText(text) ?: return
+        updateFields { it.copy(repeatCountText = digits) }
+    }
 
     /**
      * Repeat: None ([rule] null), Daily or Weekly. Weekly keeps "Choose days" when it was chosen, otherwise it is Once per
@@ -1727,7 +1806,7 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * The task with [id] in the shown week's list or the due overview, or else in the Inbox, the review or the history;
+     * The task with [id] in the shown week's list or the due overview, or else in the Backlog, the review or the history;
      * null when none shows it.
      */
     private fun shownTask(id: TaskId): Task? {
@@ -1743,7 +1822,7 @@ class WeeklyPlannerViewModel(
 
     /**
      * Shows [destination] under the editor. Its tab ([PlannerDestination.tab]) becomes [WeeklyPlannerUiState.tab]: its
-     * own for Weekly, Inbox and Profile, Profile for the review, the history and Lists. Weekly and Inbox also become
+     * own for Weekly, Backlog and Profile, Profile for the review, the history and Lists. Weekly and Backlog also become
      * [WeeklyPlannerUiState.listTab]. The selected week never changes. Leaving the review clears its selection; the
      * history is observed only while it shows. The week picker, the details page, the category chooser and the week
      * chooser close (a running move keeps its chooser).
@@ -1912,7 +1991,7 @@ class WeeklyPlannerViewModel(
         }
     }
 
-    /** The week (null for the Inbox) the planner's lists last showed for each of [ids] it shows. */
+    /** The week (null for the Backlog) the planner's lists last showed for each of [ids] it shows. */
     private fun knownWeeks(ids: Set<TaskId>): Map<TaskId, WeekStart?> {
         val known = mutableMapOf<TaskId, WeekStart?>()
         val shown = uiState.review.loadedTasks + uiState.inbox.loadedTasks +
@@ -1954,22 +2033,33 @@ class WeeklyPlannerViewModel(
         }
     }
 
-    /** The editor values of [task] as stored; its subtasks load separately ([observeChecklist]). */
-    private fun fieldsOf(task: Task) = EditorFields(
-        title = task.title,
-        category = task.category,
-        notes = task.notes ?: "",
-        week = task.weekStart,
-        dueDate = task.dueDate,
-        repeat = initialRepeat(task),
-        reminderAt = task.reminderAt,
-        contentMode = task.contentMode,
-        weekdays = initialWeekdays(task),
-    )
+    /**
+     * The editor values of [task] as stored; its subtasks load separately ([observeChecklist]). The repeat end is the
+     * occurrence's end as seen from it ([initialRepeatEnd], V2 B13), shown only while it repeats after itself.
+     */
+    private fun fieldsOf(task: Task): EditorFields {
+        val end = initialRepeatEnd(task)
+        return EditorFields(
+            title = task.title,
+            category = task.category,
+            notes = task.notes ?: "",
+            week = task.weekStart,
+            dueDate = task.dueDate,
+            repeat = initialRepeat(task),
+            reminderAt = task.reminderAt,
+            contentMode = task.contentMode,
+            weekdays = initialWeekdays(task),
+            priority = task.priority,
+            plannedTime = task.plannedTime.takeIf { task.dueDate != null },
+            repeatEndKind = end.kind,
+            repeatUntil = (end as? RepeatEnd.OnDate)?.date,
+            repeatCountText = (end as? RepeatEnd.AfterCount)?.count?.toString() ?: "",
+        )
+    }
 
     /**
      * Shows [task] where it lives, then opens its details page (a reminder tap, D-64): its week on the weekly planner, or
-     * the Inbox; that tab is the page's origin. Any editor, details page, sheet or list dialog closes first.
+     * the Backlog; that tab is the page's origin. Any editor, details page, sheet or list dialog closes first.
      */
     private fun showInDetail(task: Task) {
         uiState = uiState.withEditorClosed().withDetailClosed().copy(deleteConfirmation = null, isCategoryChooserOpen = false)
@@ -2079,11 +2169,11 @@ class WeeklyPlannerViewModel(
         scheduleDraftWrite()
     }
 
-    /** Due date [date] (Today or Tomorrow), only when it falls in the task's week or the task has none (section 9). */
-    private fun setDueInWeek(date: LocalDate) {
-        val week = uiState.editor?.fields?.week
-        if (week != null && !week.contains(date)) return
-        updateFields { it.copy(dueDate = date) }
+    /** The planned day of [shortcut], only while the editor shows it ([plannedDayShortcuts], V2 B8). */
+    private fun setDueByShortcut(shortcut: DayShortcut) {
+        val editor = uiState.editor ?: return
+        if (shortcut !in plannedDayShortcuts(editor.fields.week, uiState.today)) return
+        updateFields { it.copy(dueDate = shortcut.date(uiState.today)) }
     }
 
     /** The U-2 question for [editor]'s Save: the mode not being saved holds content; null when it holds none. */
@@ -2213,9 +2303,9 @@ class WeeklyPlannerViewModel(
 
     /**
      * Closes the editor after storage confirmed [saved] (F-8). Into the viewed week on the weekly planner: expands its
-     * category and reveals it. Into another week (or any week from the Inbox, review or history): offers "Saved to…"
-     * with Show only for a new task or when the editor changed the week ([weekChanged]). Into the Inbox from anywhere
-     * but the Inbox, under the same condition: offers "Saved to Inbox." with Show (AC-35). Otherwise (for example an edit
+     * category and reveals it. Into another week (or any week from the Backlog, review or history): offers "Saved to…"
+     * with Show only for a new task or when the editor changed the week ([weekChanged]). Into the Backlog from anywhere
+     * but the Backlog, under the same condition: offers "Saved to Backlog." with Show (AC-35). Otherwise (for example an edit
      * opened from the due overview) it closes quietly and leaves the viewed week alone. An editor opened from the
      * details page ([fromDetail]) returns to it showing [saved], with "Saved to…" only when the week changed. A saved
      * task that repeats then prepares occurrences (F-3).
@@ -2420,6 +2510,12 @@ class WeeklyPlannerViewModel(
             weekdays = fields.weekdays,
             reminderAt = fields.reminderAt,
             moreExpanded = editor.moreExpanded,
+            // V2: always non-null, so a null priority or end kind only ever means a v9 draft (B17).
+            priority = fields.priority,
+            plannedTime = fields.plannedTime.takeIf { fields.dueDate != null },
+            repeatEndKind = if (fields.repeat == null) RepeatEndKind.NEVER else fields.repeatEndKind,
+            repeatUntil = fields.repeatUntil,
+            repeatCount = fields.repeatCount,
             initialCategory = editor.initial.category,
             initialWeekStart = editor.initial.week,
             updatedAt = clock.now(),
@@ -2519,7 +2615,7 @@ class WeeklyPlannerViewModel(
             contentMode = draft.contentMode,
             subtasks = draft.items,
             weekdays = draft.weekdays,
-        )
+        ).withV2From(draft, task)
         if (task == null) {
             openEditor(
                 target = EditorTarget.New,
@@ -2557,13 +2653,35 @@ class WeeklyPlannerViewModel(
     }
 }
 
+/**
+ * [this] restored draft's fields with the V2 values of [draft] (B17). A v10 draft carries them all. A v9 draft (null
+ * priority and end kind) inherits them so an unchanged legacy edit is no change: the stored [task]'s priority, or Medium
+ * for a new task; its time; and its occurrence's end, or Never. The draft's own until date and count are kept beside an
+ * inherited end only when the draft has them.
+ */
+internal fun EditorFields.withV2From(draft: EditorDraft, task: Task?): EditorFields {
+    // Every v10 write stores a priority and an end kind, so either being null marks a v9 draft.
+    val legacy = draft.priority == null || draft.repeatEndKind == null
+    val storedEnd = task?.let(::initialRepeatEnd) ?: RepeatEnd.Never
+    return copy(
+        priority = draft.priority ?: task?.priority ?: TaskPriority.MEDIUM,
+        plannedTime = (if (legacy) draft.plannedTime ?: task?.plannedTime else draft.plannedTime)
+            .takeIf { dueDate != null },
+        repeatEndKind = draft.repeatEndKind ?: storedEnd.kind,
+        repeatUntil = draft.repeatUntil ?: (storedEnd as? RepeatEnd.OnDate)?.date?.takeIf { legacy },
+        repeatCountText = (draft.repeatCount ?: (storedEnd as? RepeatEnd.AfterCount)?.count?.takeIf { legacy }?.toLong())
+            ?.toString()
+            ?: "",
+    )
+}
+
 /** How long the editor waits after its last change before writing its draft (section D, point 1). */
 internal val DRAFT_DEBOUNCE = 400.milliseconds
 
 /** Whether [this] field's control is inside the editor's More section, which a failed save opens first (AC-TF17). */
 private val TaskInputField.isInMore: Boolean
     get() = this == TaskInputField.WEEK || this == TaskInputField.WEEKDAYS || this == TaskInputField.DUE_DATE ||
-        this == TaskInputField.REMINDER
+        this == TaskInputField.TIME || this == TaskInputField.REPEAT_END || this == TaskInputField.REMINDER
 
 private data class WeekRequest(val week: WeekStart, val generation: Long)
 

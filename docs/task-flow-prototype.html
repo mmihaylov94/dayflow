@@ -59,12 +59,18 @@
 #rows .subrow:has([data-sub=""]){border:0;margin-top:4px;background:#f7f4f6;border-radius:8px}
 #rows .subinput{flex:1;min-width:0;height:48px;margin:0;border:0;background:transparent}
 .subremove{color:var(--error)}.subremove svg{width:17px;height:17px}
+.prioritypills{margin:-4px 0 14px}.prioritypills .choice{margin-bottom:0}.timeactions{display:flex;gap:6px}
+.prio.high{color:var(--primary)}.prio.low{color:var(--muted)}.detailprio svg{width:16px;height:16px;margin:0 4px 0 0;vertical-align:-3px}
+.endcount{display:flex;align-items:center;gap:10px;margin:4px 0 2px}.endcount input{width:76px;border:1px solid var(--outline);border-radius:8px;padding:10px 12px;font:400 16px/1.35 Roboto,"Segoe UI",sans-serif;text-align:center}
 </style></head>
 <body><main class="workspace"><aside class="rail"><div class="brand"><svg viewBox="0 0 160 160" aria-hidden="true"><rect width="160" height="160" fill="#553249"/><path transform="translate(80 80)" d="M-42,-21 H42 M-42,0 H7 M-42,21 H-15 M9,13 L19,23 L42,-2" fill="none" stroke="#f8eef3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>Dayflow</div><div><h1>Task flows</h1><p id="guide"></p></div><nav class="screenlinks" aria-label="Prototype starting screens" id="shortcuts"></nav><button class="reset" data-act="reset"></button></aside>
 <section class="stage" aria-label="Interactive Android preview"><div class="device" id="device"><div class="status" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 44 14"><path d="M1 3Q7 -1 13 3L7 11Z M16 11L26 2V11Z M33 3h8v9h-8z M35 1h4v2h-4z"/></svg></div><header class="top" id="top"></header><div class="surface" id="surface"><div class="body" id="body"></div><div class="bottom-controls"><div id="feedback" role="status" hidden></div><div id="actions"></div></div></div><div class="sysnav" aria-hidden="true"></div><div id="modal"></div><span class="sr" id="announce" aria-live="polite"></span></div></section></main>
 <script>
 'use strict';
 const paths={"Add":"M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z","Check":"M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z","ChevronLeft":"M15.41,7.41L14,6l-6,6 6,6 1.41,-1.41L10.83,12z","ChevronRight":"M10,6L8.59,7.41 13.17,12l-4.58,4.59L10,18l6,-6z","Delete":"M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z","ExpandMore":"M16.59,8.59L12,13.17 7.41,8.59 6,10l6,6 6,-6z","Reopen":"M12.5,8c-2.65,0 -5.05,0.99 -6.9,2.6L2,7v9h9l-3.62,-3.62c1.39,-1.16 3.16,-1.88 5.12,-1.88 3.54,0 6.55,2.31 7.6,5.5l2.37,-0.78C21.08,11.03 17.15,8 12.5,8z","Today":"M19,3h-1L18,1h-2v2L8,3L8,1L6,1v2L5,3c-1.11,0 -1.99,0.9 -1.99,2L3,19c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2L21,5c0,-1.1 -0.9,-2 -2,-2zM19,19L5,19L5,8h14v11zM7,10h5v5L7,15z","Inbox":"M19,3H4.99c-1.11,0 -1.98,0.89 -1.98,2L3,19c0,1.1 0.88,2 1.99,2H19c1.1,0 2,-0.9 2,-2V5c0,-1.11 -0.9,-2 -2,-2zM19,15h-4c0,1.66 -1.35,3 -3,3s-3,-1.34 -3,-3H4.99V5H19v10z","Notifications":"M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32L13.5,4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.63,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z","MoreVert":"M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z","Close":"M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z","Profile":"M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM7.07,18.28c0.43,-0.9 3.05,-1.78 4.93,-1.78s4.51,0.88 4.93,1.78C15.57,19.36 13.86,20 12,20s-3.57,-0.64 -4.93,-1.72zM18.36,16.83c-1.43,-1.74 -4.9,-2.33 -6.36,-2.33s-4.93,0.59 -6.36,2.33C4.62,15.49 4,13.82 4,12c0,-4.41 3.59,-8 8,-8s8,3.59 8,8c0,1.82 -0.62,3.49 -1.64,4.83zM12,6c-1.94,0 -3.5,1.56 -3.5,3.5S10.06,13 12,13s3.5,-1.56 3.5,-3.5S13.94,6 12,6zM12,11c-0.83,0 -1.5,-0.67 -1.5,-1.5S11.17,8 12,8s1.5,0.67 1.5,1.5S12.83,11 12,11z","Weekly":"M20,4H4C2.9,4 2,4.9 2,6v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6C22,4.9 21.1,4 20,4zM13,6h2.5v12H13V6zM11,18H8.5V6H11V18zM4,6h2.5v12H4V6zM20,18h-2.5V6H20V18z","Unavailable":"M12,2C6.47,2 2,6.47 2,12c0,5.53 4.47,10 10,10s10,-4.47 10,-10C22,6.47 17.53,2 12,2zM12,20c-4.42,0 -8,-3.58 -8,-8c0,-4.42 3.58,-8 8,-8s8,3.58 8,8C20,16.42 16.42,20 12,20z","ArrowBack":"M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z","Work":"M14,6L14,4h-4v2h4zM4,8v11h16L20,8L4,8zM20,6c1.11,0 2,0.89 2,2v11c0,1.11 -0.89,2 -2,2L4,21c-1.11,0 -2,-0.89 -2,-2l0.01,-11c0,-1.11 0.88,-2 1.99,-2h4L8,4c0,-1.11 0.89,-2 2,-2h4c1.11,0 2,0.89 2,2v2h4z","Eco":"M6.05,8.05c-2.73,2.73-2.73,7.17,0,9.9C7.42,19.32,9.21,20,11,20s3.58-0.68,4.95-2.05C19.43,14.47,20,4,20,4 S9.53,4.57,6.05,8.05z M14.54,16.54C13.59,17.48,12.34,18,11,18c-0.89,0-1.73-0.25-2.48-0.68c0.92-2.88,2.62-5.41,4.88-7.32 c-2.63,1.36-4.84,3.46-6.37,6c-1.48-1.96-1.35-4.75,0.44-6.54C9.21,7.72,14.04,6.65,17.8,6.2C17.35,9.96,16.28,14.79,14.54,16.54z","Event":"M19,4h-1L18,2h-2v2L8,4L8,2L6,2v2L5,4c-1.11,0 -1.99,0.9 -1.99,2L3,20c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2L21,6c0,-1.1 -0.9,-2 -2,-2zM19,20L5,20L5,10h14v10zM19,8L5,8L5,6h14v2zM12,13h5v5h-5z","ShoppingCart":"M15.55,13c0.75,0 1.41,-0.41 1.75,-1.03l3.58,-6.49c0.37,-0.66 -0.11,-1.48 -0.87,-1.48L5.21,4l-0.94,-2L1,2v2h2l3.6,7.59 -1.35,2.44C4.52,15.37 5.48,17 7,17h12v-2L7,15l1.1,-2h7.45zM6.16,6h12.15l-2.76,5L8.53,11L6.16,6zM7,18c-1.1,0 -1.99,0.9 -1.99,2S5.9,22 7,22s2,-0.9 2,-2 -0.9,-2 -2,-2zM17,18c-1.1,0 -1.99,0.9 -1.99,2s0.89,2 1.99,2 2,-0.9 2,-2 -0.9,-2 -2,-2z","AutoAwesome":"M19,9l1.25,-2.75l2.75,-1.25l-2.75,-1.25l-1.25,-2.75l-1.25,2.75l-2.75,1.25l2.75,1.25zM19,15l-1.25,2.75l-2.75,1.25l2.75,1.25l1.25,2.75l1.25,-2.75l2.75,-1.25l-2.75,-1.25zM11.5,9.5L9,4L6.5,9.5L1,12l5.5,2.5L9,20l2.5,-5.5L17,12L11.5,9.5zM9.99,12.99L9,15.17l-0.99,-2.18L5.83,12l2.18,-0.99L9,8.83l0.99,2.18L12.17,12L9.99,12.99z","FitnessCenter":"M20.57,14.86L22,13.43 20.57,12 17,15.57 8.43,7 12,3.43 10.57,2 9.14,3.43 7.71,2 5.57,4.14 4.14,2.71 2.71,4.14l1.43,1.43L2,7.71l1.43,1.43L2,10.57 3.43,12 7,8.43 15.57,17 12,20.57 13.43,22l1.43,-1.43L16.29,22l2.14,-2.14 1.43,1.43 1.43,-1.43 -1.43,-1.43L22,16.29l-1.43,-1.43z"};
+
+paths.ArrowUpward="M4,12l1.41,1.41L11,7.83V20h2V7.83l5.58,5.59L20,12l-8,-8 -8,8z";
+paths.ArrowDownward="M20,12l-1.41,-1.41L13,16.17V4h-2v12.17l-5.58,-5.59L4,12l8,8 8,-8z";
 
 const categories = ['Work Tasks','Personal Development','Events','Shopping','Random','Fitness'];
 const categoryIcons = ['Work','Eco','Event','ShoppingCart','AutoAwesome','FitnessCenter'];
@@ -85,22 +91,43 @@ const iso = d => [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(
 const date = s => new Date(s+'T12:00:00');
 const addDays = (s,n) => {const d=date(s); d.setDate(d.getDate()+n); return iso(d)};
 const monday = s => addDays(s,-((date(s).getDay()+6)%7));
-const today = iso(new Date()), current = monday(today);
+// Review aid: ?today=YYYY-MM-DD previews another day, for example a Sunday for the Planned day shortcuts.
+const todayParam=new URLSearchParams(location.search).get('today');
+const today = /^\d{4}-\d\d-\d\d$/.test(todayParam||'')&&!isNaN(date(todayParam))?todayParam:iso(new Date()), current = monday(today);
 const fmt = (s,options) => date(s).toLocaleDateString(undefined,options);
 const weekRangeFormat = new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short',year:'numeric'});
 function range(w) {
   return weekRangeFormat.formatRange(date(w),date(addDays(w,6)));
 }
 const item = (title,checked=false) => ({id:uid(),title,checked,auto:false});
-const baseTask = (id,title,cat,week) => ({id,title,cat,week,mode:'notes',notes:'',items:[],due:'',reminder:'',repeat:'None',weekly:'any',days:[],done:false,completed:'',series:null,slot:null});
+// `due` is the planned day and `time` its optional wall-clock time (HH:mm, only with a day). `end` is the
+// repeat end being edited: {kind:'never'|'until'|'count', until:'YYYY-MM-DD', count:'as typed'}.
+const baseTask = (id,title,cat,week) => ({id,title,cat,week,mode:'notes',notes:'',items:[],due:'',reminder:'',repeat:'None',weekly:'any',days:[],done:false,completed:'',series:null,slot:null,priority:'medium',time:'',end:{kind:'never'}});
 function seed() {
   const t=(id,title,cat,w=current,extra={})=>({...baseTask(id,title,cat,w),...extra});
   return {tasks:[
-    t('brief','Review the project brief',0,current,{notes:'Check the open questions before the client call.',due:today}),
+    t('brief','Review the project brief',0,current,{notes:'Check the open questions before the client call.',due:today,priority:'high',time:'17:00'}),
+    t('standup','Send the status update',0,current,{due:today,time:'09:00'}),
     t('shop','Thursday shop',3,current,{mode:'subtasks',items:[item('Bread',true),item('Eggs'),item('Coffee')],due:addDays(current,3)}),
     t('stretch','Weekly stretch',5,current,{notes:'Ten minutes of stretching after a strength session.'}),
-    t('idea','Try a new walking route',4,null),t('archive','Sort the reference photos',0,addDays(current,-7),{due:addDays(current,-3)}),t('reading','Read the sample chapter',1,addDays(current,-7))
-  ],series:[]};
+    t('idea','Try a new walking route',4,null,{priority:'low'}),t('archive','Sort the reference photos',0,addDays(current,-7),{due:addDays(current,-3)}),t('reading','Read the sample chapter',1,addDays(current,-7))
+  ],series:[],v2:true};
+}
+const priorities=[['high','High'],['medium','Medium'],['low','Low']];
+const priorityRank={high:0,medium:1,low:2};
+const priorityLabel=t=>t.priority==='high'?'High priority':t.priority==='low'?'Low priority':'';
+// The details page names every priority, Medium included; the row's arrow (decorative) leads High and Low.
+const priorityDetail=t=>{const p=t.priority||'medium';return (p==='high'?icon('ArrowUpward','prio high'):p==='low'?icon('ArrowDownward','prio low'):'')+esc(priorities.find(([v])=>v===p)[1]+' priority')};
+// Medium shows nothing; the marker is decorative and the spoken text joins the row's label.
+const priorityMarker=t=>t.priority==='high'?icon('ArrowUpward','bell prio high'):t.priority==='low'?icon('ArrowDownward','bell prio low'):'';
+const spoken=(title,t)=>[title,priorityLabel(t)].filter(Boolean).join(', ');
+// Planned times follow the device's 12- or 24-hour setting.
+const clock=time=>time?new Date('2000-01-01T'+time).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}):'';
+function normalizeTask(t){
+  if(!t)return t;
+  t.priority??='medium';t.time??='';t.end??={kind:'never'};
+  if(!t.due)t.time='';
+  return t;
 }
 const dataKey='dayflow-design-task-flows-v1', draftKey=dataKey+'-draft';
 const pendingWrites=new Map();
@@ -113,6 +140,10 @@ function write(key,v){
 }
 let db=read(dataKey)||seed();
 db.lists??=defaultLists();
+// Upgrade data saved by the v1.1 prototype: Medium, no time, Never. A stopped series kept an exclusive `until`.
+if(!db.v2){for(const rule of db.series)if(rule.until)rule.until=addDays(rule.until,-1);db.v2=true}
+for(const t of db.tasks)normalizeTask(t);
+for(const rule of db.series){normalizeTask(rule.blueprint);rule.endCount??=null;rule.next??=null}
 function persist(){write(dataKey,db)}
 let listId=null,reviewSelection=new Set(),importSelection=new Set(),listDone=false,showCompleted=false,toast=null;
 let reminderAccess={notifications:false,exact:false};
@@ -123,16 +154,24 @@ function notice(message,target=null){toast={message,target};announce(message);re
 function offsetDays(a,b){return Math.round((date(b)-date(a))/86400000)}
 function shiftTime(value,days){return value?addDays(value.slice(0,10),days)+value.slice(10):''}
 function occurrenceDate(t){return t.occurrence||addDays(t.week,typeof t.slot==='number'?t.slot:0)}
+const seriesById=id=>db.series.find(s=>s.id===id);
+// Later pieces of a split chain, oldest first.
+function laterPieces(rule){const out=[];for(let q=seriesById(rule?.next);q&&!out.includes(q);q=seriesById(q.next))out.push(q);return out}
+// Cut a series back so its last occurrence is the day before [task]. The chain stops there; completed rows stay.
+// A cut-back piece reads as a date end, never a count.
 function truncateSeries(task){
-  const cutoff=occurrenceDate(task),rule=db.series.find(s=>s.id===task.series);
-  if(rule)rule.until=cutoff;
-  db.tasks=db.tasks.filter(t=>t.id===task.id||t.series!==task.series||occurrenceDate(t)<cutoff||t.done);
+  const cutoff=occurrenceDate(task),rule=seriesById(task.series);
+  const later=rule?laterPieces(rule):[];
+  for(const q of later){q.until=addDays(cutoff,-1);q.endCount=null}
+  if(rule){rule.until=addDays(cutoff,-1);rule.endCount=null;rule.next=null}
+  const ids=new Set(later.map(q=>q.id));
+  db.tasks=db.tasks.filter(t=>t.id===task.id||t.done||!(t.series===task.series&&occurrenceDate(t)>=cutoff||ids.has(t.series)));
 }
 function taskLinkDone(t){for(const l of db.lists)for(const i of l.items)if(i.taskId===t.id)i.checked=t.done}
 
 persist();
 let week=current, page='weekly', tab='weekly', origin='weekly', active=null, draft=null, editingId=null, before='', more=false;
-let expanded={}, modal=null, error='', editingFrom='weekly', guideKey='', focusAfterModal=null;
+let expanded={}, modal=null, error='', errorAt='', editingFrom='weekly', guideKey='', focusAfterModal=null;
 let removedSubtasks=[];
 const returnToList=()=>show(origin);
 function nextSlots(rule){return rule.repeat==='Daily'?[0,1,2,3,4,5,6]:rule.weekly==='days'?rule.days:['week']}
@@ -143,7 +182,8 @@ function ensureWeek(w){
     for(const slot of nextSlots(rule)){
       const day=addDays(w,slot==='week'?0:slot);
       const effective=slot==='week'&&w===rule.start?(rule.first||day):day;
-      if(rule.first&&effective<rule.first||rule.until&&effective>=rule.until||rule.preserved?.includes(effective))continue;
+      // `until` is the inclusive last occurrence date. It limits occurrence dates, never planned days.
+      if(rule.first&&effective<rule.first||rule.until&&effective>rule.until||rule.preserved?.includes(effective))continue;
       const id=rule.anchorDay===effective&&rule.anchorId?rule.anchorId:rule.id+'/'+w+'/'+slot;
       if(rule.skipped?.includes(id)||db.tasks.some(t=>t.id===id))continue;
       const t={...clone(rule.blueprint),id,week:w,series:rule.id,slot,done:false,completed:'',due:'',reminder:''};
@@ -153,6 +193,8 @@ function ensureWeek(w){
         const proposed=addDays(rule.blueprint.due,delta);
         t.due=proposed<w?w:proposed>addDays(w,6)?addDays(w,6):proposed;
       }
+      // Priority comes from the template; the time only travels with a planned day.
+      t.time=t.due?rule.blueprint.time||'':'';
       t.reminder=shiftTime(rule.blueprint.reminder,t.due?offsetDays(rule.blueprint.due,t.due):delta);
       t.items=t.items.map(i=>item(i.title));
       db.tasks.push(t);
@@ -162,9 +204,51 @@ function ensureWeek(w){
 }
 function recurrence(t){
   if(t.repeat==='None')return '';
-  if(t.repeat==='Daily')return 'Every day';
-  if(t.weekly==='days')return 'Weekly · '+t.days.map(i=>weekdays[i]).join(', ');
-  return 'Once per week';
+  const end=chainEnd(seriesById(t.series));
+  const suffix=end?' · ends '+fmt(end,{weekday:'short',day:'numeric',month:'short'}):'';
+  if(t.repeat==='Daily')return 'Every day'+suffix;
+  if(t.weekly==='days')return 'Weekly · '+t.days.map(i=>weekdays[i]).join(', ')+suffix;
+  return 'Once per week'+suffix;
+}
+// Occurrence dates of one series piece in from..through (inclusive), on the generation grid used by ensureWeek.
+function slotDates(rule,from,through,limit=Infinity){
+  const out=[],first=rule.first||rule.start,start=from>first?from:first;
+  for(let w=monday(start);w<=through&&out.length<limit;w=addDays(w,7)){
+    for(const slot of nextSlots(rule)){
+      const day=slot==='week'?(w===monday(first)?first:w):addDays(w,slot);
+      if(day>=start&&day<=through&&out.length<limit)out.push(day);
+    }
+  }
+  return out;
+}
+// The Nth slot counted from the first slot (n=1 is the first slot itself).
+function nthSlot(rule,first,n){
+  const days=slotDates({...rule,first},first,addDays(first,7*(n+1)),n);
+  return days[n-1];
+}
+// The chain's inclusive last occurrence date, or null when it never ends.
+function chainEnd(rule){if(!rule)return null;const last=laterPieces(rule).at(-1)||rule;return last.until||null}
+// The repeat end as seen from an occurrence: a count end becomes the slots left, including this one.
+function endAsSeen(t){
+  const rule=seriesById(t.series);
+  if(!rule)return clone(t.end||{kind:'never'});
+  const later=laterPieces(rule),last=later.at(-1)||rule;
+  if(!last.until)return {kind:'never'};
+  if(!last.endCount)return {kind:'until',until:last.until};
+  const left=slotDates(rule,occurrenceDate(t),rule.until).length+later.reduce((n,q)=>n+slotDates(q,q.first,q.until).length,0);
+  return {kind:'count',count:String(left),until:last.until};
+}
+function endKey(e){return !e||e.kind==='never'?'never':e.kind==='until'?'until:'+e.until:'count:'+String(e.count).trim()}
+// Where a new series (or the piece a split starts) places this task: its week, slot and occurrence date S.
+function placement(t,splitDate){
+  const slots=nextSlots(t);
+  let w=t.week,shift=0;
+  const anchor=splitDate&&monday(splitDate)===w?splitDate:w;
+  const min=(date(anchor).getDay()+6)%7;
+  const preferred=t.due?(date(t.due).getDay()+6)%7:min;
+  let slot=slots.includes(preferred)&&preferred>=min?preferred:slots.find(n=>n==='week'||n>=min);
+  if(slot===undefined){w=addDays(w,7);slot=slots[0];shift=7}
+  return {week:w,slot,shift,occurrence:slot==='week'?anchor:addDays(w,slot)};
 }
 function setDone(t,done,cascade){
   t.done=done;t.completed=done?new Date().toISOString():'';taskLinkDone(t);
@@ -173,25 +257,31 @@ function setDone(t,done,cascade){
 function repeatChanged(a,b){
   return a.repeat!==b.repeat||a.repeat==='Weekly'&&(a.weekly!==b.weekly||a.weekly==='days'&&a.days.join()!==b.days.join());
 }
+// A repeat end change is a rule change: "This occurrence" cannot make it.
+function endChanged(old,t){return !!old?.series&&t.repeat!=='None'&&endKey(endAsSeen(old))!==endKey(t.end)}
 function saveTask(t,scope){
   const old=taskById(editingId);
-  let splitDate=null,preserved=[];
+  let splitDate=null,preserved=[],previous=null;
   if(old?.series&&scope==='following'){
-    splitDate=occurrenceDate(old);
+    splitDate=occurrenceDate(old);previous=seriesById(old.series);
+    const pieces=new Set([old.series,...(previous?laterPieces(previous).map(q=>q.id):[])]);
+    preserved=db.tasks.filter(x=>pieces.has(x.series)&&x.done&&x.id!==old.id).map(occurrenceDate);
     truncateSeries(old);
-    preserved=db.tasks.filter(x=>x.series===old.series&&x.done&&x.id!==old.id).map(occurrenceDate);
     t.series=null;t.slot=null;delete t.occurrence;
   }
   if(t.repeat!=='None'&&!t.series){
-    const slots=nextSlots(t);
-    const anchor=splitDate && monday(splitDate)===t.week?splitDate:t.week;
-    const min=(date(anchor).getDay()+6)%7;
-    const preferred=t.due?(date(t.due).getDay()+6)%7:min;
-    let slot=slots.includes(preferred)&&preferred>=min?preferred:slots.find(n=>n==='week'||n>=min);
-    if(slot===undefined){t.week=addDays(t.week,7);slot=slots[0];if(t.due)t.due=addDays(t.due,7);t.reminder=shiftTime(t.reminder,7)}
-    t.slot=slot;t.occurrence=slot==='week'?anchor:addDays(t.week,slot);t.series=uid();
-    const first=splitDate?t.occurrence:t.week;
-    db.series.push({id:t.series,start:t.week,first,anchorId:t.id,anchorDay:t.occurrence,preserved,repeat:t.repeat,weekly:t.weekly,days:t.days.slice(),blueprint:clone(t)});
+    const place=placement(t,splitDate);
+    if(place.shift){t.week=place.week;if(t.due)t.due=addDays(t.due,7);t.reminder=shiftTime(t.reminder,7)}
+    t.slot=place.slot;t.occurrence=place.occurrence;t.series=uid();
+    // Never keeps the first-week backfill (D-67). With an end, the series starts at this task's slot S (U2).
+    const limited=t.end.kind!=='never';
+    const first=splitDate||limited?t.occurrence:t.week;
+    const rule={id:t.series,start:t.week,first,anchorId:t.id,anchorDay:t.occurrence,preserved,repeat:t.repeat,weekly:t.weekly,days:t.days.slice(),until:null,endCount:null,next:null};
+    if(t.end.kind==='until')rule.until=t.end.until;
+    if(t.end.kind==='count'){rule.endCount=Number(t.end.count);rule.until=nthSlot(rule,t.occurrence,rule.endCount)}
+    rule.blueprint=clone(t);
+    if(previous)previous.next=rule.id;
+    db.series.push(rule);
   }
   const pos=db.tasks.findIndex(x=>x.id===t.id);
   if(pos<0)db.tasks.push(t);else db.tasks[pos]=t;
@@ -204,8 +294,9 @@ function begin(t=null,cat=null,openMore=false){
   removedSubtasks=[];
   editingFrom=page;
   editingId=t?.id||null;
-  draft=t?clone(t):baseTask(uid(),'',cat,tab==='inbox'?null:week);
-  before=JSON.stringify(draft);more=openMore;error='';page='editor';modal=null;
+  draft=t?normalizeTask(clone(t)):baseTask(uid(),'',cat,tab==='inbox'?null:week);
+  if(t?.series)draft.end=endAsSeen(t);
+  before=JSON.stringify(draft);more=openMore;error='';errorAt='';page='editor';modal=null;
   draftCache();render();
   if(!t)$('title').focus();
 }
@@ -216,7 +307,7 @@ function cancelEdit(){
 }
 function discard(){const dest=editingFrom;endDraft();show(dest)}
 function show(p){
-  page=p;modal=null;error='';toast=null;
+  page=p;modal=null;error='';errorAt='';toast=null;
   if(p==='weekly'||p==='inbox'){tab=p;origin=p;if(p==='weekly')ensureWeek(week)}
   render();
 }
@@ -246,28 +337,38 @@ function checkItem(id){
 }
 function commit(confirmed=false,scope=null){
   const t=clone(draft);t.title=t.title.trim();t.items=t.items.filter(i=>i.title.trim()).map(i=>({...i,title:i.title.trim()}));
-  let invalid='';
+  if(!t.due)t.time='';
+  if(t.repeat==='None')t.end={kind:'never'};
+  const stored=taskById(editingId);
+  let invalid='';errorAt='';
   if(!t.title){invalid='title';error='Enter a title.'}
   else if(t.cat===null){invalid='cat';error='Choose a category.'}
   else if(t.repeat!=='None'&&!t.week){invalid='week';error='Choose a week for this repeating task.'}
   else if(t.repeat==='Weekly'&&t.weekly==='days'&&!t.days.length){invalid='weekdays';error='Choose at least one weekday.'}
-  else if(t.week&&t.due&&monday(t.due)!==t.week){invalid='due';error='Choose a deadline within the assigned week.'}
-  else if(t.reminder && t.reminder!==taskById(editingId)?.reminder && new Date(t.reminder)<=new Date()){invalid='reminder';error='Choose a time in the future.'}
-  else if(t.repeat!=='None'&&t.due&&t.reminder&&Math.abs(offsetDays(t.due,t.reminder.slice(0,10)))>6){invalid='reminder';error='Choose a reminder within six days of the deadline.'}
+  else if(t.week&&t.due&&monday(t.due)!==t.week){invalid='due';error='Choose a planned day within the assigned week.'}
+  else if(t.end.kind==='count'&&!(/^\d+$/.test(String(t.end.count).trim())&&Number(t.end.count)>=1&&Number(t.end.count)<=999)){invalid='end-count';errorAt='end';error='Enter a number from 1 to 999.'}
+  else if(t.end.kind==='until'&&(!stored?.series||endChanged(stored,t)||repeatChanged(stored,t))){
+    // The first slot S is this task's own slot: where a new series or the split piece starts.
+    const first=placement(t,stored?.series?occurrenceDate(stored):null).occurrence;
+    if(t.end.until<first){invalid='end-date';errorAt='end';error='Choose an end on or after '+fmt(first,{dateStyle:'full'})+'.'}
+  }
+  if(!invalid&&t.reminder && t.reminder!==stored?.reminder && new Date(t.reminder)<=new Date()){invalid='reminder';error='Choose a time in the future.'}
+  else if(!invalid&&t.repeat!=='None'&&t.due&&t.reminder&&Math.abs(offsetDays(t.due,t.reminder.slice(0,10)))>6){invalid='reminder';error='Choose a reminder within six days of the planned day.'}
   if(invalid){if(!['title','cat'].includes(invalid))more=true;render();$(invalid)?.focus();return}
+  if(t.end.kind==='count')t.end.count=String(Number(t.end.count));
   if(!confirmed && ((t.mode==='notes'&&t.items.length)||(t.mode==='subtasks'&&t.notes.trim()))){openModal({type:'switch'});return}
   if(t.mode==='notes')t.items=[];else t.notes='';
   if(t.done&&t.items.some(i=>!i.checked))setDone(t,false,false);
   const old=taskById(editingId);
   if(old?.series&&!scope){
-    const changedRule=repeatChanged(old,t);
-    const changedContent=['title','cat','mode','notes','items','due','reminder'].some(k=>JSON.stringify(old[k])!==JSON.stringify(t[k]));
+    const changedRule=repeatChanged(old,t)||endChanged(old,t);
+    const changedContent=['title','cat','mode','notes','items','due','time','priority','reminder'].some(k=>JSON.stringify(old[k])!==JSON.stringify(t[k]));
     if(changedRule||changedContent){openModal({type:'save-scope',followingOnly:changedRule});return}
   }
   const saved=saveTask(t,scope);
   const source=editingFrom;endDraft();active=saved.id;
   if(source!=='detail'){week=saved.week||week;origin=saved.week?'weekly':'inbox';tab=origin;expanded[saved.cat]=true}
-  show(source==='detail'?'detail':origin);notice(saved.week?'Saved to '+range(saved.week):'Saved to Inbox',saved.id);
+  show(source==='detail'?'detail':origin);notice(saved.week?'Saved to '+range(saved.week):'Saved to Backlog',saved.id);
 }
 
 const tick=v=>'<span class="tick'+(v?' on':'')+'">'+(v?icon('Check'):'')+'</span>';
@@ -275,25 +376,33 @@ function taskRow(t,inOverview=false){
   const summary=t.mode==='subtasks'?'Checklist · '+t.items.filter(i=>i.checked).length+'/'+t.items.length:t.notes?'Notes':'';
   const slot=typeof t.slot==='number'?'Scheduled '+weekdays[t.slot]:'';
   const past=t.due&&t.due<today&&!t.done;
-  const metadata=[page==='inbox'?categories[t.cat]:'',past?'Overdue':'',slot,summary].filter(Boolean).join(' · ');
+  const metadata=[page==='inbox'?categories[t.cat]:'',past?'Past planned day':'',slot,summary].filter(Boolean).join(' · ');
   const outside=t.due&&t.week&&monday(t.due)!==t.week;
-  const d=t.due&&(!inOverview||past)?fmt(t.due,outside?{day:'numeric',month:'short'}:page==='inbox'||inOverview?{weekday:'short',day:'numeric',month:'short'}:{weekday:'short'}):'';
+  // Trailing text: the planned weekday (or date), then the time when set. Planned today shows only the time.
+  const d=[t.due&&(!inOverview||past)?fmt(t.due,outside?{day:'numeric',month:'short'}:page==='inbox'||inOverview?{weekday:'short',day:'numeric',month:'short'}:{weekday:'short'}):'',t.due?clock(t.time):''].filter(Boolean).join(' ');
   const swipe=page==='weekly'&&!inOverview?' data-swipe-task="'+esc(t.id)+'"':'';
   const schedule=page==='inbox'&&!t.done?cmd('inbox-schedule','Schedule',t.id):'';
 
   return '<div class="taskrow '+(t.done?'complete':'')+'"'+swipe+'>'+action('check',t.done?'Reopen '+t.title:'Complete '+t.title,tick(t.done),'checktarget','data-id="'+esc(t.id)+'" aria-pressed="'+t.done+'"')+
-    action('open',t.title,'<span><span class="titletext">'+esc(t.title)+(t.reminder&&!t.done&&new Date(t.reminder)>new Date()?icon('Notifications','bell'):'')+'</span>'+(metadata?'<small class="meta">'+(page==='inbox'?icon(categoryIcons[t.cat],'bell')+' ':'')+esc(metadata)+'</small>':'')+'</span><span class="day">'+esc(d)+'</span>','open-task','data-id="'+esc(t.id)+'"')+schedule+'</div>';
+    action('open',spoken(t.title,t),'<span><span class="titletext">'+esc(t.title)+priorityMarker(t)+(t.reminder&&!t.done&&new Date(t.reminder)>new Date()?icon('Notifications','bell'):'')+'</span>'+(metadata?'<small class="meta">'+(page==='inbox'?icon(categoryIcons[t.cat],'bell')+' ':'')+esc(metadata)+'</small>':'')+'</span><span class="day">'+esc(d)+'</span>','open-task','data-id="'+esc(t.id)+'"')+schedule+'</div>';
 }
-const compareTasks=(a,b)=>a.done-b.done||(a.due||'9999').localeCompare(b.due||'9999')||((typeof a.slot==='number'?a.slot:8)-(typeof b.slot==='number'?b.slot:8));
+// Empty values sort last; equal values fall through to the next key.
+const nullsLast=(x,y)=>x&&y?(x<y?-1:x>y?1:0):x?-1:y?1:0;
+// V2 order: planned day (none last), priority High to Low, time (untimed last), occurrence date (none last), ID.
+const planCompare=(a,b)=>nullsLast(a.due,b.due)||(priorityRank[a.priority]??1)-(priorityRank[b.priority]??1)||
+  nullsLast(a.due&&a.time,b.due&&b.time)||nullsLast(a.series?occurrenceDate(a):'',b.series?occurrenceDate(b):'')||nullsLast(a.id,b.id);
+// Categories and Backlog keep unfinished tasks before completed ones (U1).
+const compareTasks=(a,b)=>a.done-b.done||planCompare(a,b);
 function planner(){
-  let html='',due=db.tasks.filter(t=>!t.done&&t.due===today);
+  // Planned today compares dates only, so a time that has passed today keeps the task here until midnight.
+  let html='',due=db.tasks.filter(t=>!t.done&&t.due===today).sort(planCompare);
   if(week===current&&due.length){
-    html='<div class="duehead"><strong class="sectiontitle">Due today</strong><span class="count">'+due.length+'</span></div>'+
+    html='<div class="duehead"><strong class="sectiontitle">Planned today</strong><span class="count">'+due.length+'</span></div>'+
       (expanded.due?due:due.slice(0,3)).map(t=>taskRow(t,true)).join('')+
-      (due.length>3?action('show-due','Toggle due tasks',expanded.due?'Show fewer':'Show all '+due.length,'textbtn'):'');
+      (due.length>3?action('show-due','Toggle planned today tasks',expanded.due?'Show fewer':'Show all '+due.length,'textbtn'):'');
   }
-  const overdue=db.tasks.filter(t=>!t.done&&t.due&&t.due<today).sort(compareTasks);
-  if(week===current&&overdue.length)html+=cmd('overdue','Overdue ('+overdue.length+')','','menurow')+(expanded.overdue?overdue.map(t=>taskRow(t,true)).join(''):'');
+  const overdue=db.tasks.filter(t=>!t.done&&t.due&&t.due<today).sort(planCompare);
+  if(week===current&&overdue.length)html+=cmd('overdue','Past planned day ('+overdue.length+')','','menurow')+(expanded.overdue?overdue.map(t=>taskRow(t,true)).join(''):'');
   if(!db.tasks.some(t=>t.week===week))html+=empty('Nothing planned for this week yet.');
   categoryOrder.forEach(i=>{
     const c=categories[i];
@@ -305,11 +414,11 @@ function planner(){
   });return html;
 }
 function tabs(){
-  const add=page==='profile'?'':action('new','Add task',icon('Add'),'fab');
-  return add+'<nav class="tabs" aria-label="Planner tabs">'+['Inbox','Weekly','Profile'].map(label=>{
-    const dest=label.toLowerCase();
+  const add=page==='profile'?'':action('new',page==='inbox'?'Add to Backlog':'Add task',icon('Add'),'fab');
+  // The Backlog tab keeps the internal `inbox` destination and the Inbox glyph.
+  return add+'<nav class="tabs" aria-label="Planner tabs">'+[['inbox','Backlog','Inbox'],['weekly','Weekly','Weekly'],['profile','Profile','Profile']].map(([dest,label,glyph])=>{
     const goHome=dest==='weekly'&&page==='weekly'&&week!==current;
-    return action('tab-'+dest,goHome?'Weekly, return to current week':label,'<span class="navicon">'+icon(label)+'</span>'+label,'',
+    return action('tab-'+dest,goHome?'Weekly, return to current week':label,'<span class="navicon">'+icon(glyph)+'</span>'+label,'',
       (page===dest?'aria-current="page"':'')+(goHome?' title="Return to current week"':''));
   }).join('')+'</nav>';
 }
@@ -327,8 +436,9 @@ function switchWeek(destination){
 }
 function detail(t){
   if(!t)return '<p class="empty">This task no longer exists.</p>';
-  const when=[t.week?range(t.week):'Inbox',t.due?'Due '+fmt(t.due,{weekday:'short',day:'numeric',month:'short'}):''].filter(Boolean).join(' · ');
-  let html='<div class="detail"><div class="detailCat">'+icon(categoryIcons[t.cat])+esc(categories[t.cat])+'</div><h3>'+esc(t.title)+'</h3><p class="meta small">'+esc(when)+'</p>';
+  const when=[t.week?range(t.week):'Backlog',t.due?'Planned '+fmt(t.due,{weekday:'short',day:'numeric',month:'short'})+(t.time?' · '+clock(t.time):''):''].filter(Boolean).join(' · ');
+  let html='<div class="detail"><div class="detailCat">'+icon(categoryIcons[t.cat])+esc(categories[t.cat])+'</div><h3>'+esc(t.title)+'</h3><p class="meta small">'+esc(when)+'</p>'+
+    '<p class="meta small detailprio">'+priorityDetail(t)+'</p>';
   if(t.repeat!=='None')html+='<p class="meta small">'+esc(recurrence(t))+(typeof t.slot==='number'?' · This occurrence: '+weekdays[t.slot]:'')+'</p>';
   if(t.reminder)html+='<p class="meta small">Reminder · '+esc(new Date(t.reminder).toLocaleString())+'</p>';
   if(t.mode==='subtasks'){
@@ -343,18 +453,39 @@ function detail(t){
   return html+'</div>';
 }
 function field(name,id,control){return '<label class="field" for="'+id+'">'+name+control+'</label>'}
-function choice(act,values,selected){
-  return '<div class="choice">'+values.map(([value,label])=>action(act,label,label,'','data-value="'+value+'" aria-pressed="'+(value===selected)+'"')).join('')+'</div>';
+function choice(act,values,selected,group=''){
+  return '<div class="choice"'+(group?' role="group" aria-label="'+esc(group)+'"':'')+'>'+values.map(([value,label])=>action(act,label,label,'','data-value="'+value+'" aria-pressed="'+(value===selected)+'"')).join('')+'</div>';
+}
+// Derived, never stored: weekless shows both; the current week shows Today, and Tomorrow unless today is Sunday;
+// any other week shows none. Re-rendering on a week change or a new day recomputes it.
+function plannedShortcuts(w,day){
+  const tomorrow=addDays(day,1);
+  if(!w)return [['Today',day],['Tomorrow',tomorrow]];
+  if(w!==monday(day))return [];
+  return monday(tomorrow)===w?[['Today',day],['Tomorrow',tomorrow]]:[['Today',day]];
+}
+function repeatEndControls(){
+  const end=draft.end;
+  let s='<span class="fieldname" id="ends-label">Ends</span>'+choice('end-kind',[['never','Never'],['until','On date'],['count','After']],end.kind,'Ends');
+  if(end.kind==='until')s+='<div class="toolrow"><span>'+esc(fmt(end.until,{dateStyle:'full'}))+'</span>'+action('end-date','Change end date','Change','textbtn','id="end-date"')+'</div>'+
+    '<p class="help">Includes the end date.</p>';
+  if(end.kind==='count')s+='<div class="endcount"><input id="end-count" inputmode="numeric" enterkeyhint="done" maxlength="3" autocomplete="off" aria-label="Number of occurrences" aria-describedby="end-help" value="'+esc(end.count??'')+'"><span aria-hidden="true">occurrences</span></div>'+
+    '<p class="help" id="end-help">Includes the first occurrence.</p>';
+  if(errorAt==='end'&&error)s+='<p role="alert" class="error">'+esc(error)+'</p>';
+  return s;
 }
 function options(){
   if(!more)return '';
   const conflict=draft.due&&draft.week&&monday(draft.due)!==draft.week;
-  const w=draft.week?range(draft.week):'No week · Inbox';
+  const w=draft.week?range(draft.week):'No week · Backlog';
+  const shortcuts=plannedShortcuts(draft.week,today);
+  // Only valid shortcuts are drawn; Pick date and Clear are always there. The time row exists only with a day.
   let s='<div class="advanced"><div class="advblock"><span class="fieldname">Week</span><div class="toolrow"><span>'+esc(w)+'</span>'+cmd('editor-week',draft.week?'Change':'Schedule','','textbtn','id="week"')+'</div></div>'+
-    '<div class="advblock"><span class="fieldname">Due date</span><p>'+esc(draft.due?fmt(draft.due,{dateStyle:'full'}):'None')+'</p>'+
-    (conflict?'<p class="error">Deadline is outside '+esc(w)+'. Pick a date or clear it.</p>':'')+
-    '<div class="toolrow">'+[today,addDays(today,1)].map((s,i)=>cmd('due-quick',i?'Tomorrow':'Today',s,'textbtn',draft.week&&monday(s)!==draft.week?'disabled':'')).join('')+
-    cmd('due-picker','Pick date','','textbtn','id="due"')+cmd('due-clear','Clear','','textbtn',draft.due?'':'disabled')+'</div></div>'+
+    '<div class="advblock"><span class="fieldname">Planned day</span><p>'+esc(draft.due?fmt(draft.due,{dateStyle:'full'}):'None')+'</p>'+
+    (conflict?'<p class="error">Planned day '+esc(fmt(draft.due,{day:'numeric',month:'short'}))+' is outside '+esc(w)+'. Pick a date or clear it.</p>':'')+
+    '<div class="toolrow">'+shortcuts.map(([label,day])=>cmd('due-quick',label,day)).join('')+
+    cmd('due-picker','Pick date','','textbtn','id="due"')+cmd('due-clear','Clear','','textbtn',draft.due?'':'disabled')+'</div>'+
+    (draft.due?'<div class="toolrow" id="time-row">'+(draft.time?'<span>Time · '+esc(clock(draft.time))+'</span><span class="timeactions">'+action('time-pick','Change time','Change','textbtn','id="time"')+cmd('time-clear','Remove time','')+'</span>':cmd('time-pick','Add time','','textbtn','id="time"'))+'</div>':'')+'</div>'+
 
     '<div class="advblock"><span class="fieldname">Repeat</span>'+choice('repeat',[['None','None'],['Daily','Daily'],['Weekly','Weekly']],draft.repeat);
   if(draft.repeat==='Weekly'){
@@ -362,6 +493,7 @@ function options(){
     if(draft.weekly==='days')s+='<div class="days" id="weekdays" tabindex="-1" role="group" aria-label="Repeat on weekdays">'+weekdays.map((d,i)=>action('day',d,d,'','data-i="'+i+'" aria-pressed="'+draft.days.includes(i)+'"')).join('')+'</div>';
     s+='<p class="help">'+(draft.weekly==='any'?'One task in the week, on any day.':draft.days.length?'Repeats on '+draft.days.map(i=>weekdays[i]).join(', ')+'.':'Select the days this task repeats.')+'</p>';
   }else if(draft.repeat==='Daily')s+='<p class="help">One task for each day of the week.</p>';
+  if(draft.repeat!=='None')s+=repeatEndControls();
   s+='</div><div class="advblock"><span class="fieldname">Reminder</span><p>'+esc(draft.reminder?new Date(draft.reminder).toLocaleString():'None')+'</p>'+
     cmd('reminder-date',draft.reminder?'Change':'Set reminder','','textbtn','id="reminder"')+' '+(draft.reminder?cmd('reminder-clear','Remove',''):'')+
     (draft.reminder&&!reminderAccess.notifications?'<p class="notice">Notifications are off for Dayflow, so reminders won’t appear. '+cmd('access-notifications','Settings','')+'</p>':'')+
@@ -398,6 +530,7 @@ function undoSubtask(){
 function editor(){
   let s=field('Title','title','<input id="title" data-field="title" autocomplete="off" enterkeyhint="next" maxlength="200" placeholder="Task title" value="'+esc(draft.title)+'">')+
   field('Category','cat','<select id="cat" data-field="cat"><option value="">Choose category</option>'+categoryOrder.map(i=>'<option value="'+i+'" '+(i===draft.cat?'selected':'')+'>'+categories[i]+'</option>').join('')+'</select>')+
+    '<div class="prioritypills"><span class="fieldname">Priority</span>'+choice('priority',priorities,draft.priority,'Priority')+'</div>'+
     '<div class="segments" role="group" aria-label="Task content">'+['notes','subtasks'].map((v,i)=>action('mode',['Notes','Subtasks'][i],['Notes','Subtasks'][i],'','data-value="'+v+'" aria-pressed="'+(draft.mode===v)+'"')).join('')+'</div>';
   if(draft.mode==='notes')s+=field('Notes','notes','<textarea id="notes" data-field="notes" placeholder="Add notes">'+esc(draft.notes)+'</textarea>');
   else {
@@ -409,7 +542,7 @@ function editor(){
     if(stored?.done&&rows.some(i=>!i.checked))s+='<p class="form-status">Adding items reopens this task.</p>';
     if(!stored?.done&&rows.length&&rows.every(i=>i.checked))s+='<p class="form-status">Every remaining item is checked. You can complete this task after saving.</p>';
   }
-  return (error?'<p role="alert" class="error">'+esc(error)+'</p>':'')+s+action('more','More','<span>More</span>'+icon(more?'ExpandMore':'ChevronRight'),'moretoggle','aria-expanded="'+more+'"')+options();
+  return (error&&errorAt!=='end'?'<p role="alert" class="error">'+esc(error)+'</p>':'')+s+action('more','More','<span>More</span>'+icon(more?'ExpandMore':'ChevronRight'),'moretoggle','aria-expanded="'+more+'"')+options();
 }
 const profileEntries = [
   ['Lists', 'M9 6h11M9 12h11M9 18h11M3 6l1 1 2-3M3 12l1 1 2-3M3 18l1 1 2-3', 'lists'],
@@ -436,8 +569,8 @@ function empty(text){return '<p class="empty">'+esc(text)+'</p>'}
 function cmd(key,label,id,cls='textbtn',extra=''){return action(key,label,esc(label),cls,'data-id="'+esc(id)+'" '+extra)}
 function namedIcon(key,name,label,id){return action(key,label,icon(name),'iconbtn','data-id="'+esc(id)+'"')}
 function menuEntry(key,label,id,disabled=false){return cmd(key,label,id,'menurow',disabled?'disabled':'')}
-function checkboxRow(key,title,id,selected,detail=''){
-  return action(key,title,tick(selected)+'<span>'+esc(title)+(detail?'<small class="meta">'+esc(detail)+'</small>':'')+'</span>','subcheck','data-id="'+esc(id)+'" aria-pressed="'+selected+'"');
+function checkboxRow(key,title,id,selected,detail='',task=null){
+  return action(key,task?spoken(title,task):title,tick(selected)+'<span>'+esc(title)+(task?priorityMarker(task):'')+(detail?'<small class="meta">'+esc(detail)+'</small>':'')+'</span>','subcheck','data-id="'+esc(id)+'" aria-pressed="'+selected+'"');
 }
 function listOverview(){
   return db.lists.map(l=>'<div class="taskrow">'+action('list-open',l.name,'<span>'+esc(l.name)+'<small class="meta">'+l.kind+' · '+l.items.length+' items</small></span>','open-task','data-id="'+esc(l.id)+'"')+namedIcon('list-menu','MoreVert','Actions for '+l.name,l.id)+'</div>').join('')||empty('No lists yet.');
@@ -449,7 +582,7 @@ function listDetail(){
     const t=taskById(i.taskId);
     return '<div class="taskrow" '+(ordinary?'data-swipe-item="'+esc(i.id)+'"':'')+'>'+
       (ordinary?action('list-check','Check or reopen '+i.title,tick(t?t.done:i.checked),'checktarget','data-id="'+esc(i.id)+'"'):'')+
-      action('item-edit',i.title,'<span>'+esc(i.title)+(t?'<small class="meta">Scheduled · '+esc(t.week?range(t.week):'Inbox')+'</small>':'')+'</span>','open-task','data-id="'+esc(i.id)+'"')+
+      action('item-edit',i.title,'<span>'+esc(i.title)+(t?'<small class="meta">Scheduled · '+esc(t.week?range(t.week):'Backlog')+'</small>':'')+'</span>','open-task','data-id="'+esc(i.id)+'"')+
       namedIcon('item-menu','MoreVert','Actions for '+i.title,i.id)+'</div>';
   }
   const done=i=>taskById(i.taskId)?.done??i.checked;
@@ -462,14 +595,14 @@ function importScreen(){
   const l=selectedList(),groups=groupRows(db.tasks,t=>t.week||'Inbox');
   return Array.from(groups.keys()).sort((a,b)=>a==='Inbox'?-1:b==='Inbox'?1:b.localeCompare(a)).map(key=>{
     const tasks=groups.get(key).slice().sort((a,b)=>a.done-b.done);
-    return section(key==='Inbox'?key:range(key),tasks.length)+tasks.map(t=>checkboxRow('import-toggle',t.title,t.id,importSelection.has(t.id),l.items.some(i=>i.title.toLowerCase()===t.title.toLowerCase())?'Already on the list':t.done?'Completed':'')).join('');
+    return section(key==='Inbox'?'Backlog':range(key),tasks.length)+tasks.map(t=>checkboxRow('import-toggle',t.title,t.id,importSelection.has(t.id),l.items.some(i=>i.title.toLowerCase()===t.title.toLowerCase())?'Already on the list':t.done?'Completed':'')).join('');
   }).join('')||empty('No tasks to add yet.');
 }
 function groupRows(tasks,key){
   const groups=new Map();
   for(const t of tasks){const k=key(t);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(t)}return groups;
 }
-const unfinished=()=>db.tasks.filter(t=>!t.done&&t.week&&t.week<current).sort((a,b)=>a.week.localeCompare(b.week));
+const unfinished=()=>db.tasks.filter(t=>!t.done&&t.week&&t.week<current).sort((a,b)=>a.week.localeCompare(b.week)||categoryOrder.indexOf(a.cat)-categoryOrder.indexOf(b.cat)||planCompare(a,b));
 function secondary(){
   if(page==='lists')return listOverview();
   if(page==='list')return listDetail();
@@ -478,7 +611,7 @@ function secondary(){
     const tasks=unfinished();
     if(!tasks.length)return empty('No unfinished tasks in earlier weeks.');
     return cmd('review-all','Select all','')+' '+cmd('review-clear','Clear','')+
-      Array.from(groupRows(tasks,t=>t.week),([w,ts])=>section(range(w),ts.length)+ts.map(t=>checkboxRow('review-toggle',t.title,t.id,reviewSelection.has(t.id),[t.due?fmt(t.due,{weekday:'short',day:'numeric',month:'short'}):'',recurrence(t)].filter(Boolean).join(' · '))).join('')).join('');
+      Array.from(groupRows(tasks,t=>t.week),([w,ts])=>section(range(w),ts.length)+ts.map(t=>checkboxRow('review-toggle',t.title,t.id,reviewSelection.has(t.id),[t.due?(t.due<today?'Past planned day · ':'Planned ')+fmt(t.due,{weekday:'short',day:'numeric',month:'short'})+(t.time?' · '+clock(t.time):''):'',recurrence(t)].filter(Boolean).join(' · '),t)).join('')).join('');
   }
   const history=db.tasks.filter(t=>t.done&&t.completed).sort((a,b)=>b.completed.localeCompare(a.completed));
   return Array.from(groupRows(history,t=>iso(new Date(t.completed))),([day,ts])=>
@@ -489,7 +622,7 @@ function secondary(){
 }
 function inbox(){
   const tasks=db.tasks.filter(t=>!t.week).sort(compareTasks),completed=tasks.filter(t=>t.done);
-  return (tasks.filter(t=>!t.done).map(t=>taskRow(t)).join('')||empty('Nothing in your Inbox. Tasks without a week appear here.'))+
+  return (tasks.filter(t=>!t.done).map(t=>taskRow(t)).join('')||empty('Nothing in your Backlog. Tasks without a week appear here.'))+
     (completed.length?cmd('inbox-completed','Completed ('+completed.length+')','','menurow')+(showCompleted?completed.map(t=>taskRow(t)).join(''):''):'');
 }
 
@@ -499,13 +632,13 @@ const tips={
   detail:'Swipe a subtask right to check or reopen it. Try the last unchecked item to complete the task.',
   new:'Start typing a title, then choose Notes or Subtasks.',
   edit:'Remove a subtask with its trash button. Undo restores it in place. Save applies your edits.',
-  repeat:'Try Monday, Wednesday and Friday with the due date empty.',profile:'Open Lists, completion history, or tasks left in earlier weeks.',inbox:'Capture a task here and assign it to a week later.',lists:'Manage lists and reusable checklist templates.',list:'Use the row menu for item actions.',import:'Choose task titles to copy into this list.',history:'Open a completed task to see its details.',review:'Select unfinished tasks and move them into a week together.'
+  repeat:'Try Monday, Wednesday and Friday with the planned day empty, then end it after 4 occurrences.',profile:'Open Lists, completion history, or tasks left in earlier weeks.',inbox:'Capture a task here and assign it to a week later.',lists:'Manage lists and reusable checklist templates.',list:'Use the row menu for item actions.',import:'Choose task titles to copy into this list.',history:'Open a completed task to see its details.',review:'Select unfinished tasks and move them into a week together.'
 };
 function render(keepScroll=false){
   const body=$('body'), offset=keepScroll?body.scrollTop:0;
   const isList=page==='weekly'||page==='inbox';
   const hasTabs=isList||page==='profile';
-  const title={profile:'Profile',detail:'Task',editor:editingId?'Edit task':'New task',inbox:'Inbox',history:'Completion history',review:'Review unfinished tasks',lists:'Lists',list:selectedList()?.name||'List',import:'Add from tasks'}[page];
+  const title={profile:'Profile',detail:'Task',editor:editingId?'Edit task':'New task',inbox:'Backlog',history:'Completion history',review:'Review unfinished tasks',lists:'Lists',list:selectedList()?.name||'List',import:'Add from tasks'}[page];
   $('top').className='top'+(page==='weekly'?' weekhead':'');$('top').innerHTML=page==='weekly'?weekHeader():toolbar(title);
   $('surface').classList.toggle('round',isList);body.className='body '+(page==='weekly'?'planner':'pad');
   let content='';
@@ -681,23 +814,27 @@ function flowSheet(m){
       body='<div class="toolrow">'+cmd('week-this','This week','')+cmd('week-next-short','Next week','')+'</div>'+
         '<div data-swipe-picker="'+(byMonth?'month':'week')+'">'+
         (byMonth?weekCalendar(m):'<div class="toolrow">'+iconButton('week-prev','ChevronLeft','Previous week')+esc(range(m.chosen))+iconButton('week-next','ChevronRight','Next week')+'</div>')+'</div>'+
-        (m.purpose==='editor'&&draft.week&&draft.repeat==='None'&&!draft.series?menuEntry('move-inbox','Move to Inbox',''):'');
+        (m.purpose==='editor'&&draft.week&&draft.repeat==='None'&&!draft.series?menuEntry('move-inbox','Move to Backlog',''):'');
       buttons=cancelButton()+confirmButton('week-apply',{browse:'Show week',editor:'Use week',move:'Move',link:'Schedule'}[m.purpose]);break;
     }
     case 'move-conflict':{
       const many=m.ids.length>1,ts=m.conflicts.map(taskById);
-      title=many?'Resolve deadlines':'Deadline outside the week';
-      body='<p>'+esc(many?ts.length+' tasks have deadlines outside '+range(m.chosen)+'.':fmt(ts[0].due,{dateStyle:'medium'})+' is outside '+range(m.chosen)+'.')+'</p>'+
-        (ts.some(t=>t.reminder)?'<p>Reminders move with their deadlines.</p>':'');
+      title=many?'Resolve planned days':'Planned day outside the week';
+      body='<p>'+esc(many?ts.length+' tasks have planned days outside '+range(m.chosen)+'.':fmt(ts[0].due,{dateStyle:'medium'})+' is outside '+range(m.chosen)+'.')+'</p>'+
+        (ts.some(t=>t.reminder)?'<p>Reminders move with their planned days.</p>':'');
       buttons=cancelButton()+confirmButton(many?'move-align':'move-date',many?'Use the same weekday':'Choose date')+
-        (!ts.some(t=>t.series&&t.due)?cmd('move-clear',many?'Clear deadlines':'Clear deadline','','pill'):'');break;
+        (!ts.some(t=>t.series&&t.due)?cmd('move-clear',many?'Clear planned days':'Clear planned day','','pill'):'');break;
     }
     case 'calendar':
-      title=m.purpose==='reminder'?'Choose reminder date':'Choose due date';
+      title=m.purpose==='reminder'?'Choose reminder date':m.purpose==='end'?'Choose end date':'Choose a planned day';
       body='<div data-swipe-picker="month">'+calendarGrid(m)+'</div>';buttons=cancelButton()+confirmButton('date-apply',m.purpose==='reminder'?'Next':'Use date');break;
     case 'reminder-clock':
       title='Choose reminder time';body=field('Time','clock','<input id="clock" type="time" value="'+esc(draft.reminder.slice(11,16)||'09:00')+'">')+'<p class="error" role="alert" id="clock-error"></p>';
       buttons=cancelButton()+confirmButton('clock-apply','Set reminder');break;
+    case 'planned-clock':
+      // A planned time is only a wall-clock time on the planned day: it may be in the past and sends nothing.
+      title='Choose a time';body=field('Time','planned-time','<input id="planned-time" type="time" value="'+esc(draft.time||'09:00')+'">');
+      buttons=cancelButton()+confirmButton('planned-time-apply','Use time');break;
     case 'save-scope':
       title='This task repeats';
       body='<p>'+ (m.followingOnly?'Changing the repeat changes this and the following occurrences.':'Which occurrences should change?')+'</p>';
@@ -721,7 +858,8 @@ function applyMove(m,policy,newDate){
     if(t.due&&monday(t.due)!==m.chosen){
       const old=t.due;
       t.due=policy==='clear'?'':newDate||addDays(m.chosen,(date(t.due).getDay()+6)%7);
-      if(t.due)t.reminder=shiftTime(t.reminder,offsetDays(old,t.due));
+      // Clearing the planned day clears its time; a new day keeps the time of day.
+      if(t.due)t.reminder=shiftTime(t.reminder,offsetDays(old,t.due));else t.time='';
     }
     t.week=m.chosen;
   }
@@ -772,7 +910,13 @@ function importItems(){
 }
 function toggleIn(set,id){if(set.has(id))set.delete(id);else set.add(id)}
 
-function handleFlowAction(a,id){
+// The calendar opens on this task's first slot, or the planned day, week or today.
+function endSuggestion(){
+  if(!draft.week||draft.repeat==='Weekly'&&draft.weekly==='days'&&!draft.days.length)return draft.due||draft.week||today;
+  const stored=taskById(editingId);
+  return placement(draft,stored?.series?occurrenceDate(stored):null).occurrence;
+}
+function handleFlowAction(a,id,b=null){
   const m=modal,l=selectedList();
   switch(a){
     case 'list-open':listId=id;listDone=false;show('list');break;
@@ -828,7 +972,23 @@ function handleFlowAction(a,id){
     case 'move-inbox':draft.week=null;modal=null;draftCache();render(true);break;
     case 'move-align':case 'move-clear':applyMove(m,a==='move-align'?'align':'clear');break;
     case 'move-date':openCalendar('conflict',null,m.chosen,m);break;
-    case 'due-quick':case 'due-clear':changeSetting(()=>draft.due=a==='due-clear'?'':id);break;
+    case 'due-quick':changeSetting(()=>draft.due=id);break;
+    // Clearing the day clears its time; a time without a day cannot exist.
+    case 'due-clear':changeSetting(()=>{draft.due='';draft.time=''});$('due')?.focus({preventScroll:true});break;
+    case 'time-pick':openModal({type:'planned-clock'});break;
+    case 'time-clear':changeSetting(()=>draft.time='');$('time')?.focus({preventScroll:true});break;
+    case 'planned-time-apply':{
+      const clockValue=$('planned-time').value;
+      modal=null;changeSetting(()=>draft.time=clockValue);$('time')?.focus({preventScroll:true});break;
+    }
+    case 'end-kind':{
+      const kind=b?.dataset.value;
+      if(kind==='until'&&!draft.end.until){openCalendar('end',endSuggestion());break}
+      changeSetting(()=>draft.end={...draft.end,kind});
+      if(kind==='count')$('end-count')?.focus({preventScroll:true});
+      break;
+    }
+    case 'end-date':openCalendar('end',draft.end.until||endSuggestion());break;
     case 'due-picker':openCalendar('due',draft.due,draft.week);break;
     case 'reminder-date':openCalendar('reminder',draft.reminder.slice(0,10)||draft.due);break;
     case 'reminder-clear':changeSetting(()=>draft.reminder='');break;
@@ -838,6 +998,7 @@ function handleFlowAction(a,id){
     case 'date-apply':
       if(m.purpose==='conflict')applyMove(m.parent,'date',m.selected);
       else if(m.purpose==='reminder')openModal({type:'reminder-clock',day:m.selected,parent:m});
+      else if(m.purpose==='end'){modal=null;changeSetting(()=>draft.end={...draft.end,kind:'until',until:m.selected});$('end-date')?.focus({preventScroll:true})}
       else{modal=null;changeSetting(()=>draft.due=m.selected)}break;
     case 'clock-apply':{
       const clock=$('clock').value,next=m.day+'T'+clock;
@@ -980,6 +1141,7 @@ document.addEventListener('click',e=>{
     case 'mode':changeSetting(()=>draft.mode=b.dataset.value);break;
     case 'more':changeSetting(()=>more=!more);if(more)$('body').querySelector('.moretoggle').scrollIntoView({block:'start'});break;
     case 'repeat':changeSetting(()=>draft.repeat=b.dataset.value);break;
+    case 'priority':changeSetting(()=>draft.priority=b.dataset.value);break;
     case 'schedule':changeSetting(()=>draft.weekly=b.dataset.value);break;
     case 'day':changeSetting(()=>draft.days=draft.days.includes(i)?draft.days.filter(d=>d!==i):[...draft.days,i].sort((a,b)=>a-b));break;
     case 'templates':{const source=db.lists.find(l=>l.kind==='Checklist');if(source)openModal({type:'template',list:source.id,selected:source.items.map(i=>i.id)});break}
@@ -1014,7 +1176,8 @@ document.addEventListener('input',e=>{
       el.nextElementSibling.setAttribute('aria-label',subRemoveLabel(el.value,index));
     }
     draftCache();
-  }else updateInput(el);
+  }else if(el.id==='end-count'){draft.end.count=el.value;draftCache()}
+  else updateInput(el);
 });
 document.addEventListener('change',e=>{
   const el=e.target;
@@ -1045,6 +1208,15 @@ ensureWeek(week);
 const cached=read(draftKey);
 if(cached?.draft&&(!cached.editingId||db.tasks.some(t=>t.id===cached.editingId))){
   ({draft,editingId,before,editingFrom,origin,tab,week,more}=cached);listId=cached.listId||null;
+  // A draft saved before v2 inherits the stored task's priority, time and repeat end (Medium, none, Never when new).
+  const inherit=d=>{
+    const stored=taskById(editingId);
+    if(d.priority===undefined)d.priority=stored?.priority||'medium';
+    if(d.time===undefined)d.time=stored?.time||'';
+    if(d.end===undefined)d.end=stored?.series?endAsSeen(stored):{kind:'never'};
+    return normalizeTask(d);
+  };
+  draft=inherit(draft);before=JSON.stringify(inherit(JSON.parse(before)));
   removedSubtasks=cached.removedSubtasks||[];
   if(origin==='list'&&!selectedList())origin='lists';
   active=editingId;page='editor';

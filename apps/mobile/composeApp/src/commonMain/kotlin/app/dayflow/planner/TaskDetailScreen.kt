@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
 import app.dayflow.task.ChecklistItem
+import app.dayflow.task.TaskPriority
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.Task
 import app.dayflow.task.TaskContentMode
@@ -70,13 +72,13 @@ import kotlinx.datetime.LocalDate
 private val DetailMaxWidth = 640.dp
 
 /**
- * A task's details page (AC-TF13, prototype "Task details"), opened by tapping a row on Weekly, the due overview, Inbox
+ * A task's details page (AC-TF13, prototype "Task details"), opened by tapping a row on Weekly, the due overview, Backlog
  * and History, and by a reminder tap: the compact top bar with Back, then the category icon and name, the title, "{week}
- * · Due …" (or "No week · Inbox"), the recurrence line ("Weekly · Mon, Wed, Fri · This occurrence: Mon"), the reminder
+ * · Due …" (or "No week · Backlog"), the recurrence line ("Weekly · Mon, Wed, Fri · This occurrence: Mon"), the reminder
  * line, then the content: Subtasks (or "Task completed") with "n of m" and a progress meter and one check row per subtask
  * (a tick saves at once; strike-through when checked), or Notes. A pinned full-width "Edit task" opens the editor. Back
  * and system Back return to where the page was opened from. A task that no longer exists shows a notice and no Edit.
- * Dates and the reminder follow the device locale (F001 FU3); the due date shows its year only outside [today]'s year.
+ * Dates and the reminder follow the device locale (F001 FU3); the planned day shows its year only outside [today]'s year.
  * A subtask row also toggles by a right swipe of at least 72 dp (AC-TF55), through the same [onTick] as a tap; each
  * stored tick is announced politely and acknowledged with [onTickAnnounced]. Stateless.
  */
@@ -199,20 +201,23 @@ private fun DetailContent(
     val spokenPlace = task.weekStart?.let { ranges.describe(it) } ?: PlannerText.NO_WEEK_INBOX
     val due = task.dueDate?.let { dates.weekdayDayMonth(it, withYear = it.year != today.year) }
     val spokenDue = task.dueDate?.let { dates.spokenDate(it, withYear = it.year != today.year) }
+    val is24Hour = rememberIs24HourFormat()
+    // V2: the planned time follows the planned day.
+    val time = task.plannedTime?.takeIf { task.dueDate != null }?.let { dates.time(it, is24Hour) }
     Text(
-        text = PlannerText.detailWhen(place, due),
+        text = PlannerText.detailWhen(place, due, time),
         style = MaterialTheme.typography.bodyMedium,
         color = secondary,
-        modifier = Modifier.semantics { contentDescription = PlannerText.detailWhen(spokenPlace, spokenDue) },
+        modifier = Modifier.semantics { contentDescription = PlannerText.detailWhen(spokenPlace, spokenDue, time) },
     )
+    PriorityLine(task.priority, secondary)
     describeTaskRepeat(task, names)?.let { line ->
         Text(
-            text = line,
+            text = PlannerText.withRepeatEnd(line, repeatEndDate(task, today, dates)),
             style = MaterialTheme.typography.bodyMedium,
             color = secondary,
         )
     }
-    val is24Hour = rememberIs24HourFormat()
     task.reminderAt?.let {
         Text(
             text = PlannerText.reminderLine(formatReminder(it, dates, is24Hour)),
@@ -229,6 +234,36 @@ private fun DetailContent(
             Text(PlannerText.NOTES_HEADING, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
             Text(notes, style = MaterialTheme.typography.bodyLarge)
         }
+    }
+}
+
+/**
+ * The priority line (F001 F3): "High priority", "Medium priority" or "Low priority" in the metadata lines' style and
+ * colour, High and Low led by the rows' arrow ([priorityMarkerIcon]). The arrow is decorative and the line is one merged
+ * node, so TalkBack reads the text once. The arrow is sized from the text style, so it grows with the font scale, and
+ * the text wraps beside it like the other lines.
+ */
+@Composable
+private fun PriorityLine(priority: TaskPriority, color: Color) {
+    val style = MaterialTheme.typography.bodyMedium
+    val density = LocalDensity.current
+    val iconSize = with(density) { (style.fontSize * 1.2f).toDp() }
+    val lineHeight = with(density) { style.lineHeight.toDp() }
+    Row(
+        modifier = Modifier.testTag(PlannerTestTags.DETAIL_PRIORITY).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.Top,
+    ) {
+        priorityMarkerIcon(priority)?.let { icon ->
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier
+                    .padding(top = ((lineHeight - iconSize) / 2).coerceAtLeast(0.dp), end = 4.dp)
+                    .size(iconSize),
+            )
+        }
+        Text(text = PlannerText.priorityDetail(priority), style = style, color = color)
     }
 }
 

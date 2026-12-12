@@ -1,6 +1,6 @@
 # Dayflow v2 · Weekly planning and goals
 
-Planned on 2026-12-12. No v2 functionality is claimed as delivered. The numbers below refer to the owner's 17 requests. The **Scope** paragraphs are confirmed. **Defaults** are recommendations for implementation, including edge cases the owner did not specify. Use the [five Claude prompts](V2_TASKS.md) in order.
+Planned on 2026-12-12. Section 1 (Scheduling and ordering) is implemented on the feature branch (D-76 to D-90, P-37, P-38, schema v10), pending owner review of the agent defaults listed in P-37 and P-38; verification: see the task audit 2026-12-12-2026-12-12-v2-scheduling. Sections 2 to 5 are not implemented. The numbers below refer to the owner's 17 requests. The **Scope** paragraphs are confirmed. **Defaults** are recommendations for implementation, including edge cases the owner did not specify. Use the [five Claude prompts](V2_TASKS.md) in order.
 
 Keep the weekly planner as home, offline on Android. Preserve [v1.1 behavior](V1_SPEC.md) except where explicitly changed below. No separate Today screen, second deadline, accounts, sync or projects. Design each change in the [prototype](task-flow-prototype.html) before implementing it. Keep the existing design until that step.
 

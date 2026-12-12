@@ -1,6 +1,6 @@
 # Product specification
 
-Status: agreed product scope, with implementation defaults identified in the [decision log](DECISIONS.md). Updated 2026-12-06 for milestone v1.1.
+Status: agreed product scope, with implementation defaults identified in the [decision log](DECISIONS.md). Updated 2026-12-06 for milestone v1.1. Since v2 section 1 (D-76 to D-90) the product has a Planned day (with an optional time) in place of the deadline, a Backlog in place of the Inbox, and a priority; where this specification says deadline or Inbox, read [V2_SPEC](V2_SPEC.md) section 1.
 
 ## Goal
 

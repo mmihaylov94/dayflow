@@ -310,5 +310,89 @@ fun splitReminder(
     return entered.plusDays(days)
 }
 
+/**
+ * The [n]th grid date (n >= 1) of ([schedule], [anchor]) (V2 repeat ends); n = 1 is [anchor], which must be on the
+ * grid (for [RepeatRule.WEEKDAYS], a selected day). Pure; local dates only.
+ */
+fun nthOccurrenceDate(schedule: RepeatSchedule, anchor: LocalDate, n: Int): LocalDate {
+    require(n >= 1) { "Occurrences are counted from 1 (n $n)" }
+    require(isOccurrenceDate(schedule, anchor, anchor)) { "The anchor $anchor is not on the grid" }
+    return when (schedule.rule) {
+        RepeatRule.DAILY, RepeatRule.WEEKLY -> anchor.plus((n - 1) * schedule.rule.stepDays(), DateTimeUnit.DAY)
+        RepeatRule.WEEKDAYS -> {
+            // Every 7 days from a slot hold exactly one slot per selected weekday.
+            val perWeek = schedule.weekdays.size
+            var date = anchor.plus((n - 1) / perWeek * DAYS_IN_WEEK, DateTimeUnit.DAY)
+            repeat((n - 1) % perWeek) { date = nextOccurrenceDate(schedule, date) }
+            date
+        }
+    }
+}
+
+/**
+ * The number of grid dates of ([schedule], [anchor]) in [from]..[through], both inclusive; 0 when [through] is before
+ * [from] or before [anchor]. Equal to the size of [occurrenceDates] after the day before [from]. Pure.
+ */
+fun slotCount(schedule: RepeatSchedule, anchor: LocalDate, from: LocalDate, through: LocalDate): Int {
+    val start = maxOf(from, anchor)
+    if (through < start) return 0
+    return when (schedule.rule) {
+        RepeatRule.DAILY, RepeatRule.WEEKLY -> {
+            val step = schedule.rule.stepDays()
+            val firstIndex = (anchor.daysUntil(start) + step - 1) / step
+            val lastIndex = anchor.daysUntil(through) / step
+            maxOf(0, lastIndex - firstIndex + 1)
+        }
+        RepeatRule.WEEKDAYS -> {
+            val days = start.daysUntil(through) + 1
+            val fullWeeks = days / DAYS_IN_WEEK
+            var count = fullWeeks * schedule.weekdays.size
+            var day = start.plus(fullWeeks * DAYS_IN_WEEK, DateTimeUnit.DAY)
+            while (day <= through) {
+                if (day.dayOfWeek in schedule.weekdays) count++
+                day = day.plus(1, DateTimeUnit.DAY)
+            }
+            count
+        }
+    }
+}
+
+/**
+ * One piece of a recurring task's chain as the remaining-count rule ([remainingSlots]) sees it: its [schedule] grid from
+ * [anchor], its chain position [start] and its inclusive last date [until]. [until] null means open, which cannot occur
+ * in a chain that ends after a count.
+ */
+data class ChainPiece(val schedule: RepeatSchedule, val anchor: LocalDate, val start: LocalDate, val until: LocalDate?)
+
+/**
+ * The slots left from the occurrence on [occurrenceDate] (D) of [own] through the chain's end, D included (V2 "This and
+ * following" with an unchanged count end): [own]'s slots in [D, own.until], plus, for each active piece q of [later]
+ * that starts after D's chain position (`max(D, own.start)`), q's slots in [max(q.anchor, q.start), q.until]. A piece
+ * of [later] that starts on or before that position, or has ended before its anchor (inactive), adds nothing. Requires
+ * every until non-null. Pure.
+ */
+fun remainingSlots(own: ChainPiece, occurrenceDate: LocalDate, later: List<ChainPiece>): Int {
+    val ownUntil = requireNotNull(own.until) { "A counted chain has no open piece" }
+    val position = maxOf(occurrenceDate, own.start)
+    var count = slotCount(own.schedule, own.anchor, occurrenceDate, ownUntil)
+    for (piece in later) {
+        val until = requireNotNull(piece.until) { "A counted chain has no open piece" }
+        if (piece.start <= position || until < piece.anchor) continue
+        count += slotCount(piece.schedule, piece.anchor, maxOf(piece.anchor, piece.start), until)
+    }
+    return count
+}
+
+/**
+ * The inclusive until a new piece of [schedule] gets for [end], counted from its first slot [first] (on the grid):
+ * null for [RepeatEnd.Never], the date for [RepeatEnd.OnDate] (as given; the write boundary refuses one before
+ * [first]), and the [RepeatEnd.AfterCount.count]th grid date from [first] for a count (which must be at least 1). Pure.
+ */
+fun repeatEndUntil(schedule: RepeatSchedule, first: LocalDate, end: RepeatEnd): LocalDate? = when (end) {
+    RepeatEnd.Never -> null
+    is RepeatEnd.OnDate -> end.date
+    is RepeatEnd.AfterCount -> nthOccurrenceDate(schedule, first, end.count)
+}
+
 private fun LocalDateTime.plusDays(days: Int): LocalDateTime =
     if (days == 0) this else LocalDateTime(date.plus(days, DateTimeUnit.DAY), time)

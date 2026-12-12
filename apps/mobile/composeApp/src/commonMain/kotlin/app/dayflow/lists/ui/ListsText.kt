@@ -44,7 +44,7 @@ object ListsText {
     const val EDIT = "Edit"
     const val MOVE_UP = "Move up"
     const val MOVE_DOWN = "Move down"
-    const val SCHEDULED_INBOX = "Scheduled · Inbox"
+    const val SCHEDULED_INBOX = "Scheduled · Backlog"
 
     // Schedule as task
     const val SCHEDULE_IN_WEEK = "Schedule in week"
@@ -83,7 +83,7 @@ object ListsText {
     /** An item row's menu button name. */
     fun itemActionsLabel(title: String): String = "More actions for “${PlannerText.shortTitle(title)}”"
 
-    /** A linked item's line: "Scheduled · 14–20 Dec 2026" or "Scheduled · Inbox"; the week is named with [ranges]. */
+    /** A linked item's line: "Scheduled · 14–20 Dec 2026" or "Scheduled · Backlog"; the week is named with [ranges]. */
     fun scheduledLabel(link: LinkedTask, ranges: WeekRangeFormat): String =
         link.weekStart?.let { "Scheduled · ${ranges.format(it)}" } ?: SCHEDULED_INBOX
 

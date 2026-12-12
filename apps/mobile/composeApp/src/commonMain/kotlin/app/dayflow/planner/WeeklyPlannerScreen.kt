@@ -53,6 +53,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -77,6 +79,7 @@ import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
+import app.dayflow.task.TaskPriority
 import app.dayflow.task.WeekStart
 import app.dayflow.theme.DayflowTextStyles
 import app.dayflow.theme.LocalDayflowColors
@@ -114,9 +117,9 @@ private val RangeShape = CircleShape
  * The Weekly tab: the plum one-row week header (Previous, the range button with its relative label, Next), then one
  * rounded list panel with, on the current week, the due overview, then the six collapsible category groups whose task
  * rows swipe to delete (with confirmation) or toggle completion, the plus-only Add task button and its category
- * chooser, the week picker the range opens, and the bottom bar (Inbox, Weekly, Profile). Stateless.
+ * chooser, the week picker the range opens, and the bottom bar (Backlog, Weekly, Profile). Stateless.
  *
- * A horizontal drag that starts on the header or the panel's open space, a category heading or the Due today heading
+ * A horizontal drag that starts on the header or the panel's open space, a category heading or the Planned today heading
  * changes the week at release ([onSwipeWeek], true for the next week; AC-TF45 to AC-TF48). Task rows keep their own
  * swipes, and overview rows, the category plus, the due toggles and failure row and pending task rows block it.
  */
@@ -596,7 +599,7 @@ private suspend fun LazyListState.revealItem(index: Int, key: Any, bottomClearan
 
 /**
  * After "Show fewer" (K-5, V-2): leaves the list alone when the toggle with [toggleKey] is fully visible above the
- * bottom clearance. Otherwise scrolls the "Due today" heading to the top, so the heading, the preview rows and the
+ * bottom clearance. Otherwise scrolls the "Planned today" heading to the top, so the heading, the preview rows and the
  * toggle show together; when they do not all fit (the toggle is still not fully visible), scrolls the toggle to the top
  * instead.
  */
@@ -693,7 +696,7 @@ private fun CategoryHeader(header: PlannerRow.Header, onToggle: () -> Unit, onAd
 }
 
 /**
- * The "Due today" heading of the current week's overview: the section name and the number of tasks due today, laid out
+ * The "Planned today" heading of the current week's overview: the section name and the number of tasks due today, laid out
  * like a category header without its toggle and plus, and spoken as one heading.
  */
 @Composable
@@ -720,7 +723,7 @@ private fun DueTodayHeader(count: Int) {
 }
 
 /**
- * The "Overdue (N)" toggle of the current week's overview, laid out and spoken like a category header's toggle area:
+ * The "Past planned day (N)" toggle of the current week's overview, laid out and spoken like a category header's toggle area:
  * the disclosure chevron and the text, one heading with the count in words, the expansion state and the tap action.
  */
 @Composable
@@ -774,10 +777,10 @@ private fun DueFailedRow(onRetry: () -> Unit) {
 /**
  * A compact task row, at least 52 dp high (AC-102): the square checkbox centred on the category chevron's column, then
  * the wrapping title (with a small bell when [showsBell], see [hasUpcomingReminder]) and, at the trailing edge of the
- * title line, the deadline in [dateStyle] ([compactDueLabel]), which never wraps or truncates; the title wraps instead.
- * Beneath it the second line ([compactDetail]): "Overdue" in the error colour, then "Notes" or "Checklist · 1/3". Then
- * the category's icon and name when [showCategory] (the Inbox). [trailing] (the Inbox's Schedule) sits at the end. A
- * completed task shows a primary checked box and a struck-through title in secondary text. The "Overdue" wording
+ * title line, the planned day (and time) in [dateStyle] ([compactDueLabel]), which never wraps or truncates; the title wraps instead.
+ * Beneath it the second line ([compactDetail]): "Past planned day" in the error colour, then "Notes" or "Checklist · 1/3". Then
+ * the category's icon and name when [showCategory] (the Backlog). [trailing] (the Backlog's Schedule) sits at the end. A
+ * completed task shows a primary checked box and a struck-through title in secondary text. The "Past planned day" wording
  * carries the meaning, so colour is never the only signal (D3).
  */
 @Composable
@@ -815,7 +818,14 @@ internal fun TaskRow(
                 .clickable(onClickLabel = PlannerText.OPEN_LABEL) { onOpenTask(task) }
                 .padding(start = 4.dp, end = if (trailing != null) 4.dp else 16.dp, top = 14.dp, bottom = 14.dp),
         ) {
-            val due = compactDueLabel(task, dateStyle, today, weekdayNames, LocalTaskDateFormat.current)
+            val due = compactDueLabel(
+                task,
+                dateStyle,
+                today,
+                weekdayNames,
+                LocalTaskDateFormat.current,
+                rememberIs24HourFormat(),
+            )
             CompactTitleLine(task, due, showsBell)
             compactDetail(task, today, weekdayNames)?.let { CompactDetailLine(it) }
             if (showCategory) {
@@ -842,8 +852,9 @@ internal fun TaskRow(
 }
 
 /**
- * A compact row's title line: the wrapping title and the bell on the left, the deadline [due] at the trailing edge. The
- * deadline is measured first and never wraps or truncates, so a long title at large text wraps beside it.
+ * A compact row's title line: the wrapping title, the priority marker (V2: an up arrow spoken "High priority", a down
+ * arrow spoken "Low priority", nothing for Medium) and the bell on the left, the planned day [due] at the trailing edge.
+ * The label is measured first and never wraps or truncates, so a long title at large text wraps beside it.
  */
 @Composable
 internal fun CompactTitleLine(task: Task, due: CompactDueLabel?, showsBell: Boolean) {
@@ -857,6 +868,7 @@ internal fun CompactTitleLine(task: Task, due: CompactDueLabel?, showsBell: Bool
                 textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null,
                 modifier = Modifier.weight(1f, fill = false),
             )
+            PriorityMarker(task.priority, secondary)
             if (showsBell) {
                 Icon(
                     imageVector = PlannerIcons.Notifications,
@@ -881,8 +893,27 @@ internal fun CompactTitleLine(task: Task, due: CompactDueLabel?, showsBell: Bool
     }
 }
 
+/** The row marker of [priority]: an arrow up (High) or down (Low) with its spoken label; nothing for Medium. */
+@Composable
+internal fun PriorityMarker(priority: TaskPriority, tint: Color) {
+    val icon = priorityMarkerIcon(priority) ?: return
+    Icon(
+        imageVector = icon,
+        contentDescription = PlannerText.priorityLabel(priority),
+        tint = tint,
+        modifier = Modifier.padding(start = 6.dp, top = 2.dp).size(18.dp),
+    )
+}
+
+/** The arrow of [priority]'s marker: up for High, down for Low, none for Medium (rows and the details page). */
+internal fun priorityMarkerIcon(priority: TaskPriority): ImageVector? = when (priority) {
+    TaskPriority.HIGH -> PlannerIcons.ArrowUpward
+    TaskPriority.LOW -> PlannerIcons.ArrowDownward
+    TaskPriority.MEDIUM -> null
+}
+
 /**
- * A compact row's second line: "Overdue" in the error colour, then "Scheduled Mon", then "Notes" or "Checklist · 1/3" in
+ * A compact row's second line: "Past planned day" in the error colour, then "Scheduled Mon", then "Notes" or "Checklist · 1/3" in
  * secondary text, joined by " · ".
  */
 @Composable

@@ -9,8 +9,12 @@ import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.DeadlineChoice
+import app.dayflow.task.MAX_REPEAT_COUNT
+import app.dayflow.task.MIN_REPEAT_COUNT
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RemovedSubtask
+import app.dayflow.task.RepeatEnd
+import app.dayflow.task.RepeatEndKind
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
@@ -21,6 +25,7 @@ import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputError
 import app.dayflow.task.TaskInputField
 import app.dayflow.task.TaskInputValidationResult
+import app.dayflow.task.TaskPriority
 import app.dayflow.task.WeekStart
 import app.dayflow.task.contains
 import app.dayflow.task.validateTaskDraft
@@ -28,6 +33,7 @@ import app.dayflow.task.validateTaskInput
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.YearMonth
 
 /**
@@ -61,17 +67,19 @@ data class WeeklyPlannerUiState(
     val pendingDeletion: Set<TaskId> = emptySet(),
     /** The local date the planner treats as today; refreshed on navigation and whenever the date may have changed. */
     val today: LocalDate = currentWeek.date,
-    /** The due overview of unfinished tasks due through [today], whatever their week; shown only on the current week. */
+    /**
+     * The overview of unfinished tasks planned through [today], whatever their week; shown only on the current week.
+     */
     val dueOverview: DueOverviewState = DueOverviewState.Hidden,
     /**
-     * Whether "Due today" lists every task ("Show all"); reset to collapsed when the date changes and when an applied
-     * due list has [DUE_TODAY_PREVIEW] or fewer tasks due today.
+     * Whether "Planned today" lists every task ("Show all"); reset to collapsed when the date changes and when an
+     * applied overview list has [DUE_TODAY_PREVIEW] or fewer tasks planned today.
      */
     val isDueTodayExpanded: Boolean = false,
-    /** Whether the "Overdue" section is open; it starts collapsed and is reset when the date changes. */
+    /** Whether the "Past planned day" section is open; it starts collapsed and is reset when the date changes. */
     val isOverdueExpanded: Boolean = false,
     /**
-     * The screen under the editor: the Weekly, Inbox or Profile tab, or the review, the history or Lists opened from the
+     * The screen under the editor: the Weekly, Backlog or Profile tab, or the review, the history or Lists opened from the
      * Profile page. Kept for the ViewModel's lifetime, so it survives rotation; a fresh process opens on
      * [PlannerDestination.Week].
      */
@@ -82,17 +90,17 @@ data class WeeklyPlannerUiState(
      */
     val tab: PlannerTab = PlannerTab.Week,
     /**
-     * The last of Weekly and Inbox that showed ([PlannerTab.Week] or [PlannerTab.Inbox], never Profile): Back from the
+     * The last of Weekly and Backlog that showed ([PlannerTab.Week] or [PlannerTab.Inbox], never Profile): Back from the
      * Profile page returns there.
      */
     val listTab: PlannerTab = PlannerTab.Week,
     /** The Weekly header's week picker; null while hidden. */
     val weekPicker: WeekPickerState? = null,
-    /** The Inbox (tasks with no week, finished or not, in Inbox order); observed for the ViewModel's lifetime. */
+    /** The Backlog (tasks with no week, finished or not, in Backlog order); observed for the ViewModel's lifetime. */
     val inbox: TaskListState = TaskListState.Loading,
-    /** Whether the Inbox's "Completed (N)" section is open; it starts collapsed. */
+    /** Whether the Backlog's "Completed (N)" section is open; it starts collapsed. */
     val isInboxCompletedExpanded: Boolean = false,
-    /** Unfinished tasks in weeks before [currentWeek] (never the Inbox), oldest week first; observed throughout. */
+    /** Unfinished tasks in weeks before [currentWeek] (never the Backlog), oldest week first; observed throughout. */
     val review: TaskListState = TaskListState.Loading,
     /** The review's selected tasks; nothing is preselected and tasks that leave the review leave the selection. */
     val reviewSelection: Set<TaskId> = emptySet(),
@@ -150,7 +158,7 @@ data class WeeklyPlannerUiState(
  */
 enum class PlannerDestination { Week, Inbox, Profile, Review, History, Lists }
 
-/** The bottom bar's tabs, in bar order: Inbox, Weekly, Profile (AC-TF9). Weekly is home. */
+/** The bottom bar's tabs, in bar order: Backlog, Weekly, Profile (AC-TF9). Weekly is home. */
 enum class PlannerTab(val destination: PlannerDestination) {
     Inbox(PlannerDestination.Inbox),
     Week(PlannerDestination.Week),
@@ -171,7 +179,7 @@ enum class WeekPickerPurpose {
     /** From the Weekly header: Show week navigates the planner to the chosen week. */
     Browse,
 
-    /** From the editor's Week row: Use week sets only the draft's week; Move to Inbox shows when allowed. */
+    /** From the editor's Week row: Use week sets only the draft's week; Move to Backlog shows when allowed. */
     Editor,
 }
 
@@ -228,7 +236,7 @@ data class ListOpenRequest(val id: Long, val listId: ListId)
  */
 data class WeekPickerState(val purpose: WeekPickerPurpose, val selected: WeekStart, val month: YearMonth)
 
-/** A list observed outside the selected week: the Inbox or the review. */
+/** A list observed outside the selected week: the Backlog or the review. */
 sealed interface TaskListState {
     data object Loading : TaskListState
 
@@ -254,7 +262,7 @@ sealed interface HistoryState {
 }
 
 /**
- * The open week chooser: moving [taskIds] (an Inbox task's Schedule, or the review's selection) to [week], which starts
+ * The open week chooser: moving [taskIds] (a Backlog task's Schedule, or the review's selection) to [week], which starts
  * on the current week. [isMoving] is set while the move waits for storage; the chooser then ignores further input.
  * [conflict] is the deadline dialog shown over it after the move returned conflicts (section 9); [isPickingDate] shows
  * the bounded date picker of the single-task dialog's "Choose date".
@@ -271,13 +279,14 @@ data class WeekChooserState(
 
 /**
  * Tasks whose deadlines fall outside the chooser's week, as storage reported them. A single-task move ([isBulk] false)
- * offers Choose date, Clear deadline and Cancel; a bulk move (U-3) offers the same weekday, Clear deadlines and Cancel.
+ * offers Choose date, Clear planned day and Cancel; a bulk move (U-3) offers the same weekday, Clear planned days and
+ * Cancel.
  */
 data class MoveConflict(val tasks: List<Task>, val isBulk: Boolean) {
     /** Clear is offered only when no conflicting task belongs to a series (an occurrence needs a date). */
     val canClear: Boolean get() = tasks.none { it.occurrence != null }
 
-    /** Whether the dialog adds "Reminders move with their deadlines." */
+    /** Whether the dialog adds "Reminders move with their planned days." */
     val hasReminder: Boolean get() = tasks.any { it.reminderAt != null }
 }
 
@@ -304,7 +313,7 @@ sealed interface DueOverviewState {
     /** Not loaded yet for the current [WeeklyPlannerUiState.today]; nothing is shown. */
     data object Hidden : DueOverviewState
 
-    /** Unfinished tasks due today and overdue, each in due order (dueDate, createdAt, id). */
+    /** Unfinished tasks planned today and past their planned day, each in plan order (day, priority, time, id). */
     data class Loaded(val dueToday: List<Task>, val overdue: List<Task>) : DueOverviewState
 
     /** The due query failed; one inline row offers Try again. */
@@ -325,11 +334,18 @@ data class FieldFocusRequest(val id: Long, val field: TaskInputField)
  * A non-null [repeat] needs a [week] (the deadline is optional, D-67); [RepeatRule.WEEKLY] is "Once per week" and
  * [RepeatRule.WEEKDAYS] "Choose days" with [weekdays], which are kept while another repeat is chosen so switching back
  * restores them. A [dueDate] must fall inside a non-null [week] (section 9, except a grandfathered stored mismatch). A
- * null [week] is the Inbox ("No week").
+ * null [week] is the Backlog ("No week").
  *
  * The Notes slot holds both modes' content in the draft (U-2); only [contentMode] is stored. [subtasks] are the inline
  * rows in order, the trailing empty row excluded; a cleared row stays until Save, which stores only [savedSubtasks].
  * Row ids are generated once, so a retried save never duplicates items and retained ids keep their ticks.
+ *
+ * V2 section 1: [dueDate] is the planned day; [plannedTime] its optional wall-clock time, kept only with a day (clearing
+ * the day clears it). [priority] defaults to Medium. The repeat end is [repeatEndKind] with its [repeatUntil] date and
+ * [repeatCountText] (digits as typed, validated on Save); like [weekdays], the inactive kind's value is kept while
+ * another kind or no repeat is chosen, so switching back restores it within the running process. The recoverable draft
+ * does not keep that: with Repeat None it stores the end kind as Never (a non-null kind marks a v10 draft, B17), so
+ * after a restore from process death switching a repeat back on starts from Never.
  */
 data class EditorFields(
     val title: String,
@@ -342,7 +358,33 @@ data class EditorFields(
     val contentMode: TaskContentMode = TaskContentMode.NOTES,
     val subtasks: List<ChecklistDraftItem> = emptyList(),
     val weekdays: Set<DayOfWeek> = emptySet(),
+    val priority: TaskPriority = TaskPriority.MEDIUM,
+    val plannedTime: LocalTime? = null,
+    val repeatEndKind: RepeatEndKind = RepeatEndKind.NEVER,
+    val repeatUntil: LocalDate? = null,
+    val repeatCountText: String = "",
 ) {
+    /**
+     * The "After N" count typed, or null while it is empty. The editor keeps at most [MAX_COUNT_DIGITS] digits, so it
+     * always fits in a Long; parsed without overflow (F001 F1).
+     */
+    val repeatCount: Long?
+        get() = repeatCountText.trim().takeIf { it.isNotEmpty() && it.length <= MAX_COUNT_DIGITS }?.toLongOrNull()
+
+    /**
+     * How the repeat Save stores ends: [RepeatEnd.Never] without a repeat. An "After" count that is empty is sent as 0
+     * and one beyond an Int as [Int.MAX_VALUE], both of which validation refuses ([TaskInputError.RepeatCountOutOfRange]),
+     * so no typed value ever becomes a different valid count; "On date" without a date (never
+     * shown: choosing it opens the calendar first) is Never.
+     */
+    val repeatEnd: RepeatEnd
+        get() = when {
+            repeat == null -> RepeatEnd.Never
+            repeatEndKind == RepeatEndKind.UNTIL -> repeatUntil?.let { RepeatEnd.OnDate(it) } ?: RepeatEnd.Never
+            repeatEndKind == RepeatEndKind.COUNT -> RepeatEnd.AfterCount(repeatCountForDraft(repeatCount))
+            else -> RepeatEnd.Never
+        }
+
     /** The subtasks Save stores: the nonblank rows in order, titles trimmed. */
     val savedSubtasks: List<ChecklistDraftItem>
         get() = subtasks.filter { it.title.isNotBlank() }.map { it.copy(title = it.title.trim()) }
@@ -359,10 +401,17 @@ data class EditorFields(
      * These values as they count for unsaved changes: cleared rows are dropped and the kept [weekdays] count only while
      * "Choose days" is selected.
      */
-    internal fun comparable(): EditorFields = copy(
-        subtasks = subtasks.filter { it.title.isNotBlank() },
-        weekdays = if (repeat == RepeatRule.WEEKDAYS) weekdays else emptySet(),
-    )
+    internal fun comparable(): EditorFields {
+        val kind = if (repeat == null) RepeatEndKind.NEVER else repeatEndKind
+        return copy(
+            subtasks = subtasks.filter { it.title.isNotBlank() },
+            weekdays = if (repeat == RepeatRule.WEEKDAYS) weekdays else emptySet(),
+            plannedTime = plannedTime.takeIf { dueDate != null },
+            repeatEndKind = kind,
+            repeatUntil = repeatUntil.takeIf { kind == RepeatEndKind.UNTIL },
+            repeatCountText = if (kind == RepeatEndKind.COUNT) repeatCountText.trim() else "",
+        )
+    }
 }
 
 /**
@@ -393,8 +442,11 @@ sealed interface EditorTarget {
 
 /** What the editor's open date picker sets. */
 sealed interface DatePickerPurpose {
-    /** The due date (Pick date). */
+    /** The planned day (Pick date). */
     data object Due : DatePickerPurpose
+
+    /** The repeat's "On date" end; picking one selects "On date", cancelling leaves the end unchanged. */
+    data object RepeatEnd : DatePickerPurpose
 
     /** The reminder's date; picking one opens the time picker, cancelling leaves the reminder unchanged. */
     data object Reminder : DatePickerPurpose
@@ -481,6 +533,8 @@ data class TaskEditorState(
     val deleteScope: ChangeScope = ChangeScope.THIS_OCCURRENCE,
     /** The stored task as it was when the editor opened; null for a new task. */
     val task: Task? = null,
+    /** Whether the planned time's picker ("Add time" or "Change") shows. */
+    val isPickingPlannedTime: Boolean = false,
     /** The reminder date picked in the date picker while its time picker shows; null while none shows. */
     val reminderTimeDate: LocalDate? = null,
     /** The reminder's inline error; set by Save and by picking a reminder time, cleared when it no longer applies. */
@@ -503,7 +557,7 @@ data class TaskEditorState(
      * reuses it) and kept in its recoverable draft; null for an existing task.
      */
     val newTaskId: TaskId? = null,
-    /** Whether More (Week, Due date, Repeat, Reminder and Delete) is open. Not an unsaved change. */
+    /** Whether More (Week, Planned day, Repeat, Reminder and Delete) is open. Not an unsaved change. */
     val moreExpanded: Boolean = false,
     /** Opened by the details page's Edit task: Save and closing return to the details page. */
     val fromDetail: Boolean = false,
@@ -575,11 +629,14 @@ data class TaskEditorState(
             reminderAt = fields.reminderAt,
             contentMode = fields.contentMode,
             checklist = if (isChecklist) fields.savedSubtasks else emptyList(),
+            priority = fields.priority,
+            plannedTime = fields.plannedTime.takeIf { fields.dueDate != null },
+            repeatEnd = fields.repeatEnd,
         )
     }
 
     /**
-     * The deadline outside its week, shown under Due date whenever there is one; null when the deadline fits (or there is
+     * The deadline outside its week, shown under Planned day whenever there is one; null when the deadline fits (or there is
      * no week or no deadline). Grandfathered when an existing task keeps its stored week and due date (C-1).
      */
     val deadlineConflict: DeadlineConflictNotice?
@@ -610,7 +667,7 @@ data class TaskEditorState(
         }
 
     /**
-     * Whether "Move to Inbox" is offered: the task has a week, no repeat is set and the task was never part of a series
+     * Whether "Move to Backlog" is offered: the task has a week, no repeat is set and the task was never part of a series
      * (AC-38).
      */
     val canMoveToInbox: Boolean get() = fields.week != null && fields.repeat == null && occurrence == null
@@ -647,6 +704,11 @@ data class TaskEditorState(
         val repeat = buildList {
             if (fields.repeat != null && fields.week == null) add(TaskInputError.RepeatNeedsWeek)
             if (fields.repeat == RepeatRule.WEEKDAYS && fields.weekdays.isEmpty()) add(TaskInputError.NoWeekdays)
+            // V2: "After N" must be 1 to 999; an end before the first slot is refused by storage (it knows the slot).
+            val end = draft.repeatEnd
+            if (end is RepeatEnd.AfterCount && end.count !in MIN_REPEAT_COUNT..MAX_REPEAT_COUNT) {
+                add(TaskInputError.RepeatCountOutOfRange(end.count))
+            }
         }
         return (input + repeat + validateTaskDraft(draft, task)).distinct()
     }
@@ -686,7 +748,7 @@ sealed interface PlannerMessage {
     data class SavedToWeek(override val id: Long, val week: WeekStart, val taskId: TaskId, val category: Category) :
         PlannerMessage
 
-    /** "Saved to Inbox." Action: Show, which opens the Inbox. */
+    /** "Saved to Backlog." Action: Show, which opens the Backlog. */
     data class SavedToInbox(override val id: Long, val taskId: TaskId) : PlannerMessage
 
     /** "Moved N tasks to {range}"; with [count] 0 every task was gone. Action (only when [count] > 0): Show [week]. */
@@ -716,4 +778,60 @@ sealed interface PlannerMessage {
      * current screen when [inPlace] (a list item's linked task).
      */
     data class OpenTaskFailed(override val id: Long, val taskId: TaskId, val inPlace: Boolean = false) : PlannerMessage
+}
+
+/** The most digits the "After N" field keeps: every such number fits in a Long (F001 F1, agent default). */
+internal const val MAX_COUNT_DIGITS = 18
+
+/**
+ * The "After N" field's new text for a typed or pasted [text], or null when the edit is refused as a whole and the field
+ * keeps its previous text (F001 F1, D028 and D031, agent default pending owner review). Only leading and trailing
+ * whitespace is trimmed; the rest is accepted when it is:
+ * - empty;
+ * - only digits, kept as typed ("0005" is the number 5);
+ * - digits grouped in threes after a first group of one to three digits that starts with 1-9, separated throughout by
+ *   one kind of separator: `,`, `.`, or exactly one whitespace character (a space, a no-break space) between groups.
+ *   The separators are dropped: " 1,000 ", "1.000", "1 000" and "12 345 678" give "1000", "1000", "1000" and
+ *   "12345678". A grouped value is therefore always 1000 or more, so Save refuses it and no in-range count comes from
+ *   a grouped form.
+ *
+ * Anything else is refused, so a value never changes silently: a sign ("-5", "+5"), a decimal ("0.5", "1.5", "1,5"),
+ * a zero first group ("0.500", "0,005", "0 500"), inner spaces that are not thousands ("1 5", "12 34", "1  000"), a
+ * short group ("1,00"), mixed separators ("1.000,000"), letters, a lone separator, and more than [MAX_COUNT_DIGITS]
+ * digits.
+ */
+internal fun acceptedRepeatCountText(text: String): String? {
+    val trimmed = text.trim()
+    val digits = if (trimmed.all { it in '0'..'9' }) trimmed else groupedCountDigits(trimmed) ?: return null
+    return digits.takeIf { it.length <= MAX_COUNT_DIGITS }
+}
+
+/** The digits of [text] grouped in threes as [acceptedRepeatCountText] allows, or null when it is not such a number. */
+private fun groupedCountDigits(text: String): String? {
+    if (text.isEmpty() || text[0] !in '1'..'9') return null
+    val firstSeparator = text.indexOfFirst { it !in '0'..'9' }
+    if (firstSeparator !in 1..3) return null
+    val kind = text[firstSeparator]
+    val isSeparator: (Char) -> Boolean = when {
+        kind == ',' || kind == '.' -> { c -> c == kind }
+        kind.isWhitespace() -> { c -> c.isWhitespace() }
+        else -> return null
+    }
+    var at = firstSeparator
+    while (at < text.length) {
+        if (!isSeparator(text[at]) || at + 4 > text.length) return null
+        if ((at + 1..at + 3).any { text[it] !in '0'..'9' }) return null
+        at += 4
+    }
+    return text.filter { it in '0'..'9' }
+}
+
+/**
+ * The draft's "After N" count for the typed [count]: 0 while empty and [Int.MAX_VALUE] beyond an Int. Both are outside
+ * 1..999, so a count that does not fit is refused, never wrapped or clamped into a valid one.
+ */
+internal fun repeatCountForDraft(count: Long?): Int = when {
+    count == null -> 0
+    count > Int.MAX_VALUE -> Int.MAX_VALUE
+    else -> count.toInt()
 }

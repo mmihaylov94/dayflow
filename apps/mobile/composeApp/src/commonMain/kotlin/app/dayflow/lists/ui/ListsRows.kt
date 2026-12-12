@@ -106,7 +106,7 @@ sealed interface ImportRow {
 }
 
 /**
- * The import's rows (AC-71): every candidate in [ImportCandidateOrder], grouped "Inbox" first, then weeks newest first,
+ * The import's rows (AC-71): every candidate in [ImportCandidateOrder], grouped "Backlog" first, then weeks newest first,
  * each group headed with its count; inside a group unfinished tasks come first, then completed ones. [existingTitles]
  * are the list's item titles; [selection] the selected task ids.
  */

@@ -6,7 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 
 /**
- * Statements on `editor_draft`, `editor_draft_items` and `editor_draft_removed_items` (schema v9). [RoomEditorDraftStore]
+ * Statements on `editor_draft`, `editor_draft_items` and `editor_draft_removed_items` (schema v10). [RoomEditorDraftStore]
  * runs them in transactions.
  */
 @Dao

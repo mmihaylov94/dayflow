@@ -175,9 +175,10 @@ class WeeklyPlannerRepositoryIntegrationTest {
         val name = databases.newName()
         val database = databases.open(name)
         val repository = TaskRepository(database, clock)
-        val first = createTask(repository, "Swipe A", Category.WORK_TASKS)
-        clock.advanceBy(1.minutes) // distinct creation times, so the order does not depend on the generated ids
-        val second = createTask(repository, "Swipe B", Category.WORK_TASKS)
+        // Fixed ids in creation order, so the order holds with the createdAt and the V2 id tie-break (B19) alike.
+        val first = createTask(repository, "Swipe A", Category.WORK_TASKS, TaskId("swipe-a"))
+        clock.advanceBy(1.minutes)
+        val second = createTask(repository, "Swipe B", Category.WORK_TASKS, TaskId("swipe-b"))
         val (vm, scope) = newViewModel(repository)
         val initial = vm.awaitState { it.tasksIn(Category.WORK_TASKS)?.size == 2 }
         assertEquals(listOf(first.id, second.id), initial.workTaskIds())
@@ -212,8 +213,8 @@ class WeeklyPlannerRepositoryIntegrationTest {
         plannerRows().filterIsInstance<PlannerRow.Header>().single { it.category == Category.WORK_TASKS }
             .let { it.completedCount to it.totalCount }
 
-    private suspend fun createTask(repository: TaskRepository, title: String, category: Category) =
-        assertIs<TaskCreated>(repository.createTask(TaskDraft(title, category.id, null, thisWeek), clock.today(), TaskId.random())).task
+    private suspend fun createTask(repository: TaskRepository, title: String, category: Category, id: TaskId = TaskId.random()) =
+        assertIs<TaskCreated>(repository.createTask(TaskDraft(title, category.id, null, thisWeek), clock.today(), id)).task
 
     @Test
     fun editMovingWeekUpdatesBothWeeksWithoutDuplicate() = runTest {

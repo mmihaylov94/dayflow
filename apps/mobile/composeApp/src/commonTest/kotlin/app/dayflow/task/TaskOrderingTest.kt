@@ -52,7 +52,8 @@ class TaskOrderingTest {
     }
 
     @Test
-    fun ordersByCreatedAtWithinCompletionGroup() {
+    fun undatedTasksOfOnePriorityAreOrderedByIdNotCreationTimeWithinCompletionGroup() {
+        // V2 (B19): the creation-time tie-break is gone; the ID decides.
         val tasks = listOf(
             task("late", createdMinute = 30),
             task("early", createdMinute = 1),
@@ -60,11 +61,11 @@ class TaskOrderingTest {
             task("doneLate", createdMinute = 20, completedMinute = 40),
             task("doneEarly", createdMinute = 2, completedMinute = 50),
         )
-        assertEquals(listOf("early", "middle", "late", "doneEarly", "doneLate"), tasks.ids())
+        assertEquals(listOf("early", "late", "middle", "doneEarly", "doneLate"), tasks.ids())
     }
 
     @Test
-    fun completedTasksAreOrderedByCreatedAtNotCompletedAt() {
+    fun completedTasksAreOrderedByIdNotCompletedAt() {
         val tasks = listOf(
             task("createdFirstCompletedLast", createdMinute = 1, completedMinute = 100),
             task("createdLastCompletedFirst", createdMinute = 2, completedMinute = 3),
@@ -73,7 +74,7 @@ class TaskOrderingTest {
     }
 
     @Test
-    fun breaksCreatedAtTiesById() {
+    fun breaksTiesById() {
         val tasks = listOf(
             task("c0000000-0000-4000-8000-000000000000"),
             task("a0000000-0000-4000-8000-000000000000"),

@@ -27,6 +27,16 @@ internal object PlannerIcons {
     val Add: ImageVector by lazy { materialIcon("Add", "M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z") }
 
     /** `check`, v18: the swipe-to-complete reveal. */
+    /** The High priority row marker (V2). */
+    val ArrowUpward: ImageVector by lazy {
+        materialIcon("ArrowUpward", "M4,12l1.41,1.41L11,7.83V20h2V7.83l5.58,5.59L20,12l-8,-8 -8,8z")
+    }
+
+    /** The Low priority row marker (V2). */
+    val ArrowDownward: ImageVector by lazy {
+        materialIcon("ArrowDownward", "M20,12l-1.41,-1.41L13,16.17V4h-2v12.17l-5.58,-5.59L4,12l8,8 8,-8z")
+    }
+
     val Check: ImageVector by lazy { materialIcon("Check", "M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z") }
 
     /** `chevron_left`, v16. Mirrored in right-to-left layouts. */
@@ -58,7 +68,7 @@ internal object PlannerIcons {
     }
 
     /**
-     * `inbox` (filled set): the bottom bar's Inbox. Path data of the baseline Material icon
+     * `inbox` (filled set): the bottom bar's Backlog tab (the vector keeps its Material name). Path data of the baseline Material icon
      * (google/material-design-icons, `src/content/inbox/materialicons/24px.svg`, Apache License 2.0); the bundle version
      * was not recorded when it was copied (plan 003, phase 2).
      */

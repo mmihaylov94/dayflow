@@ -52,6 +52,13 @@ import androidx.sqlite.execSQL
  *   Undo survives a restart (AC-TF59). Room generates the 8 -> 9 migration ([AutoMigration]) as one `CREATE TABLE`;
  *   no other table changes, a stored version 8 draft keeps its row and items, and the new table starts empty. Version 8
  *   was published, so its schema is never changed in place.
+ * - Version 10 (v2 scheduling): `tasks.priority` and `task_series.priority` (TEXT NOT NULL DEFAULT 'medium', so every
+ *   existing task and series is Medium), `tasks.planned_time` and `task_series.planned_time` (nullable `HH:mm`, the time
+ *   on the planned day `due_date`), `task_series.end_count` (nullable; the "After N" of a piece), and the nullable
+ *   `editor_draft` columns `priority`, `planned_time`, `repeat_end`, `repeat_until` and `repeat_count` (null in a
+ *   version 9 draft, which the editor restores by inheriting). Room generates the 9 -> 10 migration ([AutoMigration],
+ *   no spec) as `ALTER TABLE ... ADD COLUMN` statements only, so no row changes and there is no data step. Version 9 was
+ *   published, so its schema is never changed in place.
  */
 @Database(
     entities = [
@@ -67,7 +74,7 @@ import androidx.sqlite.execSQL
         EditorDraftItemEntity::class,
         EditorDraftRemovedItemEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -78,6 +85,7 @@ import androidx.sqlite.execSQL
         AutoMigration(from = 6, to = 7, spec = Migration6To7Spec::class),
         AutoMigration(from = 7, to = 8),
         AutoMigration(from = 8, to = 9),
+        AutoMigration(from = 9, to = 10),
     ],
 )
 @ConstructedBy(DayflowDatabaseConstructor::class)

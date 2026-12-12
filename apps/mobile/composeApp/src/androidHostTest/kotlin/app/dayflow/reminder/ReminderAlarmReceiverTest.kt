@@ -61,7 +61,7 @@ class ReminderAlarmReceiverTest {
         assertEquals(1, h.posts.get(), "one value is delivered once")
         val notification = assertNotNull(h.notificationOf(task.id))
         assertEquals("Water plants", notification.extras.getString(Notification.EXTRA_TITLE))
-        assertEquals("Due Fri 11 Dec", notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals("Planned Fri 11 Dec", notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
         assertEquals(ReminderNotifications.CHANNEL_ID, notification.channelId)
         val content = shadowOf(notification.contentIntent).savedIntent
         assertEquals("dayflow://task/${task.id.value}", content.dataString)
@@ -81,7 +81,7 @@ class ReminderAlarmReceiverTest {
         handleAlarm(h.reconciler, alarmIntent(task.id.value, "2026-12-07T09:00"))
 
         val notification = assertNotNull(h.notificationOf(task.id))
-        assertEquals("Due пт, 11.12", notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals("Planned пт, 11.12", notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     }
 
     @Test
