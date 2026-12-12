@@ -93,7 +93,7 @@ enum class EditorDraftTab(val id: String) {
  *   sets it), [plannedTime] (the time on the planned day [dueDate]), [repeatEndKind] (null only for a pre-v10 draft,
  *   which inherits the stored occurrence's end on restore; v10 writes [RepeatEndKind.NEVER] when there is no repeat),
  *   [repeatUntil] (the "Until" date) and [repeatCount] (the "After N" count as typed: null while empty, possibly out of
- *   range until Save validates it).
+ *   range until Save validates it; a Long, so every count the editor accepts, up to 18 digits, survives verbatim).
  */
 data class EditorDraft(
     val targetTaskId: TaskId?,
@@ -123,7 +123,7 @@ data class EditorDraft(
     val plannedTime: LocalTime? = null,
     val repeatEndKind: RepeatEndKind? = null,
     val repeatUntil: LocalDate? = null,
-    val repeatCount: Int? = null,
+    val repeatCount: Long? = null,
 ) {
     init {
         require(!checklistPending || (items.isEmpty() && targetTaskId != null)) {

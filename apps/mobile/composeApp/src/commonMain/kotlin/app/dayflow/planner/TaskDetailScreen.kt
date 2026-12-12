@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
 import app.dayflow.task.ChecklistItem
+import app.dayflow.task.TaskPriority
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.Task
 import app.dayflow.task.TaskContentMode
@@ -200,7 +202,7 @@ private fun DetailContent(
     val due = task.dueDate?.let { dates.weekdayDayMonth(it, withYear = it.year != today.year) }
     val spokenDue = task.dueDate?.let { dates.spokenDate(it, withYear = it.year != today.year) }
     val is24Hour = rememberIs24HourFormat()
-    // V2: the planned time follows the planned day; priority is not shown here (coordinator decision 1).
+    // V2: the planned time follows the planned day.
     val time = task.plannedTime?.takeIf { task.dueDate != null }?.let { dates.time(it, is24Hour) }
     Text(
         text = PlannerText.detailWhen(place, due, time),
@@ -208,6 +210,7 @@ private fun DetailContent(
         color = secondary,
         modifier = Modifier.semantics { contentDescription = PlannerText.detailWhen(spokenPlace, spokenDue, time) },
     )
+    PriorityLine(task.priority, secondary)
     describeTaskRepeat(task, names)?.let { line ->
         Text(
             text = PlannerText.withRepeatEnd(line, repeatEndDate(task, today, dates)),
@@ -231,6 +234,36 @@ private fun DetailContent(
             Text(PlannerText.NOTES_HEADING, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
             Text(notes, style = MaterialTheme.typography.bodyLarge)
         }
+    }
+}
+
+/**
+ * The priority line (F001 F3): "High priority", "Medium priority" or "Low priority" in the metadata lines' style and
+ * colour, High and Low led by the rows' arrow ([priorityMarkerIcon]). The arrow is decorative and the line is one merged
+ * node, so TalkBack reads the text once. The arrow is sized from the text style, so it grows with the font scale, and
+ * the text wraps beside it like the other lines.
+ */
+@Composable
+private fun PriorityLine(priority: TaskPriority, color: Color) {
+    val style = MaterialTheme.typography.bodyMedium
+    val density = LocalDensity.current
+    val iconSize = with(density) { (style.fontSize * 1.2f).toDp() }
+    val lineHeight = with(density) { style.lineHeight.toDp() }
+    Row(
+        modifier = Modifier.testTag(PlannerTestTags.DETAIL_PRIORITY).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.Top,
+    ) {
+        priorityMarkerIcon(priority)?.let { icon ->
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier
+                    .padding(top = ((lineHeight - iconSize) / 2).coerceAtLeast(0.dp), end = 4.dp)
+                    .size(iconSize),
+            )
+        }
+        Text(text = PlannerText.priorityDetail(priority), style = style, color = color)
     }
 }
 

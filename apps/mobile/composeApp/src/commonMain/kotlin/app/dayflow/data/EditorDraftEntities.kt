@@ -23,7 +23,8 @@ internal const val EDITOR_DRAFT_ID: Int = 1
  *   no items.
  * - Schema v10, all nullable with no default, so a version 9 row reads them as null (a legacy draft that inherits on
  *   restore): [priority] a `TaskPriority` id, [plannedTime] `HH:mm`, [repeatEnd] a `RepeatEndKind` id (`never`,
- *   `until`, `count`), [repeatUntil] a date and [repeatCount] the "After N" count as typed (null while empty).
+ *   `until`, `count`), [repeatUntil] a date and [repeatCount] the "After N" count as typed (null while empty;
+ *   a Kotlin Long on the same INTEGER column, so the exported schema is unchanged).
  */
 @Entity(tableName = "editor_draft")
 data class EditorDraftEntity(
@@ -53,7 +54,7 @@ data class EditorDraftEntity(
     @ColumnInfo(name = "planned_time") val plannedTime: String? = null,
     @ColumnInfo(name = "repeat_end") val repeatEnd: String? = null,
     @ColumnInfo(name = "repeat_until") val repeatUntil: String? = null,
-    @ColumnInfo(name = "repeat_count") val repeatCount: Int? = null,
+    @ColumnInfo(name = "repeat_count") val repeatCount: Long? = null,
 )
 
 /** One subtask row of the draft, in [position] order; [itemId] is the draft item's stable id. */

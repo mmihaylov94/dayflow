@@ -364,19 +364,24 @@ data class EditorFields(
     val repeatUntil: LocalDate? = null,
     val repeatCountText: String = "",
 ) {
-    /** The "After N" count typed, or null while it is empty or not a number. */
-    val repeatCount: Int? get() = repeatCountText.trim().toIntOrNull()
+    /**
+     * The "After N" count typed, or null while it is empty. The editor keeps at most [MAX_COUNT_DIGITS] digits, so it
+     * always fits in a Long; parsed without overflow (F001 F1).
+     */
+    val repeatCount: Long?
+        get() = repeatCountText.trim().takeIf { it.isNotEmpty() && it.length <= MAX_COUNT_DIGITS }?.toLongOrNull()
 
     /**
-     * How the repeat Save stores ends: [RepeatEnd.Never] without a repeat. An "After" count that is empty or not a number
-     * is sent as 0, which validation refuses ([TaskInputError.RepeatCountOutOfRange]); "On date" without a date (never
+     * How the repeat Save stores ends: [RepeatEnd.Never] without a repeat. An "After" count that is empty is sent as 0
+     * and one beyond an Int as [Int.MAX_VALUE], both of which validation refuses ([TaskInputError.RepeatCountOutOfRange]),
+     * so no typed value ever becomes a different valid count; "On date" without a date (never
      * shown: choosing it opens the calendar first) is Never.
      */
     val repeatEnd: RepeatEnd
         get() = when {
             repeat == null -> RepeatEnd.Never
             repeatEndKind == RepeatEndKind.UNTIL -> repeatUntil?.let { RepeatEnd.OnDate(it) } ?: RepeatEnd.Never
-            repeatEndKind == RepeatEndKind.COUNT -> RepeatEnd.AfterCount(repeatCount ?: 0)
+            repeatEndKind == RepeatEndKind.COUNT -> RepeatEnd.AfterCount(repeatCountForDraft(repeatCount))
             else -> RepeatEnd.Never
         }
 
@@ -773,4 +778,17 @@ sealed interface PlannerMessage {
      * current screen when [inPlace] (a list item's linked task).
      */
     data class OpenTaskFailed(override val id: Long, val taskId: TaskId, val inPlace: Boolean = false) : PlannerMessage
+}
+
+/** The most digits the "After N" field keeps: every such number fits in a Long (F001 F1, agent default). */
+internal const val MAX_COUNT_DIGITS = 18
+
+/**
+ * The draft's "After N" count for the typed [count]: 0 while empty and [Int.MAX_VALUE] beyond an Int. Both are outside
+ * 1..999, so a count that does not fit is refused, never wrapped or clamped into a valid one.
+ */
+internal fun repeatCountForDraft(count: Long?): Int = when {
+    count == null -> 0
+    count > Int.MAX_VALUE -> Int.MAX_VALUE
+    else -> count.toInt()
 }

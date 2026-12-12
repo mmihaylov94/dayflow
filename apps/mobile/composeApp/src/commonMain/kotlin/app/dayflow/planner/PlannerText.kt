@@ -194,6 +194,8 @@ object PlannerText {
     const val HIGH_PRIORITY_LABEL = "High priority"
     /** The spoken priority marker of a Low row. */
     const val LOW_PRIORITY_LABEL = "Low priority"
+    /** The details page's priority line of a Medium task (F001 F3); High and Low use the row labels. */
+    const val MEDIUM_PRIORITY_LABEL = "Medium priority"
 
     // Planned time (V2 section 1)
     const val ADD_TIME = "Add time"
@@ -344,6 +346,12 @@ object PlannerText {
     fun withTime(label: String, time: String?): String = if (time == null) label else "$label · $time"
 
     /** The priority marker's spoken text, or null for [app.dayflow.task.TaskPriority.MEDIUM]. */
+    /**
+     * The details page's priority line, shown and spoken for every value (F001 F3): "High priority", "Medium priority"
+     * or "Low priority".
+     */
+    fun priorityDetail(priority: app.dayflow.task.TaskPriority): String = priorityLabel(priority) ?: MEDIUM_PRIORITY_LABEL
+
     fun priorityLabel(priority: app.dayflow.task.TaskPriority): String? = when (priority) {
         app.dayflow.task.TaskPriority.HIGH -> HIGH_PRIORITY_LABEL
         app.dayflow.task.TaskPriority.MEDIUM -> null
