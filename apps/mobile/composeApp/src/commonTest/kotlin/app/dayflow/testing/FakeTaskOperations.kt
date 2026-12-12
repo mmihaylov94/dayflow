@@ -17,8 +17,6 @@ import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeadlineConflicts
 import app.dayflow.task.DeleteTaskResult
 import app.dayflow.task.EditTaskResult
-import app.dayflow.task.MAX_REPEAT_COUNT
-import app.dayflow.task.MIN_REPEAT_COUNT
 import app.dayflow.task.MoveTasksResult
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RepeatEnd
@@ -462,9 +460,10 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
     private fun notesToValidate(draft: TaskDraft): String? = if (draft.contentMode == TaskContentMode.CHECKLIST) null else draft.notes
 
     /**
-     * The input, week-rule and V2 repeat-end errors of [draft], sorted by field. [first] is the first slot of the piece
-     * the save would start (null when it starts none): an "On date" end before it is [TaskInputError.RepeatEndBeforeFirst].
-     * An "After" count outside 1..999 is [TaskInputError.RepeatCountOutOfRange].
+     * The input, week-rule and V2 repeat-end errors of [draft], sorted by field. [validateTaskDraft] reports an "After"
+     * count outside 1..999 ([TaskInputError.RepeatCountOutOfRange]) once, as in the repository. [first] is the first slot
+     * of the piece the save would start (null when it starts none): an "On date" end before it is
+     * [TaskInputError.RepeatEndBeforeFirst], which needs that slot, so it is checked here.
      */
     private fun rejection(
         inputErrors: List<TaskInputError>,
@@ -474,9 +473,6 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
     ): TaskInputRejected? {
         val end = draft.repeatEnd
         val endErrors = buildList {
-            if (draft.repeat != null && end is RepeatEnd.AfterCount && end.count !in MIN_REPEAT_COUNT..MAX_REPEAT_COUNT) {
-                add(TaskInputError.RepeatCountOutOfRange(end.count))
-            }
             if (first != null && end is RepeatEnd.OnDate && end.date < first) add(TaskInputError.RepeatEndBeforeFirst(first))
         }
         val errors = (inputErrors + validateTaskDraft(draft, stored) + endErrors).sortedBy { it.field.ordinal }

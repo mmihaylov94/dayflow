@@ -304,9 +304,11 @@ class TaskRepository internal constructor(
     override suspend fun createTask(draft: TaskDraft, today: LocalDate, id: TaskId): CreateTaskResult {
         requireDraftPreconditions(draft)
         requireTemplateInWindow(stored = null, draft, ChangeScope.THIS_OCCURRENCE)
-        if (draft.repeatEnd.isCountOutOfRange()) return (validateDraft(draft, stored = null, firstSlot = null) as Rejected).rejection
+        // A count validation refuses is planned as no end: the row's slot is the same, so the reminder-window
+        // precondition below still runs first (C-8), and validation then refuses the count before anything is written.
+        val planEnd = if (draft.repeatEnd.isCountOutOfRange()) RepeatEnd.Never else draft.repeatEnd
         val plan = draft.repeat?.let {
-            planNewSeries(it, draft.weekStart, draft.dueDate, today, position = null, current = null, end = draft.repeatEnd)
+            planNewSeries(it, draft.weekStart, draft.dueDate, today, position = null, current = null, end = planEnd)
         }
         val weekShift = plan?.weekShift ?: 0
         val placed = draft.shiftedByWeeks(weekShift, startReminder(weekShift, draft.dueDate, draft.reminderAt, null))
@@ -431,7 +433,8 @@ class TaskRepository internal constructor(
 
     /**
      * The [Limit] a new piece of [schedule] gets for [end], counted from its first slot [first] ([repeatEndUntil]). A
-     * count outside 1..999 gives no limit here; the write boundary refuses it before anything is written.
+     * count outside 1..999 fails with [IllegalStateException]: validation refuses it before any series is planned
+     * ([TaskInputError.RepeatCountOutOfRange]), so reaching here with one is a bug, never an endless series.
      */
     private fun limitOf(schedule: RepeatSchedule, first: LocalDate, end: RepeatEnd): Limit = when (end) {
         RepeatEnd.Never -> Limit(null, null)

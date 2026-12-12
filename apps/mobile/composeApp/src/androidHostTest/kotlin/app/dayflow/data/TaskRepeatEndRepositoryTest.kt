@@ -180,6 +180,19 @@ class TaskRepeatEndRepositoryTest {
     }
 
     @Test
+    fun aReminderOutOfWindowComesBeforeTheCount() = runTest {
+        // Code review D017 n2 (C-8): the reminder-window precondition throws before the count is refused.
+        val undated = draft(daily, RepeatEnd.AfterCount(1000), due = null, reminder = "2026-12-20T08:00")
+
+        assertFailsWith<IllegalArgumentException> { repository.createTask(undated, date("2026-12-07"), TaskId.random()) }
+        assertEquals(
+            TaskInputRejected(listOf(TaskInputError.RepeatCountOutOfRange(1000))),
+            repository.createTask(undated.copy(reminderAt = LocalDateTime.parse("2026-12-07T18:00")), date("2026-12-07"), TaskId.random()),
+        )
+        assertEquals(listOf(listOf<String?>("0", "0")), harness.database.rawRows("SELECT (SELECT COUNT(*) FROM tasks), (SELECT COUNT(*) FROM task_series)"))
+    }
+
+    @Test
     fun anEndWithoutARepeatIsAPrecondition() = runTest {
         assertFailsWith<IllegalArgumentException> {
             repository.createTask(draft(null, RepeatEnd.AfterCount(3)), date("2026-12-07"), TaskId.random())

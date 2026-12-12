@@ -5,6 +5,7 @@ import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeadlineConflicts
+import app.dayflow.task.RepeatEnd
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
@@ -12,6 +13,7 @@ import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
+import app.dayflow.task.TaskInputError
 import app.dayflow.task.TaskInputRejected
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
@@ -131,6 +133,23 @@ class TaskOperationsParityTest {
         refused("create repeat reminder +6 is accepted") {
             ops.createTask(draft("H", nextWeek, due = "2026-12-20", reminder = "2026-12-26T08:00", repeat = RepeatRule.WEEKLY), clock.today(), nextId())
         }
+        // Code review D017 n2: the reminder-window precondition comes before the count rejection (C-8).
+        refused("create undated repeat, count 1000, reminder out of window") {
+            ops.createTask(
+                draft("C1", nextWeek, reminder = "2026-12-28T08:00", repeat = RepeatRule.DAILY).copy(repeatEnd = RepeatEnd.AfterCount(1000)),
+                clock.today(),
+                nextId(),
+            )
+        }
+        // Code review D017 n2: a draft whose only problem is an out-of-range count is rejected once, by both.
+        val countOnly = ops.createTask(
+            draft("C2", nextWeek, repeat = RepeatRule.DAILY).copy(repeatEnd = RepeatEnd.AfterCount(1000)),
+            clock.today(),
+            nextId(),
+        )
+        val countErrors = (countOnly as? TaskInputRejected)?.errors
+        assertEquals(listOf<TaskInputError>(TaskInputError.RepeatCountOutOfRange(1000)), countErrors)
+        log += "create undated repeat, count 1000, no reminder: $countErrors"
         refused("this and following reminder out of window") {
             ops.editTask(e.id, draft("F weekly", current, due = "2026-12-11", reminder = "2026-12-01T08:00", repeat = RepeatRule.WEEKLY), ChangeScope.THIS_AND_FOLLOWING, clock.today())
         }
