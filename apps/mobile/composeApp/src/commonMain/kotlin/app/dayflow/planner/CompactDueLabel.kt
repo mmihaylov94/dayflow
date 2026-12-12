@@ -8,31 +8,32 @@ import app.dayflow.task.contains
 import kotlinx.datetime.LocalDate
 
 /**
- * How a compact task row shows its deadline at the trailing edge of the title line (plan 003 section 9, AC-102).
+ * How a compact task row shows its planned day at the trailing edge of the title line (plan 003 section 9, AC-102).
  * History rows are not compact; they keep [formatDueLabel].
  */
 enum class RowDateStyle {
-    /** Weekly category rows and Review rows: the short weekday ("Mon"), or "7 Dec" for a deadline outside the week. */
+    /** Weekly category rows and Review rows: the short weekday ("Mon"), or "7 Dec" for a planned day outside the week. */
     WEEKDAY,
 
-    /** Inbox and Overdue overview rows: weekday, day and month ("Mon 7 Dec"), with the year when it differs. */
+    /** Backlog and Past planned day overview rows: weekday, day and month ("Mon 7 Dec"), with the year when it differs. */
     DATE,
 
-    /** Due today overview rows: no date, because the heading says it. */
+    /** Planned today overview rows: no date, because the heading says it; only the time when set. */
     NONE,
 }
 
-/** The deadline text at the trailing edge of a compact row's title line, and its spoken form. */
+/** The planned-day text at the trailing edge of a compact row's title line, and its spoken form. */
 data class CompactDueLabel(val text: String, val spoken: String)
 
 /**
- * [task]'s compact deadline label in [style], or null without a deadline or for [RowDateStyle.NONE]. Weekdays come from
+ * [task]'s compact planned-day label in [style], or null without a planned day or for [RowDateStyle.NONE] without a
+ * time. Weekdays come from
  * [names] and dates from [dates], both in the device locale (F001 FU3); the year is added when it differs from
  * [today]'s. Examples are en-GB (en-US in brackets).
  *
- * - [RowDateStyle.WEEKDAY]: the short weekday, spoken "Due Friday 11 December" ("Due Friday, December 11"). A
- *   grandfathered deadline outside the task's week (C-1) never shows a bare weekday: "7 Dec" ("Dec 7"), spoken
- *   "Due Monday 7 December, outside this week". A task without a week falls back to [RowDateStyle.DATE].
+ * - [RowDateStyle.WEEKDAY]: the short weekday, spoken "Planned Friday 11 December" ("Planned Friday, December 11"). A
+ *   grandfathered planned day outside the task's week (C-1) never shows a bare weekday: "7 Dec" ("Dec 7"), spoken
+ *   "Planned Monday 7 December, outside this week". A task without a week falls back to [RowDateStyle.DATE].
  * - [RowDateStyle.DATE]: "Mon 7 Dec" ("Mon, Dec 7"), spoken "Planned Monday 7 December".
  *
  * The planned time (V2), when set, follows the date after a space ("Fri 09:00"), on the 12-hour clock unless [is24Hour];

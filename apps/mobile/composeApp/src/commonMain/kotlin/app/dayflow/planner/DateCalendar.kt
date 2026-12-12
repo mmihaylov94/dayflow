@@ -58,7 +58,7 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.yearMonth
 
 // The Dayflow date calendar (AC-TF52, AC-TF61, D-71): a Monday-first month grid that replaces Material's date picker
-// for the due date, the reminder date and a move conflict's date. There is no typed-date mode.
+// for the planned day, the repeat end date, the reminder date and a move conflict's date. There is no typed-date mode.
 
 /**
  * The months the calendar can show: null (any month) without [bounds]; otherwise the month of [bounds]'s Monday through
@@ -101,7 +101,7 @@ private fun clampMonth(month: YearMonth, bounds: WeekStart?): YearMonth {
 }
 
 /**
- * The date calendar in a dialog (AC-TF61), opened on [initial] and its month, with [title] ("Choose a due date" or
+ * The date calendar in a dialog (AC-TF61), opened on [initial] and its month, with [title] ("Choose a planned day" or
  * "Choose the reminder date"), Cancel and [confirmText] ("Use date" for the due and conflict dates, "Next" for the
  * reminder date). With [bounds] only that Monday–Sunday week can be chosen (section 9) and the arrows and swipes reach
  * only the months it touches; without, any date and month. Material's [DatePickerDialog] is only the container, so the

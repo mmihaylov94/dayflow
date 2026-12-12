@@ -67,17 +67,19 @@ data class WeeklyPlannerUiState(
     val pendingDeletion: Set<TaskId> = emptySet(),
     /** The local date the planner treats as today; refreshed on navigation and whenever the date may have changed. */
     val today: LocalDate = currentWeek.date,
-    /** The due overview of unfinished tasks due through [today], whatever their week; shown only on the current week. */
+    /**
+     * The overview of unfinished tasks planned through [today], whatever their week; shown only on the current week.
+     */
     val dueOverview: DueOverviewState = DueOverviewState.Hidden,
     /**
-     * Whether "Due today" lists every task ("Show all"); reset to collapsed when the date changes and when an applied
-     * due list has [DUE_TODAY_PREVIEW] or fewer tasks due today.
+     * Whether "Planned today" lists every task ("Show all"); reset to collapsed when the date changes and when an
+     * applied overview list has [DUE_TODAY_PREVIEW] or fewer tasks planned today.
      */
     val isDueTodayExpanded: Boolean = false,
-    /** Whether the "Overdue" section is open; it starts collapsed and is reset when the date changes. */
+    /** Whether the "Past planned day" section is open; it starts collapsed and is reset when the date changes. */
     val isOverdueExpanded: Boolean = false,
     /**
-     * The screen under the editor: the Weekly, Inbox or Profile tab, or the review, the history or Lists opened from the
+     * The screen under the editor: the Weekly, Backlog or Profile tab, or the review, the history or Lists opened from the
      * Profile page. Kept for the ViewModel's lifetime, so it survives rotation; a fresh process opens on
      * [PlannerDestination.Week].
      */
@@ -88,17 +90,17 @@ data class WeeklyPlannerUiState(
      */
     val tab: PlannerTab = PlannerTab.Week,
     /**
-     * The last of Weekly and Inbox that showed ([PlannerTab.Week] or [PlannerTab.Inbox], never Profile): Back from the
+     * The last of Weekly and Backlog that showed ([PlannerTab.Week] or [PlannerTab.Inbox], never Profile): Back from the
      * Profile page returns there.
      */
     val listTab: PlannerTab = PlannerTab.Week,
     /** The Weekly header's week picker; null while hidden. */
     val weekPicker: WeekPickerState? = null,
-    /** The Inbox (tasks with no week, finished or not, in Inbox order); observed for the ViewModel's lifetime. */
+    /** The Backlog (tasks with no week, finished or not, in Backlog order); observed for the ViewModel's lifetime. */
     val inbox: TaskListState = TaskListState.Loading,
-    /** Whether the Inbox's "Completed (N)" section is open; it starts collapsed. */
+    /** Whether the Backlog's "Completed (N)" section is open; it starts collapsed. */
     val isInboxCompletedExpanded: Boolean = false,
-    /** Unfinished tasks in weeks before [currentWeek] (never the Inbox), oldest week first; observed throughout. */
+    /** Unfinished tasks in weeks before [currentWeek] (never the Backlog), oldest week first; observed throughout. */
     val review: TaskListState = TaskListState.Loading,
     /** The review's selected tasks; nothing is preselected and tasks that leave the review leave the selection. */
     val reviewSelection: Set<TaskId> = emptySet(),
@@ -156,7 +158,7 @@ data class WeeklyPlannerUiState(
  */
 enum class PlannerDestination { Week, Inbox, Profile, Review, History, Lists }
 
-/** The bottom bar's tabs, in bar order: Inbox, Weekly, Profile (AC-TF9). Weekly is home. */
+/** The bottom bar's tabs, in bar order: Backlog, Weekly, Profile (AC-TF9). Weekly is home. */
 enum class PlannerTab(val destination: PlannerDestination) {
     Inbox(PlannerDestination.Inbox),
     Week(PlannerDestination.Week),
@@ -177,7 +179,7 @@ enum class WeekPickerPurpose {
     /** From the Weekly header: Show week navigates the planner to the chosen week. */
     Browse,
 
-    /** From the editor's Week row: Use week sets only the draft's week; Move to Inbox shows when allowed. */
+    /** From the editor's Week row: Use week sets only the draft's week; Move to Backlog shows when allowed. */
     Editor,
 }
 
@@ -234,7 +236,7 @@ data class ListOpenRequest(val id: Long, val listId: ListId)
  */
 data class WeekPickerState(val purpose: WeekPickerPurpose, val selected: WeekStart, val month: YearMonth)
 
-/** A list observed outside the selected week: the Inbox or the review. */
+/** A list observed outside the selected week: the Backlog or the review. */
 sealed interface TaskListState {
     data object Loading : TaskListState
 
@@ -260,7 +262,7 @@ sealed interface HistoryState {
 }
 
 /**
- * The open week chooser: moving [taskIds] (an Inbox task's Schedule, or the review's selection) to [week], which starts
+ * The open week chooser: moving [taskIds] (a Backlog task's Schedule, or the review's selection) to [week], which starts
  * on the current week. [isMoving] is set while the move waits for storage; the chooser then ignores further input.
  * [conflict] is the deadline dialog shown over it after the move returned conflicts (section 9); [isPickingDate] shows
  * the bounded date picker of the single-task dialog's "Choose date".
@@ -277,13 +279,14 @@ data class WeekChooserState(
 
 /**
  * Tasks whose deadlines fall outside the chooser's week, as storage reported them. A single-task move ([isBulk] false)
- * offers Choose date, Clear deadline and Cancel; a bulk move (U-3) offers the same weekday, Clear deadlines and Cancel.
+ * offers Choose date, Clear planned day and Cancel; a bulk move (U-3) offers the same weekday, Clear planned days and
+ * Cancel.
  */
 data class MoveConflict(val tasks: List<Task>, val isBulk: Boolean) {
     /** Clear is offered only when no conflicting task belongs to a series (an occurrence needs a date). */
     val canClear: Boolean get() = tasks.none { it.occurrence != null }
 
-    /** Whether the dialog adds "Reminders move with their deadlines." */
+    /** Whether the dialog adds "Reminders move with their planned days." */
     val hasReminder: Boolean get() = tasks.any { it.reminderAt != null }
 }
 
@@ -310,7 +313,7 @@ sealed interface DueOverviewState {
     /** Not loaded yet for the current [WeeklyPlannerUiState.today]; nothing is shown. */
     data object Hidden : DueOverviewState
 
-    /** Unfinished tasks due today and overdue, each in due order (dueDate, createdAt, id). */
+    /** Unfinished tasks planned today and past their planned day, each in plan order (day, priority, time, id). */
     data class Loaded(val dueToday: List<Task>, val overdue: List<Task>) : DueOverviewState
 
     /** The due query failed; one inline row offers Try again. */
@@ -331,7 +334,7 @@ data class FieldFocusRequest(val id: Long, val field: TaskInputField)
  * A non-null [repeat] needs a [week] (the deadline is optional, D-67); [RepeatRule.WEEKLY] is "Once per week" and
  * [RepeatRule.WEEKDAYS] "Choose days" with [weekdays], which are kept while another repeat is chosen so switching back
  * restores them. A [dueDate] must fall inside a non-null [week] (section 9, except a grandfathered stored mismatch). A
- * null [week] is the Inbox ("No week").
+ * null [week] is the Backlog ("No week").
  *
  * The Notes slot holds both modes' content in the draft (U-2); only [contentMode] is stored. [subtasks] are the inline
  * rows in order, the trailing empty row excluded; a cleared row stays until Save, which stores only [savedSubtasks].
@@ -340,7 +343,9 @@ data class FieldFocusRequest(val id: Long, val field: TaskInputField)
  * V2 section 1: [dueDate] is the planned day; [plannedTime] its optional wall-clock time, kept only with a day (clearing
  * the day clears it). [priority] defaults to Medium. The repeat end is [repeatEndKind] with its [repeatUntil] date and
  * [repeatCountText] (digits as typed, validated on Save); like [weekdays], the inactive kind's value is kept while
- * another kind or no repeat is chosen, so switching back restores it.
+ * another kind or no repeat is chosen, so switching back restores it within the running process. The recoverable draft
+ * does not keep that: with Repeat None it stores the end kind as Never (a non-null kind marks a v10 draft, B17), so
+ * after a restore from process death switching a repeat back on starts from Never.
  */
 data class EditorFields(
     val title: String,
@@ -626,7 +631,7 @@ data class TaskEditorState(
     }
 
     /**
-     * The deadline outside its week, shown under Due date whenever there is one; null when the deadline fits (or there is
+     * The deadline outside its week, shown under Planned day whenever there is one; null when the deadline fits (or there is
      * no week or no deadline). Grandfathered when an existing task keeps its stored week and due date (C-1).
      */
     val deadlineConflict: DeadlineConflictNotice?
@@ -738,7 +743,7 @@ sealed interface PlannerMessage {
     data class SavedToWeek(override val id: Long, val week: WeekStart, val taskId: TaskId, val category: Category) :
         PlannerMessage
 
-    /** "Saved to Inbox." Action: Show, which opens the Inbox. */
+    /** "Saved to Backlog." Action: Show, which opens the Backlog. */
     data class SavedToInbox(override val id: Long, val taskId: TaskId) : PlannerMessage
 
     /** "Moved N tasks to {range}"; with [count] 0 every task was gone. Action (only when [count] > 0): Show [week]. */

@@ -187,6 +187,50 @@ class TaskRepeatEndRepositoryTest {
         assertEquals(listOf(listOf<String?>("0")), harness.database.rawRows("SELECT COUNT(*) FROM tasks"))
     }
 
+    // Code review D014 m2: a count outside 1..999 never reaches series planning, on edit either.
+
+    @Test
+    fun anOutOfRangeCountOnEditIsRefused() = runTest {
+        harness.create(draft(daily, RepeatEnd.AfterCount(5)))
+        val plain = harness.create(draft(null, title = "Plain"))
+        val tuesday = rows("Habit").single { it.occurrence?.occurrenceDate == date("2026-12-08") }
+        suspend fun stored() = harness.database.rawRows("SELECT * FROM tasks ORDER BY id") + harness.database.rawRows("SELECT * FROM task_series")
+        val before = stored()
+
+        assertEquals(
+            TaskInputRejected(listOf(TaskInputError.RepeatCountOutOfRange(1000))),
+            edit(tuesday, same(tuesday).copy(repeatEnd = RepeatEnd.AfterCount(1000)), ChangeScope.THIS_AND_FOLLOWING),
+        )
+        assertEquals(
+            TaskInputRejected(listOf(TaskInputError.RepeatCountOutOfRange(0))),
+            edit(plain, same(plain).copy(repeat = daily, repeatEnd = RepeatEnd.AfterCount(0)), ChangeScope.THIS_OCCURRENCE),
+        )
+        assertEquals(before, stored())
+    }
+
+    // Code review D014 M1: an earlier piece's row can have more than 999 slots left in its chain.
+
+    @Test
+    fun aCountPast999ReadsAsADate() = runTest {
+        harness.create(draft(daily, RepeatEnd.AfterCount(995)))
+        harness.prepare(today = "2026-12-07", through = "2026-12-20")
+        val tenth = rows().single { it.occurrence?.occurrenceDate == date("2026-12-16") }
+        assertEquals(RepeatEnd.AfterCount(986), tenth.occurrence?.end)
+        assertIs<TaskUpdated>(edit(tenth, same(tenth).copy(repeatEnd = RepeatEnd.AfterCount(999)), ChangeScope.THIS_AND_FOLLOWING))
+
+        val fifth = rows().single { it.occurrence?.occurrenceDate == date("2026-12-11") }
+        val chainEnd = date("2029-09-09") // the 999th day from 16 Dec 2026
+        assertEquals(RepeatEnd.OnDate(chainEnd), fifth.occurrence?.end, "5 + 999 slots left is past the editor's 999")
+        assertEquals(chainEnd, fifth.occurrence?.endDate)
+        assertEquals(fifth, repository.getTask(fifth.id))
+        assertEquals(RepeatEnd.AfterCount(999), rows().single { it.occurrence?.occurrenceDate == date("2026-12-16") }.occurrence?.end)
+
+        val renamed = assertIs<TaskUpdated>(edit(fifth, same(fifth).copy(title = "Just this one"), ChangeScope.THIS_OCCURRENCE)).task
+        assertEquals("Just this one" to RepeatEnd.OnDate(chainEnd), renamed.title to renamed.occurrence?.end)
+        assertEquals(listOf("Habit"), rows().filter { it.id != fifth.id }.map { it.title }.distinct(), "only that row changed")
+        harness.assertChainInvariant("after a rename past 999")
+    }
+
     // AC-V2S1-23
 
     @Test

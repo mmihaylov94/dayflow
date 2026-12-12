@@ -41,7 +41,7 @@ import app.dayflow.task.WeekStart
  * The week chooser: [title] ("Move to week", or Lists' "Schedule in week"), "This week" and "Next week" chips,
  * previous/next arrows around the chosen [week] (any week can be chosen) and a full-width button reading [confirmText].
  * A horizontal swipe on the week row moves [week] by one week like the arrows (AC-TF53).
- * Used by an Inbox task's Schedule, the review's "Move N to…" and a list item's "Schedule as task". Dismissing it by
+ * Used by a Backlog task's Schedule, the review's "Move N to…" and a list item's "Schedule as task". Dismissing it by
  * scrim, swipe or Back calls [onDismiss]; while [isBusy] it stays open and ignores input. Stateless.
  */
 @OptIn(ExperimentalMaterial3Api::class)

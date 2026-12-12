@@ -5,6 +5,7 @@ import app.dayflow.task.ChainPiece
 import app.dayflow.task.ChecklistItem
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.ChecklistProgress
+import app.dayflow.task.MAX_REPEAT_COUNT
 import app.dayflow.task.MIN_REPEAT_COUNT
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RepeatEnd
@@ -126,7 +127,9 @@ private fun TaskWithSeries.occurrenceEnd(pieces: Map<String, List<TaskSeriesEnti
         until = untilDate?.let(LocalDate::parse),
     )
     val remaining = chainRemaining(seriesId, own, occurrenceDate, chain)
-    return if (remaining != null && remaining >= MIN_REPEAT_COUNT && count >= MIN_REPEAT_COUNT) {
+    // A count the editor could not hold falls back to the date it stands for: below 1 (an inconsistent read) or above
+    // MAX_REPEAT_COUNT, which a row of an earlier piece reaches when a later piece was given a new count (D014 M1).
+    return if (remaining != null && remaining in MIN_REPEAT_COUNT..MAX_REPEAT_COUNT && count >= MIN_REPEAT_COUNT) {
         RepeatEnd.AfterCount(remaining) to end
     } else {
         RepeatEnd.OnDate(end) to end

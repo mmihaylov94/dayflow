@@ -95,8 +95,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * every date check and after a save whose result repeats (F-3). Generation runs beside the week and due observations
  * and its failures are ignored (F-4): the next trigger retries.
  *
- * Beside the weekly planner (home) the ViewModel holds the other destinations: the Inbox and Profile tabs and, from the
- * Profile page, the review, the history and Lists ([PlannerTab], [WeeklyPlannerUiState.tab]). The Inbox and the review are observed
+ * Beside the weekly planner (home) the ViewModel holds the other destinations: the Backlog and Profile tabs and, from the
+ * Profile page, the review, the history and Lists ([PlannerTab], [WeeklyPlannerUiState.tab]). The Backlog and the review are observed
  * for its lifetime, the history only while it shows. Opening, selecting in and leaving the review writes nothing and
  * generates nothing (AC-40).
  *
@@ -199,7 +199,7 @@ class WeeklyPlannerViewModel(
     // Destinations
 
     /**
-     * The bottom bar's Inbox, Weekly or Profile: shows that tab. The selected week never changes (AC-79, AC-TF9), except
+     * The bottom bar's Backlog, Weekly or Profile: shows that tab. The selected week never changes (AC-79, AC-TF9), except
      * that tapping the active Weekly tab on another week shows the current week (AC-TF49); on the current week that tap
      * does nothing. Ignored while an editor, the details page or a dialog is open; while a picker, sheet or chooser is
      * open the tap never changes the week (AC-TF54) and keeps its earlier effect (an open week picker closes).
@@ -252,7 +252,7 @@ class WeeklyPlannerViewModel(
     /**
      * Back (toolbar or system) outside the editor (AC-TF10): an open week picker closes, keeping the week; the review,
      * the history and Lists' overview return to the Profile page; the Profile page returns to the last of Weekly and
-     * Inbox ([WeeklyPlannerUiState.listTab]); the Inbox tab returns to Weekly. On Weekly it does nothing (the platform
+     * Backlog ([WeeklyPlannerUiState.listTab]); the Backlog tab returns to Weekly. On Weekly it does nothing (the platform
      * handles Back there). The details page closes first, back to its origin. The selected week never changes. Ignored
      * while an editor is open.
      */
@@ -307,8 +307,8 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * The editor's Week "Change" (or "Schedule" for an Inbox task): opens the week picker in editor mode on the draft's
-     * week, or the current week for an Inbox task (AC-TF6). Ignored while saving or deleting.
+     * The editor's Week "Change" (or "Schedule" for a Backlog task): opens the week picker in editor mode on the draft's
+     * week, or the current week for a Backlog task (AC-TF6). Ignored while saving or deleting.
      */
     fun openEditorWeekPicker() {
         val editor = uiState.editor ?: return
@@ -376,7 +376,7 @@ class WeeklyPlannerViewModel(
         expandAndReveal(week, category, taskId)
     }
 
-    /** Re-observes the Inbox after a load failure; does nothing otherwise. */
+    /** Re-observes the Backlog after a load failure; does nothing otherwise. */
     fun retryInbox() {
         if (uiState.inbox != TaskListState.Failed) return
         uiState = uiState.copy(inbox = TaskListState.Loading)
@@ -397,7 +397,7 @@ class WeeklyPlannerViewModel(
         observeHistory()
     }
 
-    /** Opens or closes the Inbox's "Completed (N)" section. */
+    /** Opens or closes the Backlog's "Completed (N)" section. */
     fun toggleInboxCompletedExpanded() {
         uiState = uiState.copy(isInboxCompletedExpanded = !uiState.isInboxCompletedExpanded)
     }
@@ -426,7 +426,7 @@ class WeeklyPlannerViewModel(
 
     // Week chooser
 
-    /** An Inbox task's "Schedule": opens the week chooser for [task] on the current week. */
+    /** A Backlog task's "Schedule": opens the week chooser for [task] on the current week. */
     fun openScheduleChooser(task: Task) {
         if (uiState.editor != null || uiState.weekChooser != null) return
         syncToday()
@@ -527,7 +527,7 @@ class WeeklyPlannerViewModel(
     /**
      * Opens the task a reminder notification was tapped for (AC-47, D-64): first waits until the stored editor draft is
      * restored ([draftReady], AC-TF23c), then reads the task with [TaskOperations.getTask]. A missing task shows "This
-     * task no longer exists."; otherwise its week (or the Inbox) shows with its details page open, replacing another
+     * task no longer exists."; otherwise its week (or the Backlog) shows with its details page open, replacing another
      * task's details. An editor with unsaved changes on another task, or one restored from a draft, first asks "Discard
      * changes?", and the details open only after Discard; a clean editor on another task closes. An editor already open
      * on the task stays as it is, and one that is saving or deleting is left alone (the tap is ignored).
@@ -667,7 +667,7 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * Opens the Add task button's category chooser (the weekly planner's, or the Inbox's "Add to Inbox"). Ignored while
+     * Opens the Add task button's category chooser (the weekly planner's, or the Backlog's "Add to Backlog"). Ignored while
      * an editor is open.
      */
     fun openCategoryChooser() {
@@ -702,7 +702,7 @@ class WeeklyPlannerViewModel(
 
     /**
      * Opens a new-task editor for [category] (category-first creation): in the viewed week from the weekly planner
-     * (AC-15), with no week ("No week · Inbox") from the Inbox (AC-35). Title gets focus with the keyboard open
+     * (AC-15), with no week ("No week · Backlog") from the Backlog (AC-35). Title gets focus with the keyboard open
      * (AC-TF14a). Ignored while an editor or details page is open. Leaves the category's expansion unchanged.
      */
     fun startNewTask(category: Category) {
@@ -712,7 +712,7 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * A row tap (Weekly, the due overview, the Inbox or the history, AC-TF15): opens [task]'s details page over the
+     * A row tap (Weekly, the due overview, the Backlog or the history, AC-TF15): opens [task]'s details page over the
      * current screen, which stays as its origin. Ignored while an editor or details page is open or while [task]'s
      * delete is pending.
      */
@@ -748,7 +748,7 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * Opens the editor on [task]'s current values (week or Inbox, reminder included) without the details page, closing
+     * Opens the editor on [task]'s current values (week or Backlog, reminder included) without the details page, closing
      * as a plain editor does (expand-and-reveal or "Saved to…"). Repeat shows the task's rule only while its series
      * repeats after it (F-5). Ignored while an editor is open or while [task]'s delete is pending.
      */
@@ -1804,7 +1804,7 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * The task with [id] in the shown week's list or the due overview, or else in the Inbox, the review or the history;
+     * The task with [id] in the shown week's list or the due overview, or else in the Backlog, the review or the history;
      * null when none shows it.
      */
     private fun shownTask(id: TaskId): Task? {
@@ -1820,7 +1820,7 @@ class WeeklyPlannerViewModel(
 
     /**
      * Shows [destination] under the editor. Its tab ([PlannerDestination.tab]) becomes [WeeklyPlannerUiState.tab]: its
-     * own for Weekly, Inbox and Profile, Profile for the review, the history and Lists. Weekly and Inbox also become
+     * own for Weekly, Backlog and Profile, Profile for the review, the history and Lists. Weekly and Backlog also become
      * [WeeklyPlannerUiState.listTab]. The selected week never changes. Leaving the review clears its selection; the
      * history is observed only while it shows. The week picker, the details page, the category chooser and the week
      * chooser close (a running move keeps its chooser).
@@ -1989,7 +1989,7 @@ class WeeklyPlannerViewModel(
         }
     }
 
-    /** The week (null for the Inbox) the planner's lists last showed for each of [ids] it shows. */
+    /** The week (null for the Backlog) the planner's lists last showed for each of [ids] it shows. */
     private fun knownWeeks(ids: Set<TaskId>): Map<TaskId, WeekStart?> {
         val known = mutableMapOf<TaskId, WeekStart?>()
         val shown = uiState.review.loadedTasks + uiState.inbox.loadedTasks +
@@ -2057,7 +2057,7 @@ class WeeklyPlannerViewModel(
 
     /**
      * Shows [task] where it lives, then opens its details page (a reminder tap, D-64): its week on the weekly planner, or
-     * the Inbox; that tab is the page's origin. Any editor, details page, sheet or list dialog closes first.
+     * the Backlog; that tab is the page's origin. Any editor, details page, sheet or list dialog closes first.
      */
     private fun showInDetail(task: Task) {
         uiState = uiState.withEditorClosed().withDetailClosed().copy(deleteConfirmation = null, isCategoryChooserOpen = false)
@@ -2301,9 +2301,9 @@ class WeeklyPlannerViewModel(
 
     /**
      * Closes the editor after storage confirmed [saved] (F-8). Into the viewed week on the weekly planner: expands its
-     * category and reveals it. Into another week (or any week from the Inbox, review or history): offers "Saved to…"
-     * with Show only for a new task or when the editor changed the week ([weekChanged]). Into the Inbox from anywhere
-     * but the Inbox, under the same condition: offers "Saved to Inbox." with Show (AC-35). Otherwise (for example an edit
+     * category and reveals it. Into another week (or any week from the Backlog, review or history): offers "Saved to…"
+     * with Show only for a new task or when the editor changed the week ([weekChanged]). Into the Backlog from anywhere
+     * but the Backlog, under the same condition: offers "Saved to Backlog." with Show (AC-35). Otherwise (for example an edit
      * opened from the due overview) it closes quietly and leaves the viewed week alone. An editor opened from the
      * details page ([fromDetail]) returns to it showing [saved], with "Saved to…" only when the week changed. A saved
      * task that repeats then prepares occurrences (F-3).

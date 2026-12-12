@@ -26,7 +26,7 @@ sealed interface PlannerRow {
         override val key: String get() = "task-${task.id.value}"
     }
 
-    /** The "Due today" section heading of the current week's due overview, with the number of tasks due today. */
+    /** The "Planned today" section heading of the current week's overview, with the number of tasks planned today. */
     data class DueTodayHeader(val count: Int) : PlannerRow {
         override val key: String get() = "due-today-header"
     }
@@ -44,14 +44,14 @@ sealed interface PlannerRow {
     }
 
     /**
-     * The "Due today" toggle below its tasks, shown only when more than [DUE_TODAY_PREVIEW] are due today: "Show all N"
-     * while collapsed and "Show fewer" while [isExpanded]. One key in both states, so focus stays on it when it flips.
+     * The "Planned today" toggle below its tasks, shown only when more than [DUE_TODAY_PREVIEW] are planned today:
+     * "Show all N" while collapsed and "Show fewer" while [isExpanded]. One key in both states, so focus stays on it when it flips.
      */
     data class DueTodayToggle(val count: Int, val isExpanded: Boolean) : PlannerRow {
         override val key: String get() = "due-toggle"
     }
 
-    /** The "Overdue (N)" toggle; the section starts collapsed. */
+    /** The "Past planned day (N)" toggle; the section starts collapsed. */
     data class OverdueHeader(val count: Int, val isExpanded: Boolean) : PlannerRow {
         override val key: String get() = "overdue-header"
     }
@@ -65,12 +65,13 @@ sealed interface PlannerRow {
 /** The due-overview section a [PlannerRow.DueItem] belongs to. */
 enum class DueSection { TODAY, OVERDUE }
 
-/** "Due today" lists at most this many tasks until "Show all" is used. */
+/** "Planned today" lists at most this many tasks until "Show all" is used. */
 const val DUE_TODAY_PREVIEW: Int = 3
 
 /**
- * How this row's task shows its deadline (AC-102): category rows show the short weekday, Overdue rows the weekday, day
- * and month, and rows under the "Due today" heading nothing, because the heading already says it.
+ * How this row's task shows its planned day (AC-102): category rows show the short weekday, Past planned day rows the
+ * weekday, day and month, and rows under the "Planned today" heading only their time, because the heading already says
+ * the day.
  */
 fun PlannerRow.dateStyle(): RowDateStyle = when (this) {
     is PlannerRow.TaskItem -> RowDateStyle.WEEKDAY
@@ -79,9 +80,10 @@ fun PlannerRow.dateStyle(): RowDateStyle = when (this) {
 }
 
 /**
- * The current week's due overview rows (O1): "Due today" only when tasks are due today, listing at most
- * [DUE_TODAY_PREVIEW] of them unless [isDueTodayExpanded], then the toggle when more than [DUE_TODAY_PREVIEW] are due;
- * then "Overdue (N)" when tasks are overdue, with its tasks only while [isOverdueExpanded]. Empty sections are hidden;
+ * The current week's overview rows (O1): "Planned today" only when tasks are planned today, listing at most
+ * [DUE_TODAY_PREVIEW] of them unless [isDueTodayExpanded], then the toggle when more than [DUE_TODAY_PREVIEW] are
+ * planned today; then "Past planned day (N)" when unfinished tasks have a planned day before today, with its tasks only
+ * while [isOverdueExpanded]. Empty sections are hidden;
  * a failed load shows one row.
  */
 fun dueOverviewRows(

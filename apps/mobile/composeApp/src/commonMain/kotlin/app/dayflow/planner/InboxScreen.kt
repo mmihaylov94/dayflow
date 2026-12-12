@@ -52,7 +52,7 @@ private val InboxBottomPadding = 96.dp
 
 /**
  * The Backlog tab: tasks with no week. The plum header has the title only (no Back arrow, prototype `toolbar`); a flat list of
- * unfinished tasks (with a due date first, earliest first, then undated), each with its checkbox, "Mon 7 Dec" deadline,
+ * unfinished tasks (by planned day, undated last, then priority and time), each with its checkbox, "Mon 7 Dec" day,
  * category and a Schedule button that opens the week chooser, then a collapsed "Completed (N)" section; the plus-only
  * Add button ("Add to Backlog") opens the category chooser for a new task with no week; the bottom bar (Backlog, Weekly,
  * Profile). System Back calls

@@ -68,7 +68,7 @@ internal object PlannerIcons {
     }
 
     /**
-     * `inbox` (filled set): the bottom bar's Inbox. Path data of the baseline Material icon
+     * `inbox` (filled set): the bottom bar's Backlog tab (the vector keeps its Material name). Path data of the baseline Material icon
      * (google/material-design-icons, `src/content/inbox/materialicons/24px.svg`, Apache License 2.0); the bundle version
      * was not recorded when it was copied (plan 003, phase 2).
      */

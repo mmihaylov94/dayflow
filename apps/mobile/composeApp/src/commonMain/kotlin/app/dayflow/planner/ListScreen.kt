@@ -31,7 +31,7 @@ internal val ListMaxContentWidth = 640.dp
 internal val ListPanelShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 
 /**
- * The frame of the Inbox, Profile, review and history screens: the compact plum top bar with Back and [title] (like the
+ * The frame of the Backlog, Profile, review and history screens: the compact plum top bar with Back and [title] (like the
  * editor's), or [header] instead when given (the Inbox tab's title-only header), then one Iris list panel, by default
  * with rounded upper corners as on the weekly planner ([panelShape]). The toolbar arrow and system Back call [onBack].
  * The panel runs behind the navigation bar while its [content] stays inside the safe insets and above [bottomBar], if

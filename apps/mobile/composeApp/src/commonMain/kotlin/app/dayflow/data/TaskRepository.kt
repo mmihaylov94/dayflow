@@ -154,45 +154,48 @@ class TaskRepository internal constructor(
      * the list. Collecting never writes. Storage and mapping errors are delivered through the Flow.
      */
     override fun observeWeek(weekStart: WeekStart): Flow<List<Task>> =
-        dao.observeByWeek(weekStart.toStorage())
-            .map { rows -> toTasks(rows).sortedWith(TaskDisplayOrder) }
-            .distinctUntilChanged()
+        observeTasks(TaskDisplayOrder) { dao.findByWeek(weekStart.toStorage()) }
 
     /**
      * Unfinished tasks planned on or before [date], whatever week they are assigned to, in [TaskPlanOrder]. Emitted like
      * [observeWeek].
      */
     override fun observeUnfinishedDueThrough(date: LocalDate): Flow<List<Task>> =
-        dao.observeUnfinishedDueThrough(date.toStorage())
-            .map { rows -> toTasks(rows).sortedWith(TaskPlanOrder) }
-            .distinctUntilChanged()
+        observeTasks(TaskPlanOrder) { dao.findUnfinishedDueThrough(date.toStorage()) }
 
     /** Tasks with no week (the Backlog), finished or not, in [TaskInboxOrder]. Emitted like [observeWeek]. */
-    override fun observeInbox(): Flow<List<Task>> =
-        dao.observeInbox()
-            .map { rows -> toTasks(rows).sortedWith(TaskInboxOrder) }
-            .distinctUntilChanged()
+    override fun observeInbox(): Flow<List<Task>> = observeTasks(TaskInboxOrder) { dao.findInbox() }
 
     /**
      * Unfinished tasks assigned to a week before [week], never Inbox tasks, in [TaskReviewOrder]. Emitted like
      * [observeWeek]; it never generates occurrences.
      */
     override fun observeUnfinishedBefore(week: WeekStart): Flow<List<Task>> =
-        dao.observeUnfinishedBefore(week.toStorage())
-            .map { rows -> toTasks(rows).sortedWith(TaskReviewOrder) }
-            .distinctUntilChanged()
+        observeTasks(TaskReviewOrder) { dao.findUnfinishedBefore(week.toStorage()) }
 
     /** Every completed task, any week or the Inbox, in [TaskCompletedOrder]. Emitted like [observeWeek]. */
-    override fun observeCompleted(): Flow<List<Task>> =
-        dao.observeCompleted()
-            .map { rows -> toTasks(rows).sortedWith(TaskCompletedOrder) }
+    override fun observeCompleted(): Flow<List<Task>> = observeTasks(TaskCompletedOrder) { dao.findCompleted() }
+
+    /**
+     * The tasks [query] finds, sorted by [order]: read on collection and again whenever a table a task row reads
+     * ([TASK_READ_TABLES]) changes, each time in one read transaction ([readTasks]). Equal lists are not re-emitted.
+     */
+    private fun observeTasks(order: Comparator<Task>, query: suspend () -> List<TaskWithSeries>): Flow<List<Task>> =
+        database.invalidationTracker.createFlow(*TASK_READ_TABLES)
+            .map { readTasks(query).sortedWith(order) }
             .distinctUntilChanged()
 
     /**
+     * The tasks [query] finds with their repeat ends ([toTasks]), the query and the chain pieces read in one read
+     * transaction, so a row's count end is computed from the pieces stored with it (code review D014 m1).
+     */
+    private suspend fun readTasks(query: suspend () -> List<TaskWithSeries>): List<Task> =
+        database.useReaderConnection { connection -> connection.deferredTransaction { toTasks(query()) } }
+
+    /**
      * [rows] as tasks, each occurrence with its repeat end ([TaskWithSeries.toTask]). Only when a row's chain ends after
-     * a count does it read that chain's active pieces ([TaskDao.findActivePieces]) to count the slots left. An observed
-     * read runs this after its query, so a change committed in between can give one emission a date end in place of the
-     * count; the change's own emission follows with the count.
+     * a count does it read that chain's active pieces ([TaskDao.findActivePieces]) to count the slots left. Callers run
+     * this in the transaction that read [rows] ([readTasks]), so the pieces match the rows.
      */
     private suspend fun toTasks(rows: List<TaskWithSeries>): List<Task> {
         val counted = rows.mapNotNullTo(linkedSetOf()) { row -> row.chainId.takeIf { row.chainEndCount != null } }
@@ -212,20 +215,19 @@ class TaskRepository internal constructor(
      * checklist tick that neither completes nor reopens a task leaves the list equal.
      */
     suspend fun reminderCandidates(): List<Task> =
-        toReminderCandidates(dao.findReminderCandidates()).sortedWith(ReminderOrder)
+        toReminderCandidates(readTasks { dao.findReminderCandidates() }).sortedWith(ReminderOrder)
 
     /**
      * [reminderCandidates], emitted on collection and after every committed change that alters the list. A tick alone
      * re-runs the query but emits nothing, so the reminder reconciliation does not re-run.
      */
     fun observeReminderCandidates(): Flow<List<Task>> =
-        dao.observeReminderCandidates()
-            .map { rows -> toReminderCandidates(rows).sortedWith(ReminderOrder) }
+        observeTasks(ReminderOrder) { dao.findReminderCandidates() }
+            .map { tasks -> toReminderCandidates(tasks) }
             .distinctUntilChanged()
 
     /** Reminder candidates without checklist progress, which the reminder check never reads. */
-    private suspend fun toReminderCandidates(rows: List<TaskWithSeries>): List<Task> =
-        toTasks(rows).map { it.copy(checklistProgress = null) }
+    private fun toReminderCandidates(tasks: List<Task>): List<Task> = tasks.map { it.copy(checklistProgress = null) }
 
     /**
      * Whether any series with a reminder template can still generate occurrences on or after [today] (it repeats
@@ -302,6 +304,7 @@ class TaskRepository internal constructor(
     override suspend fun createTask(draft: TaskDraft, today: LocalDate, id: TaskId): CreateTaskResult {
         requireDraftPreconditions(draft)
         requireTemplateInWindow(stored = null, draft, ChangeScope.THIS_OCCURRENCE)
+        if (draft.repeatEnd.isCountOutOfRange()) return (validateDraft(draft, stored = null, firstSlot = null) as Rejected).rejection
         val plan = draft.repeat?.let {
             planNewSeries(it, draft.weekStart, draft.dueDate, today, position = null, current = null, end = draft.repeatEnd)
         }
@@ -433,12 +436,11 @@ class TaskRepository internal constructor(
     private fun limitOf(schedule: RepeatSchedule, first: LocalDate, end: RepeatEnd): Limit = when (end) {
         RepeatEnd.Never -> Limit(null, null)
         is RepeatEnd.OnDate -> Limit(end.date, null)
-        is RepeatEnd.AfterCount ->
-            if (end.count in MIN_REPEAT_COUNT..MAX_REPEAT_COUNT) {
-                Limit(repeatEndUntil(schedule, first, end), end.count)
-            } else {
-                Limit(null, null)
-            }
+        is RepeatEnd.AfterCount -> {
+            // Validation refuses such a count before any series is planned (code review D014 m2); never store it endless.
+            check(end.count in MIN_REPEAT_COUNT..MAX_REPEAT_COUNT) { "Repeat count ${end.count} reached planning unvalidated" }
+            Limit(repeatEndUntil(schedule, first, end), end.count)
+        }
     }
 
     /**
@@ -504,8 +506,8 @@ class TaskRepository internal constructor(
     }
 
     /**
-     * The first slot S of the piece this edit would start with a limited repeat end, or null when it starts none: the
-     * draft has no repeat or no end, or the save keeps the series (an occurrence-only save, or one that changes nothing
+     * The first slot S of the piece this edit would start with an end date, or null when it starts none or the end is
+     * not a date (only a date can fall before S): the draft has no repeat or no end date, or the save keeps the series (an occurrence-only save, or one that changes nothing
      * the series shares). Mirrors [editStored]: [planNewSeries] for an added or restarted repeat, [planSplit] for a
      * split. Reads only.
      */
@@ -517,7 +519,8 @@ class TaskRepository internal constructor(
         today: LocalDate,
     ): LocalDate? {
         val repeat = draft.repeat ?: return null
-        if (draft.repeatEnd == RepeatEnd.Never) return null
+        // Only an end date can fall before the first slot; a count, valid or not, needs no slot (and none is planned).
+        if (draft.repeatEnd !is RepeatEnd.OnDate) return null
         val occurrence = stored.occurrence?.takeIf { it.repeatsAfter }
         return when {
             occurrence == null -> {
@@ -567,6 +570,9 @@ class TaskRepository internal constructor(
             Rejected(TaskInputRejected(errors.sortedBy { it.field.ordinal }))
         }
     }
+
+    /** A count [validateDraft] refuses ([TaskInputError.RepeatCountOutOfRange]), checked before planning a series. */
+    private fun RepeatEnd.isCountOutOfRange(): Boolean = this is RepeatEnd.AfterCount && count !in MIN_REPEAT_COUNT..MAX_REPEAT_COUNT
 
     private sealed interface DraftValidation
     private class Accepted(val input: TaskInputValidationResult.Valid) : DraftValidation
@@ -1538,6 +1544,9 @@ class TaskRepository internal constructor(
 
         /** Chains per [TaskDao.findActivePieces] call, well under SQLite's bound-parameter limit. */
         const val CHAINS_PER_QUERY = 500
+
+        /** Every table a task row and its repeat end read (`TASK_WITH_SERIES` and [TaskDao.findActivePieces]). */
+        val TASK_READ_TABLES = arrayOf("tasks", "task_series", "task_checklist_items")
     }
 }
 

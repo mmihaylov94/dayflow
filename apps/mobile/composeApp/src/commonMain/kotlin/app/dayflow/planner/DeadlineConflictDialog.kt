@@ -95,7 +95,7 @@ internal fun MoveConflictDialog(
 }
 
 /**
- * The week chooser of the Inbox and the review with its deadline conflict flow: the "Move to week" sheet, the conflict
+ * The week chooser of the Backlog and the review with its deadline conflict flow: the "Move to week" sheet, the conflict
  * dialog over it when the move returned conflicts, and the single-task dialog's bounded date picker.
  */
 @Composable

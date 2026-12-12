@@ -204,7 +204,7 @@ private fun ReviewWeekHeader(header: ReviewRow.WeekHeader) {
 
 /**
  * A compact review row (AC-102): the selection checkbox, named "Select {title}" (it never completes the task), then the
- * title with the deadline's short weekday at the trailing edge ("7 Dec" outside its week), the second line ("Past planned day",
+ * title with the planned day's short weekday at the trailing edge ("7 Dec" outside its week), the second line ("Past planned day",
  * "Notes" or "Checklist · 1/3"), the category and, for an occurrence of a repeating task, "Repeats daily/weekly". The
  * body toggles the selection as well.
  */

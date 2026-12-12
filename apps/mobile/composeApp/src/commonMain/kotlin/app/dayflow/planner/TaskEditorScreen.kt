@@ -1327,7 +1327,7 @@ private fun RepeatField(
 }
 
 /**
- * The reminder, compact like the due date: the "Reminder" label, the value ("Fri 11 Dec 2026, 09:00", with "(passed)"
+ * The reminder, compact like the planned day: the "Reminder" label, the value ("Fri 11 Dec 2026, 09:00", with "(passed)"
  * for an unchanged reminder that has passed, or "None"), then "Set reminder" (or "Change") and "Remove". An error shows
  * underneath in the error colour, then the delivery [notices], each with its action (Settings, Allow exact timing).
  * [target] focuses Set reminder or Change.

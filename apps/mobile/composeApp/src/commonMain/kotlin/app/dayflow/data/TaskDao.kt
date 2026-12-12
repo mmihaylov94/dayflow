@@ -83,22 +83,25 @@ interface TaskDao {
     @Query("$TASK_WITH_SERIES WHERE tasks.id = :id")
     suspend fun findWithSeriesById(id: String): TaskWithSeries?
 
+    // The repository's observed task lists re-run these in one read transaction with [findActivePieces] whenever a
+    // table they read changes (TASK_READ_TABLES in TaskRepository), so a row's count end always matches its pieces.
+
     @Query("$TASK_WITH_SERIES WHERE tasks.week_start = :weekStart")
-    fun observeByWeek(weekStart: String): Flow<List<TaskWithSeries>>
+    suspend fun findByWeek(weekStart: String): List<TaskWithSeries>
 
     @Query("$TASK_WITH_SERIES WHERE tasks.completed_at IS NULL AND tasks.due_date <= :date")
-    fun observeUnfinishedDueThrough(date: String): Flow<List<TaskWithSeries>>
+    suspend fun findUnfinishedDueThrough(date: String): List<TaskWithSeries>
 
     /** Inbox rows: no assigned week, finished or not. */
     @Query("$TASK_WITH_SERIES WHERE tasks.week_start IS NULL")
-    fun observeInbox(): Flow<List<TaskWithSeries>>
+    suspend fun findInbox(): List<TaskWithSeries>
 
     /** Unfinished rows assigned to a week before [weekStart]; Inbox rows (NULL week) never match. */
     @Query("$TASK_WITH_SERIES WHERE tasks.completed_at IS NULL AND tasks.week_start < :weekStart")
-    fun observeUnfinishedBefore(weekStart: String): Flow<List<TaskWithSeries>>
+    suspend fun findUnfinishedBefore(weekStart: String): List<TaskWithSeries>
 
     @Query("$TASK_WITH_SERIES WHERE tasks.completed_at IS NOT NULL")
-    fun observeCompleted(): Flow<List<TaskWithSeries>>
+    suspend fun findCompleted(): List<TaskWithSeries>
 
     /** Every row, finished or not, any week or the Inbox: the Lists import candidates. */
     @Query(TASK_WITH_SERIES)
@@ -107,10 +110,6 @@ interface TaskDao {
     /** Unfinished rows with a reminder, any week or the Inbox. */
     @Query("$TASK_WITH_SERIES WHERE tasks.completed_at IS NULL AND tasks.reminder_at IS NOT NULL")
     suspend fun findReminderCandidates(): List<TaskWithSeries>
-
-    /** [findReminderCandidates], observed. */
-    @Query("$TASK_WITH_SERIES WHERE tasks.completed_at IS NULL AND tasks.reminder_at IS NOT NULL")
-    fun observeReminderCandidates(): Flow<List<TaskWithSeries>>
 
     @Query(
         """

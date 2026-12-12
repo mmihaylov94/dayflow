@@ -76,7 +76,7 @@ private val DetailMaxWidth = 640.dp
  * line, then the content: Subtasks (or "Task completed") with "n of m" and a progress meter and one check row per subtask
  * (a tick saves at once; strike-through when checked), or Notes. A pinned full-width "Edit task" opens the editor. Back
  * and system Back return to where the page was opened from. A task that no longer exists shows a notice and no Edit.
- * Dates and the reminder follow the device locale (F001 FU3); the due date shows its year only outside [today]'s year.
+ * Dates and the reminder follow the device locale (F001 FU3); the planned day shows its year only outside [today]'s year.
  * A subtask row also toggles by a right swipe of at least 72 dp (AC-TF55), through the same [onTick] as a tap; each
  * stored tick is announced politely and acknowledged with [onTickAnnounced]. Stateless.
  */

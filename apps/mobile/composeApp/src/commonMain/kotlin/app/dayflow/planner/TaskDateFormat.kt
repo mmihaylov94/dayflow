@@ -10,7 +10,7 @@ import kotlinx.datetime.LocalTime
 /**
  * Locale-aware text for task dates and reminder times (F001 FU3), beside [WeekRangeFormat]. The Android implementation
  * uses the platform's best patterns for the configured locale; shared code receives an instance and never reads a
- * locale or time zone itself. Only dates and times follow the locale: the app's own words ("Due", "Reminder",
+ * locale or time zone itself. Only dates and times follow the locale: the app's own words ("Planned", "Reminder",
  * "Today") stay English. Dates are calendar dates, so no time zone can shift them.
  *
  * Examples are for Thu 31 Dec 2026 and a reminder on Wed 30 Dec 2026 at 09:00, in en-US / en-GB / bg-BG.
@@ -18,13 +18,13 @@ import kotlinx.datetime.LocalTime
 interface TaskDateFormat {
     /**
      * Weekday, day and abbreviated month, with the year when [withYear]: "Thu, Dec 31" / "Thu 31 Dec" / "чт, 31.12".
-     * Due labels in rows, details, Inbox, Review, the overview and History, and History date headings.
+     * Planned labels in rows, details, the Backlog, Review, the overview and History, and History date headings.
      */
     fun weekdayDayMonth(date: LocalDate, withYear: Boolean): String
 
     /**
-     * Day and abbreviated month, with the year when [withYear]: "Dec 31" / "31 Dec" / "31.12". The overdue label and a
-     * deadline outside its row's week.
+     * Day and abbreviated month, with the year when [withYear]: "Dec 31" / "31 Dec" / "31.12". The past planned day label and a
+     * planned day outside its row's week.
      */
     fun dayMonth(date: LocalDate, withYear: Boolean): String
 

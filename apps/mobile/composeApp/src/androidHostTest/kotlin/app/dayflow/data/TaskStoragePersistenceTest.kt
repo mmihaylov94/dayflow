@@ -161,7 +161,7 @@ class TaskStoragePersistenceTest {
 
         assertTrue(expected.exists(), "expected database at $expected")
         assertTrue(expected.isInside(context.dataDir), "$expected is not under ${context.dataDir}")
-        assertEquals(1, database.taskDao().observeByWeek("2026-12-07").let { awaitMatching(it) { true } }.size)
+        assertEquals(1, database.taskDao().findByWeek("2026-12-07").size)
     }
 
     @Test
