@@ -281,8 +281,10 @@ class WeeklyPlannerV2EditorTest {
         vm.selectRepeat(RepeatRule.DAILY)
         vm.selectRepeatEnd(RepeatEndKind.COUNT)
         vm.toggleMore() // closes More, so the refused Save has to open it
-        vm.updateRepeatCount("1a2b34")
+        vm.updateRepeatCount("1234")
         assertEquals("1234", vm.editor.fields.repeatCountText, "every digit is kept, never shortened (F001 F1)")
+        vm.updateRepeatCount("1a2b34")
+        assertEquals("1234", vm.editor.fields.repeatCountText, "letters refuse the edit whole (D028)")
 
         listOf("1234", "", "0").forEach { text ->
             vm.updateRepeatCount(text)

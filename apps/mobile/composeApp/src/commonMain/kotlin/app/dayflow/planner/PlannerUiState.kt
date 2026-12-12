@@ -783,6 +783,29 @@ sealed interface PlannerMessage {
 /** The most digits the "After N" field keeps: every such number fits in a Long (F001 F1, agent default). */
 internal const val MAX_COUNT_DIGITS = 18
 
+private val COMMA_GROUPED_COUNT = Regex("^[0-9]{1,3}(,[0-9]{3})+$")
+private val DOT_GROUPED_COUNT = Regex("^[0-9]{1,3}(\\.[0-9]{3})+$")
+
+/**
+ * The "After N" field's new text for a typed or pasted [text], or null when the edit is refused as a whole and the field
+ * keeps its previous text (F001 F1 and D028, agent default pending owner review). All whitespace is removed first; what
+ * remains is accepted when it is empty, only digits, or digits grouped in threes by one kind of separator (`,` or `.`,
+ * the same one throughout), whose separators are dropped: " 1,000 ", "1.000" and "12,345,678" give "1000", "1000" and
+ * "12345678". Anything else is refused, so a value never changes silently: a sign ("-5", "+5"), a decimal ("0.5",
+ * "1.5", "1,5"), a short group ("1,00"), mixed separators ("1.000,000"), letters, a lone separator, and more than
+ * [MAX_COUNT_DIGITS] digits.
+ */
+internal fun acceptedRepeatCountText(text: String): String? {
+    val compact = text.filterNot { it.isWhitespace() }
+    val digits = when {
+        compact.all { it in '0'..'9' } -> compact
+        COMMA_GROUPED_COUNT.matches(compact) || DOT_GROUPED_COUNT.matches(compact) ->
+            compact.filter { it in '0'..'9' }
+        else -> return null
+    }
+    return digits.takeIf { it.length <= MAX_COUNT_DIGITS }
+}
+
 /**
  * The draft's "After N" count for the typed [count]: 0 while empty and [Int.MAX_VALUE] beyond an Int. Both are outside
  * 1..999, so a count that does not fit is refused, never wrapped or clamped into a valid one.

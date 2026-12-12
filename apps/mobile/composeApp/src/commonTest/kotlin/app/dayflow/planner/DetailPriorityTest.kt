@@ -48,7 +48,7 @@ class DetailPriorityTest {
             vm.openTask(vm.shownTasks().single { it.id.value == priority.id })
             val shown = assertNotNull(vm.uiState.detail).task
             assertEquals(priority, assertNotNull(shown).priority)
-            assertEquals(PlannerText.priorityDetail(priority), PlannerText.priorityDetail(shown.priority))
+            assertEquals(priority.id, shown.id.value, "the details show the opened task")
             vm.closeDetail()
         }
     }

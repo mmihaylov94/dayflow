@@ -23,13 +23,17 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.TimeZone
 
 /**
- * The "After N" field (F001 F1): every digit is kept (never shortened into another number), at most 18 digits, 1..999
- * valid, no Int overflow, and the typed count survives the recoverable draft.
+ * The "After N" field (F001 F1, D028): every digit is kept (never shortened into another number), thousands separators
+ * dropped, signs, decimals and letters refused whole, at most 18 digits, 1..999 valid, no Int overflow, and the typed
+ * count survives the recoverable draft.
  */
 class RepeatCountInputTest {
 
     private val clock = TestClock(Instant.parse("2026-12-09T09:00:00Z"))
     private val tasks = FakeTaskOperations(clock)
+
+    /** Edits that would change the value silently if their non-digits were dropped. */
+    private val refusedEdits = listOf("-5", "+5", "0.5", "1.5", "1,5", "1,00", "1.000,000", "abc", ",", "1,000.5", "5-")
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
 
@@ -105,6 +109,48 @@ class RepeatCountInputTest {
         assertEquals("1000", vm.editor.fields.repeatCountText)
         vm.save()
         vm.assertRefused("1000")
+    }
+
+    @Test
+    fun groupedThousandsAreAcceptedAsDigits() = runTest {
+        listOf("1.000" to "1000", "12,345,678" to "12345678", "1 000" to "1000").forEach { (pasted, digits) ->
+            val vm = counting()
+            vm.updateRepeatCount(pasted)
+            assertEquals(digits, vm.editor.fields.repeatCountText, pasted)
+            vm.save()
+            vm.assertRefused(pasted)
+        }
+    }
+
+    @Test
+    fun signsDecimalsAndLettersAreRefusedWhole() = runTest {
+        val drafts = FakeEditorDraftStore()
+        val vm = counting(drafts)
+        vm.updateRepeatCount("12")
+        settle()
+        assertEquals(12L, assertNotNull(drafts.stored).repeatCount)
+        refusedEdits.forEach { text ->
+            vm.updateRepeatCount(text)
+            settle()
+            assertEquals("12", vm.editor.fields.repeatCountText, "\"$text\" keeps the field")
+            assertEquals(12L, assertNotNull(drafts.stored).repeatCount, "\"$text\" keeps the draft")
+        }
+    }
+
+    @Test
+    fun refusedPastesLeaveAnEmptyFieldEmpty() = runTest {
+        refusedEdits.forEach { text ->
+            val vm = counting()
+            vm.updateRepeatCount(text)
+            assertEquals("", vm.editor.fields.repeatCountText, "\"$text\" into an empty field")
+        }
+    }
+
+    @Test
+    fun typingThousandsKeyByKeyGivesThePastedNumber() = runTest {
+        val vm = counting()
+        listOf("1", "1,", "1", "10", "100", "1000").forEach { vm.updateRepeatCount(it) }
+        assertEquals("1000", vm.editor.fields.repeatCountText, "\"1,\" is refused, then \"000\" is typed")
     }
 
     @Test
