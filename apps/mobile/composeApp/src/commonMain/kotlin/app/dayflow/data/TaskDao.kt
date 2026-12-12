@@ -4,7 +4,6 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import kotlinx.coroutines.flow.Flow
 
 /**
  * Columns every task read selects: the row plus its series' rule and last date, and whether an active later piece of
@@ -84,7 +83,7 @@ interface TaskDao {
     suspend fun findWithSeriesById(id: String): TaskWithSeries?
 
     // The repository's observed task lists re-run these in one read transaction with [findActivePieces] whenever a
-    // table they read changes (TASK_READ_TABLES in TaskRepository), so a row's count end always matches its pieces.
+    // table they read changes (TASK_READ_TABLES in TaskReads.kt), so a row's count end always matches its pieces.
 
     @Query("$TASK_WITH_SERIES WHERE tasks.week_start = :weekStart")
     suspend fun findByWeek(weekStart: String): List<TaskWithSeries>
@@ -105,7 +104,7 @@ interface TaskDao {
 
     /** Every row, finished or not, any week or the Inbox: the Lists import candidates. */
     @Query(TASK_WITH_SERIES)
-    fun observeAll(): Flow<List<TaskWithSeries>>
+    suspend fun findAll(): List<TaskWithSeries>
 
     /** Unfinished rows with a reminder, any week or the Inbox. */
     @Query("$TASK_WITH_SERIES WHERE tasks.completed_at IS NULL AND tasks.reminder_at IS NOT NULL")

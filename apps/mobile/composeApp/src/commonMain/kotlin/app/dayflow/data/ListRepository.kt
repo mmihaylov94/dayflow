@@ -80,9 +80,18 @@ class ListRepository internal constructor(
             .map { database.useReaderConnection { connection -> connection.deferredTransaction { readDetail(id) } } }
             .distinctUntilChanged()
 
+    /**
+     * Every task in [ImportCandidateOrder], each with the repeat end [TaskRepository] gives it ([toTasksWithEnds]):
+     * re-read in one read transaction whenever a table a task row reads changes ([TASK_READ_TABLES]), so a counted
+     * end always matches the chain pieces read with it. Equal lists are not re-emitted.
+     */
     override fun observeImportCandidates(): Flow<List<Task>> =
-        taskDao.observeAll()
-            .map { rows -> rows.map { it.toTask() }.sortedWith(ImportCandidateOrder) }
+        database.invalidationTracker.createFlow(*TASK_READ_TABLES)
+            .map {
+                database.useReaderConnection { connection ->
+                    connection.deferredTransaction { taskDao.toTasksWithEnds(taskDao.findAll()) }
+                }.sortedWith(ImportCandidateOrder)
+            }
             .distinctUntilChanged()
 
     override suspend fun createList(name: String, kind: ListKind): ListResult {
@@ -227,9 +236,9 @@ class ListRepository internal constructor(
             } else {
                 requireKind(row.item.listId, ListKind.LIST) { "Only a List supports scheduling" }
                 val item = row.toListItem()
-                val linked = item.link?.let { taskDao.findWithSeriesById(it.taskId.value) }
+                val linked = item.link?.let { taskDao.findTaskWithEnd(it.taskId.value) }
                 if (linked != null) {
-                    AlreadyScheduled(item, linked.toTask())
+                    AlreadyScheduled(item, linked)
                 } else {
                     val input = validateTaskInput(item.title, category.id, notes = null)
                     check(input is TaskInputValidationResult.Valid) { "Item ${item.id} has an invalid title" }
@@ -256,7 +265,7 @@ class ListRepository internal constructor(
         if (list == null) {
             ListNotFound(listId)
         } else {
-            val found = taskIds.mapNotNull { taskDao.findWithSeriesById(it.value)?.toTask() }
+            val found = taskIds.mapNotNull { taskDao.findTaskWithEnd(it.value) }
                 .sortedWith(ImportCandidateOrder)
             val existing = dao.findItemTitles(list.id).toSet()
             val seen = mutableSetOf<String>()

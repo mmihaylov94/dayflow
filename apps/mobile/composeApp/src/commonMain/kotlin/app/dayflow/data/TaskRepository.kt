@@ -113,7 +113,7 @@ import kotlinx.datetime.plus
  * Repeat end (V2): a series piece may end after a count (`end_count`, its Nth grid date stored as `until_date`) or on a
  * date; generation never passes `until_date`. A piece with an end starts at the saved row's own slot (owner decision
  * U2), so nothing before it is generated. Each occurrence's [Occurrence.end] is read from its chain's end piece, a count
- * as the slots left from that occurrence ([toTasks]).
+ * as the slots left from that occurrence ([toTasksWithEnds]).
  *
  * Order: week lists in [TaskDisplayOrder], the Backlog in [TaskInboxOrder], the planned-day overview in [TaskPlanOrder].
  *
@@ -186,28 +186,14 @@ class TaskRepository internal constructor(
             .distinctUntilChanged()
 
     /**
-     * The tasks [query] finds with their repeat ends ([toTasks]), the query and the chain pieces read in one read
+     * The tasks [query] finds with their repeat ends ([toTasksWithEnds]), the query and the chain pieces read in one read
      * transaction, so a row's count end is computed from the pieces stored with it (code review D014 m1).
      */
     private suspend fun readTasks(query: suspend () -> List<TaskWithSeries>): List<Task> =
-        database.useReaderConnection { connection -> connection.deferredTransaction { toTasks(query()) } }
-
-    /**
-     * [rows] as tasks, each occurrence with its repeat end ([TaskWithSeries.toTask]). Only when a row's chain ends after
-     * a count does it read that chain's active pieces ([TaskDao.findActivePieces]) to count the slots left. Callers run
-     * this in the transaction that read [rows] ([readTasks]), so the pieces match the rows.
-     */
-    private suspend fun toTasks(rows: List<TaskWithSeries>): List<Task> {
-        val counted = rows.mapNotNullTo(linkedSetOf()) { row -> row.chainId.takeIf { row.chainEndCount != null } }
-        val pieces = counted.chunked(CHAINS_PER_QUERY).flatMap { dao.findActivePieces(it) }.groupBy { it.chainId }
-        return rows.map { it.toTask(pieces) }
-    }
-
-    /** This row as a task with its repeat end ([toTasks]). */
-    private suspend fun TaskWithSeries.read(): Task = toTasks(listOf(this)).single()
+        database.useReaderConnection { connection -> connection.deferredTransaction { dao.toTasksWithEnds(query()) } }
 
     /** The stored task [id] with its repeat end, or null; inside a transaction, a consistent read. */
-    private suspend fun find(id: String): Task? = dao.findWithSeriesById(id)?.read()
+    private suspend fun find(id: String): Task? = dao.findTaskWithEnd(id)
 
     /**
      * Unfinished tasks with a reminder, any week or the Inbox, ordered by reminder then id: what the platform reminder
@@ -1544,12 +1530,6 @@ class TaskRepository internal constructor(
     private companion object {
         /** [reminderCandidates] order: earliest reminder first, then id. */
         val ReminderOrder: Comparator<Task> = compareBy<Task>({ it.reminderAt }, { it.id.value })
-
-        /** Chains per [TaskDao.findActivePieces] call, well under SQLite's bound-parameter limit. */
-        const val CHAINS_PER_QUERY = 500
-
-        /** Every table a task row and its repeat end read (`TASK_WITH_SERIES` and [TaskDao.findActivePieces]). */
-        val TASK_READ_TABLES = arrayOf("tasks", "task_series", "task_checklist_items")
     }
 }
 

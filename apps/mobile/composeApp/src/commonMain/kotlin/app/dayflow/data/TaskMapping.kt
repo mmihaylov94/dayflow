@@ -85,7 +85,8 @@ internal fun TaskEntity.toTask(
 )
 
 /**
- * The row as a [Task], with [Occurrence.end] and [Occurrence.endDate] from its chain's end piece:
+ * The row as a [Task], with [Occurrence.end] and [Occurrence.endDate] from its chain's end piece. Repositories call it
+ * only through [toTasksWithEnds], which reads [pieces]:
  * - the chain has no end ([TaskWithSeries.chainEnd] null): [RepeatEnd.Never];
  * - the end piece has an "After N" count: [RepeatEnd.AfterCount] with the slots left from this occurrence through the
  *   chain's end ([chainRemaining]) over [pieces], the active pieces of the row's chain; it falls back to a date end when
@@ -95,7 +96,7 @@ internal fun TaskEntity.toTask(
  * The end date is the chain end in both limited cases. A chain with no active piece left (every piece ended before its
  * anchor) reads as ending on the row's own series' last date.
  */
-internal fun TaskWithSeries.toTask(pieces: Map<String, List<TaskSeriesEntity>> = emptyMap()): Task {
+internal fun TaskWithSeries.toTask(pieces: Map<String, List<TaskSeriesEntity>>): Task {
     val (end, endDate) = occurrenceEnd(pieces)
     return task.toTask(
         repeatRule,
