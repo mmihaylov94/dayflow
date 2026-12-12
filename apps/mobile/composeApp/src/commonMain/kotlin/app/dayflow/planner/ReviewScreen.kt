@@ -204,7 +204,7 @@ private fun ReviewWeekHeader(header: ReviewRow.WeekHeader) {
 
 /**
  * A compact review row (AC-102): the selection checkbox, named "Select {title}" (it never completes the task), then the
- * title with the deadline's short weekday at the trailing edge ("7 Dec" outside its week), the second line ("Overdue",
+ * title with the deadline's short weekday at the trailing edge ("7 Dec" outside its week), the second line ("Past planned day",
  * "Notes" or "Checklist · 1/3"), the category and, for an occurrence of a repeating task, "Repeats daily/weekly". The
  * body toggles the selection as well.
  */
@@ -233,7 +233,14 @@ private fun ReviewTaskRow(row: ReviewRow.Item, today: LocalDate, weekdayNames: W
         ) {
             CompactTitleLine(
                 task = task,
-                due = compactDueLabel(task, RowDateStyle.WEEKDAY, today, weekdayNames, LocalTaskDateFormat.current),
+                due = compactDueLabel(
+                    task,
+                    RowDateStyle.WEEKDAY,
+                    today,
+                    weekdayNames,
+                    LocalTaskDateFormat.current,
+                    rememberIs24HourFormat(),
+                ),
                 showsBell = false,
             )
             compactDetail(task, today, weekdayNames)?.let { CompactDetailLine(it) }

@@ -203,7 +203,7 @@ class PickerWindowGuardAcceptanceTest {
     )
 
     private val december9 = LocalDate(2026, 12, 9)
-    private val calendarTitle = "Choose a due date"
+    private val calendarTitle = "Choose a planned day"
 
     private fun dateCalendar() = Picker(
         name = "date calendar dialog",

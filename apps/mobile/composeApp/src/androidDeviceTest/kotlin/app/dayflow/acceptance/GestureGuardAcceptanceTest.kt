@@ -786,7 +786,7 @@ class GestureGuardAcceptanceTest {
                 DayflowTheme(darkTheme = false) {
                     DueDatePickerDialog(
                         initial = december9,
-                        title = "Choose a due date",
+                        title = "Choose a planned day",
                         confirmText = PlannerText.USE_DATE,
                         onPick = { picked += it },
                         onDismiss = { dismissed++ },
@@ -795,7 +795,7 @@ class GestureGuardAcceptanceTest {
             }
         }
         rule.waitForIdle()
-        rule.onNodeWithText("Choose a due date").assertExists()
+        rule.onNodeWithText("Choose a planned day").assertExists()
         val calendar = rule.onNodeWithTag(PlannerTestTags.DATE_CALENDAR)
         val december = YearMonth(2026, kotlinx.datetime.Month.DECEMBER)
         twoFinger(

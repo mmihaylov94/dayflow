@@ -93,7 +93,7 @@ class CompactRowAcceptanceTest {
 
         show(task, RowDateStyle.WEEKDAY, fontScale = 2f, width = 320)
 
-        val due = rule.onNodeWithContentDescription("Due Friday 11 December", useUnmergedTree = true)
+        val due = rule.onNodeWithContentDescription("Planned Friday 11 December", useUnmergedTree = true)
         due.assertIsDisplayed()
         val dueLayout = layoutOf(due)
         assertEquals("Fri", dueLayout.layoutInput.text.text)
@@ -116,7 +116,7 @@ class CompactRowAcceptanceTest {
 
         show(task, RowDateStyle.DATE, fontScale = 2f, width = 320)
 
-        val due = rule.onNodeWithContentDescription("Due Monday 4 January 2027", useUnmergedTree = true)
+        val due = rule.onNodeWithContentDescription("Planned Monday 4 January 2027", useUnmergedTree = true)
         due.assertIsDisplayed()
         val layout = layoutOf(due)
         assertEquals("Mon 4 Jan 2027", layout.layoutInput.text.text)
@@ -130,7 +130,7 @@ class CompactRowAcceptanceTest {
 
         show(task, RowDateStyle.WEEKDAY, fontScale = 1f, width = 360)
 
-        val due = rule.onNodeWithContentDescription("Due Monday 14 December, outside this week", useUnmergedTree = true)
+        val due = rule.onNodeWithContentDescription("Planned Monday 14 December, outside this week", useUnmergedTree = true)
         due.assertIsDisplayed()
         assertEquals("14 Dec", layoutOf(due).layoutInput.text.text)
     }
@@ -142,6 +142,6 @@ class CompactRowAcceptanceTest {
         show(task, RowDateStyle.WEEKDAY, fontScale = 2f, width = 320)
 
         rule.onNodeWithText("No deadline", useUnmergedTree = true).assertIsDisplayed()
-        rule.onNodeWithContentDescription("Due", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("Planned", substring = true, useUnmergedTree = true).assertDoesNotExist()
     }
 }

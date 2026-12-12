@@ -82,22 +82,21 @@ import app.dayflow.lists.ListItemId
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistItemId
+import app.dayflow.task.RepeatEndKind
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.TASK_NOTES_MAX_CODE_POINTS
 import app.dayflow.task.TASK_TITLE_MAX_CODE_POINTS
 import app.dayflow.task.TaskContentMode
+import app.dayflow.task.TaskPriority
 import app.dayflow.task.TaskInputField
 import app.dayflow.task.WeekStart
-import app.dayflow.task.contains
 import app.dayflow.task.countCodePoints
 import app.dayflow.theme.LocalDayflowColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
-import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
-import kotlinx.datetime.plus
 import kotlinx.datetime.DayOfWeek
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.semantics.stateDescription
@@ -112,6 +111,9 @@ import androidx.compose.foundation.clickable
 
 /** The time picker's starting time for a new reminder. */
 private val DEFAULT_REMINDER_TIME = LocalTime(9, 0)
+
+/** The time picker's starting time for a new planned time (the prototype's default). */
+private val DEFAULT_PLANNED_TIME = LocalTime(9, 0)
 
 /** Notes show a length counter only once they get close to the limit. */
 private const val NOTES_COUNTER_THRESHOLD = 9_000
@@ -153,9 +155,9 @@ internal class FieldTarget(
  * The full-screen task editor for creating and editing a task (AC-TF16): a compact plum top bar with Back and the screen
  * title, the scrolling form and a pinned full-width Cancel/Save row that stays above the navigation bar or the open
  * keyboard (A-11, AC-17). The form always shows Title, Category and the Notes | Subtasks slot (notes, or the inline
- * subtask rows with the I3/I5 notices); More, collapsed by default, holds Week (the week picker in editor mode), Due date
- * with its conflict notice, Repeat with the Weekly schedule and weekday chips, Reminder, and "Delete task" for a stored
- * task. Back, Cancel and system Back all request closing.
+ * subtask rows with the I3/I5 notices) and, below Category, the Priority pills (V2); More, collapsed by default, holds
+ * Week (the week picker in editor mode), Planned day with its conflict notice and time row, Repeat with the Weekly
+ * schedule, weekday chips and end controls, Reminder, and "Delete task" for a stored task. Back, Cancel and system Back all request closing.
  *
  * Focus: a new task focuses Title and opens the keyboard once ([TaskEditorState.requestsTitleFocus]); an edit opens with
  * no focus and the keyboard closed (AC-TF14). A failed save focuses its field; a field inside More is shown because the
@@ -190,6 +192,8 @@ fun TaskEditorScreen(
     val week = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
     val weekdays = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
     val dueDate = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
+    val plannedTime = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
+    val repeatEnd = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
     val reminder = remember { FieldTarget(FocusRequester(), BringIntoViewRequester(), BringIntoViewRequester()) }
 
     // Keyboard rules (section D, point 6): a new-task entry focuses Title with the keyboard open, once; an edit opens
@@ -220,9 +224,8 @@ fun TaskEditorScreen(
             TaskInputField.WEEK -> week
             TaskInputField.WEEKDAYS -> weekdays
             TaskInputField.DUE_DATE -> dueDate
-            // V2 Wave 1 placeholders; the time row and end controls get their own targets in Wave 2.
-            TaskInputField.TIME -> dueDate
-            TaskInputField.REPEAT_END -> weekdays
+            TaskInputField.TIME -> plannedTime
+            TaskInputField.REPEAT_END -> repeatEnd
             TaskInputField.REMINDER -> reminder
         }
         withFrameNanos { } // Let More (opened with the request) compose and lay out first.
@@ -417,6 +420,8 @@ fun TaskEditorScreen(
                         onSelect = actions.onCategorySelect,
                     )
 
+                    PriorityField(fields.priority, editable, actions.onSelectPriority)
+
                     ContentModeChoice(fields.contentMode, editable && editor.isChecklistLoaded, actions.onSelectContentMode)
                     if (editor.checklistLoadFailed) {
                         ChecklistLoadFailedRow(
@@ -461,16 +466,20 @@ fun TaskEditorScreen(
                         HorizontalDivider()
                         DueDateField(
                             dueDate = fields.dueDate,
+                            plannedTime = fields.plannedTime,
                             week = fields.week,
                             today = today,
                             conflict = editor.deadlineConflict,
                             conflictBlocks = editor.showValidation,
                             target = dueDate,
+                            timeTarget = plannedTime,
                             enabled = editable,
                             onToday = actions.onSetDueToday,
                             onTomorrow = actions.onSetDueTomorrow,
                             onPick = actions.onOpenDuePicker,
                             onClear = actions.onClearDueDate,
+                            onAddOrChangeTime = actions.onOpenPlannedTimePicker,
+                            onRemoveTime = actions.onRemovePlannedTime,
                         )
                         HorizontalDivider()
                         RepeatField(
@@ -485,6 +494,20 @@ fun TaskEditorScreen(
                             onSelectWeeklySchedule = actions.onSelectWeeklySchedule,
                             onToggleWeekday = actions.onToggleWeekday,
                         )
+                        if (fields.repeat != null) {
+                            RepeatEndControls(
+                                kind = fields.repeatEndKind,
+                                until = fields.repeatUntil,
+                                countText = fields.repeatCountText,
+                                errorText = editor.errorFor(TaskInputField.REPEAT_END)
+                                    ?.let { PlannerText.inputErrorMessage(it, ranges, dates) },
+                                target = repeatEnd,
+                                enabled = editable,
+                                onSelect = actions.onSelectRepeatEnd,
+                                onChangeDate = actions.onOpenRepeatEndPicker,
+                                onCountChange = actions.onRepeatCountChange,
+                            )
+                        }
                         HorizontalDivider()
                         ReminderField(
                             reminderAt = fields.reminderAt,
@@ -562,20 +585,22 @@ fun TaskEditorScreen(
     }
 
     editor.datePicker?.let { purpose ->
-        // The due-date picker of a task with a week allows only that week (section 9).
-        val bounds = if (purpose == DatePickerPurpose.Reminder) null else fields.week
+        // The planned-day picker of a task with a week allows only that week (section 9); the end date is unbounded.
+        val bounds = if (purpose == DatePickerPurpose.Due) fields.week else null
         DueDatePickerDialog(
             initial = when (purpose) {
                 DatePickerPurpose.Reminder -> fields.reminderAt?.date ?: fields.dueDate ?: today
                 DatePickerPurpose.Due -> boundedPickerStart(fields.dueDate, bounds, today)
+                DatePickerPurpose.RepeatEnd -> repeatEndPickerStart(editor, today)
             },
             bounds = bounds,
             title = when (purpose) {
                 DatePickerPurpose.Due -> PlannerText.CHOOSE_DUE_DATE
                 DatePickerPurpose.Reminder -> PlannerText.CHOOSE_REMINDER_DATE
+                DatePickerPurpose.RepeatEnd -> PlannerText.CHOOSE_END_DATE
             },
             confirmText = when (purpose) {
-                DatePickerPurpose.Due -> PlannerText.USE_DATE
+                DatePickerPurpose.Due, DatePickerPurpose.RepeatEnd -> PlannerText.USE_DATE
                 DatePickerPurpose.Reminder -> PlannerText.NEXT
             },
             onPick = actions.onPickDate,
@@ -588,6 +613,16 @@ fun TaskEditorScreen(
             initial = fields.reminderAt?.time ?: DEFAULT_REMINDER_TIME,
             onConfirm = actions.onPickReminderTime,
             onDismiss = actions.onDismissReminderTimePicker,
+        )
+    }
+
+    if (editor.isPickingPlannedTime) {
+        ReminderTimePickerDialog(
+            initial = fields.plannedTime ?: DEFAULT_PLANNED_TIME,
+            onConfirm = actions.onPickPlannedTime,
+            onDismiss = actions.onDismissPlannedTimePicker,
+            title = PlannerText.CHOOSE_TIME,
+            confirmText = PlannerText.USE_TIME,
         )
     }
 
@@ -686,6 +721,14 @@ class TaskEditorActions(
     val onRetryChecklist: () -> Unit,
     val onConfirmContentRemoval: () -> Unit,
     val onDismissContentRemoval: () -> Unit,
+    val onSelectPriority: (TaskPriority) -> Unit,
+    val onOpenPlannedTimePicker: () -> Unit,
+    val onPickPlannedTime: (LocalTime) -> Unit,
+    val onDismissPlannedTimePicker: () -> Unit,
+    val onRemovePlannedTime: () -> Unit,
+    val onSelectRepeatEnd: (RepeatEndKind) -> Unit,
+    val onOpenRepeatEndPicker: () -> Unit,
+    val onRepeatCountChange: (String) -> Unit,
 )
 
 /** The Notes field with its persistent label; the counter shows only near the limit. */
@@ -755,7 +798,7 @@ private fun MoreToggle(expanded: Boolean, enabled: Boolean, onToggle: () -> Unit
 }
 
 /**
- * The compact top bar of the editor and the Inbox, review and history screens: a full-width plum header with Back and
+ * The compact top bar of the editor and the Backlog, review and history screens: a full-width plum header with Back and
  * the screen title (a heading) on one line at the start of the content width. At least 48 dp high below [insets],
  * growing with large text. Pinned, it draws behind the status bar; in a short editor it scrolls with the form below a
  * separate status-bar strip. Back is disabled while a save or delete runs.
@@ -1009,8 +1052,8 @@ private fun CategoryDropdown(
 }
 
 /**
- * The assigned week inside More: the "Week" label, the range (or "No week · Inbox") and Change (or Schedule), which
- * opens the week picker in editor mode ("Use week", and Move to Inbox when allowed). A repeat without a week shows the
+ * The assigned week inside More: the "Week" label, the range (or "No week · Backlog") and Change (or Schedule), which
+ * opens the week picker in editor mode ("Use week", and Move to Backlog when allowed). A repeat without a week shows the
  * RepeatNeedsWeek error here; [target] is where Save's focus lands.
  */
 @Composable
@@ -1068,29 +1111,37 @@ private fun WeekField(
 }
 
 /**
- * The due date: the "Due date" label, the chosen date with its year or "None", the [conflict] notice ("Deadline Fri 11
- * Dec is outside 14 – 20 Dec 2026.") while the deadline is outside [week], then a wrapping row of Today, Tomorrow and
- * Pick date (single-select chips, the matching one selected) and a Clear text button. Changing the week never changes
- * the due date. Today and Tomorrow are disabled outside [week]; Pick date opens the picker bounded to it, preselected on
- * the same weekday. A repeat no longer needs a due date, so Clear is enabled whenever a date is set. After a Save
- * attempt ([conflictBlocks]) a conflict that is not grandfathered is shown as the row's error; [target] is where Save's
- * focus lands.
+ * The planned day (V2): the "Planned day" label, the chosen date with its year or "None", the [conflict] notice
+ * ("Planned day Fri 11 Dec is outside 14 – 20 Dec 2026.") while the day is outside [week], then a wrapping row of the
+ * shortcuts the editor shows ([plannedDayShortcuts]: hidden, not disabled, B8), Pick date (selected when a day is set
+ * and no shown shortcut names it, [pickDateSelected]) and a Clear text button. Changing the week never changes the day.
+ * Pick date opens the picker bounded to [week], preselected on the same weekday. Clear is enabled whenever a day is set
+ * and also clears the time.
+ *
+ * With a day, a time row follows: "Add time", or "Time · 09:00" with Change ("Change time") and "Remove time" (B3). It
+ * is absent without a day, so a time cannot be set alone. After a Save attempt ([conflictBlocks]) a conflict that is not
+ * grandfathered is shown as the row's error; [target] (DUE_DATE) is Pick date and [timeTarget] (TIME) Add time or
+ * Change.
  */
 @Composable
 private fun DueDateField(
     dueDate: LocalDate?,
+    plannedTime: LocalTime?,
     week: WeekStart?,
     today: LocalDate,
     conflict: DeadlineConflictNotice?,
     conflictBlocks: Boolean,
     target: FieldTarget,
+    timeTarget: FieldTarget,
     enabled: Boolean,
     onToday: () -> Unit,
     onTomorrow: () -> Unit,
     onPick: () -> Unit,
     onClear: () -> Unit,
+    onAddOrChangeTime: () -> Unit,
+    onRemoveTime: () -> Unit,
 ) {
-    val tomorrow = today.plus(1, DateTimeUnit.DAY)
+    val shortcuts = plannedDayShortcuts(week, today)
     Column(Modifier.bringIntoViewRequester(target.view), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(PlannerText.DUE_DATE, style = MaterialTheme.typography.titleSmall)
         Text(
@@ -1121,20 +1172,24 @@ private fun DueDateField(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
+            if (DayShortcut.TODAY in shortcuts) {
+                FilterChip(
+                    selected = dueDate == DayShortcut.TODAY.date(today),
+                    onClick = onToday,
+                    label = { Text(PlannerText.TODAY) },
+                    enabled = enabled,
+                )
+            }
+            if (DayShortcut.TOMORROW in shortcuts) {
+                FilterChip(
+                    selected = dueDate == DayShortcut.TOMORROW.date(today),
+                    onClick = onTomorrow,
+                    label = { Text(PlannerText.TOMORROW) },
+                    enabled = enabled,
+                )
+            }
             FilterChip(
-                selected = dueDate == today,
-                onClick = onToday,
-                label = { Text(PlannerText.TODAY) },
-                enabled = enabled && (week == null || week.contains(today)),
-            )
-            FilterChip(
-                selected = dueDate == tomorrow,
-                onClick = onTomorrow,
-                label = { Text(PlannerText.TOMORROW) },
-                enabled = enabled && (week == null || week.contains(tomorrow)),
-            )
-            FilterChip(
-                selected = dueDate != null && dueDate != today && dueDate != tomorrow,
+                selected = pickDateSelected(dueDate, shortcuts, today),
                 onClick = onPick,
                 label = { Text(PlannerText.PICK_DATE) },
                 enabled = enabled,
@@ -1144,6 +1199,55 @@ private fun DueDateField(
                 Text(PlannerText.CLEAR)
             }
         }
+        if (dueDate != null) {
+            FlowRow(
+                modifier = Modifier.bringIntoViewRequester(timeTarget.view),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (plannedTime == null) {
+                    TextButton(
+                        onClick = onAddOrChangeTime,
+                        enabled = enabled,
+                        modifier = Modifier.heightIn(min = 48.dp).touchFocusTarget(timeTarget),
+                    ) { Text(PlannerText.ADD_TIME) }
+                } else {
+                    val time = LocalTaskDateFormat.current.time(plannedTime, rememberIs24HourFormat())
+                    Text(PlannerText.timeValue(time), style = MaterialTheme.typography.bodyLarge)
+                    TextButton(
+                        onClick = onAddOrChangeTime,
+                        enabled = enabled,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .touchFocusTarget(timeTarget)
+                            .semantics { contentDescription = PlannerText.CHANGE_TIME_LABEL },
+                    ) { Text(PlannerText.CHANGE) }
+                    TextButton(
+                        onClick = onRemoveTime,
+                        enabled = enabled,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(PlannerText.REMOVE_TIME) }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Priority (V2 U3), always shown below Category: the "Priority" label and one row of single-select High, Medium and Low
+ * pills ([ChoicePillRow]), Medium by default.
+ */
+@Composable
+private fun PriorityField(priority: TaskPriority, enabled: Boolean, onSelect: (TaskPriority) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(PlannerText.PRIORITY, style = MaterialTheme.typography.titleSmall)
+        ChoicePillRow(
+            options = listOf(TaskPriority.HIGH, TaskPriority.MEDIUM, TaskPriority.LOW),
+            label = PlannerText::priorityName,
+            isSelected = { it == priority },
+            enabled = enabled,
+            onSelect = onSelect,
+        )
     }
 }
 

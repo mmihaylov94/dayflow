@@ -103,7 +103,7 @@ class WeeklyPlannerInboxTest {
         val stored = tasks.tasks.single()
         val message = assertIs<PlannerMessage.SavedToInbox>(vm.uiState.message)
         assertEquals(stored.id, message.taskId)
-        assertEquals("Saved to Inbox.", PlannerText.messageText(message, EnglishWeekRangeFormat))
+        assertEquals("Saved to Backlog.", PlannerText.messageText(message, EnglishWeekRangeFormat))
         assertEquals("Show", PlannerText.messageAction(message))
         assertEquals(PlannerDestination.Week, vm.uiState.destination)
 
@@ -198,7 +198,7 @@ class WeeklyPlannerInboxTest {
 
     @Test
     fun aDueInboxTaskIsInDueTodayAndOverdueButInNoCategoryCount() = runTest {
-        val dueToday = testTask("t", weekStart = null, dueDate = today, title = "Due today inbox")
+        val dueToday = testTask("t", weekStart = null, dueDate = today, title = "Planned today inbox")
         val overdue = testTask("o", weekStart = null, dueDate = today.minus(2, DateTimeUnit.DAY))
         val later = testTask("l", weekStart = null, dueDate = today.plus(3, DateTimeUnit.DAY))
         tasks.seed(dueToday, overdue, later, testTask("w", weekStart = thisWeek))

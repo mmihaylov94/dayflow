@@ -2,6 +2,8 @@ package app.dayflow.planner
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -11,15 +13,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -27,16 +33,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.hintText
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.dayflow.task.RepeatEndKind
+import kotlinx.datetime.LocalDate
 
 // The editor's recurrence controls in the prototype's shape (task-flow-prototype.html `.choice` and `.days`, F001 FU4):
 // equal-width, fully rounded pills with a 1 dp outline; the selected one is filled with the primary colour and has
@@ -241,3 +257,111 @@ private fun RowScope.Pill(
         }
     }
 }
+
+/**
+ * The repeat's end under Repeat (V2 B9, the prototype's end controls): the "Ends" label and single-select Never, On date
+ * and After pills. On date shows the end date with Change ("Change end date", opening the calendar) and "Includes the end
+ * date."; After shows a three-digit number field ("Number of occurrences") followed by "occurrences" and "Includes the
+ * first occurrence.". [errorText] (RepeatEndBeforeFirst or RepeatCountOutOfRange) shows below in the error colour.
+ * [target] (REPEAT_END) is the number field for After and Change for On date.
+ */
+@Composable
+internal fun RepeatEndControls(
+    kind: RepeatEndKind,
+    until: LocalDate?,
+    countText: String,
+    errorText: String?,
+    target: FieldTarget,
+    enabled: Boolean,
+    onSelect: (RepeatEndKind) -> Unit,
+    onChangeDate: () -> Unit,
+    onCountChange: (String) -> Unit,
+) {
+    Column(Modifier.bringIntoViewRequester(target.view), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = PlannerText.ENDS,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (errorText != null) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        ChoicePillRow(
+            options = RepeatEndKind.entries,
+            label = PlannerText::repeatEndName,
+            isSelected = { it == kind },
+            enabled = enabled,
+            onSelect = onSelect,
+        )
+        val help = when {
+            kind == RepeatEndKind.UNTIL && until != null -> {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(formatEditorDate(until, LocalTaskDateFormat.current), style = MaterialTheme.typography.bodyLarge)
+                    TextButton(
+                        onClick = onChangeDate,
+                        enabled = enabled,
+                        modifier = Modifier
+                            .heightIn(min = TouchHeight)
+                            .touchFocusTarget(target)
+                            .semantics {
+                                contentDescription = PlannerText.CHANGE_END_DATE_LABEL
+                                if (errorText != null) error(errorText)
+                            },
+                    ) { Text(PlannerText.CHANGE) }
+                }
+                PlannerText.END_DATE_HELP
+            }
+            kind == RepeatEndKind.COUNT -> {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = countText,
+                        onValueChange = onCountChange,
+                        readOnly = !enabled,
+                        singleLine = true,
+                        isError = errorText != null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        modifier = Modifier
+                            .width(CountFieldWidth)
+                            .touchFocusTarget(target)
+                            .testTag(PlannerTestTags.REPEAT_END_COUNT)
+                            .semantics {
+                                hintText = PlannerText.OCCURRENCE_COUNT_LABEL
+                                if (errorText != null) error(errorText)
+                            },
+                    )
+                    Text(
+                        text = PlannerText.OCCURRENCES,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.clearAndSetSemantics {},
+                    )
+                }
+                PlannerText.END_COUNT_HELP
+            }
+            else -> null
+        }
+        if (help != null) {
+            Text(
+                text = help,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (errorText != null) {
+            Text(
+                text = errorText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .bringIntoViewRequester(target.error)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+    }
+}
+
+/** The "After" number field's width: three digits at large text, plus the outlined field's padding. */
+private val CountFieldWidth = 96.dp

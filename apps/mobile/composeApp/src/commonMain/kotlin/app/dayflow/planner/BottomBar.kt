@@ -14,8 +14,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import app.dayflow.theme.LocalDayflowColors
 
 /**
- * The bottom bar of Weekly, Inbox and the Profile page (AC-TF9): a Material 3 navigation bar on the Iris surface with
- * three enabled items in the order Inbox, Weekly, Profile, each with a Damson selected indicator and no badge. A tap
+ * The bottom bar of Weekly, Backlog and the Profile page (AC-TF9): a Material 3 navigation bar on the Iris surface with
+ * three enabled items in the order Backlog, Weekly, Profile, each with a Damson selected indicator and no badge. A tap
  * calls [onSelectTab]. With [weeklyReturnsToCurrentWeek] (the active Weekly tab on another week, AC-TF49) the Weekly
  * item is named "Weekly, return to current week"; its visible label stays "Weekly".
  */

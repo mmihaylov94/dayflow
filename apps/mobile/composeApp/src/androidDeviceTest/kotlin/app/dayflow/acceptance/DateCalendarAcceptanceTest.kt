@@ -788,6 +788,6 @@ class DateCalendarAcceptanceTest {
     }
 
     private companion object {
-        const val TITLE = "Choose a due date"
+        const val TITLE = "Choose a planned day"
     }
 }

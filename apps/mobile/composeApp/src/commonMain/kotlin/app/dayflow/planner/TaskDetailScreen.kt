@@ -70,9 +70,9 @@ import kotlinx.datetime.LocalDate
 private val DetailMaxWidth = 640.dp
 
 /**
- * A task's details page (AC-TF13, prototype "Task details"), opened by tapping a row on Weekly, the due overview, Inbox
+ * A task's details page (AC-TF13, prototype "Task details"), opened by tapping a row on Weekly, the due overview, Backlog
  * and History, and by a reminder tap: the compact top bar with Back, then the category icon and name, the title, "{week}
- * · Due …" (or "No week · Inbox"), the recurrence line ("Weekly · Mon, Wed, Fri · This occurrence: Mon"), the reminder
+ * · Due …" (or "No week · Backlog"), the recurrence line ("Weekly · Mon, Wed, Fri · This occurrence: Mon"), the reminder
  * line, then the content: Subtasks (or "Task completed") with "n of m" and a progress meter and one check row per subtask
  * (a tick saves at once; strike-through when checked), or Notes. A pinned full-width "Edit task" opens the editor. Back
  * and system Back return to where the page was opened from. A task that no longer exists shows a notice and no Edit.
@@ -199,20 +199,22 @@ private fun DetailContent(
     val spokenPlace = task.weekStart?.let { ranges.describe(it) } ?: PlannerText.NO_WEEK_INBOX
     val due = task.dueDate?.let { dates.weekdayDayMonth(it, withYear = it.year != today.year) }
     val spokenDue = task.dueDate?.let { dates.spokenDate(it, withYear = it.year != today.year) }
+    val is24Hour = rememberIs24HourFormat()
+    // V2: the planned time follows the planned day; priority is not shown here (coordinator decision 1).
+    val time = task.plannedTime?.takeIf { task.dueDate != null }?.let { dates.time(it, is24Hour) }
     Text(
-        text = PlannerText.detailWhen(place, due),
+        text = PlannerText.detailWhen(place, due, time),
         style = MaterialTheme.typography.bodyMedium,
         color = secondary,
-        modifier = Modifier.semantics { contentDescription = PlannerText.detailWhen(spokenPlace, spokenDue) },
+        modifier = Modifier.semantics { contentDescription = PlannerText.detailWhen(spokenPlace, spokenDue, time) },
     )
     describeTaskRepeat(task, names)?.let { line ->
         Text(
-            text = line,
+            text = PlannerText.withRepeatEnd(line, repeatEndDate(task, today, dates)),
             style = MaterialTheme.typography.bodyMedium,
             color = secondary,
         )
     }
-    val is24Hour = rememberIs24HourFormat()
     task.reminderAt?.let {
         Text(
             text = PlannerText.reminderLine(formatReminder(it, dates, is24Hour)),

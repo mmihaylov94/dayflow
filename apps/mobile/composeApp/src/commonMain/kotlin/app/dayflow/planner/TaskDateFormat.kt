@@ -5,6 +5,7 @@ import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 
 /**
  * Locale-aware text for task dates and reminder times (F001 FU3), beside [WeekRangeFormat]. The Android implementation
@@ -50,6 +51,18 @@ interface TaskDateFormat {
      * (AC-TF61). The default is Latin digits; the Android implementation uses the locale's.
      */
     fun dayOfMonth(date: LocalDate): String = date.day.toString()
+
+    /**
+     * A planned time (V2) without seconds, on the 12-hour clock unless [is24Hour]: "9:00 AM" / "09:00" / "09:00". Rows,
+     * the details page, the editor and the notification. The default is a fixed English shape for shared tests; the
+     * Android implementation uses the locale's pattern.
+     */
+    fun time(value: LocalTime, is24Hour: Boolean): String {
+        val minute = value.minute.toString().padStart(2, '0')
+        if (is24Hour) return "${value.hour.toString().padStart(2, '0')}:$minute"
+        val hour = (value.hour + 11) % 12 + 1
+        return "$hour:$minute ${if (value.hour < 12) "am" else "pm"}"
+    }
 }
 
 /**

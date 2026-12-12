@@ -28,7 +28,7 @@ import app.dayflow.theme.DayflowTextStyles
 import kotlinx.datetime.LocalDate
 
 /**
- * "Completed": every completed task (any week, the Inbox, occurrences), newest first, grouped by local completion date
+ * "Completed": every completed task (any week, the Backlog, occurrences), newest first, grouped by local completion date
  * under "Today", "Yesterday" or the date. Rows show the title, "Category · HH:mm" and, for an occurrence, its plain due
  * label; tapping opens the editor. There is no checkbox or swipe, so a stray tap cannot erase a completion time (C-12).
  * Stateless.
