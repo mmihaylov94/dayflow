@@ -30,8 +30,8 @@ The local store is Room Multiplatform 2.8.5 on SQLite (D-18). Repository operati
 
 | Operation | Outcomes |
 | --- | --- |
-| `observeWeek(weekStart)` | `Flow<List<Task>>` in display order (`TaskDisplayOrder`, D-34); emits after every committed change to that week |
-| `observeUnfinishedDueThrough(date)` | `Flow<List<Task>>` of unfinished tasks with `dueDate` on or before `date`, any assigned week, ordered by due date, `createdAt`, ID |
+| `observeWeek(weekStart)` | `Flow<List<Task>>` in display order (`TaskDisplayOrder`: category order, unfinished before completed, then `TaskPlanOrder`, D-76, D-82); emits after every committed change to that week |
+| `observeUnfinishedDueThrough(date)` | `Flow<List<Task>>` of unfinished tasks with `dueDate` on or before `date`, any assigned week, ordered by `TaskPlanOrder` (planned day, priority, time, occurrence date, ID; `TaskDueOrder` remains as an alias, D-82). The Backlog order `TaskInboxOrder` is unfinished before completed, then `TaskPlanOrder` |
 | `prepareOccurrences(today, through)` | Idempotent generation of series occurrences (P-18); writes nothing when no series needs it; throws on storage failure |
 | `observeInbox()`, `observeUnfinishedBefore(week)`, `observeCompleted()` | `Flow<List<Task>>`: tasks with no week; unfinished tasks of earlier weeks (never Inbox, never generates); completed tasks newest first |
 | `moveTasks(ids, week?, deadlines)` | Sealed `MoveTasksResult`: `TasksMoved(moved, missing)`, or `DeadlineConflicts(conflicts, missing)`, which writes nothing; one transaction; `week_start`, `updated_at` and, for a resolved deadline, `due_date` and `reminder_at` change; null week only for non-series rows |

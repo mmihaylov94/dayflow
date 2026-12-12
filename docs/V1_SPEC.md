@@ -1,6 +1,6 @@
 # v1 functional specification
 
-This specification makes the [product requirements](PRODUCT_SPEC.md) implementable. Details marked **proposed default** can be changed during review without changing the agreed product scope. The [Milestone 1.1](#milestone-11-trial-readiness) section adds to this specification. Lines marked "Superseded by Milestone 1.1" no longer describe the current app.
+This specification makes the [product requirements](PRODUCT_SPEC.md) implementable. Details marked **proposed default** can be changed during review without changing the agreed product scope. The [Milestone 1.1](#milestone-11-trial-readiness) section adds to this specification. Lines marked "Superseded by Milestone 1.1" no longer describe the current app. Lines that mention the Inbox, the due date or deadline, the due label wording, or ordering by creation time are superseded by [V2_SPEC](V2_SPEC.md) section 1 (D-76 to D-90). Inbox is now Backlog, the due date is the Planned day, and ties break by priority, time and ID. The old acceptance text stays below as history and is not rewritten.
 
 ## Weekly screen
 
