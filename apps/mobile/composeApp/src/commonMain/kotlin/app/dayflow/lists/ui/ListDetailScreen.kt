@@ -63,7 +63,7 @@ import app.dayflow.planner.PlannerIcons
 import app.dayflow.planner.PlannerText
 import app.dayflow.planner.SwipeActionRow
 import app.dayflow.planner.WeekChooserSheet
-import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
 import app.dayflow.theme.DayflowTextStyles
@@ -93,7 +93,7 @@ internal fun ListDetailScreen(
     onAddFromTasks: () -> Unit,
     onQuickAddChange: (String) -> Unit,
     onQuickAdd: () -> Unit,
-    onChooseCategory: (Category) -> Unit,
+    onChooseCategory: (CategoryId) -> Unit,
     onSchedulePreviousWeek: () -> Unit,
     onScheduleNextWeek: () -> Unit,
     onScheduleSelectWeek: (WeekStart) -> Unit,
@@ -177,7 +177,12 @@ internal fun ListDetailScreen(
 
     when (val flow = state.schedule) {
         is ScheduleFlow.ChooseCategory ->
-            CategoryChooserSheet(onChoose = onChooseCategory, onDismiss = onDismissSchedule)
+            CategoryChooserSheet(
+                categories = state.categories,
+                onChoose = onChooseCategory,
+                onDismiss = onDismissSchedule,
+                message = if (flow.categoryGone) PlannerText.CATEGORY_GONE_SHORT else null,
+            )
         is ScheduleFlow.ChooseWeek -> WeekChooserSheet(
             week = flow.week,
             isBusy = flow.isBusy,

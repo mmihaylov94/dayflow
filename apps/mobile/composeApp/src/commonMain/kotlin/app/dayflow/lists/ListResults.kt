@@ -1,5 +1,6 @@
 package app.dayflow.lists
 
+import app.dayflow.task.CategoryId
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 
@@ -58,6 +59,12 @@ data class ItemScheduled(val item: ListItem, val task: Task) : ScheduleResult
 
 /** The item is already linked to [task]; nothing was written (duplicate-scheduling guard). */
 data class AlreadyScheduled(val item: ListItem, val task: Task) : ScheduleResult
+
+/**
+ * The chosen category [categoryId] is no longer in the catalog (deleted while the chooser was open, V2 section 3);
+ * nothing was written. The Lists UI says so and offers the chooser again.
+ */
+data class CategoryUnknown(val id: ListItemId, val categoryId: CategoryId) : ScheduleResult
 
 /**
  * Counts selected tasks, so `added.size + skippedAlreadyOnList + skippedRepeatedInSelection + missing.size` is the

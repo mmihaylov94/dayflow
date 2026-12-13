@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.Task
@@ -39,7 +42,7 @@ class WeeklyPlannerSubtaskReorderTest {
     private val ticked = Instant.parse("2026-12-08T10:00:00Z")
 
     private fun TestScope.vm(drafts: FakeEditorDraftStore = FakeEditorDraftStore(), scope: CoroutineScope = backgroundScope) =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, scope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, FakeCategoryOperations(), FakePlannerPreferences(), scope).also { runCurrent() }
 
     private fun TestScope.childScope() = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]))
 
@@ -57,7 +60,7 @@ class WeeklyPlannerSubtaskReorderTest {
 
     /** A stored checklist task with Passport (ticked, from a template), Charger and Adapter. */
     private fun seed(completedAt: Instant? = null): Task {
-        val task = testTask("p", title = "Pack", category = Category.WORK_TASKS, weekStart = thisWeek, completedAt = completedAt)
+        val task = testTask("p", title = "Pack", category = TestCategories.WORK_TASKS, weekStart = thisWeek, completedAt = completedAt)
         tasks.seedChecklistTask(
             task,
             listOf(
@@ -80,7 +83,7 @@ class WeeklyPlannerSubtaskReorderTest {
     /** A new task with the rows [titles], ids `id-<title>`. */
     private fun TestScope.newTask(drafts: FakeEditorDraftStore = FakeEditorDraftStore(), scope: CoroutineScope = backgroundScope, vararg titles: String): WeeklyPlannerViewModel {
         val vm = vm(drafts, scope)
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("List")
         vm.selectContentMode(TaskContentMode.CHECKLIST)
         titles.forEach { vm.updateSubtask(vm.editor.trailingSubtaskId, it) }

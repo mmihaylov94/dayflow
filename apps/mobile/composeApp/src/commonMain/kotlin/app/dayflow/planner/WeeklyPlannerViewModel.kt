@@ -5,16 +5,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.dayflow.data.CategoryOperations
 import app.dayflow.data.EditorDraft
 import app.dayflow.data.EditorDraftStore
 import app.dayflow.data.EditorDraftTab
 import app.dayflow.data.EditorReturn
+import app.dayflow.data.PlannerPreferences
 import app.dayflow.data.TaskOperations
 import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.lists.ListId
 import app.dayflow.lists.ListItemId
 import app.dayflow.reminder.NotificationAccess
-import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItem
@@ -50,6 +52,8 @@ import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.TasksMoved
 import app.dayflow.task.WeekStart
+import app.dayflow.task.categoryName
+import app.dayflow.task.categoryOf
 import app.dayflow.task.contains
 import app.dayflow.task.draftReminderFitsTemplate
 import app.dayflow.task.durationUntilNextLocalMidnight
@@ -112,12 +116,18 @@ import kotlin.time.Duration.Companion.milliseconds
  * ([DRAFT_DEBOUNCE], flushed by [flushDraft] when the app stops), cancelled and joined before Save, discard or a clear,
  * so no write lands after them. On start the stored draft is restored with its return context; reminder taps wait for
  * that ([draftReady]).
+ *
+ * The category catalog ([categories], V2 section 3) is observed for the ViewModel's lifetime into
+ * [WeeklyPlannerUiState.categories]; Weekly's groups follow it (catalog order, a trailing "Unknown category" group) and
+ * are regrouped when it changes. [preferences] holds the persisted Show completed and collapse state.
  */
 class WeeklyPlannerViewModel(
     private val tasks: TaskOperations,
     private val clock: Clock,
     private val timeZone: () -> TimeZone,
     private val drafts: EditorDraftStore,
+    private val categories: CategoryOperations,
+    private val preferences: PlannerPreferences,
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(coroutineScope) {
 
@@ -192,7 +202,27 @@ class WeeklyPlannerViewModel(
     /** Completed once the stored draft has been restored or dropped; reminder taps wait for it (AC-TF23c). */
     private val draftReady = CompletableDeferred<Unit>()
 
+    /**
+     * The tasks Search shows ([showSearchResults]), or null while Search does not show: they count as shown, so the
+     * completion dialog and the pending-delete lock work for a result in any week (M2).
+     */
+    private var searchShown: List<Task>? = null
+
+    /** The last stored Show completed value and collapsed set (V2 section 3); the UI shows them plus pending writes. */
+    private var storedShowCompleted = true
+    private var storedCollapsed: Set<CategoryId> = emptySet()
+
+    /** Optimistic preference changes whose write has not answered yet; a failed write reverts to the stored value. */
+    private var pendingShowCompleted: Boolean? = null
+    /** A week emission that arrived before the catalog's first emission (see [observe]). */
+    private var heldWeek: Pair<WeekRequest, List<Task>>? = null
+
+    private var pendingCollapse: Map<CategoryId, Boolean> = emptyMap()
+
     init {
+        // The catalog first, so the first week emission already groups by it.
+        observeCategories()
+        observePreferences()
         viewModelScope.launch { weekRequests.collectLatest(::observe) }
         viewModelScope.launch { dueRequests.collectLatest(::observeDue) }
         observeInbox()
@@ -257,6 +287,55 @@ class WeeklyPlannerViewModel(
     fun openLists() = navigate(PlannerDestination.Lists)
 
     /**
+     * The Weekly header's and the Backlog bar's Search (V2 section 3, AC-CS18): shows Search over the current list tab,
+     * which Back returns to on the same week. Ignored away from Weekly and the Backlog and while an editor, the details
+     * page, a dialog, a picker or a sheet is open.
+     */
+    fun openSearch() {
+        val state = uiState
+        if (state.destination != PlannerDestination.Week && state.destination != PlannerDestination.Inbox) return
+        if (state.weekPicker != null || state.isCategoryChooserOpen || state.weekChooser != null) return
+        navigate(PlannerDestination.Search)
+    }
+
+    /** The Profile page's "Categories" (AC-CS1): shows category management; Back returns to the Profile page. */
+    fun openCategories() {
+        if (uiState.destination != PlannerDestination.Profile) return
+        navigate(PlannerDestination.Categories)
+    }
+
+    /** Clears the "{title} completed" announcement once spoken. */
+    fun acknowledgeHiddenCompletion(id: Long) {
+        if (uiState.hiddenCompletion?.id == id) uiState = uiState.copy(hiddenCompletion = null)
+    }
+
+    /**
+     * The shared Show completed toggle on the Weekly header and the Backlog bar (AC-CS35): applies at once and is
+     * stored; a failed write reverts to the stored value with "Couldn't save this setting." Writes no task data.
+     */
+    fun toggleShowCompleted() {
+        val show = !uiState.showCompleted
+        pendingShowCompleted = show
+        uiState = uiState.copy(showCompleted = show)
+        viewModelScope.launch {
+            val failed = try {
+                preferences.setShowCompleted(show)
+                storedShowCompleted = show
+                false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                true
+            }
+            if (pendingShowCompleted == show) pendingShowCompleted = null
+            uiState = uiState.copy(
+                showCompleted = pendingShowCompleted ?: storedShowCompleted,
+                message = if (failed) PlannerMessage.SettingNotSaved(nextMessageId()) else uiState.message,
+            )
+        }
+    }
+
+    /**
      * Back (toolbar or system) outside the editor (AC-TF10): an open week picker closes, keeping the week; the review,
      * the history and Lists' overview return to the Profile page; the Profile page returns to the last of Weekly and
      * Backlog ([WeeklyPlannerUiState.listTab]); the Backlog tab returns to Weekly. On Weekly it does nothing (the platform
@@ -277,8 +356,11 @@ class WeeklyPlannerViewModel(
             PlannerDestination.Week -> Unit
             PlannerDestination.Inbox -> navigate(PlannerDestination.Week)
             PlannerDestination.Profile -> navigate(uiState.listTab.destination)
-            PlannerDestination.Review, PlannerDestination.History, PlannerDestination.Lists ->
-                navigate(PlannerDestination.Profile)
+            PlannerDestination.Review, PlannerDestination.History, PlannerDestination.Lists,
+            PlannerDestination.Categories,
+            -> navigate(PlannerDestination.Profile)
+            // Search opens only from Weekly or the Backlog, so it returns there (V2 section 3).
+            PlannerDestination.Search -> navigate(uiState.listTab.destination)
         }
     }
 
@@ -376,7 +458,7 @@ class WeeklyPlannerViewModel(
      * "Saved to {week}." (used by Lists' "Scheduled in {range}" Show). A details page closes. Ignored while an editor is
      * open (AC-104).
      */
-    fun showTaskInWeek(week: WeekStart, category: Category, taskId: TaskId) {
+    fun showTaskInWeek(week: WeekStart, category: CategoryId, taskId: TaskId) {
         if (uiState.editor != null) return
         setDestination(PlannerDestination.Week)
         showWeek(week)
@@ -749,17 +831,20 @@ class WeeklyPlannerViewModel(
     }
 
     /** Closes the category chooser and opens a new-task editor for [category]; see [startNewTask]. */
-    fun chooseCategory(category: Category) {
+    fun chooseCategory(category: CategoryId) {
         dismissCategoryChooser()
         startNewTask(category)
     }
 
     /**
-     * Collapses or expands [category] in the selected week by recording the opposite of what is shown now. Also drops a
-     * pending reveal: the user has taken over the list, so it must not jump to the task later.
+     * Collapses or expands [category] on every week (AC-CS40): stored by id, applied at once, reverted with "Couldn't
+     * save this setting." when the write fails. Also drops a pending reveal: the user has taken over the list, so it
+     * must not jump to the task later.
      */
-    fun toggleCategory(category: Category) {
-        setRecordedExpansion(uiState.selectedWeek, category, !uiState.isExpanded(category))
+    fun toggleCategory(category: CategoryId) {
+        // The "Unknown category" group (an id not in the catalog) has no stored state and is not a toggle (Minor 6).
+        if (uiState.categories.categoryOf(category) == null) return
+        setCategoryCollapsed(category, uiState.isExpanded(category))
         if (uiState.pendingReveal != null) uiState = uiState.copy(pendingReveal = null)
     }
 
@@ -773,7 +858,7 @@ class WeeklyPlannerViewModel(
      * (AC-15), with no week ("No week · Backlog") from the Backlog (AC-35). Title gets focus with the keyboard open
      * (AC-TF14a). Ignored while an editor or details page is open. Leaves the category's expansion unchanged.
      */
-    fun startNewTask(category: Category) {
+    fun startNewTask(category: CategoryId) {
         if (uiState.editor != null || uiState.detail != null) return
         val week = if (uiState.destination == PlannerDestination.Inbox) null else uiState.selectedWeek
         openEditor(EditorTarget.New, EditorFields("", category, "", week), requestsTitleFocus = true)
@@ -827,7 +912,16 @@ class WeeklyPlannerViewModel(
 
     fun updateTitle(value: String) = updateFields { it.copy(title = value) }
 
-    fun selectCategory(category: Category) = updateFields { it.copy(category = category) }
+    fun selectCategory(category: CategoryId) {
+        val editor = uiState.editor ?: return
+        // A chosen category replaces the "no longer exists" error (AC-CS14).
+        if (editor.rejectedErrors.any { it is TaskInputError.CategoryUnknown }) {
+            uiState = uiState.copy(
+                editor = editor.copy(rejectedErrors = editor.rejectedErrors.filterNot { it is TaskInputError.CategoryUnknown }),
+            )
+        }
+        updateFields { it.copy(category = category) }
+    }
 
     fun updateNotes(value: String) = updateFields { it.copy(notes = value) }
 
@@ -1113,7 +1207,7 @@ class WeeklyPlannerViewModel(
         val item = detail.items.firstOrNull { it.id == id } ?: return
         val fields = EditorFields(
             title = item.title,
-            category = parent.category,
+            category = parent.categoryId,
             notes = "",
             week = parent.weekStart,
             priority = parent.priority,
@@ -1577,7 +1671,7 @@ class WeeklyPlannerViewModel(
                 sourceGone -> PlannerMessage.ConvertedSourceGone(nextMessageId())
                 !weekChanged -> uiState.message
                 week == null -> PlannerMessage.SavedToInbox(nextMessageId(), saved.id)
-                else -> PlannerMessage.SavedToWeek(nextMessageId(), week, saved.id, saved.category)
+                else -> PlannerMessage.SavedToWeek(nextMessageId(), week, saved.id, saved.categoryId)
             }
             uiState = uiState.withEditorClosed().copy(message = message)
             if (saved.isRecurring) prepare()
@@ -1765,6 +1859,8 @@ class WeeklyPlannerViewModel(
             }
             // Show is ignored while an editor is open (AC-104): it changes neither the week nor the destination.
             is PlannerMessage.SavedToWeek -> showTaskInWeek(message.week, message.category, message.taskId)
+            is PlannerMessage.SavedToCategory -> showTaskInWeek(message.week, message.category, message.taskId)
+            is PlannerMessage.SettingNotSaved -> Unit
             is PlannerMessage.SavedToInbox -> if (uiState.editor == null) setDestination(PlannerDestination.Inbox)
             is PlannerMessage.MovedTasks -> {
                 if (message.count == 0 || uiState.editor != null) return
@@ -1801,11 +1897,11 @@ class WeeklyPlannerViewModel(
             selectedWeek = week,
             currentWeek = week,
             content = WeekContent.Loading(week),
+            isCatalogLoaded = false,
             pendingCompletion = emptySet(),
             editor = null,
             message = null,
             isCategoryChooserOpen = false,
-            expansionChoices = emptyMap(),
             pendingReveal = null,
             deleteConfirmation = null,
             pendingDeletion = emptySet(),
@@ -1897,9 +1993,13 @@ class WeeklyPlannerViewModel(
     private suspend fun observe(request: WeekRequest) {
         try {
             tasks.observeWeek(request.week).collect { list ->
-                if (request.generation == generation) {
+                if (request.generation == generation && !uiState.isCatalogLoaded) {
+                    // Grouping needs the catalog: until its first emission the week stays Loading, so no frame shows
+                    // every task under "Unknown category" (repair round 1, Minor 2).
+                    heldWeek = request to list
+                } else if (request.generation == generation) {
                     uiState = uiState.copy(
-                        content = WeekContent.Loaded(request.week, groupByCategory(list)),
+                        content = WeekContent.Loaded(request.week, groupByCategory(list, uiState.categories)),
                         reminderNow = localNow(),
                     )
                     releaseDeletedNoLongerShown()
@@ -1971,7 +2071,16 @@ class WeeklyPlannerViewModel(
             var taskMissing = false
             try {
                 when (val result = if (completed) tasks.completeTask(id, choice) else tasks.reopenTask(id)) {
-                    is TaskUpdated, is TaskUnchanged -> Unit
+                    is TaskUpdated -> if (
+                        completed && !uiState.showCompleted &&
+                        (uiState.destination == PlannerDestination.Week || uiState.destination == PlannerDestination.Inbox)
+                    ) {
+                        // The row leaves the list once storage confirms; say what happened (plan section 9).
+                        uiState = uiState.copy(
+                            hiddenCompletion = HiddenCompletionAnnouncement(nextMessageId(), PlannerText.completedHidden(title)),
+                        )
+                    }
+                    is TaskUnchanged -> Unit
                     // m1: only Weekly and Backlog draw the dialog; elsewhere the answer is dropped (nothing was written).
                     is TaskNeedsSubtaskChoice -> if (
                         uiState.subtaskChoice == null && shownTask(id) != null && uiState.destination.drawsSubtaskChoice
@@ -2091,6 +2200,63 @@ class WeeklyPlannerViewModel(
             ?: uiState.inbox.loadedTasks.firstOrNull { it.id == id }
             ?: uiState.review.loadedTasks.firstOrNull { it.id == id }
             ?: (uiState.history as? HistoryState.Loaded)?.entries?.firstOrNull { it.task.id == id }?.task
+            ?: searchShown?.firstOrNull { it.id == id }
+    }
+
+    /**
+     * The tasks Search currently shows, pushed by the root while Search shows, or null when it stops showing (V2
+     * section 3, M2). They join [shownTask], so a result in a week that is not selected keeps its completion dialog and
+     * its pending delete until the results drop it; each push releases what no list shows any more.
+     */
+    fun showSearchResults(tasks: List<Task>?) {
+        searchShown = tasks
+        releaseDeletedNoLongerShown()
+    }
+
+    /**
+     * Observes the catalog for the ViewModel's lifetime: each emission updates [WeeklyPlannerUiState.categories] and
+     * regroups the loaded week, so a rename, reorder, create or delete shows without a restart. A failure keeps the
+     * last catalog (rows render with the "Unknown category" fallback until then).
+     */
+    private fun observeCategories() {
+        viewModelScope.launch {
+            try {
+                categories.observeCategories().collect { catalog ->
+                    val content = uiState.content
+                    uiState = uiState.copy(
+                        isCatalogLoaded = true,
+                        categories = catalog,
+                        content = if (content is WeekContent.Loaded) {
+                            content.copy(groups = groupByCategory(content.groups.flatMap { it.tasks }, catalog))
+                        } else {
+                            content
+                        },
+                    )
+                    applyHeldWeek()
+                    clearUnknownEditorCategory()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Kept: the last catalog stays; the next start observes again. A week held for the first catalog is
+                // shown with the "Unknown category" fallback rather than loading forever.
+                uiState = uiState.copy(isCatalogLoaded = true)
+                applyHeldWeek()
+            }
+        }
+    }
+
+    /** Shows the week emission held until the catalog's first emission, if it is still the latest request. */
+    private fun applyHeldWeek() {
+        val (request, list) = heldWeek ?: return
+        heldWeek = null
+        if (request.generation != generation) return
+        uiState = uiState.copy(
+            content = WeekContent.Loaded(request.week, groupByCategory(list, uiState.categories)),
+            reminderNow = localNow(),
+        )
+        releaseDeletedNoLongerShown()
+        refreshDetailFrom(list)
     }
 
     /**
@@ -2105,8 +2271,10 @@ class WeeklyPlannerViewModel(
         if (uiState.weekPicker != null) uiState = uiState.copy(weekPicker = null)
         if (uiState.detail != null) uiState = uiState.withDetailClosed()
         if (destination == old) return
+        // A pending "{title} completed" belongs to the list being left; it is never spoken on return (N2).
+        if (uiState.hiddenCompletion != null) uiState = uiState.copy(hiddenCompletion = null)
         val chooser = uiState.weekChooser?.takeIf { it.isMoving }
-        val tab = destination.tab
+        val tab = destination.tab(uiState.listTab)
         uiState = uiState.copy(
             destination = destination,
             tab = tab,
@@ -2317,7 +2485,7 @@ class WeeklyPlannerViewModel(
         val end = initialRepeatEnd(task)
         return EditorFields(
             title = task.title,
-            category = task.category,
+            category = task.categoryId,
             notes = task.notes ?: "",
             week = task.weekStart,
             dueDate = task.dueDate,
@@ -2357,6 +2525,8 @@ class WeeklyPlannerViewModel(
             detail = TaskDetailState(task.id, task),
             weekPicker = null,
             isCategoryChooserOpen = false,
+            // A pending "{title} completed" is dropped, so it is not spoken again when the list reappears (N2).
+            hiddenCompletion = null,
         )
         observeDetailChecklist(task.id)
     }
@@ -2419,6 +2589,7 @@ class WeeklyPlannerViewModel(
             isCategoryChooserOpen = false,
             weekPicker = null,
             message = null,
+            hiddenCompletion = null, // Not spoken again when the list reappears (N2).
             editor = TaskEditorState(
                 target = target,
                 initial = initial,
@@ -2445,6 +2616,7 @@ class WeeklyPlannerViewModel(
                 conversion = conversion,
             ),
         )
+        clearUnknownEditorCategory()
         scheduleDraftWrite()
     }
 
@@ -2596,7 +2768,7 @@ class WeeklyPlannerViewModel(
             val message = when {
                 !weekChanged -> uiState.message
                 week == null -> PlannerMessage.SavedToInbox(nextMessageId(), saved.id)
-                else -> PlannerMessage.SavedToWeek(nextMessageId(), week, saved.id, saved.category)
+                else -> PlannerMessage.SavedToWeek(nextMessageId(), week, saved.id, saved.categoryId)
             }
             val detail = checkNotNull(uiState.detail)
             uiState = uiState.withEditorClosed().copy(
@@ -2617,12 +2789,20 @@ class WeeklyPlannerViewModel(
                 } else {
                     uiState = uiState.withEditorClosed()
                 }
+            // AC-CS42: a save never changes expansion. Into a collapsed category it stays collapsed and offers
+            // "Saved to {category}" with Show; into an expanded one it reveals as before, writing nothing.
+            onWeek && week == uiState.selectedWeek && saved.categoryId in uiState.collapsedCategories -> {
+                val message = PlannerMessage.SavedToCategory(
+                    nextMessageId(), week, saved.id, saved.categoryId, uiState.categories.categoryName(saved.categoryId),
+                )
+                uiState = uiState.withEditorClosed().copy(message = message)
+            }
             onWeek && week == uiState.selectedWeek -> {
                 uiState = uiState.withEditorClosed()
-                expandAndReveal(week, saved.category, saved.id)
+                expandAndReveal(week, saved.categoryId, saved.id)
             }
             weekChanged -> {
-                val message = PlannerMessage.SavedToWeek(nextMessageId(), week, saved.id, saved.category)
+                val message = PlannerMessage.SavedToWeek(nextMessageId(), week, saved.id, saved.categoryId)
                 uiState = uiState.withEditorClosed().copy(message = message)
             }
             else -> uiState = uiState.withEditorClosed()
@@ -2631,20 +2811,97 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * Removes [week]'s recorded choice for [category] (A-13), so the default rule expands it because it holds the task,
-     * and asks the list to reveal [taskId]. The reveal waits until a repository emission contains the task.
+     * Asks the list to reveal [taskId]; the reveal waits until a repository emission contains the task. A collapsed
+     * [category] is expanded first, as an explicit, stored choice (a Show action, AC-CS42); an expanded one writes
+     * nothing. [week] is the week the task is in (already selected by the caller).
      */
-    private fun expandAndReveal(week: WeekStart, category: Category, taskId: TaskId) {
-        setRecordedExpansion(week, category, null)
+    @Suppress("UNUSED_PARAMETER")
+    private fun expandAndReveal(week: WeekStart, category: CategoryId, taskId: TaskId) {
+        if (category in uiState.collapsedCategories) setCategoryCollapsed(category, collapsed = false)
         uiState = uiState.copy(pendingReveal = RevealRequest(nextRequestId(), taskId))
     }
 
-    /** Records [expanded] for [week]'s [category]; null removes the choice so the default rule applies again. */
-    private fun setRecordedExpansion(week: WeekStart, category: Category, expanded: Boolean?) {
-        val all = uiState.expansionChoices
-        val weekChoices = all[week].orEmpty()
-        val updated = if (expanded == null) weekChoices - category else weekChoices + (category to expanded)
-        uiState = uiState.copy(expansionChoices = if (updated.isEmpty()) all - week else all + (week to updated))
+    /**
+     * Collapses or expands [category] on every week: shown at once, then stored ([PlannerPreferences]). A failed write
+     * reverts to the stored state and posts "Couldn't save this setting."
+     */
+    private fun setCategoryCollapsed(category: CategoryId, collapsed: Boolean) {
+        pendingCollapse = pendingCollapse + (category to collapsed)
+        publishCollapsed()
+        viewModelScope.launch {
+            val failed = try {
+                preferences.setCategoryCollapsed(category, collapsed)
+                storedCollapsed = if (collapsed) storedCollapsed + category else storedCollapsed - category
+                false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                true
+            }
+            if (pendingCollapse[category] == collapsed) pendingCollapse = pendingCollapse - category
+            publishCollapsed()
+            if (failed) uiState = uiState.copy(message = PlannerMessage.SettingNotSaved(nextMessageId()))
+        }
+    }
+
+    /** Publishes the stored collapsed set with the pending changes applied over it. */
+    private fun publishCollapsed() {
+        var shown = storedCollapsed
+        pendingCollapse.forEach { (id, collapsed) -> shown = if (collapsed) shown + id else shown - id }
+        if (shown != uiState.collapsedCategories) uiState = uiState.copy(collapsedCategories = shown)
+    }
+
+    /**
+     * Observes the stored Show completed choice and collapsed categories for the ViewModel's lifetime (V2 section 3).
+     * A failed read keeps the defaults (shown, all expanded); the next start reads again.
+     */
+    private fun observePreferences() {
+        viewModelScope.launch {
+            try {
+                preferences.observeShowCompleted().collect { stored ->
+                    storedShowCompleted = stored
+                    val shown = pendingShowCompleted ?: stored
+                    if (shown != uiState.showCompleted) uiState = uiState.copy(showCompleted = shown)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Kept: the defaults stay.
+            }
+        }
+        viewModelScope.launch {
+            try {
+                preferences.observeCollapsedCategories().collect { stored ->
+                    storedCollapsed = stored
+                    publishCollapsed()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Kept: everything stays expanded.
+            }
+        }
+    }
+
+    /**
+     * AC-CS14: an editor whose category is not in the (loaded) catalog shows no category and "This category no longer
+     * exists. Choose another." The initial value is cleared too when it is the same id, so the clearing alone is not
+     * an unsaved change; a restored draft keeps everything else.
+     */
+    private fun clearUnknownEditorCategory() {
+        val editor = uiState.editor ?: return
+        val id = editor.fields.category ?: return
+        val catalog = uiState.categories
+        if (catalog.isEmpty() || catalog.categoryOf(id) != null) return
+        uiState = uiState.copy(
+            editor = editor.copy(
+                fields = editor.fields.copy(category = null),
+                initial = if (editor.initial.category == id) editor.initial.copy(category = null) else editor.initial,
+                showValidation = true,
+                rejectedErrors = listOf(TaskInputError.CategoryUnknown(id)),
+                clearedCategory = id,
+            ),
+        )
     }
 
     private fun onRejected(errors: List<TaskInputError>) = updateEditor {
@@ -2784,7 +3041,7 @@ class WeeklyPlannerViewModel(
             },
             viewedWeek = uiState.selectedWeek,
             title = fields.title,
-            category = fields.category,
+            category = fields.category ?: editor.initial.category ?: editor.clearedCategory ?: return null,
             notes = fields.notes,
             contentMode = fields.contentMode,
             weekStart = fields.week,
@@ -2799,7 +3056,7 @@ class WeeklyPlannerViewModel(
             repeatEndKind = if (fields.repeat == null) RepeatEndKind.NEVER else fields.repeatEndKind,
             repeatUntil = fields.repeatUntil,
             repeatCount = fields.repeatCount,
-            initialCategory = editor.initial.category,
+            initialCategory = editor.initial.category ?: fields.category ?: editor.clearedCategory ?: return null,
             initialWeekStart = editor.initial.week,
             updatedAt = clock.now(),
             items = if (checklistPending) emptyList() else fields.subtasks,
@@ -2817,6 +3074,9 @@ class WeeklyPlannerViewModel(
         PlannerDestination.Review -> EditorReturn.REVIEW
         PlannerDestination.History -> EditorReturn.HISTORY
         PlannerDestination.Lists -> if (openListId != null) EditorReturn.LIST_DETAIL else EditorReturn.LISTS
+        // Search opens from Weekly or the Backlog; a restored draft returns there, not to Search (agent default).
+        PlannerDestination.Search -> if (uiState.listTab == PlannerTab.Inbox) EditorReturn.INBOX else EditorReturn.WEEK
+        PlannerDestination.Categories -> EditorReturn.PROFILE
     }
 
     /**
@@ -2983,6 +3243,9 @@ private data class DueRequest(val today: LocalDate, val generation: Long)
 /** A save or delete is waiting for storage; the editor ignores edits, closing and further writes meanwhile. */
 private val TaskEditorState.isBusy: Boolean get() = isSaving || isDeleting
 
-/** Whether [this] destination draws the open-subtasks dialog ([WeeklyPlannerUiState.subtaskChoice]): Weekly and Backlog. */
+/**
+ * Whether [this] destination draws the open-subtasks dialog ([WeeklyPlannerUiState.subtaskChoice]): Weekly, Backlog and
+ * Search (V2 section 3).
+ */
 private val PlannerDestination.drawsSubtaskChoice: Boolean
-    get() = this == PlannerDestination.Week || this == PlannerDestination.Inbox
+    get() = this == PlannerDestination.Week || this == PlannerDestination.Inbox || this == PlannerDestination.Search

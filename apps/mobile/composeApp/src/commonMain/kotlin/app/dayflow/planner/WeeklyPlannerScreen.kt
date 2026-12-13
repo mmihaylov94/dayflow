@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -74,8 +75,12 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
+import app.dayflow.task.categoryIcon
+import app.dayflow.task.categoryName
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.Task
@@ -145,10 +150,10 @@ fun WeeklyPlannerScreen(
     onDismissWeekPicker: () -> Unit,
     onRetryLoading: () -> Unit,
     onOpenCategoryChooser: () -> Unit,
-    onChooseCategory: (Category) -> Unit,
+    onChooseCategory: (CategoryId) -> Unit,
     onDismissCategoryChooser: () -> Unit,
-    onAddTaskToCategory: (Category) -> Unit,
-    onToggleCategory: (Category) -> Unit,
+    onAddTaskToCategory: (CategoryId) -> Unit,
+    onToggleCategory: (CategoryId) -> Unit,
     onRevealHandled: (Long) -> Unit,
     onOpenTask: (Task) -> Unit,
     onSetCompleted: (Task, Boolean) -> Unit,
@@ -165,6 +170,9 @@ fun WeeklyPlannerScreen(
     onToggleDueTodayCollapsed: () -> Unit,
     onChooseOpenSubtasks: (OpenSubtaskChoice) -> Unit,
     onCancelOpenSubtasks: () -> Unit,
+    onOpenSearch: () -> Unit = {},
+    onToggleShowCompleted: () -> Unit = {},
+    onHiddenCompletionAnnounced: (Long) -> Unit = {},
 ) {
     // The Scaffold stacks a visible snackbar right above the floating button, so the list keeps that much more room
     // at its end and the reveal treats it as covered too.
@@ -188,6 +196,8 @@ fun WeeklyPlannerScreen(
                     onNextWeek = onNextWeek,
                     onTurn = { swipeTurn = it },
                     onSwipeWeek = onSwipeWeek,
+                    onOpenSearch = onOpenSearch,
+                    onToggleShowCompleted = onToggleShowCompleted,
                 )
             },
             bottomBar = {
@@ -255,6 +265,7 @@ fun WeeklyPlannerScreen(
                             onRetryDueOverview = onRetryDueOverview,
                             rowActions = TaskRowActions(onClone = onCloneTask, onDelete = onRequestDelete),
                             onToggleDueTodayCollapsed = onToggleDueTodayCollapsed,
+                            categories = state.categories,
                         )
                     }
                 }
@@ -263,7 +274,11 @@ fun WeeklyPlannerScreen(
     }
 
     if (state.isCategoryChooserOpen) {
-        CategoryChooserSheet(onChoose = onChooseCategory, onDismiss = onDismissCategoryChooser)
+        CategoryChooserSheet(
+            categories = state.categories,
+            onChoose = onChooseCategory,
+            onDismiss = onDismissCategoryChooser,
+        )
     }
 
     state.weekPicker?.let { picker ->
@@ -298,7 +313,19 @@ fun WeeklyPlannerScreen(
             onCancel = onCancelOpenSubtasks,
         )
     }
+
+    // "{title} completed" when a completion hides its row (Show completed off, plan section 9).
+    PoliteAnnouncement(state.hiddenCompletion?.text)
+    state.hiddenCompletion?.let { announcement ->
+        LaunchedEffect(announcement.id) {
+            kotlinx.coroutines.delay(HIDDEN_COMPLETION_ANNOUNCEMENT_MS)
+            onHiddenCompletionAnnounced(announcement.id)
+        }
+    }
 }
+
+/** How long the "{title} completed" live region keeps its words before it is cleared. */
+internal const val HIDDEN_COMPLETION_ANNOUNCEMENT_MS = 1500L
 
 /**
  * The full-width plum header, one row within the content width (AC-18, AC-TF1): Previous week, the centred range
@@ -318,6 +345,8 @@ private fun WeekHeader(
     onNextWeek: () -> Unit,
     onTurn: (Int) -> Unit,
     onSwipeWeek: (Boolean) -> Unit,
+    onOpenSearch: () -> Unit,
+    onToggleShowCompleted: () -> Unit,
 ) {
     val colors = LocalDayflowColors.current
     // Edge-to-edge: the header draws behind the status bar but keeps its content clear of it and of side cutouts.
@@ -341,6 +370,9 @@ private fun WeekHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val highlight = colors.onHeader.copy(alpha = HEADER_TURN_ALPHA)
+                // V2 section 3 (decisions/003): `[search] [‹] [range] [›] [eye]`. A drag that starts on either
+                // button is still a week swipe and never activates it (AC-CS18, AC-TF47).
+                SearchButton(onOpenSearch)
                 SwipeArrowButton(
                     icon = PlannerIcons.ChevronLeft,
                     contentDescription = PlannerText.PREVIOUS_WEEK_LABEL,
@@ -361,6 +393,7 @@ private fun WeekHeader(
                     highlightColor = highlight,
                     onClick = onNextWeek,
                 )
+                ShowCompletedToggle(state.showCompleted, onToggleShowCompleted)
             }
         }
     }
@@ -452,8 +485,8 @@ private fun LoadedBody(
     pendingReveal: RevealRequest?,
     listState: LazyListState,
     snackbarClearancePx: Int,
-    onAddTaskToCategory: (Category) -> Unit,
-    onToggleCategory: (Category) -> Unit,
+    onAddTaskToCategory: (CategoryId) -> Unit,
+    onToggleCategory: (CategoryId) -> Unit,
     onRevealHandled: (Long) -> Unit,
     onOpenTask: (Task) -> Unit,
     onSetCompleted: (Task, Boolean) -> Unit,
@@ -464,6 +497,7 @@ private fun LoadedBody(
     onRetryDueOverview: () -> Unit,
     rowActions: TaskRowActions,
     onToggleDueTodayCollapsed: () -> Unit,
+    categories: List<Category>,
 ) {
     KeepAtTopEffect(rows.firstOrNull()?.key, listState)
     RevealEffect(rows, pendingReveal, listState, snackbarClearancePx, onRevealHandled)
@@ -489,8 +523,8 @@ private fun LoadedBody(
                     )
                     is PlannerRow.Header -> CategoryHeader(
                         header = row,
-                        onToggle = { onToggleCategory(row.category) },
-                        onAdd = { onAddTaskToCategory(row.category) },
+                        onToggle = { onToggleCategory(row.category.id) },
+                        onAdd = { onAddTaskToCategory(row.category.id) },
                     )
                     is PlannerRow.TaskItem -> {
                         val task = row.task
@@ -545,6 +579,10 @@ private fun LoadedBody(
                                 onOpenTask = onOpenTask,
                                 onSetCompleted = onSetCompleted,
                                 showsBell = showsBell(task),
+                                // Planned today and Past planned day mix categories, so each row names its own (F001 F2,
+                                // AC-CS54); the ordinary weekly rows sit under their category header and stay compact.
+                                showCategory = true,
+                                categories = categories,
                                 actions = rowActions,
                             )
                         }
@@ -673,7 +711,8 @@ private fun LazyListState.isFullyVisible(key: Any, bottomClearancePx: Int): Bool
  * animated), the outline category icon, the wrapping name and the completed/total count, then the plus at the trailing
  * edge, so counts and plus buttons line up down the list. The toggle area and the plus button are separate touch
  * targets, so adding a task never changes expansion. The toggle area is spoken as one heading with the name, the count
- * in words, the expansion state and the tap action (A-10); no live region.
+ * in words, the expansion state and the tap action (A-10); no live region. The "Unknown category" header is always
+ * expanded and not a toggle: it has no chevron, no click action and no expansion state (repair round 1, Minor 6).
  */
 @Composable
 private fun CategoryHeader(header: PlannerRow.Header, onToggle: () -> Unit, onAdd: () -> Unit) {
@@ -689,32 +728,46 @@ private fun CategoryHeader(header: PlannerRow.Header, onToggle: () -> Unit, onAd
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 56.dp)
-                .clickable(onClickLabel = action, role = Role.Button, onClick = onToggle)
-                .clearAndSetSemantics {
-                    heading()
-                    contentDescription = label
-                    stateDescription = stateText
-                    role = Role.Button
-                    onClick(label = action) {
-                        onToggle()
-                        true
-                    }
-                }
+                .then(
+                    if (header.isUnknown) {
+                        Modifier.clearAndSetSemantics {
+                            heading()
+                            contentDescription = label
+                        }
+                    } else {
+                        Modifier
+                            .clickable(onClickLabel = action, role = Role.Button, onClick = onToggle)
+                            .clearAndSetSemantics {
+                                heading()
+                                contentDescription = label
+                                stateDescription = stateText
+                                role = Role.Button
+                                onClick(label = action) {
+                                    onToggle()
+                                    true
+                                }
+                            }
+                    },
+                )
                 .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (header.isUnknown) {
+                Spacer(Modifier.size(24.dp))
+            } else {
+                Icon(
+                    imageVector = if (header.isExpanded) PlannerIcons.ExpandMore else PlannerIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Icon(
-                imageVector = if (header.isExpanded) PlannerIcons.ExpandMore else PlannerIcons.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Icon(
-                imageVector = PlannerIcons.forCategory(category),
+                imageVector = PlannerIcons.forCategory(category.icon),
                 contentDescription = null,
                 modifier = Modifier.padding(start = 8.dp),
             )
             Text(
-                text = category.displayName,
+                text = category.name,
                 style = DayflowTextStyles.categoryName,
                 modifier = Modifier.weight(1f).padding(start = 8.dp),
             )
@@ -725,9 +778,14 @@ private fun CategoryHeader(header: PlannerRow.Header, onToggle: () -> Unit, onAd
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
-        // The plus never starts a week swipe; the toggle area does (AC-TF45, AC-TF48).
-        IconButton(onClick = onAdd, modifier = Modifier.blocksPeriodSwipe()) {
-            Icon(PlannerIcons.Add, contentDescription = PlannerText.addToCategoryLabel(category))
+        if (header.isUnknown) {
+            // Nothing can be added to a category that is not in the catalog; the space keeps the counts aligned.
+            Spacer(Modifier.size(48.dp))
+        } else {
+            // The plus never starts a week swipe; the toggle area does (AC-TF45, AC-TF48).
+            IconButton(onClick = onAdd, modifier = Modifier.blocksPeriodSwipe()) {
+                Icon(PlannerIcons.Add, contentDescription = PlannerText.addToCategoryLabel(category))
+            }
         }
     }
 }
@@ -840,7 +898,9 @@ private fun DueFailedRow(onRetry: () -> Unit) {
  * the wrapping title (with a small bell when [showsBell], see [hasUpcomingReminder]) and, at the trailing edge of the
  * title line, the planned day (and time) in [dateStyle] ([compactDueLabel]), which never wraps or truncates; the title wraps instead.
  * Beneath it the second line ([compactDetail]): "Past planned day" in the error colour, then "Notes" or "Checklist · 1/3". Then
- * the category's icon and name when [showCategory] (the Backlog). [trailing] (the Backlog's Schedule) sits at the end. A
+ * the category's icon and name from [categories] when [showCategory]: on the Backlog, the overview (Planned today and Past
+ * planned day) and Search, never on the ordinary weekly rows under their category header; "Unknown category" and the
+ * default icon for an id not in the catalog. [trailing] (the Backlog's Schedule) sits at the end. A
  * completed task shows a primary checked box and a struck-through title in secondary text. The "Past planned day" wording
  * carries the meaning, so colour is never the only signal (D3).
  */
@@ -855,8 +915,10 @@ internal fun TaskRow(
     onSetCompleted: (Task, Boolean) -> Unit,
     showsBell: Boolean = false,
     showCategory: Boolean = false,
+    categories: List<Category> = emptyList(),
     actions: TaskRowActions? = null,
     trailing: (@Composable () -> Unit)? = null,
+    metaSuffix: String? = null,
 ) {
     // The long-press menu (V2 section 2, AC-TA1 to AC-TA7): off while the task has a completion or delete pending.
     val menu = remember { RowMenuState() }
@@ -924,19 +986,40 @@ internal fun TaskRow(
             CompactTitleLine(task, due, showsBell)
             compactDetail(task, today, weekdayNames)?.let { CompactDetailLine(it) }
             if (showCategory) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.testTag(PlannerTestTags.taskRowCategory(task.id)),
+                ) {
+                    val icon = categories.categoryIcon(task.categoryId)
                     Icon(
-                        imageVector = PlannerIcons.forCategory(task.category),
+                        imageVector = PlannerIcons.forCategory(icon),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
+                        // Decorative (the name is read); the tag and the test-only key let device tests check the icon.
+                        modifier = Modifier
+                            .size(18.dp)
+                            .testTag(PlannerTestTags.taskRowCategoryIcon(task.id))
+                            .semantics { categoryIconKey = icon.key },
                     )
+                    // Search's meta line (decisions/003): the category name ellipsizes on one line before the week
+                    // or "Backlog" suffix, which never wraps; elsewhere the name wraps as before.
                     Text(
-                        text = task.category.displayName,
+                        text = categories.categoryName(task.categoryId),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 6.dp),
+                        maxLines = if (metaSuffix != null) 1 else Int.MAX_VALUE,
+                        overflow = if (metaSuffix != null) TextOverflow.Ellipsis else TextOverflow.Clip,
+                        modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false),
                     )
+                    if (metaSuffix != null) {
+                        Text(
+                            text = " · $metaSuffix",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            softWrap = false,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

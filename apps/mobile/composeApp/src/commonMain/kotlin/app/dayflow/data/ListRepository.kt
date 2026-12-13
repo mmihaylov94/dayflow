@@ -5,6 +5,7 @@ import androidx.room.immediateTransaction
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
 import app.dayflow.lists.AlreadyScheduled
+import app.dayflow.lists.CategoryUnknown
 import app.dayflow.lists.ImportCandidateOrder
 import app.dayflow.lists.ImportResult
 import app.dayflow.lists.ItemAdded
@@ -32,7 +33,8 @@ import app.dayflow.lists.ListUnchanged
 import app.dayflow.lists.ListUpdated
 import app.dayflow.lists.ScheduleResult
 import app.dayflow.lists.validateListText
-import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
+import app.dayflow.task.searchKey
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
@@ -68,6 +70,7 @@ class ListRepository internal constructor(
 ) : ListOperations {
     private val dao = database.listDao()
     private val taskDao = database.taskDao()
+    private val categoryDao = database.categoryDao()
     private val checklistDao = database.taskChecklistDao()
     private val completion = TaskCompletionWriter(database)
 
@@ -248,7 +251,7 @@ class ListRepository internal constructor(
         }
     }
 
-    override suspend fun scheduleItem(id: ListItemId, category: Category, week: WeekStart): ScheduleResult =
+    override suspend fun scheduleItem(id: ListItemId, category: CategoryId, week: WeekStart): ScheduleResult =
         writeTransaction {
             val row = dao.findItem(id.value)
             if (row == null) {
@@ -259,15 +262,19 @@ class ListRepository internal constructor(
                 val linked = item.link?.let { taskDao.findTaskWithEnd(it.taskId.value) }
                 if (linked != null) {
                     AlreadyScheduled(item, linked)
+                } else if (!categoryDao.exists(category.value)) {
+                    CategoryUnknown(id, category)
                 } else {
-                    val input = validateTaskInput(item.title, category.id, notes = null)
+                    val input = validateTaskInput(item.title, category, notes = null)
                     check(input is TaskInputValidationResult.Valid) { "Item ${item.id} has an invalid title" }
                     val now = clock.nowForStorage().toStorage()
                     val task = TaskEntity(
                         id = newId(),
                         title = input.title,
-                        categoryId = input.category.id,
+                        titleKey = searchKey(input.title),
+                        categoryId = input.categoryId.value,
                         notes = null,
+                        notesKey = null,
                         weekStart = week.toStorage(),
                         createdAt = now,
                         updatedAt = now,

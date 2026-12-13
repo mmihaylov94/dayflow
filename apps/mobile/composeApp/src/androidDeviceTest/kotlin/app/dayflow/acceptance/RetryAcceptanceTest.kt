@@ -1,5 +1,6 @@
 package app.dayflow.acceptance
 
+import app.dayflow.testing.TestCategories
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.test.assertIsDisplayed
@@ -53,10 +54,10 @@ class RetryAcceptanceTest {
     }
 
     private fun alpha(): Task =
-        testTask("alpha", title = "Alpha task", category = Category.PERSONAL_DEVELOPMENT, weekStart = week, notes = "Alpha notes")
+        testTask("alpha", title = "Alpha task", category = TestCategories.PERSONAL_DEVELOPMENT, weekStart = week, notes = "Alpha notes")
 
     private fun bravo(): Task =
-        testTask("bravo", title = "Bravo task", category = Category.EVENTS, weekStart = week, notes = null)
+        testTask("bravo", title = "Bravo task", category = TestCategories.EVENTS, weekStart = week, notes = null)
 
     private fun log(message: String) = Log.i(ACCEPTANCE_TAG, message)
 
@@ -95,7 +96,7 @@ class RetryAcceptanceTest {
         val fake = FakeTaskOperations().apply { saveFailures += IOException("injected save failure") }
         start(fake)
 
-        rule.openNewTaskEditor(Category.FITNESS)
+        rule.openNewTaskEditor(TestCategories.FITNESS)
         rule.editorField("Title").performTextInput("Plan the week")
         rule.editorField("Notes (optional)").performScrollTo().performTextInput("Three runs")
         rule.waitForIdle()
@@ -120,7 +121,7 @@ class RetryAcceptanceTest {
         rule.awaitNoText(PlannerText.SAVE)
         settle()
 
-        val expectedDraft = TaskDraft("Plan the week", Category.FITNESS.id, "Three runs", week)
+        val expectedDraft = TaskDraft("Plan the week", TestCategories.FITNESS.id, "Three runs", week)
         assertEquals(2, rule.onFake(fake) { createCalls }, "createTask calls after one Retry")
         assertEquals(0, rule.onFake(fake) { editCalls }, "editTask calls")
         assertEquals(listOf(expectedDraft, expectedDraft), rule.onFake(fake) { savedDrafts.toList() }, "drafts sent")
@@ -131,7 +132,7 @@ class RetryAcceptanceTest {
         val created = Task(
             id = createIds[0],
             title = "Plan the week",
-            category = Category.FITNESS,
+            categoryId = TestCategories.FITNESS.id,
             notes = "Three runs",
             weekStart = week,
             createdAt = FAKE_NOW,

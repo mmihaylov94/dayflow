@@ -1,5 +1,6 @@
 package app.dayflow.task
 
+import app.dayflow.testing.TestCategories
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -28,7 +29,7 @@ class TaskPlanOrderTest {
     ) = Task(
         id = TaskId(id),
         title = "Task $id",
-        category = Category.WORK_TASKS,
+        categoryId = TestCategories.WORK_TASKS.id,
         notes = null,
         weekStart = week,
         createdAt = at(createdMinute),

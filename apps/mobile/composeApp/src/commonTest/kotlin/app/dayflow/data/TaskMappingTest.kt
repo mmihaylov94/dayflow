@@ -1,5 +1,7 @@
 package app.dayflow.data
 
+import app.dayflow.task.CategoryId
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
@@ -20,14 +22,16 @@ class TaskMappingTest {
     private val week = WeekStart.containing(LocalDate.parse("2026-12-09"))
 
     private fun entity(
-        categoryId: String = Category.PERSONAL_DEVELOPMENT.id,
+        categoryId: String = TestCategories.PERSONAL_DEVELOPMENT.id.value,
         notes: String? = null,
         completedAt: Long? = null,
     ) = TaskEntity(
         id = "1b4e28ba-2fa1-41d2-883f-0016d3cca427",
         title = "Read a chapter",
+        titleKey = "read a chapter",
         categoryId = categoryId,
         notes = notes,
+        notesKey = notes?.lowercase(),
         weekStart = "2026-12-07",
         createdAt = 1_796_634_000_123L,
         updatedAt = 1_796_637_600_456L,
@@ -37,8 +41,10 @@ class TaskMappingTest {
     private fun Task.toEntity() = TaskEntity(
         id = id.value,
         title = title,
-        categoryId = categoryId,
+        titleKey = title.lowercase(),
+        categoryId = categoryId.value,
         notes = notes,
+        notesKey = notes?.lowercase(),
         weekStart = weekStart.toStorage(),
         createdAt = createdAt.toStorage(),
         updatedAt = updatedAt.toStorage(),
@@ -50,17 +56,18 @@ class TaskMappingTest {
     @Test
     fun entityStoresCategoryIdNotNameOrOrdinal() {
         mapOf(
-            "work_tasks" to Category.WORK_TASKS,
-            "personal_development" to Category.PERSONAL_DEVELOPMENT,
-            "events" to Category.EVENTS,
-            "shopping" to Category.SHOPPING,
-            "random" to Category.RANDOM,
-            "fitness" to Category.FITNESS,
+            "work_tasks" to TestCategories.WORK_TASKS,
+            "personal_development" to TestCategories.PERSONAL_DEVELOPMENT,
+            "events" to TestCategories.EVENTS,
+            "shopping" to TestCategories.SHOPPING,
+            "random" to TestCategories.RANDOM,
+            "fitness" to TestCategories.FITNESS,
         ).forEach { (storedId, category) ->
-            assertEquals(category, entity(categoryId = storedId).toTask().category)
+            assertEquals(category.id, entity(categoryId = storedId).toTask().categoryId)
         }
+        // V2 section 3: an id not in the catalog is kept as stored (the UI shows "Unknown category"), never rejected.
         listOf("PERSONAL_DEVELOPMENT", "Personal Development", "1").forEach { notAnId ->
-            assertFailsWith<IllegalStateException> { entity(categoryId = notAnId).toTask() }
+            assertEquals(CategoryId(notAnId), entity(categoryId = notAnId).toTask().categoryId)
         }
     }
 
@@ -96,11 +103,8 @@ class TaskMappingTest {
     }
 
     @Test
-    fun unknownStoredCategoryIdFailsLoudly() {
-        val error = assertFailsWith<IllegalStateException> { entity(categoryId = "groceries").toTask() }
-        val message = error.message.orEmpty()
-        assertTrue("1b4e28ba-2fa1-41d2-883f-0016d3cca427" in message, message)
-        assertTrue("groceries" in message, message)
+    fun unknownStoredCategoryIdIsKeptForTheUnknownCategoryFallback() {
+        assertEquals(CategoryId("groceries"), entity(categoryId = "groceries").toTask().categoryId)
     }
 
     @Test

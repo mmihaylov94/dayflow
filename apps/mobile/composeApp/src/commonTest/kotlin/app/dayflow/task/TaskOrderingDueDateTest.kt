@@ -1,5 +1,6 @@
 package app.dayflow.task
 
+import app.dayflow.testing.TestCategories
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Instant
@@ -20,7 +21,7 @@ class TaskOrderingDueDateTest {
     private fun task(
         id: String,
         due: String? = null,
-        category: Category = Category.WORK_TASKS,
+        category: Category = TestCategories.WORK_TASKS,
         createdMinute: Int = 0,
         completedMinute: Int? = null,
         priority: TaskPriority = TaskPriority.MEDIUM,
@@ -28,7 +29,7 @@ class TaskOrderingDueDateTest {
     ) = Task(
         id = TaskId(id),
         title = "Task $id",
-        category = category,
+        categoryId = category.id,
         notes = null,
         weekStart = week,
         createdAt = at(createdMinute),
@@ -39,7 +40,7 @@ class TaskOrderingDueDateTest {
         plannedTime = time?.let(LocalTime::parse),
     )
 
-    private fun List<Task>.ids() = sortedWith(TaskDisplayOrder).map { it.id.value }
+    private fun List<Task>.ids() = sortedWith(taskDisplayOrder(TestCategories.all.categoryPositions())).map { it.id.value }
 
     @Test
     fun datedUnfinishedComeBeforeUndatedUnfinishedBeforeCompleted() {
@@ -108,10 +109,10 @@ class TaskOrderingDueDateTest {
     @Test
     fun categoryOrderStillComesFirst() {
         val tasks = listOf(
-            task("fitnessDated", due = "2026-12-01", category = Category.FITNESS),
-            task("workUndated", category = Category.WORK_TASKS, createdMinute = 9),
-            task("workDone", due = "2026-12-01", category = Category.WORK_TASKS, completedMinute = 2),
-            task("eventsDated", due = "2026-12-30", category = Category.EVENTS),
+            task("fitnessDated", due = "2026-12-01", category = TestCategories.FITNESS),
+            task("workUndated", category = TestCategories.WORK_TASKS, createdMinute = 9),
+            task("workDone", due = "2026-12-01", category = TestCategories.WORK_TASKS, completedMinute = 2),
+            task("eventsDated", due = "2026-12-30", category = TestCategories.EVENTS),
         )
 
         assertEquals(listOf("workUndated", "workDone", "fitnessDated", "eventsDated"), tasks.ids())
@@ -153,7 +154,7 @@ class TaskOrderingDueDateTest {
             task("3", createdMinute = 1),
             task("4", due = "2026-12-01", createdMinute = 8, completedMinute = 9),
             task("5", due = "2026-12-09", createdMinute = 7),
-            task("6", category = Category.SHOPPING, due = "2026-12-01", createdMinute = 0),
+            task("6", category = TestCategories.SHOPPING, due = "2026-12-01", createdMinute = 0),
         )
         val expected = listOf("5", "1", "2", "3", "4", "6")
         val permutations = listOf(

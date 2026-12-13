@@ -1,5 +1,7 @@
 package app.dayflow.lists.ui
 
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.lists.ListId
 import app.dayflow.lists.ListKind
 import app.dayflow.lists.ListTextError
@@ -34,7 +36,7 @@ class ListsViewModelTest {
     private val lists = FakeListOperations(clock, tasks)
 
     private fun TestScope.newViewModel(): ListsViewModel =
-        ListsViewModel(lists, clock, { TimeZone.UTC }, backgroundScope).also { runCurrent() }
+        ListsViewModel(lists, clock, { TimeZone.UTC }, FakeCategoryOperations(), backgroundScope).also { runCurrent() }
 
     private fun TestScope.opened(kind: ListKind, vararg titles: String): Pair<ListsViewModel, ListId> {
         val id = lists.seedList("Dayflow features", kind, *titles)
@@ -384,7 +386,7 @@ class ListsViewModelTest {
     fun deletingAnItemAsksFirstAndNamesALinkedTask() = runTest {
         val (vm, listId) = opened(ListKind.LIST, "A", "B")
         val linkedId = vm.items[1].id
-        lists.scheduleItem(linkedId, Category.RANDOM, thisWeek)
+        lists.scheduleItem(linkedId, TestCategories.RANDOM.id, thisWeek)
         runCurrent()
 
         vm.requestDeleteItem(vm.items[0])
@@ -408,7 +410,7 @@ class ListsViewModelTest {
 
         vm.requestSchedule(vm.items[0])
         assertIs<ScheduleFlow.ChooseCategory>(vm.state.schedule)
-        vm.chooseScheduleCategory(Category.WORK_TASKS)
+        vm.chooseScheduleCategory(TestCategories.WORK_TASKS.id)
         val chooser = assertIs<ScheduleFlow.ChooseWeek>(vm.state.schedule)
         assertEquals(thisWeek, chooser.week, "starts on the current week")
         vm.moveScheduleToNextWeek()
@@ -418,7 +420,7 @@ class ListsViewModelTest {
         assertNull(vm.state.schedule)
         val task = tasks.tasks.single()
         assertEquals("Write roadmap", task.title)
-        assertEquals(Category.WORK_TASKS, task.category)
+        assertEquals(TestCategories.WORK_TASKS.id, task.categoryId)
         assertEquals(thisWeek.next(), task.weekStart)
         val message = assertIs<ListsMessage.Scheduled>(vm.state.message)
         assertEquals(task.id, message.taskId)
@@ -443,7 +445,7 @@ class ListsViewModelTest {
     @Test
     fun aLinkedItemOffersNoScheduleFlow() = runTest {
         val (vm, _) = opened(ListKind.LIST, "A")
-        lists.scheduleItem(vm.items.single().id, Category.RANDOM, thisWeek)
+        lists.scheduleItem(vm.items.single().id, TestCategories.RANDOM.id, thisWeek)
         runCurrent()
 
         vm.requestSchedule(vm.items.single())
@@ -456,7 +458,7 @@ class ListsViewModelTest {
         val (vm, _) = opened(ListKind.LIST, "A")
         val gate = lists.gate("scheduleItem")
         vm.requestSchedule(vm.items.single())
-        vm.chooseScheduleCategory(Category.RANDOM)
+        vm.chooseScheduleCategory(TestCategories.RANDOM.id)
 
         vm.confirmSchedule()
         vm.confirmSchedule()
@@ -478,7 +480,7 @@ class ListsViewModelTest {
         val item = vm.items.single()
         val gate = lists.gate("setItemChecked")
         vm.requestSchedule(item)
-        vm.chooseScheduleCategory(Category.RANDOM)
+        vm.chooseScheduleCategory(TestCategories.RANDOM.id)
         vm.toggleChecked(item)
         runCurrent()
         assertTrue(vm.state.isPending(item.id), "the check-off write is in flight")
@@ -513,9 +515,9 @@ class ListsViewModelTest {
     fun anAlreadyScheduledItemClosesTheFlowAndAsksToOpenTheExistingTask() = runTest {
         val (vm, _) = opened(ListKind.LIST, "A")
         vm.requestSchedule(vm.items.single())
-        vm.chooseScheduleCategory(Category.FITNESS)
+        vm.chooseScheduleCategory(TestCategories.FITNESS.id)
         // A stale screen: another caller scheduled the item after the sheet opened.
-        val existing = assertIs<app.dayflow.lists.ItemScheduled>(lists.scheduleItem(vm.items.single().id, Category.WORK_TASKS, thisWeek)).task
+        val existing = assertIs<app.dayflow.lists.ItemScheduled>(lists.scheduleItem(vm.items.single().id, TestCategories.WORK_TASKS.id, thisWeek)).task
         runCurrent()
 
         vm.confirmSchedule()
@@ -537,8 +539,8 @@ class ListsViewModelTest {
     fun theOpenTaskRequestIsDroppedWhenTheFlowWasLeftBeforeTheAnswer() = runTest {
         val (vm, _) = opened(ListKind.LIST, "A")
         vm.requestSchedule(vm.items.single())
-        vm.chooseScheduleCategory(Category.FITNESS)
-        lists.scheduleItem(vm.items.single().id, Category.WORK_TASKS, thisWeek)
+        vm.chooseScheduleCategory(TestCategories.FITNESS.id)
+        lists.scheduleItem(vm.items.single().id, TestCategories.WORK_TASKS.id, thisWeek)
         runCurrent()
         val gate = lists.gate("scheduleItem")
         vm.confirmSchedule()
@@ -558,7 +560,7 @@ class ListsViewModelTest {
         val (vm, _) = opened(ListKind.LIST, "A")
         val id = vm.items.single().id
         vm.requestSchedule(vm.items.single())
-        vm.chooseScheduleCategory(Category.RANDOM)
+        vm.chooseScheduleCategory(TestCategories.RANDOM.id)
         lists.deleteItem(id)
         runCurrent()
 
@@ -575,7 +577,7 @@ class ListsViewModelTest {
         val (vm, _) = opened(ListKind.LIST, "A")
         lists.failNext("scheduleItem", IllegalStateException("down"))
         vm.requestSchedule(vm.items.single())
-        vm.chooseScheduleCategory(Category.RANDOM)
+        vm.chooseScheduleCategory(TestCategories.RANDOM.id)
         vm.confirmSchedule()
         runCurrent()
 
@@ -612,7 +614,7 @@ class ListsViewModelTest {
         val (vm, _) = opened(ListKind.LIST, "A")
         vm.updateQuickAdd("half typed")
         vm.requestSchedule(vm.items.single())
-        vm.chooseScheduleCategory(Category.RANDOM)
+        vm.chooseScheduleCategory(TestCategories.RANDOM.id)
 
         vm.reset()
 

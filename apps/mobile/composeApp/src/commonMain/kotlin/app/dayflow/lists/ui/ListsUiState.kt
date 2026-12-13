@@ -8,6 +8,7 @@ import app.dayflow.lists.ListKind
 import app.dayflow.lists.ListSummary
 import app.dayflow.lists.ListTextError
 import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
@@ -19,6 +20,11 @@ import app.dayflow.task.WeekStart
  */
 data class ListsUiState(
     val screen: ListsScreen = ListsScreen.Overview,
+    /**
+     * The category catalog in position order (V2 section 3), observed for the ViewModel's lifetime: the "Schedule as
+     * task" sheet lists it and the import rows name categories from it ("Unknown category" for an id not in it).
+     */
+    val categories: List<Category> = emptyList(),
     /** Every list, observed for the ViewModel's lifetime. */
     val lists: ListsOverviewState = ListsOverviewState.Loading,
     /** The open list, observed while [screen] is its detail or import. */
@@ -167,13 +173,14 @@ sealed interface ScheduleFlow {
     val token: Long
     val itemId: ListItemId
 
-    data class ChooseCategory(override val token: Long, override val itemId: ListItemId) : ScheduleFlow
+    data class ChooseCategory(override val token: Long, override val itemId: ListItemId, val categoryGone: Boolean = false) :
+        ScheduleFlow
 
     /** The week chooser on [week], which starts on [currentWeek]. [isBusy] while the schedule waits for storage. */
     data class ChooseWeek(
         override val token: Long,
         override val itemId: ListItemId,
-        val category: Category,
+        val category: CategoryId,
         val week: WeekStart,
         val currentWeek: WeekStart,
         val isBusy: Boolean = false,
@@ -207,7 +214,7 @@ sealed interface ListWrite {
 
     data class DeleteList(val listId: ListId, val name: String) : ListWrite
 
-    data class Schedule(val itemId: ListItemId, val title: String, val category: Category, val week: WeekStart) :
+    data class Schedule(val itemId: ListItemId, val title: String, val category: CategoryId, val week: WeekStart) :
         ListWrite
 
     data class Import(val listId: ListId, val taskIds: Set<TaskId>) : ListWrite
@@ -221,7 +228,7 @@ sealed interface ListsMessage {
     data class WriteFailed(override val id: Long, val write: ListWrite) : ListsMessage
 
     /** "Scheduled in {range}". Action: Show, which opens [week] and reveals [taskId] under [category]. */
-    data class Scheduled(override val id: Long, val week: WeekStart, val category: Category, val taskId: TaskId) :
+    data class Scheduled(override val id: Long, val week: WeekStart, val category: CategoryId, val taskId: TaskId) :
         ListsMessage
 
     /**

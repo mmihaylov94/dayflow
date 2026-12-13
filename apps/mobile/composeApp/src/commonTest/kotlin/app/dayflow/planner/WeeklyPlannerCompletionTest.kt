@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.testing.EnglishWeekRangeFormat
@@ -29,14 +32,14 @@ class WeeklyPlannerCompletionTest {
 
     private fun TestScope.loadedViewModel(): WeeklyPlannerViewModel {
         tasks.seed(task)
-        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
     }
 
     private fun WeeklyPlannerViewModel.shownTask() = shownTasks().single { it.id == task.id }
 
     /** The Work Tasks header's completed and total counts. */
     private fun WeeklyPlannerViewModel.workTasksCounts(): Pair<Int, Int> =
-        uiState.plannerRows().filterIsInstance<PlannerRow.Header>().single { it.category == Category.WORK_TASKS }
+        uiState.plannerRows().filterIsInstance<PlannerRow.Header>().single { it.category == TestCategories.WORK_TASKS }
             .let { it.completedCount to it.totalCount }
 
     @Test

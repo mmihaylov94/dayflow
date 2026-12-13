@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.task.CategoryId
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
@@ -63,7 +64,7 @@ class TaskOperationsParityTest {
     private fun List<Task>.sortedTitles() = map { it.title }.sorted().joinToString()
 
     private fun draft(title: String, week: WeekStart?, due: String? = null, reminder: String? = null, repeat: RepeatRule? = null) =
-        TaskDraft(title, "random", null, week, due?.let(::date), repeat?.let(::RepeatSchedule), reminder?.let(::at))
+        TaskDraft(title, CategoryId("random"), null, week, due?.let(::date), repeat?.let(::RepeatSchedule), reminder?.let(::at))
 
     private suspend fun script(ops: TaskOperations, clock: TestClock): List<String> {
         val log = mutableListOf<String>()
@@ -262,7 +263,7 @@ class TaskOperationsParityTest {
     }
 
     private fun checklistDraft(title: String, week: WeekStart?, vararg items: Pair<String, String>) = TaskDraft(
-        title, "random", null, week, contentMode = TaskContentMode.CHECKLIST,
+        title, CategoryId("random"), null, week, contentMode = TaskContentMode.CHECKLIST,
         checklist = items.map { (id, itemTitle) -> ChecklistDraftItem(ChecklistItemId(id), itemTitle) },
     )
 
@@ -345,7 +346,7 @@ class TaskOperationsParityTest {
 
         // U-2: switching to notes stores the notes only and drops the items.
         clock.advanceBy(1.minutes)
-        val notes = TaskDraft("Shopping", "random", "Just buy it", week)
+        val notes = TaskDraft("Shopping", CategoryId("random"), "Just buy it", week)
         log += "to notes: " + ops.editTask(task.id, notes, today = clock.today())::class.simpleName + "; " + state()
 
         // Delete leaves no items behind.

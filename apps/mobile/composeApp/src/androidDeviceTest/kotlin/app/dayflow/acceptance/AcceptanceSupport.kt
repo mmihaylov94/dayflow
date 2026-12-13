@@ -32,9 +32,12 @@ import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
 import app.dayflow.task.Category
 import app.dayflow.task.WeekStart
+import app.dayflow.testing.FakeCategoryOperations
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.testing.FakeListOperations
+import app.dayflow.testing.FakePlannerPreferences
 import app.dayflow.testing.FakeTaskOperations
+import app.dayflow.testing.FakeTaskSearch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.time.Clock
@@ -53,15 +56,24 @@ private const val POLL_INTERVAL_MS = 100L
 
 /**
  * Hosts the real root composable, ViewModel and screens around [fake], with Android's back handling as in MainActivity.
- * Setting up [fake] before this call is safe; afterwards, use [onFake].
+ * Setting up [fake] before this call is safe; afterwards, use [onFake]. [categories] (the default catalog, kept in step
+ * with [fake]), [preferences] and [search] (over [fake]) can be passed in to set them up or inspect them.
  */
-fun AndroidComposeTestRule<*, AcceptanceHostActivity>.startApp(fake: FakeTaskOperations) {
+fun AndroidComposeTestRule<*, AcceptanceHostActivity>.startApp(
+    fake: FakeTaskOperations,
+    categories: FakeCategoryOperations = FakeCategoryOperations(tasks = fake),
+    preferences: FakePlannerPreferences = FakePlannerPreferences(),
+    search: FakeTaskSearch = FakeTaskSearch(fake),
+) {
     logTargetSdk()
     setContent {
         App(
             tasks = fake,
             lists = FakeListOperations(tasks = fake),
             drafts = FakeEditorDraftStore(),
+            categories = categories,
+            preferences = preferences,
+            search = search,
             backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
         )
     }
@@ -278,7 +290,7 @@ fun SemanticsNodeInteraction.editableText(): String =
 fun ComposeTestRule.openNewTaskEditor(category: Category) {
     onNodeWithContentDescription(PlannerText.ADD_TASK).performClick()
     awaitText(PlannerText.CHOOSE_CATEGORY)
-    onNodeWithText(category.displayName).performClick()
+    onNodeWithText(category.name).performClick()
     awaitText(PlannerText.NEW_TASK)
     waitForIdle()
 }

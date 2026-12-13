@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.data.DayflowDatabase
 import app.dayflow.data.RoomEditorDraftStore
 import app.dayflow.data.TaskRepository
@@ -65,7 +68,7 @@ class CountRestoreTest {
     private suspend fun planner(database: DayflowDatabase): WeeklyPlannerViewModel {
         val scope = CoroutineScope(SupervisorJob() + main).also { scopes += it }
         return withContext(main) {
-            WeeklyPlannerViewModel(TaskRepository(database, clock), clock, { TimeZone.UTC }, RoomEditorDraftStore(database), scope)
+            WeeklyPlannerViewModel(TaskRepository(database, clock), clock, { TimeZone.UTC }, RoomEditorDraftStore(database), FakeCategoryOperations(), FakePlannerPreferences(), scope)
         }
     }
 
@@ -87,7 +90,7 @@ class CountRestoreTest {
     private suspend fun WeeklyPlannerViewModel.typeCount(text: String) {
         awaitState { it.content is WeekContent.Loaded }
         onMain {
-            startNewTask(Category.FITNESS)
+            startNewTask(TestCategories.FITNESS.id)
             updateTitle("Stretch")
             selectRepeat(RepeatRule.DAILY)
             selectRepeatEnd(RepeatEndKind.COUNT)
@@ -150,7 +153,7 @@ class CountRestoreTest {
         TaskPriority.entries.forEach { priority ->
             assertIs<TaskCreated>(
                 repository.createTask(
-                    TaskDraft(priority.id, Category.WORK_TASKS.id, null, thisWeek, priority = priority),
+                    TaskDraft(priority.id, TestCategories.WORK_TASKS.id, null, thisWeek, priority = priority),
                     clock.today(),
                     TaskId(priority.id),
                 ),

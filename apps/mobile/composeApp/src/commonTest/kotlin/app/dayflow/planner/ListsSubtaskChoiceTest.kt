@@ -1,5 +1,7 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.lists.ui.ListSubtaskChoicePrompt
 import app.dayflow.lists.ui.ListWrite
 import app.dayflow.lists.ui.ListsMessage
@@ -46,7 +48,7 @@ class ListsSubtaskChoiceTest {
 
     private fun TestScope.opened(vararg titles: String): Pair<ListsViewModel, ListId> {
         val id = lists.seedList("Dayflow features", ListKind.LIST, *titles)
-        val vm = ListsViewModel(lists, clock, { TimeZone.UTC }, backgroundScope)
+        val vm = ListsViewModel(lists, clock, { TimeZone.UTC }, FakeCategoryOperations(), backgroundScope)
         runCurrent()
         vm.openList(id)
         runCurrent()
@@ -58,7 +60,7 @@ class ListsSubtaskChoiceTest {
     /** Schedules item [index] and gives its task a checklist of [open] items (true: open). Returns the task id. */
     private suspend fun link(vm: ListsViewModel, index: Int, vararg open: Boolean): TaskId {
         val itemId = vm.items[index].id
-        val task = lists.scheduleItem(itemId, Category.WORK_TASKS, thisWeek).let {
+        val task = lists.scheduleItem(itemId, TestCategories.WORK_TASKS.id, thisWeek).let {
             assertIs<ItemScheduled>(it).task
         }
         if (open.isNotEmpty()) {
@@ -66,7 +68,7 @@ class ListsSubtaskChoiceTest {
                 task.id,
                 TaskDraft(
                     title = task.title,
-                    categoryId = task.category.id,
+                    categoryId = task.categoryId,
                     notes = null,
                     weekStart = thisWeek,
                     contentMode = TaskContentMode.CHECKLIST,

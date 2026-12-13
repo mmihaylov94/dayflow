@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.data.EditorDraft
 import app.dayflow.data.EditorDraftTab
 import app.dayflow.data.EditorReturn
@@ -53,7 +56,7 @@ class WeeklyPlannerV2EditorTest {
     private fun date(text: String) = LocalDate.parse(text)
 
     private fun TestScope.viewModel(drafts: FakeEditorDraftStore = FakeEditorDraftStore()) =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, backgroundScope)
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope)
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
 
@@ -91,7 +94,7 @@ class WeeklyPlannerV2EditorTest {
     fun aNewTaskIsMediumAndSavesTheChosenPriority() = runTest {
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         assertEquals(TaskPriority.MEDIUM, vm.editor.fields.priority)
         vm.updateTitle("Report")
         vm.selectPriority(TaskPriority.HIGH)
@@ -131,7 +134,7 @@ class WeeklyPlannerV2EditorTest {
     fun aTimeNeedsADayAndClearingTheDayClearsIt() = runTest {
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.openPlannedTimePicker()
         assertFalse(vm.editor.isPickingPlannedTime, "no time row without a day")
         vm.pickPlannedTime(LocalTime(9, 30))
@@ -159,7 +162,7 @@ class WeeklyPlannerV2EditorTest {
     fun aDayWithATimeIsSavedAndCancellingThePickerKeepsTheTime() = runTest {
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Call")
         vm.setDueTomorrow()
         vm.openPlannedTimePicker()
@@ -183,7 +186,7 @@ class WeeklyPlannerV2EditorTest {
         clock.now = Instant.parse("2026-12-13T09:00:00Z")
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         assertEquals(thisWeek, vm.editor.fields.week)
         vm.setDueTomorrow()
         assertNull(vm.editor.fields.dueDate, "Tomorrow (Monday) is hidden on Sunday")
@@ -196,7 +199,7 @@ class WeeklyPlannerV2EditorTest {
         val vm = viewModel()
         runCurrent()
         vm.showNextWeek()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.setDueToday()
         vm.setDueTomorrow()
         assertNull(vm.editor.fields.dueDate, "no shortcut outside the current week")
@@ -213,7 +216,7 @@ class WeeklyPlannerV2EditorTest {
     fun onDateWithoutADateOpensTheCalendarAndOnlyAPickedDateSelectsIt() = runTest {
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.selectRepeatEnd(RepeatEndKind.UNTIL)
         assertNull(vm.editor.datePicker, "ignored without a repeat")
 
@@ -240,7 +243,7 @@ class WeeklyPlannerV2EditorTest {
     fun theEndCalendarOpensOnTheSeriesFirstSlot() = runTest {
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.selectRepeat(RepeatRule.DAILY)
         // A new Daily series planned Friday 11 December starts on that slot (U2).
         vm.openDuePicker()
@@ -276,7 +279,7 @@ class WeeklyPlannerV2EditorTest {
     fun theCountMustBeOneTo999AndKeepsAllDigits() = runTest {
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Stretch")
         vm.selectRepeat(RepeatRule.DAILY)
         vm.selectRepeatEnd(RepeatEndKind.COUNT)
@@ -315,7 +318,7 @@ class WeeklyPlannerV2EditorTest {
     fun anEndBeforeTheFirstSlotIsShownFromTheRejection() = runTest {
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Run")
         vm.selectRepeat(RepeatRule.DAILY)
         vm.openDuePicker()
@@ -369,7 +372,7 @@ class WeeklyPlannerV2EditorTest {
         val drafts = FakeEditorDraftStore()
         val vm = viewModel(drafts)
         settle()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Draft")
         settle()
         val plain = assertNotNull(drafts.stored)
@@ -391,7 +394,7 @@ class WeeklyPlannerV2EditorTest {
         assertEquals(12L, full.repeatCount)
 
         // A process restart restores all of it.
-        val restored = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(full), backgroundScope)
+        val restored = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(full), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope)
         settle()
         val fields = assertNotNull(restored.uiState.editor).fields
         assertEquals(TaskPriority.HIGH, fields.priority)
@@ -412,7 +415,7 @@ class WeeklyPlannerV2EditorTest {
             tab = EditorDraftTab.WEEK,
             viewedWeek = thisWeek,
             title = "Legacy",
-            category = Category.WORK_TASKS,
+            category = TestCategories.WORK_TASKS.id,
             notes = "",
             contentMode = app.dayflow.task.TaskContentMode.NOTES,
             weekStart = weekStart,
@@ -421,7 +424,7 @@ class WeeklyPlannerV2EditorTest {
             weekdays = emptySet(),
             reminderAt = null,
             moreExpanded = false,
-            initialCategory = Category.WORK_TASKS,
+            initialCategory = TestCategories.WORK_TASKS.id,
             initialWeekStart = weekStart,
             updatedAt = Instant.parse("2026-12-09T08:00:00Z"),
             items = emptyList(),

@@ -15,7 +15,8 @@ internal const val EDITOR_DRAFT_ID: Int = 1
  * - [targetTaskId] is the edited task, [newTaskId] the id pre-generated for a new task.
  * - [editorReturn] and [detailReturn] are [EditorReturn] ids; [tab] an [EditorDraftTab] id; [listId] a list id.
  * - [viewedWeek], [weekStart] and [initialWeekStart] are Mondays; [dueDate] a date; [reminderAt] `yyyy-MM-ddTHH:mm`.
- * - [categoryId] and [initialCategoryId] are `Category` ids; [contentMode] a `TaskContentMode` id; [repeatRule] a
+ * - [categoryId] and [initialCategoryId] are `CategoryId` values, kept even when no longer in the catalog (the editor
+ *   then restores with no category chosen) and reassigned by a category delete; [contentMode] a `TaskContentMode` id; [repeatRule] a
  *   `RepeatRule` id and [weekdays] ascending ISO day numbers joined by commas, kept even while empty is invalid.
  * - [moreExpanded] is stored as 0 or 1; [updatedAt] is epoch milliseconds UTC.
  * - [checklistPending] (`checklist_pending`, schema v8, 0 or 1, default 0, so a version 7 row reads as not pending) is

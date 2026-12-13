@@ -1,5 +1,6 @@
 package app.dayflow.acceptance
 
+import app.dayflow.testing.TestCategories
 import android.content.res.Configuration
 import android.provider.Settings
 import android.util.Log
@@ -48,7 +49,8 @@ class EditorValidationAcceptanceTest {
     val rule = createAndroidComposeRule<AcceptanceHostActivity>()
 
     private val notesError = "Notes are too long: 10,001 of 10,000 characters."
-    private val categoryError = "Choose a category."
+    // The scripted rejection is CategoryUnknown, which since v2 section 3 says the category is gone (AC-CS14).
+    private val categoryError = PlannerText.CATEGORY_GONE
 
     private fun log(message: String) = Log.i(ACCEPTANCE_TAG, message)
 
@@ -160,7 +162,7 @@ class EditorValidationAcceptanceTest {
         rule.waitForIdle()
         requireWorstCaseEnvironment()
 
-        rule.openNewTaskEditor(Category.WORK_TASKS)
+        rule.openNewTaskEditor(TestCategories.WORK_TASKS)
         typeTitle("Plan the week")
         val longNotes = "abcdefghi ".repeat(1_001).take(10_001)
         assertEquals(10_001, longNotes.length)
@@ -205,13 +207,13 @@ class EditorValidationAcceptanceTest {
     @Test
     fun v2_categoryRejected_errorVisibleAndActionsReachable() {
         val fake = FakeTaskOperations().apply {
-            repeat(2) { scriptedRejections += TaskInputRejected(listOf(TaskInputError.CategoryUnknown(Category.WORK_TASKS.id))) }
+            repeat(2) { scriptedRejections += TaskInputRejected(listOf(TaskInputError.CategoryUnknown(TestCategories.WORK_TASKS.id))) }
         }
         rule.startApp(fake)
         rule.waitForIdle()
         requireWorstCaseEnvironment()
 
-        rule.openNewTaskEditor(Category.WORK_TASKS)
+        rule.openNewTaskEditor(TestCategories.WORK_TASKS)
         typeTitle("Plan the week")
         assertTrue(rule.activity.imeVisible(), "Gboard is visible before Save")
         val imeTopBeforeSave = rule.activity.awaitImeSettled()

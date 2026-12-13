@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.data.TaskRepository
 import app.dayflow.data.TestDatabases
@@ -72,7 +75,7 @@ class WeeklyPlannerRepositoryIntegrationTest {
 
     private suspend fun newViewModel(repository: TaskRepository): Pair<WeeklyPlannerViewModel, CoroutineScope> {
         val scope = CoroutineScope(SupervisorJob() + main).also { scopes += it }
-        return withContext(main) { WeeklyPlannerViewModel(repository, clock, { TimeZone.UTC }, FakeEditorDraftStore(), scope) } to scope
+        return withContext(main) { WeeklyPlannerViewModel(repository, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), scope) } to scope
     }
 
     private suspend fun <T> WeeklyPlannerViewModel.onMain(action: WeeklyPlannerViewModel.() -> T): T =
@@ -103,31 +106,31 @@ class WeeklyPlannerRepositoryIntegrationTest {
 
         vm.onMain {
             // Started in another category, so choosing Personal Development in the editor really changes it.
-            startNewTask(Category.WORK_TASKS)
+            startNewTask(TestCategories.WORK_TASKS.id)
             updateTitle("Plan sprint")
-            selectCategory(Category.PERSONAL_DEVELOPMENT)
+            selectCategory(TestCategories.PERSONAL_DEVELOPMENT.id)
             updateNotes("Goals:\n- ship")
             save()
         }
         // The reveal is requested when the save completes, which may be before Room's emission contains the task.
         val reveal = assertNotNull(vm.awaitState { it.editor == null }.pendingReveal)
-        val saved = vm.awaitState { it.editor == null && it.tasksIn(Category.PERSONAL_DEVELOPMENT)?.size == 1 }
-        val created = saved.tasksIn(Category.PERSONAL_DEVELOPMENT)!!.single()
-        assertEquals(Category.PERSONAL_DEVELOPMENT, created.category)
-        assertEquals(emptyList(), saved.tasksIn(Category.WORK_TASKS), "nothing was stored in the starting category")
+        val saved = vm.awaitState { it.editor == null && it.tasksIn(TestCategories.PERSONAL_DEVELOPMENT)?.size == 1 }
+        val created = saved.tasksIn(TestCategories.PERSONAL_DEVELOPMENT)!!.single()
+        assertEquals(TestCategories.PERSONAL_DEVELOPMENT.id, created.categoryId)
+        assertEquals(emptyList(), saved.tasksIn(TestCategories.WORK_TASKS), "nothing was stored in the starting category")
         assertEquals("Plan sprint", created.title)
         assertEquals(thisWeek, created.weekStart)
         assertEquals(created.id, reveal.taskId)
         assertEquals(reveal, saved.pendingReveal, "the reveal outlives the wait for the emission")
-        assertTrue(saved.isExpanded(Category.PERSONAL_DEVELOPMENT))
+        assertTrue(saved.isExpanded(TestCategories.PERSONAL_DEVELOPMENT.id))
         assertNotNull(saved.plannerRows().rowIndexOf(created.id))
 
         scope.stop()
         databases.close(database)
         val (reopened, _) = newViewModel(TaskRepository(databases.open(name), clock))
 
-        val state = reopened.awaitState { it.tasksIn(Category.PERSONAL_DEVELOPMENT)?.size == 1 }
-        assertEquals(created, state.tasksIn(Category.PERSONAL_DEVELOPMENT)!!.single())
+        val state = reopened.awaitState { it.tasksIn(TestCategories.PERSONAL_DEVELOPMENT)?.size == 1 }
+        assertEquals(created, state.tasksIn(TestCategories.PERSONAL_DEVELOPMENT)!!.single())
         assertEquals("Goals:\n- ship", created.notes)
     }
 
@@ -136,32 +139,32 @@ class WeeklyPlannerRepositoryIntegrationTest {
         val name = databases.newName()
         val database = databases.open(name)
         val repository = TaskRepository(database, clock)
-        val listDeleted = createTask(repository, "Buy milk", Category.SHOPPING)
-        val editorDeleted = createTask(repository, "Call venue", Category.EVENTS)
-        val kept = createTask(repository, "Run 5k", Category.FITNESS)
+        val listDeleted = createTask(repository, "Buy milk", TestCategories.SHOPPING)
+        val editorDeleted = createTask(repository, "Call venue", TestCategories.EVENTS)
+        val kept = createTask(repository, "Run 5k", TestCategories.FITNESS)
         val (vm, scope) = newViewModel(repository)
         vm.awaitState {
-            it.tasksIn(Category.SHOPPING)?.size == 1 && it.tasksIn(Category.EVENTS)?.size == 1 &&
-                it.tasksIn(Category.FITNESS)?.size == 1
+            it.tasksIn(TestCategories.SHOPPING)?.size == 1 && it.tasksIn(TestCategories.EVENTS)?.size == 1 &&
+                it.tasksIn(TestCategories.FITNESS)?.size == 1
         }
 
         vm.onMain {
             requestDelete(listDeleted)
             confirmDelete()
         }
-        val afterList = vm.awaitState { it.tasksIn(Category.SHOPPING)?.isEmpty() == true && it.pendingDeletion.isEmpty() }
+        val afterList = vm.awaitState { it.tasksIn(TestCategories.SHOPPING)?.isEmpty() == true && it.pendingDeletion.isEmpty() }
         assertNull(afterList.message)
-        assertEquals(listOf(editorDeleted), afterList.tasksIn(Category.EVENTS))
+        assertEquals(listOf(editorDeleted), afterList.tasksIn(TestCategories.EVENTS))
 
         vm.onMain {
             startEditing(editorDeleted)
             requestDeleteFromEditor()
             confirmEditorDelete()
         }
-        val afterEditor = vm.awaitState { it.editor == null && it.tasksIn(Category.EVENTS)?.isEmpty() == true }
+        val afterEditor = vm.awaitState { it.editor == null && it.tasksIn(TestCategories.EVENTS)?.isEmpty() == true }
         assertNull(afterEditor.message)
         assertEquals(thisWeek, afterEditor.selectedWeek)
-        assertEquals(listOf(kept), afterEditor.tasksIn(Category.FITNESS))
+        assertEquals(listOf(kept), afterEditor.tasksIn(TestCategories.FITNESS))
 
         scope.stop()
         databases.close(database)
@@ -176,26 +179,26 @@ class WeeklyPlannerRepositoryIntegrationTest {
         val database = databases.open(name)
         val repository = TaskRepository(database, clock)
         // Fixed ids in creation order, so the order holds with the createdAt and the V2 id tie-break (B19) alike.
-        val first = createTask(repository, "Swipe A", Category.WORK_TASKS, TaskId("swipe-a"))
+        val first = createTask(repository, "Swipe A", TestCategories.WORK_TASKS, TaskId("swipe-a"))
         clock.advanceBy(1.minutes)
-        val second = createTask(repository, "Swipe B", Category.WORK_TASKS, TaskId("swipe-b"))
+        val second = createTask(repository, "Swipe B", TestCategories.WORK_TASKS, TaskId("swipe-b"))
         val (vm, scope) = newViewModel(repository)
-        val initial = vm.awaitState { it.tasksIn(Category.WORK_TASKS)?.size == 2 }
+        val initial = vm.awaitState { it.tasksIn(TestCategories.WORK_TASKS)?.size == 2 }
         assertEquals(listOf(first.id, second.id), initial.workTaskIds())
         assertEquals(0 to 2, initial.workTasksCounts())
 
         vm.onMain { toggleCompletionBySwipe(first) }
         val completed = vm.awaitState { it.workTaskIds() == listOf(second.id, first.id) && it.pendingCompletion.isEmpty() }
         assertEquals(1 to 2, completed.workTasksCounts())
-        assertTrue(completed.tasksIn(Category.WORK_TASKS)!!.single { it.id == first.id }.isCompleted)
+        assertTrue(completed.tasksIn(TestCategories.WORK_TASKS)!!.single { it.id == first.id }.isCompleted)
         assertNull(completed.message)
 
         // The row the screen now shows is the completed one; swiping it again reopens the task.
-        val shownCompleted = completed.tasksIn(Category.WORK_TASKS)!!.single { it.id == first.id }
+        val shownCompleted = completed.tasksIn(TestCategories.WORK_TASKS)!!.single { it.id == first.id }
         vm.onMain { toggleCompletionBySwipe(shownCompleted) }
         val reopened = vm.awaitState { it.workTaskIds() == listOf(first.id, second.id) && it.pendingCompletion.isEmpty() }
         assertEquals(0 to 2, reopened.workTasksCounts())
-        assertFalse(reopened.tasksIn(Category.WORK_TASKS)!!.single { it.id == first.id }.isCompleted)
+        assertFalse(reopened.tasksIn(TestCategories.WORK_TASKS)!!.single { it.id == first.id }.isCompleted)
         assertNull(reopened.message)
 
         scope.stop()
@@ -207,10 +210,10 @@ class WeeklyPlannerRepositoryIntegrationTest {
         assertNull(afterRestart.first { it.id == first.id }.completedAt)
     }
 
-    private fun WeeklyPlannerUiState.workTaskIds() = tasksIn(Category.WORK_TASKS)?.map { it.id }
+    private fun WeeklyPlannerUiState.workTaskIds() = tasksIn(TestCategories.WORK_TASKS)?.map { it.id }
 
     private fun WeeklyPlannerUiState.workTasksCounts(): Pair<Int, Int> =
-        plannerRows().filterIsInstance<PlannerRow.Header>().single { it.category == Category.WORK_TASKS }
+        plannerRows().filterIsInstance<PlannerRow.Header>().single { it.category == TestCategories.WORK_TASKS }
             .let { it.completedCount to it.totalCount }
 
     private suspend fun createTask(repository: TaskRepository, title: String, category: Category, id: TaskId = TaskId.random()) =
@@ -220,10 +223,10 @@ class WeeklyPlannerRepositoryIntegrationTest {
     fun editMovingWeekUpdatesBothWeeksWithoutDuplicate() = runTest {
         val repository = TaskRepository(databases.open(databases.newName()), clock)
         val task = assertIs<TaskCreated>(
-            repository.createTask(TaskDraft("Buy milk", Category.SHOPPING.id, null, thisWeek), clock.today(), TaskId.random()),
+            repository.createTask(TaskDraft("Buy milk", TestCategories.SHOPPING.id, null, thisWeek), clock.today(), TaskId.random()),
         ).task
         val (vm, _) = newViewModel(repository)
-        vm.awaitState { it.tasksIn(Category.SHOPPING) == listOf(task) }
+        vm.awaitState { it.tasksIn(TestCategories.SHOPPING) == listOf(task) }
 
         vm.onMain {
             startEditing(task)
@@ -232,13 +235,13 @@ class WeeklyPlannerRepositoryIntegrationTest {
             save()
         }
         val moved = vm.awaitState {
-            it.editor == null && it.message is PlannerMessage.SavedToWeek && it.tasksIn(Category.SHOPPING)?.isEmpty() == true
+            it.editor == null && it.message is PlannerMessage.SavedToWeek && it.tasksIn(TestCategories.SHOPPING)?.isEmpty() == true
         }
         assertEquals(thisWeek, moved.selectedWeek)
         assertNull(moved.pendingReveal)
         val message = assertIs<PlannerMessage.SavedToWeek>(moved.message)
         assertEquals(task.id, message.taskId)
-        assertEquals(Category.SHOPPING, message.category)
+        assertEquals(TestCategories.SHOPPING.id, message.category)
         assertEquals(emptyList(), awaitMatching(repository.observeWeek(thisWeek)) { true })
 
         // Show is handled on the main stand-in, so the new week cannot have loaded before this block returns.
@@ -249,16 +252,16 @@ class WeeklyPlannerRepositoryIntegrationTest {
         val reveal = assertNotNull(afterShow.pendingReveal)
         assertEquals(task.id, reveal.taskId)
         assertNull(afterShow.plannerRows().rowIndexOf(task.id), "no row before the week loads")
-        val shown = vm.awaitState { it.selectedWeek == thisWeek.next() && it.tasksIn(Category.SHOPPING)?.size == 1 }
+        val shown = vm.awaitState { it.selectedWeek == thisWeek.next() && it.tasksIn(TestCategories.SHOPPING)?.size == 1 }
 
-        val stored = shown.tasksIn(Category.SHOPPING)!!.single()
+        val stored = shown.tasksIn(TestCategories.SHOPPING)!!.single()
         assertEquals(task.id, stored.id)
         assertEquals("Buy oat milk", stored.title)
         assertEquals(thisWeek.next(), stored.weekStart)
         assertEquals(listOf(stored), awaitMatching(repository.observeWeek(thisWeek.next())) { true })
         assertEquals(reveal, shown.pendingReveal, "the reveal outlives the wait for the emission")
-        assertTrue(shown.isExpanded(Category.SHOPPING))
-        assertNull(shown.recordedExpansion(Category.SHOPPING))
+        assertTrue(shown.isExpanded(TestCategories.SHOPPING.id))
+        assertNull(shown.recordedExpansion(TestCategories.SHOPPING.id))
         assertNotNull(shown.plannerRows().rowIndexOf(task.id))
     }
 
@@ -271,7 +274,7 @@ class WeeklyPlannerRepositoryIntegrationTest {
     private suspend fun datedFriday(database: DayflowDatabase): Task {
         val repository = TaskRepository(database, clock)
         repository.createTask(
-            TaskDraft("Stretch", Category.FITNESS.id, null, thisWeek, LocalDate.parse("2026-12-11"), RepeatSchedule(RepeatRule.DAILY)),
+            TaskDraft("Stretch", TestCategories.FITNESS.id, null, thisWeek, LocalDate.parse("2026-12-11"), RepeatSchedule(RepeatRule.DAILY)),
             LocalDate.parse("2026-12-09"),
             TaskId.random(),
         )

@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
@@ -32,7 +35,7 @@ class WeeklyPlannerValidationFocusTest {
     private val tasks = FakeTaskOperations(clock)
 
     private fun TestScope.loadedViewModel(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
 
@@ -46,7 +49,7 @@ class WeeklyPlannerValidationFocusTest {
     @Test
     fun blankTitleWithLongNotesRequestsTitleFocusWithoutSavingAndKeepsContent() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.PERSONAL_DEVELOPMENT)
+        vm.startNewTask(TestCategories.PERSONAL_DEVELOPMENT.id)
         vm.updateNotes(longNotes)
 
         vm.save()
@@ -55,7 +58,7 @@ class WeeklyPlannerValidationFocusTest {
         assertEquals(TaskInputField.TITLE, vm.focusRequest.field)
         assertEquals(0, tasks.createCalls)
         assertEquals(0, tasks.editCalls)
-        assertEquals(EditorFields("", Category.PERSONAL_DEVELOPMENT, longNotes, thisWeek), vm.editor.fields)
+        assertEquals(EditorFields("", TestCategories.PERSONAL_DEVELOPMENT.id, longNotes, thisWeek), vm.editor.fields)
         assertEquals(TaskInputError.TitleBlank, vm.editor.errorFor(TaskInputField.TITLE))
         assertNull(vm.editor.errorFor(TaskInputField.NOTES))
         assertFalse(vm.editor.isSaving)
@@ -64,7 +67,7 @@ class WeeklyPlannerValidationFocusTest {
     @Test
     fun whitespaceTitleRequestsTitleFocusAndKeepsTheTypedText() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("   ")
         vm.updateNotes(longNotes)
 
@@ -82,7 +85,7 @@ class WeeklyPlannerValidationFocusTest {
     @Test
     fun notesOverLimitAloneRequestsNotesFocus() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Plan sprint")
         vm.updateNotes("y".repeat(10_001))
 
@@ -96,7 +99,7 @@ class WeeklyPlannerValidationFocusTest {
     @Test
     fun titleAndNotesErrorsRequestTitleFocus() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("x".repeat(201))
         vm.updateNotes("y".repeat(10_001))
 
@@ -116,7 +119,7 @@ class WeeklyPlannerValidationFocusTest {
         tasks.scriptedRejections += TaskInputRejected(listOf(notesRejected))
         tasks.scriptedRejections += TaskInputRejected(listOf(TaskInputError.TitleTooLong(250, 200), notesRejected))
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Plan sprint")
         val fields = vm.editor.fields
 
@@ -137,10 +140,10 @@ class WeeklyPlannerValidationFocusTest {
 
     @Test
     fun categoryUnknownRejectionRequestsCategoryFocusAndShowsCategoryError() = runTest {
-        val rejection = TaskInputError.CategoryUnknown("shopping")
+        val rejection = TaskInputError.CategoryUnknown(app.dayflow.task.CategoryId("shopping"))
         tasks.scriptedRejections += TaskInputRejected(listOf(rejection))
         val vm = loadedViewModel()
-        vm.startNewTask(Category.SHOPPING)
+        vm.startNewTask(TestCategories.SHOPPING.id)
         vm.updateTitle("Buy milk")
 
         vm.save()
@@ -149,15 +152,16 @@ class WeeklyPlannerValidationFocusTest {
         assertEquals(TaskInputField.CATEGORY, vm.focusRequest.field)
         val shown = assertNotNull(vm.editor.errorFor(TaskInputField.CATEGORY))
         assertEquals(rejection, shown)
-        assertEquals("Choose a category.", PlannerText.inputErrorMessage(shown, EnglishWeekRangeFormat, EnglishTaskDateFormat))
+        assertEquals("This category no longer exists. Choose another.", // V2 section 3 (AC-CS14)
+            PlannerText.inputErrorMessage(shown, EnglishWeekRangeFormat, EnglishTaskDateFormat))
         assertNull(vm.editor.errorFor(TaskInputField.TITLE))
-        assertEquals(EditorFields("Buy milk", Category.SHOPPING, "", thisWeek), vm.editor.fields)
+        assertEquals(EditorFields("Buy milk", TestCategories.SHOPPING.id, "", thisWeek), vm.editor.fields)
         assertTrue(tasks.tasks.isEmpty())
     }
 
     @Test
     fun rejectedEditRequestsFocusToo() = runTest {
-        val task = testTask("a", title = "Buy milk", category = Category.SHOPPING, weekStart = thisWeek)
+        val task = testTask("a", title = "Buy milk", category = TestCategories.SHOPPING, weekStart = thisWeek)
         tasks.seed(task)
         tasks.scriptedRejections += TaskInputRejected(listOf(TaskInputError.TitleTooLong(250, 200)))
         val vm = loadedViewModel()
@@ -178,7 +182,7 @@ class WeeklyPlannerValidationFocusTest {
     fun everyFailedSaveIssuesANewRequestIdEvenForTheSameField() = runTest {
         tasks.scriptedRejections += TaskInputRejected(listOf(TaskInputError.TitleTooLong(250, 200)))
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
 
         vm.save()
         val first = vm.focusRequest
@@ -196,7 +200,7 @@ class WeeklyPlannerValidationFocusTest {
     @Test
     fun acknowledgingClearsOnlyTheCurrentRequest() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.save()
         val first = vm.focusRequest
         vm.save()
@@ -215,7 +219,7 @@ class WeeklyPlannerValidationFocusTest {
     fun successfulSaveIssuesNoRequest() = runTest {
         val gate = CompletableDeferred<Unit>().also { tasks.saveGate = it }
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.save()
         assertNotNull(vm.editor.focusRequest) // left unacknowledged on purpose
         vm.updateTitle("Plan sprint")
@@ -227,7 +231,7 @@ class WeeklyPlannerValidationFocusTest {
         runCurrent()
 
         assertNull(vm.uiState.editor)
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         assertNull(vm.editor.focusRequest, "a new editor starts without a request")
     }
 
@@ -235,7 +239,7 @@ class WeeklyPlannerValidationFocusTest {
     fun storageErrorIssuesNoRequest() = runTest {
         tasks.saveFailures += IllegalStateException("disk full")
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.save()
         assertNotNull(vm.editor.focusRequest) // left unacknowledged on purpose
         vm.updateTitle("Plan sprint")

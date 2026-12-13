@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.lists.ListId
 import app.dayflow.task.Category
 import app.dayflow.task.ChecklistDraftItem
@@ -52,7 +53,7 @@ class RoomEditorDraftStoreTest {
         tab = EditorDraftTab.INBOX,
         viewedWeek = weekOf("2026-12-14"),
         title = "  Gym, half typed",
-        category = Category.FITNESS,
+        category = TestCategories.FITNESS.id,
         notes = "",
         contentMode = TaskContentMode.CHECKLIST,
         weekStart = weekOf("2026-12-07"),
@@ -61,7 +62,7 @@ class RoomEditorDraftStoreTest {
         weekdays = setOf(DayOfWeek.FRIDAY, DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY),
         reminderAt = LocalDateTime.parse("2026-12-10T18:00"),
         moreExpanded = true,
-        initialCategory = Category.RANDOM,
+        initialCategory = TestCategories.RANDOM.id,
         initialWeekStart = weekOf("2026-12-14"),
         updatedAt = Instant.parse("2026-12-07T09:00:01.234Z"),
         items = listOf(item(3, "Warm up"), item(1, "Squats", source = "list-1"), item(2, "")),
@@ -194,8 +195,8 @@ class RoomEditorDraftStoreTest {
 
     @Test
     fun anUnreadableRowLoadsAsNoDraftUntilReplaced() = runTest {
+        // V2 section 3: an unknown category id is no longer unreadable; the draft restores with it (Slice B shows it).
         listOf(
-            "UPDATE editor_draft SET category_id = 'groceries'",
             "UPDATE editor_draft SET content_mode = 'sketch'",
             "UPDATE editor_draft SET repeat_rule = 'monthly'",
             "UPDATE editor_draft SET weekdays = '5,1'",

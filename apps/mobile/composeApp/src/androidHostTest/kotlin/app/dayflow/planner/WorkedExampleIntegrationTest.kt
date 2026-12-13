@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.FakeEditorDraftStore
 import android.app.Notification
@@ -94,13 +97,13 @@ class WorkedExampleIntegrationTest {
     @Test
     fun captureScheduleRemindMoveFireOpenCompleteAndFindInHistory() = runTest {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
-        val vm = withContext(main) { WeeklyPlannerViewModel(h.repository, h.clock, { TimeZone.UTC }, FakeEditorDraftStore(), scope) }
+        val vm = withContext(main) { WeeklyPlannerViewModel(h.repository, h.clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), scope) }
         vm.awaitState { it.content is WeekContent.Loaded && it.inbox is TaskListState.Loaded && it.review is TaskListState.Loaded }
 
         // 1. Capture in the Inbox with notes and a deadline.
         vm.onMain {
             selectTab(PlannerTab.Inbox)
-            startNewTask(Category.PERSONAL_DEVELOPMENT)
+            startNewTask(TestCategories.PERSONAL_DEVELOPMENT.id)
             updateTitle("Renew passport")
             updateNotes("Bring two photos")
             openDuePicker()
@@ -233,6 +236,6 @@ class WorkedExampleIntegrationTest {
         assertEquals(LocalDateTime.parse("2026-12-09T09:05"), entry.completedAt)
         val rows = historyRows(listOf(entry))
         assertEquals("Today", formatHistoryDate(assertIs<HistoryRow.DateHeader>(rows.first()).date, history.today, EnglishTaskDateFormat))
-        assertEquals("Personal Development · 09:05", entry.detailText())
+        assertEquals("Personal Development · 09:05", entry.detailText(TestCategories.all))
     }
 }

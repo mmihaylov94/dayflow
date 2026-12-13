@@ -38,7 +38,9 @@ import app.dayflow.planner.ListScreen
 import app.dayflow.planner.LoadingBody
 import app.dayflow.planner.LocalWeekRangeFormat
 import app.dayflow.planner.PlannerText
+import app.dayflow.task.Category
 import app.dayflow.task.Task
+import app.dayflow.task.categoryName
 import app.dayflow.theme.DayflowTextStyles
 
 /**
@@ -105,7 +107,7 @@ internal fun ImportTasksScreen(
                                 )
                                 is ImportRow.Header -> ImportGroupHeader(row)
                                 is ImportRow.Item ->
-                                    ImportTaskRow(row, enabled = !state.isImporting, onToggle = onToggle)
+                                    ImportTaskRow(row, enabled = !state.isImporting, categories = state.categories, onToggle = onToggle)
                             }
                             if (index < rows.lastIndex) RowDivider()
                         }
@@ -150,7 +152,12 @@ private fun ImportGroupHeader(header: ImportRow.Header) {
  * weight, never struck through), the category and "Completed" / "Already on the list" in secondary text.
  */
 @Composable
-private fun ImportTaskRow(row: ImportRow.Item, enabled: Boolean, onToggle: (Task) -> Unit) {
+private fun ImportTaskRow(
+    row: ImportRow.Item,
+    enabled: Boolean,
+    categories: List<Category>,
+    onToggle: (Task) -> Unit,
+) {
     val task = row.task
     val label = ListsText.importSelectLabel(task.title, task.isCompleted, row.isAlreadyOnList)
     val action = if (row.isSelected) PlannerText.CLEAR_SELECTION_LABEL else PlannerText.SELECT_LABEL
@@ -187,7 +194,7 @@ private fun ImportTaskRow(row: ImportRow.Item, enabled: Boolean, onToggle: (Task
         Column(Modifier.weight(1f).padding(start = 4.dp, top = 14.dp, bottom = 14.dp)) {
             Text(text = task.title, style = MaterialTheme.typography.bodyLarge)
             val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-            Text(task.category.displayName, style = MaterialTheme.typography.bodyMedium, color = secondary)
+            Text(categories.categoryName(task.categoryId), style = MaterialTheme.typography.bodyMedium, color = secondary)
             if (task.isCompleted) {
                 Text(ListsText.COMPLETED, style = MaterialTheme.typography.bodyMedium, color = secondary)
             }

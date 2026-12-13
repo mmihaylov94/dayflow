@@ -1,5 +1,6 @@
 package app.dayflow.task
 
+import app.dayflow.testing.TestCategories
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -25,12 +26,12 @@ class DeadlineRuleTest {
         due: String?,
         mode: TaskContentMode = TaskContentMode.NOTES,
         checklist: List<ChecklistDraftItem> = emptyList(),
-    ) = TaskDraft("Task", Category.RANDOM.id, null, week, due?.let(::date), contentMode = mode, checklist = checklist)
+    ) = TaskDraft("Task", TestCategories.RANDOM.id, null, week, due?.let(::date), contentMode = mode, checklist = checklist)
 
     private fun stored(week: WeekStart?, due: String?) = Task(
         id = TaskId("t"),
         title = "Task",
-        category = Category.RANDOM,
+        categoryId = TestCategories.RANDOM.id,
         notes = null,
         weekStart = week,
         createdAt = kotlin.time.Instant.parse("2026-12-01T08:00:00Z"),

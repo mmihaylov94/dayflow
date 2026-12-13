@@ -51,7 +51,7 @@ class ReminderFollowUpF001Test {
     }
 
     private fun draft(task: Task, notes: String? = task.notes, reminder: LocalDateTime? = task.reminderAt) =
-        TaskDraft(task.title, task.category.id, notes, task.weekStart, task.dueDate, reminderAt = reminder)
+        TaskDraft(task.title, task.categoryId, notes, task.weekStart, task.dueDate, reminderAt = reminder)
 
     /** Delivers the old alarm's broadcast late, at 10:05, as the platform would. */
     private suspend fun oldAlarmArrives(intent: Intent) {

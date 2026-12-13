@@ -1,10 +1,14 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.data.EditorDraft
 import app.dayflow.data.EditorDraftTab
 import app.dayflow.data.EditorReturn
 import app.dayflow.lists.ListId
 import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItem
 import app.dayflow.task.ChecklistItemId
@@ -49,12 +53,12 @@ class WeeklyPlannerDraftTest {
 
     private fun TestScope.viewModel(drafts: FakeEditorDraftStore): WeeklyPlannerViewModel {
         tasks.seed(weekTask, otherTask)
-        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, backgroundScope)
+        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope)
     }
 
     /** A ViewModel in its own [scope], so cancelling the scope stands for the process being killed. */
     private fun TestScope.process(drafts: FakeEditorDraftStore, scope: CoroutineScope = childScope()) =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, scope)
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, FakeCategoryOperations(), FakePlannerPreferences(), scope)
 
     private fun TestScope.childScope() = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]))
 
@@ -86,7 +90,7 @@ class WeeklyPlannerDraftTest {
         tab: EditorDraftTab = EditorDraftTab.WEEK,
         viewedWeek: WeekStart = thisWeek,
         title: String = "Half typed",
-        category: Category = Category.FITNESS,
+        category: CategoryId = TestCategories.FITNESS.id,
         notes: String = "",
         weekStart: WeekStart? = thisWeek,
         contentMode: TaskContentMode = TaskContentMode.NOTES,
@@ -123,7 +127,7 @@ class WeeklyPlannerDraftTest {
         val drafts = FakeEditorDraftStore()
         val vm = viewModel(drafts)
         runCurrent()
-        vm.startNewTask(Category.FITNESS)
+        vm.startNewTask(TestCategories.FITNESS.id)
         vm.updateTitle("R")
         advanceTimeBy(200)
         vm.updateTitle("Run")
@@ -149,7 +153,7 @@ class WeeklyPlannerDraftTest {
         val drafts = FakeEditorDraftStore()
         val vm = viewModel(drafts)
         runCurrent()
-        vm.startNewTask(Category.FITNESS)
+        vm.startNewTask(TestCategories.FITNESS.id)
         vm.updateTitle("Run")
 
         vm.flushDraft()
@@ -166,7 +170,7 @@ class WeeklyPlannerDraftTest {
         val drafts = FakeEditorDraftStore()
         val vm = viewModel(drafts)
         runCurrent()
-        vm.startNewTask(Category.FITNESS)
+        vm.startNewTask(TestCategories.FITNESS.id)
         vm.updateTitle("Run")
         advanceTimeBy(DRAFT_DEBOUNCE.inWholeMilliseconds + 1)
         runCurrent()
@@ -187,7 +191,7 @@ class WeeklyPlannerDraftTest {
         val drafts = FakeEditorDraftStore()
         val vm = viewModel(drafts)
         runCurrent()
-        vm.startNewTask(Category.FITNESS)
+        vm.startNewTask(TestCategories.FITNESS.id)
         vm.updateTitle("Run")
         drafts.saveGate = CompletableDeferred()
         advanceTimeBy(DRAFT_DEBOUNCE.inWholeMilliseconds + 1)
@@ -207,7 +211,7 @@ class WeeklyPlannerDraftTest {
         val drafts = FakeEditorDraftStore()
         val vm = viewModel(drafts)
         runCurrent()
-        vm.startNewTask(Category.FITNESS)
+        vm.startNewTask(TestCategories.FITNESS.id)
         vm.updateTitle("Run")
         vm.flushDraft()
         runCurrent()
@@ -437,7 +441,7 @@ class WeeklyPlannerDraftTest {
     @Test
     fun aReminderTapWaitsForTheRestoreAndThenAsksBeforeDiscardingTheRestoredEditor() = runTest {
         val drafts = FakeEditorDraftStore(
-            draft(targetTaskId = otherTask.id, title = "Other", category = otherTask.category, weekStart = thisWeek.next()),
+            draft(targetTaskId = otherTask.id, title = "Other", category = otherTask.categoryId, weekStart = thisWeek.next()),
         )
         drafts.loadGate = CompletableDeferred()
         val vm = viewModel(drafts)
@@ -902,7 +906,7 @@ class WeeklyPlannerDraftTest {
         drafts.loadGate = CompletableDeferred()
         val vm = viewModel(drafts)
         runCurrent()
-        vm.startNewTask(Category.FITNESS)
+        vm.startNewTask(TestCategories.FITNESS.id)
         vm.updateTitle("Run")
 
         drafts.loadGate?.complete(Unit)
@@ -919,7 +923,7 @@ class WeeklyPlannerDraftTest {
         drafts.loadGate = CompletableDeferred()
         val vm = viewModel(drafts)
         runCurrent()
-        vm.startNewTask(Category.FITNESS)
+        vm.startNewTask(TestCategories.FITNESS.id)
         vm.updateTitle("Run")
         vm.flushDraft()
         runCurrent()
@@ -941,7 +945,7 @@ class WeeklyPlannerDraftTest {
         runCurrent()
         assertEquals(1, drafts.clearCalls, "the stale draft is being dropped")
 
-        vm.startNewTask(Category.FITNESS)
+        vm.startNewTask(TestCategories.FITNESS.id)
         vm.updateTitle("Run")
         settle()
         drafts.clearGate?.complete(Unit)

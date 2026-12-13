@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RepeatRule
@@ -30,7 +31,7 @@ class EditorScopeTest {
     private fun task(occurrence: Occurrence?, dueDate: LocalDate? = occurrenceDate) = Task(
         id = TaskId("t"),
         title = "Water plants",
-        category = Category.RANDOM,
+        categoryId = TestCategories.RANDOM.id,
         notes = null,
         weekStart = week,
         createdAt = created,
@@ -42,7 +43,7 @@ class EditorScopeTest {
 
     private val initial = EditorFields(
         title = "Water plants",
-        category = Category.RANDOM,
+        category = TestCategories.RANDOM.id,
         notes = "",
         week = week,
         dueDate = occurrenceDate,
@@ -68,7 +69,7 @@ class EditorScopeTest {
     fun aTaskThatIsNotAnOccurrenceNeverAsksEvenWhenEverythingChanges() {
         val everything = initial.copy(
             title = "Other",
-            category = Category.EVENTS,
+            category = TestCategories.EVENTS.id,
             notes = "n",
             week = otherWeek,
             dueDate = LocalDate.parse("2026-12-20"),
@@ -146,7 +147,7 @@ class EditorScopeTest {
     @Test
     fun aChangedTitleCategoryNotesOrDueDateOffersBothScopes() {
         assertEquals(ScopeChoice.BOTH, choice(initial.copy(title = "Water the ferns")))
-        assertEquals(ScopeChoice.BOTH, choice(initial.copy(category = Category.PERSONAL_DEVELOPMENT)))
+        assertEquals(ScopeChoice.BOTH, choice(initial.copy(category = TestCategories.PERSONAL_DEVELOPMENT.id)))
         assertEquals(ScopeChoice.BOTH, choice(initial.copy(notes = "Back garden too")))
         assertEquals(ScopeChoice.BOTH, choice(initial.copy(dueDate = LocalDate.parse("2026-12-13"))))
     }

@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputError
@@ -21,7 +22,7 @@ class PlannerTextTest {
             PlannerText.inputErrorMessage(TaskInputError.TitleTooLong(201, 200), EnglishWeekRangeFormat, EnglishTaskDateFormat),
         )
         assertEquals("Choose a category.", PlannerText.inputErrorMessage(TaskInputError.CategoryMissing, EnglishWeekRangeFormat, EnglishTaskDateFormat))
-        assertEquals("Choose a category.", PlannerText.inputErrorMessage(TaskInputError.CategoryUnknown("gym"), EnglishWeekRangeFormat, EnglishTaskDateFormat))
+        assertEquals("This category no longer exists. Choose another.", PlannerText.inputErrorMessage(TaskInputError.CategoryUnknown(app.dayflow.task.CategoryId("gym")), EnglishWeekRangeFormat, EnglishTaskDateFormat))
         assertEquals(
             "Notes are too long: 10,234 of 10,000 characters.",
             PlannerText.inputErrorMessage(TaskInputError.NotesTooLong(10_234, 10_000), EnglishWeekRangeFormat, EnglishTaskDateFormat),
@@ -56,7 +57,7 @@ class PlannerTextTest {
         val complete = PlannerMessage.CompletionFailed(1, id, "Buy milk", completed = true)
         val reopen = PlannerMessage.CompletionFailed(2, id, "Buy milk", completed = false)
         val missing = PlannerMessage.TaskMissing(3, "Buy milk")
-        val saved = PlannerMessage.SavedToWeek(4, WeekStart.containing(LocalDate.parse("2026-12-14")), id, Category.SHOPPING)
+        val saved = PlannerMessage.SavedToWeek(4, WeekStart.containing(LocalDate.parse("2026-12-14")), id, TestCategories.SHOPPING.id)
 
         assertEquals("Couldn't mark “Buy milk” complete.", PlannerText.messageText(complete, EnglishWeekRangeFormat))
         assertEquals("Retry", PlannerText.messageAction(complete))
@@ -112,12 +113,12 @@ class PlannerTextTest {
 
     @Test
     fun headerLabelSpeaksCategoryAndCountInWords() {
-        assertEquals("Work Tasks, 3 of 6 completed", PlannerText.categoryHeaderLabel(Category.WORK_TASKS, 3, 6))
-        assertEquals("Personal Development, 0 of 1 completed", PlannerText.categoryHeaderLabel(Category.PERSONAL_DEVELOPMENT, 0, 1))
-        assertEquals("Shopping, 2 of 2 completed", PlannerText.categoryHeaderLabel(Category.SHOPPING, 2, 2))
-        assertEquals("Fitness, no tasks", PlannerText.categoryHeaderLabel(Category.FITNESS, 0, 0))
-        Category.entries.forEach {
-            assertEquals("${it.displayName}, no tasks", PlannerText.categoryHeaderLabel(it, 0, 0))
+        assertEquals("Work Tasks, 3 of 6 completed", PlannerText.categoryHeaderLabel(TestCategories.WORK_TASKS, 3, 6))
+        assertEquals("Personal Development, 0 of 1 completed", PlannerText.categoryHeaderLabel(TestCategories.PERSONAL_DEVELOPMENT, 0, 1))
+        assertEquals("Shopping, 2 of 2 completed", PlannerText.categoryHeaderLabel(TestCategories.SHOPPING, 2, 2))
+        assertEquals("Fitness, no tasks", PlannerText.categoryHeaderLabel(TestCategories.FITNESS, 0, 0))
+        TestCategories.all.forEach {
+            assertEquals("${it.name}, no tasks", PlannerText.categoryHeaderLabel(it, 0, 0))
         }
     }
 
@@ -131,9 +132,9 @@ class PlannerTextTest {
 
     @Test
     fun headerAddButtonNamesItsCategory() {
-        assertEquals("Add task to Work Tasks", PlannerText.addToCategoryLabel(Category.WORK_TASKS))
-        assertEquals("Add task to Personal Development", PlannerText.addToCategoryLabel(Category.PERSONAL_DEVELOPMENT))
-        assertEquals(Category.entries.size, Category.entries.map(PlannerText::addToCategoryLabel).toSet().size)
+        assertEquals("Add task to Work Tasks", PlannerText.addToCategoryLabel(TestCategories.WORK_TASKS))
+        assertEquals("Add task to Personal Development", PlannerText.addToCategoryLabel(TestCategories.PERSONAL_DEVELOPMENT))
+        assertEquals(TestCategories.all.size, TestCategories.all.map(PlannerText::addToCategoryLabel).toSet().size)
     }
 
     // Planner, picker and subtask shortcuts (AC-TF49, AC-TF52, AC-TF55 to AC-TF58, AC-TF61)

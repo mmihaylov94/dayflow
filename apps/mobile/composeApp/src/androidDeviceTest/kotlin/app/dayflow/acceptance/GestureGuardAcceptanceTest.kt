@@ -1,5 +1,6 @@
 package app.dayflow.acceptance
 
+import app.dayflow.testing.TestCategories
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -42,6 +44,7 @@ import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
 import app.dayflow.task.isoWeekNumber
+import app.dayflow.testing.FakePlannerPreferences
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.testChecklistItem
 import app.dayflow.testing.testTask
@@ -61,7 +64,7 @@ import org.junit.runner.RunWith
 /**
  * F001 regression tests (G1 and G2) for the gesture shortcuts, with multi-pointer touch paths injected into the real app.
  *
- * - **G1, edge-zone drags.** A drag whose down lands in the window's left or right 18 dp zone, inside an arrow or a
+ * - **G1, edge-zone drags.** A drag whose down lands in the window's left or right 18 dp zone, inside a header control or a
  *   subtask row, and that moves 24 dp inward must neither step nor toggle, and must cancel the control's tap.
  * - **G2, second pointer.** On every period surface and on the details subtask row, a second pointer that goes down
  *   anywhere in the same window, before or after the claim, must cancel the shortcut (no step, no toggle), clear the
@@ -120,11 +123,14 @@ class GestureGuardAcceptanceTest {
     private fun highlighted(description: String) = rule.onAllNodesWithContentDescription(description).fetchSemanticsNodes()
         .firstOrNull()?.config?.getOrNull(SwipeHighlighted) == true
 
-    private fun alpha() = testTask("alpha", title = "Alpha task", category = Category.WORK_TASKS, weekStart = current)
-    private fun bravo() = testTask("bravo", title = "Bravo task", category = Category.WORK_TASKS, weekStart = current)
+    private fun alpha() = testTask("alpha", title = "Alpha task", category = TestCategories.WORK_TASKS, weekStart = current)
+    private fun bravo() = testTask("bravo", title = "Bravo task", category = TestCategories.WORK_TASKS, weekStart = current)
 
-    private fun start(fake: FakeTaskOperations = FakeTaskOperations().apply { seed(alpha(), bravo()) }): FakeTaskOperations {
-        rule.startApp(fake)
+    private fun start(
+        fake: FakeTaskOperations = FakeTaskOperations().apply { seed(alpha(), bravo()) },
+        preferences: FakePlannerPreferences = FakePlannerPreferences(),
+    ): FakeTaskOperations {
+        rule.startApp(fake, preferences = preferences)
         rule.waitForIdle()
         return fake
     }
@@ -140,7 +146,7 @@ class GestureGuardAcceptanceTest {
 
     private fun centreYOfDescription(description: String) = rule.onNodeWithContentDescription(description).windowBounds().center.y
 
-    private fun workHeading() = PlannerText.categoryHeaderLabel(Category.WORK_TASKS, 0, 2)
+    private fun workHeading() = PlannerText.categoryHeaderLabel(TestCategories.WORK_TASKS, 0, 2)
 
     // The two-finger sequence.
 
@@ -238,20 +244,31 @@ class GestureGuardAcceptanceTest {
 
     // G1: an edge-zone drag never activates the control it started on.
 
-    private fun edgeDragOnWeekArrow(label: String, fromLeft: Boolean, vertical: Boolean = false) {
-        val fake = start()
+    /**
+     * The v2 section 3 header is `[search] [<] [range] [>] [eye]`, so the window's edge zones hold the Search button (left)
+     * and the Show completed toggle (right). [afterRelease] states what must not have happened to that control.
+     */
+    private fun edgeDragOnHeaderControl(
+        name: String,
+        control: () -> SemanticsNodeInteraction,
+        fromLeft: Boolean,
+        vertical: Boolean,
+        preferences: FakePlannerPreferences,
+        afterRelease: () -> Unit,
+    ) {
+        val fake = start(preferences = preferences)
         val before = observed(fake)
-        val bounds = rule.onNodeWithContentDescription(label).windowBounds()
+        val bounds = control().windowBounds()
         val windowWidth = rule.activity.window.decorView.width.toFloat()
         val startX = if (fromLeft) 10f * density else windowWidth - 10f * density
-        // Horizontal: 24 dp inward at the arrow's centre. Vertical: 24 dp down, from 12 dp above its centre to 12 dp below.
+        // Horizontal: 24 dp inward at the control's centre. Vertical: 24 dp down, from 12 dp above its centre to 12 dp below.
         val endX = if (vertical) startX else if (fromLeft) startX + 24f * density else startX - 24f * density
         val startY = if (vertical) bounds.center.y - 12f * density else bounds.center.y
         val endY = if (vertical) bounds.center.y + 12f * density else bounds.center.y
         assertTrue(
             bounds.left < min(startX, endX) && max(startX, endX) < bounds.right &&
                 bounds.top < min(startY, endY) && max(startY, endY) < bounds.bottom,
-            "the 10 dp start and the 24 dp move are inside the $label arrow $bounds (x $startX to $endX, y $startY to $endY)",
+            "the 10 dp start and the 24 dp move are inside the $name $bounds (x $startX to $endX, y $startY to $endY)",
         )
         val origin = header.windowBounds().topLeft
         val startLocal = Offset(startX, startY) - origin
@@ -267,24 +284,58 @@ class GestureGuardAcceptanceTest {
         }
         header.releaseGesture(rule)
 
-        expect(showsWeek(current)) { "the week is unchanged after releasing inside the $label arrow" }
+        expect(showsWeek(current)) { "the week is unchanged after releasing inside the $name" }
         expect(observed(fake) == before) { "no week was observed: ${observed(fake)} vs $before" }
+        afterRelease()
         finish()
     }
 
-    @Test
-    fun anEdgeDragStartingOnThePreviousWeekArrowDoesNotTapIt() = edgeDragOnWeekArrow(PlannerText.PREVIOUS_WEEK_LABEL, fromLeft = true)
+    private fun edgeDragOnSearchButton(vertical: Boolean) {
+        val preferences = FakePlannerPreferences()
+        edgeDragOnHeaderControl(
+            "Search button",
+            { rule.onNodeWithTag(PlannerTestTags.SEARCH_BUTTON) },
+            fromLeft = true,
+            vertical = vertical,
+            preferences = preferences,
+        ) {
+            expect(rule.onAllNodesWithTag(PlannerTestTags.SEARCH_FIELD).fetchSemanticsNodes().isEmpty()) {
+                "Search did not open"
+            }
+            expect(rule.onAllNodesWithTag(PlannerTestTags.SHOW_COMPLETED_TOGGLE).fetchSemanticsNodes().isNotEmpty()) {
+                "the Weekly header is still shown"
+            }
+        }
+    }
+
+    private fun edgeDragOnShowCompletedToggle(vertical: Boolean) {
+        val preferences = FakePlannerPreferences()
+        val stored = preferences.showCompleted
+        edgeDragOnHeaderControl(
+            "Show completed toggle",
+            { rule.onNodeWithTag(PlannerTestTags.SHOW_COMPLETED_TOGGLE) },
+            fromLeft = false,
+            vertical = vertical,
+            preferences = preferences,
+        ) {
+            expect(preferences.showCompleted == stored && preferences.showCompletedWrites.isEmpty()) {
+                "the stored Show completed value is unchanged and was never written"
+            }
+            expect(rule.onAllNodesWithTag(PlannerTestTags.SEARCH_FIELD).fetchSemanticsNodes().isEmpty()) { "Search did not open" }
+        }
+    }
 
     @Test
-    fun anEdgeDragStartingOnTheNextWeekArrowDoesNotTapIt() = edgeDragOnWeekArrow(PlannerText.NEXT_WEEK_LABEL, fromLeft = false)
+    fun anEdgeDragStartingOnTheSearchButtonDoesNotOpenSearch() = edgeDragOnSearchButton(vertical = false)
 
     @Test
-    fun aVerticalEdgeDragStartingOnThePreviousWeekArrowDoesNotTapIt() =
-        edgeDragOnWeekArrow(PlannerText.PREVIOUS_WEEK_LABEL, fromLeft = true, vertical = true)
+    fun anEdgeDragStartingOnTheShowCompletedToggleDoesNotFlipIt() = edgeDragOnShowCompletedToggle(vertical = false)
 
     @Test
-    fun aVerticalEdgeDragStartingOnTheNextWeekArrowDoesNotTapIt() =
-        edgeDragOnWeekArrow(PlannerText.NEXT_WEEK_LABEL, fromLeft = false, vertical = true)
+    fun aVerticalEdgeDragStartingOnTheSearchButtonDoesNotOpenSearch() = edgeDragOnSearchButton(vertical = true)
+
+    @Test
+    fun aVerticalEdgeDragStartingOnTheShowCompletedToggleDoesNotFlipIt() = edgeDragOnShowCompletedToggle(vertical = true)
 
     @Test
     fun aStationaryTapOnEachWeekArrowStillChangesTheWeekByOne() {
@@ -508,7 +559,7 @@ class GestureGuardAcceptanceTest {
     @Test
     fun aSecondPointerOnAnotherHeadingAfterTheClaimCancelsThePanelSwipe() =
         panelWithSecondPointer(
-            { rule.onNodeWithContentDescription(PlannerText.categoryHeaderLabel(Category.FITNESS, 0, 0)) },
+            { rule.onNodeWithContentDescription(PlannerText.categoryHeaderLabel(TestCategories.FITNESS, 0, 0)) },
             beforeClaim = false,
         )
 

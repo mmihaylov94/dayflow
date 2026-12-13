@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
@@ -34,9 +37,9 @@ class WeeklyPlannerHistoryTest {
     private var zone: TimeZone = TimeZone.UTC
 
     private fun TestScope.loadedViewModel(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { zone }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { zone }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
 
-    private fun done(id: String, at: String, week: app.dayflow.task.WeekStart? = thisWeek, category: Category = Category.WORK_TASKS) =
+    private fun done(id: String, at: String, week: app.dayflow.task.WeekStart? = thisWeek, category: Category = TestCategories.WORK_TASKS) =
         testTask(id, weekStart = week, completedAt = Instant.parse(at), category = category)
 
     private fun WeeklyPlannerViewModel.entries(): List<HistoryEntry> = assertIs<HistoryState.Loaded>(uiState.history).entries
@@ -45,14 +48,14 @@ class WeeklyPlannerHistoryTest {
 
     private fun HistoryRow.describe(): String = when (this) {
         is HistoryRow.DateHeader -> "# ${formatHistoryDate(date, today, EnglishTaskDateFormat)}"
-        is HistoryRow.Item -> "${entry.task.id.value} ${entry.detailText()}"
+        is HistoryRow.Item -> "${entry.task.id.value} ${entry.detailText(TestCategories.all)}"
     }
 
     @Test
     fun entriesAreGroupedUnderTodayYesterdayAndAFullDateNewestFirst() = runTest {
         tasks.seed(
             done("old", "2026-12-04T15:00:00Z", week = week("2026-11-30")),
-            done("late", "2026-12-09T08:30:00Z", category = Category.FITNESS),
+            done("late", "2026-12-09T08:30:00Z", category = TestCategories.FITNESS),
             done("early", "2026-12-09T07:05:00Z"),
             done("yest", "2026-12-08T22:10:00Z", week = null),
         )
@@ -84,7 +87,7 @@ class WeeklyPlannerHistoryTest {
         vm.openHistory()
         runCurrent()
 
-        assertEquals(listOf("Work Tasks · 23:30", "Work Tasks · 00:05"), vm.entries().map { it.detailText() })
+        assertEquals(listOf("Work Tasks · 23:30", "Work Tasks · 00:05"), vm.entries().map { it.detailText(TestCategories.all) })
     }
 
     @Test

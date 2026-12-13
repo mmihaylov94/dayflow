@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.task.WeekStart
 import app.dayflow.testing.testTask
@@ -17,16 +18,16 @@ class TaskGroupingTest {
 
     @Test
     fun alwaysReturnsSixGroupsInCatalogOrder() {
-        val groups = groupByCategory(listOf(testTask("a", category = Category.FITNESS, weekStart = week)))
+        val groups = groupByCategory(listOf(testTask("a", category = TestCategories.FITNESS, weekStart = week)), TestCategories.all)
 
         assertEquals(
             listOf(
-                Category.WORK_TASKS,
-                Category.PERSONAL_DEVELOPMENT,
-                Category.FITNESS,
-                Category.EVENTS,
-                Category.SHOPPING,
-                Category.RANDOM,
+                TestCategories.WORK_TASKS,
+                TestCategories.PERSONAL_DEVELOPMENT,
+                TestCategories.FITNESS,
+                TestCategories.EVENTS,
+                TestCategories.SHOPPING,
+                TestCategories.RANDOM,
             ),
             groups.map { it.category },
         )
@@ -36,9 +37,9 @@ class TaskGroupingTest {
 
     @Test
     fun emptyInputGivesSixEmptyGroups() {
-        val groups = groupByCategory(emptyList())
+        val groups = groupByCategory(emptyList(), TestCategories.all)
 
-        assertEquals(Category.entries.size, groups.size)
+        assertEquals(TestCategories.all.size, groups.size)
         assertTrue(groups.all { it.tasks.isEmpty() })
     }
 
@@ -49,7 +50,7 @@ class TaskGroupingTest {
         val openEarlyB = testTask("b", weekStart = week, createdAt = early)
         val openEarlyA = testTask("a", weekStart = week, createdAt = early)
 
-        val work = groupByCategory(listOf(doneEarly, openLate, openEarlyB, openEarlyA)).first()
+        val work = groupByCategory(listOf(doneEarly, openLate, openEarlyB, openEarlyA), TestCategories.all).first()
 
         assertEquals(listOf("a", "b", "c", "d"), work.tasks.map { it.id.value })
     }
@@ -57,15 +58,15 @@ class TaskGroupingTest {
     @Test
     fun unsortedInputIsSortedWithinGroups() {
         val tasks = listOf(
-            testTask("s2", category = Category.SHOPPING, weekStart = week, createdAt = late),
-            testTask("w1", category = Category.WORK_TASKS, weekStart = week, createdAt = early),
-            testTask("s1", category = Category.SHOPPING, weekStart = week, createdAt = early),
+            testTask("s2", category = TestCategories.SHOPPING, weekStart = week, createdAt = late),
+            testTask("w1", category = TestCategories.WORK_TASKS, weekStart = week, createdAt = early),
+            testTask("s1", category = TestCategories.SHOPPING, weekStart = week, createdAt = early),
         )
 
-        val forward = groupByCategory(tasks)
-        val reversed = groupByCategory(tasks.reversed())
+        val forward = groupByCategory(tasks, TestCategories.all)
+        val reversed = groupByCategory(tasks.reversed(), TestCategories.all)
 
         assertEquals(forward, reversed)
-        assertEquals(listOf("s1", "s2"), forward.single { it.category == Category.SHOPPING }.tasks.map { it.id.value })
+        assertEquals(listOf("s1", "s2"), forward.single { it.category == TestCategories.SHOPPING }.tasks.map { it.id.value })
     }
 }

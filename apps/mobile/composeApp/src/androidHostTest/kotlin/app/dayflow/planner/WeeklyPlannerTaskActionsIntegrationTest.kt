@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.data.TaskRepository
 import app.dayflow.data.TestDatabases
 import app.dayflow.data.awaitMatching
@@ -66,7 +69,7 @@ class WeeklyPlannerTaskActionsIntegrationTest {
 
     private suspend fun newViewModel(repository: TaskRepository): Pair<WeeklyPlannerViewModel, CoroutineScope> {
         val scope = CoroutineScope(SupervisorJob() + main).also { scopes += it }
-        return withContext(main) { WeeklyPlannerViewModel(repository, clock, { TimeZone.UTC }, FakeEditorDraftStore(), scope) } to scope
+        return withContext(main) { WeeklyPlannerViewModel(repository, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), scope) } to scope
     }
 
     private suspend fun <T> WeeklyPlannerViewModel.onMain(action: WeeklyPlannerViewModel.() -> T): T = withContext(main) { action() }
@@ -87,7 +90,7 @@ class WeeklyPlannerTaskActionsIntegrationTest {
         repository.createTask(
             TaskDraft(
                 title = "Pack",
-                categoryId = Category.WORK_TASKS.id,
+                categoryId = TestCategories.WORK_TASKS.id,
                 notes = null,
                 weekStart = thisWeek,
                 reminderAt = reminder?.let(LocalDateTime::parse),

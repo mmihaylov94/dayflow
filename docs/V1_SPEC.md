@@ -59,7 +59,7 @@ Use standard Material controls and system theme behavior. Label navigation and c
 
 | ID | Scenario and expected result |
 | --- | --- |
-| AC-01 | Fresh launch selects the current local week and shows all six categories. |
+| AC-01 | **Superseded by AC-CS2 and AC-CS16 (v2 §3): the headers follow the stored catalog.** Fresh launch selects the current local week and shows all six categories. |
 | AC-02 | Previous/next controls select adjacent weeks, including year boundaries; current-week control returns correctly. *The "This week" control is superseded by AC-18.* |
 | AC-03 | Saving a valid task places it in the selected week and category; restarting retains it. |
 | AC-04 | Empty titles, missing categories and over-limit text cannot be saved; entered content remains available to correct. A failed save brings the first invalid field into view and focuses it (D-29). Since D-27 the editor cannot open without a category, so a missing category can only come from a storage rejection. |
@@ -72,8 +72,8 @@ Use standard Material controls and system theme behavior. Label navigation and c
 | AC-11 | A failed save keeps the editor contents and provides an error; rapid Save taps produce one task. |
 | AC-12 | `[Mon]` in a title remains plain text and does not change task placement or trigger a reminder. |
 | AC-13 | Large text and screen-reader labels allow navigating weeks and completing a task. |
-| AC-14 | Every week shows six headers with correct completed/total counts, also when collapsed. Empty categories start collapsed and populated ones expanded; manual choices hold per week through the editor, rotation and week changes, and a fresh launch restores the defaults. |
-| AC-15 | "Add task" opens the category sheet; choosing a category opens the editor with it in the viewed week, and dismissing creates nothing. A header's plus opens the editor with that category without toggling it. After a save into the viewed week, or Show after saving to another week, the task's category is expanded and the task is fully visible. |
+| AC-14 | **Superseded by AC-CS40 to AC-CS42 (v2 §3): every catalog category shows its header and counts; collapse is stored per category, shared across weeks and expanded by default.** Every week shows six headers with correct completed/total counts, also when collapsed. Empty categories start collapsed and populated ones expanded; manual choices hold per week through the editor, rotation and week changes, and a fresh launch restores the defaults. |
+| AC-15 | "Add task" opens the category sheet; choosing a category opens the editor with it in the viewed week, and dismissing creates nothing. A header's plus opens the editor with that category without toggling it. After a save into the viewed week, or Show after saving to another week, the task's category is expanded and the task is fully visible. **The reveal clause is superseded by AC-CS42 (v2 §3): a save into a collapsed category leaves it collapsed and offers "Saved to {category}." with Show, which expands it (stored) and reveals the task.** |
 | AC-16 | Releasing a row dragged right to left past 40% of its width opens the delete dialog, the row returns to rest and the task stays listed until deleting succeeds. Dragging left to right past 40% toggles completion with no dialog, by the task's latest shown state: an incomplete task is completed and a completed task is reopened. Its checkbox, position within its category and the header count update once storage confirms. During that drag a checkmark (incomplete) or a reopen icon (completed) shows at the left. A failed swipe completion or reopen keeps the task unchanged and offers Retry. A shorter drag, even a fast flick, does nothing. Vertical scrolling, tapping a row and tapping the checkbox still work. |
 | AC-17 | In both editor modes the compact header contains only Back and the screen title. Cancel and Save share the full bottom action row and remain reachable with the keyboard open. Verify the form scrolls clear of the row and all three exit paths protect unsaved changes. |
 
@@ -269,8 +269,8 @@ Status: **implemented** (D-59 to D-74, P-34 to P-36; schema v9, v7 and v8 as pub
 | AC-TF8 (H) | The editor picker offers Move to Inbox only when the task can move. Inbox Schedule, Review Move and list scheduling keep `WeekChooserSheet` with its arrows. |
 | AC-TF9 (H) | The bar is Inbox, Weekly, Profile, all enabled. Profile is a page with the bar and no FAB. The viewed week is unchanged after Weekly, Profile, Lists, Back, Back, and likewise for History and Review. |
 | AC-TF10 (H) | Back from Lists, History or Review returns to Profile. Back from Profile returns to the last of Weekly and Inbox. Back from Inbox returns to Weekly. An open picker closes first. |
-| AC-TF11 (D, M) | Profile shows an avatar and "Dayflow user" (Q1), enabled Lists, Completion history and Review rows with chevrons, and Categories, Profile settings and Log out disabled in appearance and semantics with no click action. Log out sits at the bottom. No `INTERNET` permission is added. |
-| AC-TF12 (H) | Category order is Work Tasks, Personal Development, Fitness, Events, Shopping, Random in Weekly, the category sheet and the editor dropdown. All six stored IDs round-trip unchanged. |
+| AC-TF11 (D, M) | **"Categories disabled" superseded by AC-CS1 (v2 §3): Categories is enabled with a chevron.** Profile shows an avatar and "Dayflow user" (Q1), enabled Lists, Completion history and Review rows with chevrons, and Categories, Profile settings and Log out disabled in appearance and semantics with no click action. Log out sits at the bottom. No `INTERNET` permission is added. |
+| AC-TF12 (H) | **Superseded by AC-CS2 and AC-CS5 (v2 §3): this is the seeded default order; the order is user-managed.** Category order is Work Tasks, Personal Development, Fitness, Events, Shopping, Random in Weekly, the category sheet and the editor dropdown. All six stored IDs round-trip unchanged. |
 | AC-TF13 (H) | The FAB opens the category sheet. A category's plus opens the editor directly. Weekly creation defaults to the viewed week; Inbox creation has no week. |
 | AC-TF14 (M), AC-TF14a (D, M) | Title is focused and the keyboard opens after FAB then category, after a category's plus, and when a new-task draft is restored. Edit task from details, and a restored edit draft, open with nothing focused and the keyboard closed. |
 | AC-TF15 (H), AC-TF15a (H) | A row tap opens details from Weekly, the due overview, Inbox, History and Lists "Open task". Details show notes, or "Subtasks n of m" with progress and tappable items; a tick persists at once. Saving from details returns to the updated details. Back returns to the origin and its week. When the save moves the row to another week, details show the new week and "Saved to {range}" offers Show. |
@@ -402,6 +402,70 @@ Status: **implemented on the feature branch** (D-91 to D-98, P-39, P-40; schema 
 | AC-TA63 (H) | [R] Schema 10 to 11 is non-destructive: `AutoMigration(10, 11)`, `11.json` committed, `10.json` byte-identical; tasks, drafts, removed items, series, reminders, Lists and History are kept. |
 | AC-TA64 | [R] `docs/task-flow-prototype.html` was updated first and recorded before any Kotlin slice. |
 
+### Categories, search and visibility part (V2 section 3, AC-CS1 to AC-CS55)
+
+From [V2_SPEC](V2_SPEC.md) section 3 (D-99 to D-108, schema v12), designed first in the prototype (AC-CS49). [R] is a requirement, [D] an agent default for owner review (P-42). Levels: H host, D device, M manual.
+
+| ID | Criterion |
+| --- | --- |
+| AC-CS1 (H, D, M) | [R] Profile → Categories is enabled with a chevron and opens Categories; Back returns to Profile. Profile settings and Log out stay disabled. |
+| AC-CS2 (H, M) | [R] A fresh install and an upgrade list Work Tasks, Personal Development, Fitness, Events, Shopping and Random in that order, with their v1 IDs and icons. |
+| AC-CS3 (H, D) | [R] Create trims the name; blank shows "Enter a name."; a case-insensitive duplicate (English and Cyrillic) shows "A category named “X” already exists."; at most 40 code points [D] with a counter; appended last with the `label` icon [D]; appears at once, expanded and empty, everywhere. |
+| AC-CS4 (H) | [R] Rename uses the same rules (a case-only change of its own name is allowed; an identical name is Unchanged), keeps the ID, tasks and collapse state, and the new name shows everywhere at once. |
+| AC-CS5 (H, D, M) | [R] Reorder by a drag handle with auto-scroll, or Move up and Move down (row menu and accessibility actions), announced "{name} moved to position k of n"; one write per drop; the order is used everywhere. |
+| AC-CS6 (H) | [R] Deleting an unused category asks first; Cancel writes nothing. |
+| AC-CS7 (H, D) | [R] The last category cannot be deleted ("Keep at least one category."; repository `LastCategory`). |
+| AC-CS8 (H, M) | [R] Deleting a used category shows the impact and the other categories, none preselected; "Move and delete" waits for a choice; the repository refuses a used delete without a replacement. |
+| AC-CS9 (H) | [R] One transaction reassigns tasks, series and drafts, removes the collapse row, deletes the category and renumbers positions; every other column is unchanged (`updated_at` too [D]). |
+| AC-CS10 (H) | [R] A failure inside the delete rolls everything back; the dialog stays with "Couldn't delete. Try again." |
+| AC-CS11 (H) | [R] A series moved by a delete generates its new occurrences in the replacement category. |
+| AC-CS12 (H) | [R] Deleted defaults never return; seeding runs only on creation or migration. |
+| AC-CS13 (M, D) | [R] A 40-code-point name and a long unbroken word never overlap controls (360 dp, 200% font). |
+| AC-CS14 (H) | [D] An unknown category ID renders as "Unknown category" and is never dropped; the editor and a restored draft open with no category and "This category no longer exists. Choose another."; Save requires one. |
+| AC-CS15 (H, review) | [R] No category enum or hard-coded six-item list outside the seed; no ordinal or display name persisted. |
+| AC-CS16 (H) | [R] One catalog flow; every consumer updates without a restart. |
+| AC-CS17 (H) | [R] `checkSharedSources` passes. |
+| AC-CS18 (H, D) | [R] "Search tasks" on the Weekly header and the Backlog bar opens Search; Back returns to the origin tab on the same week; a header drag never activates it. |
+| AC-CS19 (H) | [R] Title, notes and subtask titles; partial; case-insensitive in English and Bulgarian; trimmed; one result per task. |
+| AC-CS20 (H) | [R] `%`, `_`, `'` and `\` match literally. |
+| AC-CS21 (H) | [R] All weeks and the Backlog; stored rows only (no occurrence generation). |
+| AC-CS22 (H, M) | [R] A row shows the title, category, "Backlog" or the week range, planned day and time, priority and checkbox. |
+| AC-CS23 (H, D) | [R] A tap opens details; Back from details, or an editor opened from them or by Clone, returns to Search intact. |
+| AC-CS24 (H) | [R] Results refresh live after task, subtask and category changes. |
+| AC-CS25 (H, D) | [R] "No tasks match your search." with "Clear filters" when filters are active; [D] blank text and no filter show "Search titles, notes and subtasks, or use filters." |
+| AC-CS26 (H) | [D] Text debounced 250 ms, filters at once; SQL; at most 300 results with "Showing the first 300 matches. Refine your search.", keeping the first 300 in order. |
+| AC-CS27 (H) | [D] Order: Backlog first (Backlog order), then weeks newest first (Weekly order). |
+| AC-CS28 (H) | [R] Category, priority, status, scheduling and planned-day filters; OR within, AND across; with or without text. |
+| AC-CS29 (H, D) | [R] Badge "Filters, n active"; "Clear all" resets every group; [D] the text has its own clear and Clear all keeps it. |
+| AC-CS30 (H) | [R] An end before the start shows "End date must be on or after the start date." and is not applied. |
+| AC-CS31 (H) | [R] Range bounds are inclusive; "No planned day" alone returns undated tasks. |
+| AC-CS32 (M, D) | [R] The range uses the Dayflow date calendar; the week uses the week picker. |
+| AC-CS33 (H) | [R] A renamed category shows its new name in the filter; a deleted one leaves the selection. |
+| AC-CS34 (H) | [R] Show completed is on by default (no stored row means on). |
+| AC-CS35 (H, M) | [R] One shared switch on Weekly and the Backlog ("Show completed tasks"); applies at once and persists. |
+| AC-CS36 (H) | [R] Off hides completed rows in Weekly groups and the Backlog's Completed section; counts, the overview, History and Review are unchanged. |
+| AC-CS37 (H) | [R] Completing while hidden works on every manual path; reopening shows the task again. |
+| AC-CS38 (H) | [R] Toggling writes no task, series, List or checklist row. |
+| AC-CS39 (H) | [R] Search starts with Incomplete when off and All when on; an explicit status overrides it locally. |
+| AC-CS40 (H, M) | [R] Collapse is stored by category ID, shared across weeks, and survives restart. |
+| AC-CS41 (H) | [R] Rename and reorder keep it; delete removes it; a new category starts expanded. |
+| AC-CS42 (H) | [R] Task changes never change expansion; [D] a save into a collapsed category posts "Saved to {category}." with Show, which expands it (stored) and reveals the task. |
+| AC-CS43 (H) | [R] Independent of Planned today and Past planned day (D-97). |
+| AC-CS44 (H) | [R] Upgrading a populated v11 database keeps every row and seeds and backfills. |
+| AC-CS45 (H) | [R] The chains 1→12, 6→12 and 10→12 succeed. |
+| AC-CS46 (H) | [R] A fresh database is seeded exactly once. |
+| AC-CS47 (H, CI) | [R] `1.json`–`11.json` unchanged, `12.json` committed, no destructive fallback, downgrade stamps 13. |
+| AC-CS48 (H, D) | [R] The V2 section 1 and 2 suites stay green. |
+| AC-CS49 (M) | [R] The prototype was updated and accepted first. |
+| AC-CS50 (M) | [R] Emulator walkthrough: upgrade, screenshots, light and dark, 360 dp, 200% font, keyboard and IME. |
+| AC-CS51 (H) | [R] An undated reminder shows the category's current name; [D] unknown: title only. |
+| AC-CS52 (H) | [R] A search result in another week keeps the completion dialog, delete and Clone, and reopens while completed tasks are hidden. |
+| AC-CS53 (H) | [D] With Show completed off a completed parent with open subtasks hides like any completed task. |
+| AC-CS54 (H) | [R] Planned today and Past planned day rows each show the task's current category icon and name (an unknown ID reads "Unknown category"); a rename or reassignment shows at once. The overview keeps its section 1 order (planned day, priority, time) and is not grouped or sorted by category. Review is grouped by week, then catalog position (unknown last), with live category names; ordinary Weekly rows show no category line. |
+| AC-CS55 (H) | [R] A delete confirmation that no longer matches the stored usage (tasks, completed tasks, series or drafts, from any source, with no row cap) writes nothing and returns `ImpactChanged`; the dialog shows the new impact and "The items using this category changed. Check and confirm again." and deletes only on a new tap. A category that becomes unused needs no replacement; one that becomes used needs one; a still-valid replacement is kept. |
+
 ## Release boundary
+
+V2 section 3 (AC-CS1 to AC-CS55) is a seventh change, implemented on the feature branch; its verification is recorded in the task audit 2026-12-13-v2-categories-search. Remaining: owner review of the P-42 defaults.
 
 v1 is ready when the acceptance criteria pass on Android, local persistence is verified on a device or emulator, and the user has reviewed the weekly workflow. No backend, web or AI feature is needed to meet this boundary. Milestone 1.1 is delivered; the owner's one-week trial follows it. Recorded: emulator acceptance for AC-18 to AC-33 and for AC-34 to AC-56 (except the host-only items named above). Lists (AC-57 to AC-77) are implemented as an owner-approved pre-trial addition; their verification is recorded in the task audit. Navigation, Checklists and week-bounded deadlines (AC-78 to AC-109) are implemented as a second owner-approved pre-trial change; verification is recorded in the task audit. The task flows (AC-TF1 to AC-TF44) are a third owner-requested change, implemented from the interactive prototype, and the planner shortcuts (AC-TF45 to AC-TF63) are a fourth; verification recorded so far is in the task audits. Remaining: owner review of the P-21, P-26, P-31, P-33 and P-34 defaults and of task decisions C-1 and C-4; not yet run for the task flows: API 32 and en-GB on Android 16; [TalkBack walkthrough passed on 2026-12-11](ANDROID_UI_VERIFICATION.md#talkback-walkthrough). V2 section 2 (AC-TA1 to AC-TA64) is a sixth change, implemented on the feature branch; its verification is recorded in the task audit 2026-12-12-v2-task-actions. Host tests, device acceptance classes and an emulator walkthrough are recorded; spoken TalkBack was not run. Remaining: owner review of the P-39 defaults.

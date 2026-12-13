@@ -8,10 +8,12 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.testTask
@@ -78,22 +80,37 @@ class NavigationSemanticsAcceptanceTest {
         tab(PlannerText.PROFILE).assertIsSelected()
         tab(PlannerText.WEEKLY).assertIsNotSelected()
         rule.onNodeWithText(PlannerText.PROFILE_NAME_FALLBACK).assertExists()
-        listOf(PlannerText.MENU_LISTS, PlannerText.MENU_HISTORY, PlannerText.MENU_REVIEW).forEach {
+        listOf(PlannerText.MENU_LISTS, PlannerText.MENU_HISTORY, PlannerText.MENU_REVIEW, PlannerText.MENU_CATEGORIES).forEach {
             rule.onNodeWithText(it).assertIsEnabled()
         }
-        listOf(PlannerText.MENU_CATEGORIES, PlannerText.MENU_PROFILE_SETTINGS, PlannerText.LOG_OUT).forEach {
+        listOf(PlannerText.MENU_PROFILE_SETTINGS, PlannerText.LOG_OUT).forEach {
             rule.onNodeWithText(it).assertIsNotEnabled()
         }
         captureScreen("navigation-profile-page")
     }
 
     @Test
-    fun tappingCategoriesProfileSettingsOrLogOutChangesNothing() {
+    fun categoriesOpensItsScreenAndBackReturnsToTheProfilePage() {
+        start()
+        openProfile()
+
+        rule.onNodeWithText(PlannerText.MENU_CATEGORIES).assertIsEnabled().performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithTag(PlannerTestTags.CATEGORY_LIST).assertExists()
+        rule.pressSystemBack()
+        rule.waitForIdle()
+        rule.onNodeWithText(PlannerText.PROFILE_NAME_FALLBACK).assertExists()
+        tab(PlannerText.PROFILE).assertIsSelected()
+    }
+
+    @Test
+    fun tappingProfileSettingsOrLogOutChangesNothing() {
         val fake = start()
         val observed = rule.onFake(fake) { observedWeeks.toList() }
         openProfile()
 
-        listOf(PlannerText.MENU_CATEGORIES, PlannerText.MENU_PROFILE_SETTINGS, PlannerText.LOG_OUT).forEach {
+        listOf(PlannerText.MENU_PROFILE_SETTINGS, PlannerText.LOG_OUT).forEach {
             rule.onNodeWithText(it).performClick()
             rule.waitForIdle()
             tab(PlannerText.PROFILE).assertIsSelected()

@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.testing.FakeTaskOperations
@@ -22,21 +25,21 @@ class WeeklyPlannerShowGuardTest {
     private val thisWeek = week("2026-12-07")
     private val nextWeek = thisWeek.next()
     private val tasks = FakeTaskOperations(clock)
-    private val target = testTask("target", weekStart = nextWeek, category = Category.FITNESS)
+    private val target = testTask("target", weekStart = nextWeek, category = TestCategories.FITNESS)
     private val other = testTask("other", weekStart = thisWeek)
 
     private fun TestScope.vm(): WeeklyPlannerViewModel {
         tasks.seed(target, other)
-        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
     }
 
     @Test
     fun showTaskInWeekIsIgnoredWhileAnEditorIsOpen() = runTest {
         val vm = vm()
         vm.selectTab(PlannerTab.Inbox)
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
 
-        vm.showTaskInWeek(nextWeek, Category.FITNESS, target.id)
+        vm.showTaskInWeek(nextWeek, TestCategories.FITNESS.id, target.id)
         runCurrent()
 
         assertEquals(PlannerDestination.Inbox, vm.uiState.destination)
@@ -50,7 +53,7 @@ class WeeklyPlannerShowGuardTest {
         val vm = vm()
         vm.selectTab(PlannerTab.Inbox)
 
-        vm.showTaskInWeek(nextWeek, Category.FITNESS, target.id)
+        vm.showTaskInWeek(nextWeek, TestCategories.FITNESS.id, target.id)
         runCurrent()
 
         assertEquals(PlannerDestination.Week, vm.uiState.destination)
@@ -61,7 +64,7 @@ class WeeklyPlannerShowGuardTest {
     @Test
     fun aSavedToWeekMessagesShowIsIgnoredWhileAnEditorIsOpenAndTheMessageIsConsumed() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.FITNESS)
+        vm.startNewTask(TestCategories.FITNESS.id)
         vm.updateTitle("New")
         vm.moveEditorToNextWeek()
         vm.save()

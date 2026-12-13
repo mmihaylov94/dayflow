@@ -1,5 +1,6 @@
 package app.dayflow.task
 
+import app.dayflow.testing.TestCategories
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -13,10 +14,10 @@ class TaskTest {
 
     private val created = Instant.parse("2026-12-07T09:00:00Z")
 
-    private fun task(category: Category = Category.EVENTS, completedAt: Instant? = null) = Task(
+    private fun task(category: Category = TestCategories.EVENTS, completedAt: Instant? = null) = Task(
         id = TaskId("00000000-0000-4000-8000-000000000001"),
         title = "Concert",
-        category = category,
+        categoryId = category.id,
         notes = null,
         weekStart = WeekStart.containing(LocalDate.parse("2026-12-07")),
         createdAt = created,
@@ -32,8 +33,8 @@ class TaskTest {
 
     @Test
     fun categoryIdExposesCatalogId() {
-        assertEquals("personal_development", task(category = Category.PERSONAL_DEVELOPMENT).categoryId)
-        Category.entries.forEach { category -> assertEquals(category.id, task(category = category).categoryId) }
+        assertEquals("personal_development", task(category = TestCategories.PERSONAL_DEVELOPMENT).categoryId.value)
+        TestCategories.all.forEach { category -> assertEquals(category.id, task(category = category).categoryId) }
     }
 
     @Test

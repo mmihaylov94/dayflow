@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.DeadlineChoice
@@ -49,7 +50,7 @@ class TaskScheduleV2RepositoryTest {
         priority: TaskPriority = TaskPriority.MEDIUM,
         reminder: String? = null,
         repeat: RepeatSchedule? = null,
-        category: Category = Category.WORK_TASKS,
+        category: Category = TestCategories.WORK_TASKS,
     ) = TaskDraft(
         title = title,
         categoryId = category.id,
@@ -206,7 +207,7 @@ class TaskScheduleV2RepositoryTest {
         harness.create(draft(title = "e-undated-high", priority = TaskPriority.HIGH))
         val done = harness.create(draft(title = "f-done-earliest", due = "2026-12-07", priority = TaskPriority.HIGH))
         repository.completeTask(done.id)
-        harness.create(draft(title = "g-other-category", due = "2026-12-07", category = Category.FITNESS))
+        harness.create(draft(title = "g-other-category", due = "2026-12-07", category = TestCategories.FITNESS))
 
         assertEquals(
             listOf(

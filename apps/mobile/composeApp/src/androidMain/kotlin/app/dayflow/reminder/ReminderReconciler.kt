@@ -1,6 +1,7 @@
 package app.dayflow.reminder
 
 import app.dayflow.data.TaskRepository
+import app.dayflow.task.CategoryId
 import app.dayflow.task.MAX_HORIZON_DAYS
 import app.dayflow.task.MISSED_REMINDER_WINDOW
 import app.dayflow.task.ReconcileReason
@@ -38,9 +39,13 @@ internal val DAILY_WAKE_TIME = LocalTime(0, 5)
  * was completed and then reopened after its reminder time from firing, even when no check saw it completed and an
  * inexact alarm is still pending. Edits, moves and other changes after the reminder time do not suppress a late
  * delivery (F1-1).
+ *
+ * An undated reminder's text is its category's current name, looked up through [categoryName] when it is posted
+ * (AC-CS51), so a rename shows on the next notification; null (the category is not in the catalog) posts the title only.
  */
 class ReminderReconciler(
     private val repository: TaskRepository,
+    private val categoryName: suspend (CategoryId) -> String?,
     private val store: ScheduledReminderStore,
     private val alarms: ReminderAlarms,
     private val notifications: ReminderNotifications,
@@ -132,8 +137,10 @@ class ReminderReconciler(
     private fun isDeliverable(task: Task, at: Instant, now: Instant): Boolean =
         !task.isCompleted && now - at <= MISSED_REMINDER_WINDOW && task.reopenedAt.let { it == null || it <= at }
 
-    private fun post(task: Task, at: Instant, now: Instant, zone: TimeZone) {
-        notifications.post(task, now.toLocalDateTime(zone).date, shownAt = at)
+    private suspend fun post(task: Task, at: Instant, now: Instant, zone: TimeZone) {
+        // Only an undated reminder shows its category; a dated one shows its planned label and needs no lookup.
+        val name = if (task.dueDate == null) categoryName(task.categoryId) else null
+        notifications.post(task, name, now.toLocalDateTime(zone).date, shownAt = at)
         store.markDelivered(task.id, checkNotNull(task.reminderAt))
     }
 

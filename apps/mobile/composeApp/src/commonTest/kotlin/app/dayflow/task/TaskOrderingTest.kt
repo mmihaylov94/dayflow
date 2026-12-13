@@ -1,5 +1,6 @@
 package app.dayflow.task
 
+import app.dayflow.testing.TestCategories
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Instant
@@ -14,13 +15,13 @@ class TaskOrderingTest {
 
     private fun task(
         id: String,
-        category: Category = Category.WORK_TASKS,
+        category: Category = TestCategories.WORK_TASKS,
         createdMinute: Int = 0,
         completedMinute: Int? = null,
     ) = Task(
         id = TaskId(id),
         title = "Task $id",
-        category = category,
+        categoryId = category.id,
         notes = null,
         weekStart = week,
         createdAt = at(createdMinute),
@@ -28,16 +29,16 @@ class TaskOrderingTest {
         completedAt = completedMinute?.let(::at),
     )
 
-    private fun List<Task>.ids() = sortedWith(TaskDisplayOrder).map { it.id.value }
+    private fun List<Task>.ids() = sortedWith(taskDisplayOrder(TestCategories.all.categoryPositions())).map { it.id.value }
 
     @Test
     fun ordersByCategoryCatalogOrder() {
-        val tasks = Category.entries.reversed().mapIndexed { index, category ->
+        val tasks = TestCategories.all.reversed().mapIndexed { index, category ->
             task(id = "id-${category.id}", category = category, createdMinute = index)
         }
         assertEquals(
-            Category.entries.map { it },
-            tasks.sortedWith(TaskDisplayOrder).map { it.category },
+            TestCategories.all.map { it.id },
+            tasks.sortedWith(taskDisplayOrder(TestCategories.all.categoryPositions())).map { it.categoryId },
         )
     }
 
@@ -46,7 +47,7 @@ class TaskOrderingTest {
         val tasks = listOf(
             task("a", createdMinute = 0, completedMinute = 5),
             task("b", createdMinute = 10),
-            task("c", category = Category.EVENTS, createdMinute = 1),
+            task("c", category = TestCategories.EVENTS, createdMinute = 1),
         )
         assertEquals(listOf("b", "a", "c"), tasks.ids())
     }
@@ -93,12 +94,12 @@ class TaskOrderingTest {
     @Test
     fun orderIsIndependentOfInputOrder() {
         val tasks = listOf(
-            task("1", Category.FITNESS, createdMinute = 3),
-            task("2", Category.WORK_TASKS, createdMinute = 5, completedMinute = 6),
-            task("3", Category.WORK_TASKS, createdMinute = 5),
-            task("4", Category.WORK_TASKS, createdMinute = 5),
-            task("5", Category.SHOPPING, createdMinute = 0, completedMinute = 1),
-            task("6", Category.SHOPPING, createdMinute = 9),
+            task("1", TestCategories.FITNESS, createdMinute = 3),
+            task("2", TestCategories.WORK_TASKS, createdMinute = 5, completedMinute = 6),
+            task("3", TestCategories.WORK_TASKS, createdMinute = 5),
+            task("4", TestCategories.WORK_TASKS, createdMinute = 5),
+            task("5", TestCategories.SHOPPING, createdMinute = 0, completedMinute = 1),
+            task("6", TestCategories.SHOPPING, createdMinute = 9),
         )
         val expected = listOf("3", "4", "2", "1", "6", "5")
         val permutations = listOf(

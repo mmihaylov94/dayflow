@@ -5,6 +5,7 @@ import app.dayflow.lists.ListId
 import app.dayflow.lists.ListItemId
 import app.dayflow.reminder.NotificationAccess
 import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
@@ -54,11 +55,6 @@ data class WeeklyPlannerUiState(
     val message: PlannerMessage?,
     /** Whether the Add task button's category chooser is showing. */
     val isCategoryChooserOpen: Boolean,
-    /**
-     * Expansion choices the user made with a category header's toggle, per week, for the ViewModel's lifetime (A-01).
-     * A category without an entry follows the default rule; see [isExpanded].
-     */
-    val expansionChoices: Map<WeekStart, Map<Category, Boolean>>,
     /** A saved task the weekly list should scroll into view; cleared by its id, by selecting another week or by toggling a category. */
     val pendingReveal: RevealRequest?,
     /** The weekly list's delete confirmation (swipe right to left); null while hidden. */
@@ -141,6 +137,25 @@ data class WeeklyPlannerUiState(
      * by a date change and never stored, so a new process shows it expanded.
      */
     val isDueTodayCollapsed: Boolean = false,
+    /**
+     * The category catalog in position order (V2 section 3), observed for the ViewModel's lifetime: Weekly's groups, the
+     * chooser, the editor's dropdown and every category name and icon come from it; an id not in it shows as
+     * "Unknown category" (AC-CS14). Empty until the first emission.
+     */
+    val categories: List<Category> = emptyList(),
+    /**
+     * The shared Show completed preference (V2 section 3, AC-CS34 to AC-CS36): stored, true when nothing is stored.
+     * While false, Weekly's category groups and the Backlog draw no completed rows (counts, the overview, History and
+     * Review are unchanged).
+     */
+    val showCompleted: Boolean = true,
+    /**
+     * The collapsed categories by id (AC-CS40): stored, shared by every week, default expanded; independent of the
+     * overview's own toggles (AC-CS43).
+     */
+    val collapsedCategories: Set<CategoryId> = emptySet(),
+    val hiddenCompletion: HiddenCompletionAnnouncement? = null,
+    val isCatalogLoaded: Boolean = true,
 ) {
     /** Whether [task]'s row shows the small bell: an unfinished task whose reminder is after [reminderNow]. */
     fun showsReminderBell(task: Task): Boolean = task.hasUpcomingReminder(reminderNow)
@@ -155,22 +170,20 @@ data class WeeklyPlannerUiState(
     /** Whether [id] has a completion or delete in flight; its checkbox and swipes are off meanwhile. */
     fun isTaskPending(id: TaskId): Boolean = id in pendingCompletion || id in pendingDeletion
 
-    /** The choice recorded for [category] in the selected week, or null when it follows the default rule. */
-    fun recordedExpansion(category: Category): Boolean? = expansionChoices[selectedWeek]?.get(category)
+    /** The stored choice for [category]: false while it is collapsed, null while it is expanded (the default). */
+    fun recordedExpansion(category: CategoryId): Boolean? = if (category in collapsedCategories) false else null
 
-    /** Whether [category]'s tasks are shown in the selected week (U-06): the recorded choice, else "has tasks". */
-    fun isExpanded(category: Category): Boolean {
-        val group = (content as? WeekContent.Loaded)?.groups?.firstOrNull { it.category == category }
-        return recordedExpansion(category) ?: (group?.tasks?.isNotEmpty() == true)
-    }
+    /** Whether [category]'s tasks are shown, on every week (AC-CS40): expanded unless collapsed. */
+    fun isExpanded(category: CategoryId): Boolean = category !in collapsedCategories
 }
 
 /**
  * The screens the planner shows under the editor. [Week], [Inbox] and [Profile] are the bottom bar's tabs; [Review],
- * [History] and [Lists] open from the Profile page and Back returns to it (prototype `closePage`). [Lists] is drawn from
- * the lists ViewModel's own state; the planner only records that it shows.
+ * [History], [Lists] and [Categories] open from the Profile page and Back returns to it (prototype `closePage`). [Lists]
+ * is drawn from the lists ViewModel's own state; the planner only records that it shows. [Search] (V2 section 3) opens
+ * from Weekly or the Backlog, the last list tab ([WeeklyPlannerUiState.listTab]), and Back returns there.
  */
-enum class PlannerDestination { Week, Inbox, Profile, Review, History, Lists }
+enum class PlannerDestination { Week, Inbox, Profile, Review, History, Lists, Search, Categories }
 
 /** The bottom bar's tabs, in bar order: Backlog, Weekly, Profile (AC-TF9). Weekly is home. */
 enum class PlannerTab(val destination: PlannerDestination) {
@@ -179,14 +192,18 @@ enum class PlannerTab(val destination: PlannerDestination) {
     Profile(PlannerDestination.Profile),
 }
 
-/** The tab [this] destination belongs to: its own, or Profile for the screens opened from the Profile page. */
-val PlannerDestination.tab: PlannerTab
-    get() = when (this) {
-        PlannerDestination.Week -> PlannerTab.Week
-        PlannerDestination.Inbox -> PlannerTab.Inbox
-        PlannerDestination.Profile, PlannerDestination.Review, PlannerDestination.History, PlannerDestination.Lists ->
-            PlannerTab.Profile
-    }
+/**
+ * The tab [this] destination belongs to: its own; Profile for the screens opened from the Profile page; and for Search,
+ * which opens only from Weekly or the Backlog, [listTab] (its origin, [WeeklyPlannerUiState.listTab]).
+ */
+fun PlannerDestination.tab(listTab: PlannerTab): PlannerTab = when (this) {
+    PlannerDestination.Week -> PlannerTab.Week
+    PlannerDestination.Inbox -> PlannerTab.Inbox
+    PlannerDestination.Search -> listTab
+    PlannerDestination.Profile, PlannerDestination.Review, PlannerDestination.History, PlannerDestination.Lists,
+    PlannerDestination.Categories,
+    -> PlannerTab.Profile
+}
 
 /** What the week picker's confirm button does; it also names the button ([PlannerText.SHOW_WEEK] or "Use week"). */
 enum class WeekPickerPurpose {
@@ -228,6 +245,12 @@ data class TaskDetailState(
  * ". Task completed" or ". Task reopened" when [parentCompleted] is non-null (the parent's state changed; null means
  * it did not). [id] is unique per announcement.
  */
+/**
+ * A one-shot polite "{title} completed" after a completion stored while Show completed is off on Weekly or the Backlog,
+ * where the row then leaves the list (plan section 9, repair round 1 Minor 1). [id] is unique per announcement.
+ */
+data class HiddenCompletionAnnouncement(val id: Long, val text: String)
+
 data class TickAnnouncement(val id: Long, val title: String, val checked: Boolean, val parentCompleted: Boolean?)
 
 /**
@@ -336,7 +359,14 @@ sealed interface WeekContent {
     data class Failed(override val week: WeekStart) : WeekContent
 }
 
-data class CategoryGroup(val category: Category, val tasks: List<Task>)
+/**
+ * One Weekly group: a catalog [category] and its tasks, or the trailing "Unknown category" group
+ * ([UnknownCategoryGroup], [isUnknown]) of tasks whose category id is not in the catalog (AC-CS14).
+ */
+data class CategoryGroup(val category: Category, val tasks: List<Task>) {
+    /** Whether this is the trailing group of tasks whose category is not in the catalog. */
+    val isUnknown: Boolean get() = category.id == UnknownCategoryGroup.id
+}
 
 /** The due overview's data, independent of the selected week. */
 sealed interface DueOverviewState {
@@ -361,6 +391,7 @@ data class FieldFocusRequest(val id: Long, val field: TaskInputField)
 
 /**
  * The editor's values. A new task always starts with a category (category-first creation, D-27, superseding D-24).
+ * [category] is a stable category id (V2 section 3); null means none is chosen, which validation reports as missing.
  * A non-null [repeat] needs a [week] (the deadline is optional, D-67); [RepeatRule.WEEKLY] is "Once per week" and
  * [RepeatRule.WEEKDAYS] "Choose days" with [weekdays], which are kept while another repeat is chosen so switching back
  * restores them. A [dueDate] must fall inside a non-null [week] (section 9, except a grandfathered stored mismatch). A
@@ -379,7 +410,7 @@ data class FieldFocusRequest(val id: Long, val field: TaskInputField)
  */
 data class EditorFields(
     val title: String,
-    val category: Category,
+    val category: CategoryId?,
     val notes: String,
     val week: WeekStart?,
     val dueDate: LocalDate? = null,
@@ -623,6 +654,11 @@ data class TaskEditorState(
      * across a failed Save, so Retry converts.
      */
     val conversion: ConversionSource? = null,
+    /**
+     * The unknown category id cleared from [fields] (AC-CS14). The recoverable draft keeps storing it while no category
+     * is chosen, so edits made meanwhile survive process death; the restore clears it again (repair round 1, Minor 4).
+     */
+    val clearedCategory: CategoryId? = null,
 ) {
     /**
      * Whether the "Subtask removed" bar with Undo shows (AC-TF57): something was removed, the checklist has loaded and the
@@ -657,7 +693,7 @@ data class TaskEditorState(
         val isChecklist = fields.contentMode == TaskContentMode.CHECKLIST
         return TaskDraft(
             title = fields.title,
-            categoryId = fields.category.id,
+            categoryId = fields.category,
             notes = if (isChecklist) null else fields.notes,
             weekStart = fields.week,
             dueDate = fields.dueDate,
@@ -714,7 +750,10 @@ data class TaskEditorState(
         get() {
             if (!showValidation) return emptyList()
             val local = localErrors()
-            return local.ifEmpty { rejectedErrors }
+            // AC-CS14: a category cleared because it no longer exists says so instead of "Choose a category."
+            val unknown = rejectedErrors.firstOrNull { it is TaskInputError.CategoryUnknown }
+            val shown = if (unknown == null) local else local.map { if (it == TaskInputError.CategoryMissing) unknown else it }
+            return shown.ifEmpty { rejectedErrors }
         }
 
     /**
@@ -801,8 +840,23 @@ sealed interface PlannerMessage {
     ) : PlannerMessage
 
     /** Action: Show, which selects [week], expands [category] there and reveals [taskId]. */
-    data class SavedToWeek(override val id: Long, val week: WeekStart, val taskId: TaskId, val category: Category) :
+    data class SavedToWeek(override val id: Long, val week: WeekStart, val taskId: TaskId, val category: CategoryId) :
         PlannerMessage
+
+    /**
+     * "Saved to {categoryName}." (AC-CS42): a save into a collapsed category on the viewed week, which stays collapsed.
+     * Action: Show, which expands [category] (a stored choice) and reveals [taskId].
+     */
+    data class SavedToCategory(
+        override val id: Long,
+        val week: WeekStart,
+        val taskId: TaskId,
+        val category: CategoryId,
+        val categoryName: String,
+    ) : PlannerMessage
+
+    /** "Couldn't save this setting." A Show completed or collapse write failed and was reverted. No action. */
+    data class SettingNotSaved(override val id: Long) : PlannerMessage
 
     /** "Saved to Backlog." Action: Show, which opens the Backlog. */
     data class SavedToInbox(override val id: Long, val taskId: TaskId) : PlannerMessage

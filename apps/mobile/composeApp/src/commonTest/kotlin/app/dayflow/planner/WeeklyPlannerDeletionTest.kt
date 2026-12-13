@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.Task
@@ -31,12 +34,12 @@ class WeeklyPlannerDeletionTest {
     private val thisWeek = week("2026-12-07")
     private val tasks = FakeTaskOperations(clock)
     private val task = testTask("a", title = "Buy milk", weekStart = thisWeek, notes = "Two litres")
-    private val other = testTask("b", title = "Call venue", category = Category.EVENTS, weekStart = thisWeek)
+    private val other = testTask("b", title = "Call venue", category = TestCategories.EVENTS, weekStart = thisWeek)
 
     /** A view model over the fake seeded with [task] and any [extra] tasks. */
     private fun TestScope.loadedViewModel(vararg extra: Task): WeeklyPlannerViewModel {
         tasks.seed(task, *extra)
-        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
     }
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
@@ -67,7 +70,7 @@ class WeeklyPlannerDeletionTest {
     fun onlyAnExistingTaskCanBeDeletedFromTheEditor() = runTest {
         val vm = loadedViewModel()
 
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         assertFalse(vm.editor.canDelete)
         vm.requestDeleteFromEditor()
         assertFalse(vm.editor.isConfirmingDelete)
@@ -147,7 +150,7 @@ class WeeklyPlannerDeletionTest {
         vm.save()
         vm.updateTitle("Another title")
         vm.updateNotes("Another notes")
-        vm.selectCategory(Category.FITNESS)
+        vm.selectCategory(TestCategories.FITNESS.id)
         vm.moveEditorToNextWeek()
         vm.openEditorWeekPicker()
         vm.toggleMore()
@@ -541,7 +544,7 @@ class WeeklyPlannerDeletionTest {
     @Test
     fun listDeleteIsIgnoredWhileTheEditorIsOpen() = runTest {
         val vm = loadedViewModel(other)
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
 
         vm.requestDelete(vm.shown())
         assertNull(vm.uiState.deleteConfirmation)
@@ -589,10 +592,10 @@ class WeeklyPlannerDeletionTest {
         assertTrue(PlannerRow.EmptyWeek in rows)
         assertTrue(vm.loaded().isEmpty)
         val headers = rows.filterIsInstance<PlannerRow.Header>()
-        assertEquals(Category.entries, headers.map { it.category })
+        assertEquals(TestCategories.all, headers.map { it.category })
         assertTrue(headers.all { it.completedCount == 0 && it.totalCount == 0 })
         assertEquals("0/0", PlannerText.countText(vm.workTasksHeader().completedCount, vm.workTasksHeader().totalCount))
-        assertFalse(vm.workTasksHeader().isExpanded)
+        assertTrue(vm.workTasksHeader().isExpanded, "V2 section 3: every category starts expanded (AC-CS41)")
     }
 
     @Test
@@ -611,17 +614,18 @@ class WeeklyPlannerDeletionTest {
     @Test
     fun listDeleteLeavesTheWeekAndExpansionChoicesUnchanged() = runTest {
         val vm = loadedViewModel(other)
-        vm.toggleCategory(Category.FITNESS)
-        vm.toggleCategory(Category.EVENTS)
+        vm.toggleCategory(TestCategories.FITNESS.id)
+        vm.toggleCategory(TestCategories.EVENTS.id)
+        runCurrent()
         val week = vm.uiState.selectedWeek
-        val choices = vm.uiState.expansionChoices
+        val choices = vm.uiState.collapsedCategories
         assertTrue(choices.isNotEmpty())
 
         vm.requestDelete(vm.shown())
         assertEquals(week, vm.uiState.selectedWeek)
-        assertEquals(choices, vm.uiState.expansionChoices)
+        assertEquals(choices, vm.uiState.collapsedCategories)
         vm.dismissDelete()
-        assertEquals(choices, vm.uiState.expansionChoices)
+        assertEquals(choices, vm.uiState.collapsedCategories)
 
         vm.deleteFromList()
         runCurrent()
@@ -630,16 +634,17 @@ class WeeklyPlannerDeletionTest {
 
         assertTrue(vm.shownTasks().isEmpty())
         assertEquals(week, vm.uiState.selectedWeek)
-        assertEquals(choices, vm.uiState.expansionChoices)
-        assertTrue(vm.uiState.isExpanded(Category.FITNESS))
+        assertEquals(choices, vm.uiState.collapsedCategories)
+        // V2 section 3: categories start expanded and the toggle above collapsed FITNESS (stored, AC-CS41).
+        assertFalse(vm.uiState.isExpanded(TestCategories.FITNESS.id))
     }
 
     @Test
     fun editorDeleteLeavesTheWeekAndExpansionChoicesUnchanged() = runTest {
         val vm = loadedViewModel()
-        vm.toggleCategory(Category.FITNESS)
+        vm.toggleCategory(TestCategories.FITNESS.id)
         val week = vm.uiState.selectedWeek
-        val choices = vm.uiState.expansionChoices
+        val choices = vm.uiState.collapsedCategories
 
         vm.startEditingTask()
         vm.deleteFromEditor()
@@ -647,7 +652,7 @@ class WeeklyPlannerDeletionTest {
 
         assertNull(vm.uiState.editor)
         assertEquals(week, vm.uiState.selectedWeek)
-        assertEquals(choices, vm.uiState.expansionChoices)
+        assertEquals(choices, vm.uiState.collapsedCategories)
     }
 
     @Test
@@ -1223,5 +1228,5 @@ class WeeklyPlannerDeletionTest {
     }
 
     private fun WeeklyPlannerViewModel.workTasksHeader(): PlannerRow.Header =
-        uiState.plannerRows().filterIsInstance<PlannerRow.Header>().single { it.category == Category.WORK_TASKS }
+        uiState.plannerRows().filterIsInstance<PlannerRow.Header>().single { it.category == TestCategories.WORK_TASKS }
 }

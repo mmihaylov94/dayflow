@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.lists.ItemAdded
 import app.dayflow.lists.ItemList
 import app.dayflow.lists.ListCreated
@@ -97,7 +98,7 @@ internal class ListHarness(start: Instant = Instant.parse("2026-12-05T09:00:00Z"
     suspend fun task(
         title: String,
         week: WeekStart? = weekOf("2026-12-07"),
-        category: Category = Category.RANDOM,
+        category: Category = TestCategories.RANDOM,
         notes: String? = null,
         due: String? = null,
     ): Task = assertIs<TaskCreated>(

@@ -1,5 +1,6 @@
 package app.dayflow.acceptance
 
+import app.dayflow.testing.TestCategories
 import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -94,8 +95,8 @@ class PlannerShortcutsAcceptanceTest {
     private val header get() = rule.onNodeWithTag(PlannerTestTags.WEEK_HEADER)
     private val panel get() = rule.onNodeWithTag(PlannerTestTags.PLANNER_PANEL)
 
-    private fun alpha() = testTask("alpha", title = "Alpha task", category = Category.WORK_TASKS, weekStart = current)
-    private fun bravo() = testTask("bravo", title = "Bravo task", category = Category.WORK_TASKS, weekStart = current)
+    private fun alpha() = testTask("alpha", title = "Alpha task", category = TestCategories.WORK_TASKS, weekStart = current)
+    private fun bravo() = testTask("bravo", title = "Bravo task", category = TestCategories.WORK_TASKS, weekStart = current)
     private fun dueOnly() = testTask("due", title = "Due only task", weekStart = current.previous(), dueDate = today)
 
     private fun start(fake: FakeTaskOperations = FakeTaskOperations().apply { seed(alpha(), bravo(), dueOnly()) }): FakeTaskOperations {
@@ -152,7 +153,7 @@ class PlannerShortcutsAcceptanceTest {
     private fun centreYOfDescription(description: String) = rule.onNodeWithContentDescription(description).windowBounds().center.y
 
     private fun workHeading(completed: Int, total: Int) =
-        PlannerText.categoryHeaderLabel(Category.WORK_TASKS, completed, total)
+        PlannerText.categoryHeaderLabel(TestCategories.WORK_TASKS, completed, total)
 
     private fun weeklyTab() = rule.onNode(isSelectable() and hasText(PlannerText.WEEKLY))
 
@@ -226,7 +227,7 @@ class PlannerShortcutsAcceptanceTest {
         assertShowsWeek(current.next())
         assertEquals(current.next(), observed(fake).last())
         swipePanel(
-            windowY = centreYOfDescription(PlannerText.categoryHeaderLabel(Category.WORK_TASKS, 0, 0)),
+            windowY = centreYOfDescription(PlannerText.categoryHeaderLabel(TestCategories.WORK_TASKS, 0, 0)),
             dx = 160f,
             startFraction = 0.4f,
         )

@@ -41,9 +41,11 @@ class ReminderNotifications(
      * Posts [task]'s reminder. Title: the task title. Text: its planned label relative to [today] when it has a planned
      * day, with its planned time when set (B18: "Planned today · 09:00", "Planned Fri 11 Dec", "Past planned day · 4
      * Dec"), the date in the configuration's current locale (F001 FU3) and the time on the device's 12- or 24-hour clock;
-     * otherwise its category name. [shownAt] is the reminder time shown on the notification.
+     * otherwise [categoryName], the category's current catalog name (AC-CS51). A null [categoryName] (the category is not
+     * in the catalog) posts a title-only notification with no text (agent default). [shownAt] is the reminder time shown
+     * on the notification.
      */
-    fun post(task: Task, today: LocalDate, shownAt: Instant) {
+    fun post(task: Task, categoryName: String?, today: LocalDate, shownAt: Instant) {
         ensureChannel()
         val content = PendingIntent.getActivity(
             context,
@@ -54,11 +56,11 @@ class ReminderNotifications(
         val is24Hour = android.text.format.DateFormat.is24HourFormat(context)
         val text = task.dueDate?.let {
             formatPlannedLabel(it, task.plannedTime, today, completed = false, AndroidTaskDateFormat(currentLocale()), is24Hour)
-        } ?: task.category.displayName
+        } ?: categoryName
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(smallIcon)
             .setContentTitle(task.title)
-            .setContentText(text)
+            .apply { if (text != null) setContentText(text) }
             .setCategory(Notification.CATEGORY_REMINDER)
             .setWhen(shownAt.toEpochMilliseconds())
             .setShowWhen(true)

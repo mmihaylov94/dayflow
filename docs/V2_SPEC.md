@@ -36,6 +36,8 @@ Keep the weekly planner as home, offline on Android. Preserve [v1.1 behavior](V1
 
 ## 3. Categories, search and visibility
 
+**Status:** implemented on the feature branch (D-99 to D-108, schema v12, P-41; acceptance AC-CS1 to AC-CS55 in [V1_SPEC](V1_SPEC.md)). Verification is recorded in the task audit 2026-12-13-v2-categories-search. The agent defaults are listed in P-42 for owner review.
+
 **Scope (#4, #7, #12, #16).** Enable category management, task search and filters. Persist Show completed and category expansion across closing and reopening the app.
 
 **Defaults**

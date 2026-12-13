@@ -1,12 +1,23 @@
 package app.dayflow.data
 
+import app.dayflow.task.CategoryId
 import app.dayflow.task.Task
 
 /**
- * Every table a task row and its repeat end read (`TASK_WITH_SERIES` and [TaskDao.findActivePieces]): what an
- * observed task read re-runs on, in [TaskRepository] and [ListRepository].
+ * Every table a task row, its repeat end and its category order read (`TASK_WITH_SERIES`, [TaskDao.findActivePieces]
+ * and [CategoryDao.findAll]): what an observed task read re-runs on, in [TaskRepository] and [ListRepository]. A
+ * category reorder or delete re-sorts and re-reads every observed list (V2 section 3).
  */
-internal val TASK_READ_TABLES = arrayOf("tasks", "task_series", "task_checklist_items")
+internal val TASK_READ_TABLES = arrayOf("tasks", "task_series", "task_checklist_items", "categories")
+
+/**
+ * Each category id's catalog position, read inside the caller's transaction so it matches the task rows read with it;
+ * an id not in the catalog sorts last ([Int.MAX_VALUE]).
+ */
+internal suspend fun CategoryDao.readPositions(): (CategoryId) -> Int {
+    val positions = findAll().associate { it.id to it.position }
+    return { id -> positions[id.value] ?: Int.MAX_VALUE }
+}
 
 /** Chains per [TaskDao.findActivePieces] call, well under SQLite's bound-parameter limit. */
 private const val CHAINS_PER_QUERY = 500

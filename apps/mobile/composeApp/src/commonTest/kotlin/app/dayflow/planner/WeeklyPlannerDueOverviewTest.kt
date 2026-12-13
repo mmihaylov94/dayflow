@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.Task
@@ -29,7 +32,7 @@ class WeeklyPlannerDueOverviewTest {
     private val nextWeek = thisWeek.next()
     private val tasks = FakeTaskOperations(clock)
 
-    private fun TestScope.viewModel() = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope)
+    private fun TestScope.viewModel() = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope)
 
     private fun date(text: String) = LocalDate.parse(text)
 
@@ -39,7 +42,7 @@ class WeeklyPlannerDueOverviewTest {
         week: WeekStart = thisWeek,
         createdMinute: Int = 0,
         completed: Boolean = false,
-        category: Category = Category.WORK_TASKS,
+        category: Category = TestCategories.WORK_TASKS,
     ): Task = testTask(
         id,
         category = category,
@@ -137,12 +140,12 @@ class WeeklyPlannerDueOverviewTest {
         assertEquals(listOf<PlannerRow>(PlannerRow.OverdueHeader(1, isExpanded = false)), vm.rows().dueRows())
 
         val other = FakeTaskOperations(clock).apply { seed(due("t1", "2026-12-09")) }
-        val onlyToday = WeeklyPlannerViewModel(other, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope)
+        val onlyToday = WeeklyPlannerViewModel(other, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope)
         runCurrent()
         assertTrue(onlyToday.rows().dueRows().none { it is PlannerRow.OverdueHeader })
         assertEquals(PlannerRow.DueTodayHeader(1), onlyToday.rows().first())
 
-        val empty = WeeklyPlannerViewModel(FakeTaskOperations(clock), clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope)
+        val empty = WeeklyPlannerViewModel(FakeTaskOperations(clock), clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope)
         runCurrent()
         assertEquals(emptyList(), empty.rows().dueRows())
         assertEquals(PlannerRow.EmptyWeek, empty.rows().first())
@@ -171,19 +174,19 @@ class WeeklyPlannerDueOverviewTest {
 
     @Test
     fun aTaskAssignedToNextWeekAndDueTodayIsInTheOverviewButNotInThisWeeksCounts() = runTest {
-        val crossWeek = due("cross", "2026-12-09", week = nextWeek, category = Category.FITNESS)
-        tasks.seed(crossWeek, testTask("plain", weekStart = thisWeek, category = Category.FITNESS))
+        val crossWeek = due("cross", "2026-12-09", week = nextWeek, category = TestCategories.FITNESS)
+        tasks.seed(crossWeek, testTask("plain", weekStart = thisWeek, category = TestCategories.FITNESS))
         val vm = viewModel()
         runCurrent()
 
         assertEquals(listOf(crossWeek), vm.overview().dueToday)
-        val fitness = vm.loaded().groups.single { it.category == Category.FITNESS }
+        val fitness = vm.loaded().groups.single { it.category == TestCategories.FITNESS }
         assertEquals(1, fitness.totalCount)
         assertEquals(listOf("plain"), fitness.tasks.map { it.id.value })
 
         vm.showNextWeek()
         runCurrent()
-        val nextFitness = vm.loaded().groups.single { it.category == Category.FITNESS }
+        val nextFitness = vm.loaded().groups.single { it.category == TestCategories.FITNESS }
         assertEquals(listOf(crossWeek), nextFitness.tasks)
         assertEquals(1, nextFitness.totalCount)
         assertEquals(emptyList(), vm.rows().dueRows())
@@ -191,7 +194,7 @@ class WeeklyPlannerDueOverviewTest {
 
     @Test
     fun completingFromTheOverviewMakesOneStorageCallAndUpdatesBothPlaces() = runTest {
-        val crossWeek = due("cross", "2026-12-09", week = nextWeek, category = Category.FITNESS)
+        val crossWeek = due("cross", "2026-12-09", week = nextWeek, category = TestCategories.FITNESS)
         tasks.seed(crossWeek)
         val vm = viewModel()
         runCurrent()
@@ -204,7 +207,7 @@ class WeeklyPlannerDueOverviewTest {
         assertEquals(emptyList(), vm.overview().dueToday)
         vm.showNextWeek()
         runCurrent()
-        val group = vm.loaded().groups.single { it.category == Category.FITNESS }
+        val group = vm.loaded().groups.single { it.category == TestCategories.FITNESS }
         assertEquals(1, group.completedCount)
         assertTrue(group.tasks.single().isCompleted)
         assertEquals(1, tasks.completeCalls)

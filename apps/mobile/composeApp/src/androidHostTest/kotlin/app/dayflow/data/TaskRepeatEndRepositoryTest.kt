@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.Category
 import app.dayflow.task.RepeatEnd
@@ -56,7 +57,7 @@ class TaskRepeatEndRepositoryTest {
         reminder: String? = null,
     ) = TaskDraft(
         title = title,
-        categoryId = Category.FITNESS.id,
+        categoryId = TestCategories.FITNESS.id,
         notes = null,
         weekStart = weekOf(week),
         dueDate = due?.let(::date),
@@ -68,7 +69,7 @@ class TaskRepeatEndRepositoryTest {
     /** The draft that re-saves [task] as it is: its fields, repeat and repeat end. */
     private fun same(task: Task): TaskDraft = TaskDraft(
         title = task.title,
-        categoryId = task.category.id,
+        categoryId = task.categoryId,
         notes = task.notes,
         weekStart = task.weekStart,
         dueDate = task.dueDate,

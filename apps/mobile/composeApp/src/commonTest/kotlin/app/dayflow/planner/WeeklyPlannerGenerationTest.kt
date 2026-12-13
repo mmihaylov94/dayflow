@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
@@ -33,7 +36,7 @@ class WeeklyPlannerGenerationTest {
     private val tasks = FakeTaskOperations(clock)
     private var zone: TimeZone = TimeZone.UTC
 
-    private fun TestScope.viewModel() = WeeklyPlannerViewModel(tasks, clock, { zone }, FakeEditorDraftStore(), backgroundScope)
+    private fun TestScope.viewModel() = WeeklyPlannerViewModel(tasks, clock, { zone }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope)
 
     private fun date(text: String) = LocalDate.parse(text)
 
@@ -94,7 +97,7 @@ class WeeklyPlannerGenerationTest {
         runCurrent()
         val before = tasks.preparedRequests.size
 
-        vm.startNewTask(Category.FITNESS)
+        vm.startNewTask(TestCategories.FITNESS.id)
         vm.updateTitle("Run")
         vm.setDueToday()
         vm.selectRepeat(RepeatRule.WEEKLY)
@@ -113,7 +116,7 @@ class WeeklyPlannerGenerationTest {
         runCurrent()
         val before = tasks.preparedRequests.size
 
-        vm.startNewTask(Category.FITNESS)
+        vm.startNewTask(TestCategories.FITNESS.id)
         vm.updateTitle("Run")
         vm.setDueToday()
         vm.save()
@@ -155,7 +158,7 @@ class WeeklyPlannerGenerationTest {
         runCurrent()
         val before = tasks.preparedRequests.size
 
-        vm.startNewTask(Category.FITNESS)
+        vm.startNewTask(TestCategories.FITNESS.id)
         vm.updateTitle("Run")
         vm.setDueToday()
         vm.selectRepeat(RepeatRule.DAILY)
@@ -295,7 +298,7 @@ class WeeklyPlannerGenerationTest {
         }
         tasks.seed(testTask("t", weekStart = thisWeek))
 
-        val editorOpen = scenario { it.startNewTask(Category.FITNESS) }
+        val editorOpen = scenario { it.startNewTask(TestCategories.FITNESS.id) }
         assertEquals(date("2026-12-14"), editorOpen.uiState.today)
         assertEquals(week("2026-12-14"), editorOpen.uiState.currentWeek)
         assertEquals(thisWeek, editorOpen.uiState.selectedWeek, "editor open")

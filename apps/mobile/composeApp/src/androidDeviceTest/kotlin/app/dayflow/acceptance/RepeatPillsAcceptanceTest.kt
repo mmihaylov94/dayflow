@@ -1,5 +1,6 @@
 package app.dayflow.acceptance
 
+import app.dayflow.testing.TestCategories
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -62,7 +63,7 @@ class RepeatPillsAcceptanceTest {
     private fun openChooseDaysWithMonWedFri() {
         rule.startApp(FakeTaskOperations())
         rule.waitForIdle()
-        rule.openNewTaskEditor(Category.WORK_TASKS)
+        rule.openNewTaskEditor(TestCategories.WORK_TASKS)
         rule.expandMore()
         choice(PlannerText.repeatName(RepeatRule.WEEKLY)).performScrollTo().performClick()
         choice(PlannerText.CHOOSE_DAYS).performScrollTo().performClick()

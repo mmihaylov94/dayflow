@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistItemId
@@ -49,7 +52,7 @@ class WeeklyPlannerTaskActionsTest {
     private val doneAt = Instant.parse("2026-12-08T11:00:00Z")
 
     private fun TestScope.vm(drafts: FakeEditorDraftStore = FakeEditorDraftStore(), scope: CoroutineScope = backgroundScope) =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, scope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, FakeCategoryOperations(), FakePlannerPreferences(), scope).also { runCurrent() }
 
     private fun TestScope.childScope() = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]))
 
@@ -66,7 +69,7 @@ class WeeklyPlannerTaskActionsTest {
     private fun notes(id: String = "n") = testTask(
         id,
         title = "Water plants",
-        category = Category.FITNESS,
+        category = TestCategories.FITNESS,
         weekStart = thisWeek,
         notes = "Back garden",
         dueDate = LocalDate.parse("2026-12-10"),
@@ -103,7 +106,7 @@ class WeeklyPlannerTaskActionsTest {
         assertNotNull(editor.newTaskId)
         assertNotEquals(task.id, editor.newTaskId)
         assertEquals("Water plants", editor.fields.title)
-        assertEquals(Category.FITNESS, editor.fields.category)
+        assertEquals(TestCategories.FITNESS.id, editor.fields.category)
         assertEquals("Back garden", editor.fields.notes)
         assertEquals(thisWeek, editor.fields.week)
         assertEquals(LocalDate.parse("2026-12-10"), editor.fields.dueDate)
@@ -331,7 +334,7 @@ class WeeklyPlannerTaskActionsTest {
         assertNull(vm.uiState.editor, "delete confirmation showing")
         vm.dismissDelete()
 
-        vm.startNewTask(Category.RANDOM)
+        vm.startNewTask(TestCategories.RANDOM.id)
         vm.cloneTask(task)
         runCurrent()
         assertEquals("", vm.editor.fields.title, "an open editor is not replaced")
@@ -440,7 +443,7 @@ class WeeklyPlannerTaskActionsTest {
         val packed = seedPack()
         val vm = vm()
 
-        vm.startNewTask(Category.RANDOM)
+        vm.startNewTask(TestCategories.RANDOM.id)
         vm.requestDelete(task)
         assertNull(vm.uiState.deleteConfirmation, "an editor is open")
         vm.requestCloseEditor()

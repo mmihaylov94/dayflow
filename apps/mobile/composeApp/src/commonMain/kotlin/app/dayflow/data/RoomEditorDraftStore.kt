@@ -5,7 +5,7 @@ import androidx.room.immediateTransaction
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
 import app.dayflow.lists.ListId
-import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.ConversionSource
@@ -29,10 +29,11 @@ import kotlinx.datetime.LocalTime
  * applied in the order they acquire the lock and a draft is never half written.
  *
  * [load] reads the row and its items in one read transaction. Stored [EditorReturn] and [EditorDraftTab] ids that are
- * unknown restore as [EditorReturn.WEEK] and [EditorDraftTab.WEEK] (plan section D fallback). A row whose other values
- * cannot be read (an unknown category, content mode, repeat rule, priority or repeat end kind, or a malformed date, time,
- * week or weekday list, which only an out-of-band edit can cause) loads as no draft; it stays stored until the next
- * [save] or [clear] replaces it.
+ * unknown restore as [EditorReturn.WEEK] and [EditorDraftTab.WEEK] (plan section D fallback). Category ids load as stored,
+ * even when no longer in the catalog (V2 section 3, AC-CS14): the draft is kept and the editor restores it with no
+ * category chosen. A row whose other values cannot be read (an unknown content mode, repeat rule, priority or repeat
+ * end kind, or a malformed date, time, week or weekday list, which only an out-of-band edit can cause) loads as no
+ * draft; it stays stored until the next [save] or [clear] replaces it.
  *
  * Schema v10 fields round-trip as given, nulls included: a row written before v10 loads with a null priority, planned
  * time and repeat end kind (a legacy draft the editor restores by inheriting from the stored task). The editor writes a non-null
@@ -100,7 +101,7 @@ internal fun EditorDraft.toEntity(): EditorDraftEntity = EditorDraftEntity(
     tab = tab.id,
     viewedWeek = viewedWeek.toStorage(),
     title = title,
-    categoryId = category.id,
+    categoryId = category.value,
     notes = notes,
     contentMode = contentMode.id,
     weekStart = weekStart.toStorage(),
@@ -109,7 +110,7 @@ internal fun EditorDraft.toEntity(): EditorDraftEntity = EditorDraftEntity(
     weekdays = weekdays.toWeekdaysStorage(),
     reminderAt = reminderAt?.toReminderStorage(),
     moreExpanded = moreExpanded,
-    initialCategoryId = initialCategory.id,
+    initialCategoryId = initialCategory.value,
     initialWeekStart = initialWeekStart.toStorage(),
     updatedAt = updatedAt.toStorage(),
     checklistPending = checklistPending,
@@ -139,7 +140,7 @@ internal fun EditorDraftEntity.toDraftOrNull(
         tab = EditorDraftTab.fromId(tab) ?: EditorDraftTab.WEEK,
         viewedWeek = weekOf(viewedWeek),
         title = title,
-        category = Category.fromId(categoryId) ?: return null,
+        category = CategoryId(categoryId),
         notes = notes,
         contentMode = TaskContentMode.fromId(contentMode) ?: return null,
         weekStart = weekStart?.let(::weekOf),
@@ -148,7 +149,7 @@ internal fun EditorDraftEntity.toDraftOrNull(
         weekdays = weekdaysFromStorage(weekdays, "Editor draft"),
         reminderAt = reminderAt?.let(::reminderFromStorage),
         moreExpanded = moreExpanded,
-        initialCategory = Category.fromId(initialCategoryId) ?: return null,
+        initialCategory = CategoryId(initialCategoryId),
         initialWeekStart = initialWeekStart?.let(::weekOf),
         updatedAt = Instant.fromEpochMilliseconds(updatedAt),
         items = items.sortedBy { it.position }.map {

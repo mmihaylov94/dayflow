@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.lists.AlreadyScheduled
 import app.dayflow.lists.ItemAdded
 import app.dayflow.lists.ItemList
@@ -53,7 +54,7 @@ class ListOperationsParityTest {
     }
 
     private fun Task.line() =
-        "$title|${category.id}|$weekStart|notes=$notes|due=$dueDate|reminder=$reminderAt|done=${completedAt != null}|series=${occurrence != null}"
+        "$title|${categoryId.value}|$weekStart|notes=$notes|due=$dueDate|reminder=$reminderAt|done=${completedAt != null}|series=${occurrence != null}"
 
     private fun ListItem.line() = "$title#$position checked=$isChecked linked=${link != null} week=${link?.weekStart} taskDone=${link?.completedAt != null}"
 
@@ -81,7 +82,7 @@ class ListOperationsParityTest {
         suspend fun task(title: String, week: WeekStart?): Task {
             clock.advanceBy(1.minutes)
             val id = TaskId("00000000-0000-4000-8000-" + (++created).toString().padStart(12, '0'))
-            return assertIs<TaskCreated>(taskOps.createTask(TaskDraft(title, Category.RANDOM.id, null, week), clock.today(), id)).task
+            return assertIs<TaskCreated>(taskOps.createTask(TaskDraft(title, TestCategories.RANDOM.id, null, week), clock.today(), id)).task
         }
 
         // Duplicate scheduling and linked completion (AC-62 to AC-65).
@@ -91,15 +92,15 @@ class ListOperationsParityTest {
         val third = add(features.id, "Third idea")
         result("check before scheduling") { ops.setItemChecked(roadmap.id, true) }
         clock.advanceBy(1.minutes)
-        val first = ops.scheduleItem(roadmap.id, Category.WORK_TASKS, next)
+        val first = ops.scheduleItem(roadmap.id, TestCategories.WORK_TASKS.id, next)
         log += "schedule a checked item: ${first::class.simpleName} " + ((first as? ItemScheduled)?.let { it.task.line() + " | " + it.item.line() })
-        val again = ops.scheduleItem(roadmap.id, Category.FITNESS, current)
+        val again = ops.scheduleItem(roadmap.id, TestCategories.FITNESS.id, current)
         log += "schedule again: ${again::class.simpleName} " + ((again as? AlreadyScheduled)?.let { it.task.line() + " | " + it.item.line() })
-        repeat(3) { result("schedule yet again #$it") { ops.scheduleItem(roadmap.id, Category.RANDOM, last) } }
+        repeat(3) { result("schedule yet again #$it") { ops.scheduleItem(roadmap.id, TestCategories.RANDOM.id, last) } }
         log += "tasks next week: " + awaitMatching(taskOps.observeWeek(next)) { true }.joinToString { it.line() }
         log += "tasks current week: " + awaitMatching(taskOps.observeWeek(current)) { true }.joinToString { it.line() }
         log += "tasks last week: " + awaitMatching(taskOps.observeWeek(last)) { true }.joinToString { it.line() }
-        result("schedule a missing item") { ops.scheduleItem(missingItem(1), Category.RANDOM, next) }
+        result("schedule a missing item") { ops.scheduleItem(missingItem(1), TestCategories.RANDOM.id, next) }
         log += "items: " + detail(features.id)!!.items.joinToString { it.line() }
         clock.advanceBy(1.minutes)
         result("check the linked item") { ops.setItemChecked(roadmap.id, true) }
@@ -118,7 +119,7 @@ class ListOperationsParityTest {
         result("uncheck it") { ops.setItemChecked(other.id, false) }
         taskOps.deleteTask(linkedTask.id, ChangeScope.THIS_OCCURRENCE)
         log += "after deleting the open linked task: " + detail(features.id)!!.items.first().line()
-        result("schedule it again") { ops.scheduleItem(roadmap.id, Category.EVENTS, current) }
+        result("schedule it again") { ops.scheduleItem(roadmap.id, TestCategories.EVENTS.id, current) }
         log += "tasks current week: " + awaitMatching(taskOps.observeWeek(current)) { true }.joinToString { it.line() }
         result("delete the linked item") { ops.deleteItem(roadmap.id) }
         log += "tasks survive item deletion: " + awaitMatching(taskOps.observeWeek(current)) { true }.joinToString { it.line() }
@@ -135,7 +136,7 @@ class ListOperationsParityTest {
         val eggs = add(shop.id, "Eggs")
         add(shop.id, "Yogurt")
         result("check off in a checklist") { ops.setItemChecked(eggs.id, true) }
-        result("schedule in a checklist") { ops.scheduleItem(eggs.id, Category.SHOPPING, next) }
+        result("schedule in a checklist") { ops.scheduleItem(eggs.id, TestCategories.SHOPPING.id, next) }
         log += "overview: " + awaitMatching(ops.observeLists()) { true }.joinToString { "${it.list.line()} n=${it.itemCount}" }
 
         // Import and deduplication (AC-71).

@@ -10,6 +10,8 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -32,7 +34,9 @@ import org.junit.runner.RunWith
  * The compact header's range on a device (AC-TF5, AC-TF6): on every week it is a heading and a button named
  * "{spoken range}[, relative label], choose week", whose click action has no label, so "choose week" is spoken once
  * (N1). It opens the week picker on the
- * viewed week; Show week moves to the selected week and Cancel keeps the original week.
+ * viewed week; Show week moves to the selected week and Cancel keeps the original week. V2 section 3 adds Search
+ * ("Search tasks", a button) before Previous and the Show completed switch ("Show completed tasks", on by default) after
+ * Next (AC-CS18, AC-CS35, decisions/003).
  *
  * Names are computed with the platform formatter in the activity's locale, as the app does.
  */
@@ -64,6 +68,30 @@ class HeaderSemanticsAcceptanceTest {
         rule.startApp(fake)
         rule.waitForIdle()
         return fake
+    }
+
+    @Test
+    fun theHeaderHasSearchAndAShowCompletedSwitch() {
+        start()
+
+        val search = rule.onNodeWithContentDescription(PlannerText.SEARCH_TASKS)
+        search.assertIsDisplayed()
+        search.assertHasClickAction()
+        search.assertHeightIsAtLeast(48.dp)
+        val toggle = rule.onNodeWithContentDescription(PlannerText.SHOW_COMPLETED_TASKS)
+        toggle.assertIsDisplayed()
+        toggle.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+        toggle.assertIsOn()
+        toggle.assertHeightIsAtLeast(48.dp)
+        val searchLeft = search.fetchSemanticsNode().boundsInWindow.left
+        val previousLeft = rule.onNodeWithContentDescription(PlannerText.PREVIOUS_WEEK_LABEL).fetchSemanticsNode().boundsInWindow.left
+        val nextLeft = rule.onNodeWithContentDescription(PlannerText.NEXT_WEEK_LABEL).fetchSemanticsNode().boundsInWindow.left
+        val toggleLeft = toggle.fetchSemanticsNode().boundsInWindow.left
+        assertEquals(listOf(searchLeft, previousLeft, nextLeft, toggleLeft).sorted(), listOf(searchLeft, previousLeft, nextLeft, toggleLeft))
+
+        toggle.performClick()
+        rule.waitForIdle()
+        toggle.assertIsOff()
     }
 
     @Test

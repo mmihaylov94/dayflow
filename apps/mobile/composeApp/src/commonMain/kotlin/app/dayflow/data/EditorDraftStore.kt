@@ -1,7 +1,7 @@
 package app.dayflow.data
 
 import app.dayflow.lists.ListId
-import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ConversionSource
 import app.dayflow.task.RemovedSubtask
@@ -84,6 +84,9 @@ enum class EditorDraftTab(val id: String) {
  *   [app.dayflow.task.RepeatSchedule], because the editor may hold "Choose days" with no day selected yet.
  * - [moreExpanded] is whether the editor's More section was open.
  * - [initialCategory] and [initialWeekStart] are a new task's baseline for discard detection.
+ * - [category] and [initialCategory] are stable category ids (V2 section 3), kept as stored even when no longer in the
+ *   catalog: such a draft is never dropped, and the editor restores it with no category chosen (AC-CS14). A category
+ *   delete reassigns both to its replacement in its own transaction.
  * - [updatedAt] is when the draft was last written.
  * - [checklistPending] means the edited task's stored checklist had not loaded (or failed to) when the draft was written
  *   (F001 FU2): the subtask rows are unknown, not empty, so [items] is empty and a restore takes the rows from the
@@ -107,7 +110,7 @@ data class EditorDraft(
     val tab: EditorDraftTab,
     val viewedWeek: WeekStart,
     val title: String,
-    val category: Category,
+    val category: CategoryId,
     val notes: String,
     val contentMode: TaskContentMode,
     val weekStart: WeekStart?,
@@ -116,7 +119,7 @@ data class EditorDraft(
     val weekdays: Set<DayOfWeek>,
     val reminderAt: LocalDateTime?,
     val moreExpanded: Boolean,
-    val initialCategory: Category,
+    val initialCategory: CategoryId,
     val initialWeekStart: WeekStart?,
     val updatedAt: Instant,
     val items: List<ChecklistDraftItem>,

@@ -1,5 +1,7 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
 import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.testing.FakeTaskOperations
@@ -40,7 +42,7 @@ class TaskDateDisplayOnlyTest {
 
     private fun TestScope.viewModel(): WeeklyPlannerViewModel {
         tasks.seed(task)
-        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
     }
 
     /** Every date text a screen shows for [task], from [dates]. */

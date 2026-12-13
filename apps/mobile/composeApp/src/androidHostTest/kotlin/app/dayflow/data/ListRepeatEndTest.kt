@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.lists.AlreadyScheduled
 import app.dayflow.lists.ItemScheduled
 import app.dayflow.lists.ItemsImported
@@ -40,7 +41,7 @@ class ListRepeatEndTest {
 
     private fun draft(title: String, end: RepeatEnd, repeat: RepeatSchedule? = daily) = TaskDraft(
         title = title,
-        categoryId = Category.FITNESS.id,
+        categoryId = TestCategories.FITNESS.id,
         notes = null,
         weekStart = weekOf("2026-12-07"),
         dueDate = date("2026-12-07"),
@@ -92,7 +93,7 @@ class ListRepeatEndTest {
     @Test
     fun alreadyScheduledHasTheEnd() = runTest {
         val (_, items) = harness.listWith(ListKind.LIST, "Stretch", name = "Habits")
-        val scheduled = assertIs<ItemScheduled>(harness.lists.scheduleItem(items.single().id, Category.FITNESS, weekOf("2026-12-07"))).task
+        val scheduled = assertIs<ItemScheduled>(harness.lists.scheduleItem(items.single().id, TestCategories.FITNESS.id, weekOf("2026-12-07"))).task
         val repeated = assertIs<TaskUpdated>(
             harness.tasks.editTask(
                 scheduled.id,
@@ -103,7 +104,7 @@ class ListRepeatEndTest {
         ).task
         assertEquals(RepeatEnd.AfterCount(3), repeated.occurrence?.end)
 
-        val again = assertIs<AlreadyScheduled>(harness.lists.scheduleItem(items.single().id, Category.RANDOM, weekOf("2026-12-14")))
+        val again = assertIs<AlreadyScheduled>(harness.lists.scheduleItem(items.single().id, TestCategories.RANDOM.id, weekOf("2026-12-14")))
 
         assertEquals(harness.tasks.getTask(scheduled.id), again.task)
         assertEquals(RepeatEnd.AfterCount(3), again.task.occurrence?.end)

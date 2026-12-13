@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
@@ -36,7 +39,7 @@ class WeeklyPlannerSubtaskChoiceTest {
     private val ticked = Instant.parse("2026-12-08T10:00:00Z")
 
     private fun TestScope.vm() =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
 
     /** A checklist task whose items are [open] (true: open) in order. */
     private fun checklist(
@@ -45,7 +48,7 @@ class WeeklyPlannerSubtaskChoiceTest {
         week: app.dayflow.task.WeekStart? = thisWeek,
         due: String? = null,
     ): Task {
-        val task = testTask(id, title = "Task $id", category = Category.WORK_TASKS, weekStart = week, dueDate = due?.let(LocalDate::parse))
+        val task = testTask(id, title = "Task $id", category = TestCategories.WORK_TASKS, weekStart = week, dueDate = due?.let(LocalDate::parse))
         tasks.seedChecklistTask(
             task,
             open.mapIndexed { i, isOpen -> testChecklistItem("$id-$i", "Item $i", checkedAt = ticked.takeIf { !isOpen }) },

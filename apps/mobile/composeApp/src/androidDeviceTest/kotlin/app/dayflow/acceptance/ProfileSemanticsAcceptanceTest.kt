@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -27,8 +28,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The Profile page's semantics on a device (AC-TF11): "Dayflow user" is shown; Lists, Completion history and Review
- * unfinished tasks are enabled buttons with a click action; Categories, Profile settings and Log out are buttons that
+ * The Profile page's semantics on a device (AC-TF11, amended by V2 section 3): "Dayflow user" is shown; Lists,
+ * Completion history, Review unfinished tasks and Categories are enabled buttons with a click action (Categories opens
+ * the Categories screen, AC-CS1); Profile settings and Log out are buttons that
  * are announced as disabled and have no click action; every row is at least 48 dp high; Log out is the last row; and at
  * 360 dp wide with 200% font scale (the activity's display is forced, see [ForcedDisplay]) every row is reachable and whole.
  */
@@ -40,8 +42,9 @@ class ProfileSemanticsAcceptanceTest {
     @get:Rule(order = 1)
     val rule = createAndroidComposeRule<AcceptanceHostActivity>()
 
-    private val enabledRows = listOf(PlannerText.MENU_LISTS, PlannerText.MENU_HISTORY, PlannerText.MENU_REVIEW)
-    private val disabledRows = listOf(PlannerText.MENU_CATEGORIES, PlannerText.MENU_PROFILE_SETTINGS, PlannerText.LOG_OUT)
+    private val enabledRows =
+        listOf(PlannerText.MENU_LISTS, PlannerText.MENU_HISTORY, PlannerText.MENU_REVIEW, PlannerText.MENU_CATEGORIES)
+    private val disabledRows = listOf(PlannerText.MENU_PROFILE_SETTINGS, PlannerText.LOG_OUT)
 
     private val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
 
@@ -76,6 +79,21 @@ class ProfileSemanticsAcceptanceTest {
             node.assert(isButton)
             node.assertHeightIsAtLeast(48.dp)
         }
+    }
+
+    @Test
+    fun categoriesOpensTheCategoriesScreenAndBackReturnsToProfile() {
+        rule.startApp(FakeTaskOperations())
+        rule.waitForIdle()
+        openProfile()
+
+        rule.onNodeWithText(PlannerText.MENU_CATEGORIES).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(PlannerText.ADD_CATEGORY).assertIsDisplayed()
+
+        rule.onNodeWithContentDescription(PlannerText.BACK).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(PlannerText.PROFILE_NAME_FALLBACK).assertExists()
     }
 
     @Test

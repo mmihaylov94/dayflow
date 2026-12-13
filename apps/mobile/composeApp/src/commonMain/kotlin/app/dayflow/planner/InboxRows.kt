@@ -26,13 +26,14 @@ sealed interface InboxRow {
 /**
  * The Backlog's rows from [inbox] (in Backlog order: unfinished before completed, each by planned day, priority, time
  * and id, V2 B19): the empty line when nothing is unfinished, the unfinished tasks, then "Completed (N)" when any are
- * completed, with those tasks only while [isCompletedExpanded].
+ * completed, with those tasks only while [isCompletedExpanded]. While [showCompleted] is off (V2 section 3, AC-CS36)
+ * the whole "Completed (N)" section is hidden.
  */
-fun inboxRows(inbox: List<Task>, isCompletedExpanded: Boolean): List<InboxRow> = buildList {
+fun inboxRows(inbox: List<Task>, isCompletedExpanded: Boolean, showCompleted: Boolean = true): List<InboxRow> = buildList {
     val (completed, unfinished) = inbox.partition { it.isCompleted }
     if (unfinished.isEmpty()) add(InboxRow.Empty)
     unfinished.forEach { add(InboxRow.Item(it)) }
-    if (completed.isNotEmpty()) {
+    if (completed.isNotEmpty() && showCompleted) {
         add(InboxRow.CompletedHeader(completed.size, isCompletedExpanded))
         if (isCompletedExpanded) completed.forEach { add(InboxRow.Item(it)) }
     }

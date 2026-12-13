@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.lists.ItemScheduled
 import app.dayflow.lists.ItemsImported
 import app.dayflow.lists.ListId
@@ -332,7 +333,7 @@ class ListImportTest {
         val added = import(list.id, setOf(f.nov30Task.id, f.inboxOpen.id)).added
 
         lists.setItemChecked(added[0].id, true)
-        val scheduled = assertIs<ItemScheduled>(lists.scheduleItem(added[1].id, Category.RANDOM, dec14))
+        val scheduled = assertIs<ItemScheduled>(lists.scheduleItem(added[1].id, TestCategories.RANDOM.id, dec14))
 
         assertEquals(listOf("Inbox open", "Nov 30 task"), added.map { it.title })
         assertEquals("Nov 30 task", scheduled.task.title)
@@ -362,7 +363,7 @@ class ListImportTest {
         // A weekly series with a reminder template, generated ahead, a reopened task and an Inbox task with a deadline and reminder.
         val series = assertIs<TaskCreated>(
             tasks.createTask(
-                TaskDraft("Water plants", Category.RANDOM.id, "Ficus", dec7, date("2026-12-09"), RepeatSchedule(RepeatRule.WEEKLY), at("2026-12-08T18:30")),
+                TaskDraft("Water plants", TestCategories.RANDOM.id, "Ficus", dec7, date("2026-12-09"), RepeatSchedule(RepeatRule.WEEKLY), at("2026-12-08T18:30")),
                 clock.today(),
                 TaskId.random(),
             ),

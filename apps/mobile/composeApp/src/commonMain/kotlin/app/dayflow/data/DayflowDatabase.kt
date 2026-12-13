@@ -63,6 +63,15 @@ import androidx.sqlite.execSQL
  *   subtask a "Convert to task" editor converts and the task it belonged to (AC-TA26). Room generates the 10 -> 11
  *   migration ([AutoMigration], no spec) as two `ALTER TABLE ... ADD COLUMN` statements, so no row changes and a stored
  *   version 10 draft reads as no conversion. Version 10 was published, so its schema is never changed in place.
+ * - Version 12 (v2 categories, search and visibility): the tables `categories` (user-managed categories with a unique
+ *   case-insensitive `name_key` and a `position`), `collapsed_categories` (a row per collapsed category id) and
+ *   `app_preferences` (key-value planner preferences: `show_completed`); the search-key columns `tasks.title_key`
+ *   (TEXT NOT NULL DEFAULT ''), `tasks.notes_key` (nullable) and `task_checklist_items.title_key` (TEXT NOT NULL DEFAULT
+ *   ''); and the index `index_tasks_category_id`. Room generates the 11 -> 12 migration ([AutoMigration]) as
+ *   `CREATE TABLE`, `ALTER TABLE ... ADD COLUMN` and `CREATE INDEX` statements only, so no table is rebuilt;
+ *   [Migration11To12Spec] then seeds the six default categories in their v1 order and backfills every search key in
+ *   Kotlin, in the migration's transaction. A new file is seeded by [DayflowDatabaseCallback]. `editor_draft` and
+ *   `task_series` are unchanged. Version 11 was published, so its schema is never changed in place.
  */
 @Database(
     entities = [
@@ -77,8 +86,11 @@ import androidx.sqlite.execSQL
         EditorDraftEntity::class,
         EditorDraftItemEntity::class,
         EditorDraftRemovedItemEntity::class,
+        CategoryEntity::class,
+        CollapsedCategoryEntity::class,
+        AppPreferenceEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -91,6 +103,7 @@ import androidx.sqlite.execSQL
         AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10),
         AutoMigration(from = 10, to = 11),
+        AutoMigration(from = 11, to = 12, spec = Migration11To12Spec::class),
     ],
 )
 @ConstructedBy(DayflowDatabaseConstructor::class)
@@ -102,6 +115,10 @@ abstract class DayflowDatabase : RoomDatabase() {
     abstract fun taskChecklistDao(): TaskChecklistDao
 
     abstract fun editorDraftDao(): EditorDraftDao
+
+    abstract fun categoryDao(): CategoryDao
+
+    abstract fun preferencesDao(): PreferencesDao
 }
 
 /**

@@ -1,0 +1,57 @@
+package app.dayflow.data
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/**
+ * Schema v12 row of the `categories` table: one user-managed category (V2 section 3).
+ *
+ * - [id] is the stable `CategoryId`: the six seeded categories keep their v1 ids, a created one gets a UUID.
+ * - [name] is stored trimmed; [nameKey] is its `categoryNameKey` (trimmed, Unicode lowercase). The unique index
+ *   `index_categories_name_key` backs the repository's case-insensitive duplicate check.
+ * - [icon] is a `CategoryIcon.key` (`work`, `eco`, `fitness_center`, `event`, `shopping_cart`, `auto_awesome`, `label`).
+ * - [position] is the 0-based catalog order; every write that changes the set renumbers 0..n-1. Not unique, so a
+ *   renumbering can pass through equal values inside its transaction.
+ * - Instants are epoch milliseconds UTC.
+ *
+ * Tasks, series and drafts refer to [id] without a foreign key (P-17): the repository checks existence on every write
+ * and a delete reassigns every reference in one transaction.
+ */
+@Entity(
+    tableName = "categories",
+    indices = [Index(value = ["name_key"], unique = true), Index("position")],
+)
+data class CategoryEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    @ColumnInfo(name = "name_key") val nameKey: String,
+    val icon: String,
+    val position: Int,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
+/**
+ * Schema v12 row of the `collapsed_categories` table: the category [categoryId] is collapsed in Weekly, on every week
+ * (V2 section 3). No row means expanded, so a new category and every upgraded install start expanded. Rows are inserted
+ * only for an existing category and removed in the transaction that deletes it.
+ */
+@Entity(tableName = "collapsed_categories")
+data class CollapsedCategoryEntity(
+    @PrimaryKey @ColumnInfo(name = "category_id") val categoryId: String,
+)
+
+/**
+ * Schema v12 row of the `app_preferences` table: one planner preference stored as text by [key]. Today only
+ * [PREFERENCE_SHOW_COMPLETED] (`true` or `false`); no row means its default.
+ */
+@Entity(tableName = "app_preferences")
+data class AppPreferenceEntity(
+    @PrimaryKey val key: String,
+    val value: String,
+)
+
+/** The `app_preferences` key of the Show completed preference; no row means shown. */
+internal const val PREFERENCE_SHOW_COMPLETED = "show_completed"

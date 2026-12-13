@@ -1,5 +1,7 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.TaskContentMode
@@ -29,7 +31,7 @@ class WeeklyPlannerChoiceDestinationTest {
     private val tasks = FakeTaskOperations(clock)
 
     private fun TestScope.vm(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
 
     /** A Weekly checklist task with one of its two items open. */
     private fun openChecklistTask(): Task {

@@ -1,5 +1,6 @@
 package app.dayflow.acceptance
 
+import app.dayflow.testing.TestCategories
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -64,7 +65,7 @@ class SubtaskReorderAcceptanceTest {
         fake = FakeTaskOperations()
         rule.startApp(fake)
         rule.waitForIdle()
-        rule.openNewTaskEditor(Category.WORK_TASKS)
+        rule.openNewTaskEditor(TestCategories.WORK_TASKS)
         rule.editorField("Title").performTextInput(titleText)
         rule.onNode(isSelectable() and hasText(PlannerText.CHECKLIST_MODE)).performScrollTo().performClick()
         rule.waitForIdle()

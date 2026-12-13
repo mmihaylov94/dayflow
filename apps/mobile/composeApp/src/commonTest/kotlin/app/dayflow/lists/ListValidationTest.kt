@@ -65,7 +65,7 @@ class ListValidationTest {
     @Test
     fun theSameTextIsAcceptedOrRejectedLikeATaskTitle() {
         listOf("", "  ", "Bread", "a".repeat(200), "a".repeat(201), grinningFace.repeat(200), grinningFace.repeat(201)).forEach { text ->
-            val task = app.dayflow.task.validateTaskInput(text, "random", null)
+            val task = app.dayflow.task.validateTaskInput(text, app.dayflow.task.CategoryId("random"), null)
             val accepted = task is app.dayflow.task.TaskInputValidationResult.Valid
             assertEquals(accepted, validateListText(text) is Valid, "\"${text.take(12)}\" (${text.length} units)")
         }

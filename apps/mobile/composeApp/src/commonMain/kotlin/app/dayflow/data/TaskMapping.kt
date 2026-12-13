@@ -1,6 +1,6 @@
 package app.dayflow.data
 
-import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 import app.dayflow.task.ChainPiece
 import app.dayflow.task.ChecklistItem
 import app.dayflow.task.ChecklistItemId
@@ -27,8 +27,9 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.isoDayNumber
 
 /**
- * Maps a stored row to the domain model. A category ID outside the catalog can only come from an out-of-band
- * database edit; it fails loudly instead of silently re-categorizing or dropping the task.
+ * Maps a stored row to the domain model. The category id is kept as stored, even when it is not in the catalog (only an
+ * out-of-band edit can cause that): the row is never dropped or re-categorized and renders as "Unknown category"
+ * (AC-CS14).
  *
  * [repeatRule], [seriesUntil], [seriesWeekdays], [chainContinues] and [chainActiveAfter] are the joined series columns
  * ([TaskWithSeries]); a row with a series link needs them, and a broken link (missing series, unknown rule or missing
@@ -49,8 +50,7 @@ internal fun TaskEntity.toTask(
 ): Task = Task(
     id = TaskId(id),
     title = title,
-    category = Category.fromId(categoryId)
-        ?: throw IllegalStateException("Task $id has unknown category id '$categoryId'"),
+    categoryId = CategoryId(categoryId),
     notes = notes,
     weekStart = weekStart?.let { WeekStart.containing(LocalDate.parse(it)) },
     createdAt = Instant.fromEpochMilliseconds(createdAt),

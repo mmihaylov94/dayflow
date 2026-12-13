@@ -31,7 +31,8 @@ sealed interface TaskInputError {
         override val field: TaskInputField get() = TaskInputField.CATEGORY
     }
 
-    data class CategoryUnknown(val categoryId: String) : TaskInputError {
+    /** The category is not in the catalog (deleted meanwhile); found by the repository inside its write transaction. */
+    data class CategoryUnknown(val categoryId: CategoryId) : TaskInputError {
         override val field: TaskInputField get() = TaskInputField.CATEGORY
     }
 
@@ -80,8 +81,8 @@ sealed interface TaskInputError {
 }
 
 sealed interface TaskInputValidationResult {
-    /** Normalized values ready to persist: trimmed title, catalog category, notes or null. */
-    data class Valid(val title: String, val category: Category, val notes: String?) : TaskInputValidationResult
+    /** Normalized values ready to persist: trimmed title, the chosen category, notes or null. */
+    data class Valid(val title: String, val categoryId: CategoryId, val notes: String?) : TaskInputValidationResult
 
     /** Non-empty; at most one error per field; ordered TITLE, CATEGORY, NOTES. */
     data class Invalid(val errors: List<TaskInputError>) : TaskInputValidationResult
@@ -92,13 +93,14 @@ sealed interface TaskInputValidationResult {
  *
  * - Title: outer whitespace is trimmed; internal whitespace and line breaks are kept. Blank is rejected;
  *   the trimmed title may have at most [TASK_TITLE_MAX_CODE_POINTS] code points.
- * - Category: an exact catalog [Category.id]; null is missing, any other string is unknown.
+ * - Category: present ([TaskInputError.CategoryMissing] when null). Whether it is in the catalog needs storage, so the
+ *   repository checks it inside its write transaction ([TaskInputError.CategoryUnknown]).
  * - Notes: null or blank is absent. Nonblank notes are kept exactly as given and may have at most
  *   [TASK_NOTES_MAX_CODE_POINTS] code points, counted as stored.
  *
  * Every field is checked, so all field errors are reported together.
  */
-fun validateTaskInput(title: String, categoryId: String?, notes: String?): TaskInputValidationResult {
+fun validateTaskInput(title: String, categoryId: CategoryId?, notes: String?): TaskInputValidationResult {
     val errors = mutableListOf<TaskInputError>()
 
     val trimmedTitle = title.trim()
@@ -109,11 +111,7 @@ fun validateTaskInput(title: String, categoryId: String?, notes: String?): TaskI
             errors += TaskInputError.TitleTooLong(titleCodePoints, TASK_TITLE_MAX_CODE_POINTS)
     }
 
-    val category = categoryId?.let(Category::fromId)
-    when {
-        categoryId == null -> errors += TaskInputError.CategoryMissing
-        category == null -> errors += TaskInputError.CategoryUnknown(categoryId)
-    }
+    if (categoryId == null) errors += TaskInputError.CategoryMissing
 
     val presentNotes = notes?.takeUnless { it.isBlank() }
     if (presentNotes != null) {
@@ -123,8 +121,8 @@ fun validateTaskInput(title: String, categoryId: String?, notes: String?): TaskI
         }
     }
 
-    return if (errors.isEmpty() && category != null) {
-        TaskInputValidationResult.Valid(trimmedTitle, category, presentNotes)
+    return if (errors.isEmpty() && categoryId != null) {
+        TaskInputValidationResult.Valid(trimmedTitle, categoryId, presentNotes)
     } else {
         TaskInputValidationResult.Invalid(errors)
     }

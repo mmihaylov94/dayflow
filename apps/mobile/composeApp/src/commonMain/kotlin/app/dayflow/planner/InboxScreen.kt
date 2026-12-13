@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -40,7 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
-import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
@@ -74,7 +75,7 @@ fun InboxScreen(
     onSchedule: (Task) -> Unit,
     onToggleCompleted: () -> Unit,
     onOpenCategoryChooser: () -> Unit,
-    onChooseCategory: (Category) -> Unit,
+    onChooseCategory: (CategoryId) -> Unit,
     onDismissCategoryChooser: () -> Unit,
     onChooserPreviousWeek: () -> Unit,
     onChooserNextWeek: () -> Unit,
@@ -94,6 +95,9 @@ fun InboxScreen(
     onConfirmDelete: (ChangeScope) -> Unit,
     onChooseOpenSubtasks: (OpenSubtaskChoice) -> Unit,
     onCancelOpenSubtasks: () -> Unit,
+    onOpenSearch: () -> Unit = {},
+    onToggleShowCompleted: () -> Unit = {},
+    onHiddenCompletionAnnounced: (Long) -> Unit = {},
 ) {
     val weekdayNames = rememberWeekdayNames()
     // Backlog rows offer the task menu too (unfinished and Completed, AC-TA1); they keep Schedule and gain no swipe.
@@ -103,7 +107,7 @@ fun InboxScreen(
         snackbarHostState = snackbarHostState,
         backHandler = backHandler,
         onBack = onBack,
-        header = { InboxHeader() },
+        header = { InboxHeader(state.showCompleted, onOpenSearch, onToggleShowCompleted) },
         bottomBar = { PlannerBottomBar(selected = PlannerTab.Inbox, onSelectTab = onSelectTab) },
         floatingActionButton = {
             FloatingActionButton(
@@ -116,11 +120,12 @@ fun InboxScreen(
             }
         },
     ) {
-        when (val inbox = state.inbox) {
+        // Names need the catalog: until its first emission the rows wait, so none reads "Unknown category" (repair 1).
+        if (!state.isCatalogLoaded) LoadingBody() else when (val inbox = state.inbox) {
             TaskListState.Loading -> LoadingBody()
             TaskListState.Failed -> FailedBody(PlannerText.INBOX_LOAD_FAILED, onRetry)
             is TaskListState.Loaded -> {
-                val rows = inboxRows(inbox.tasks, state.isInboxCompletedExpanded)
+                val rows = inboxRows(inbox.tasks, state.isInboxCompletedExpanded, state.showCompleted)
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(top = 8.dp, bottom = InboxBottomPadding),
@@ -147,6 +152,7 @@ fun InboxScreen(
                                         onSetCompleted = onSetCompleted,
                                         showsBell = state.showsReminderBell(task),
                                         showCategory = true,
+                                        categories = state.categories,
                                         actions = rowActions,
                                         trailing = if (task.isCompleted) {
                                             null
@@ -178,7 +184,11 @@ fun InboxScreen(
     }
 
     if (state.isCategoryChooserOpen) {
-        CategoryChooserSheet(onChoose = onChooseCategory, onDismiss = onDismissCategoryChooser)
+        CategoryChooserSheet(
+            categories = state.categories,
+            onChoose = onChooseCategory,
+            onDismiss = onDismissCategoryChooser,
+        )
     }
 
     state.weekChooser?.let { chooser ->
@@ -215,6 +225,15 @@ fun InboxScreen(
             onChoose = onChooseOpenSubtasks,
             onCancel = onCancelOpenSubtasks,
         )
+    }
+
+    // "{title} completed" when a completion hides its row (Show completed off, plan section 9).
+    PoliteAnnouncement(state.hiddenCompletion?.text)
+    state.hiddenCompletion?.let { announcement ->
+        LaunchedEffect(announcement.id) {
+            kotlinx.coroutines.delay(HIDDEN_COMPLETION_ANNOUNCEMENT_MS)
+            onHiddenCompletionAnnounced(announcement.id)
+        }
     }
 }
 
@@ -263,7 +282,7 @@ private fun CompletedHeader(header: InboxRow.CompletedHeader, onToggle: () -> Un
  * status bar and growing with large text. System Back still returns to Weekly.
  */
 @Composable
-private fun InboxHeader() {
+private fun InboxHeader(showCompleted: Boolean, onOpenSearch: () -> Unit, onToggleShowCompleted: () -> Unit) {
     val colors = LocalDayflowColors.current
     val insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     Surface(color = colors.header, contentColor = colors.onHeader) {
@@ -283,6 +302,9 @@ private fun InboxHeader() {
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f).padding(start = 12.dp, end = 12.dp).semantics { heading() },
             )
+            // V2 section 3: the same Search and Show completed controls as Weekly, trailing.
+            SearchButton(onOpenSearch)
+            ShowCompletedToggle(showCompleted, onToggleShowCompleted)
         }
     }
 }

@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.sqlite.execSQL
@@ -216,7 +217,7 @@ class TaskMigrationV11Test {
         tab = EditorDraftTab.WEEK,
         viewedWeek = weekOf("2026-12-07"),
         title = "Vitamins D",
-        category = Category.RANDOM,
+        category = TestCategories.RANDOM.id,
         notes = "",
         contentMode = TaskContentMode.CHECKLIST,
         weekStart = weekOf("2026-12-07"),
@@ -225,7 +226,7 @@ class TaskMigrationV11Test {
         weekdays = emptySet(),
         reminderAt = LocalDateTime.parse("2026-12-10T09:00"),
         moreExpanded = false,
-        initialCategory = Category.RANDOM,
+        initialCategory = TestCategories.RANDOM.id,
         initialWeekStart = weekOf("2026-12-07"),
         updatedAt = Instant.fromEpochMilliseconds(1795000000900),
         items = listOf(ChecklistDraftItem(ChecklistItemId(item(5)), "Take with food", null, null)),

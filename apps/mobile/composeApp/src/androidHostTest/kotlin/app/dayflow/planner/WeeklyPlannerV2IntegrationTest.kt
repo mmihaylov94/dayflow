@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.data.DayflowDatabase
 import app.dayflow.data.EditorDraft
 import app.dayflow.data.EditorDraftTab
@@ -87,7 +90,7 @@ class WeeklyPlannerV2IntegrationTest {
     private suspend fun newViewModel(database: DayflowDatabase): Pair<WeeklyPlannerViewModel, CoroutineScope> {
         val scope = CoroutineScope(SupervisorJob() + main).also { scopes += it }
         val vm = withContext(main) {
-            WeeklyPlannerViewModel(TaskRepository(database, clock), clock, { TimeZone.UTC }, RoomEditorDraftStore(database), scope)
+            WeeklyPlannerViewModel(TaskRepository(database, clock), clock, { TimeZone.UTC }, RoomEditorDraftStore(database), FakeCategoryOperations(), FakePlannerPreferences(), scope)
         }
         return vm to scope
     }
@@ -169,7 +172,7 @@ class WeeklyPlannerV2IntegrationTest {
         reminder: LocalDateTime? = null,
         repeat: RepeatSchedule? = null,
         repeatEnd: RepeatEnd = RepeatEnd.Never,
-        category: Category = Category.WORK_TASKS,
+        category: Category = TestCategories.WORK_TASKS,
     ): Task = assertIs<TaskCreated>(
         repository.createTask(
             TaskDraft(
@@ -191,7 +194,7 @@ class WeeklyPlannerV2IntegrationTest {
         vm.waitLoaded()
 
         vm.onMain {
-            startNewTask(Category.FITNESS)
+            startNewTask(TestCategories.FITNESS.id)
             updateTitle("Gym")
             setDueToday()
             chooseDays(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)
@@ -271,7 +274,7 @@ class WeeklyPlannerV2IntegrationTest {
         vm.waitLoaded()
 
         vm.onMain {
-            startNewTask(Category.FITNESS)
+            startNewTask(TestCategories.FITNESS.id)
             updateTitle("Once")
             selectRepeat(RepeatRule.DAILY)
             openDuePicker()
@@ -307,7 +310,7 @@ class WeeklyPlannerV2IntegrationTest {
         val (vm, _) = newViewModel(database)
         vm.waitLoaded()
         vm.onMain {
-            startNewTask(Category.FITNESS)
+            startNewTask(TestCategories.FITNESS.id)
             updateTitle("Stretch")
             setDueToday()
             selectRepeat(RepeatRule.DAILY)
@@ -458,7 +461,7 @@ class WeeklyPlannerV2IntegrationTest {
         vm.waitLoaded()
 
         vm.onMain {
-            startNewTask(Category.WORK_TASKS)
+            startNewTask(TestCategories.WORK_TASKS.id)
             updateTitle("Weekend")
             assertEquals(setOf(DayShortcut.TODAY), plannedDayShortcuts(assertNotNull(uiState.editor).fields.week, uiState.today))
             setDueTomorrow()
@@ -517,7 +520,7 @@ class WeeklyPlannerV2IntegrationTest {
             tab = EditorDraftTab.WEEK,
             viewedWeek = thisWeek,
             title = row.title,
-            category = row.category,
+            category = row.categoryId,
             notes = "",
             contentMode = TaskContentMode.NOTES,
             weekStart = row.weekStart,
@@ -526,7 +529,7 @@ class WeeklyPlannerV2IntegrationTest {
             weekdays = emptySet(),
             reminderAt = null,
             moreExpanded = false,
-            initialCategory = row.category,
+            initialCategory = row.categoryId,
             initialWeekStart = row.weekStart,
             updatedAt = Instant.parse("2026-12-09T08:00:00Z"),
             items = emptyList(),

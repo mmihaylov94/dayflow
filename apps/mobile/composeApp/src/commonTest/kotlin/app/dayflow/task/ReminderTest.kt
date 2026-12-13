@@ -1,5 +1,6 @@
 package app.dayflow.task
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.testTask
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -543,7 +544,7 @@ class ReminderTest {
 
     private fun draft(reminder: String?, repeat: RepeatRule? = RepeatRule.WEEKLY, due: String? = "2026-12-11") = TaskDraft(
         title = "Water plants",
-        categoryId = Category.RANDOM.id,
+        categoryId = TestCategories.RANDOM.id,
         notes = null,
         weekStart = week,
         dueDate = due?.let(::date),

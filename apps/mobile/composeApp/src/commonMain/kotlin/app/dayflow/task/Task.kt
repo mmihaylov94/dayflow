@@ -166,7 +166,8 @@ data class Occurrence(
  * the Inbox (never for a task linked to a series), and [dueDate] the planned day (V2; the v1.1 deadline), an optional
  * local date independent of the week. [occurrence] is set when the task belongs to a recurring series. [reminderAt] is
  * the optional reminder, a local wall-clock date and time at minute precision, independent of the week and the
- * deadline. [reopenedAt] is when the task was last reopened (its completion cleared), or null if it never was; only a
+ * deadline. [categoryId] is the task's category by stable id (V2 section 3); it may name a category no longer in the
+ * catalog, which then renders as "Unknown category" (AC-CS14). [reopenedAt] is when the task was last reopened (its completion cleared), or null if it never was; only a
  * reopen sets it (F1-1). [contentMode] is what the Notes slot stores (U-2); [checklistProgress] is set for a checklist
  * task and null for a notes task. [priority] is the task's priority (V2, Medium by default). [plannedTime] is the
  * wall-clock time on the planned day [dueDate], at minute precision; null without a day.
@@ -174,7 +175,7 @@ data class Occurrence(
 data class Task(
     val id: TaskId,
     val title: String,
-    val category: Category,
+    val categoryId: CategoryId,
     val notes: String?,
     val weekStart: WeekStart?,
     val createdAt: Instant,
@@ -189,9 +190,6 @@ data class Task(
     val priority: TaskPriority = TaskPriority.MEDIUM,
     val plannedTime: LocalTime? = null,
 ) {
-    /** The persisted catalog key of [category]. */
-    val categoryId: String get() = category.id
-
     val isCompleted: Boolean get() = completedAt != null
 
     /** Whether the task has no week: it is in the Inbox. */
@@ -223,7 +221,7 @@ data class Task(
  */
 data class TaskDraft(
     val title: String,
-    val categoryId: String?,
+    val categoryId: CategoryId?,
     val notes: String?,
     val weekStart: WeekStart?,
     val dueDate: LocalDate? = null,
@@ -248,9 +246,10 @@ val TaskCompletedOrder: Comparator<Task> =
 
 /**
  * The order of [app.dayflow.data.TaskOperations.observeUnfinishedBefore]: oldest [Task.weekStart] first, then
- * [TaskDisplayOrder] within a week.
+ * [taskDisplayOrder] with the catalog [position]s within a week (unknown categories last).
  */
-val TaskReviewOrder: Comparator<Task> = compareBy<Task> { it.weekStart }.then(TaskDisplayOrder)
+fun taskReviewOrder(position: (CategoryId) -> Int): Comparator<Task> =
+    compareBy<Task> { it.weekStart }.then(taskDisplayOrder(position))
 
 /** Which occurrences of a recurring task an edit or delete affects. Ignored for tasks that do not repeat. */
 enum class ChangeScope { THIS_OCCURRENCE, THIS_AND_FOLLOWING }

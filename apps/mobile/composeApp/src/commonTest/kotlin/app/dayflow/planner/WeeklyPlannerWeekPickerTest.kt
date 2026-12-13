@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.WeekStart
@@ -35,7 +38,7 @@ class WeeklyPlannerWeekPickerTest {
     private val tasks = FakeTaskOperations(clock)
 
     private fun TestScope.vm(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
 
     private val WeeklyPlannerViewModel.picker get() = assertNotNull(uiState.weekPicker)
 
@@ -220,7 +223,7 @@ class WeeklyPlannerWeekPickerTest {
         assertNull(vm.uiState.weekPicker, "not on the Inbox")
 
         vm.selectTab(PlannerTab.Week)
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.openWeekPicker()
         assertNull(vm.uiState.weekPicker, "not over the editor")
     }

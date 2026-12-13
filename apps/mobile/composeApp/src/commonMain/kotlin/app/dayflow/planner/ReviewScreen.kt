@@ -38,7 +38,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
+import app.dayflow.task.Category
 import app.dayflow.task.Task
+import app.dayflow.task.categoryName
 import app.dayflow.task.WeekStart
 import app.dayflow.theme.DayflowTextStyles
 import kotlinx.datetime.LocalDate
@@ -86,7 +88,8 @@ fun ReviewScreen(
             }
         },
     ) {
-        when (review) {
+        // Names need the catalog: until its first emission the rows wait, so none reads "Unknown category" (repair 1).
+        if (!state.isCatalogLoaded) LoadingBody() else when (review) {
             TaskListState.Loading -> LoadingBody()
             TaskListState.Failed -> FailedBody(PlannerText.REVIEW_LOAD_FAILED, onRetry)
             is TaskListState.Loaded -> if (review.tasks.isEmpty()) {
@@ -121,7 +124,8 @@ fun ReviewScreen(
                         Column(Modifier.widthIn(max = ListMaxContentWidth).fillMaxWidth()) {
                             when (row) {
                                 is ReviewRow.WeekHeader -> ReviewWeekHeader(row)
-                                is ReviewRow.Item -> ReviewTaskRow(row, state.today, weekdayNames, onToggleSelection)
+                                is ReviewRow.Item ->
+                                    ReviewTaskRow(row, state.today, weekdayNames, state.categories, onToggleSelection)
                             }
                             if (index < rows.lastIndex) {
                                 HorizontalDivider(
@@ -209,7 +213,13 @@ private fun ReviewWeekHeader(header: ReviewRow.WeekHeader) {
  * body toggles the selection as well.
  */
 @Composable
-private fun ReviewTaskRow(row: ReviewRow.Item, today: LocalDate, weekdayNames: WeekdayNames, onToggle: (Task) -> Unit) {
+private fun ReviewTaskRow(
+    row: ReviewRow.Item,
+    today: LocalDate,
+    weekdayNames: WeekdayNames,
+    categories: List<Category>,
+    onToggle: (Task) -> Unit,
+) {
     val task = row.task
     Row(modifier = Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.Top) {
         Checkbox(
@@ -245,7 +255,7 @@ private fun ReviewTaskRow(row: ReviewRow.Item, today: LocalDate, weekdayNames: W
             )
             compactDetail(task, today, weekdayNames)?.let { CompactDetailLine(it) }
             val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-            Text(task.category.displayName, style = MaterialTheme.typography.bodyMedium, color = secondary)
+            Text(categories.categoryName(task.categoryId), style = MaterialTheme.typography.bodyMedium, color = secondary)
             task.reviewRepeatLabel()?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = secondary)
             }

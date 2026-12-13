@@ -1,5 +1,7 @@
 package app.dayflow.planner
 
+import app.dayflow.task.Category
+import app.dayflow.task.categoryName
 import kotlinx.datetime.LocalDate
 
 /** One row of the completion history. The screen renders [historyRows] in order. */
@@ -34,8 +36,12 @@ fun historyRows(entries: List<HistoryEntry>): List<HistoryRow> = buildList {
     }
 }
 
-/** A history row's detail line: the category and the local completion time, for example "Work Tasks · 14:32". */
-fun HistoryEntry.detailText(): String = PlannerText.historyDetail(task.category, formatClockTime(completedAt.time))
+/**
+ * A history row's detail line: the category's current name in [categories] ("Unknown category" when it is not there)
+ * and the local completion time, for example "Work Tasks · 14:32".
+ */
+fun HistoryEntry.detailText(categories: List<Category>): String =
+    PlannerText.historyDetail(categories.categoryName(task.categoryId), formatClockTime(completedAt.time))
 
 /**
  * A history row's due label, the date in [dates]: the plain label (never "Past planned day", C-4) for an occurrence of a

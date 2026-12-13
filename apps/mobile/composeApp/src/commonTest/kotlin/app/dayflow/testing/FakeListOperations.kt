@@ -2,6 +2,7 @@ package app.dayflow.testing
 
 import app.dayflow.data.ListOperations
 import app.dayflow.lists.AlreadyScheduled
+import app.dayflow.lists.CategoryUnknown
 import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.lists.ImportCandidateOrder
 import app.dayflow.lists.ImportResult
@@ -33,7 +34,7 @@ import app.dayflow.lists.ListUpdated
 import app.dayflow.lists.ScheduleResult
 import app.dayflow.lists.TemplateItem
 import app.dayflow.lists.validateListText
-import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.TaskChangeResult
@@ -98,7 +99,7 @@ class FakeListOperations(
     val checkChoices = mutableListOf<Triple<ListItemId, Boolean, OpenSubtaskChoice?>>()
 
     /** (item, category, week) passed to [scheduleItem], in call order. */
-    val scheduleRequests = mutableListOf<Triple<ListItemId, Category, WeekStart>>()
+    val scheduleRequests = mutableListOf<Triple<ListItemId, CategoryId, WeekStart>>()
 
     /** (list, ids) passed to [addFromTasks], in call order. */
     val importRequests = mutableListOf<Pair<ListId, Set<TaskId>>>()
@@ -285,14 +286,16 @@ class FakeListOperations(
         ItemUpdated(readItem(changed))
     }
 
-    override suspend fun scheduleItem(id: ListItemId, category: Category, week: WeekStart): ScheduleResult {
+    override suspend fun scheduleItem(id: ListItemId, category: CategoryId, week: WeekStart): ScheduleResult {
         scheduleRequests += Triple(id, category, week)
         return write("scheduleItem") {
             val item = state.value.items.firstOrNull { it.id == id } ?: return@write ItemNotFound(id)
             require(kindOf(item.listId) == ListKind.LIST) { "Only a List can schedule an item" }
             val existing = item.linkedTaskId?.let { taskId -> tasks.tasks.firstOrNull { it.id == taskId } }
             if (existing != null) return@write AlreadyScheduled(readItem(item), existing)
-            val created = tasks.createTask(TaskDraft(item.title, category.id, null, week), clock.today(), TaskId.random())
+            // As the repository: a category not in the catalog creates nothing and links nothing.
+            if (tasks.categories().none { it.id == category }) return@write CategoryUnknown(id, category)
+            val created = tasks.createTask(TaskDraft(item.title, category, null, week), clock.today(), TaskId.random())
             val task = checkNotNull((created as? TaskCreated)?.task) { "Scheduling created no task: $created" }
             val linked = item.copy(linkedTaskId = task.id, checkedAt = null)
             replaceItem(linked)

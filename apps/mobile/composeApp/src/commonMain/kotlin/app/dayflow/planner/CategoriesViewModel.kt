@@ -1,0 +1,433 @@
+package app.dayflow.planner
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.dayflow.data.CategoryOperations
+import app.dayflow.task.CATEGORY_NAME_MAX_CODE_POINTS
+import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
+import app.dayflow.task.CategoryNameValidation
+import app.dayflow.task.CategoryUsage
+import app.dayflow.task.CategoryWriteResult
+import app.dayflow.task.DeleteCategoryResult
+import app.dayflow.task.countCodePoints
+import app.dayflow.task.validateCategoryName
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/** A name error in the create or rename dialog (AC-CS3, AC-CS4). */
+sealed interface CategoryNameError {
+    /** "Enter a name." (on Save). */
+    data object Blank : CategoryNameError
+
+    /** "Use 40 characters or fewer." (while typing and on Save). */
+    data object TooLong : CategoryNameError
+
+    /** "A category named “X” already exists." (on Save, from storage). */
+    data class Duplicate(val existingName: String) : CategoryNameError
+
+    /** "Couldn't save. Try again." */
+    data object SaveFailed : CategoryNameError
+}
+
+/** The dialog open over Categories, if any. */
+sealed interface CategoryDialog {
+    /** Create ([id] null, "New category") or rename ("Rename category"). */
+    data class Edit(val id: CategoryId?, val name: String, val error: CategoryNameError? = null, val isSaving: Boolean = false) :
+        CategoryDialog
+
+    /** "Keep at least one category." with OK (AC-CS7). */
+    data object LastCategory : CategoryDialog
+
+    /**
+     * Delete [category]: unused ([usage] not used) asks "Delete “X”?"; used lists the impact and the other categories with
+     * none preselected, and "Move and delete" waits for [replacement] (AC-CS6, AC-CS8). [failed] shows "Couldn't
+     * delete. Try again.". [usage] is the latest observed usage and is what a confirm sends as confirmed;
+     * [impactChanged] shows "The items using this category changed. Check and confirm again." after it changed while
+     * the dialog was open or the delete answered [DeleteCategoryResult.ImpactChanged] (F001).
+     */
+    data class Delete(
+        val category: Category,
+        val usage: CategoryUsage,
+        val replacement: CategoryId? = null,
+        val isDeleting: Boolean = false,
+        val failed: Boolean = false,
+        val impactChanged: Boolean = false,
+    ) : CategoryDialog
+}
+
+/** A snackbar message, shown once ([id] changes per message). */
+data class CategoriesMessage(val id: Long, val text: String)
+
+/** Everything Categories shows. [categories] is null while loading. [announcement] is a polite one-off (moves, adds). */
+data class CategoriesUiState(
+    val categories: List<Category>? = null,
+    val loadFailed: Boolean = false,
+    val dialog: CategoryDialog? = null,
+    val message: CategoriesMessage? = null,
+    val announcement: CategoriesMessage? = null,
+    val isMoving: Boolean = false,
+    /** Counts failed moves; the screen drops the order it showed for the drop when this changes (Minor 3). */
+    val moveFailures: Int = 0,
+)
+
+/** The live counter and typing-time error of the name field: "n/40", or the too-long error while typing (decisions/003). */
+fun CategoryDialog.Edit.liveError(): CategoryNameError? =
+    error ?: if (countCodePoints(name.trim()) > CATEGORY_NAME_MAX_CODE_POINTS) CategoryNameError.TooLong else null
+
+/**
+ * The Categories screen's state holder (V2 section 3, AC-CS1 to AC-CS13): the ordered catalog from [categories], the
+ * create and rename dialog (local validation, then the storage result, which also checks duplicates), one write per
+ * reorder (drag drop, Move up or Move down, AC-CS5) with its polite announcement, and the delete flow (last category,
+ * unused, used with a required replacement; one storage call, AC-CS6 to AC-CS10).
+ */
+class CategoriesViewModel(
+    private val categories: CategoryOperations,
+    coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+) : ViewModel(coroutineScope) {
+
+    var uiState: CategoriesUiState by mutableStateOf(CategoriesUiState())
+        private set
+
+    private var nextMessageId = 1L
+    private var observer: Job? = null
+
+    /** Collects the open delete dialog's usage while it shows ([CategoryOperations.observeCategoryUsage], F001). */
+    private var usageWatcher: Job? = null
+
+    /**
+     * The latest usage [usageWatcher] emitted, recorded even while a delete is in flight (when it is not applied), so the
+     * dialog can catch up after the answer (F001 repair 1, Minor 1). Null when nothing was observed or the watch stopped.
+     */
+    private var latestUsage: CategoryUsage? = null
+
+    /** Counts [latestUsage] updates, so a delete answer can tell whether one arrived while it was in flight. */
+    private var usageEmissions = 0L
+
+    init {
+        observe()
+    }
+
+    private fun observe() {
+        observer?.cancel()
+        observer = viewModelScope.launch {
+            try {
+                categories.observeCategories().collect { catalog ->
+                    uiState = uiState.copy(categories = catalog, loadFailed = false)
+                    // A category deleted elsewhere closes its rename or delete dialog.
+                    val dialog = uiState.dialog
+                    val gone = when (dialog) {
+                        is CategoryDialog.Edit -> dialog.id != null && catalog.none { it.id == dialog.id }
+                        is CategoryDialog.Delete -> !dialog.isDeleting && catalog.none { it.id == dialog.category.id }
+                        else -> false
+                    }
+                    if (gone) {
+                        uiState = uiState.copy(dialog = null)
+                        stopUsageWatch()
+                        post(PlannerText.CATEGORY_GONE_SHORT)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                uiState = uiState.copy(loadFailed = true)
+            }
+        }
+    }
+
+    /** Try again after a load failure. */
+    fun retry() {
+        uiState = uiState.copy(loadFailed = false, categories = null)
+        observe()
+    }
+
+    fun startCreate() {
+        stopUsageWatch()
+        uiState = uiState.copy(dialog = CategoryDialog.Edit(id = null, name = ""))
+    }
+
+    fun startRename(id: CategoryId) {
+        val category = uiState.categories?.firstOrNull { it.id == id } ?: return
+        stopUsageWatch()
+        uiState = uiState.copy(dialog = CategoryDialog.Edit(id = id, name = category.name))
+    }
+
+    /** Typing clears a Save-time error; the too-long error shows live ([liveError]). */
+    fun updateName(name: String) {
+        val dialog = uiState.dialog as? CategoryDialog.Edit ?: return
+        if (dialog.isSaving) return
+        uiState = uiState.copy(dialog = dialog.copy(name = name, error = null))
+    }
+
+    fun dismissDialog() {
+        val dialog = uiState.dialog
+        if ((dialog as? CategoryDialog.Edit)?.isSaving == true || (dialog as? CategoryDialog.Delete)?.isDeleting == true) return
+        uiState = uiState.copy(dialog = null)
+        stopUsageWatch()
+    }
+
+    /** Save (or IME Done): local validation first, then one write; storage checks duplicates (AC-CS3, AC-CS4). */
+    fun save() {
+        val dialog = uiState.dialog as? CategoryDialog.Edit ?: return
+        if (dialog.isSaving) return
+        when (validateCategoryName(dialog.name)) {
+            CategoryNameValidation.Blank -> {
+                uiState = uiState.copy(dialog = dialog.copy(error = CategoryNameError.Blank))
+                return
+            }
+            is CategoryNameValidation.TooLong -> {
+                uiState = uiState.copy(dialog = dialog.copy(error = CategoryNameError.TooLong))
+                return
+            }
+            is CategoryNameValidation.Valid -> Unit
+        }
+        uiState = uiState.copy(dialog = dialog.copy(isSaving = true, error = null))
+        viewModelScope.launch {
+            val result = try {
+                if (dialog.id == null) {
+                    categories.createCategory(CategoryId.random(), dialog.name)
+                } else {
+                    categories.renameCategory(dialog.id, dialog.name)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            val current = uiState.dialog as? CategoryDialog.Edit
+            fun fail(error: CategoryNameError) {
+                uiState = uiState.copy(dialog = (current ?: dialog).copy(isSaving = false, error = error))
+            }
+            when (result) {
+                null -> fail(CategoryNameError.SaveFailed)
+                is CategoryWriteResult.Saved -> {
+                    uiState = uiState.copy(dialog = null)
+                    if (dialog.id == null) {
+                        val count = (uiState.categories?.size ?: 0).coerceAtLeast(result.category.position + 1)
+                        announce(PlannerText.categoryAdded(result.category.name, result.category.position + 1, count))
+                    } else {
+                        announce(PlannerText.categoryRenamed(result.category.name))
+                    }
+                }
+                is CategoryWriteResult.Unchanged -> uiState = uiState.copy(dialog = null)
+                CategoryWriteResult.NameBlank -> fail(CategoryNameError.Blank)
+                is CategoryWriteResult.NameTooLong -> fail(CategoryNameError.TooLong)
+                is CategoryWriteResult.NameDuplicate -> fail(CategoryNameError.Duplicate(result.existingName))
+                CategoryWriteResult.NotFound -> {
+                    uiState = uiState.copy(dialog = null)
+                    post(PlannerText.CATEGORY_GONE_SHORT)
+                }
+            }
+        }
+    }
+
+    /**
+     * Moves [id] to [toIndex] (a drop, Move up or Move down): one write, then "{name} moved to position k of n" (AC-CS5). An out-of-range index or an unchanged place writes nothing.
+     */
+    fun move(id: CategoryId, toIndex: Int) {
+        val list = uiState.categories ?: return
+        val from = list.indexOfFirst { it.id == id }
+        if (from < 0 || toIndex !in list.indices || toIndex == from || uiState.isMoving) return
+        val name = list[from].name
+        uiState = uiState.copy(isMoving = true)
+        viewModelScope.launch {
+            val result = try {
+                categories.moveCategory(id, toIndex)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            uiState = uiState.copy(isMoving = false)
+            when (result) {
+                is CategoryWriteResult.Saved, is CategoryWriteResult.Unchanged ->
+                    announce(PlannerText.categoryMoved(name, toIndex + 1, list.size))
+                CategoryWriteResult.NotFound -> {
+                    uiState = uiState.copy(moveFailures = uiState.moveFailures + 1)
+                    post(PlannerText.CATEGORY_GONE_SHORT)
+                }
+                else -> {
+                    uiState = uiState.copy(moveFailures = uiState.moveFailures + 1)
+                    post(PlannerText.CATEGORY_MOVE_FAILED)
+                }
+            }
+        }
+    }
+
+    /** Delete from the row menu: the last category is kept (AC-CS7); otherwise its usage decides the dialog. */
+    fun requestDelete(id: CategoryId) {
+        val list = uiState.categories ?: return
+        val category = list.firstOrNull { it.id == id } ?: return
+        if (list.size <= 1) {
+            uiState = uiState.copy(dialog = CategoryDialog.LastCategory)
+            return
+        }
+        viewModelScope.launch {
+            val usage = try {
+                categories.categoryUsage(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                post(PlannerText.CATEGORY_DELETE_FAILED)
+                return@launch
+            }
+            if (usage == null) {
+                post(PlannerText.CATEGORY_GONE_SHORT)
+            } else {
+                uiState = uiState.copy(dialog = CategoryDialog.Delete(category, usage))
+                watchUsage(id)
+            }
+        }
+    }
+
+    /** Stops observing usage; called on every path that closes or replaces the Delete dialog (N3, F001). */
+    private fun stopUsageWatch() {
+        usageWatcher?.cancel()
+        usageWatcher = null
+        latestUsage = null
+    }
+
+    /**
+     * While the delete dialog for [id] shows, collects its usage from the repository, which emits after every committed
+     * change to tasks, series, the stored draft or the catalog, with no row cap (F001). A changed usage replaces the
+     * shown one and shows the impact notice. Every emission is recorded in [latestUsage]; while a delete is in flight
+     * it is not applied, and the delete's answer applies it ([settleAfterDelete]). Null (the category is gone) is handled
+     * by the catalog observer, which closes the dialog.
+     */
+    private fun watchUsage(id: CategoryId) {
+        usageWatcher?.cancel()
+        latestUsage = null
+        usageWatcher = viewModelScope.launch {
+            try {
+                categories.observeCategoryUsage(id).collect { usage ->
+                    if (usage == null) return@collect
+                    latestUsage = usage
+                    usageEmissions++
+                    val dialog = uiState.dialog as? CategoryDialog.Delete ?: return@collect
+                    if (dialog.category.id != id || dialog.isDeleting || dialog.usage == usage) return@collect
+                    uiState = uiState.copy(dialog = dialog.withChangedUsage(usage))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Kept: the counts shown stay; the delete still compares them with the stored usage.
+            }
+        }
+    }
+
+    /**
+     * The dialog showing [usage] with the impact notice (F001). A used category keeps a replacement that is still in the
+     * catalog; an unused one needs none, so the choice is dropped and a later use asks for it again.
+     */
+    private fun CategoryDialog.Delete.withChangedUsage(usage: CategoryUsage): CategoryDialog.Delete {
+        val stillValid = replacement?.takeIf { r -> r != category.id && uiState.categories?.any { it.id == r } == true }
+        return copy(
+            usage = usage,
+            replacement = if (usage.isUsed) stillValid else null,
+            isDeleting = false,
+            failed = false,
+            impactChanged = true,
+        )
+    }
+
+    /**
+     * [dialog], restored after a delete answer that leaves it open, caught up with the latest observed usage when that
+     * differs from the usage it shows (F001 repair 1, Minor 1). [failed] keeps "Couldn't delete. Try again." showing.
+     */
+    private fun settleAfterDelete(dialog: CategoryDialog.Delete, failed: Boolean): CategoryDialog.Delete {
+        val latest = latestUsage
+        val settled = if (latest != null && latest != dialog.usage) dialog.withChangedUsage(latest) else dialog
+        return settled.copy(isDeleting = false, failed = failed)
+    }
+
+    fun selectReplacement(id: CategoryId) {
+        val dialog = uiState.dialog as? CategoryDialog.Delete ?: return
+        if (dialog.isDeleting) return
+        uiState = uiState.copy(dialog = dialog.copy(replacement = id, failed = false))
+    }
+
+    /** "Delete" or "Move and delete": one storage call that moves everything and deletes (AC-CS9). */
+    fun confirmDelete() {
+        val dialog = uiState.dialog as? CategoryDialog.Delete ?: return
+        if (dialog.isDeleting || (dialog.usage.isUsed && dialog.replacement == null)) return
+        uiState = uiState.copy(dialog = dialog.copy(isDeleting = true, failed = false, impactChanged = false))
+        val replacementName = dialog.replacement?.let { r -> uiState.categories?.firstOrNull { it.id == r }?.name }
+        val emissionsAtConfirm = usageEmissions
+        viewModelScope.launch {
+            val result = try {
+                // The usage shown is the usage confirmed; the repository refuses the delete if it changed (F001).
+                categories.deleteCategory(
+                    dialog.category.id,
+                    confirmed = dialog.usage,
+                    replacement = if (dialog.usage.isUsed) dialog.replacement else null,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            when (result) {
+                null -> uiState = uiState.copy(dialog = settleAfterDelete(dialog, failed = true))
+                is DeleteCategoryResult.CategoryDeleted -> {
+                    uiState = uiState.copy(dialog = null)
+                    stopUsageWatch()
+                    post(
+                        PlannerText.categoryDeleted(
+                            dialog.category.name,
+                            result.usage.tasks,
+                            if (result.replacement != null) replacementName else null,
+                        ),
+                    )
+                }
+                DeleteCategoryResult.LastCategory -> {
+                    uiState = uiState.copy(dialog = CategoryDialog.LastCategory)
+                    stopUsageWatch()
+                }
+                // What uses the category changed since it was shown: nothing was written; show it and ask again. An
+                // emission that arrived while the delete was in flight is at least as new as the answer's recount for
+                // the dialog's purpose: any later commit emits again, so preferring it never leaves the dialog stale.
+                is DeleteCategoryResult.ImpactChanged -> {
+                    val newer = latestUsage?.takeIf { usageEmissions != emissionsAtConfirm && it != dialog.usage }
+                        ?: result.usage
+                    uiState = uiState.copy(dialog = dialog.withChangedUsage(newer))
+                }
+                // Defensive (Nit 4): confirm requires a replacement for a used category and the impact check runs
+                // first, so the ViewModel cannot reach this; kept so every answer is handled.
+                is DeleteCategoryResult.ReplacementRequired ->
+                    uiState = uiState.copy(
+                        dialog = settleAfterDelete(dialog.copy(usage = result.usage, replacement = null), failed = false),
+                    )
+                DeleteCategoryResult.ReplacementInvalid ->
+                    uiState = uiState.copy(dialog = settleAfterDelete(dialog.copy(replacement = null), failed = true))
+                DeleteCategoryResult.NotFound -> {
+                    uiState = uiState.copy(dialog = null)
+                    stopUsageWatch()
+                    post(PlannerText.CATEGORY_GONE_SHORT)
+                }
+            }
+        }
+    }
+
+    fun messageShown(id: Long) {
+        if (uiState.message?.id == id) uiState = uiState.copy(message = null)
+    }
+
+    fun announcementMade(id: Long) {
+        if (uiState.announcement?.id == id) uiState = uiState.copy(announcement = null)
+    }
+
+    private fun post(text: String) {
+        uiState = uiState.copy(message = CategoriesMessage(nextMessageId++, text))
+    }
+
+    private fun announce(text: String) {
+        uiState = uiState.copy(announcement = CategoriesMessage(nextMessageId++, text))
+    }
+}

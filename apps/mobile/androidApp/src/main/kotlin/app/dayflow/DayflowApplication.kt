@@ -3,9 +3,11 @@ package app.dayflow
 import android.app.Application
 import android.content.Intent
 import androidx.core.net.toUri
+import app.dayflow.data.CategoryRepository
 import app.dayflow.data.DayflowStorage
 import app.dayflow.data.EditorDraftStore
 import app.dayflow.data.ListRepository
+import app.dayflow.data.PlannerPreferences
 import app.dayflow.data.TaskRepository
 import app.dayflow.data.createDayflowStorage
 import app.dayflow.reminder.ReminderAlarms
@@ -24,8 +26,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Holds the process-wide [TaskRepository], [ListRepository] and [EditorDraftStore] (sharing one database,
- * [createDayflowStorage]) and [ReminderReconciler]. `MainActivity` passes the repositories to the shared UI; the reminder receivers reach the
+ * Holds the process-wide [TaskRepository], [ListRepository], [EditorDraftStore], [CategoryRepository] and
+ * [PlannerPreferences] (sharing one database, [createDayflowStorage]) and [ReminderReconciler]. `MainActivity` passes the repositories to the shared UI; the reminder receivers reach the
  * reconciler through [ReminderHost].
  *
  * At process start it observes the reminder candidates in the background: the first emission runs the start-up check
@@ -43,9 +45,17 @@ class DayflowApplication : Application(), ReminderHost {
     /** The process-wide task-editor draft store; it shares the repositories' database and lock-serialises writes. */
     val editorDraftStore: EditorDraftStore get() = storage.drafts
 
+    /** The process-wide category catalog (V2 section 3). */
+    val categoryRepository: CategoryRepository get() = storage.categories
+
+    /** The process-wide planner preferences: Show completed and category collapse (V2 section 3). */
+    val plannerPreferences: PlannerPreferences get() = storage.preferences
+
     override val reminderReconciler: ReminderReconciler by lazy {
         ReminderReconciler(
             repository = taskRepository,
+            // An undated reminder shows its category's current name (AC-CS51); unknown: title only.
+            categoryName = { storage.categories.getCategory(it)?.name },
             store = ScheduledReminderStore(this),
             alarms = ReminderAlarms(this),
             notifications = reminderNotifications,

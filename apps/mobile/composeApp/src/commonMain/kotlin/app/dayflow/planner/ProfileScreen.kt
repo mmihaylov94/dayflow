@@ -47,8 +47,9 @@ private val RowShape = RoundedCornerShape(12.dp)
 /**
  * The Profile tab (AC-TF11, prototype `profile()`): the compact plum top bar with Back and "Profile", then a card with
  * the generic avatar and the local name "Dayflow user" (owner decision Q1; no account exists), then compact rounded
- * outlined rows with leading icons: Lists, Completion history and Review unfinished tasks (enabled, with a chevron),
- * Categories and Profile settings (disabled visually and semantically, with no click action), and Log out at the bottom
+ * outlined rows with leading icons: Lists, Completion history, Review unfinished tasks and Categories (enabled, with a
+ * chevron; Categories since V2 section 3), Profile settings (disabled visually and semantically, with no click action),
+ * and Log out at the bottom
  * (disabled). The bottom bar shows Profile selected; there is no Add button. The toolbar arrow and system Back call
  * [onBack] (to the last of Weekly and Inbox). Stateless; the app stays offline.
  */
@@ -61,6 +62,7 @@ fun ProfileScreen(
     onOpenLists: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenReview: () -> Unit,
+    onOpenCategories: () -> Unit = {},
 ) {
     ListScreen(
         title = PlannerText.PROFILE,
@@ -89,7 +91,7 @@ fun ProfileScreen(
                     ProfileRow(PlannerText.MENU_LISTS, PlannerIcons.Lists, onClick = onOpenLists)
                     ProfileRow(PlannerText.MENU_HISTORY, PlannerIcons.History, onClick = onOpenHistory)
                     ProfileRow(PlannerText.MENU_REVIEW, PlannerIcons.Review, onClick = onOpenReview)
-                    ProfileRow(PlannerText.MENU_CATEGORIES, PlannerIcons.Categories, onClick = null)
+                    ProfileRow(PlannerText.MENU_CATEGORIES, PlannerIcons.Categories, onClick = onOpenCategories)
                     ProfileRow(PlannerText.MENU_PROFILE_SETTINGS, PlannerIcons.Settings, onClick = null)
                 }
                 Spacer(Modifier.height(14.dp))

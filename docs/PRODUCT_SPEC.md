@@ -18,12 +18,12 @@ One person using one Android device. They add tasks to a week, review them by ca
 | FR-02 | Navigate to previous and future weeks. |
 | FR-03 | Create, edit and delete tasks. |
 | FR-04 | Require a title and one category; allow optional plain-text notes. |
-| FR-05 | Group tasks by six hardcoded categories. |
+| FR-05 | Group tasks by user-managed categories (v2 §3, D-99 to D-102): six defaults are seeded once; create, rename, reorder and delete with reassignment from Profile → Categories. |
 | FR-06 | Mark tasks complete and reopen them. Keep completed tasks visible in their week. |
 | FR-07 | Persist tasks locally and support all v1 operations offline. |
 | FR-08 | Keep unfinished tasks in their assigned week until the user moves or completes them. |
 
-Categories: Work Tasks, Personal Development, Fitness, Events, Shopping, Random (display order, D-63).
+Default categories: Work Tasks, Personal Development, Fitness, Events, Shopping, Random (seed order, D-63, D-100). Since v2 section 3 the catalog is stored and managed by the user. Search (all weeks and the Backlog, with filters) and a stored Show completed toggle are described in D-104 to D-106.
 
 ## Milestone v1.1: Trial readiness
 

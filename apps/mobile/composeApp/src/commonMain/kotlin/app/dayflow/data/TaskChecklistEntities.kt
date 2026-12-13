@@ -18,12 +18,16 @@ import androidx.room.PrimaryKey
  *
  * There are no foreign keys (P-17): every transaction that deletes task rows also removes their items
  * ([TaskChecklistDao.deleteOrphans]).
+ *
+ * Schema v12: [titleKey] is the search key (`searchKey`) of [title], written beside it on every insert and title update.
+ * It has no Kotlin default, so every construction site supplies it; never `copy(title = ...)` without setting it too.
  */
 @Entity(tableName = "task_checklist_items", indices = [Index(value = ["task_id", "position"])])
 data class TaskChecklistItemEntity(
     @PrimaryKey val id: String,
     @ColumnInfo(name = "task_id") val taskId: String,
     val title: String,
+    @ColumnInfo(name = "title_key", defaultValue = "''") val titleKey: String,
     val position: Int,
     @ColumnInfo(name = "checked_at") val checkedAt: Long?,
     @ColumnInfo(name = "checked_by_completion", defaultValue = "0") val checkedByCompletion: Boolean,

@@ -8,7 +8,9 @@ import androidx.room.PrimaryKey
 /**
  * Schema v6 row of the `tasks` table. Primitives only; [toTask] maps it to the domain [app.dayflow.task.Task].
  *
- * - [categoryId] is the catalog `Category.id`, never the enum name or ordinal.
+ * - [categoryId] is the stable `CategoryId` of a `categories` row (V2 section 3), never a display name, position or
+ *   ordinal. There is no foreign key: the repository checks it on every write and a category delete reassigns it, so an
+ *   unknown id can only come from an out-of-band edit and reads as "Unknown category".
  * - [weekStart] is the ISO-8601 Monday (`yyyy-MM-dd`) of the assigned week, or null for an Inbox task. The repository
  *   never stores null for a row linked to a series.
  * - Instants are epoch milliseconds UTC; [completedAt] is null while the task is incomplete.
@@ -26,6 +28,10 @@ import androidx.room.PrimaryKey
  * - Schema v10: [dueDate] is the planned day. [priority] is the stable `TaskPriority.id` (`high`, `medium`, `low`;
  *   default `medium`, so rows from before v10 are Medium), never the enum name or ordinal. [plannedTime] is the optional
  *   wall-clock time on the planned day, `HH:mm`; the repository stores it only with a [dueDate].
+ * - Schema v12: [titleKey] and [notesKey] are the search keys (`searchKey`, Unicode lowercase) of [title] and [notes],
+ *   written beside them on every insert and update; [notesKey] is null exactly when [notes] is. They have no Kotlin
+ *   defaults, so every construction site supplies them; never `copy(title = ...)` or `copy(notes = ...)` without also
+ *   setting the key. `index_tasks_category_id` serves the category usage counts and reassignment.
  */
 @Entity(
     tableName = "tasks",
@@ -35,13 +41,16 @@ import androidx.room.PrimaryKey
         Index(value = ["series_id", "occurrence_date"], unique = true),
         Index("completed_at"),
         Index("reminder_at"),
+        Index("category_id"),
     ],
 )
 data class TaskEntity(
     @PrimaryKey val id: String,
     val title: String,
+    @ColumnInfo(name = "title_key", defaultValue = "''") val titleKey: String,
     @ColumnInfo(name = "category_id") val categoryId: String,
     val notes: String?,
+    @ColumnInfo(name = "notes_key") val notesKey: String?,
     @ColumnInfo(name = "week_start") val weekStart: String?,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,

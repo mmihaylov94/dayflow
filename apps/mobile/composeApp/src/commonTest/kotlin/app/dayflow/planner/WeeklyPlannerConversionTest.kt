@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.data.EditorReturn
 import app.dayflow.task.Category
 import app.dayflow.task.ChecklistItemId
@@ -48,7 +51,7 @@ class WeeklyPlannerConversionTest {
     private val parentId = TaskId("p")
 
     private fun TestScope.vm(drafts: FakeEditorDraftStore = FakeEditorDraftStore(), scope: CoroutineScope = backgroundScope) =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, scope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, FakeCategoryOperations(), FakePlannerPreferences(), scope).also { runCurrent() }
 
     private fun TestScope.childScope() = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]))
 
@@ -67,7 +70,7 @@ class WeeklyPlannerConversionTest {
         val task = testTask(
             "p",
             title = "Pack",
-            category = Category.FITNESS,
+            category = TestCategories.FITNESS,
             weekStart = week,
             priority = TaskPriority.HIGH,
             completedAt = completedAt,
@@ -104,7 +107,7 @@ class WeeklyPlannerConversionTest {
         assertEquals(EditorTarget.New, editor.target)
         assertEquals(ConversionSource(charger, parentId), editor.conversion)
         assertEquals("Charger", editor.fields.title)
-        assertEquals(Category.FITNESS, editor.fields.category)
+        assertEquals(TestCategories.FITNESS.id, editor.fields.category)
         assertEquals(thisWeek, editor.fields.week)
         assertEquals(TaskPriority.HIGH, editor.fields.priority)
         assertEquals("", editor.fields.notes)

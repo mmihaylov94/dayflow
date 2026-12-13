@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.reminder.NotificationAccess
@@ -37,7 +40,7 @@ class WeeklyPlannerReminderTest {
     private var zone: TimeZone = TimeZone.UTC
 
     private fun TestScope.loadedViewModel(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { zone }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { zone }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
 
@@ -48,7 +51,7 @@ class WeeklyPlannerReminderTest {
     }
 
     private fun WeeklyPlannerViewModel.newTask(title: String = "Call the bank") {
-        startNewTask(Category.WORK_TASKS)
+        startNewTask(TestCategories.WORK_TASKS.id)
         updateTitle(title)
     }
 

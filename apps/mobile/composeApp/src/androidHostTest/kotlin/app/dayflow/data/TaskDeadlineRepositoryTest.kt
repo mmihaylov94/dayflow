@@ -1,5 +1,7 @@
 package app.dayflow.data
 
+import app.dayflow.task.CategoryId
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.RepeatRule
@@ -228,8 +230,8 @@ class TaskDeadlineRepositoryTest {
     // Preconditions (C-8)
 
     /** A repeating draft with no week (the Inbox), [due] optional. Since plan revision 003 a repeat needs only a week. */
-    private fun weeklessRepeat(title: String = "Water plants", due: String? = null, rule: RepeatRule = RepeatRule.WEEKLY, categoryId: String? = Category.RANDOM.id) =
-        TaskDraft(title, categoryId, null, null, due?.let(::date), RepeatSchedule(rule))
+    private fun weeklessRepeat(title: String = "Water plants", due: String? = null, rule: RepeatRule = RepeatRule.WEEKLY, categoryId: String? = TestCategories.RANDOM.id.value) =
+        TaskDraft(title, categoryId?.let(::CategoryId), null, null, due?.let(::date), RepeatSchedule(rule))
 
     @Test
     fun aRepeatWithoutAWeekThrowsAndWritesNothing() = runTest {

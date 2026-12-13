@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.lists.ListId
 import app.dayflow.lists.ListItemId
@@ -49,7 +52,7 @@ class WeeklyPlannerChecklistEditorTest {
 
     private fun TestScope.vm(): WeeklyPlannerViewModel {
         tasks.setTemplates(listOf(trip))
-        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
     }
 
     private val WeeklyPlannerViewModel.editor get() = assertNotNull(uiState.editor)
@@ -76,7 +79,7 @@ class WeeklyPlannerChecklistEditorTest {
     @Test
     fun typingInTheTrailingRowKeepsItsIdAndAddsANewEmptyRow() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.selectContentMode(TaskContentMode.CHECKLIST)
         val first = vm.editor.trailingSubtaskId
 
@@ -128,7 +131,7 @@ class WeeklyPlannerChecklistEditorTest {
     @Test
     fun aTooLongRowIsRefusedOnSaveAndFocusesTheSubtasks() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Pack")
         vm.selectContentMode(TaskContentMode.CHECKLIST)
         vm.addSubtask("Passport")
@@ -148,7 +151,7 @@ class WeeklyPlannerChecklistEditorTest {
     @Test
     fun aRetriedSaveAfterAFailureCreatesTheChecklistWithTheSameItemIds() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Pack")
         vm.selectContentMode(TaskContentMode.CHECKLIST)
         vm.addSubtask("Snacks")
@@ -209,7 +212,7 @@ class WeeklyPlannerChecklistEditorTest {
     @Test
     fun theTemplateSheetCopiesTheChosenItemsWithNewIdsAfterTheRows() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.PERSONAL_DEVELOPMENT)
+        vm.startNewTask(TestCategories.PERSONAL_DEVELOPMENT.id)
         vm.updateTitle("Pack")
         vm.selectContentMode(TaskContentMode.CHECKLIST)
         vm.addSubtask("Snacks")
@@ -240,7 +243,7 @@ class WeeklyPlannerChecklistEditorTest {
     @Test
     fun usingATemplateTwiceCopiesItAgainWithFreshIds() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.selectContentMode(TaskContentMode.CHECKLIST)
 
         vm.openTemplatePicker()
@@ -254,7 +257,7 @@ class WeeklyPlannerChecklistEditorTest {
     @Test
     fun selectAllClearAndCancelInTheSheet() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.selectContentMode(TaskContentMode.CHECKLIST)
         vm.openTemplatePicker()
 
@@ -281,7 +284,7 @@ class WeeklyPlannerChecklistEditorTest {
         assertNull(vm.editor.templatePicker)
         vm.requestCloseEditor()
 
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.selectContentMode(TaskContentMode.CHECKLIST)
         tasks.setTemplates(emptyList())
         runCurrent()
@@ -432,7 +435,7 @@ class WeeklyPlannerChecklistEditorTest {
     @Test
     fun savingSubtasksModeWithNotesAsksToRemoveTheNotesAndKeepEditingChangesNothing() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Pack")
         vm.updateNotes("Remember the visa")
         vm.selectContentMode(TaskContentMode.CHECKLIST)
@@ -451,7 +454,7 @@ class WeeklyPlannerChecklistEditorTest {
     @Test
     fun confirmingTheNotesRemovalSavesOnlyTheSubtasks() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Pack")
         vm.updateNotes("Remember the visa")
         vm.selectContentMode(TaskContentMode.CHECKLIST)
@@ -492,7 +495,7 @@ class WeeklyPlannerChecklistEditorTest {
     @Test
     fun withNothingInTheOtherModeSaveAsksNothing() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Pack")
         vm.selectContentMode(TaskContentMode.CHECKLIST)
 

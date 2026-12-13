@@ -13,12 +13,16 @@ internal const val DAYFLOW_DATABASE_NAME = "dayflow.db"
  * on a device), using the platform SQLite through [AndroidSQLiteDriver]. Room opens the file lazily on first use.
  *
  * No destructive fallback and no main-thread queries. Schema migrations are Room auto-migrations declared on
- * [DayflowDatabase], so Room applies them here without builder registration; a v1 file upgrades in place.
+ * [DayflowDatabase], so Room applies them here without builder registration; a v1 file upgrades in place. The one
+ * [DayflowDatabaseCallback] seeds the default categories when Room creates a new file (schema v12); an existing file is
+ * never seeded at open, so a deleted default never returns. Host tests reach this builder too, so their fresh
+ * databases are seeded exactly like a fresh install.
  */
 internal fun buildDayflowDatabase(context: Context, name: String = DAYFLOW_DATABASE_NAME): DayflowDatabase {
     val appContext = context.applicationContext
     return Room.databaseBuilder<DayflowDatabase>(appContext, appContext.getDatabasePath(name).absolutePath)
         .setDriver(AndroidSQLiteDriver())
+        .addCallback(DayflowDatabaseCallback)
         .build()
 }
 
@@ -30,18 +34,21 @@ fun createTaskRepository(context: Context, clock: Clock = Clock.System): TaskRep
     TaskRepository(buildDayflowDatabase(context), clock)
 
 /**
- * The app's repositories and the task-editor draft store ([EditorDraftStore], plan revision 003 section D), sharing one
- * [DayflowDatabase] instance.
+ * The app's repositories, the task-editor draft store ([EditorDraftStore], plan revision 003 section D), the category
+ * catalog ([CategoryRepository]) and the planner preferences ([PlannerPreferences]), sharing one [DayflowDatabase]
+ * instance. [tasks] also implements the search ([TaskSearchOperations]).
  */
 class DayflowStorage internal constructor(
     val tasks: TaskRepository,
     val lists: ListRepository,
     val drafts: EditorDraftStore,
+    val categories: CategoryRepository,
+    val preferences: PlannerPreferences,
 )
 
 /**
- * Creates the app's [DayflowStorage]: one database instance shared by [TaskRepository], [ListRepository] and the
- * [RoomEditorDraftStore]. Call it once per process and hold the result: each call opens a separate database instance
+ * Creates the app's [DayflowStorage]: one database instance shared by [TaskRepository], [ListRepository], the
+ * [RoomEditorDraftStore], [CategoryRepository] and [RoomPlannerPreferences]. Call it once per process and hold the result: each call opens a separate database instance
  * (and a separate draft-store lock). `DayflowApplication` does that.
  */
 fun createDayflowStorage(context: Context, clock: Clock = Clock.System): DayflowStorage {
@@ -50,5 +57,7 @@ fun createDayflowStorage(context: Context, clock: Clock = Clock.System): Dayflow
         tasks = TaskRepository(database, clock),
         lists = ListRepository(database, clock),
         drafts = RoomEditorDraftStore(database),
+        categories = CategoryRepository(database, clock),
+        preferences = RoomPlannerPreferences(database),
     )
 }

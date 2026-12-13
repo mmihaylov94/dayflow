@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.testing.FakeTaskOperations
@@ -40,7 +43,7 @@ class WeeklyPlannerTaskDetailTest {
 
     private fun TestScope.loadedViewModel(): WeeklyPlannerViewModel {
         tasks.seed(weekTask, inboxTask)
-        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
     }
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
@@ -85,7 +88,7 @@ class WeeklyPlannerTaskDetailTest {
         vm.openTask(weekTask)
 
         vm.openTask(inboxTask)
-        vm.startNewTask(Category.FITNESS)
+        vm.startNewTask(TestCategories.FITNESS.id)
         vm.openCategoryChooser()
         vm.openWeekPicker()
 
@@ -203,13 +206,13 @@ class WeeklyPlannerTaskDetailTest {
     fun aNewTaskAsksForTitleFocusOnceAndAnEditDoesNot() = runTest {
         val vm = loadedViewModel()
         vm.openCategoryChooser()
-        vm.chooseCategory(Category.FITNESS)
+        vm.chooseCategory(TestCategories.FITNESS.id)
         assertTrue(vm.editor.requestsTitleFocus, "FAB then a category: Title focused with the keyboard")
         vm.acknowledgeTitleFocus()
         assertFalse(vm.editor.requestsTitleFocus)
         vm.requestCloseEditor()
 
-        vm.startNewTask(Category.SHOPPING)
+        vm.startNewTask(TestCategories.SHOPPING.id)
         assertTrue(vm.editor.requestsTitleFocus, "a category's plus")
         vm.requestCloseEditor()
 
