@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.data.EditorDraft
 import app.dayflow.data.EditorDraftTab
 import app.dayflow.data.EditorReturn
@@ -69,12 +72,12 @@ class WeeklyPlannerShortcutsTest {
 
     private fun TestScope.vm(vararg seeded: Task, drafts: FakeEditorDraftStore = FakeEditorDraftStore()): WeeklyPlannerViewModel {
         tasks.seed(*seeded)
-        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
     }
 
     /** A ViewModel in its own [scope], so cancelling the scope stands for the process being killed. */
     private fun TestScope.process(drafts: FakeEditorDraftStore, scope: CoroutineScope = childScope()) =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, scope)
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, FakeCategoryOperations(), FakePlannerPreferences(), scope)
 
     private fun TestScope.childScope() =
         CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]))
@@ -193,7 +196,7 @@ class WeeklyPlannerShortcutsTest {
         runCurrent()
         val viewed = vm.uiState.selectedWeek
 
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.selectTab(PlannerTab.Week)
         assertEquals(viewed, vm.uiState.selectedWeek, "an open editor")
         assertNotNull(vm.uiState.editor)
@@ -287,7 +290,7 @@ class WeeklyPlannerShortcutsTest {
             assertEquals(observed, tasks.observedWeeks.toList(), what)
         }
 
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         assertUnmoved("the editor")
         vm.requestCloseEditor()
 
@@ -776,7 +779,7 @@ class WeeklyPlannerShortcutsTest {
             ),
         )
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.selectContentMode(TaskContentMode.CHECKLIST)
         vm.openTemplatePicker()
         vm.confirmTemplatePicker()
@@ -813,7 +816,7 @@ class WeeklyPlannerShortcutsTest {
     @Test
     fun aRemovedBlankRowComesBackBlankWithTheSameId() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.selectContentMode(TaskContentMode.CHECKLIST)
         vm.addSubtask("Milk")
         val milk = vm.editor.fields.subtasks.single().id
@@ -857,7 +860,7 @@ class WeeklyPlannerShortcutsTest {
     @Test
     fun afterRemovingTheOnlyRowFocusGoesToUndo() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.selectContentMode(TaskContentMode.CHECKLIST)
         vm.addSubtask("Milk")
         val milk = vm.editor.fields.subtasks.single().id
@@ -1026,7 +1029,7 @@ class WeeklyPlannerShortcutsTest {
     // Every way of closing the editor clears the list (AC-TF59)
 
     private fun WeeklyPlannerViewModel.assertAFreshEditorHasNoRemovals(what: String) {
-        startNewTask(Category.WORK_TASKS)
+        startNewTask(TestCategories.WORK_TASKS.id)
         assertEquals(emptyList(), editor.removedSubtasks, what)
         assertFalse(editor.showsSubtaskUndo, what)
         assertNull(editor.subtaskFocusRequest, what)
@@ -1142,7 +1145,7 @@ class WeeklyPlannerShortcutsTest {
         tab = EditorDraftTab.WEEK,
         viewedWeek = thisWeek,
         title = "Groceries",
-        category = Category.WORK_TASKS,
+        category = TestCategories.WORK_TASKS.id,
         notes = "",
         contentMode = contentMode,
         weekStart = thisWeek,
@@ -1151,7 +1154,7 @@ class WeeklyPlannerShortcutsTest {
         weekdays = emptySet(),
         reminderAt = null,
         moreExpanded = false,
-        initialCategory = Category.WORK_TASKS,
+        initialCategory = TestCategories.WORK_TASKS.id,
         initialWeekStart = thisWeek,
         updatedAt = Instant.parse("2026-12-09T08:00:00Z"),
         items = items,
@@ -1313,7 +1316,7 @@ class WeeklyPlannerShortcutsTest {
             stock.id,
             TaskDraft(
                 title = "Groceries",
-                categoryId = Category.WORK_TASKS.id,
+                categoryId = TestCategories.WORK_TASKS.id,
                 notes = null,
                 weekStart = thisWeek,
                 contentMode = TaskContentMode.CHECKLIST,
@@ -1380,7 +1383,7 @@ class WeeklyPlannerShortcutsTest {
         val first = childScope()
         val vm = process(drafts, first)
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Pack")
         vm.selectContentMode(TaskContentMode.CHECKLIST)
         vm.addSubtask("Passport")
@@ -1455,7 +1458,7 @@ class WeeklyPlannerShortcutsTest {
             stock.id,
             TaskDraft(
                 title = "Groceries",
-                categoryId = Category.WORK_TASKS.id,
+                categoryId = TestCategories.WORK_TASKS.id,
                 notes = null,
                 weekStart = thisWeek,
                 contentMode = TaskContentMode.CHECKLIST,

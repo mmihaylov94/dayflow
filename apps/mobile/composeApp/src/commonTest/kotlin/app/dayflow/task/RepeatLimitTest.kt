@@ -1,5 +1,6 @@
 package app.dayflow.task
 
+import app.dayflow.testing.TestCategories
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -222,7 +223,7 @@ class RepeatLimitTest {
 
     @Test
     fun newDraftAndTaskFieldsDefaultToMediumUntimedNeverEnding() {
-        val draft = TaskDraft(title = "t", categoryId = Category.RANDOM.id, notes = null, weekStart = null)
+        val draft = TaskDraft(title = "t", categoryId = TestCategories.RANDOM.id, notes = null, weekStart = null)
 
         assertEquals(TaskPriority.MEDIUM, draft.priority)
         assertNull(draft.plannedTime)

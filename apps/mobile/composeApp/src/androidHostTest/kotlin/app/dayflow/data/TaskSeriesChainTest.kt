@@ -505,7 +505,7 @@ class TaskSeriesChainTest {
 
     private fun fieldsOf(task: Task) = EditorFields(
         title = task.title,
-        category = task.category,
+        category = task.categoryId,
         notes = task.notes.orEmpty(),
         week = checkNotNull(task.weekStart),
         dueDate = task.dueDate,

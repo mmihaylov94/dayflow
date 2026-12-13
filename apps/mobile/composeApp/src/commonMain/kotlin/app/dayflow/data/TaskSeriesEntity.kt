@@ -9,6 +9,8 @@ import androidx.room.PrimaryKey
 /**
  * A row of the `task_series` table: one recurring series and the template its generated occurrences copy.
  *
+ * - [categoryId] is the stable `CategoryId` every generated occurrence takes. A category delete reassigns it in the
+ *   same transaction as the tasks (V2 section 3), so later occurrences use the replacement category.
  * - [repeatRule] is the stable `RepeatRule.id` (`daily`, `weekly`, `weekdays`), never the enum name or ordinal.
  *   [weekdays] holds the selected days of a `weekdays` series as ascending ISO day numbers joined by commas
  *   (Monday = 1, for example `1,3,5`), and is null for every other rule.

@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.task.CategoryId
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.ChecklistItemUpdated
@@ -67,7 +68,7 @@ class TaskWeekdayAcceptanceTest {
         checklist: List<String> = emptyList(),
     ) = TaskDraft(
         title = title,
-        categoryId = "fitness",
+        categoryId = CategoryId("fitness"),
         notes = null,
         weekStart = weekOf(week),
         dueDate = due?.let(::date),

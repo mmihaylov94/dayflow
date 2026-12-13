@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
 import app.dayflow.task.Category
@@ -91,7 +92,7 @@ internal fun RepositoryHarness.inboxDraft(
     notes: String? = null,
     due: String? = null,
     reminder: String? = null,
-    category: Category = Category.RANDOM,
+    category: Category = TestCategories.RANDOM,
 ): TaskDraft = TaskDraft(
     title = title,
     categoryId = category.id,
@@ -159,7 +160,7 @@ internal suspend fun RepositoryHarness.insertLegacyRow(
     week: String?,
     due: String?,
     title: String = "Legacy $id",
-    category: Category = Category.RANDOM,
+    category: Category = TestCategories.RANDOM,
     notes: String? = null,
     createdAt: Long = 1_795_000_000_000L,
     completedAt: Long? = null,
@@ -174,7 +175,7 @@ internal suspend fun DayflowDatabase.insertLegacyRow(
     week: String?,
     due: String?,
     title: String = "Legacy $id",
-    category: Category = Category.RANDOM,
+    category: Category = TestCategories.RANDOM,
     notes: String? = null,
     createdAt: Long = 1_795_000_000_000L,
     completedAt: Long? = null,
@@ -182,7 +183,7 @@ internal suspend fun DayflowDatabase.insertLegacyRow(
 ) {
     rawExecute(
         "INSERT INTO tasks (id, title, category_id, notes, week_start, created_at, updated_at, completed_at, due_date, " +
-            "series_id, occurrence_date, reminder_at, reopened_at) VALUES (${sql(id)}, ${sql(title)}, ${sql(category.id)}, " +
+            "series_id, occurrence_date, reminder_at, reopened_at) VALUES (${sql(id)}, ${sql(title)}, ${sql(category.id.value)}, " +
             "${sql(notes)}, ${sql(week)}, $createdAt, ${completedAt ?: createdAt}, ${completedAt ?: "NULL"}, ${sql(due)}, " +
             "NULL, NULL, ${sql(reminder)}, NULL)",
     )

@@ -5,8 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.dayflow.data.CategoryOperations
 import app.dayflow.data.ListOperations
 import app.dayflow.lists.AlreadyScheduled
+import app.dayflow.lists.CategoryUnknown
 import app.dayflow.lists.ImportResult
 import app.dayflow.lists.ItemAdded
 import app.dayflow.lists.ItemDeleted
@@ -30,7 +32,7 @@ import app.dayflow.lists.ListUnchanged
 import app.dayflow.lists.ListUpdated
 import app.dayflow.lists.ScheduleResult
 import app.dayflow.lists.validateListText
-import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.WeekStart
@@ -62,6 +64,7 @@ class ListsViewModel(
     private val lists: ListOperations,
     private val clock: Clock,
     private val timeZone: () -> TimeZone,
+    private val categories: CategoryOperations,
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(coroutineScope) {
 
@@ -76,7 +79,21 @@ class ListsViewModel(
     private var lastFlowToken = 0L
 
     init {
+        observeCategories()
         observeLists()
+    }
+
+    /** Observes the category catalog for the ViewModel's lifetime (V2 section 3); a failure keeps the last one. */
+    private fun observeCategories() {
+        viewModelScope.launch {
+            try {
+                categories.observeCategories().collect { uiState = uiState.copy(categories = it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Kept: the last catalog stays.
+            }
+        }
     }
 
     // Navigation
@@ -433,7 +450,7 @@ class ListsViewModel(
     }
 
     /** The category sheet's choice: opens the week chooser on the current week. */
-    fun chooseScheduleCategory(category: Category) {
+    fun chooseScheduleCategory(category: CategoryId) {
         val flow = uiState.schedule as? ScheduleFlow.ChooseCategory ?: return
         val current = WeekStart.current(clock, timeZone())
         uiState = uiState.copy(
@@ -655,7 +672,7 @@ class ListsViewModel(
                 null -> if (!rejected) postMessage { ListsMessage.WriteFailed(it, write) }
                 is ItemScheduled -> {
                     val week = result.task.weekStart ?: write.week
-                    postMessage { ListsMessage.Scheduled(it, week, result.task.category, result.task.id) }
+                    postMessage { ListsMessage.Scheduled(it, week, result.task.categoryId, result.task.id) }
                 }
                 is AlreadyScheduled -> {
                     val mayOpen = if (token != null) isOwnFlow else uiState.screen is ListsScreen.Detail
@@ -664,6 +681,10 @@ class ListsViewModel(
                     }
                 }
                 is ItemNotFound -> postMessage { ListsMessage.ItemMissing(it) }
+                // The category was deleted meanwhile: nothing was written; the category sheet asks again.
+                is CategoryUnknown -> if (uiState.screen is ListsScreen.Detail && uiState.schedule == null) {
+                    uiState = uiState.copy(schedule = ScheduleFlow.ChooseCategory(++lastFlowToken, write.itemId))
+                }
             }
         }
     }

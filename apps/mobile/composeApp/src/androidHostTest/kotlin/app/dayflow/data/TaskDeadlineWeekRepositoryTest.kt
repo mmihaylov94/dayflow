@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.task.CategoryId
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeadlineConflicts
@@ -62,7 +63,7 @@ class TaskDeadlineWeekRepositoryTest {
 
     private suspend fun create(title: String, week: WeekStart?, due: String?, reminder: String? = null): Task =
         harness.create(
-            TaskDraft(title, "random", null, week, due?.let(::date), reminderAt = reminder?.let(::at)),
+            TaskDraft(title, CategoryId("random"), null, week, due?.let(::date), reminderAt = reminder?.let(::at)),
         )
 
     private fun outside(week: WeekStart, due: String) = TaskInputRejected(listOf(TaskInputError.DueOutsideWeek(week, date(due))))

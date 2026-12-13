@@ -46,6 +46,18 @@ class FakeEditorDraftStore(initial: EditorDraft? = null) : EditorDraftStore {
     /** Thrown, one per call, by [clear] after its gate; nothing is written. */
     val clearFailures = ArrayDeque<Throwable>()
 
+    /**
+     * Moves the stored draft's current and initial category from [from] to [to], as the repository's category delete
+     * does (AC-CS9); used by [FakeCategoryOperations.deleteCategory]. Not counted as a [save].
+     */
+    fun reassignCategory(from: app.dayflow.task.CategoryId, to: app.dayflow.task.CategoryId) {
+        val draft = stored ?: return
+        stored = draft.copy(
+            category = if (draft.category == from) to else draft.category,
+            initialCategory = if (draft.initialCategory == from) to else draft.initialCategory,
+        )
+    }
+
     override suspend fun load(): EditorDraft? {
         loadCalls++
         loadGate?.await()

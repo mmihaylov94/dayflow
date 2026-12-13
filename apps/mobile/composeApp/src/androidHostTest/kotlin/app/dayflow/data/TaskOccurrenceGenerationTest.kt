@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.task.Occurrence
 import app.dayflow.task.RepeatRule
@@ -117,7 +118,7 @@ class TaskOccurrenceGenerationTest {
         assertEquals(dates("2026-12-12", "2026-12-19"), later.map { it.dueDate })
         later.forEach { task ->
             assertEquals("Water plants", task.title)
-            assertEquals(Category.RANDOM, task.category)
+            assertEquals(TestCategories.RANDOM.id, task.categoryId)
             assertEquals("Back garden", task.notes)
             assertEquals(WeekStart.containing(task.dueDate!!), task.weekStart)
             assertEquals(task.dueDate, task.occurrence?.occurrenceDate)

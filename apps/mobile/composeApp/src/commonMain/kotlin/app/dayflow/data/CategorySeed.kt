@@ -1,0 +1,115 @@
+package app.dayflow.data
+
+import androidx.room.RoomDatabase
+import androidx.room.migration.AutoMigrationSpec
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteStatement
+import app.dayflow.task.CategoryIcon
+import app.dayflow.task.categoryNameKey
+import app.dayflow.task.searchKey
+
+/**
+ * The six default categories (V2 section 3): the v1 catalog's ids, names, icons and order, inserted once when the
+ * database is created ([DayflowDatabaseCallback]) or upgraded to schema v12 ([Migration11To12Spec]). This is the only
+ * hard-coded category list in production code; everything else reads the `categories` table. Nothing seeds at an
+ * ordinary start, so a deleted default never comes back.
+ */
+internal object CategorySeed {
+    /** The defaults in catalog order: id, name, icon. */
+    val defaults: List<Triple<String, String, CategoryIcon>> = listOf(
+        Triple("work_tasks", "Work Tasks", CategoryIcon.WORK),
+        Triple("personal_development", "Personal Development", CategoryIcon.ECO),
+        Triple("fitness", "Fitness", CategoryIcon.FITNESS),
+        Triple("events", "Events", CategoryIcon.EVENT),
+        Triple("shopping", "Shopping", CategoryIcon.SHOPPING),
+        Triple("random", "Random", CategoryIcon.SPARKLE),
+    )
+
+    /**
+     * Inserts the defaults at positions 0 to 5 with the current time, on [connection] inside the caller's transaction.
+     * `INSERT OR IGNORE`, so running it again (or over an existing id or name) changes nothing: idempotent.
+     */
+    fun insertDefaults(connection: SQLiteConnection) {
+        connection.prepare(
+            """
+            INSERT OR IGNORE INTO categories (id, name, name_key, icon, position, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, strftime('%s','now') * 1000, strftime('%s','now') * 1000)
+            """.trimIndent(),
+        ).use { statement ->
+            defaults.forEachIndexed { position, (id, name, icon) ->
+                statement.bindText(1, id)
+                statement.bindText(2, name)
+                statement.bindText(3, categoryNameKey(name))
+                statement.bindText(4, icon.key)
+                statement.bindLong(5, position.toLong())
+                statement.step()
+                statement.reset()
+            }
+        }
+    }
+}
+
+/**
+ * Seeds the default categories when Room creates a new database file (a fresh install, or a test database). Registered
+ * once, in `buildDayflowDatabase`. Room calls [onCreate] after creating the tables, before the first use; it never runs
+ * for an existing file, so an ordinary start writes nothing.
+ */
+internal object DayflowDatabaseCallback : RoomDatabase.Callback() {
+    override fun onCreate(connection: SQLiteConnection) {
+        CategorySeed.insertDefaults(connection)
+    }
+}
+
+/**
+ * The data step of the 11 -> 12 migration (V2 section 3), run by Room on the migration's connection inside its
+ * transaction after the generated `CREATE TABLE`, `ADD COLUMN` and `CREATE INDEX` statements, so a failure leaves the
+ * file at version 11 ([Migration5To6Spec] pattern):
+ * 1. seeds the six default categories in their v1 order ([CategorySeed.insertDefaults]);
+ * 2. backfills the search keys `tasks.title_key`, `tasks.notes_key` and `task_checklist_items.title_key` in Kotlin
+ *    ([searchKey]), because SQLite's `lower()` folds ASCII only (Cyrillic titles must match too).
+ * Every other column and row is unchanged.
+ */
+class Migration11To12Spec : AutoMigrationSpec {
+    override fun onPostMigrate(connection: SQLiteConnection) {
+        CategorySeed.insertDefaults(connection)
+        backfillTaskKeys(connection)
+        backfillChecklistKeys(connection)
+    }
+
+    private fun backfillTaskKeys(connection: SQLiteConnection) {
+        val rows = connection.prepare("SELECT id, title, notes FROM tasks").use { statement ->
+            buildList {
+                while (statement.step()) {
+                    add(Triple(statement.getText(0), statement.getText(1), statement.textOrNull(2)))
+                }
+            }
+        }
+        connection.prepare("UPDATE tasks SET title_key = ?, notes_key = ? WHERE id = ?").use { statement ->
+            rows.forEach { (id, title, notes) ->
+                statement.bindText(1, searchKey(title))
+                if (notes == null) statement.bindNull(2) else statement.bindText(2, searchKey(notes))
+                statement.bindText(3, id)
+                statement.step()
+                statement.reset()
+            }
+        }
+    }
+
+    private fun backfillChecklistKeys(connection: SQLiteConnection) {
+        val rows = connection.prepare("SELECT id, title FROM task_checklist_items").use { statement ->
+            buildList {
+                while (statement.step()) add(statement.getText(0) to statement.getText(1))
+            }
+        }
+        connection.prepare("UPDATE task_checklist_items SET title_key = ? WHERE id = ?").use { statement ->
+            rows.forEach { (id, title) ->
+                statement.bindText(1, searchKey(title))
+                statement.bindText(2, id)
+                statement.step()
+                statement.reset()
+            }
+        }
+    }
+
+    private fun SQLiteStatement.textOrNull(index: Int): String? = if (isNull(index)) null else getText(index)
+}

@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
+import app.dayflow.task.Category
 import app.dayflow.task.Task
 import app.dayflow.theme.DayflowTextStyles
 import kotlinx.datetime.LocalDate
@@ -83,7 +84,7 @@ fun HistoryScreen(
                                         .padding(horizontal = 16.dp, vertical = 16.dp)
                                         .semantics { heading() },
                                 )
-                                is HistoryRow.Item -> HistoryTaskRow(row.entry, state.today, onOpenTask)
+                                is HistoryRow.Item -> HistoryTaskRow(row.entry, state.today, state.categories, onOpenTask)
                             }
                             if (index < rows.lastIndex) {
                                 HorizontalDivider(
@@ -102,7 +103,12 @@ fun HistoryScreen(
 
 /** A completed task: the title, "Category · HH:mm" and an occurrence's due label. Tapping opens the editor. */
 @Composable
-private fun HistoryTaskRow(entry: HistoryEntry, today: LocalDate, onOpenTask: (Task) -> Unit) {
+private fun HistoryTaskRow(
+    entry: HistoryEntry,
+    today: LocalDate,
+    categories: List<Category>,
+    onOpenTask: (Task) -> Unit,
+) {
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         modifier = Modifier
@@ -112,7 +118,7 @@ private fun HistoryTaskRow(entry: HistoryEntry, today: LocalDate, onOpenTask: (T
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Text(entry.task.title, style = MaterialTheme.typography.bodyLarge)
-        Text(entry.detailText(), style = MaterialTheme.typography.bodyMedium, color = secondary)
+        Text(entry.detailText(categories), style = MaterialTheme.typography.bodyMedium, color = secondary)
         entry.dueLabel(today, LocalTaskDateFormat.current)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = secondary) }
     }
 }

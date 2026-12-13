@@ -1,5 +1,6 @@
 package app.dayflow.reminder
 
+import app.dayflow.testing.TestCategories
 import android.app.Application
 import android.app.Notification
 import android.content.Intent
@@ -86,13 +87,13 @@ class ReminderAlarmReceiverTest {
 
     @Test
     fun withoutADueDateTheTextIsTheCategoryName() = runTest {
-        val task = h.create("Stretch", reminder = "2026-12-07T09:00", category = Category.FITNESS)
+        val task = h.create("Stretch", reminder = "2026-12-07T09:00", category = TestCategories.FITNESS)
         h.clock.now = instant("2026-12-07T09:00:00Z")
 
         handleAlarm(h.reconciler, alarmIntent(task.id.value, "2026-12-07T09:00"))
 
         val notification = assertNotNull(h.notificationOf(task.id))
-        assertEquals(Category.FITNESS.displayName, notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals(TestCategories.FITNESS.name, notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     }
 
     @Test
@@ -105,7 +106,7 @@ class ReminderAlarmReceiverTest {
         h.repository.completeTask(completed.id)
         h.repository.editTask(
             changed.id,
-            TaskDraft("Changed", Category.WORK_TASKS.id, null, changed.weekStart, reminderAt = LocalDateTime.parse("2026-12-07T10:00")),
+            TaskDraft("Changed", TestCategories.WORK_TASKS.id, null, changed.weekStart, reminderAt = LocalDateTime.parse("2026-12-07T10:00")),
             today = h.clock.today(h.zone),
         )
         h.store.markDelivered(delivered.id, LocalDateTime.parse("2026-12-07T09:00"))
@@ -197,7 +198,7 @@ class ReminderAlarmReceiverTest {
 
         h.repository.editTask(
             task.id,
-            TaskDraft("Call", Category.WORK_TASKS.id, null, task.weekStart, reminderAt = LocalDateTime.parse("2026-12-07T10:00")),
+            TaskDraft("Call", TestCategories.WORK_TASKS.id, null, task.weekStart, reminderAt = LocalDateTime.parse("2026-12-07T10:00")),
             today = h.clock.today(h.zone),
         )
         h.reconciler.reconcile(ReconcileReason.DataChanged)

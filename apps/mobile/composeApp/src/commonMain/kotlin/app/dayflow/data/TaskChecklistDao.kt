@@ -24,14 +24,17 @@ interface TaskChecklistDao {
     @Query("SELECT * FROM task_checklist_items WHERE task_id = :taskId ORDER BY position, id")
     suspend fun findItems(taskId: String): List<TaskChecklistItemEntity>
 
-    /** A save's change to an existing item: only its title and position, never its tick or completion flag. */
+    /**
+     * A save's change to an existing item: only its title (with its search key [titleKey]) and position, never its tick
+     * or completion flag.
+     */
     @Query(
         """
-        UPDATE task_checklist_items SET title = :title, position = :position, updated_at = :updatedAt
+        UPDATE task_checklist_items SET title = :title, title_key = :titleKey, position = :position, updated_at = :updatedAt
         WHERE id = :id AND (title IS NOT :title OR position IS NOT :position)
         """,
     )
-    suspend fun updateStructure(id: String, title: String, position: Int, updatedAt: Long): Int
+    suspend fun updateStructure(id: String, title: String, titleKey: String, position: Int, updatedAt: Long): Int
 
     /** Ticks or unticks one item; a request that matches the stored tick writes nothing. */
     @Query(

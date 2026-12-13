@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.lists.ItemAdded
 import app.dayflow.lists.ItemScheduled
 import app.dayflow.lists.ListCreated
@@ -53,7 +54,7 @@ class ListPersistenceTest {
     @Test
     fun aScheduledItemAndItsTaskSurviveARestartTogether() = runTest {
         val (list, items) = harness.listWith(ListKind.LIST, "Write roadmap", "Other idea", name = "Dayflow features")
-        val scheduled = assertIs<ItemScheduled>(lists.scheduleItem(items[0].id, Category.WORK_TASKS, weekOf("2026-12-14")))
+        val scheduled = assertIs<ItemScheduled>(lists.scheduleItem(items[0].id, TestCategories.WORK_TASKS.id, weekOf("2026-12-14")))
         harness.tasks.completeTask(scheduled.task.id)
         val before = harness.items(list.id)
 
@@ -101,7 +102,7 @@ class ListPersistenceTest {
             try {
                 assertEquals(false, listRecorder.awaitMatching { true }?.items?.single()?.isChecked, "the live list starts unchecked")
 
-                val scheduled = assertIs<ItemScheduled>(storage.lists.scheduleItem(item.id, Category.WORK_TASKS, week))
+                val scheduled = assertIs<ItemScheduled>(storage.lists.scheduleItem(item.id, TestCategories.WORK_TASKS.id, week))
 
                 val liveWeek = weekRecorder.awaitMatching { tasks -> tasks.any { it.id == scheduled.task.id } }
                 assertEquals(listOf(scheduled.task), liveWeek, "the task repository's live week shows what the list repository wrote")

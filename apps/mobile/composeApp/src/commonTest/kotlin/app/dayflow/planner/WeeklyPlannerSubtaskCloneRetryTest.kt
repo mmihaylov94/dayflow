@@ -1,5 +1,7 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.testing.FakeTaskOperations
@@ -27,7 +29,7 @@ class WeeklyPlannerSubtaskCloneRetryTest {
     private val tasks = FakeTaskOperations(clock)
 
     private fun TestScope.vm(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
 
     @Test
     fun retryingAFailedCloneReusesTheCopysId() = runTest {

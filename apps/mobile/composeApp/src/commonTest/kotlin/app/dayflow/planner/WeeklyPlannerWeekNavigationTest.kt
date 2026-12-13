@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.Task
@@ -36,7 +39,7 @@ class WeeklyPlannerWeekNavigationTest {
     private val tasks = FakeTaskOperations(clock)
 
     private fun TestScope.viewModel(zone: TimeZone = TimeZone.UTC) =
-        WeeklyPlannerViewModel(tasks, clock, { zone }, FakeEditorDraftStore(), backgroundScope)
+        WeeklyPlannerViewModel(tasks, clock, { zone }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope)
 
     @Test
     fun opensOnCurrentWeekInDeviceTimeZone() = runTest {
@@ -70,16 +73,16 @@ class WeeklyPlannerWeekNavigationTest {
 
     @Test
     fun loadedWeekShowsSixCategoryGroups() = runTest {
-        val fitness = testTask("f", category = Category.FITNESS, weekStart = thisWeek)
-        val work = testTask("w", category = Category.WORK_TASKS, weekStart = thisWeek)
+        val fitness = testTask("f", category = TestCategories.FITNESS, weekStart = thisWeek)
+        val work = testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek)
         tasks.seed(fitness, work, testTask("other", weekStart = thisWeek.next()))
         val vm = viewModel()
         runCurrent()
 
         val content = vm.loaded()
-        assertEquals(Category.entries.toList(), content.groups.map { it.category })
+        assertEquals(TestCategories.all.toList(), content.groups.map { it.category })
         assertEquals(listOf(work), content.groups.first().tasks)
-        assertEquals(listOf(fitness), content.groups.single { it.category == Category.FITNESS }.tasks)
+        assertEquals(listOf(fitness), content.groups.single { it.category == TestCategories.FITNESS }.tasks)
         assertFalse(content.isEmpty)
     }
 
@@ -90,7 +93,7 @@ class WeeklyPlannerWeekNavigationTest {
         runCurrent()
 
         assertTrue(vm.loaded().isEmpty)
-        assertEquals(Category.entries.size, vm.loaded().groups.size)
+        assertEquals(TestCategories.all.size, vm.loaded().groups.size)
     }
 
     @Test
@@ -262,12 +265,12 @@ class WeeklyPlannerWeekNavigationTest {
         runCurrent()
         val content = vm.uiState.content
 
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.requestCloseEditor()
         assertEquals(thisWeek.next(), vm.uiState.selectedWeek)
         assertSame(content, vm.uiState.content)
 
-        vm.startNewTask(Category.RANDOM)
+        vm.startNewTask(TestCategories.RANDOM.id)
         vm.updateTitle("Water plants")
         vm.save()
         runCurrent()

@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.Occurrence
@@ -38,7 +41,7 @@ class WeeklyPlannerEditorMoreTest {
     private val tasks = FakeTaskOperations(clock)
 
     private fun TestScope.loadedViewModel(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
 
@@ -58,14 +61,14 @@ class WeeklyPlannerEditorMoreTest {
         vm.requestCloseEditor()
         assertNull(vm.uiState.editor, "closes at once")
 
-        vm.startNewTask(Category.FITNESS)
+        vm.startNewTask(TestCategories.FITNESS.id)
         assertFalse(vm.editor.moreExpanded, "every editor starts collapsed")
     }
 
     @Test
     fun aDeadlineOutsideTheWeekOpensMoreAndFocusesTheDueDate() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Plan")
         vm.setDueToday()
         vm.moveEditorToNextWeek()
@@ -82,7 +85,7 @@ class WeeklyPlannerEditorMoreTest {
     @Test
     fun aTitleErrorAloneLeavesMoreCollapsed() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
 
         vm.save()
         runCurrent()
@@ -94,7 +97,7 @@ class WeeklyPlannerEditorMoreTest {
     @Test
     fun aTitleErrorWithAnErrorInsideMoreFocusesTitleAndStillOpensMore() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.selectRepeat(RepeatRule.WEEKLY)
         vm.selectWeeklySchedule(chooseDays = true)
 
@@ -108,7 +111,7 @@ class WeeklyPlannerEditorMoreTest {
     @Test
     fun anUndatedRepeatsReminderOutsideTheOccurrenceWindowIsRefusedBeforeWriting() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Stretch")
         vm.selectRepeat(RepeatRule.DAILY)
         vm.openReminderPicker()

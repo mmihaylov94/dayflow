@@ -1,6 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
@@ -21,7 +23,7 @@ class PlannerRowsTest {
     private val late = Instant.parse("2026-12-07T10:00:00Z")
 
     /** A loaded week built the way the ViewModel builds it from a repository emission. */
-    private fun loaded(vararg tasks: Task) = WeekContent.Loaded(week, groupByCategory(tasks.toList()))
+    private fun loaded(vararg tasks: Task) = WeekContent.Loaded(week, groupByCategory(tasks.toList(), TestCategories.all))
 
     private fun task(id: String, category: Category, createdAt: Instant = early, completedAt: Instant? = null) =
         testTask(id, category = category, weekStart = week, createdAt = createdAt, completedAt = completedAt)
@@ -29,7 +31,7 @@ class PlannerRowsTest {
     private fun header(category: Category, completed: Int, total: Int, expanded: Boolean) =
         PlannerRow.Header(category, completed, total, expanded)
 
-    private fun state(content: WeekContent, choices: Map<WeekStart, Map<Category, Boolean>>) = WeeklyPlannerUiState(
+    private fun state(content: WeekContent, choices: Map<WeekStart, Map<CategoryId, Boolean>>) = WeeklyPlannerUiState(
         selectedWeek = week,
         currentWeek = week,
         content = content,
@@ -48,30 +50,30 @@ class PlannerRowsTest {
         val rows = plannerRows(loaded(), emptyMap())
 
         assertEquals(
-            listOf(PlannerRow.EmptyWeek) + Category.entries.map { header(it, 0, 0, expanded = false) },
+            listOf(PlannerRow.EmptyWeek) + TestCategories.all.map { header(it, 0, 0, expanded = false) },
             rows,
         )
     }
 
     @Test
     fun expandedCategoriesListTheirTasksDirectlyUnderTheirHeaderAndEmptyOnesAddNoRows() {
-        val w1 = task("w1", Category.WORK_TASKS)
-        val w2 = task("w2", Category.WORK_TASKS, createdAt = late)
-        val f = task("f", Category.FITNESS)
+        val w1 = task("w1", TestCategories.WORK_TASKS)
+        val w2 = task("w2", TestCategories.WORK_TASKS, createdAt = late)
+        val f = task("f", TestCategories.FITNESS)
 
         val rows = plannerRows(loaded(f, w2, w1), emptyMap())
 
         assertEquals(
             listOf(
-                header(Category.WORK_TASKS, 0, 2, expanded = true),
+                header(TestCategories.WORK_TASKS, 0, 2, expanded = true),
                 PlannerRow.TaskItem(w1),
                 PlannerRow.TaskItem(w2),
-                header(Category.PERSONAL_DEVELOPMENT, 0, 0, expanded = false),
-                header(Category.FITNESS, 0, 1, expanded = true),
+                header(TestCategories.PERSONAL_DEVELOPMENT, 0, 0, expanded = false),
+                header(TestCategories.FITNESS, 0, 1, expanded = true),
                 PlannerRow.TaskItem(f),
-                header(Category.EVENTS, 0, 0, expanded = false),
-                header(Category.SHOPPING, 0, 0, expanded = false),
-                header(Category.RANDOM, 0, 0, expanded = false),
+                header(TestCategories.EVENTS, 0, 0, expanded = false),
+                header(TestCategories.SHOPPING, 0, 0, expanded = false),
+                header(TestCategories.RANDOM, 0, 0, expanded = false),
             ),
             rows,
         )
@@ -80,24 +82,24 @@ class PlannerRowsTest {
 
     @Test
     fun collapsedCategoryContributesOnlyItsHeaderWithItsCounts() {
-        val done = task("d", Category.WORK_TASKS, completedAt = late)
-        val open = task("o", Category.WORK_TASKS)
-        val s = task("s", Category.SHOPPING)
+        val done = task("d", TestCategories.WORK_TASKS, completedAt = late)
+        val open = task("o", TestCategories.WORK_TASKS)
+        val s = task("s", TestCategories.SHOPPING)
 
-        val rows = plannerRows(loaded(done, open, s), mapOf(Category.WORK_TASKS to false))
+        val rows = plannerRows(loaded(done, open, s), mapOf(TestCategories.WORK_TASKS.id to false))
 
-        assertEquals(header(Category.WORK_TASKS, 1, 2, expanded = false), rows[0])
-        assertEquals(header(Category.PERSONAL_DEVELOPMENT, 0, 0, expanded = false), rows[1])
+        assertEquals(header(TestCategories.WORK_TASKS, 1, 2, expanded = false), rows[0])
+        assertEquals(header(TestCategories.PERSONAL_DEVELOPMENT, 0, 0, expanded = false), rows[1])
         assertEquals(listOf(PlannerRow.TaskItem(s)), rows.filterIsInstance<PlannerRow.TaskItem>())
-        assertEquals(Category.entries.toList(), rows.filterIsInstance<PlannerRow.Header>().map { it.category })
+        assertEquals(TestCategories.all.toList(), rows.filterIsInstance<PlannerRow.Header>().map { it.category })
     }
 
     @Test
     fun manuallyExpandedEmptyCategoryShowsOnlyItsHeader() {
-        val rows = plannerRows(loaded(), mapOf(Category.EVENTS to true))
+        val rows = plannerRows(loaded(), mapOf(TestCategories.EVENTS.id to true))
 
         assertEquals(
-            listOf(PlannerRow.EmptyWeek) + Category.entries.map { header(it, 0, 0, expanded = it == Category.EVENTS) },
+            listOf(PlannerRow.EmptyWeek) + TestCategories.all.map { header(it, 0, 0, expanded = it == TestCategories.EVENTS) },
             rows,
         )
     }
@@ -106,28 +108,28 @@ class PlannerRowsTest {
     fun headersCountCompletedAndTotalTasksPerCategory() {
         val rows = plannerRows(
             loaded(
-                task("w1", Category.WORK_TASKS, completedAt = late),
-                task("w2", Category.WORK_TASKS),
-                task("w3", Category.WORK_TASKS),
-                task("s1", Category.SHOPPING, completedAt = late),
-                task("s2", Category.SHOPPING, completedAt = late),
+                task("w1", TestCategories.WORK_TASKS, completedAt = late),
+                task("w2", TestCategories.WORK_TASKS),
+                task("w3", TestCategories.WORK_TASKS),
+                task("s1", TestCategories.SHOPPING, completedAt = late),
+                task("s2", TestCategories.SHOPPING, completedAt = late),
             ),
-            mapOf(Category.SHOPPING to false),
+            mapOf(TestCategories.SHOPPING.id to false),
         )
 
         val counts = rows.filterIsInstance<PlannerRow.Header>().associate { it.category to (it.completedCount to it.totalCount) }
-        assertEquals(1 to 3, counts[Category.WORK_TASKS])
-        assertEquals(2 to 2, counts[Category.SHOPPING], "a collapsed header still counts its tasks")
-        listOf(Category.PERSONAL_DEVELOPMENT, Category.EVENTS, Category.RANDOM, Category.FITNESS)
+        assertEquals(1 to 3, counts[TestCategories.WORK_TASKS])
+        assertEquals(2 to 2, counts[TestCategories.SHOPPING], "a collapsed header still counts its tasks")
+        listOf(TestCategories.PERSONAL_DEVELOPMENT, TestCategories.EVENTS, TestCategories.RANDOM, TestCategories.FITNESS)
             .forEach { assertEquals(0 to 0, counts[it], "$it") }
     }
 
     @Test
     fun tasksInsideAGroupFollowDisplayOrder() {
-        val doneEarly = task("d", Category.WORK_TASKS, createdAt = early, completedAt = late)
-        val openLate = task("c", Category.WORK_TASKS, createdAt = late)
-        val openEarlyB = task("b", Category.WORK_TASKS, createdAt = early)
-        val openEarlyA = task("a", Category.WORK_TASKS, createdAt = early)
+        val doneEarly = task("d", TestCategories.WORK_TASKS, createdAt = early, completedAt = late)
+        val openLate = task("c", TestCategories.WORK_TASKS, createdAt = late)
+        val openEarlyB = task("b", TestCategories.WORK_TASKS, createdAt = early)
+        val openEarlyA = task("a", TestCategories.WORK_TASKS, createdAt = early)
 
         val rows = plannerRows(loaded(doneEarly, openLate, openEarlyB, openEarlyA), emptyMap())
 
@@ -138,20 +140,20 @@ class PlannerRowsTest {
     @Test
     fun rowKeysAreUniqueWithinAWeek() {
         val rows = plannerRows(
-            loaded(task("work_tasks", Category.WORK_TASKS), task("fitness", Category.FITNESS)),
+            loaded(task("work_tasks", TestCategories.WORK_TASKS), task("fitness", TestCategories.FITNESS)),
             emptyMap(),
         )
 
         assertEquals(rows.size, rows.map { it.key }.toSet().size)
-        assertEquals(1 + Category.entries.size, plannerRows(loaded(), emptyMap()).map { it.key }.toSet().size)
+        assertEquals(1 + TestCategories.all.size, plannerRows(loaded(), emptyMap()).map { it.key }.toSet().size)
     }
 
     // rowIndexOf
 
     @Test
     fun rowIndexOfFindsTheTaskRow() {
-        val w = task("w", Category.WORK_TASKS)
-        val f = task("f", Category.FITNESS)
+        val w = task("w", TestCategories.WORK_TASKS)
+        val f = task("f", TestCategories.FITNESS)
         val rows = plannerRows(loaded(w, f), emptyMap())
 
         val index = rows.rowIndexOf(f.id)
@@ -162,8 +164,8 @@ class PlannerRowsTest {
 
     @Test
     fun rowIndexOfIsNullForCollapsedOrAbsentTasks() {
-        val w = task("w", Category.WORK_TASKS)
-        val rows = plannerRows(loaded(w), mapOf(Category.WORK_TASKS to false))
+        val w = task("w", TestCategories.WORK_TASKS)
+        val rows = plannerRows(loaded(w), mapOf(TestCategories.WORK_TASKS.id to false))
 
         assertNull(rows.rowIndexOf(w.id), "a collapsed category's task has no row")
         assertNull(rows.rowIndexOf(TaskId("missing")))
@@ -181,18 +183,18 @@ class PlannerRowsTest {
 
     @Test
     fun stateRowsUseOnlyTheSelectedWeeksChoices() {
-        val w = task("w", Category.WORK_TASKS)
-        val f = task("f", Category.FITNESS)
+        val w = task("w", TestCategories.WORK_TASKS)
+        val f = task("f", TestCategories.FITNESS)
         val choices = mapOf(
-            week.next() to mapOf(Category.WORK_TASKS to false),
-            week to mapOf(Category.FITNESS to false),
+            week.next() to mapOf(TestCategories.WORK_TASKS.id to false),
+            week to mapOf(TestCategories.FITNESS.id to false),
         )
 
         val rows = state(loaded(w, f), choices).plannerRows()
 
         val expanded = rows.filterIsInstance<PlannerRow.Header>().associate { it.category to it.isExpanded }
-        assertEquals(true, expanded[Category.WORK_TASKS], "another week's choice does not apply")
-        assertEquals(false, expanded[Category.FITNESS])
+        assertEquals(true, expanded[TestCategories.WORK_TASKS], "another week's choice does not apply")
+        assertEquals(false, expanded[TestCategories.FITNESS])
         assertEquals(1, rows.rowIndexOf(w.id))
         assertNull(rows.rowIndexOf(f.id))
     }

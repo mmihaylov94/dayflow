@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.data.TaskOperations
 import app.dayflow.task.Category
@@ -40,14 +43,14 @@ class WeeklyPlannerOpenTaskTest {
         notes = "Back garden",
         dueDate = LocalDate.parse("2026-12-16"),
         reminderAt = LocalDateTime.parse("2026-12-15T09:00"),
-        category = Category.RANDOM,
+        category = TestCategories.RANDOM,
     )
     private val inboxTask = testTask("i", title = "Pay rent", weekStart = null)
     private val otherTask = testTask("o", title = "Other", weekStart = thisWeek)
 
     private fun TestScope.loadedViewModel(operations: TaskOperations = tasks): WeeklyPlannerViewModel {
         tasks.seed(weekTask, inboxTask, otherTask)
-        return WeeklyPlannerViewModel(operations, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(operations, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
     }
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
@@ -76,7 +79,7 @@ class WeeklyPlannerOpenTaskTest {
         assertEquals(
             EditorFields(
                 "Water plants",
-                Category.RANDOM,
+                TestCategories.RANDOM.id,
                 "Back garden",
                 thisWeek.next(),
                 LocalDate.parse("2026-12-16"),
@@ -229,7 +232,7 @@ class WeeklyPlannerOpenTaskTest {
     @Test
     fun aDirtyNewTaskEditorAlsoAsksFirst() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.EVENTS)
+        vm.startNewTask(TestCategories.EVENTS.id)
         vm.updateTitle("Unsaved party")
 
         open(vm, inboxTask)

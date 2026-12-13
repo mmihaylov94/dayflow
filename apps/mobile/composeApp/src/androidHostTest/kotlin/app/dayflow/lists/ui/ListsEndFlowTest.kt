@@ -1,5 +1,8 @@
 package app.dayflow.lists.ui
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.data.DayflowDatabase
 import app.dayflow.data.ListRepository
 import app.dayflow.data.RoomEditorDraftStore
@@ -77,13 +80,13 @@ class ListsEndFlowTest {
     private suspend fun planner(database: DayflowDatabase): WeeklyPlannerViewModel {
         val scope = newScope()
         return withContext(main) {
-            WeeklyPlannerViewModel(TaskRepository(database, clock), clock, { TimeZone.UTC }, RoomEditorDraftStore(database), scope)
+            WeeklyPlannerViewModel(TaskRepository(database, clock), clock, { TimeZone.UTC }, RoomEditorDraftStore(database), FakeCategoryOperations(), FakePlannerPreferences(), scope)
         }
     }
 
     private suspend fun listsViewModel(database: DayflowDatabase): ListsViewModel {
         val scope = newScope()
-        return withContext(main) { ListsViewModel(ListRepository(database, clock), clock, { TimeZone.UTC }, scope) }
+        return withContext(main) { ListsViewModel(ListRepository(database, clock), clock, { TimeZone.UTC }, FakeCategoryOperations(), scope) }
     }
 
     private suspend fun <T> awaitOn(read: () -> T, predicate: (T) -> Boolean): T = withContext(Dispatchers.Default) {
@@ -102,7 +105,7 @@ class ListsEndFlowTest {
     private suspend fun ListsViewModel.awaitState(predicate: (ListsUiState) -> Boolean) = awaitOn({ uiState }, predicate)
 
     private fun draftOf(task: Task, repeat: RepeatSchedule?, end: RepeatEnd) = TaskDraft(
-        task.title, task.category.id, task.notes, task.weekStart, task.dueDate, repeat, task.reminderAt,
+        task.title, task.categoryId, task.notes, task.weekStart, task.dueDate, repeat, task.reminderAt,
         priority = task.priority, plannedTime = task.plannedTime, repeatEnd = end,
     )
 
@@ -118,9 +121,9 @@ class ListsEndFlowTest {
     /** Three series: Daily After 5, Weekly On 28 Dec, and Daily After 6 split on Wednesday with a new After 2. */
     private suspend fun seed(database: DayflowDatabase) {
         val repository = TaskRepository(database, clock)
-        create(repository, "A five", Category.FITNESS, RepeatRule.DAILY, RepeatEnd.AfterCount(5))
-        create(repository, "B until", Category.WORK_TASKS, RepeatRule.WEEKLY, RepeatEnd.OnDate(date("2026-12-28")))
-        create(repository, "C split", Category.EVENTS, RepeatRule.DAILY, RepeatEnd.AfterCount(6))
+        create(repository, "A five", TestCategories.FITNESS, RepeatRule.DAILY, RepeatEnd.AfterCount(5))
+        create(repository, "B until", TestCategories.WORK_TASKS, RepeatRule.WEEKLY, RepeatEnd.OnDate(date("2026-12-28")))
+        create(repository, "C split", TestCategories.EVENTS, RepeatRule.DAILY, RepeatEnd.AfterCount(6))
         repeat(2) { repository.prepareOccurrences(clock.today(), date("2027-01-31")) }
         val wednesday = awaitMatching(repository.observeWeek(thisWeek)) { true }
             .single { it.title == "C split" && it.occurrence?.occurrenceDate == date("2026-12-09") }
@@ -210,11 +213,11 @@ class ListsEndFlowTest {
         vm.awaitState { it.loadedDetail?.items?.any { row -> row.id == item.id } == true }
         withContext(main) {
             vm.requestSchedule(item)
-            vm.chooseScheduleCategory(Category.WORK_TASKS)
+            vm.chooseScheduleCategory(TestCategories.WORK_TASKS.id)
         }
 
         // The item gets linked elsewhere while the week chooser is open, and its task becomes a limited Daily.
-        val linked = assertIs<ItemScheduled>(lists.scheduleItem(item.id, Category.WORK_TASKS, thisWeek)).task
+        val linked = assertIs<ItemScheduled>(lists.scheduleItem(item.id, TestCategories.WORK_TASKS.id, thisWeek)).task
         assertIs<TaskUpdated>(
             tasks.editTask(linked.id, draftOf(linked, RepeatSchedule(RepeatRule.DAILY), RepeatEnd.AfterCount(3)), ChangeScope.THIS_OCCURRENCE, clock.today()),
         )

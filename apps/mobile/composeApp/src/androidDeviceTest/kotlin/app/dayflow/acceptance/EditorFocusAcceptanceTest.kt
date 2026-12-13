@@ -1,5 +1,6 @@
 package app.dayflow.acceptance
 
+import app.dayflow.testing.TestCategories
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
@@ -74,7 +75,7 @@ class EditorFocusAcceptanceTest {
     fun titleIsFocusedWithTheKeyboardAfterTheAddButtonAndACategory() {
         start()
 
-        rule.openNewTaskEditor(Category.WORK_TASKS)
+        rule.openNewTaskEditor(TestCategories.WORK_TASKS)
 
         assertTitleFocusedWithKeyboard()
         captureScreen("editor-focus-after-fab")
@@ -84,12 +85,12 @@ class EditorFocusAcceptanceTest {
     fun titleIsFocusedWithTheKeyboardAfterACategorysPlus() {
         start()
 
-        rule.onNodeWithContentDescription(PlannerText.addToCategoryLabel(Category.FITNESS)).performScrollTo().performClick()
+        rule.onNodeWithContentDescription(PlannerText.addToCategoryLabel(TestCategories.FITNESS)).performScrollTo().performClick()
         rule.awaitText(PlannerText.NEW_TASK)
         rule.waitForIdle()
 
         assertTitleFocusedWithKeyboard()
-        rule.onNode(hasText(Category.FITNESS.displayName)).assertExists()
+        rule.onNode(hasText(TestCategories.FITNESS.name)).assertExists()
     }
 
     @Test
@@ -111,7 +112,7 @@ class EditorFocusAcceptanceTest {
     @ForcedDisplay(widthDp = 360, fontScale = 2f)
     fun cancelAndSaveStayInsideA360DpWindowAboveTheKeyboardAtTwoHundredPercent() {
         start()
-        rule.openNewTaskEditor(Category.WORK_TASKS)
+        rule.openNewTaskEditor(TestCategories.WORK_TASKS)
         assertTitleFocusedWithKeyboard()
         val windowWidth = rule.activity.window.decorView.width.toFloat()
         val density = rule.activity.resources.displayMetrics.density
@@ -131,7 +132,7 @@ class EditorFocusAcceptanceTest {
     /** A new Weekly task with "Choose days" and no day chosen, More collapsed again, then Save. */
     private fun saveWithNoWeekdayChosen() {
         start()
-        rule.openNewTaskEditor(Category.WORK_TASKS)
+        rule.openNewTaskEditor(TestCategories.WORK_TASKS)
         rule.editorField("Title").performTextInput("Gym")
         rule.expandMore()
         rule.onNode(hasText(PlannerText.repeatName(app.dayflow.task.RepeatRule.WEEKLY)) and isSelectable()).performScrollTo().performClick()
@@ -150,7 +151,7 @@ class EditorFocusAcceptanceTest {
         rule.waitForIdle()
         rule.onNodeWithContentDescription(PlannerText.ADD_TO_INBOX).performClick()
         rule.awaitText(PlannerText.CHOOSE_CATEGORY)
-        rule.onNodeWithText(Category.WORK_TASKS.displayName).performClick()
+        rule.onNodeWithText(TestCategories.WORK_TASKS.name).performClick()
         rule.awaitText(PlannerText.NEW_TASK)
         rule.waitForIdle()
         rule.editorField("Title").performTextInput("Gym")
@@ -208,7 +209,7 @@ class EditorFocusAcceptanceTest {
     /** A new task due today, moved to next week (its deadline now outside the week), More collapsed, then Save. */
     private fun saveADeadlineOutsideTheWeek() {
         start()
-        rule.openNewTaskEditor(Category.WORK_TASKS)
+        rule.openNewTaskEditor(TestCategories.WORK_TASKS)
         rule.editorField("Title").performTextInput("Gym")
         rule.expandMore()
         rule.onNode(hasText(PlannerText.TODAY) and isSelectable()).performScrollTo().performClick()
@@ -229,7 +230,7 @@ class EditorFocusAcceptanceTest {
      */
     private fun saveARepeatReminderOutsideItsWindow() {
         start()
-        rule.openNewTaskEditor(Category.WORK_TASKS)
+        rule.openNewTaskEditor(TestCategories.WORK_TASKS)
         rule.editorField("Title").performTextInput("Gym")
         rule.expandMore()
         rule.onNode(hasText(PlannerText.repeatName(app.dayflow.task.RepeatRule.DAILY)) and isSelectable()).performScrollTo().performClick()

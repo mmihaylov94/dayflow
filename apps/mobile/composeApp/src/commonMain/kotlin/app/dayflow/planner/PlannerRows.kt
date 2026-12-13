@@ -1,6 +1,7 @@
 package app.dayflow.planner
 
 import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import kotlinx.datetime.LocalDateTime
@@ -15,10 +16,18 @@ sealed interface PlannerRow {
         override val key: String get() = "empty-week"
     }
 
-    /** A category header, shown for all six categories. Counts come from the latest repository emission. */
-    data class Header(val category: Category, val completedCount: Int, val totalCount: Int, val isExpanded: Boolean) :
-        PlannerRow {
-        override val key: String get() = "header-${category.id}"
+    /**
+     * A category header, shown for every catalog category (and for the trailing "Unknown category" group while it has
+     * tasks, [isUnknown]). Counts come from the latest repository emission.
+     */
+    data class Header(
+        val category: Category,
+        val completedCount: Int,
+        val totalCount: Int,
+        val isExpanded: Boolean,
+        val isUnknown: Boolean = false,
+    ) : PlannerRow {
+        override val key: String get() = if (isUnknown) "header-unknown" else "header-${category.id.value}"
     }
 
     /** A task inside an expanded category. */
@@ -119,13 +128,13 @@ fun dueOverviewRows(
 /**
  * The rows of a loaded week: the empty-week line when the week has no tasks, then each category's header in catalog
  * order followed by its tasks (D-15 order) only while it is expanded. [choices] are the week's recorded expansion
- * choices; a category without one is expanded when it has tasks (U-06).
+ * choices by category id; a category without one is expanded when it has tasks (U-06).
  */
-fun plannerRows(content: WeekContent.Loaded, choices: Map<Category, Boolean>): List<PlannerRow> = buildList {
+fun plannerRows(content: WeekContent.Loaded, choices: Map<CategoryId, Boolean>): List<PlannerRow> = buildList {
     if (content.isEmpty) add(PlannerRow.EmptyWeek)
     content.groups.forEach { group ->
-        val expanded = choices[group.category] ?: group.tasks.isNotEmpty()
-        add(PlannerRow.Header(group.category, group.completedCount, group.totalCount, expanded))
+        val expanded = choices[group.category.id] ?: group.tasks.isNotEmpty()
+        add(PlannerRow.Header(group.category, group.completedCount, group.totalCount, expanded, group.isUnknown))
         if (expanded) group.tasks.forEach { add(PlannerRow.TaskItem(it)) }
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -76,6 +77,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
+import app.dayflow.task.categoryIcon
+import app.dayflow.task.categoryName
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.Task
@@ -145,10 +149,10 @@ fun WeeklyPlannerScreen(
     onDismissWeekPicker: () -> Unit,
     onRetryLoading: () -> Unit,
     onOpenCategoryChooser: () -> Unit,
-    onChooseCategory: (Category) -> Unit,
+    onChooseCategory: (CategoryId) -> Unit,
     onDismissCategoryChooser: () -> Unit,
-    onAddTaskToCategory: (Category) -> Unit,
-    onToggleCategory: (Category) -> Unit,
+    onAddTaskToCategory: (CategoryId) -> Unit,
+    onToggleCategory: (CategoryId) -> Unit,
     onRevealHandled: (Long) -> Unit,
     onOpenTask: (Task) -> Unit,
     onSetCompleted: (Task, Boolean) -> Unit,
@@ -263,7 +267,11 @@ fun WeeklyPlannerScreen(
     }
 
     if (state.isCategoryChooserOpen) {
-        CategoryChooserSheet(onChoose = onChooseCategory, onDismiss = onDismissCategoryChooser)
+        CategoryChooserSheet(
+            categories = state.categories,
+            onChoose = onChooseCategory,
+            onDismiss = onDismissCategoryChooser,
+        )
     }
 
     state.weekPicker?.let { picker ->
@@ -452,8 +460,8 @@ private fun LoadedBody(
     pendingReveal: RevealRequest?,
     listState: LazyListState,
     snackbarClearancePx: Int,
-    onAddTaskToCategory: (Category) -> Unit,
-    onToggleCategory: (Category) -> Unit,
+    onAddTaskToCategory: (CategoryId) -> Unit,
+    onToggleCategory: (CategoryId) -> Unit,
     onRevealHandled: (Long) -> Unit,
     onOpenTask: (Task) -> Unit,
     onSetCompleted: (Task, Boolean) -> Unit,
@@ -489,8 +497,8 @@ private fun LoadedBody(
                     )
                     is PlannerRow.Header -> CategoryHeader(
                         header = row,
-                        onToggle = { onToggleCategory(row.category) },
-                        onAdd = { onAddTaskToCategory(row.category) },
+                        onToggle = { onToggleCategory(row.category.id) },
+                        onAdd = { onAddTaskToCategory(row.category.id) },
                     )
                     is PlannerRow.TaskItem -> {
                         val task = row.task
@@ -709,12 +717,12 @@ private fun CategoryHeader(header: PlannerRow.Header, onToggle: () -> Unit, onAd
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Icon(
-                imageVector = PlannerIcons.forCategory(category),
+                imageVector = PlannerIcons.forCategory(category.icon),
                 contentDescription = null,
                 modifier = Modifier.padding(start = 8.dp),
             )
             Text(
-                text = category.displayName,
+                text = category.name,
                 style = DayflowTextStyles.categoryName,
                 modifier = Modifier.weight(1f).padding(start = 8.dp),
             )
@@ -725,9 +733,14 @@ private fun CategoryHeader(header: PlannerRow.Header, onToggle: () -> Unit, onAd
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
-        // The plus never starts a week swipe; the toggle area does (AC-TF45, AC-TF48).
-        IconButton(onClick = onAdd, modifier = Modifier.blocksPeriodSwipe()) {
-            Icon(PlannerIcons.Add, contentDescription = PlannerText.addToCategoryLabel(category))
+        if (header.isUnknown) {
+            // Nothing can be added to a category that is not in the catalog; the space keeps the counts aligned.
+            Spacer(Modifier.size(48.dp))
+        } else {
+            // The plus never starts a week swipe; the toggle area does (AC-TF45, AC-TF48).
+            IconButton(onClick = onAdd, modifier = Modifier.blocksPeriodSwipe()) {
+                Icon(PlannerIcons.Add, contentDescription = PlannerText.addToCategoryLabel(category))
+            }
         }
     }
 }
@@ -840,7 +853,8 @@ private fun DueFailedRow(onRetry: () -> Unit) {
  * the wrapping title (with a small bell when [showsBell], see [hasUpcomingReminder]) and, at the trailing edge of the
  * title line, the planned day (and time) in [dateStyle] ([compactDueLabel]), which never wraps or truncates; the title wraps instead.
  * Beneath it the second line ([compactDetail]): "Past planned day" in the error colour, then "Notes" or "Checklist · 1/3". Then
- * the category's icon and name when [showCategory] (the Backlog). [trailing] (the Backlog's Schedule) sits at the end. A
+ * the category's icon and name from [categories] when [showCategory] (the Backlog; "Unknown category" for an id not in
+ * the catalog). [trailing] (the Backlog's Schedule) sits at the end. A
  * completed task shows a primary checked box and a struck-through title in secondary text. The "Past planned day" wording
  * carries the meaning, so colour is never the only signal (D3).
  */
@@ -855,6 +869,7 @@ internal fun TaskRow(
     onSetCompleted: (Task, Boolean) -> Unit,
     showsBell: Boolean = false,
     showCategory: Boolean = false,
+    categories: List<Category> = emptyList(),
     actions: TaskRowActions? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -926,13 +941,13 @@ internal fun TaskRow(
             if (showCategory) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = PlannerIcons.forCategory(task.category),
+                        imageVector = PlannerIcons.forCategory(categories.categoryIcon(task.categoryId)),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = task.category.displayName,
+                        text = categories.categoryName(task.categoryId),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 6.dp),

@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
@@ -33,15 +36,15 @@ class WeeklyPlannerEditorTest {
     private val tasks = FakeTaskOperations(clock)
 
     private fun TestScope.loadedViewModel(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
 
     /** Opens a new-task editor with valid input. */
-    private fun WeeklyPlannerViewModel.startValidTask(title: String = "Plan sprint", category: Category = Category.WORK_TASKS) {
-        startNewTask(category)
+    private fun WeeklyPlannerViewModel.startValidTask(title: String = "Plan sprint", category: Category = TestCategories.WORK_TASKS) {
+        startNewTask(category.id)
         updateTitle(title)
-        selectCategory(category)
+        selectCategory(category.id)
     }
 
     // Opening the editor
@@ -52,11 +55,11 @@ class WeeklyPlannerEditorTest {
         vm.showNextWeek()
         runCurrent()
 
-        vm.startNewTask(Category.SHOPPING)
+        vm.startNewTask(TestCategories.SHOPPING.id)
 
         val editor = vm.editor
         assertEquals(EditorTarget.New, editor.target)
-        assertEquals(EditorFields("", Category.SHOPPING, "", thisWeek.next()), editor.fields)
+        assertEquals(EditorFields("", TestCategories.SHOPPING.id, "", thisWeek.next()), editor.fields)
         assertEquals(editor.fields, editor.initial)
         assertFalse(editor.showValidation)
         assertFalse(editor.isSaving)
@@ -71,37 +74,37 @@ class WeeklyPlannerEditorTest {
     fun categoryAddPreselectsCategory() = runTest {
         val vm = loadedViewModel()
 
-        vm.startNewTask(Category.SHOPPING)
+        vm.startNewTask(TestCategories.SHOPPING.id)
 
-        assertEquals(Category.SHOPPING, vm.editor.fields.category)
+        assertEquals(TestCategories.SHOPPING.id, vm.editor.fields.category)
         assertFalse(vm.editor.hasUnsavedChanges)
     }
 
     @Test
     fun editStartsWithTaskValues() = runTest {
-        val withoutNotes = testTask("a", title = "Run 5k", category = Category.FITNESS, weekStart = thisWeek)
-        val withNotes = testTask("b", title = "Read", category = Category.PERSONAL_DEVELOPMENT, weekStart = thisWeek, notes = "Ch. 3\nCh. 4")
+        val withoutNotes = testTask("a", title = "Run 5k", category = TestCategories.FITNESS, weekStart = thisWeek)
+        val withNotes = testTask("b", title = "Read", category = TestCategories.PERSONAL_DEVELOPMENT, weekStart = thisWeek, notes = "Ch. 3\nCh. 4")
         val vm = loadedViewModel()
 
         vm.startEditing(withoutNotes)
         assertEquals(EditorTarget.Existing(withoutNotes.id), vm.editor.target)
-        assertEquals(EditorFields("Run 5k", Category.FITNESS, "", thisWeek), vm.editor.fields)
+        assertEquals(EditorFields("Run 5k", TestCategories.FITNESS.id, "", thisWeek), vm.editor.fields)
         assertEquals(vm.editor.fields, vm.editor.initial)
         vm.requestCloseEditor()
 
         vm.startEditing(withNotes)
-        assertEquals(EditorFields("Read", Category.PERSONAL_DEVELOPMENT, "Ch. 3\nCh. 4", thisWeek), vm.editor.fields)
+        assertEquals(EditorFields("Read", TestCategories.PERSONAL_DEVELOPMENT.id, "Ch. 3\nCh. 4", thisWeek), vm.editor.fields)
     }
 
     @Test
     fun startingEditorWhileOneIsOpenKeepsExistingEditor() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Unsaved")
         val open = vm.editor
 
         vm.startEditing(testTask("a", weekStart = thisWeek))
-        vm.startNewTask(Category.FITNESS)
+        vm.startNewTask(TestCategories.FITNESS.id)
 
         assertSame(open, vm.uiState.editor)
     }
@@ -111,7 +114,7 @@ class WeeklyPlannerEditorTest {
     @Test
     fun noErrorsBeforeFirstSave() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("   ")
         vm.updateNotes("x".repeat(10_001))
 
@@ -122,7 +125,7 @@ class WeeklyPlannerEditorTest {
     @Test
     fun emptyTitleShowsTitleErrorAndKeepsContent() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateNotes("Keep me")
 
         vm.save()
@@ -156,7 +159,7 @@ class WeeklyPlannerEditorTest {
     @Test
     fun errorsFollowFieldChangesAfterFailedSave() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.SHOPPING)
+        vm.startNewTask(TestCategories.SHOPPING.id)
         vm.save()
         assertEquals(1, vm.editor.errors.size)
 
@@ -170,7 +173,7 @@ class WeeklyPlannerEditorTest {
     @Test
     fun invalidSaveDoesNotCallRepository() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
 
         vm.save()
         runCurrent()
@@ -208,7 +211,7 @@ class WeeklyPlannerEditorTest {
     @Test
     fun validCreateStoresTaskInEditorWeekAndCategoryAndCloses() = runTest {
         val vm = loadedViewModel()
-        vm.startValidTask(title = "Plan sprint", category = Category.WORK_TASKS)
+        vm.startValidTask(title = "Plan sprint", category = TestCategories.WORK_TASKS)
 
         vm.save()
         assertTrue(vm.editor.isSaving)
@@ -218,24 +221,24 @@ class WeeklyPlannerEditorTest {
         assertNull(vm.uiState.message)
         val stored = tasks.tasks.single()
         assertEquals("Plan sprint", stored.title)
-        assertEquals(Category.WORK_TASKS, stored.category)
+        assertEquals(TestCategories.WORK_TASKS.id, stored.categoryId)
         assertEquals(thisWeek, stored.weekStart)
-        assertEquals(listOf(stored), vm.loaded().groups.first { it.category == Category.WORK_TASKS }.tasks)
+        assertEquals(listOf(stored), vm.loaded().groups.first { it.category == TestCategories.WORK_TASKS }.tasks)
     }
 
     @Test
     fun dayPrefixTitleIsSavedAsPlainText() = runTest {
         val vm = loadedViewModel()
-        vm.startValidTask(title = "  [Mon] Call bank  ", category = Category.PERSONAL_DEVELOPMENT)
+        vm.startValidTask(title = "  [Mon] Call bank  ", category = TestCategories.PERSONAL_DEVELOPMENT)
 
         vm.save()
         runCurrent()
 
         val stored = tasks.tasks.single()
         assertEquals("[Mon] Call bank", stored.title)
-        assertEquals(Category.PERSONAL_DEVELOPMENT, stored.category)
+        assertEquals(TestCategories.PERSONAL_DEVELOPMENT.id, stored.categoryId)
         assertEquals(thisWeek, stored.weekStart)
-        assertEquals(listOf(stored), vm.loaded().groups.first { it.category == Category.PERSONAL_DEVELOPMENT }.tasks)
+        assertEquals(listOf(stored), vm.loaded().groups.first { it.category == TestCategories.PERSONAL_DEVELOPMENT }.tasks)
     }
 
     @Test
@@ -245,7 +248,7 @@ class WeeklyPlannerEditorTest {
         vm.updateNotes("Goals:\n- ship\n\n- review")
         vm.save()
         runCurrent()
-        vm.startValidTask(title = "Buy milk", category = Category.SHOPPING)
+        vm.startValidTask(title = "Buy milk", category = TestCategories.SHOPPING)
         vm.updateNotes("  \n ")
         vm.save()
         runCurrent()
@@ -324,7 +327,7 @@ class WeeklyPlannerEditorTest {
         val fields = vm.editor.fields
 
         vm.updateTitle("Changed")
-        vm.selectCategory(Category.FITNESS)
+        vm.selectCategory(TestCategories.FITNESS.id)
         vm.updateNotes("Late notes")
         vm.moveEditorToNextWeek()
         vm.moveEditorToPreviousWeek()
@@ -333,7 +336,7 @@ class WeeklyPlannerEditorTest {
         gate.complete(Unit)
         runCurrent()
 
-        assertEquals(listOf(TaskDraft("Plan sprint", Category.WORK_TASKS.id, "", thisWeek)), tasks.savedDrafts)
+        assertEquals(listOf(TaskDraft("Plan sprint", TestCategories.WORK_TASKS.id, "", thisWeek)), tasks.savedDrafts)
         assertEquals("Plan sprint", tasks.tasks.single().title)
     }
 
@@ -416,20 +419,20 @@ class WeeklyPlannerEditorTest {
 
     @Test
     fun editUpdatesSameTaskWithoutDuplicate() = runTest {
-        val original = testTask("a", title = "Buy milk", category = Category.SHOPPING, weekStart = thisWeek)
+        val original = testTask("a", title = "Buy milk", category = TestCategories.SHOPPING, weekStart = thisWeek)
         tasks.seed(original)
         val vm = loadedViewModel()
 
         vm.startEditing(vm.shownTasks().single())
         vm.updateTitle("Buy tickets")
-        vm.selectCategory(Category.EVENTS)
+        vm.selectCategory(TestCategories.EVENTS.id)
         vm.save()
         runCurrent()
 
         val stored = tasks.tasks.single()
         assertEquals(original.id, stored.id)
         assertEquals("Buy tickets", stored.title)
-        assertEquals(Category.EVENTS, stored.category)
+        assertEquals(TestCategories.EVENTS.id, stored.categoryId)
         assertEquals(original.createdAt, stored.createdAt)
         assertEquals(1, tasks.editCalls)
         assertEquals(0, tasks.createCalls)
@@ -510,12 +513,12 @@ class WeeklyPlannerEditorTest {
     @Test
     fun cancelWithoutChangesClosesImmediately() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.EVENTS)
+        vm.startNewTask(TestCategories.EVENTS.id)
 
         vm.requestCloseEditor()
         assertNull(vm.uiState.editor)
 
-        vm.startNewTask(Category.EVENTS)
+        vm.startNewTask(TestCategories.EVENTS.id)
         vm.updateTitle("Typed")
         vm.updateTitle("")
         vm.requestCloseEditor()
@@ -525,7 +528,7 @@ class WeeklyPlannerEditorTest {
     @Test
     fun cancelWithChangesAsksBeforeDiscarding() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Typed")
 
         vm.requestCloseEditor()
@@ -537,7 +540,7 @@ class WeeklyPlannerEditorTest {
     @Test
     fun keepEditingKeepsContent() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Typed")
         vm.requestCloseEditor()
 

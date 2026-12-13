@@ -18,12 +18,12 @@ import app.dayflow.task.Task
 import app.dayflow.task.TaskChangeResult
 import app.dayflow.task.TaskChecklist
 import app.dayflow.task.TaskCompletedOrder
-import app.dayflow.task.TaskDisplayOrder
+import app.dayflow.task.taskDisplayOrder
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInboxOrder
 import app.dayflow.task.TaskPlanOrder
-import app.dayflow.task.TaskReviewOrder
+import app.dayflow.task.taskReviewOrder
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.WeekStart
 import app.dayflow.task.draftReminderFitsTemplate
@@ -56,6 +56,9 @@ import kotlinx.datetime.LocalDate
  *     or, undated, the row's new occurrence date, never from the draft's unmoved deadline (F002 G1).
  * - No implementation reads a time zone; "today" is always passed in.
  * - A null week means the Inbox (the Backlog). A task linked to a series always has a week.
+ * - V2 categories: a draft's category must exist in the catalog when the save writes; otherwise the save returns
+ *   [app.dayflow.task.TaskInputRejected] with [app.dayflow.task.TaskInputError.CategoryUnknown] and writes nothing
+ *   (AC-CS14). A stored task whose category is not in the catalog is still listed, never dropped.
  * - V2 repeat ends: a create or edit refuses an "After N" count outside 1..999
  *   ([app.dayflow.task.TaskInputError.RepeatCountOutOfRange]) and an end date before the first slot of the piece it
  *   starts ([app.dayflow.task.TaskInputError.RepeatEndBeforeFirst]), writing nothing. Every occurrence carries its
@@ -63,7 +66,10 @@ import kotlinx.datetime.LocalDate
  *   [app.dayflow.task.Occurrence.endDate]).
  */
 interface TaskOperations {
-    /** The week's tasks in [TaskDisplayOrder]. */
+    /**
+     * The week's tasks in [taskDisplayOrder] with the catalog's category positions (unknown categories last), read
+     * together with the rows; a category reorder re-emits.
+     */
     fun observeWeek(weekStart: WeekStart): Flow<List<Task>>
 
     /** Unfinished tasks with dueDate (planned day) <= [date], any assigned week or the Inbox, in [TaskPlanOrder]. */
@@ -72,7 +78,10 @@ interface TaskOperations {
     /** Tasks with no week (the Inbox), finished or not, in [TaskInboxOrder]. */
     fun observeInbox(): Flow<List<Task>>
 
-    /** Unfinished tasks assigned to a week before [week] (never the Inbox), in [TaskReviewOrder]. Never generates. */
+    /**
+     * Unfinished tasks assigned to a week before [week] (never the Inbox), in [taskReviewOrder] with the catalog's
+     * category positions. Never generates.
+     */
     fun observeUnfinishedBefore(week: WeekStart): Flow<List<Task>>
 
     /** Every completed task, any week or the Inbox, in [TaskCompletedOrder] (completedAt descending, then id). */

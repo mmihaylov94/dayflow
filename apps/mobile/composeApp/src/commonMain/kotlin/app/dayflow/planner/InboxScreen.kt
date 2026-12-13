@@ -40,7 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
-import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
@@ -74,7 +74,7 @@ fun InboxScreen(
     onSchedule: (Task) -> Unit,
     onToggleCompleted: () -> Unit,
     onOpenCategoryChooser: () -> Unit,
-    onChooseCategory: (Category) -> Unit,
+    onChooseCategory: (CategoryId) -> Unit,
     onDismissCategoryChooser: () -> Unit,
     onChooserPreviousWeek: () -> Unit,
     onChooserNextWeek: () -> Unit,
@@ -147,6 +147,7 @@ fun InboxScreen(
                                         onSetCompleted = onSetCompleted,
                                         showsBell = state.showsReminderBell(task),
                                         showCategory = true,
+                                        categories = state.categories,
                                         actions = rowActions,
                                         trailing = if (task.isCompleted) {
                                             null
@@ -178,7 +179,11 @@ fun InboxScreen(
     }
 
     if (state.isCategoryChooserOpen) {
-        CategoryChooserSheet(onChoose = onChooseCategory, onDismiss = onDismissCategoryChooser)
+        CategoryChooserSheet(
+            categories = state.categories,
+            onChoose = onChooseCategory,
+            onDismiss = onDismissCategoryChooser,
+        )
     }
 
     state.weekChooser?.let { chooser ->

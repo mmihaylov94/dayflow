@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.FakeEditorDraftStore
 import androidx.compose.ui.unit.dp
 import app.dayflow.data.TaskOperations
@@ -36,13 +39,13 @@ class WeeklyPlannerListsTest {
     private val nextWeek = thisWeek.next()
     private val tasks = FakeTaskOperations(clock)
 
-    private val weekTask = testTask("w", title = "Write roadmap", weekStart = nextWeek, notes = "v2", category = Category.WORK_TASKS)
+    private val weekTask = testTask("w", title = "Write roadmap", weekStart = nextWeek, notes = "v2", category = TestCategories.WORK_TASKS)
     private val inboxTask = testTask("i", title = "Pay rent", weekStart = null)
     private val otherTask = testTask("o", title = "Other", weekStart = thisWeek)
 
     private fun TestScope.loadedViewModel(operations: TaskOperations = tasks): WeeklyPlannerViewModel {
         tasks.seed(weekTask, inboxTask, otherTask)
-        return WeeklyPlannerViewModel(operations, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(operations, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
     }
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
@@ -110,7 +113,7 @@ class WeeklyPlannerListsTest {
         vm.editFromDetail()
         assertEquals(EditorTarget.Existing(weekTask.id), vm.editor.target)
         assertEquals("Write roadmap", vm.editor.fields.title)
-        assertEquals(Category.WORK_TASKS, vm.editor.fields.category)
+        assertEquals(TestCategories.WORK_TASKS.id, vm.editor.fields.category)
         assertEquals("v2", vm.editor.fields.notes)
         assertEquals(nextWeek, vm.editor.fields.week)
         assertFalse(vm.editor.hasUnsavedChanges)
@@ -249,16 +252,16 @@ class WeeklyPlannerListsTest {
     @Test
     fun showTaskInWeekLeavesListsAndRevealsTheTaskUnderItsCategory() = runTest {
         val vm = loadedViewModel()
-        vm.toggleCategory(Category.WORK_TASKS)
+        vm.toggleCategory(TestCategories.WORK_TASKS.id)
         vm.openLists()
 
-        vm.showTaskInWeek(nextWeek, Category.WORK_TASKS, weekTask.id)
+        vm.showTaskInWeek(nextWeek, TestCategories.WORK_TASKS.id, weekTask.id)
         runCurrent()
 
         assertEquals(PlannerDestination.Week, vm.uiState.destination)
         assertEquals(nextWeek, vm.uiState.selectedWeek)
-        assertNull(vm.uiState.recordedExpansion(Category.WORK_TASKS), "the category follows its default rule again")
-        assertTrue(vm.uiState.isExpanded(Category.WORK_TASKS), "the category holding the task is open")
+        assertNull(vm.uiState.recordedExpansion(TestCategories.WORK_TASKS.id), "the category follows its default rule again")
+        assertTrue(vm.uiState.isExpanded(TestCategories.WORK_TASKS.id), "the category holding the task is open")
         assertEquals(listOf(weekTask), vm.shownTasks())
         assertEquals(weekTask.id, assertNotNull(vm.uiState.pendingReveal).taskId)
         assertNull(vm.uiState.message)

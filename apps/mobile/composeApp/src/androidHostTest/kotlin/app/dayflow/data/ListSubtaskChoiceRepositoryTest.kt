@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.lists.ItemNeedsSubtaskChoice
 import app.dayflow.lists.ItemScheduled
 import app.dayflow.lists.ItemUnchanged
@@ -44,7 +45,7 @@ class ListSubtaskChoiceRepositoryTest {
 
     private suspend fun linked(vararg titles: String): Triple<ListId, ListItemId, TaskId> {
         val (list, items) = harness.listWith(ListKind.LIST, "Write roadmap")
-        val task = assertIs<ItemScheduled>(lists.scheduleItem(items[0].id, Category.WORK_TASKS, week)).task
+        val task = assertIs<ItemScheduled>(lists.scheduleItem(items[0].id, TestCategories.WORK_TASKS.id, week)).task
         if (titles.isNotEmpty()) {
             assertIs<TaskUpdated>(
                 tasks.editTask(
@@ -106,7 +107,7 @@ class ListSubtaskChoiceRepositoryTest {
 
         val empty = harness.run {
             val (_, items) = listWith(ListKind.LIST, "Empty one", name = "Second")
-            val task = assertIs<ItemScheduled>(lists.scheduleItem(items[0].id, Category.RANDOM, week)).task
+            val task = assertIs<ItemScheduled>(lists.scheduleItem(items[0].id, TestCategories.RANDOM.id, week)).task
             tasks.editTask(
                 task.id,
                 draftOf(task).copy(contentMode = TaskContentMode.CHECKLIST, notes = null, checklist = emptyList()),

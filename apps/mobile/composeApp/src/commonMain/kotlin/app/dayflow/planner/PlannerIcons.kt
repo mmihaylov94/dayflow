@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
-import app.dayflow.task.Category
+import app.dayflow.task.CategoryIcon
 
 /**
  * The planner's icons (A-07, P-12): Google Material Icons, 24 dp, Apache License 2.0. Controls use the filled set; the
@@ -304,13 +304,27 @@ internal object PlannerIcons {
         )
     }
 
-    fun forCategory(category: Category): ImageVector = when (category) {
-        Category.WORK_TASKS -> Work
-        Category.PERSONAL_DEVELOPMENT -> Eco
-        Category.EVENTS -> Event
-        Category.SHOPPING -> ShoppingCart
-        Category.RANDOM -> AutoAwesome
-        Category.FITNESS -> FitnessCenter
+    /**
+     * `label` (outlined set; the path is the prototype's `paths.Label`, Material Icons `outline_label_24`): the default
+     * icon of a category the user creates and of a row whose category is unknown (V2 section 3).
+     */
+    private val Label: ImageVector by lazy {
+        materialIcon(
+            "Label",
+            "M17.63,5.84C17.27,5.33 16.67,5 16,5L5,5.01C3.9,5.01 3,5.9 3,7v10c0,1.1 0.9,1.99 2,1.99L16,19c0.67,0 " +
+                "1.27,-0.33 1.63,-0.84L22,12l-4.37,-6.16zM16,17H5V7h11l3.55,5L16,17z",
+        )
+    }
+
+    /** The outline icon of a category's stored [icon] key (V2 section 3); [CategoryIcon.LABEL] is the default. */
+    fun forCategory(icon: CategoryIcon): ImageVector = when (icon) {
+        CategoryIcon.WORK -> Work
+        CategoryIcon.ECO -> Eco
+        CategoryIcon.EVENT -> Event
+        CategoryIcon.SHOPPING -> ShoppingCart
+        CategoryIcon.SPARKLE -> AutoAwesome
+        CategoryIcon.FITNESS -> FitnessCenter
+        CategoryIcon.LABEL -> Label
     }
 }
 

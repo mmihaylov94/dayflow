@@ -1,5 +1,7 @@
 package app.dayflow.reminder
 
+import app.dayflow.data.CategoryRepository
+import app.dayflow.testing.TestCategories
 import android.app.AlarmManager
 import android.app.Application
 import android.app.Notification
@@ -59,13 +61,14 @@ internal class ReminderHarness(start: Instant, var zone: TimeZone = TimeZone.UTC
     val clock = TestClock(start)
     val database = databases.open(databases.newName())
     val repository = TaskRepository(database, clock)
+    val categories = CategoryRepository(database, clock)
     val store = ScheduledReminderStore(context)
     val posts = AtomicInteger(0)
     val notifications = ReminderNotifications(context, android.R.drawable.ic_dialog_info, "Reminders", "Reminders") { id ->
         posts.incrementAndGet()
         Intent(Intent.ACTION_VIEW, Uri.parse(openTaskUri(id)))
     }
-    val reconciler = ReminderReconciler(repository, store, ReminderAlarms(context), notifications, clock) { zone }
+    val reconciler = ReminderReconciler(repository, { categories.getCategory(it)?.name }, store, ReminderAlarms(context), notifications, clock) { zone }
     private val alarmManager: AlarmManager = context.getSystemService(AlarmManager::class.java)
     private val alarmShadow = shadowOf(alarmManager)
     val notificationManager: NotificationManager = context.getSystemService(NotificationManager::class.java)
@@ -102,7 +105,7 @@ internal class ReminderHarness(start: Instant, var zone: TimeZone = TimeZone.UTC
         due: String? = null,
         repeat: RepeatRule? = null,
         week: WeekStart? = WeekStart.containing(LocalDate.parse(due ?: "2026-12-07")),
-        category: Category = Category.WORK_TASKS,
+        category: Category = TestCategories.WORK_TASKS,
     ): Task = assertIs<TaskCreated>(
         repository.createTask(
             TaskDraft(

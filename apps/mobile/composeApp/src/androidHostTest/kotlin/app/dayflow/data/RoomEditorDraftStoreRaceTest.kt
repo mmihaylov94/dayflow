@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
@@ -49,7 +50,7 @@ class RoomEditorDraftStoreRaceTest {
         tab = EditorDraftTab.WEEK,
         viewedWeek = weekOf("2026-12-07"),
         title = tag,
-        category = Category.FITNESS,
+        category = TestCategories.FITNESS.id,
         notes = "",
         contentMode = TaskContentMode.CHECKLIST,
         weekStart = weekOf("2026-12-07"),
@@ -58,7 +59,7 @@ class RoomEditorDraftStoreRaceTest {
         weekdays = emptySet(),
         reminderAt = null,
         moreExpanded = false,
-        initialCategory = Category.FITNESS,
+        initialCategory = TestCategories.FITNESS.id,
         initialWeekStart = weekOf("2026-12-07"),
         updatedAt = Instant.parse("2026-12-07T09:00:00Z"),
         items = items.toList(),

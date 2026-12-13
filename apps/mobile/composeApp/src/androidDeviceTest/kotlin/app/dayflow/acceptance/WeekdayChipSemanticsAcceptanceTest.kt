@@ -1,5 +1,6 @@
 package app.dayflow.acceptance
 
+import app.dayflow.testing.TestCategories
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -56,7 +57,7 @@ class WeekdayChipSemanticsAcceptanceTest {
     private fun openChooseDays() {
         rule.startApp(FakeTaskOperations())
         rule.waitForIdle()
-        rule.openNewTaskEditor(Category.WORK_TASKS)
+        rule.openNewTaskEditor(TestCategories.WORK_TASKS)
         rule.expandMore()
         rule.onNode(hasText(PlannerText.repeatName(RepeatRule.WEEKLY)) and isSelectable()).performScrollTo().performClick()
         rule.onNode(hasText(PlannerText.CHOOSE_DAYS) and isSelectable()).performScrollTo().performClick()

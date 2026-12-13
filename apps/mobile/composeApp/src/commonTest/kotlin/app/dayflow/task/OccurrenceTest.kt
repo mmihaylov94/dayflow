@@ -1,5 +1,6 @@
 package app.dayflow.task
 
+import app.dayflow.testing.TestCategories
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -77,7 +78,7 @@ class OccurrenceTest {
         fun task(occurrence: Occurrence?) = Task(
             id = TaskId("t"),
             title = "Water plants",
-            category = Category.RANDOM,
+            categoryId = TestCategories.RANDOM.id,
             notes = null,
             weekStart = WeekStart.containing(date("2026-12-07")),
             createdAt = created,

@@ -1,10 +1,12 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.Task
-import app.dayflow.task.TaskDisplayOrder
+import app.dayflow.task.taskDisplayOrder
+import app.dayflow.task.categoryPositions
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.TasksMoved
@@ -73,10 +75,10 @@ class TaskMoveReviewRepositoryTest {
 
         val review = harness.unfinishedBefore(current)
 
-        val expected = listOf(old) + listOf(missedA, missedB).sortedWith(TaskDisplayOrder)
+        val expected = listOf(old) + listOf(missedA, missedB).sortedWith(taskDisplayOrder(TestCategories.all.categoryPositions()))
         assertEquals(expected.map { it.id }, review.map { it.id })
         assertTrue(review.none { it.isCompleted || it.isInInbox })
-        assertEquals(review.sortedWith(compareBy<Task> { it.weekStart }.then(TaskDisplayOrder)), review)
+        assertEquals(review.sortedWith(compareBy<Task> { it.weekStart }.then(taskDisplayOrder(TestCategories.all.categoryPositions()))), review)
     }
 
     @Test

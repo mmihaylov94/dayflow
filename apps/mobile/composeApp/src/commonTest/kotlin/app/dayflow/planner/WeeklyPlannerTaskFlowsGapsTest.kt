@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.data.EditorDraft
 import app.dayflow.data.EditorDraftTab
 import app.dayflow.data.EditorReturn
@@ -50,7 +53,7 @@ class WeeklyPlannerTaskFlowsGapsTest {
     private val ticked = Instant.parse("2026-12-08T10:00:00Z")
 
     private fun TestScope.vm(drafts: FakeEditorDraftStore = FakeEditorDraftStore()): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
 
     private val WeeklyPlannerViewModel.editor get() = assertNotNull(uiState.editor)
 
@@ -137,7 +140,7 @@ class WeeklyPlannerTaskFlowsGapsTest {
     @Test
     fun switchingModesKeepsTheNotesAndTheSubtasksOfANewTask() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Pack")
         vm.updateNotes("Remember the visa")
         vm.selectContentMode(TaskContentMode.CHECKLIST)
@@ -156,7 +159,7 @@ class WeeklyPlannerTaskFlowsGapsTest {
     @Test
     fun savingWithBothDraftsAsksAndKeepEditingKeepsBothThenConfirmingSavesTheChosenMode() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Pack")
         vm.updateNotes("Remember the visa")
         vm.selectContentMode(TaskContentMode.CHECKLIST)
@@ -341,7 +344,7 @@ class WeeklyPlannerTaskFlowsGapsTest {
         tab = tab,
         viewedWeek = thisWeek.next(),
         title = "Water",
-        category = Category.FITNESS,
+        category = TestCategories.FITNESS.id,
         notes = "",
         contentMode = TaskContentMode.NOTES,
         weekStart = thisWeek,
@@ -350,7 +353,7 @@ class WeeklyPlannerTaskFlowsGapsTest {
         weekdays = emptySet(),
         reminderAt = null,
         moreExpanded = false,
-        initialCategory = Category.FITNESS,
+        initialCategory = TestCategories.FITNESS.id,
         initialWeekStart = thisWeek,
         updatedAt = Instant.parse("2026-12-09T08:00:00Z"),
         items = emptyList(),

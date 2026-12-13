@@ -23,23 +23,25 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 
 /**
- * The Add task button's category chooser: one button per category, in catalog order, each with an icon and its name.
- * Dismissing it by scrim, swipe or Back calls [onDismiss]; the list scrolls so all six stay reachable in landscape at
- * large text sizes. [title] heads the sheet ("Choose a category"; Lists' "Schedule as task" passes its own). Stateless;
+ * The Add task button's category chooser: one button per catalog category in [categories] (position order), each with
+ * its icon and name; [onChoose] gets the chosen id. Dismissing it by scrim, swipe or Back calls [onDismiss]; the list
+ * scrolls so every category stays reachable in landscape at large text sizes. [title] heads the sheet ("Choose a category"; Lists' "Schedule as task" passes its own). Stateless;
  * whether it shows is part of the screen state.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CategoryChooserSheet(
-    onChoose: (Category) -> Unit,
+    categories: List<Category>,
+    onChoose: (CategoryId) -> Unit,
     onDismiss: () -> Unit,
     title: String = PlannerText.CHOOSE_CATEGORY,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        // Opens fully, with no half-open stop, so all six categories show at once where they fit.
+        // Opens fully, with no half-open stop, so every category shows at once where it fits.
         sheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
@@ -51,22 +53,22 @@ internal fun CategoryChooserSheet(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
             )
-            Category.entries.forEach { category ->
+            categories.sortedBy { it.position }.forEach { category ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .clickable(role = Role.Button) { onChoose(category) }
+                        .clickable(role = Role.Button) { onChoose(category.id) }
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = PlannerIcons.forCategory(category),
+                        imageVector = PlannerIcons.forCategory(category.icon),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = category.displayName,
+                        text = category.name,
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.padding(start = 8.dp),
                     )

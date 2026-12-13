@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.lists.AlreadyScheduled
 import app.dayflow.lists.ItemDeleted
 import app.dayflow.lists.ItemNeedsSubtaskChoice
@@ -64,8 +65,8 @@ class ListLinkedTaskTest {
 
     private suspend fun features() = harness.listWith(ListKind.LIST, "Write roadmap", "Other idea", name = "Dayflow features")
 
-    private suspend fun schedule(id: ListItemId, category: Category = Category.WORK_TASKS, week: WeekStart = nextWeek): ItemScheduled =
-        assertIs<ItemScheduled>(lists.scheduleItem(id, category, week))
+    private suspend fun schedule(id: ListItemId, category: Category = TestCategories.WORK_TASKS, week: WeekStart = nextWeek): ItemScheduled =
+        assertIs<ItemScheduled>(lists.scheduleItem(id, category.id, week))
 
     private suspend fun itemOf(listId: ListId, id: ListItemId) = harness.items(listId).single { it.id == id }
 
@@ -79,7 +80,7 @@ class ListLinkedTaskTest {
 
         val task = scheduled.task
         assertEquals("Write roadmap", task.title)
-        assertEquals(Category.WORK_TASKS, task.category)
+        assertEquals(TestCategories.WORK_TASKS.id, task.categoryId)
         assertEquals(nextWeek, task.weekStart)
         assertNull(task.notes)
         assertNull(task.dueDate)
@@ -115,7 +116,7 @@ class ListLinkedTaskTest {
         val scheduled = schedule(items[0].id)
 
         val plain = assertIs<TaskCreated>(
-            tasks.createTask(TaskDraft("Write roadmap", Category.WORK_TASKS.id, null, nextWeek), clock.today(), TaskId.random()),
+            tasks.createTask(TaskDraft("Write roadmap", TestCategories.WORK_TASKS.id, null, nextWeek), clock.today(), TaskId.random()),
         ).task
 
         assertEquals(plain.copy(id = scheduled.task.id), scheduled.task)
@@ -125,9 +126,9 @@ class ListLinkedTaskTest {
     fun schedulingTakesTheCategoryAndWeekItIsGiven() = runTest {
         val (_, items) = features()
 
-        val task = schedule(items[1].id, Category.SHOPPING, currentWeek).task
+        val task = schedule(items[1].id, TestCategories.SHOPPING, currentWeek).task
 
-        assertEquals(Category.SHOPPING, task.category)
+        assertEquals(TestCategories.SHOPPING.id, task.categoryId)
         assertEquals(currentWeek, task.weekStart)
     }
 
@@ -152,7 +153,7 @@ class ListLinkedTaskTest {
         listOf(ListKind.CHECKLIST).forEach { kind ->
             val (_, items) = harness.listWith(kind, "Bread", name = kind.id)
             harness.assertNothingWritten("schedule in a ${kind.id}") {
-                assertFailsWith<IllegalArgumentException> { lists.scheduleItem(items.single().id, Category.RANDOM, nextWeek) }
+                assertFailsWith<IllegalArgumentException> { lists.scheduleItem(items.single().id, TestCategories.RANDOM.id, nextWeek) }
             }
         }
     }
@@ -162,7 +163,7 @@ class ListLinkedTaskTest {
         val missing = ListItemId("11111111-0000-4000-8000-0000000000f1")
 
         harness.assertNothingWritten("schedule a missing item") {
-            assertEquals(ItemNotFound(missing), lists.scheduleItem(missing, Category.RANDOM, nextWeek))
+            assertEquals(ItemNotFound(missing), lists.scheduleItem(missing, TestCategories.RANDOM.id, nextWeek))
         }
     }
 
@@ -186,7 +187,7 @@ class ListLinkedTaskTest {
         clock.advanceBy(5.minutes)
 
         harness.assertNothingWritten("second schedule") {
-            val second = assertIs<AlreadyScheduled>(lists.scheduleItem(items[0].id, Category.FITNESS, currentWeek))
+            val second = assertIs<AlreadyScheduled>(lists.scheduleItem(items[0].id, TestCategories.FITNESS.id, currentWeek))
             assertEquals(first.task, second.task, "the first task, not one in the new category or week")
             assertEquals(first.item, second.item)
         }
@@ -199,7 +200,7 @@ class ListLinkedTaskTest {
         val first = schedule(items[0].id)
 
         repeat(5) {
-            assertEquals(first.task.id, assertIs<AlreadyScheduled>(lists.scheduleItem(items[0].id, Category.RANDOM, nextWeek)).task.id)
+            assertEquals(first.task.id, assertIs<AlreadyScheduled>(lists.scheduleItem(items[0].id, TestCategories.RANDOM.id, nextWeek)).task.id)
         }
 
         assertEquals(1, harness.database.count("tasks"))
@@ -208,11 +209,11 @@ class ListLinkedTaskTest {
     @Test
     fun concurrentSchedulingCreatesOneTaskAndEveryOtherCallGetsIt() = runTest {
         val (list, items) = features()
-        val categories = Category.entries
+        val categories = TestCategories.all
 
         val results = List(8) { index ->
             async(Dispatchers.Default) {
-                lists.scheduleItem(items[0].id, categories[index % categories.size], if (index % 2 == 0) nextWeek else currentWeek)
+                lists.scheduleItem(items[0].id, categories[index % categories.size].id, if (index % 2 == 0) nextWeek else currentWeek)
             }
         }.awaitAll()
 
@@ -232,7 +233,7 @@ class ListLinkedTaskTest {
         val first = schedule(items[0].id)
         harness.reopen()
 
-        assertEquals(first.task, assertIs<AlreadyScheduled>(harness.lists.scheduleItem(items[0].id, Category.RANDOM, currentWeek)).task)
+        assertEquals(first.task, assertIs<AlreadyScheduled>(harness.lists.scheduleItem(items[0].id, TestCategories.RANDOM.id, currentWeek)).task)
         assertEquals(1, harness.database.count("tasks"))
     }
 
@@ -673,7 +674,7 @@ class ListLinkedTaskTest {
     fun deletingAListLeavesItsLinkedTasksUnchanged() = runTest {
         val (list, items) = features()
         val first = schedule(items[0].id).task
-        schedule(items[1].id, Category.FITNESS, currentWeek)
+        schedule(items[1].id, TestCategories.FITNESS, currentWeek)
         lists.setItemChecked(items[1].id, true)
         val before = harness.database.rawTaskTables()
 
@@ -714,7 +715,7 @@ class ListLinkedTaskTest {
         seedDanglingItem(list.id, "22222222-0000-4000-8000-000000000002", 2, "33333333-0000-4000-8000-0000000000ab")
         val orphan = ListItemId("22222222-0000-4000-8000-000000000002")
 
-        val scheduled = schedule(orphan, Category.PERSONAL_DEVELOPMENT, nextWeek)
+        val scheduled = schedule(orphan, TestCategories.PERSONAL_DEVELOPMENT, nextWeek)
 
         assertEquals("Orphan 2", scheduled.task.title)
         assertEquals(scheduled.task.id, itemOf(list.id, orphan).link?.taskId)

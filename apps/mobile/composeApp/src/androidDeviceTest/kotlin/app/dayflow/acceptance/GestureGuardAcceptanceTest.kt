@@ -1,5 +1,6 @@
 package app.dayflow.acceptance
 
+import app.dayflow.testing.TestCategories
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
@@ -120,8 +121,8 @@ class GestureGuardAcceptanceTest {
     private fun highlighted(description: String) = rule.onAllNodesWithContentDescription(description).fetchSemanticsNodes()
         .firstOrNull()?.config?.getOrNull(SwipeHighlighted) == true
 
-    private fun alpha() = testTask("alpha", title = "Alpha task", category = Category.WORK_TASKS, weekStart = current)
-    private fun bravo() = testTask("bravo", title = "Bravo task", category = Category.WORK_TASKS, weekStart = current)
+    private fun alpha() = testTask("alpha", title = "Alpha task", category = TestCategories.WORK_TASKS, weekStart = current)
+    private fun bravo() = testTask("bravo", title = "Bravo task", category = TestCategories.WORK_TASKS, weekStart = current)
 
     private fun start(fake: FakeTaskOperations = FakeTaskOperations().apply { seed(alpha(), bravo()) }): FakeTaskOperations {
         rule.startApp(fake)
@@ -140,7 +141,7 @@ class GestureGuardAcceptanceTest {
 
     private fun centreYOfDescription(description: String) = rule.onNodeWithContentDescription(description).windowBounds().center.y
 
-    private fun workHeading() = PlannerText.categoryHeaderLabel(Category.WORK_TASKS, 0, 2)
+    private fun workHeading() = PlannerText.categoryHeaderLabel(TestCategories.WORK_TASKS, 0, 2)
 
     // The two-finger sequence.
 
@@ -508,7 +509,7 @@ class GestureGuardAcceptanceTest {
     @Test
     fun aSecondPointerOnAnotherHeadingAfterTheClaimCancelsThePanelSwipe() =
         panelWithSecondPointer(
-            { rule.onNodeWithContentDescription(PlannerText.categoryHeaderLabel(Category.FITNESS, 0, 0)) },
+            { rule.onNodeWithContentDescription(PlannerText.categoryHeaderLabel(TestCategories.FITNESS, 0, 0)) },
             beforeClaim = false,
         )
 

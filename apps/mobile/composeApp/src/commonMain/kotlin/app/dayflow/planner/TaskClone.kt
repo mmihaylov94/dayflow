@@ -32,7 +32,7 @@ fun cloneFields(
     }
     return EditorFields(
         title = task.title,
-        category = task.category,
+        category = task.categoryId,
         notes = task.notes.orEmpty(),
         week = task.weekStart,
         dueDate = task.dueDate,

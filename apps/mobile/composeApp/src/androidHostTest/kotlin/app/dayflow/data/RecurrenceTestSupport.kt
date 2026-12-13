@@ -1,5 +1,7 @@
 package app.dayflow.data
 
+import app.dayflow.task.CategoryId
+import app.dayflow.testing.TestCategories
 import androidx.room.useReaderConnection
 import app.dayflow.task.Category
 import app.dayflow.task.RepeatRule
@@ -73,7 +75,7 @@ internal class RepositoryHarness(start: Instant = Instant.parse("2026-12-05T09:0
 
     fun draft(
         title: String = "Water plants",
-        categoryId: String? = Category.RANDOM.id,
+        categoryId: String? = TestCategories.RANDOM.id.value,
         notes: String? = null,
         due: String? = null,
         repeat: RepeatRule? = null,
@@ -81,7 +83,7 @@ internal class RepositoryHarness(start: Instant = Instant.parse("2026-12-05T09:0
     ): TaskDraft {
         val dueDate = due?.let(::date)
         val weekStart = week ?: WeekStart.containing(dueDate ?: date("2026-12-07"))
-        return TaskDraft(title, categoryId, notes, weekStart, dueDate, repeat?.let(::RepeatSchedule))
+        return TaskDraft(title, categoryId?.let(::CategoryId), notes, weekStart, dueDate, repeat?.let(::RepeatSchedule))
     }
 
     /**

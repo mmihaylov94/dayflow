@@ -1,12 +1,15 @@
 package app.dayflow.data
 
+import app.dayflow.task.CategoryId
+import app.dayflow.testing.TestCategories
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.sqlite.execSQL
 import app.dayflow.task.Category
 import app.dayflow.task.Task
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDeleted
-import app.dayflow.task.TaskDisplayOrder
+import app.dayflow.task.taskDisplayOrder
+import app.dayflow.task.categoryPositions
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUpdated
@@ -45,10 +48,10 @@ class TaskStoragePersistenceTest {
 
     private fun draft(
         title: String,
-        categoryId: String = Category.WORK_TASKS.id,
+        categoryId: String = TestCategories.WORK_TASKS.id.value,
         notes: String? = null,
         weekStart: WeekStart = week,
-    ) = TaskDraft(title, categoryId, notes, weekStart)
+    ) = TaskDraft(title, CategoryId(categoryId), notes, weekStart)
 
     private suspend fun TaskRepository.create(draft: TaskDraft): Task = assertIs<TaskCreated>(createTask(draft, clock.today(), TaskId.random())).task
 
@@ -66,23 +69,23 @@ class TaskStoragePersistenceTest {
 
         val multiline = repository.create(draft("Plan sprint", notes = "Goals:\n- ship storage\n\n- review"))
         clock.advanceBy(1.minutes)
-        val edited = repository.create(draft("Buy milk", categoryId = Category.SHOPPING.id))
+        val edited = repository.create(draft("Buy milk", categoryId = TestCategories.SHOPPING.id.value))
         clock.advanceBy(1.minutes)
         assertIs<TaskUpdated>(
-            repository.editTask(edited.id, draft("Buy oat milk", categoryId = Category.SHOPPING.id, notes = null), today = clock.today()),
+            repository.editTask(edited.id, draft("Buy oat milk", categoryId = TestCategories.SHOPPING.id.value, notes = null), today = clock.today()),
         )
-        val completed = repository.create(draft("Run 5k", categoryId = Category.FITNESS.id))
+        val completed = repository.create(draft("Run 5k", categoryId = TestCategories.FITNESS.id.value))
         clock.advanceBy(1.minutes)
         assertIs<TaskUpdated>(repository.completeTask(completed.id))
-        val reopened = repository.create(draft("Call venue", categoryId = Category.EVENTS.id, notes = "Ask about parking"))
+        val reopened = repository.create(draft("Call venue", categoryId = TestCategories.EVENTS.id.value, notes = "Ask about parking"))
         clock.advanceBy(1.minutes)
         assertIs<TaskUpdated>(repository.completeTask(reopened.id))
         clock.advanceBy(1.minutes)
         assertIs<TaskUpdated>(repository.reopenTask(reopened.id))
-        val moved = repository.create(draft("Read book", categoryId = Category.PERSONAL_DEVELOPMENT.id))
+        val moved = repository.create(draft("Read book", categoryId = TestCategories.PERSONAL_DEVELOPMENT.id.value))
         clock.advanceBy(1.minutes)
         assertEquals(week.next(), assertIs<TasksMoved>(repository.moveTasks(setOf(moved.id), week.next())).moved.single().weekStart)
-        val deleted = repository.create(draft("Old idea", categoryId = Category.RANDOM.id))
+        val deleted = repository.create(draft("Old idea", categoryId = TestCategories.RANDOM.id.value))
         assertEquals(TaskDeleted(deleted.id), repository.deleteTask(deleted.id))
 
         val ids = listOf(multiline.id, edited.id, completed.id, reopened.id, moved.id)
@@ -98,7 +101,7 @@ class TaskStoragePersistenceTest {
         assertEquals(weekBefore, reopenedRepository.snapshot(week))
         assertEquals(nextWeekBefore, reopenedRepository.snapshot(week.next()))
         assertEquals(
-            listOf(multiline.id, edited.id, completed.id, reopened.id).map(beforeClose::getValue).sortedWith(TaskDisplayOrder),
+            listOf(multiline.id, edited.id, completed.id, reopened.id).map(beforeClose::getValue).sortedWith(taskDisplayOrder(TestCategories.all.categoryPositions())),
             reopenedRepository.snapshot(week),
         )
         assertEquals(listOf(beforeClose.getValue(moved.id)), reopenedRepository.snapshot(week.next()))
@@ -150,8 +153,10 @@ class TaskStoragePersistenceTest {
             TaskEntity(
                 id = TaskId.random().value,
                 title = "Seed",
-                categoryId = Category.RANDOM.id,
+                titleKey = "seed",
+                categoryId = TestCategories.RANDOM.id.value,
                 notes = null,
+                notesKey = null,
                 weekStart = "2026-12-07",
                 createdAt = 0L,
                 updatedAt = 0L,

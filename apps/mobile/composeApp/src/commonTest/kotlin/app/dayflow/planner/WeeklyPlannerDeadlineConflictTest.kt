@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.Occurrence
@@ -43,7 +46,7 @@ class WeeklyPlannerDeadlineConflictTest {
 
     private fun TestScope.vm(vararg seeded: Task): WeeklyPlannerViewModel {
         tasks.seed(*seeded)
-        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
     }
 
     private val WeeklyPlannerViewModel.editor get() = assertNotNull(uiState.editor)
@@ -61,7 +64,7 @@ class WeeklyPlannerDeadlineConflictTest {
     @Test
     fun aDeadlineInTheNextWeekShowsTheInlineConflictAndBlocksSaveUntilFixed() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Pay rent")
         pickDue(vm, "2026-12-14")
 
@@ -85,7 +88,7 @@ class WeeklyPlannerDeadlineConflictTest {
         val vm = vm()
         vm.showPreviousWeek()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Boundary")
 
         pickDue(vm, "2026-12-07")
@@ -104,7 +107,7 @@ class WeeklyPlannerDeadlineConflictTest {
     @Test
     fun aTaskWithNoDeadlineOrNoWeekNeverShowsAConflict() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         assertNull(vm.editor.deadlineConflict)
         pickDue(vm, "2026-12-10")
         vm.moveEditorToInbox()
@@ -168,7 +171,7 @@ class WeeklyPlannerDeadlineConflictTest {
     @Test
     fun todayAndTomorrowAreOfferedOnlyInsideTheEditorsWeek() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.setDueToday()
         assertEquals(date("2026-12-09"), vm.editor.fields.dueDate)
         vm.setDueTomorrow()
@@ -186,7 +189,7 @@ class WeeklyPlannerDeadlineConflictTest {
     fun onASundayTomorrowIsOutsideTheWeekAndDoesNothing() = runTest {
         clock.now = Instant.parse("2026-12-13T09:00:00Z")
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
 
         vm.setDueTomorrow()
         assertNull(vm.editor.fields.dueDate, "Mon 14 Dec is in the next week")
@@ -199,7 +202,7 @@ class WeeklyPlannerDeadlineConflictTest {
     fun anInboxTaskCanTakeTodayOrTomorrowBecauseItHasNoWeek() = runTest {
         val vm = vm()
         vm.selectTab(PlannerTab.Inbox)
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
 
         vm.setDueTomorrow()
 
@@ -213,7 +216,7 @@ class WeeklyPlannerDeadlineConflictTest {
         weekStart = null,
         dueDate = date("2026-12-20"),
         reminderAt = LocalDateTime.parse("2026-12-19T09:00"),
-        category = Category.PERSONAL_DEVELOPMENT,
+        category = TestCategories.PERSONAL_DEVELOPMENT,
     )
 
     private fun TestScope.scheduleIntoThisWeek(): WeeklyPlannerViewModel {
@@ -428,5 +431,5 @@ class WeeklyPlannerDeadlineConflictTest {
     }
 
     private fun draftFor(task: Task, due: LocalDate?) =
-        app.dayflow.task.TaskDraft(task.title, task.category.id, null, task.weekStart, due)
+        app.dayflow.task.TaskDraft(task.title, task.categoryId, null, task.weekStart, due)
 }

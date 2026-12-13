@@ -1,5 +1,6 @@
 package app.dayflow.task
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.TaskInputError.CategoryMissing
 import app.dayflow.task.TaskInputError.CategoryUnknown
 import app.dayflow.task.TaskInputError.NotesTooLong
@@ -15,11 +16,11 @@ class TaskInputValidationTest {
     private val grinningFace = "😀"
 
     private fun assertValid(expected: Valid, title: String, categoryId: String?, notes: String?) {
-        assertEquals(expected, validateTaskInput(title, categoryId, notes))
+        assertEquals(expected, validateTaskInput(title, categoryId?.let(::CategoryId), notes))
     }
 
     private fun assertInvalid(expected: List<TaskInputError>, title: String, categoryId: String?, notes: String?) {
-        assertEquals(Invalid(expected), validateTaskInput(title, categoryId, notes))
+        assertEquals(Invalid(expected), validateTaskInput(title, categoryId?.let(::CategoryId), notes))
     }
 
     // Code-point counter
@@ -62,19 +63,19 @@ class TaskInputValidationTest {
 
     @Test
     fun validInputReturnsNormalizedValues() {
-        assertValid(Valid("Buy milk", Category.SHOPPING, "2 litres"), "Buy milk", "shopping", "2 litres")
+        assertValid(Valid("Buy milk", TestCategories.SHOPPING.id, "2 litres"), "Buy milk", "shopping", "2 litres")
     }
 
     @Test
     fun titleOuterWhitespaceIsTrimmed() {
-        assertValid(Valid("Plan sprint", Category.WORK_TASKS, null), " \t\n Plan sprint \r\n ", "work_tasks", null)
-        assertValid(Valid("Plan", Category.WORK_TASKS, null), " Plan　", "work_tasks", null)
+        assertValid(Valid("Plan sprint", TestCategories.WORK_TASKS.id, null), " \t\n Plan sprint \r\n ", "work_tasks", null)
+        assertValid(Valid("Plan", TestCategories.WORK_TASKS.id, null), " Plan　", "work_tasks", null)
     }
 
     @Test
     fun titleInternalWhitespaceAndLineBreaksArePreserved() {
         val title = "[Mon]  call\n\tmum"
-        assertValid(Valid(title, Category.PERSONAL_DEVELOPMENT, null), title, "personal_development", null)
+        assertValid(Valid(title, TestCategories.PERSONAL_DEVELOPMENT.id, null), title, "personal_development", null)
     }
 
     @Test
@@ -99,7 +100,7 @@ class TaskInputValidationTest {
     @Test
     fun titleOf200CodePointsIsValid() {
         val title = "a".repeat(200)
-        assertValid(Valid(title, Category.RANDOM, null), title, "random", null)
+        assertValid(Valid(title, TestCategories.RANDOM.id, null), title, "random", null)
     }
 
     @Test
@@ -109,18 +110,18 @@ class TaskInputValidationTest {
 
     @Test
     fun titleLengthIsMeasuredAfterTrimming() {
-        assertValid(Valid("a".repeat(200), Category.RANDOM, null), "  " + "a".repeat(200) + "\n", "random", null)
+        assertValid(Valid("a".repeat(200), TestCategories.RANDOM.id, null), "  " + "a".repeat(200) + "\n", "random", null)
     }
 
     @Test
     fun titleLimitCountsCodePointsNotUtf16Units() {
         val emojiTitle = grinningFace.repeat(200)
         assertEquals(400, emojiTitle.length)
-        assertValid(Valid(emojiTitle, Category.FITNESS, null), emojiTitle, "fitness", null)
+        assertValid(Valid(emojiTitle, TestCategories.FITNESS.id, null), emojiTitle, "fitness", null)
         assertInvalid(listOf(TitleTooLong(201, 200)), grinningFace.repeat(201), "fitness", null)
         val mixedTitle = "a".repeat(199) + grinningFace
         assertEquals(201, mixedTitle.length)
-        assertValid(Valid(mixedTitle, Category.FITNESS, null), mixedTitle, "fitness", null)
+        assertValid(Valid(mixedTitle, TestCategories.FITNESS.id, null), mixedTitle, "fitness", null)
     }
 
     // Category
@@ -131,9 +132,10 @@ class TaskInputValidationTest {
     }
 
     @Test
-    fun unknownCategoryIdsAreRejectedWithTheRawId() {
+    fun pureValidationChecksOnlyThatACategoryIsPresent() {
+        // V2 section 3: whether the id is in the catalog is the repository's check, inside its write transaction.
         listOf("", "Shopping", "SHOPPING", " shopping", "groceries").forEach { id ->
-            assertInvalid(listOf(CategoryUnknown(id)), "Title", id, null)
+            assertValid(Valid("Title", CategoryId(id), null), "Title", id, null)
         }
     }
 
@@ -141,25 +143,25 @@ class TaskInputValidationTest {
 
     @Test
     fun absentNotesAreNull() {
-        assertValid(Valid("Title", Category.EVENTS, null), "Title", "events", null)
+        assertValid(Valid("Title", TestCategories.EVENTS.id, null), "Title", "events", null)
     }
 
     @Test
     fun blankNotesAreTreatedAsAbsent() {
         listOf("", "   ", "\n\t\r\n").forEach { notes ->
-            assertValid(Valid("Title", Category.EVENTS, null), "Title", "events", notes)
+            assertValid(Valid("Title", TestCategories.EVENTS.id, null), "Title", "events", notes)
         }
     }
 
     @Test
     fun blankNotesOverTheLimitAreAbsentNotAnError() {
-        assertValid(Valid("Title", Category.EVENTS, null), "Title", "events", " ".repeat(20_000))
+        assertValid(Valid("Title", TestCategories.EVENTS.id, null), "Title", "events", " ".repeat(20_000))
     }
 
     @Test
     fun multilineNotesArePreservedExactly() {
         val notes = "  line 1\n\nline 3\r\n  "
-        assertValid(Valid("Title", Category.EVENTS, notes), "Title", "events", notes)
+        assertValid(Valid("Title", TestCategories.EVENTS.id, notes), "Title", "events", notes)
     }
 
     // Notes boundaries
@@ -167,7 +169,7 @@ class TaskInputValidationTest {
     @Test
     fun notesOf10000CodePointsAreValid() {
         val notes = "a".repeat(10_000)
-        assertValid(Valid("Title", Category.EVENTS, notes), "Title", "events", notes)
+        assertValid(Valid("Title", TestCategories.EVENTS.id, notes), "Title", "events", notes)
     }
 
     @Test
@@ -179,14 +181,14 @@ class TaskInputValidationTest {
     fun notesLimitCountsCodePointsNotUtf16Units() {
         val emojiNotes = grinningFace.repeat(10_000)
         assertEquals(20_000, emojiNotes.length)
-        assertValid(Valid("Title", Category.EVENTS, emojiNotes), "Title", "events", emojiNotes)
+        assertValid(Valid("Title", TestCategories.EVENTS.id, emojiNotes), "Title", "events", emojiNotes)
         assertInvalid(listOf(NotesTooLong(10_001, 10_000)), "Title", "events", emojiNotes + "a")
     }
 
     @Test
     fun notesLengthIncludesLineBreaksAndOuterWhitespace() {
         val withNewline = "a".repeat(9_999) + "\n"
-        assertValid(Valid("Title", Category.EVENTS, withNewline), "Title", "events", withNewline)
+        assertValid(Valid("Title", TestCategories.EVENTS.id, withNewline), "Title", "events", withNewline)
         assertInvalid(listOf(NotesTooLong(10_001, 10_000)), "Title", "events", "a".repeat(9_999) + "\r\n")
         assertInvalid(listOf(NotesTooLong(10_001, 10_000)), "Title", "events", " " + "a".repeat(10_000))
     }
@@ -196,9 +198,9 @@ class TaskInputValidationTest {
     @Test
     fun allFieldErrorsAreReportedTogetherInFieldOrder() {
         assertInvalid(
-            listOf(TitleBlank, CategoryUnknown("nope"), NotesTooLong(10_001, 10_000)),
+            listOf(TitleBlank, CategoryMissing, NotesTooLong(10_001, 10_000)),
             "  ",
-            "nope",
+            null,
             "a".repeat(10_001),
         )
     }
@@ -214,7 +216,7 @@ class TaskInputValidationTest {
         assertEquals(TaskInputField.TITLE, TitleBlank.field)
         assertEquals(TaskInputField.TITLE, TitleTooLong(201, 200).field)
         assertEquals(TaskInputField.CATEGORY, CategoryMissing.field)
-        assertEquals(TaskInputField.CATEGORY, CategoryUnknown("x").field)
+        assertEquals(TaskInputField.CATEGORY, CategoryUnknown(CategoryId("x")).field)
         assertEquals(TaskInputField.NOTES, NotesTooLong(10_001, 10_000).field)
     }
 }

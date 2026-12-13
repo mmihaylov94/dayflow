@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.Occurrence
@@ -36,7 +37,7 @@ class CloneFieldsTest {
         val task = testTask(
             "n",
             title = "Water plants",
-            category = Category.FITNESS,
+            category = TestCategories.FITNESS,
             weekStart = thisWeek,
             notes = "Back garden",
             dueDate = day,
@@ -47,7 +48,7 @@ class CloneFieldsTest {
         val fields = cloneFields(task, emptyList(), ids())
 
         assertEquals("Water plants", fields.title)
-        assertEquals(Category.FITNESS, fields.category)
+        assertEquals(TestCategories.FITNESS.id, fields.category)
         assertEquals("Back garden", fields.notes)
         assertEquals(thisWeek, fields.week)
         assertEquals(day, fields.dueDate)

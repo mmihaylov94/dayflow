@@ -3,6 +3,7 @@ package app.dayflow.testing
 import app.dayflow.data.TaskOperations
 import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItem
@@ -40,7 +41,6 @@ import app.dayflow.task.TaskCompletedOrder
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskDeleted
-import app.dayflow.task.TaskDisplayOrder
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskDueOrder
 import app.dayflow.task.TaskId
@@ -50,7 +50,6 @@ import app.dayflow.task.TaskInputRejected
 import app.dayflow.task.TaskInputValidationResult
 import app.dayflow.task.TaskNotFound
 import app.dayflow.task.TaskPriority
-import app.dayflow.task.TaskReviewOrder
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.TasksMoved
@@ -74,6 +73,9 @@ import app.dayflow.task.shiftedReminder
 import app.dayflow.task.takesReminderTemplateFromDraft
 import app.dayflow.task.validateTaskDraft
 import app.dayflow.task.validateTaskInput
+import app.dayflow.task.categoryPositions
+import app.dayflow.task.taskDisplayOrder
+import app.dayflow.task.taskReviewOrder
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
@@ -122,6 +124,30 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
 
     /** Every stored task, in insertion order. */
     val tasks: List<Task> get() = store.value
+
+    /**
+     * The category catalog this fake checks and orders by, as the repository reads the `categories` table: a create,
+     * edit or convert naming an id not in it is rejected with [TaskInputError.CategoryUnknown], and [observeWeek] and
+     * [observeUnfinishedBefore] order by its positions (unknown ids last). [TestCategories.all] by default;
+     * [FakeCategoryOperations] points it at its own catalog when given this fake.
+     */
+    var categories: () -> List<Category> = { TestCategories.all }
+
+    /**
+     * Moves every task in category [from] to [to], as [FakeCategoryOperations.deleteCategory] does through the
+     * repository's reassignment. Emits like any write.
+     */
+    fun reassignCategory(from: CategoryId, to: CategoryId) {
+        write(store.value.map { if (it.categoryId == from) it.copy(categoryId = to) else it })
+    }
+
+    /** The unknown-category rejection of [categoryId] against [categories], or null when it is in the catalog. */
+    private fun unknownCategory(categoryId: CategoryId?): TaskInputRejected? =
+        if (categoryId == null || categories().any { it.id == categoryId }) {
+            null
+        } else {
+            TaskInputRejected(listOf(TaskInputError.CategoryUnknown(categoryId)))
+        }
 
     /**
      * While true, writes still change [tasks] and what the calls return, but running [observeWeek] collections keep
@@ -275,7 +301,16 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
     }
 
     /** The checklist items of [id] in position order; empty for a notes task or a missing one. */
-    fun checklistOf(id: TaskId): List<ChecklistItem> = checklists.value[id].orEmpty().sortedBy { it.position }
+    /**
+     * Every published task (as [observeWeek] sees them, so [holdEmissions] applies) with its subtask titles in position
+     * order; [FakeTaskSearch] matches against it.
+     */
+    fun observeAllWithSubtaskTitles(): Flow<List<Pair<Task, List<String>>>> =
+        combine(published, checklists) { all, items ->
+            all.map { task -> task to items[task.id].orEmpty().sortedBy { it.position }.map { it.title } }
+        }.distinctUntilChanged()
+
+    fun checklistOf(id: TaskId): List<ChecklistItem> =checklists.value[id].orEmpty().sortedBy { it.position }
 
     /** Replaces the templates [observeChecklistTemplates] emits. */
     fun setTemplates(value: List<ChecklistTemplate>) {
@@ -292,7 +327,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             failObserve?.let { throw it }
             weekGates[weekStart]?.await()
             emitAll(
-                published.map { all -> all.filter { it.weekStart == weekStart }.sortedWith(TaskDisplayOrder) }
+                published.map { all -> all.filter { it.weekStart == weekStart }.sortedWith(taskDisplayOrder(categories().categoryPositions())) }
                     .distinctUntilChanged(),
             )
         } finally {
@@ -317,7 +352,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
     override fun observeUnfinishedBefore(week: WeekStart): Flow<List<Task>> =
         published.map { all ->
             all.filter { task -> !task.isCompleted && task.weekStart.let { it != null && it < week } }
-                .sortedWith(TaskReviewOrder)
+                .sortedWith(taskReviewOrder(categories().categoryPositions()))
         }.distinctUntilChanged()
 
     override fun observeCompleted(): Flow<List<Task>> =
@@ -572,6 +607,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         rejection((result as? TaskInputValidationResult.Invalid)?.errors.orEmpty(), draft, null, placement?.date)
             ?.let { return it }
         val input = result as TaskInputValidationResult.Valid
+        unknownCategory(input.categoryId)?.let { return it }
         // As the repository's primary key: an id that already exists fails as a storage error and stores nothing.
         check(find(id) == null) { "Task $id already exists" }
         val isChecklist = draft.contentMode == TaskContentMode.CHECKLIST
@@ -579,7 +615,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         val task = Task(
             id = id,
             title = input.title,
-            category = input.category,
+            categoryId = input.categoryId,
             notes = if (isChecklist) null else input.notes,
             weekStart = placed.weekStart,
             createdAt = now,
@@ -676,6 +712,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         rejection(inputErrors, draft, stored)?.let { return it }
         val input = result as TaskInputValidationResult.Valid
         checkNotNull(stored)
+        unknownCategory(input.categoryId)?.let { return it }
         val isChecklist = draft.contentMode == TaskContentMode.CHECKLIST
         val currentItems = checklistOf(id)
         // D-91 (I5 withdrawn): a save that adds items to a completed task keeps it completed, the new items open.
@@ -684,7 +721,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             checklistStructure(storedItems) != checklistStructure(currentItems)
         val fields = stored.copy(
             title = input.title,
-            category = input.category,
+            categoryId = input.categoryId,
             notes = if (isChecklist) null else input.notes,
             weekStart = draft.weekStart,
             dueDate = draft.dueDate,
@@ -714,7 +751,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
                 }
             scope == ChangeScope.THIS_OCCURRENCE -> fields
             // "This and following" with no series-wide change (at most the week changed) only updates the row.
-            fields.title == stored.title && fields.category == stored.category && fields.notes == stored.notes &&
+            fields.title == stored.title && fields.categoryId == stored.categoryId && fields.notes == stored.notes &&
                 fields.dueDate == stored.dueDate && fields.reminderAt == stored.reminderAt && !structureChanged &&
                 fields.priority == stored.priority && fields.plannedTime == stored.plannedTime &&
                 repeat == repeating.schedule && draft.repeatEnd == repeating.end -> fields
@@ -955,7 +992,7 @@ fun testChecklistItem(
 fun testTask(
     id: String,
     title: String = "Task $id",
-    category: Category = Category.WORK_TASKS,
+    category: Category = TestCategories.WORK_TASKS,
     weekStart: WeekStart?,
     notes: String? = null,
     createdAt: Instant = Instant.parse("2026-12-07T08:00:00Z"),
@@ -971,7 +1008,7 @@ fun testTask(
 ): Task = Task(
     id = TaskId(id),
     title = title,
-    category = category,
+    categoryId = category.id,
     notes = notes,
     weekStart = weekStart,
     createdAt = createdAt,

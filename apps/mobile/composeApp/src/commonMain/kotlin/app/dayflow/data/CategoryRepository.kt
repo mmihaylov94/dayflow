@@ -1,0 +1,156 @@
+package app.dayflow.data
+
+import androidx.room.deferredTransaction
+import androidx.room.immediateTransaction
+import androidx.room.useReaderConnection
+import androidx.room.useWriterConnection
+import androidx.sqlite.SQLiteException
+import app.dayflow.task.Category
+import app.dayflow.task.CategoryIcon
+import app.dayflow.task.CategoryId
+import app.dayflow.task.CategoryNameValidation
+import app.dayflow.task.CategoryUsage
+import app.dayflow.task.CategoryWriteResult
+import app.dayflow.task.DeleteCategoryResult
+import app.dayflow.task.validateCategoryName
+import kotlin.time.Clock
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
+/**
+ * The production [CategoryOperations] on the `categories` table (V2 section 3). Every write runs in one immediate write
+ * transaction that reads what it checks first, so a duplicate name or a stale position cannot slip in between. The
+ * unique index on `name_key` is the backstop: a violation that still reaches it (another connection) is reported as
+ * [CategoryWriteResult.NameDuplicate].
+ *
+ * There are no foreign keys (P-17): [deleteCategory] reassigns every reference in the same transaction, and task
+ * writes check that their category exists ([TaskRepository], [ListRepository]).
+ */
+class CategoryRepository internal constructor(
+    private val database: DayflowDatabase,
+    private val clock: Clock,
+) : CategoryOperations {
+    private val dao = database.categoryDao()
+
+    override fun observeCategories(): Flow<List<Category>> =
+        database.invalidationTracker.createFlow("categories")
+            .map { read { dao.findAll().map { it.toCategory() } } }
+            .distinctUntilChanged()
+
+    override suspend fun getCategory(id: CategoryId): Category? = read { dao.find(id.value)?.toCategory() }
+
+    override suspend fun createCategory(id: CategoryId, name: String): CategoryWriteResult {
+        val valid = when (val result = validateCategoryName(name)) {
+            CategoryNameValidation.Blank -> return CategoryWriteResult.NameBlank
+            is CategoryNameValidation.TooLong -> return CategoryWriteResult.NameTooLong(result.codePoints, result.maxCodePoints)
+            is CategoryNameValidation.Valid -> result
+        }
+        return writeCatchingDuplicate(valid.name) {
+            dao.find(id.value)?.let { return@writeCatchingDuplicate CategoryWriteResult.Unchanged(it.toCategory()) }
+            dao.findByNameKey(valid.key)?.let { return@writeCatchingDuplicate CategoryWriteResult.NameDuplicate(it.name) }
+            val now = clock.nowForStorage().toStorage()
+            val row = CategoryEntity(
+                id = id.value,
+                name = valid.name,
+                nameKey = valid.key,
+                icon = CategoryIcon.DEFAULT.key,
+                position = dao.findAll().size,
+                createdAt = now,
+                updatedAt = now,
+            )
+            dao.insert(row)
+            CategoryWriteResult.Saved(row.toCategory())
+        }
+    }
+
+    override suspend fun renameCategory(id: CategoryId, name: String): CategoryWriteResult {
+        val valid = when (val result = validateCategoryName(name)) {
+            CategoryNameValidation.Blank -> return CategoryWriteResult.NameBlank
+            is CategoryNameValidation.TooLong -> return CategoryWriteResult.NameTooLong(result.codePoints, result.maxCodePoints)
+            is CategoryNameValidation.Valid -> result
+        }
+        return writeCatchingDuplicate(valid.name) {
+            val stored = dao.find(id.value) ?: return@writeCatchingDuplicate CategoryWriteResult.NotFound
+            val other = dao.findByNameKey(valid.key)
+            if (other != null && other.id != stored.id) {
+                return@writeCatchingDuplicate CategoryWriteResult.NameDuplicate(other.name)
+            }
+            val changed = dao.updateName(id.value, valid.name, valid.key, clock.nowForStorage().toStorage())
+            val after = checkNotNull(dao.find(id.value)).toCategory()
+            if (changed > 0) CategoryWriteResult.Saved(after) else CategoryWriteResult.Unchanged(after)
+        }
+    }
+
+    override suspend fun moveCategory(id: CategoryId, toIndex: Int): CategoryWriteResult = write {
+        val all = dao.findAll()
+        require(toIndex in all.indices) { "Category index $toIndex is outside 0 until ${all.size}" }
+        val from = all.indexOfFirst { it.id == id.value }
+        if (from < 0) return@write CategoryWriteResult.NotFound
+        if (from == toIndex && all.withIndex().all { (index, row) -> row.position == index }) {
+            return@write CategoryWriteResult.Unchanged(all[from].toCategory())
+        }
+        val reordered = all.toMutableList().apply { add(toIndex, removeAt(from)) }
+        renumber(reordered)
+        CategoryWriteResult.Saved(checkNotNull(dao.find(id.value)).toCategory())
+    }
+
+    override suspend fun categoryUsage(id: CategoryId): CategoryUsage? = read {
+        if (dao.exists(id.value)) usage(id.value) else null
+    }
+
+    override suspend fun deleteCategory(id: CategoryId, replacement: CategoryId?): DeleteCategoryResult = write {
+        val all = dao.findAll()
+        if (all.none { it.id == id.value }) return@write DeleteCategoryResult.NotFound
+        if (all.size == 1) return@write DeleteCategoryResult.LastCategory
+        val usage = usage(id.value)
+        if (usage.isUsed && replacement == null) return@write DeleteCategoryResult.ReplacementRequired(usage)
+        if (replacement != null && (replacement == id || all.none { it.id == replacement.value })) {
+            return@write DeleteCategoryResult.ReplacementInvalid
+        }
+        if (replacement != null) {
+            dao.reassignTasks(id.value, replacement.value)
+            dao.reassignSeries(id.value, replacement.value)
+            dao.reassignDraftCategory(id.value, replacement.value)
+            dao.reassignDraftInitialCategory(id.value, replacement.value)
+        }
+        dao.deleteCollapsed(id.value)
+        dao.delete(id.value)
+        renumber(dao.findAll())
+        DeleteCategoryResult.CategoryDeleted(if (replacement != null) usage else CategoryUsage.NONE, replacement)
+    }
+
+    /** What refers to [id], read inside the caller's transaction. */
+    private suspend fun usage(id: String): CategoryUsage = CategoryUsage(
+        tasks = dao.countTasks(id),
+        completedTasks = dao.countCompletedTasks(id),
+        series = dao.countSeries(id),
+        drafts = dao.countDrafts(id),
+    )
+
+    /** Writes positions 0..n-1 to [ordered], only where a position changed. */
+    private suspend fun renumber(ordered: List<CategoryEntity>) {
+        val now = clock.nowForStorage().toStorage()
+        ordered.forEachIndexed { position, row -> dao.updatePosition(row.id, position, now) }
+    }
+
+    /** [write], mapping a unique-index violation on the name to [CategoryWriteResult.NameDuplicate] of [name]. */
+    private suspend fun writeCatchingDuplicate(
+        name: String,
+        block: suspend () -> CategoryWriteResult,
+    ): CategoryWriteResult = try {
+        write(block)
+    } catch (e: SQLiteException) {
+        if (e.message?.contains("categories.name_key") == true) CategoryWriteResult.NameDuplicate(name) else throw e
+    }
+
+    private suspend fun <R> read(block: suspend () -> R): R =
+        database.useReaderConnection { connection -> connection.deferredTransaction { block() } }
+
+    private suspend fun <R> write(block: suspend () -> R): R =
+        database.useWriterConnection { connection -> connection.immediateTransaction { block() } }
+}
+
+/** The stored row as the catalog lists it; an unknown icon key reads as the default icon. */
+internal fun CategoryEntity.toCategory(): Category =
+    Category(id = CategoryId(id), name = name, icon = CategoryIcon.fromKey(icon), position = position)

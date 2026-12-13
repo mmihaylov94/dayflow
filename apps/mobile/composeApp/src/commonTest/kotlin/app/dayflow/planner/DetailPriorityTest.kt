@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.task.TaskPriority
 import app.dayflow.testing.FakeEditorDraftStore
@@ -39,10 +42,10 @@ class DetailPriorityTest {
     fun theDetailsStateCarriesEachPriority() = runTest {
         val week = week("2026-12-07")
         tasks.seed(
-            *TaskPriority.entries.map { testTask(it.id, title = "Task ${it.id}", category = Category.WORK_TASKS, weekStart = week, priority = it) }
+            *TaskPriority.entries.map { testTask(it.id, title = "Task ${it.id}", category = TestCategories.WORK_TASKS, weekStart = week, priority = it) }
                 .toTypedArray(),
         )
-        val vm = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope)
+        val vm = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope)
         runCurrent()
         TaskPriority.entries.forEach { priority ->
             vm.openTask(vm.shownTasks().single { it.id.value == priority.id })

@@ -61,8 +61,9 @@ private const val TASK_WITH_SERIES =
 /**
  * Focused statements on `tasks` and `task_series`. Each task update writes only its own columns and only when
  * something actually changes (`IS NOT` is null-safe and case-sensitive), returning the number of rows changed (0 or 1).
- * `id` and `created_at` are never updated. Ordering is applied in Kotlin by `TaskDisplayOrder`, `TaskInboxOrder` and
- * `TaskPlanOrder`.
+ * `id` and `created_at` are never updated. Ordering is applied in Kotlin by `taskDisplayOrder`, `TaskInboxOrder` and
+ * `TaskPlanOrder`, except the search ([search]), which orders and caps in SQL.
+ * Every statement that writes `title` or `notes` also writes its search key (`title_key`, `notes_key`, schema v12).
  * Dates are ISO-8601 strings, so SQL compares them in calendar order.
  */
 @Dao
@@ -102,6 +103,74 @@ interface TaskDao {
     @Query("$TASK_WITH_SERIES WHERE tasks.completed_at IS NOT NULL")
     suspend fun findCompleted(): List<TaskWithSeries>
 
+    /**
+     * The task search (V2 section 3, AC-CS19 to AC-CS31), bound parameters only:
+     * - text: [textKey] empty, or contained (`instr`, so `%`, `_`, `'` and `\` are literal) in `title_key`, `notes_key` or
+     *   a subtask's `title_key`; one row per task;
+     * - category and priority: `IN` the lists when their count is above 0 (empty lists carry one unused placeholder);
+     * - [status]: 0 all, 1 unfinished, 2 completed; [scheduling]: 0 all, 1 the week [week], 2 the Backlog;
+     * - planned day: within [from]..[to] (inclusive) when [hasRange], or no planned day when [undated], or any when
+     *   neither.
+     * Ordered as `taskSearchOrder` (the Backlog first in `TaskInboxOrder`, then weeks newest first in `taskDisplayOrder`
+     * with unknown categories last) and limited to [limit] rows. Reads only; never generates.
+     */
+    @Query(
+        """
+        $TASK_WITH_SERIES
+        LEFT JOIN categories AS search_category ON search_category.id = tasks.category_id
+        WHERE (
+                :textKey = ''
+                OR instr(tasks.title_key, :textKey) > 0
+                OR instr(ifnull(tasks.notes_key, ''), :textKey) > 0
+                OR EXISTS (
+                    SELECT 1 FROM task_checklist_items AS search_item
+                    WHERE search_item.task_id = tasks.id AND instr(search_item.title_key, :textKey) > 0
+                )
+            )
+            AND (:categoryCount = 0 OR tasks.category_id IN (:categoryIds))
+            AND (:priorityCount = 0 OR tasks.priority IN (:priorities))
+            AND (
+                :status = 0
+                OR (:status = 1 AND tasks.completed_at IS NULL)
+                OR (:status = 2 AND tasks.completed_at IS NOT NULL)
+            )
+            AND (
+                :scheduling = 0
+                OR (:scheduling = 1 AND tasks.week_start = :week)
+                OR (:scheduling = 2 AND tasks.week_start IS NULL)
+            )
+            AND (
+                (:hasRange = 0 AND :undated = 0)
+                OR (:hasRange = 1 AND tasks.due_date BETWEEN :from AND :to)
+                OR (:undated = 1 AND tasks.due_date IS NULL)
+            )
+        ORDER BY (tasks.week_start IS NOT NULL), tasks.week_start DESC,
+            CASE WHEN tasks.week_start IS NULL THEN 0 ELSE ifnull(search_category.position, 2147483647) END,
+            (tasks.completed_at IS NOT NULL),
+            (tasks.due_date IS NULL), tasks.due_date,
+            CASE tasks.priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 1 END,
+            (tasks.planned_time IS NULL), tasks.planned_time,
+            (tasks.occurrence_date IS NULL), tasks.occurrence_date,
+            tasks.id
+        LIMIT :limit
+        """,
+    )
+    suspend fun search(
+        textKey: String,
+        categoryCount: Int,
+        categoryIds: List<String>,
+        priorityCount: Int,
+        priorities: List<String>,
+        status: Int,
+        scheduling: Int,
+        week: String?,
+        hasRange: Boolean,
+        from: String?,
+        to: String?,
+        undated: Boolean,
+        limit: Int,
+    ): List<TaskWithSeries>
+
     /** Every row, finished or not, any week or the Inbox: the Lists import candidates. */
     @Query(TASK_WITH_SERIES)
     suspend fun findAll(): List<TaskWithSeries>
@@ -113,9 +182,9 @@ interface TaskDao {
     @Query(
         """
         UPDATE tasks
-        SET title = :title, category_id = :categoryId, notes = :notes, week_start = :weekStart, due_date = :dueDate,
-            reminder_at = :reminderAt, content_mode = :contentMode, priority = :priority, planned_time = :plannedTime,
-            updated_at = :updatedAt
+        SET title = :title, title_key = :titleKey, category_id = :categoryId, notes = :notes, notes_key = :notesKey,
+            week_start = :weekStart, due_date = :dueDate, reminder_at = :reminderAt, content_mode = :contentMode,
+            priority = :priority, planned_time = :plannedTime, updated_at = :updatedAt
         WHERE id = :id AND (
             title IS NOT :title OR category_id IS NOT :categoryId OR notes IS NOT :notes OR week_start IS NOT :weekStart
             OR due_date IS NOT :dueDate OR reminder_at IS NOT :reminderAt OR content_mode IS NOT :contentMode
@@ -126,8 +195,10 @@ interface TaskDao {
     suspend fun updateDetails(
         id: String,
         title: String,
+        titleKey: String,
         categoryId: String,
         notes: String?,
+        notesKey: String?,
         weekStart: String?,
         dueDate: String?,
         reminderAt: String?,
@@ -145,17 +216,20 @@ interface TaskDao {
     @Query(
         """
         UPDATE tasks
-        SET title = :title, category_id = :categoryId, notes = :notes, week_start = :weekStart, due_date = :dueDate,
-            reminder_at = :reminderAt, content_mode = :contentMode, priority = :priority, planned_time = :plannedTime,
-            series_id = :seriesId, occurrence_date = :occurrenceDate, updated_at = :updatedAt
+        SET title = :title, title_key = :titleKey, category_id = :categoryId, notes = :notes, notes_key = :notesKey,
+            week_start = :weekStart, due_date = :dueDate, reminder_at = :reminderAt, content_mode = :contentMode,
+            priority = :priority, planned_time = :plannedTime, series_id = :seriesId, occurrence_date = :occurrenceDate,
+            updated_at = :updatedAt
         WHERE id = :id
         """,
     )
     suspend fun updateDetailsInSeries(
         id: String,
         title: String,
+        titleKey: String,
         categoryId: String,
         notes: String?,
+        notesKey: String?,
         weekStart: String,
         dueDate: String?,
         reminderAt: String?,

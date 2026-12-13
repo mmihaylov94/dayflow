@@ -17,7 +17,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.dayflow.data.CategoryOperations
 import app.dayflow.data.ListOperations
+import app.dayflow.data.PlannerPreferences
+import app.dayflow.data.TaskSearchOperations
 import app.dayflow.data.TaskOperations
 import app.dayflow.lists.ui.ListsDestination
 import app.dayflow.lists.ui.ListsMessage
@@ -79,6 +82,8 @@ typealias PlatformStopEffect = @Composable (onStop: () -> Unit) -> Unit
  * - [reminderAccess] supplies the platform's notification and exact-alarm state and actions; the default reports full
  *   access with no-op actions. The planner decides when to ask for notification permission (once, when a reminder time
  *   is confirmed and permission was never asked) and which notices the editor shows.
+ * - [categories] is the single category catalog, [preferences] the persisted planner preferences and [search] the
+ *   offline task search (V2 section 3).
  * - [openTaskRequest] is a task to open from a reminder notification, or null. Each new value is handed to the planner
  *   once ([WeeklyPlannerViewModel.openTaskFromReminder]), then [onOpenTaskRequestHandled] is called and the host clears
  *   it.
@@ -99,6 +104,9 @@ fun App(
     tasks: TaskOperations,
     lists: ListOperations,
     drafts: EditorDraftStore,
+    categories: CategoryOperations,
+    preferences: PlannerPreferences,
+    search: TaskSearchOperations,
     backHandler: PlatformBackHandler,
     dateChangeEffect: PlatformDateChangeEffect = {},
     stopEffect: PlatformStopEffect = {},
@@ -116,7 +124,7 @@ fun App(
         ) {
             Box(Modifier.fillMaxSize().shortcutGestureGuard(gestureGuard)) {
                 PlannerRoot(
-                    tasks, lists, drafts, backHandler, dateChangeEffect, stopEffect, reminderAccess, openTaskRequest,
+                    tasks, lists, drafts, categories, preferences, search, backHandler, dateChangeEffect, stopEffect, reminderAccess, openTaskRequest,
                     onOpenTaskRequestHandled,
                 )
             }
@@ -130,6 +138,9 @@ private fun PlannerRoot(
     tasks: TaskOperations,
     lists: ListOperations,
     drafts: EditorDraftStore,
+    categories: CategoryOperations,
+    preferences: PlannerPreferences,
+    @Suppress("UNUSED_PARAMETER") search: TaskSearchOperations,
     backHandler: PlatformBackHandler,
     dateChangeEffect: PlatformDateChangeEffect,
     stopEffect: PlatformStopEffect,
@@ -138,8 +149,10 @@ private fun PlannerRoot(
     onOpenTaskRequestHandled: () -> Unit,
 ) {
     val ranges = LocalWeekRangeFormat.current
-    val viewModel = viewModel { WeeklyPlannerViewModel(tasks, Clock.System, TimeZone::currentSystemDefault, drafts) }
-    val listsViewModel = viewModel { ListsViewModel(lists, Clock.System, TimeZone::currentSystemDefault) }
+    val viewModel = viewModel {
+        WeeklyPlannerViewModel(tasks, Clock.System, TimeZone::currentSystemDefault, drafts, categories, preferences)
+    }
+    val listsViewModel = viewModel { ListsViewModel(lists, Clock.System, TimeZone::currentSystemDefault, categories) }
     val state = viewModel.uiState
     val listsState = listsViewModel.uiState
     dateChangeEffect(viewModel::onDateMayHaveChanged)
@@ -262,6 +275,7 @@ private fun PlannerRoot(
             backHandler = backHandler,
             reminderNotices = reminderNotices(editor.fields.reminderAt, access.notifications, access.exactTiming),
             templates = state.checklistTemplates,
+            categories = state.categories,
             actions = TaskEditorActions(
                 onTitleChange = viewModel::updateTitle,
                 onCategorySelect = viewModel::selectCategory,
@@ -333,6 +347,7 @@ private fun PlannerRoot(
         TaskDetailScreen(
             detail = detail,
             today = state.today,
+            categories = state.categories,
             snackbarHostState = snackbarHostState,
             backHandler = backHandler,
             onBack = viewModel::closeDetail,
@@ -480,6 +495,9 @@ private fun PlannerRoot(
                     )
                 }
             }
+            // V2 section 3: nothing opens Search or Categories yet (the planner has no entry point to them in this
+            // stage); their screens are added with the search and category management UI.
+            PlannerDestination.Search, PlannerDestination.Categories -> Unit
         }
     }
 }

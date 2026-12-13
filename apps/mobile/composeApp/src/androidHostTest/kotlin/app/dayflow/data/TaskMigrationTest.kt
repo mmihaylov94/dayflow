@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.sqlite.execSQL
 import app.dayflow.task.Category
@@ -7,7 +8,8 @@ import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
 import app.dayflow.task.TaskCreated
-import app.dayflow.task.TaskDisplayOrder
+import app.dayflow.task.taskDisplayOrder
+import app.dayflow.task.categoryPositions
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUpdated
@@ -53,7 +55,7 @@ class TaskMigrationTest {
         fun expected() = Task(
             id = TaskId(id),
             title = title,
-            category = category,
+            categoryId = category.id,
             notes = notes,
             weekStart = WeekStart.containing(date(week)),
             createdAt = Instant.fromEpochMilliseconds(createdAt),
@@ -65,19 +67,19 @@ class TaskMigrationTest {
     private val tied = 1_796_634_000_000L // the same creation millisecond for two tasks: ordering falls to the id
 
     private val completed = V1Task(
-        "c3333333-0000-4000-8000-000000000003", "Book dentist", Category.PERSONAL_DEVELOPMENT, "Ask about the 9am slot",
+        "c3333333-0000-4000-8000-000000000003", "Book dentist", TestCategories.PERSONAL_DEVELOPMENT, "Ask about the 9am slot",
         "2026-12-07", createdAt = tied - 60_000, updatedAt = tied + 120_000, completedAt = tied + 120_000,
     )
     private val withoutNotes = V1Task(
-        "b2222222-0000-4000-8000-000000000002", "Gym", Category.FITNESS, null,
+        "b2222222-0000-4000-8000-000000000002", "Gym", TestCategories.FITNESS, null,
         "2026-12-07", createdAt = tied, updatedAt = tied, completedAt = null,
     )
     private val withNotes = V1Task(
-        "a1111111-0000-4000-8000-000000000001", "Stretch", Category.FITNESS, "Hamstrings, 10 min",
+        "a1111111-0000-4000-8000-000000000001", "Stretch", TestCategories.FITNESS, "Hamstrings, 10 min",
         "2026-12-07", createdAt = tied, updatedAt = tied + 5_000, completedAt = null,
     )
     private val nextWeek = V1Task(
-        "d4444444-0000-4000-8000-000000000004", "Plan trip", Category.EVENTS, null,
+        "d4444444-0000-4000-8000-000000000004", "Plan trip", TestCategories.EVENTS, null,
         "2026-12-14", createdAt = tied + 1, updatedAt = tied + 1, completedAt = null,
     )
     private val v1Tasks = listOf(completed, withoutNotes, withNotes, nextWeek)
@@ -102,7 +104,7 @@ class TaskMigrationTest {
             v1Tasks.forEach { task ->
                 connection.execSQL(
                     "INSERT INTO tasks (id, title, category_id, notes, week_start, created_at, updated_at, completed_at) VALUES (" +
-                        "${sqlText(task.id)}, ${sqlText(task.title)}, ${sqlText(task.category.id)}, ${sqlText(task.notes)}, " +
+                        "${sqlText(task.id)}, ${sqlText(task.title)}, ${sqlText(task.category.id.value)}, ${sqlText(task.notes)}, " +
                         "${sqlText(task.week)}, ${task.createdAt}, ${task.updatedAt}, ${task.completedAt ?: "NULL"})",
                 )
             }
@@ -152,7 +154,7 @@ class TaskMigrationTest {
 
         // Same category and same creation millisecond: the id breaks the tie, so "a1111111" precedes "b2222222".
         assertEquals(listOf(completed, withNotes, withoutNotes).map { it.expected() }, thisWeek)
-        assertEquals(thisWeek.sortedWith(TaskDisplayOrder), thisWeek)
+        assertEquals(thisWeek.sortedWith(taskDisplayOrder(TestCategories.all.categoryPositions())), thisWeek)
         assertEquals(listOf(nextWeek.expected()), following)
         assertEquals(emptyList(), awaitMatching(repository.observeWeek(WeekStart.containing(date("2026-12-21")))) { true })
     }

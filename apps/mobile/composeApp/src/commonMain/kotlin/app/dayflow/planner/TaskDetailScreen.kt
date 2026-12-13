@@ -62,7 +62,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
+import app.dayflow.task.Category
 import app.dayflow.task.ChecklistItem
+import app.dayflow.task.categoryIcon
+import app.dayflow.task.categoryName
 import app.dayflow.task.DeletedSubtask
 import app.dayflow.task.TaskPriority
 import app.dayflow.task.ChecklistItemId
@@ -89,6 +92,7 @@ private val DetailMaxWidth = 640.dp
 fun TaskDetailScreen(
     detail: TaskDetailState,
     today: LocalDate,
+    categories: List<Category>,
     snackbarHostState: SnackbarHostState,
     backHandler: PlatformBackHandler,
     onBack: () -> Unit,
@@ -204,6 +208,7 @@ fun TaskDetailScreen(
                         detail,
                         task,
                         today,
+                        categories,
                         onTick,
                         onRetryChecklist,
                         SubtaskMenuActions(onCloneSubtask, onConvertSubtask, onDeleteSubtask),
@@ -219,6 +224,7 @@ private fun DetailContent(
     detail: TaskDetailState,
     task: Task,
     today: LocalDate,
+    categories: List<Category>,
     onTick: (ChecklistItemId, Boolean) -> Unit,
     onRetryChecklist: () -> Unit,
     subtaskActions: SubtaskMenuActions,
@@ -229,13 +235,13 @@ private fun DetailContent(
     val dates = LocalTaskDateFormat.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
-            imageVector = PlannerIcons.forCategory(task.category),
+            imageVector = PlannerIcons.forCategory(categories.categoryIcon(task.categoryId)),
             contentDescription = null,
             tint = secondary,
             modifier = Modifier.size(18.dp),
         )
         Text(
-            text = task.category.displayName,
+            text = categories.categoryName(task.categoryId),
             style = MaterialTheme.typography.labelLarge,
             color = secondary,
             modifier = Modifier.padding(start = 8.dp),

@@ -1,5 +1,6 @@
 package app.dayflow.reminder
 
+import app.dayflow.testing.TestCategories
 import app.dayflow.data.ListRepository
 import app.dayflow.data.awaitMatching
 import app.dayflow.lists.ItemAdded
@@ -52,7 +53,7 @@ class ChecklistCompletionReminderTest {
         h.repository.createTask(
             TaskDraft(
                 title = "Pack for the trip",
-                categoryId = Category.RANDOM.id,
+                categoryId = TestCategories.RANDOM.id,
                 notes = null,
                 weekStart = week,
                 reminderAt = reminder?.let(LocalDateTime::parse),
@@ -190,7 +191,7 @@ class ChecklistCompletionReminderTest {
         val lists = ListRepository(h.database, h.clock)
         val list = assertIs<ListCreated>(lists.createList("Trip", ListKind.LIST)).list
         val item = assertIs<ItemAdded>(lists.addItem(list.id, "Pack for the trip")).item
-        val scheduled = assertIs<ItemScheduled>(lists.scheduleItem(item.id, Category.RANDOM, week)).task
+        val scheduled = assertIs<ItemScheduled>(lists.scheduleItem(item.id, TestCategories.RANDOM.id, week)).task
         assertIs<TaskUpdated>(
             h.repository.editTask(
                 scheduled.id,

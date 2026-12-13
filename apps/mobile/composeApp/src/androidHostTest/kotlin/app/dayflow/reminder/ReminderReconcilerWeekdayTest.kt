@@ -1,5 +1,6 @@
 package app.dayflow.reminder
 
+import app.dayflow.task.CategoryId
 import app.dayflow.task.ReconcileReason
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
@@ -43,7 +44,7 @@ class ReminderReconcilerWeekdayTest {
         h.repository.createTask(
             TaskDraft(
                 title = "Gym",
-                categoryId = "fitness",
+                categoryId = CategoryId("fitness"),
                 notes = null,
                 weekStart = WeekStart.containing(LocalDate.parse("2026-12-07")),
                 dueDate = due?.let(LocalDate::parse),

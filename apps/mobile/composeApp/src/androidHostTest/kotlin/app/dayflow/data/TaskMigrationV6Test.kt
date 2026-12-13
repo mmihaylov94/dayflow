@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.sqlite.execSQL
 import app.dayflow.lists.ItemAdded
@@ -306,7 +307,7 @@ class TaskMigrationV6Test {
         val repository = TaskRepository(database, clock)
         val tasksBefore = database.rows("tasks", taskColumns)
 
-        val draft = TaskDraft("Pack", Category.RANDOM.id, null, weekOf("2026-12-07"), contentMode = TaskContentMode.CHECKLIST)
+        val draft = TaskDraft("Pack", TestCategories.RANDOM.id, null, weekOf("2026-12-07"), contentMode = TaskContentMode.CHECKLIST)
             .copy(checklist = listOf(checklistDraftItem("Passport"), checklistDraftItem("Charger")))
         val created = assertIs<TaskCreated>(repository.createTask(draft, clock.today(), TaskId.random())).task
         val items = checkNotNull(awaitMatching(repository.observeTaskChecklist(created.id)) { true }).items
@@ -465,7 +466,7 @@ class TaskMigrationV6Test {
         createV5Database(name)
         val first = databases.open(name)
         val repository = TaskRepository(first, clock)
-        val draft = TaskDraft("Pack", Category.RANDOM.id, null, weekOf("2026-12-14"), contentMode = TaskContentMode.CHECKLIST)
+        val draft = TaskDraft("Pack", TestCategories.RANDOM.id, null, weekOf("2026-12-14"), contentMode = TaskContentMode.CHECKLIST)
             .copy(checklist = listOf(checklistDraftItem("Passport")))
         val created = assertIs<TaskCreated>(repository.createTask(draft, clock.today(), TaskId.random())).task
         databases.close(first)
@@ -487,7 +488,7 @@ class TaskMigrationV6Test {
         TaskRepository(first, clock).getTask(TaskId(id(1)))
         databases.close(first)
         // current schema version (11) + 1: a file written by a newer app version than this build knows
-        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 12") }
+        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 13") }
 
         val newer = databases.open(name)
         val failure = assertFailsWith<IllegalStateException> {
@@ -497,8 +498,8 @@ class TaskMigrationV6Test {
 
         val reasons = generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.toList()
         assertTrue(
-            reasons.any { it.contains("from 12 to 11") && it.contains("migration", ignoreCase = true) },
-            "expected Room's missing-migration failure from 12 to 11 but got $reasons",
+            reasons.any { it.contains("from 13 to 12") && it.contains("migration", ignoreCase = true) },
+            "expected Room's missing-migration failure from 13 to 12 but got $reasons",
         )
         AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { connection ->
             fun count(sql: String) = connection.prepare(sql).use { statement ->
@@ -510,7 +511,7 @@ class TaskMigrationV6Test {
             assertEquals(itemRows.size.toLong(), count("SELECT COUNT(*) FROM list_items"))
             assertEquals(tripRows.size.toLong(), count("SELECT COUNT(*) FROM checklist_trips"))
             assertEquals(tripItemRows.size.toLong(), count("SELECT COUNT(*) FROM checklist_trip_items"))
-            assertEquals(12L, count("PRAGMA user_version"), "the newer file keeps its version")
+            assertEquals(13L, count("PRAGMA user_version"), "the newer file keeps its version")
         }
     }
 

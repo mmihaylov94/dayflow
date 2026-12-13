@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
@@ -39,7 +42,7 @@ class WeeklyPlannerInboxTest {
     private val tasks = FakeTaskOperations(clock)
 
     private fun TestScope.loadedViewModel(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
 
@@ -52,9 +55,9 @@ class WeeklyPlannerInboxTest {
         val vm = loadedViewModel()
 
         vm.openCategoryChooser()
-        vm.chooseCategory(Category.EVENTS)
+        vm.chooseCategory(TestCategories.EVENTS.id)
 
-        assertEquals(EditorFields("", Category.EVENTS, "", thisWeek), vm.editor.fields)
+        assertEquals(EditorFields("", TestCategories.EVENTS.id, "", thisWeek), vm.editor.fields)
         assertEquals(PlannerDestination.Week, vm.uiState.destination)
     }
 
@@ -66,11 +69,11 @@ class WeeklyPlannerInboxTest {
         vm.selectTab(PlannerTab.Inbox)
 
         vm.openCategoryChooser()
-        vm.chooseCategory(Category.PERSONAL_DEVELOPMENT)
+        vm.chooseCategory(TestCategories.PERSONAL_DEVELOPMENT.id)
 
         assertEquals(EditorTarget.New, vm.editor.target)
         assertNull(vm.editor.fields.week)
-        assertEquals(Category.PERSONAL_DEVELOPMENT, vm.editor.fields.category)
+        assertEquals(TestCategories.PERSONAL_DEVELOPMENT.id, vm.editor.fields.category)
 
         vm.updateTitle("Renew passport")
         vm.updateNotes("Bring two photos")
@@ -91,7 +94,7 @@ class WeeklyPlannerInboxTest {
     @Test
     fun savingToTheInboxFromTheWeekOffersSavedToInboxWithShow() = runTest {
         val vm = loadedViewModel()
-        vm.startNewTask(Category.SHOPPING)
+        vm.startNewTask(TestCategories.SHOPPING.id)
         vm.updateTitle("Buy a gift")
 
         vm.moveEditorToInbox()
@@ -143,7 +146,7 @@ class WeeklyPlannerInboxTest {
             weekStart = null,
             notes = "Two photos",
             dueDate = LocalDate.parse("2026-12-02"),
-            category = Category.PERSONAL_DEVELOPMENT,
+            category = TestCategories.PERSONAL_DEVELOPMENT,
         )
         tasks.seed(inboxTask)
         val vm = loadedViewModel()
@@ -162,7 +165,7 @@ class WeeklyPlannerInboxTest {
         assertEquals(lastWeek, moved.weekStart)
         assertEquals("Two photos", moved.notes)
         assertEquals(LocalDate.parse("2026-12-02"), moved.dueDate)
-        assertEquals(Category.PERSONAL_DEVELOPMENT, moved.category)
+        assertEquals(TestCategories.PERSONAL_DEVELOPMENT.id, moved.categoryId)
         assertNull(vm.uiState.weekChooser)
         assertTrue(vm.inboxTasks().isEmpty())
         assertEquals(1, assertIs<PlannerMessage.MovedTasks>(vm.uiState.message).count)

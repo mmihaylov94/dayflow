@@ -80,6 +80,10 @@ import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.lists.ListId
 import app.dayflow.lists.ListItemId
 import app.dayflow.task.Category
+import app.dayflow.task.CategoryIcon
+import app.dayflow.task.CategoryId
+import app.dayflow.task.categoryIcon
+import app.dayflow.task.categoryName
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.RepeatEndKind
@@ -170,7 +174,7 @@ internal class FieldTarget(
  *
  * [today] is the planner's local date for the Today and Tomorrow choices. [reminderNotices] (see [reminderNotices]) show
  * under the Reminder row. [templates] fill a new task's template sheet. [weekPicker] is the open editor-mode week picker.
- * Stateless.
+ * [categories] is the catalog the Category dropdown lists (V2 section 3). Stateless.
  */
 @Composable
 fun TaskEditorScreen(
@@ -182,6 +186,7 @@ fun TaskEditorScreen(
     actions: TaskEditorActions,
     reminderNotices: List<ReminderNotice>,
     templates: List<ChecklistTemplate>,
+    categories: List<Category>,
 ) {
     backHandler(true, actions.onRequestClose)
     val fields = editor.fields
@@ -431,6 +436,7 @@ fun TaskEditorScreen(
 
                     CategoryDropdown(
                         selected = fields.category,
+                        categories = categories,
                         errorText = editor.errorFor(TaskInputField.CATEGORY)?.let { PlannerText.inputErrorMessage(it, ranges, dates) },
                         enabled = editable,
                         target = category,
@@ -689,7 +695,7 @@ fun TaskEditorScreen(
  */
 class TaskEditorActions(
     val onTitleChange: (String) -> Unit,
-    val onCategorySelect: (Category) -> Unit,
+    val onCategorySelect: (CategoryId) -> Unit,
     val onNotesChange: (String) -> Unit,
     val onTitleFocusHandled: () -> Unit,
     val onToggleMore: () -> Unit,
@@ -1008,18 +1014,19 @@ private fun FailureBanner(text: String, onRetry: (() -> Unit)?) {
 }
 
 /**
- * A read-only exposed dropdown labelled "Category" that shows the current value; its menu lists all six categories in
- * catalog order and marks the current one. An unpredicted repository rejection of the category shows as the field's
- * error.
+ * A read-only exposed dropdown labelled "Category" that shows the current value (empty while none is chosen,
+ * "Unknown category" for an id not in the catalog); its menu lists every catalog category in [categories] in position
+ * order and marks the current one. An unpredicted repository rejection of the category shows as the field's error.
  */
 @Composable
 private fun CategoryDropdown(
-    selected: Category,
+    selected: CategoryId?,
+    categories: List<Category>,
     errorText: String?,
     enabled: Boolean,
     target: FieldTarget,
     showLabelOnFocus: Boolean,
-    onSelect: (Category) -> Unit,
+    onSelect: (CategoryId) -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val menuShown = expanded && enabled
@@ -1031,11 +1038,16 @@ private fun CategoryDropdown(
     ) {
         ExposedDropdownMenuBox(expanded = menuShown, onExpandedChange = { if (enabled) expanded = it }) {
             OutlinedTextField(
-                value = selected.displayName,
+                value = selected?.let { categories.categoryName(it) }.orEmpty(),
                 onValueChange = {},
                 readOnly = true,
                 singleLine = true,
-                leadingIcon = { Icon(PlannerIcons.forCategory(selected), contentDescription = null) },
+                leadingIcon = {
+                    Icon(
+                        PlannerIcons.forCategory(selected?.let { categories.categoryIcon(it) } ?: CategoryIcon.DEFAULT),
+                        contentDescription = null,
+                    )
+                },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuShown) },
                 isError = errorText != null,
                 supportingText = errorText?.let { { Text(it, Modifier.bringIntoViewRequester(target.error)) } },
@@ -1050,20 +1062,20 @@ private fun CategoryDropdown(
                     },
             )
             ExposedDropdownMenu(expanded = menuShown, onDismissRequest = { expanded = false }) {
-                Category.entries.forEach { category ->
+                categories.sortedBy { it.position }.forEach { category ->
                     // The current category is marked in bold primary text and spoken as selected.
-                    val isCurrent = category == selected
+                    val isCurrent = category.id == selected
                     DropdownMenuItem(
                         text = {
                             Text(
-                                text = category.displayName,
+                                text = category.name,
                                 color = if (isCurrent) MaterialTheme.colorScheme.primary else Color.Unspecified,
                                 fontWeight = if (isCurrent) FontWeight.Bold else null,
                             )
                         },
-                        leadingIcon = { Icon(PlannerIcons.forCategory(category), contentDescription = null) },
+                        leadingIcon = { Icon(PlannerIcons.forCategory(category.icon), contentDescription = null) },
                         onClick = {
-                            onSelect(category)
+                            onSelect(category.id)
                             expanded = false
                         },
                         modifier = Modifier.semantics { this.selected = isCurrent },

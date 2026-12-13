@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.TestCategories
 import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.unit.dp
 import app.dayflow.task.Category
@@ -11,7 +12,7 @@ class PlannerIconsTest {
 
     @Test
     fun everyCategoryHasItsOwnIcon() {
-        val icons = Category.entries.map { PlannerIcons.forCategory(it) }
+        val icons = TestCategories.all.map { PlannerIcons.forCategory(it.icon) }
 
         assertEquals(6, icons.size)
         assertEquals(icons.size, icons.map { it.name }.toSet().size, "icon names must be distinct")
@@ -21,8 +22,8 @@ class PlannerIconsTest {
 
     @Test
     fun categoryIconsAre24DpWithContent() {
-        Category.entries.forEach {
-            val icon = PlannerIcons.forCategory(it)
+        TestCategories.all.forEach {
+            val icon = PlannerIcons.forCategory(it.icon)
             assertEquals(24.dp, icon.defaultWidth, "$it width")
             assertEquals(24.dp, icon.defaultHeight, "$it height")
             assertTrue(icon.root.iterator().hasNext(), "$it has no paths")

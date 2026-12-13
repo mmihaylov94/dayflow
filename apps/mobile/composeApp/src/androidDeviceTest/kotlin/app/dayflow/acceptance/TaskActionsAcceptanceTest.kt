@@ -1,5 +1,6 @@
 package app.dayflow.acceptance
 
+import app.dayflow.testing.TestCategories
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -60,7 +61,7 @@ class TaskActionsAcceptanceTest {
 
     private fun start(extra: FakeTaskOperations.() -> Unit = {}): FakeTaskOperations {
         val fake = FakeTaskOperations().apply {
-            seed(testTask("alpha", title = "Alpha task", category = Category.WORK_TASKS, weekStart = current))
+            seed(testTask("alpha", title = "Alpha task", category = TestCategories.WORK_TASKS, weekStart = current))
             extra()
         }
         rule.startApp(fake)
@@ -263,7 +264,7 @@ class TaskActionsAcceptanceTest {
     // Planned today
 
     private fun dueToday() = FakeTaskOperations().apply {
-        seed(testTask("due", title = "Due task", category = Category.WORK_TASKS, weekStart = current, dueDate = today))
+        seed(testTask("due", title = "Due task", category = TestCategories.WORK_TASKS, weekStart = current, dueDate = today))
     }
 
     private fun startDueToday() {

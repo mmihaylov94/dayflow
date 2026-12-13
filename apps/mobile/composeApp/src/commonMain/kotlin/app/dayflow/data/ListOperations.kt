@@ -11,7 +11,7 @@ import app.dayflow.lists.ListResult
 import app.dayflow.lists.ListSummary
 import app.dayflow.lists.ScheduleResult
 import app.dayflow.lists.validateListText
-import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
@@ -76,11 +76,12 @@ interface ListOperations {
     suspend fun setItemChecked(id: ListItemId, checked: Boolean, choice: OpenSubtaskChoice? = null): ItemResult
 
     /**
-     * ItemScheduled | AlreadyScheduled | ItemNotFound. Creates one task with only the item's title, [category] and
-     * [week], links it and clears the item's check-off. An item already linked to an existing task returns it and
-     * writes nothing.
+     * ItemScheduled | AlreadyScheduled | ItemNotFound | CategoryUnknown. Creates one task with only the item's title,
+     * [category] and [week], links it and clears the item's check-off. An item already linked to an existing task
+     * returns it and writes nothing. A [category] not in the catalog returns [app.dayflow.lists.CategoryUnknown] and
+     * writes nothing (checked in the write transaction).
      */
-    suspend fun scheduleItem(id: ListItemId, category: Category, week: WeekStart): ScheduleResult
+    suspend fun scheduleItem(id: ListItemId, category: CategoryId, week: WeekStart): ScheduleResult
 
     /**
      * ItemsImported | ListNotFound. In one transaction, appends the trimmed titles of the existing tasks in [taskIds],

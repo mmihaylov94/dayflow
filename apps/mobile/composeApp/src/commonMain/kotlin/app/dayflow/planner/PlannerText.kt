@@ -1,6 +1,7 @@
 package app.dayflow.planner
 
 import app.dayflow.task.Category
+import app.dayflow.task.UNKNOWN_CATEGORY_NAME
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.TaskInputError
 import app.dayflow.task.WeekStart
@@ -97,6 +98,9 @@ object PlannerText {
     const val SAVING = "Saving…"
     const val TITLE = "Title"
     const val CATEGORY = "Category"
+
+    /** What a task whose category is no longer in the catalog shows instead of a name (AC-CS14). */
+    const val UNKNOWN_CATEGORY = UNKNOWN_CATEGORY_NAME
     const val NOTES_OPTIONAL = "Notes (optional)"
     const val WEEK = "Week"
     const val CHANGE = "Change"
@@ -287,7 +291,7 @@ object PlannerText {
     const val SELECT_LABEL = "Select"
     const val CLEAR_SELECTION_LABEL = "Clear selection"
 
-    fun addToCategoryLabel(category: Category): String = "Add task to ${category.displayName}"
+    fun addToCategoryLabel(category: Category): String = "Add task to ${category.name}"
 
     /** The week header's relative label under the range: "Current week", "Next week" or "Previous week". */
     fun relativeWeekLabel(relative: RelativeWeek): String = when (relative) {
@@ -491,7 +495,7 @@ object PlannerText {
     }
 
     /** A history row's detail line, for example "Work Tasks · 14:32" (U+00B7, ordinary spaces). */
-    fun historyDetail(category: Category, time: String): String = "${category.displayName} · $time"
+    fun historyDetail(categoryName: String, time: String): String = "$categoryName · $time"
 
     /** The editor's reminder value, with " (passed)" for an unchanged reminder that has already passed. */
     fun reminderValue(formatted: String, isPassed: Boolean): String = if (isPassed) "$formatted (passed)" else formatted
@@ -534,7 +538,7 @@ object PlannerText {
 
     /** The spoken header text, for example "Work Tasks, 3 of 6 completed" or "Fitness, no tasks" (A-10). */
     fun categoryHeaderLabel(category: Category, completed: Int, total: Int): String =
-        if (total == 0) "${category.displayName}, no tasks" else "${category.displayName}, $completed of $total completed"
+        if (total == 0) "${category.name}, no tasks" else "${category.name}, $completed of $total completed"
 
     /** The header's spoken state. */
     fun expansionState(isExpanded: Boolean): String = if (isExpanded) EXPANDED else COLLAPSED

@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.task.CategoryId
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
@@ -48,7 +49,7 @@ class TaskSplitReminderTest {
 
     /** The fixture; [seriesReminder] is the first row's reminder, null for a series without one. */
     private suspend fun friday(seriesReminder: String? = "2026-12-07T09:00"): Task {
-        val draft = TaskDraft("Stretch", "fitness", null, weekOf("2026-12-07"), null, RepeatSchedule(RepeatRule.DAILY))
+        val draft = TaskDraft("Stretch", CategoryId("fitness"), null, weekOf("2026-12-07"), null, RepeatSchedule(RepeatRule.DAILY))
         h.create(draft.copy(reminderAt = seriesReminder?.let(::at)), today)
         h.prepare(today = "2026-12-07", through = "2026-12-13")
         return h.tasks(from = "2026-12-07", to = "2026-12-13").single { it.occurrence!!.occurrenceDate == date("2026-12-11") }
@@ -197,7 +198,7 @@ class TaskSplitReminderTest {
     /** The dated Daily fixture on Wed 9 Dec; [storedReminder] is the series' reminder (the day before each deadline). */
     private suspend fun datedFriday(storedReminder: String? = null): Task {
         h.clock.now = wednesday
-        val draft = TaskDraft("Stretch", "fitness", null, weekOf("2026-12-07"), date("2026-12-11"), RepeatSchedule(RepeatRule.DAILY))
+        val draft = TaskDraft("Stretch", CategoryId("fitness"), null, weekOf("2026-12-07"), date("2026-12-11"), RepeatSchedule(RepeatRule.DAILY))
         h.create(draft.copy(reminderAt = storedReminder?.let(::at)), date("2026-12-09"))
         h.prepare(today = "2026-12-09", through = "2026-12-27")
         return h.taskOn("2026-12-11").also {

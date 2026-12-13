@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.task.CategoryId
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.RepeatRule
@@ -44,7 +45,7 @@ class TaskSplitMovedRowTest {
     }
 
     private fun draft(week: String, schedule: RepeatSchedule, due: String? = null, title: String = "Stretch") =
-        TaskDraft(title, "fitness", null, weekOf(week), due?.let(::date), schedule)
+        TaskDraft(title, CategoryId("fitness"), null, weekOf(week), due?.let(::date), schedule)
 
     /** Creates the series on Mon 30 Nov and generates through Sun 13 Dec. */
     private suspend fun series(schedule: RepeatSchedule, due: String? = null) {

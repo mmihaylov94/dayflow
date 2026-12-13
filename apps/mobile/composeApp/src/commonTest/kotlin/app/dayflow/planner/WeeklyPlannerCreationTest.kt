@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.TaskDraft
@@ -28,7 +31,7 @@ class WeeklyPlannerCreationTest {
     private val tasks = FakeTaskOperations(clock)
 
     private fun TestScope.loadedViewModel(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
 
@@ -64,12 +67,12 @@ class WeeklyPlannerCreationTest {
         val vm = loadedViewModel()
         vm.openCategoryChooser()
 
-        vm.chooseCategory(Category.EVENTS)
+        vm.chooseCategory(TestCategories.EVENTS.id)
 
         assertFalse(vm.uiState.isCategoryChooserOpen)
         val editor = vm.editor
         assertEquals(EditorTarget.New, editor.target)
-        assertEquals(EditorFields("", Category.EVENTS, "", thisWeek), editor.fields)
+        assertEquals(EditorFields("", TestCategories.EVENTS.id, "", thisWeek), editor.fields)
         assertEquals(editor.fields, editor.initial)
         assertFalse(editor.hasUnsavedChanges)
         assertFalse(editor.showValidation)
@@ -86,10 +89,10 @@ class WeeklyPlannerCreationTest {
         runCurrent()
         vm.openCategoryChooser()
 
-        vm.chooseCategory(Category.SHOPPING)
+        vm.chooseCategory(TestCategories.SHOPPING.id)
 
         assertFalse(vm.uiState.isCategoryChooserOpen)
-        assertEquals(EditorFields("", Category.SHOPPING, "", thisWeek.next()), vm.editor.fields)
+        assertEquals(EditorFields("", TestCategories.SHOPPING.id, "", thisWeek.next()), vm.editor.fields)
         assertFalse(vm.editor.hasUnsavedChanges)
 
         vm.updateTitle("Buy tickets")
@@ -97,7 +100,7 @@ class WeeklyPlannerCreationTest {
         runCurrent()
 
         val stored = tasks.tasks.single()
-        assertEquals(Category.SHOPPING, stored.category)
+        assertEquals(TestCategories.SHOPPING.id, stored.categoryId)
         assertEquals(thisWeek.next(), stored.weekStart)
         assertNull(vm.uiState.editor)
         assertNull(vm.uiState.message, "a save into the viewed week needs no Saved to… message")
@@ -109,17 +112,17 @@ class WeeklyPlannerCreationTest {
     fun changingANewTasksCategoryInTheEditorIsAnUnsavedChangeAndIsStored() = runTest {
         val vm = loadedViewModel()
         vm.openCategoryChooser()
-        vm.chooseCategory(Category.EVENTS)
+        vm.chooseCategory(TestCategories.EVENTS.id)
 
-        vm.selectCategory(Category.FITNESS)
+        vm.selectCategory(TestCategories.FITNESS.id)
 
-        assertEquals(Category.FITNESS, vm.editor.fields.category)
-        assertEquals(Category.EVENTS, vm.editor.initial.category)
+        assertEquals(TestCategories.FITNESS.id, vm.editor.fields.category)
+        assertEquals(TestCategories.EVENTS.id, vm.editor.initial.category)
         assertTrue(vm.editor.hasUnsavedChanges, "the category alone is an unsaved change")
 
         vm.requestCloseEditor()
         assertTrue(vm.editor.isConfirmingDiscard)
-        assertEquals(Category.FITNESS, vm.editor.fields.category)
+        assertEquals(TestCategories.FITNESS.id, vm.editor.fields.category)
 
         vm.dismissDiscardPrompt()
         vm.updateTitle("Run 5k")
@@ -127,24 +130,24 @@ class WeeklyPlannerCreationTest {
         runCurrent()
 
         assertNull(vm.uiState.editor)
-        assertEquals(listOf(TaskDraft("Run 5k", Category.FITNESS.id, "", thisWeek)), tasks.savedDrafts)
+        assertEquals(listOf(TaskDraft("Run 5k", TestCategories.FITNESS.id, "", thisWeek)), tasks.savedDrafts)
         val stored = tasks.tasks.single()
-        assertEquals(Category.FITNESS, stored.category)
+        assertEquals(TestCategories.FITNESS.id, stored.categoryId)
         assertEquals(thisWeek, stored.weekStart)
-        assertEquals(listOf(stored), vm.loaded().groups.single { it.category == Category.FITNESS }.tasks)
-        assertTrue(vm.loaded().groups.single { it.category == Category.EVENTS }.tasks.isEmpty())
+        assertEquals(listOf(stored), vm.loaded().groups.single { it.category == TestCategories.FITNESS }.tasks)
+        assertTrue(vm.loaded().groups.single { it.category == TestCategories.EVENTS }.tasks.isEmpty())
     }
 
     @Test
     fun everyCategoryCanBeChosen() = runTest {
         val vm = loadedViewModel()
 
-        for (category in Category.entries) {
+        for (category in TestCategories.all) {
             vm.openCategoryChooser()
-            vm.chooseCategory(category)
+            vm.chooseCategory(category.id)
 
             assertFalse(vm.uiState.isCategoryChooserOpen)
-            assertEquals(category, vm.editor.fields.category)
+            assertEquals(category.id, vm.editor.fields.category)
             assertFalse(vm.editor.hasUnsavedChanges)
             vm.requestCloseEditor()
             assertNull(vm.uiState.editor)
@@ -179,7 +182,7 @@ class WeeklyPlannerCreationTest {
         tasks.seed(existing)
         val vm = loadedViewModel()
 
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Unsaved")
         val newEditor = vm.editor
         vm.openCategoryChooser()
@@ -204,28 +207,28 @@ class WeeklyPlannerCreationTest {
     @Test
     fun headerPlusOpensEditorForItsCategoryWithoutChangingAnyExpansion() = runTest {
         tasks.seed(
-            testTask("w", category = Category.WORK_TASKS, weekStart = thisWeek),
-            testTask("s", category = Category.SHOPPING, weekStart = thisWeek),
+            testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek),
+            testTask("s", category = TestCategories.SHOPPING, weekStart = thisWeek),
         )
         val vm = loadedViewModel()
-        vm.toggleCategory(Category.WORK_TASKS) // populated, manually collapsed
-        vm.toggleCategory(Category.FITNESS) // empty, manually expanded
+        vm.toggleCategory(TestCategories.WORK_TASKS.id) // populated, manually collapsed
+        vm.toggleCategory(TestCategories.FITNESS.id) // empty, manually expanded
         // SHOPPING: populated, default expanded. EVENTS: empty, default collapsed.
         val shown = vm.shownExpansion()
         val recorded = vm.uiState.expansionChoices
-        assertEquals(false, shown[Category.WORK_TASKS])
-        assertEquals(true, shown[Category.FITNESS])
-        assertEquals(true, shown[Category.SHOPPING])
-        assertEquals(false, shown[Category.EVENTS])
+        assertEquals(false, shown[TestCategories.WORK_TASKS])
+        assertEquals(true, shown[TestCategories.FITNESS])
+        assertEquals(true, shown[TestCategories.SHOPPING])
+        assertEquals(false, shown[TestCategories.EVENTS])
 
-        for (category in listOf(Category.WORK_TASKS, Category.FITNESS, Category.SHOPPING, Category.EVENTS)) {
-            val recordedBefore = vm.uiState.recordedExpansion(category)
+        for (category in listOf(TestCategories.WORK_TASKS, TestCategories.FITNESS, TestCategories.SHOPPING, TestCategories.EVENTS)) {
+            val recordedBefore = vm.uiState.recordedExpansion(category.id)
 
-            vm.startNewTask(category)
+            vm.startNewTask(category.id)
 
             assertEquals(EditorTarget.New, vm.editor.target)
-            assertEquals(EditorFields("", category, "", thisWeek), vm.editor.fields)
-            assertEquals(recordedBefore, vm.uiState.recordedExpansion(category))
+            assertEquals(EditorFields("", category.id, "", thisWeek), vm.editor.fields)
+            assertEquals(recordedBefore, vm.uiState.recordedExpansion(category.id))
             assertEquals(shown, vm.shownExpansion())
             assertEquals(recorded, vm.uiState.expansionChoices)
 
@@ -238,14 +241,14 @@ class WeeklyPlannerCreationTest {
 
     @Test
     fun chooserPathAlsoLeavesExpansionUnchanged() = runTest {
-        tasks.seed(testTask("w", category = Category.WORK_TASKS, weekStart = thisWeek))
+        tasks.seed(testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek))
         val vm = loadedViewModel()
-        vm.toggleCategory(Category.WORK_TASKS)
+        vm.toggleCategory(TestCategories.WORK_TASKS.id)
         val shown = vm.shownExpansion()
         val recorded = vm.uiState.expansionChoices
 
         vm.openCategoryChooser()
-        vm.chooseCategory(Category.WORK_TASKS)
+        vm.chooseCategory(TestCategories.WORK_TASKS.id)
         assertEquals(shown, vm.shownExpansion())
         assertEquals(recorded, vm.uiState.expansionChoices)
 

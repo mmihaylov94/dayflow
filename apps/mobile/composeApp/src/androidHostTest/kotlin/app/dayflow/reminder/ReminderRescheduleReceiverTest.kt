@@ -147,7 +147,7 @@ class ReminderRescheduleReceiverTest {
             edited.id,
             app.dayflow.task.TaskDraft(
                 "Edited after, renamed",
-                edited.category.id,
+                edited.categoryId,
                 null,
                 edited.weekStart,
                 reminderAt = LocalDateTime.parse("2026-12-07T09:00"),

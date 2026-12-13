@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.ChangeScope
@@ -38,7 +41,7 @@ class WeeklyPlannerRecurrenceTest {
     private val nextWeek = thisWeek.next()
     private val tasks = FakeTaskOperations(clock)
 
-    private fun TestScope.viewModel() = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope)
+    private fun TestScope.viewModel() = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope)
 
     private fun date(text: String) = LocalDate.parse(text)
 
@@ -143,7 +146,7 @@ class WeeklyPlannerRecurrenceTest {
         runCurrent()
         val changes = listOf<(WeeklyPlannerViewModel) -> Unit>(
             { it.updateTitle("Other") },
-            { it.selectCategory(Category.EVENTS) },
+            { it.selectCategory(TestCategories.EVENTS.id) },
             { it.updateNotes("Notes") },
             { it.setDueTomorrow() },
         )
@@ -248,7 +251,7 @@ class WeeklyPlannerRecurrenceTest {
     fun aNewTaskNeverAsksEvenWithARepeat() = runTest {
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.FITNESS)
+        vm.startNewTask(TestCategories.FITNESS.id)
         vm.updateTitle("Run")
         vm.selectRepeat(RepeatRule.WEEKLY)
         vm.openDuePicker()
@@ -367,7 +370,7 @@ class WeeklyPlannerRecurrenceTest {
     fun todayAndTomorrowSetTheDueDateInsideTheWeekAndLeaveTheWeekAlone() = runTest {
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
 
         vm.setDueToday()
         assertEquals(date("2026-12-09"), vm.editor().fields.dueDate)
@@ -380,7 +383,7 @@ class WeeklyPlannerRecurrenceTest {
     fun todayAndTomorrowDoNothingWhenTheEditorsWeekExcludesThem() = runTest {
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.moveEditorToNextWeek()
 
         vm.setDueToday()
@@ -394,7 +397,7 @@ class WeeklyPlannerRecurrenceTest {
     fun movingTheWeekKeepsTheDueDateAndClearingTheDueDateKeepsTheWeek() = runTest {
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.setDueToday()
 
         vm.moveEditorToNextWeek()
@@ -410,7 +413,7 @@ class WeeklyPlannerRecurrenceTest {
     fun aWeekOnlyTaskStaysQuickToCreate() = runTest {
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Plan")
 
         vm.save()
@@ -426,7 +429,7 @@ class WeeklyPlannerRecurrenceTest {
     fun pickDateOpensThePickerAndTheConfirmedDateBecomesTheDueDate() = runTest {
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
 
         vm.openDuePicker()
         assertEquals(DatePickerPurpose.Due, vm.editor().datePicker)
@@ -447,7 +450,7 @@ class WeeklyPlannerRecurrenceTest {
         // Slice B2 (D-67): a repeat needs a week, not a deadline, so no first-date picker opens.
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
 
         vm.selectRepeat(RepeatRule.WEEKLY)
 
@@ -463,7 +466,7 @@ class WeeklyPlannerRecurrenceTest {
     fun weeklyOffersOncePerWeekOrChosenDays() = runTest {
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.selectRepeat(RepeatRule.WEEKLY)
 
         vm.selectWeeklySchedule(chooseDays = true)
@@ -489,7 +492,7 @@ class WeeklyPlannerRecurrenceTest {
     fun chooseDaysWithNoDaySelectedIsRefusedOnSave() = runTest {
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Stretch")
         vm.selectRepeat(RepeatRule.WEEKLY)
         vm.selectWeeklySchedule(chooseDays = true)
@@ -513,7 +516,7 @@ class WeeklyPlannerRecurrenceTest {
     fun choosingARepeatWithADueDateAppliesItAtOnce() = runTest {
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.setDueToday()
 
         vm.selectRepeat(RepeatRule.WEEKLY)
@@ -530,7 +533,7 @@ class WeeklyPlannerRecurrenceTest {
         // Slice B2 (D-67): a repeat needs a week, not a deadline, so Clear is no longer blocked by a repeat.
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.setDueToday()
         vm.selectRepeat(RepeatRule.WEEKLY)
 
@@ -544,7 +547,7 @@ class WeeklyPlannerRecurrenceTest {
         tasks.saveGate = CompletableDeferred<Unit>()
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Plan")
         vm.save()
         runCurrent()
@@ -600,7 +603,7 @@ class WeeklyPlannerRecurrenceTest {
 
     @Test
     fun movingAnOverviewTaskIntoTheBrowsedWeekRevealsItWithNoMessage() = runTest {
-        tasks.seed(testTask("cross", weekStart = nextWeek, dueDate = date("2026-12-09"), category = Category.FITNESS))
+        tasks.seed(testTask("cross", weekStart = nextWeek, dueDate = date("2026-12-09"), category = TestCategories.FITNESS))
         val vm = viewModel()
         runCurrent()
         vm.startEditing((vm.uiState.dueOverview as DueOverviewState.Loaded).dueToday.single())
@@ -612,7 +615,7 @@ class WeeklyPlannerRecurrenceTest {
         assertNull(vm.uiState.message)
         assertNull(vm.uiState.editor)
         assertEquals("cross", vm.uiState.pendingReveal?.taskId?.value)
-        assertTrue(vm.uiState.isExpanded(Category.FITNESS))
+        assertTrue(vm.uiState.isExpanded(TestCategories.FITNESS.id))
         assertEquals(listOf("cross"), vm.shownTasks().map { it.id.value })
     }
 
@@ -620,7 +623,7 @@ class WeeklyPlannerRecurrenceTest {
     fun aNewTaskSavedToAnotherWeekOffersSavedTo() = runTest {
         val vm = viewModel()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Later")
         vm.moveEditorToNextWeek()
 

@@ -8,7 +8,7 @@ import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.lists.ListItemId
 import app.dayflow.lists.ListKind
 import app.dayflow.lists.TemplateItem
-import app.dayflow.task.Category
+import app.dayflow.task.CategoryId
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
@@ -49,7 +49,6 @@ import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskCompletedOrder
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDeleted
-import app.dayflow.task.TaskDisplayOrder
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInboxOrder
@@ -59,7 +58,14 @@ import app.dayflow.task.TaskInputValidationResult
 import app.dayflow.task.TaskNotFound
 import app.dayflow.task.TaskPlanOrder
 import app.dayflow.task.TaskPriority
-import app.dayflow.task.TaskReviewOrder
+import app.dayflow.task.TaskSearchQuery
+import app.dayflow.task.TaskSearchResult
+import app.dayflow.task.TASK_SEARCH_LIMIT
+import app.dayflow.task.CompletionFilter
+import app.dayflow.task.SchedulingFilter
+import app.dayflow.task.searchKey
+import app.dayflow.task.taskDisplayOrder
+import app.dayflow.task.taskReviewOrder
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.TasksMoved
@@ -125,7 +131,15 @@ import kotlinx.datetime.plus
  * U2), so nothing before it is generated. Each occurrence's [Occurrence.end] is read from its chain's end piece, a count
  * as the slots left from that occurrence ([toTasksWithEnds]).
  *
- * Order: week lists in [TaskDisplayOrder], the Backlog in [TaskInboxOrder], the planned-day overview in [TaskPlanOrder].
+ * Order: week lists in [taskDisplayOrder], the review in [taskReviewOrder] (both with the catalog positions read in the
+ * same read transaction as the rows), the Backlog in [TaskInboxOrder], the planned-day overview in [TaskPlanOrder].
+ *
+ * Categories (V2 section 3): a row stores its category's stable id. Create, edit and conversion check, inside their write
+ * transaction, that the category exists ([TaskInputError.CategoryUnknown] otherwise, nothing written); a category
+ * delete reassigns rows and series ([CategoryRepository]), so generation always uses an existing category.
+ *
+ * Search keys: every statement that writes a title or notes also writes its [searchKey] (`title_key`, `notes_key`, and
+ * `task_checklist_items.title_key`), so [observeSearch] matches case-insensitively in SQL.
  *
  * Inbox: a task with no week (`week_start` NULL). A task linked to a series always has a week, so occurrences are never
  * week-less; the preconditions in [TaskOperations] reject anything else before writing.
@@ -155,18 +169,20 @@ class TaskRepository internal constructor(
     private val database: DayflowDatabase,
     private val clock: Clock,
     private val newTaskId: () -> TaskId = { TaskId.random() },
-) : TaskOperations {
+) : TaskOperations, TaskSearchOperations {
     private val dao = database.taskDao()
+    private val categoryDao = database.categoryDao()
     private val listDao = database.listDao()
     private val checklistDao = database.taskChecklistDao()
     private val completion = TaskCompletionWriter(database)
 
     /**
-     * The week's tasks in [TaskDisplayOrder]: emitted on collection, then after every committed change that alters
-     * the list. Collecting never writes. Storage and mapping errors are delivered through the Flow.
+     * The week's tasks in [taskDisplayOrder] with the catalog positions read with them: emitted on collection, then after
+     * every committed change that alters the list (a category reorder included). Collecting never writes. Storage and
+     * mapping errors are delivered through the Flow.
      */
     override fun observeWeek(weekStart: WeekStart): Flow<List<Task>> =
-        observeTasks(TaskDisplayOrder) { dao.findByWeek(weekStart.toStorage()) }
+        observeCategoryOrdered(::taskDisplayOrder) { dao.findByWeek(weekStart.toStorage()) }
 
     /**
      * Unfinished tasks planned on or before [date], whatever week they are assigned to, in [TaskPlanOrder]. Emitted like
@@ -179,11 +195,11 @@ class TaskRepository internal constructor(
     override fun observeInbox(): Flow<List<Task>> = observeTasks(TaskInboxOrder) { dao.findInbox() }
 
     /**
-     * Unfinished tasks assigned to a week before [week], never Inbox tasks, in [TaskReviewOrder]. Emitted like
-     * [observeWeek]; it never generates occurrences.
+     * Unfinished tasks assigned to a week before [week], never Inbox tasks, in [taskReviewOrder] with the catalog
+     * positions. Emitted like [observeWeek]; it never generates occurrences.
      */
     override fun observeUnfinishedBefore(week: WeekStart): Flow<List<Task>> =
-        observeTasks(TaskReviewOrder) { dao.findUnfinishedBefore(week.toStorage()) }
+        observeCategoryOrdered(::taskReviewOrder) { dao.findUnfinishedBefore(week.toStorage()) }
 
     /** Every completed task, any week or the Inbox, in [TaskCompletedOrder]. Emitted like [observeWeek]. */
     override fun observeCompleted(): Flow<List<Task>> = observeTasks(TaskCompletedOrder) { dao.findCompleted() }
@@ -196,6 +212,67 @@ class TaskRepository internal constructor(
         database.invalidationTracker.createFlow(*TASK_READ_TABLES)
             .map { readTasks(query).sortedWith(order) }
             .distinctUntilChanged()
+
+    /**
+     * The tasks [query] finds, sorted by the comparator [order] builds from the catalog positions: the rows, their chain
+     * pieces and the positions are read in one read transaction, so the order matches the rows (V2 section 3). Re-read
+     * like [observeTasks]; equal lists are not re-emitted.
+     */
+    private fun observeCategoryOrdered(
+        order: ((CategoryId) -> Int) -> Comparator<Task>,
+        query: suspend () -> List<TaskWithSeries>,
+    ): Flow<List<Task>> =
+        database.invalidationTracker.createFlow(*TASK_READ_TABLES)
+            .map {
+                database.useReaderConnection { connection ->
+                    connection.deferredTransaction {
+                        val positions = categoryDao.readPositions()
+                        dao.toTasksWithEnds(query()).sortedWith(order(positions))
+                    }
+                }
+            }
+            .distinctUntilChanged()
+
+    /**
+     * The search (V2 section 3, AC-CS19 to AC-CS27): every stored task [query] matches, in SQL ([TaskDao.search]) with
+     * its order and a cap of [TASK_SEARCH_LIMIT] (one more row is read to set [TaskSearchResult.truncated]). Re-read in
+     * one read transaction whenever a task, series, subtask or category changes; equal results are not re-emitted.
+     * Reads only: it never generates occurrences, so the row count is unchanged.
+     */
+    override fun observeSearch(query: TaskSearchQuery): Flow<TaskSearchResult> =
+        database.invalidationTracker.createFlow(*TASK_READ_TABLES)
+            .map { database.useReaderConnection { connection -> connection.deferredTransaction { search(query) } } }
+            .distinctUntilChanged()
+
+    private suspend fun search(query: TaskSearchQuery): TaskSearchResult {
+        val range = query.plannedDay.range
+        val scheduling = query.scheduling
+        val rows = dao.search(
+            textKey = query.textKey,
+            categoryCount = query.categories.size,
+            categoryIds = query.categories.map { it.value }.ifEmpty { listOf("") },
+            priorityCount = query.priorities.size,
+            priorities = query.priorities.map { it.id }.ifEmpty { listOf("") },
+            status = when (query.status) {
+                CompletionFilter.ALL -> 0
+                CompletionFilter.INCOMPLETE -> 1
+                CompletionFilter.COMPLETED -> 2
+            },
+            scheduling = when (scheduling) {
+                SchedulingFilter.All -> 0
+                is SchedulingFilter.Week -> 1
+                SchedulingFilter.Backlog -> 2
+            },
+            week = (scheduling as? SchedulingFilter.Week)?.week?.toStorage(),
+            hasRange = range != null,
+            from = range?.start?.toStorage(),
+            to = range?.endInclusive?.toStorage(),
+            undated = query.plannedDay.undated,
+            limit = TASK_SEARCH_LIMIT + 1,
+        )
+        val tasks = dao.toTasksWithEnds(rows)
+        return TaskSearchResult(tasks.take(TASK_SEARCH_LIMIT), truncated = tasks.size > TASK_SEARCH_LIMIT)
+    }
 
     /**
      * The tasks [query] finds with their repeat ends ([toTasksWithEnds]), the query and the chain pieces read in one read
@@ -305,6 +382,7 @@ class TaskRepository internal constructor(
             is NewTask -> result
         }
         return writeTransaction {
+            unknownCategory(prepared.details.categoryId)?.let { return@writeTransaction it }
             insertNewTask(id, prepared, clock.nowForStorage().toStorage())
             TaskCreated(checkNotNull(find(id.value)))
         }
@@ -383,6 +461,7 @@ class TaskRepository internal constructor(
                 is NewTaskRejected -> return@writeTransaction prepared.rejection
                 is NewTask -> prepared
             }
+            unknownCategory(task.details.categoryId)?.let { return@writeTransaction it }
             val now = clock.nowForStorage().toStorage()
             insertNewTask(id, task, now)
             val row = checklistDao.findItem(source.itemId.value)
@@ -400,8 +479,10 @@ class TaskRepository internal constructor(
         TaskEntity(
             id = id.value,
             title = details.title,
-            categoryId = details.category.id,
+            titleKey = searchKey(details.title),
+            categoryId = details.categoryId.value,
             notes = details.notes,
+            notesKey = details.notes?.let(::searchKey),
             weekStart = details.weekStart.toStorage(),
             createdAt = now,
             updatedAt = now,
@@ -564,7 +645,8 @@ class TaskRepository internal constructor(
             val firstSlot = newPieceFirstSlot(stored, Details(input, draft), draft, scope, today)
             when (val result = validateDraft(draft, stored, firstSlot)) {
                 is Rejected -> result.rejection
-                is Accepted -> editStored(stored, Details(result.input, draft), draft.repeat, draft.repeatEnd, scope, today)
+                is Accepted -> unknownCategory(result.input.categoryId)
+                    ?: editStored(stored, Details(result.input, draft), draft.repeat, draft.repeatEnd, scope, today)
             }
         }
     }
@@ -605,6 +687,14 @@ class TaskRepository internal constructor(
             else -> planSplit(repeat, details, stored, occurrence.occurrenceDate).slot
         }
     }
+
+    /**
+     * The rejection of a save into [categoryId] when it is not in the catalog (deleted while the editor was open,
+     * AC-CS14), or null when it exists. Runs inside the caller's write transaction, so a concurrent delete cannot slip
+     * between the check and the write.
+     */
+    private suspend fun unknownCategory(categoryId: CategoryId): TaskInputRejected? =
+        if (categoryDao.exists(categoryId.value)) null else TaskInputRejected(listOf(TaskInputError.CategoryUnknown(categoryId)))
 
     /** [validateTaskInput] for [draft]; a checklist-mode draft stores no notes, so its notes are not checked. */
     private fun validateInput(draft: TaskDraft): TaskInputValidationResult = validateTaskInput(
@@ -912,6 +1002,7 @@ class TaskRepository internal constructor(
             id = item.id.value,
             taskId = task.id.value,
             title = item.title,
+            titleKey = searchKey(item.title),
             position = index,
             checkedAt = item.checkedAt?.toStorage(),
             checkedByCompletion = flagged,
@@ -932,7 +1023,7 @@ class TaskRepository internal constructor(
     private suspend fun renumberItems(taskId: String, ordered: List<TaskChecklistItemEntity>, now: Long) {
         ordered.forEachIndexed { position, row ->
             check(row.taskId == taskId) { "Item ${row.id} is not in task $taskId" }
-            checklistDao.updateStructure(row.id, row.title, position, now)
+            checklistDao.updateStructure(row.id, row.title, searchKey(row.title), position, now)
         }
     }
 
@@ -952,7 +1043,7 @@ class TaskRepository internal constructor(
      */
     private class Details private constructor(
         val title: String,
-        val category: Category,
+        val categoryId: CategoryId,
         val notes: String?,
         val contentMode: TaskContentMode,
         val checklist: List<ChecklistDraftItem>,
@@ -964,7 +1055,7 @@ class TaskRepository internal constructor(
     ) {
         constructor(input: TaskInputValidationResult.Valid, draft: TaskDraft) : this(
             title = input.title,
-            category = input.category,
+            categoryId = input.categoryId,
             notes = input.notes,
             contentMode = draft.contentMode,
             checklist = if (draft.contentMode == TaskContentMode.CHECKLIST) {
@@ -985,7 +1076,7 @@ class TaskRepository internal constructor(
          */
         fun placed(weeks: Int, reminder: LocalDateTime?): Details = Details(
             title = title,
-            category = category,
+            categoryId = categoryId,
             notes = notes,
             contentMode = contentMode,
             checklist = checklist,
@@ -1338,6 +1429,7 @@ class TaskRepository internal constructor(
                         id = ChecklistItemId.random().value,
                         taskId = row.id,
                         title = item.title,
+                        titleKey = searchKey(item.title),
                         position = item.position,
                         checkedAt = null,
                         checkedByCompletion = false,
@@ -1411,7 +1503,7 @@ class TaskRepository internal constructor(
         occurrence: Occurrence,
         contentChanged: Boolean,
     ): Boolean =
-        details.title != stored.title || details.category != stored.category || details.notes != stored.notes ||
+        details.title != stored.title || details.categoryId != stored.categoryId || details.notes != stored.notes ||
             contentChanged || details.dueDate != stored.dueDate || details.reminderAt != stored.reminderAt ||
             details.priority != stored.priority || details.plannedTime != stored.plannedTime ||
             repeat != occurrence.schedule || end != occurrence.end
@@ -1419,8 +1511,10 @@ class TaskRepository internal constructor(
     private suspend fun updateDetails(id: TaskId, details: Details, now: Long): Int = dao.updateDetails(
         id = id.value,
         title = details.title,
-        categoryId = details.category.id,
+        titleKey = searchKey(details.title),
+        categoryId = details.categoryId.value,
         notes = details.notes,
+        notesKey = details.notes?.let(::searchKey),
         weekStart = details.weekStart.toStorage(),
         dueDate = details.dueDate?.toStorage(),
         reminderAt = details.reminderAt?.toReminderStorage(),
@@ -1454,7 +1548,7 @@ class TaskRepository internal constructor(
         val deleted = if (removed.isEmpty()) 0 else checklistDao.deleteItems(removed)
         val (existing, added) = details.checklist.withIndex().partition { it.value.id.value in storedIds }
         val renamed = existing.sumOf { (position, item) ->
-            checklistDao.updateStructure(item.id.value, item.title, position, now)
+            checklistDao.updateStructure(item.id.value, item.title, searchKey(item.title), position, now)
         }
         insertItems(id, added, now)
         return deleted > 0 || renamed > 0 || added.isNotEmpty()
@@ -1467,6 +1561,7 @@ class TaskRepository internal constructor(
                 id = item.id.value,
                 taskId = taskId.value,
                 title = item.title,
+                titleKey = searchKey(item.title),
                 position = position,
                 checkedAt = null,
                 checkedByCompletion = false,
@@ -1509,8 +1604,10 @@ class TaskRepository internal constructor(
         dao.updateDetailsInSeries(
             id = id.value,
             title = details.title,
-            categoryId = details.category.id,
+            titleKey = searchKey(details.title),
+            categoryId = details.categoryId.value,
             notes = details.notes,
+            notesKey = details.notes?.let(::searchKey),
             weekStart = checkNotNull(details.weekStart) { "A task in a series needs a week" }.toStorage(),
             dueDate = details.dueDate?.toStorage(),
             reminderAt = details.reminderAt?.toReminderStorage(),
@@ -1573,7 +1670,7 @@ class TaskRepository internal constructor(
             id = id,
             chainId = chainId ?: id,
             title = details.title,
-            categoryId = details.category.id,
+            categoryId = details.categoryId.value,
             notes = notes,
             repeatRule = schedule.rule.id,
             weekdays = schedule.weekdays.toWeekdaysStorage(),
@@ -1607,8 +1704,10 @@ class TaskRepository internal constructor(
     private fun TaskSeriesEntity.occurrenceRow(date: LocalDate, due: LocalDate?, reminder: LocalDateTime?, now: Long) = TaskEntity(
         id = newTaskId().value,
         title = title,
+        titleKey = searchKey(title),
         categoryId = categoryId,
         notes = notes,
+        notesKey = notes?.let(::searchKey),
         weekStart = WeekStart.containing(date).toStorage(),
         createdAt = now,
         updatedAt = now,

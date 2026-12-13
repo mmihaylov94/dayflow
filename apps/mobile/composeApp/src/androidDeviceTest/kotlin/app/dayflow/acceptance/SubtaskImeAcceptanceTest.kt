@@ -1,5 +1,6 @@
 package app.dayflow.acceptance
 
+import app.dayflow.testing.TestCategories
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -54,7 +55,7 @@ class SubtaskImeAcceptanceTest {
     private fun openSubtasksMode() {
         rule.startApp(FakeTaskOperations())
         rule.waitForIdle()
-        rule.openNewTaskEditor(Category.WORK_TASKS)
+        rule.openNewTaskEditor(TestCategories.WORK_TASKS)
         rule.onNode(isSelectable() and hasText(PlannerText.CHECKLIST_MODE)).performScrollTo().performClick()
         rule.waitForIdle()
     }

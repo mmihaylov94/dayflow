@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.TestCategories
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.sqlite.execSQL
 import app.dayflow.lists.ItemAdded
@@ -170,7 +171,7 @@ class ListMigrationV5Test {
         taskRows.forEach { row ->
             val task = checkNotNull(repository.getTask(TaskId(row[0]!!))) { "task ${row[0]} missing" }
             assertEquals(row[1], task.title)
-            assertEquals(row[2], task.category.id)
+            assertEquals(row[2], task.categoryId.value)
             assertEquals(row[3], task.notes)
             assertEquals(row[4], task.weekStart?.toString())
             assertEquals(row[5]!!.toLong(), task.createdAt.toEpochMilliseconds())
@@ -273,7 +274,7 @@ class ListMigrationV5Test {
         val lists = ListRepository(first, clock)
         val list = assertIs<ListCreated>(lists.createList("Dayflow features", ListKind.LIST)).list
         val item = assertIs<ItemAdded>(lists.addItem(list.id, "Write roadmap")).item
-        val scheduled = assertIs<ItemScheduled>(lists.scheduleItem(item.id, Category.WORK_TASKS, weekOf("2026-12-14")))
+        val scheduled = assertIs<ItemScheduled>(lists.scheduleItem(item.id, TestCategories.WORK_TASKS.id, weekOf("2026-12-14")))
         databases.close(first)
 
         val reopened = databases.open(name)
@@ -298,7 +299,7 @@ class ListMigrationV5Test {
         lists.addItem(list.id, "Passport")
         databases.close(first)
         // current schema version (11) + 1: a file written by a newer app version than this build knows
-        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 12") }
+        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 13") }
 
         val newer = databases.open(name)
         val failure = assertFailsWith<IllegalStateException> { ListRepository(newer, clock).observeLists().let { awaitMatching(it) { true } } }
@@ -306,8 +307,8 @@ class ListMigrationV5Test {
 
         val reasons = generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.toList()
         assertTrue(
-            reasons.any { it.contains("from 12 to 11") && it.contains("migration", ignoreCase = true) },
-            "expected Room's missing-migration failure from 12 to 11 but got $reasons",
+            reasons.any { it.contains("from 13 to 12") && it.contains("migration", ignoreCase = true) },
+            "expected Room's missing-migration failure from 13 to 12 but got $reasons",
         )
         AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { connection ->
             fun count(sql: String) = connection.prepare(sql).use { statement ->
@@ -317,7 +318,7 @@ class ListMigrationV5Test {
             assertEquals(taskRows.size.toLong(), count("SELECT COUNT(*) FROM tasks"))
             assertEquals(1L, count("SELECT COUNT(*) FROM lists"))
             assertEquals(1L, count("SELECT COUNT(*) FROM list_items"))
-            assertEquals(12L, count("PRAGMA user_version"), "the newer file keeps its version")
+            assertEquals(13L, count("PRAGMA user_version"), "the newer file keeps its version")
         }
     }
 }

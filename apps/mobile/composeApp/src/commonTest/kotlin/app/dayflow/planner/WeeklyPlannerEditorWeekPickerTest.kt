@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.testing.FakeTaskOperations
@@ -32,7 +35,7 @@ class WeeklyPlannerEditorWeekPickerTest {
     private val tasks = FakeTaskOperations(clock)
 
     private fun TestScope.loadedViewModel(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
 
     private val WeeklyPlannerViewModel.editor: TaskEditorState get() = assertNotNull(uiState.editor)
 
@@ -96,7 +99,7 @@ class WeeklyPlannerEditorWeekPickerTest {
         tasks.seed(task)
         val vm = loadedViewModel()
 
-        vm.startNewTask(Category.EVENTS)
+        vm.startNewTask(TestCategories.EVENTS.id)
         val fields = vm.editor.fields
         vm.openEditorWeekPicker()
         vm.selectPickerWeek(week("2026-12-21"))
@@ -134,7 +137,7 @@ class WeeklyPlannerEditorWeekPickerTest {
     fun thePickerIsIgnoredWhileSaving() = runTest {
         val gate = CompletableDeferred<Unit>().also { tasks.saveGate = it }
         val vm = loadedViewModel()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Plan sprint")
         vm.save()
 

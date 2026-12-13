@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.task.RepeatEnd
 import app.dayflow.task.RepeatEndKind
@@ -48,9 +51,9 @@ class RepeatCountInputTest {
 
     /** A new Daily task ending "After" with the count field empty. */
     private fun TestScope.counting(drafts: FakeEditorDraftStore = FakeEditorDraftStore()): WeeklyPlannerViewModel {
-        val vm = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, backgroundScope)
+        val vm = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope)
         runCurrent()
-        vm.startNewTask(Category.FITNESS)
+        vm.startNewTask(TestCategories.FITNESS.id)
         vm.updateTitle("Stretch")
         vm.selectRepeat(RepeatRule.DAILY)
         vm.selectRepeatEnd(RepeatEndKind.COUNT)
@@ -195,7 +198,7 @@ class RepeatCountInputTest {
                 settle()
                 assertEquals(typed.toLong(), assertNotNull(drafts.stored).repeatCount)
 
-                val again = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(drafts.stored), backgroundScope)
+                val again = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(drafts.stored), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope)
                 settle()
                 val fields = assertNotNull(again.uiState.editor).fields
                 assertEquals(RepeatEndKind.COUNT, fields.repeatEndKind)

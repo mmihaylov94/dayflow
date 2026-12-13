@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.Task
@@ -40,18 +43,18 @@ class WeeklyPlannerExpansionTest {
     private val tasks = FakeTaskOperations(clock)
 
     private fun TestScope.newViewModel(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
 
     private fun WeeklyPlannerViewModel.header(category: Category): PlannerRow.Header =
         uiState.plannerRows().filterIsInstance<PlannerRow.Header>().single { it.category == category }
 
     private fun WeeklyPlannerViewModel.isShownExpanded(category: Category): Boolean {
         val shown = header(category).isExpanded
-        assertEquals(shown, uiState.isExpanded(category), "row model and toggle disagree for $category")
+        assertEquals(shown, uiState.isExpanded(category.id), "row model and toggle disagree for $category")
         return shown
     }
 
-    private fun WeeklyPlannerViewModel.recorded(category: Category): Boolean? = uiState.recordedExpansion(category)
+    private fun WeeklyPlannerViewModel.recorded(category: Category): Boolean? = uiState.recordedExpansion(category.id)
 
     private fun WeeklyPlannerViewModel.rowIndexOf(id: TaskId): Int? = uiState.plannerRows().rowIndexOf(id)
 
@@ -65,7 +68,7 @@ class WeeklyPlannerExpansionTest {
         category: Category,
         weeksAhead: Int = 0,
     ): Task {
-        vm.startNewTask(category)
+        vm.startNewTask(category.id)
         vm.updateTitle(title)
         repeat(weeksAhead) { vm.moveEditorToNextWeek() }
         vm.save()
@@ -89,13 +92,13 @@ class WeeklyPlannerExpansionTest {
     @Test
     fun withoutChoicesEmptyCategoriesAreCollapsedAndPopulatedOnesExpanded() = runTest {
         tasks.seed(
-            testTask("w", category = Category.WORK_TASKS, weekStart = thisWeek),
-            testTask("f", category = Category.FITNESS, weekStart = thisWeek),
+            testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek),
+            testTask("f", category = TestCategories.FITNESS, weekStart = thisWeek),
         )
         val vm = newViewModel()
 
-        for (category in Category.entries) {
-            val populated = category == Category.WORK_TASKS || category == Category.FITNESS
+        for (category in TestCategories.all) {
+            val populated = category == TestCategories.WORK_TASKS || category == TestCategories.FITNESS
             assertEquals(populated, vm.isShownExpanded(category), "$category")
             assertNull(vm.recorded(category))
         }
@@ -103,7 +106,7 @@ class WeeklyPlannerExpansionTest {
 
         vm.showNextWeek()
         runCurrent()
-        Category.entries.forEach { assertFalse(vm.isShownExpanded(it), "$it in an empty week") }
+        TestCategories.all.forEach { assertFalse(vm.isShownExpanded(it), "$it in an empty week") }
     }
 
     // 3.3 Live defaults
@@ -111,43 +114,43 @@ class WeeklyPlannerExpansionTest {
     @Test
     fun taskAddedFromOutsideExpandsCategoryWithoutRecordingChoice() = runTest {
         val vm = newViewModel()
-        assertFalse(vm.isShownExpanded(Category.SHOPPING))
+        assertFalse(vm.isShownExpanded(TestCategories.SHOPPING))
 
-        tasks.seed(testTask("s", category = Category.SHOPPING, weekStart = thisWeek))
+        tasks.seed(testTask("s", category = TestCategories.SHOPPING, weekStart = thisWeek))
         runCurrent()
 
-        assertTrue(vm.isShownExpanded(Category.SHOPPING))
-        assertNull(vm.recorded(Category.SHOPPING))
+        assertTrue(vm.isShownExpanded(TestCategories.SHOPPING))
+        assertNull(vm.recorded(TestCategories.SHOPPING))
         assertTrue(vm.uiState.expansionChoices.isEmpty())
     }
 
     @Test
     fun lastTaskMovingToAnotherWeekCollapsesCategoryWithoutChoice() = runTest {
-        val task = testTask("w", category = Category.WORK_TASKS, weekStart = thisWeek)
+        val task = testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek)
         tasks.seed(task)
         val vm = newViewModel()
-        assertTrue(vm.isShownExpanded(Category.WORK_TASKS))
+        assertTrue(vm.isShownExpanded(TestCategories.WORK_TASKS))
 
         edit(vm, task) { moveEditorToNextWeek() }
 
-        assertFalse(vm.isShownExpanded(Category.WORK_TASKS))
-        assertNull(vm.recorded(Category.WORK_TASKS))
-        assertEquals(0 to 0, vm.counts(Category.WORK_TASKS))
+        assertFalse(vm.isShownExpanded(TestCategories.WORK_TASKS))
+        assertNull(vm.recorded(TestCategories.WORK_TASKS))
+        assertEquals(0 to 0, vm.counts(TestCategories.WORK_TASKS))
         assertTrue(vm.uiState.expansionChoices.isEmpty())
     }
 
     @Test
     fun lastTaskMovingToAnotherCategoryCollapsesOldAndExpandsNew() = runTest {
-        val task = testTask("w", category = Category.WORK_TASKS, weekStart = thisWeek)
+        val task = testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek)
         tasks.seed(task)
         val vm = newViewModel()
 
-        val moved = edit(vm, task) { selectCategory(Category.EVENTS) }
+        val moved = edit(vm, task) { selectCategory(TestCategories.EVENTS.id) }
 
-        assertFalse(vm.isShownExpanded(Category.WORK_TASKS))
-        assertNull(vm.recorded(Category.WORK_TASKS))
-        assertTrue(vm.isShownExpanded(Category.EVENTS))
-        assertNull(vm.recorded(Category.EVENTS))
+        assertFalse(vm.isShownExpanded(TestCategories.WORK_TASKS))
+        assertNull(vm.recorded(TestCategories.WORK_TASKS))
+        assertTrue(vm.isShownExpanded(TestCategories.EVENTS))
+        assertNull(vm.recorded(TestCategories.EVENTS))
         assertTrue(vm.uiState.expansionChoices.isEmpty())
         assertEquals(moved.id, assertNotNull(vm.uiState.pendingReveal).taskId)
     }
@@ -157,31 +160,31 @@ class WeeklyPlannerExpansionTest {
     @Test
     fun saveIntoUntouchedEmptyCategoryThenMovingItsOnlyTaskAwayCollapsesIt() = runTest {
         val vm = newViewModel()
-        assertFalse(vm.isShownExpanded(Category.FITNESS))
+        assertFalse(vm.isShownExpanded(TestCategories.FITNESS))
 
-        val created = create(vm, "Run 5k", Category.FITNESS)
-        assertTrue(vm.isShownExpanded(Category.FITNESS))
-        assertNull(vm.recorded(Category.FITNESS), "a save must not record a choice (A-13)")
+        val created = create(vm, "Run 5k", TestCategories.FITNESS)
+        assertTrue(vm.isShownExpanded(TestCategories.FITNESS))
+        assertNull(vm.recorded(TestCategories.FITNESS), "a save must not record a choice (A-13)")
 
         edit(vm, created) { moveEditorToNextWeek() }
 
-        assertFalse(vm.isShownExpanded(Category.FITNESS), "an emptied category without a choice collapses (U-06)")
-        assertNull(vm.recorded(Category.FITNESS))
+        assertFalse(vm.isShownExpanded(TestCategories.FITNESS), "an emptied category without a choice collapses (U-06)")
+        assertNull(vm.recorded(TestCategories.FITNESS))
         assertTrue(vm.uiState.expansionChoices.isEmpty())
     }
 
     @Test
     fun saveIntoManuallyCollapsedCategoryExpandsItAndRevealsTheTask() = runTest {
-        tasks.seed(testTask("w", category = Category.WORK_TASKS, weekStart = thisWeek))
+        tasks.seed(testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek))
         val vm = newViewModel()
-        vm.toggleCategory(Category.WORK_TASKS)
-        assertFalse(vm.isShownExpanded(Category.WORK_TASKS))
-        assertEquals(false, vm.recorded(Category.WORK_TASKS))
+        vm.toggleCategory(TestCategories.WORK_TASKS.id)
+        assertFalse(vm.isShownExpanded(TestCategories.WORK_TASKS))
+        assertEquals(false, vm.recorded(TestCategories.WORK_TASKS))
 
-        val created = create(vm, "Plan sprint", Category.WORK_TASKS)
+        val created = create(vm, "Plan sprint", TestCategories.WORK_TASKS)
 
-        assertTrue(vm.isShownExpanded(Category.WORK_TASKS))
-        assertNull(vm.recorded(Category.WORK_TASKS))
+        assertTrue(vm.isShownExpanded(TestCategories.WORK_TASKS))
+        assertNull(vm.recorded(TestCategories.WORK_TASKS))
         val reveal = assertNotNull(vm.uiState.pendingReveal)
         assertEquals(created.id, reveal.taskId)
         val index = assertNotNull(vm.rowIndexOf(created.id))
@@ -192,100 +195,100 @@ class WeeklyPlannerExpansionTest {
 
     @Test
     fun manualCollapseSurvivesCompletionReopenOtherSavesAndSeeding() = runTest {
-        val a = testTask("a", category = Category.WORK_TASKS, weekStart = thisWeek)
-        val b = testTask("b", category = Category.WORK_TASKS, weekStart = thisWeek)
-        val shopping = testTask("s", title = "Buy milk", category = Category.SHOPPING, weekStart = thisWeek)
+        val a = testTask("a", category = TestCategories.WORK_TASKS, weekStart = thisWeek)
+        val b = testTask("b", category = TestCategories.WORK_TASKS, weekStart = thisWeek)
+        val shopping = testTask("s", title = "Buy milk", category = TestCategories.SHOPPING, weekStart = thisWeek)
         tasks.seed(a, b, shopping)
         val vm = newViewModel()
-        vm.toggleCategory(Category.WORK_TASKS)
-        assertFalse(vm.isShownExpanded(Category.WORK_TASKS))
+        vm.toggleCategory(TestCategories.WORK_TASKS.id)
+        assertFalse(vm.isShownExpanded(TestCategories.WORK_TASKS))
 
         vm.setCompleted(a, true)
         runCurrent()
-        assertEquals(1 to 2, vm.counts(Category.WORK_TASKS), "the completion emission arrived")
-        assertFalse(vm.isShownExpanded(Category.WORK_TASKS), "after completing")
+        assertEquals(1 to 2, vm.counts(TestCategories.WORK_TASKS), "the completion emission arrived")
+        assertFalse(vm.isShownExpanded(TestCategories.WORK_TASKS), "after completing")
 
         vm.setCompleted(a, false)
         runCurrent()
-        assertEquals(0 to 2, vm.counts(Category.WORK_TASKS))
-        assertFalse(vm.isShownExpanded(Category.WORK_TASKS), "after reopening")
+        assertEquals(0 to 2, vm.counts(TestCategories.WORK_TASKS))
+        assertFalse(vm.isShownExpanded(TestCategories.WORK_TASKS), "after reopening")
 
-        create(vm, "Call venue", Category.EVENTS)
-        assertTrue(vm.isShownExpanded(Category.EVENTS))
-        assertFalse(vm.isShownExpanded(Category.WORK_TASKS), "after a create in another category")
+        create(vm, "Call venue", TestCategories.EVENTS)
+        assertTrue(vm.isShownExpanded(TestCategories.EVENTS))
+        assertFalse(vm.isShownExpanded(TestCategories.WORK_TASKS), "after a create in another category")
 
         edit(vm, shopping) { updateTitle("Buy oat milk") }
         assertEquals("Buy oat milk", vm.shownTasks().single { it.id == shopping.id }.title)
-        assertFalse(vm.isShownExpanded(Category.WORK_TASKS), "after an edit in another category")
+        assertFalse(vm.isShownExpanded(TestCategories.WORK_TASKS), "after an edit in another category")
 
-        tasks.seed(testTask("c", category = Category.WORK_TASKS, weekStart = thisWeek))
+        tasks.seed(testTask("c", category = TestCategories.WORK_TASKS, weekStart = thisWeek))
         runCurrent()
-        assertEquals(0 to 3, vm.counts(Category.WORK_TASKS))
-        assertFalse(vm.isShownExpanded(Category.WORK_TASKS), "after a task is seeded into it")
+        assertEquals(0 to 3, vm.counts(TestCategories.WORK_TASKS))
+        assertFalse(vm.isShownExpanded(TestCategories.WORK_TASKS), "after a task is seeded into it")
 
-        assertEquals(false, vm.recorded(Category.WORK_TASKS))
+        assertEquals(false, vm.recorded(TestCategories.WORK_TASKS))
         assertNull(vm.rowIndexOf(a.id), "tasks of a collapsed category have no row")
     }
 
     @Test
     fun manuallyExpandedEmptyCategoryStaysExpandedWithOnlyItsHeader() = runTest {
-        tasks.seed(testTask("w", category = Category.WORK_TASKS, weekStart = thisWeek))
+        tasks.seed(testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek))
         val vm = newViewModel()
 
-        vm.toggleCategory(Category.EVENTS)
+        vm.toggleCategory(TestCategories.EVENTS.id)
 
-        assertTrue(vm.isShownExpanded(Category.EVENTS))
-        assertEquals(true, vm.recorded(Category.EVENTS))
+        assertTrue(vm.isShownExpanded(TestCategories.EVENTS))
+        assertEquals(true, vm.recorded(TestCategories.EVENTS))
         val rows = vm.uiState.plannerRows()
-        val eventsIndex = rows.indexOf(vm.header(Category.EVENTS))
-        assertEquals(vm.header(Category.SHOPPING), rows[eventsIndex + 1], "no task or placeholder rows under it")
+        val eventsIndex = rows.indexOf(vm.header(TestCategories.EVENTS))
+        assertEquals(vm.header(TestCategories.SHOPPING), rows[eventsIndex + 1], "no task or placeholder rows under it")
 
         // A task arrives from outside and then moves to another week: the manual choice still holds.
-        val event = testTask("e", category = Category.EVENTS, weekStart = thisWeek)
+        val event = testTask("e", category = TestCategories.EVENTS, weekStart = thisWeek)
         tasks.seed(event)
         runCurrent()
         assertNotNull(vm.rowIndexOf(event.id))
         edit(vm, event) { moveEditorToNextWeek() }
 
-        assertTrue(vm.isShownExpanded(Category.EVENTS))
-        assertEquals(true, vm.recorded(Category.EVENTS))
-        assertEquals(0 to 0, vm.counts(Category.EVENTS))
+        assertTrue(vm.isShownExpanded(TestCategories.EVENTS))
+        assertEquals(true, vm.recorded(TestCategories.EVENTS))
+        assertEquals(0 to 0, vm.counts(TestCategories.EVENTS))
     }
 
     @Test
     fun toggleRecordsTheOppositeOfWhatIsShownEvenWhenItMatchesTheDefault() = runTest {
-        val work = testTask("w", category = Category.WORK_TASKS, weekStart = thisWeek)
+        val work = testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek)
         tasks.seed(work)
         val vm = newViewModel()
 
-        vm.toggleCategory(Category.WORK_TASKS)
-        assertEquals(false, vm.recorded(Category.WORK_TASKS))
-        assertFalse(vm.isShownExpanded(Category.WORK_TASKS))
-        vm.toggleCategory(Category.WORK_TASKS)
-        assertEquals(true, vm.recorded(Category.WORK_TASKS))
-        assertTrue(vm.isShownExpanded(Category.WORK_TASKS))
+        vm.toggleCategory(TestCategories.WORK_TASKS.id)
+        assertEquals(false, vm.recorded(TestCategories.WORK_TASKS))
+        assertFalse(vm.isShownExpanded(TestCategories.WORK_TASKS))
+        vm.toggleCategory(TestCategories.WORK_TASKS.id)
+        assertEquals(true, vm.recorded(TestCategories.WORK_TASKS))
+        assertTrue(vm.isShownExpanded(TestCategories.WORK_TASKS))
 
         // Re-expanding was a manual choice, so emptying the category does not collapse it.
-        edit(vm, work) { selectCategory(Category.RANDOM) }
-        assertTrue(vm.isShownExpanded(Category.WORK_TASKS))
-        assertEquals(true, vm.recorded(Category.WORK_TASKS))
+        edit(vm, work) { selectCategory(TestCategories.RANDOM.id) }
+        assertTrue(vm.isShownExpanded(TestCategories.WORK_TASKS))
+        assertEquals(true, vm.recorded(TestCategories.WORK_TASKS))
     }
 
     // 3.5 Choices survive the editor and week round-trips, per week, for the ViewModel's lifetime
 
     @Test
     fun choicesSurviveOpeningAndClosingTheEditorAndChooser() = runTest {
-        val work = testTask("w", category = Category.WORK_TASKS, weekStart = thisWeek)
+        val work = testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek)
         tasks.seed(work)
         val vm = newViewModel()
-        vm.toggleCategory(Category.WORK_TASKS)
-        vm.toggleCategory(Category.EVENTS)
+        vm.toggleCategory(TestCategories.WORK_TASKS.id)
+        vm.toggleCategory(TestCategories.EVENTS.id)
         val choices = vm.uiState.expansionChoices
 
         vm.openCategoryChooser()
         vm.dismissCategoryChooser()
         vm.openCategoryChooser()
-        vm.chooseCategory(Category.SHOPPING)
+        vm.chooseCategory(TestCategories.SHOPPING.id)
         vm.requestCloseEditor()
         vm.startEditing(work)
         vm.updateTitle("Changed")
@@ -294,57 +297,57 @@ class WeeklyPlannerExpansionTest {
         runCurrent()
 
         assertEquals(choices, vm.uiState.expansionChoices)
-        assertFalse(vm.isShownExpanded(Category.WORK_TASKS))
-        assertTrue(vm.isShownExpanded(Category.EVENTS))
+        assertFalse(vm.isShownExpanded(TestCategories.WORK_TASKS))
+        assertTrue(vm.isShownExpanded(TestCategories.EVENTS))
     }
 
     @Test
     fun choicesAreKeptPerWeekAcrossNavigation() = runTest {
         tasks.seed(
-            testTask("w1", category = Category.WORK_TASKS, weekStart = thisWeek),
-            testTask("w2", category = Category.WORK_TASKS, weekStart = nextWeek),
+            testTask("w1", category = TestCategories.WORK_TASKS, weekStart = thisWeek),
+            testTask("w2", category = TestCategories.WORK_TASKS, weekStart = nextWeek),
         )
         val vm = newViewModel()
-        vm.toggleCategory(Category.WORK_TASKS)
+        vm.toggleCategory(TestCategories.WORK_TASKS.id)
 
         vm.showNextWeek()
         runCurrent()
-        assertTrue(vm.isShownExpanded(Category.WORK_TASKS), "next week's WORK follows its own default")
-        assertNull(vm.recorded(Category.WORK_TASKS))
-        vm.toggleCategory(Category.EVENTS)
+        assertTrue(vm.isShownExpanded(TestCategories.WORK_TASKS), "next week's WORK follows its own default")
+        assertNull(vm.recorded(TestCategories.WORK_TASKS))
+        vm.toggleCategory(TestCategories.EVENTS.id)
 
         vm.showPreviousWeek()
         runCurrent()
-        assertFalse(vm.isShownExpanded(Category.WORK_TASKS))
-        assertFalse(vm.isShownExpanded(Category.EVENTS), "next week's choice does not leak into this week")
+        assertFalse(vm.isShownExpanded(TestCategories.WORK_TASKS))
+        assertFalse(vm.isShownExpanded(TestCategories.EVENTS), "next week's choice does not leak into this week")
 
         vm.showNextWeek()
         runCurrent()
-        assertTrue(vm.isShownExpanded(Category.WORK_TASKS))
-        assertTrue(vm.isShownExpanded(Category.EVENTS))
+        assertTrue(vm.isShownExpanded(TestCategories.WORK_TASKS))
+        assertTrue(vm.isShownExpanded(TestCategories.EVENTS))
 
         repeat(3) { vm.showNextWeek() }
         vm.showCurrentWeek()
         runCurrent()
-        assertFalse(vm.isShownExpanded(Category.WORK_TASKS))
+        assertFalse(vm.isShownExpanded(TestCategories.WORK_TASKS))
         assertEquals(
-            mapOf(thisWeek to mapOf(Category.WORK_TASKS to false), nextWeek to mapOf(Category.EVENTS to true)),
+            mapOf(thisWeek to mapOf(TestCategories.WORK_TASKS.id to false), nextWeek to mapOf(TestCategories.EVENTS.id to true)),
             vm.uiState.expansionChoices,
         )
     }
 
     @Test
     fun newViewModelStartsWithDefaultsOnly() = runTest {
-        tasks.seed(testTask("w", category = Category.WORK_TASKS, weekStart = thisWeek))
+        tasks.seed(testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek))
         val first = newViewModel()
-        first.toggleCategory(Category.WORK_TASKS)
-        first.toggleCategory(Category.EVENTS)
+        first.toggleCategory(TestCategories.WORK_TASKS.id)
+        first.toggleCategory(TestCategories.EVENTS.id)
 
         val second = newViewModel()
 
         assertTrue(second.uiState.expansionChoices.isEmpty())
-        assertTrue(second.isShownExpanded(Category.WORK_TASKS))
-        assertFalse(second.isShownExpanded(Category.EVENTS))
+        assertTrue(second.isShownExpanded(TestCategories.WORK_TASKS))
+        assertFalse(second.isShownExpanded(TestCategories.EVENTS))
         assertNull(second.uiState.pendingReveal)
     }
 
@@ -353,92 +356,92 @@ class WeeklyPlannerExpansionTest {
     @Test
     fun headersShowCountsFromStorageIncludingEmptyAndCollapsed() = runTest {
         tasks.seed(
-            testTask("a", category = Category.WORK_TASKS, weekStart = thisWeek),
-            testTask("b", category = Category.WORK_TASKS, weekStart = thisWeek, completedAt = Instant.parse("2026-12-08T10:00:00Z")),
-            testTask("c", category = Category.WORK_TASKS, weekStart = thisWeek),
+            testTask("a", category = TestCategories.WORK_TASKS, weekStart = thisWeek),
+            testTask("b", category = TestCategories.WORK_TASKS, weekStart = thisWeek, completedAt = Instant.parse("2026-12-08T10:00:00Z")),
+            testTask("c", category = TestCategories.WORK_TASKS, weekStart = thisWeek),
         )
         val vm = newViewModel()
-        vm.toggleCategory(Category.WORK_TASKS)
+        vm.toggleCategory(TestCategories.WORK_TASKS.id)
 
-        assertEquals(1 to 3, vm.counts(Category.WORK_TASKS))
-        assertFalse(vm.isShownExpanded(Category.WORK_TASKS))
-        Category.entries.drop(1).forEach { assertEquals(0 to 0, vm.counts(it), "$it") }
+        assertEquals(1 to 3, vm.counts(TestCategories.WORK_TASKS))
+        assertFalse(vm.isShownExpanded(TestCategories.WORK_TASKS))
+        TestCategories.all.drop(1).forEach { assertEquals(0 to 0, vm.counts(it), "$it") }
     }
 
     @Test
     fun countsChangeOnlyWhenStorageEmits() = runTest {
-        val a = testTask("a", title = "Buy milk", category = Category.SHOPPING, weekStart = thisWeek)
-        tasks.seed(a, testTask("b", category = Category.SHOPPING, weekStart = thisWeek))
+        val a = testTask("a", title = "Buy milk", category = TestCategories.SHOPPING, weekStart = thisWeek)
+        tasks.seed(a, testTask("b", category = TestCategories.SHOPPING, weekStart = thisWeek))
         val vm = newViewModel()
-        vm.toggleCategory(Category.SHOPPING)
+        vm.toggleCategory(TestCategories.SHOPPING.id)
         val gate = CompletableDeferred<Unit>().also { tasks.changeGate = it }
 
         vm.setCompleted(a, true)
         runCurrent()
         assertEquals(setOf(a.id), vm.uiState.pendingCompletion)
-        assertEquals(0 to 2, vm.counts(Category.SHOPPING), "a stalled completion leaves the count alone")
+        assertEquals(0 to 2, vm.counts(TestCategories.SHOPPING), "a stalled completion leaves the count alone")
 
         gate.complete(Unit)
         runCurrent()
-        assertEquals(1 to 2, vm.counts(Category.SHOPPING))
-        assertFalse(vm.isShownExpanded(Category.SHOPPING))
+        assertEquals(1 to 2, vm.counts(TestCategories.SHOPPING))
+        assertFalse(vm.isShownExpanded(TestCategories.SHOPPING))
 
         tasks.changeGate = null
         tasks.changeFailures += IllegalStateException("disk full")
         vm.setCompleted(vm.shownTasks().single { it.id == a.id }, false)
         runCurrent()
         assertIs<PlannerMessage.CompletionFailed>(vm.uiState.message)
-        assertEquals(1 to 2, vm.counts(Category.SHOPPING), "a failed reopen leaves the count alone")
+        assertEquals(1 to 2, vm.counts(TestCategories.SHOPPING), "a failed reopen leaves the count alone")
     }
 
     // 3.8 Saving into the viewed week
 
     @Test
     fun unchangedEditIntoViewedWeekExpandsCategoryAndRevealsTask() = runTest {
-        val task = testTask("w", category = Category.WORK_TASKS, weekStart = thisWeek)
+        val task = testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek)
         tasks.seed(task)
         val vm = newViewModel()
-        vm.toggleCategory(Category.WORK_TASKS)
+        vm.toggleCategory(TestCategories.WORK_TASKS.id)
 
         edit(vm, task) { }
 
         assertEquals(1, tasks.editCalls)
         assertEquals(task, tasks.tasks.single(), "nothing was written")
-        assertTrue(vm.isShownExpanded(Category.WORK_TASKS))
-        assertNull(vm.recorded(Category.WORK_TASKS))
+        assertTrue(vm.isShownExpanded(TestCategories.WORK_TASKS))
+        assertNull(vm.recorded(TestCategories.WORK_TASKS))
         assertEquals(task.id, assertNotNull(vm.uiState.pendingReveal).taskId)
         assertNotNull(vm.rowIndexOf(task.id))
     }
 
     @Test
     fun editMovingTaskToCollapsedCategoryInSameWeekExpandsItAndRevealsTask() = runTest {
-        val work = testTask("w", category = Category.WORK_TASKS, weekStart = thisWeek)
-        tasks.seed(work, testTask("s", category = Category.SHOPPING, weekStart = thisWeek))
+        val work = testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek)
+        tasks.seed(work, testTask("s", category = TestCategories.SHOPPING, weekStart = thisWeek))
         val vm = newViewModel()
-        vm.toggleCategory(Category.SHOPPING)
-        assertFalse(vm.isShownExpanded(Category.SHOPPING))
+        vm.toggleCategory(TestCategories.SHOPPING.id)
+        assertFalse(vm.isShownExpanded(TestCategories.SHOPPING))
 
-        edit(vm, work) { selectCategory(Category.SHOPPING) }
+        edit(vm, work) { selectCategory(TestCategories.SHOPPING.id) }
 
-        assertTrue(vm.isShownExpanded(Category.SHOPPING))
-        assertNull(vm.recorded(Category.SHOPPING))
-        assertFalse(vm.isShownExpanded(Category.WORK_TASKS), "the emptied old category follows the default")
+        assertTrue(vm.isShownExpanded(TestCategories.SHOPPING))
+        assertNull(vm.recorded(TestCategories.SHOPPING))
+        assertFalse(vm.isShownExpanded(TestCategories.WORK_TASKS), "the emptied old category follows the default")
         assertEquals(work.id, assertNotNull(vm.uiState.pendingReveal).taskId)
         val index = assertNotNull(vm.rowIndexOf(work.id))
         val rows = vm.uiState.plannerRows()
-        assertTrue(rows.indexOf(vm.header(Category.SHOPPING)) < index, "the task row sits under its new header")
-        assertTrue(index < rows.indexOf(vm.header(Category.RANDOM)))
+        assertTrue(rows.indexOf(vm.header(TestCategories.SHOPPING)) < index, "the task row sits under its new header")
+        assertTrue(index < rows.indexOf(vm.header(TestCategories.RANDOM)))
     }
 
     @Test
     fun failedSaveSetsNoRevealAndKeepsChoices() = runTest {
-        tasks.seed(testTask("w", category = Category.WORK_TASKS, weekStart = thisWeek))
+        tasks.seed(testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek))
         val vm = newViewModel()
-        vm.toggleCategory(Category.WORK_TASKS)
+        vm.toggleCategory(TestCategories.WORK_TASKS.id)
         val choices = vm.uiState.expansionChoices
 
         tasks.saveFailures += IllegalStateException("disk full")
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         vm.updateTitle("Plan sprint")
         vm.save()
         runCurrent()
@@ -451,20 +454,20 @@ class WeeklyPlannerExpansionTest {
 
         assertNull(vm.uiState.pendingReveal)
         assertEquals(choices, vm.uiState.expansionChoices)
-        assertFalse(vm.isShownExpanded(Category.WORK_TASKS))
+        assertFalse(vm.isShownExpanded(TestCategories.WORK_TASKS))
     }
 
     // 3.9 Saving to another week, and Show
 
     @Test
     fun saveToAnotherWeekLeavesViewedWeekAloneAndOffersShowForTheTask() = runTest {
-        tasks.seed(testTask("w", category = Category.WORK_TASKS, weekStart = thisWeek))
+        tasks.seed(testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek))
         val vm = newViewModel()
-        vm.toggleCategory(Category.WORK_TASKS)
-        vm.toggleCategory(Category.FITNESS)
+        vm.toggleCategory(TestCategories.WORK_TASKS.id)
+        vm.toggleCategory(TestCategories.FITNESS.id)
         val choices = vm.uiState.expansionChoices
 
-        val created = create(vm, "Run 5k", Category.FITNESS, weeksAhead = 1)
+        val created = create(vm, "Run 5k", TestCategories.FITNESS, weeksAhead = 1)
 
         assertEquals(nextWeek, created.weekStart)
         assertEquals(thisWeek, vm.uiState.selectedWeek)
@@ -473,42 +476,42 @@ class WeeklyPlannerExpansionTest {
         val message = assertIs<PlannerMessage.SavedToWeek>(vm.uiState.message)
         assertEquals(nextWeek, message.week)
         assertEquals(created.id, message.taskId)
-        assertEquals(Category.FITNESS, message.category)
+        assertEquals(TestCategories.FITNESS.id, message.category)
         assertEquals("Saved to 14–20 Dec 2026.", PlannerText.messageText(message, EnglishWeekRangeFormat))
         assertEquals("Show", PlannerText.messageAction(message))
     }
 
     @Test
     fun editMovedToAnotherWeekAndCategoryCarriesTheSavedCategory() = runTest {
-        val task = testTask("w", category = Category.WORK_TASKS, weekStart = thisWeek)
+        val task = testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek)
         tasks.seed(task)
         val vm = newViewModel()
 
         edit(vm, task) {
-            selectCategory(Category.PERSONAL_DEVELOPMENT)
+            selectCategory(TestCategories.PERSONAL_DEVELOPMENT.id)
             moveEditorToNextWeek()
         }
 
         val message = assertIs<PlannerMessage.SavedToWeek>(vm.uiState.message)
         assertEquals(task.id, message.taskId)
-        assertEquals(Category.PERSONAL_DEVELOPMENT, message.category)
+        assertEquals(TestCategories.PERSONAL_DEVELOPMENT.id, message.category)
         assertEquals(nextWeek, message.week)
     }
 
     @Test
     fun showSelectsTheWeekClearsTheChoiceThereAndRevealsOnceLoaded() = runTest {
-        tasks.seed(testTask("f", category = Category.FITNESS, weekStart = nextWeek))
+        tasks.seed(testTask("f", category = TestCategories.FITNESS, weekStart = nextWeek))
         val vm = newViewModel()
         vm.showNextWeek()
         runCurrent()
-        vm.toggleCategory(Category.FITNESS) // collapse the populated category there
-        vm.toggleCategory(Category.EVENTS)
+        vm.toggleCategory(TestCategories.FITNESS.id) // collapse the populated category there
+        vm.toggleCategory(TestCategories.EVENTS.id)
         vm.showPreviousWeek()
         runCurrent()
-        vm.toggleCategory(Category.RANDOM)
+        vm.toggleCategory(TestCategories.RANDOM.id)
         val thisWeekChoices = vm.uiState.expansionChoices[thisWeek]
 
-        val created = create(vm, "Swim", Category.FITNESS, weeksAhead = 1)
+        val created = create(vm, "Swim", TestCategories.FITNESS, weeksAhead = 1)
         val message = assertIs<PlannerMessage.SavedToWeek>(vm.uiState.message)
         val gate = tasks.gateWeek(nextWeek)
 
@@ -516,8 +519,8 @@ class WeeklyPlannerExpansionTest {
 
         assertNull(vm.uiState.message)
         assertEquals(nextWeek, vm.uiState.selectedWeek)
-        assertNull(vm.recorded(Category.FITNESS), "Show clears the destination's choice (A-13)")
-        assertEquals(true, vm.recorded(Category.EVENTS), "other choices in that week stay")
+        assertNull(vm.recorded(TestCategories.FITNESS), "Show clears the destination's choice (A-13)")
+        assertEquals(true, vm.recorded(TestCategories.EVENTS), "other choices in that week stay")
         assertEquals(thisWeekChoices, vm.uiState.expansionChoices[thisWeek])
         val reveal = assertNotNull(vm.uiState.pendingReveal)
         assertEquals(created.id, reveal.taskId)
@@ -529,7 +532,7 @@ class WeeklyPlannerExpansionTest {
 
         gate.complete(Unit)
         runCurrent()
-        assertTrue(vm.isShownExpanded(Category.FITNESS))
+        assertTrue(vm.isShownExpanded(TestCategories.FITNESS))
         val index = assertNotNull(vm.rowIndexOf(created.id))
         assertEquals(PlannerRow.TaskItem(created), vm.uiState.plannerRows()[index])
         assertEquals(reveal, vm.uiState.pendingReveal)
@@ -537,21 +540,21 @@ class WeeklyPlannerExpansionTest {
 
     @Test
     fun showForTheAlreadySelectedWeekStillExpandsAndReveals() = runTest {
-        tasks.seed(testTask("f", category = Category.FITNESS, weekStart = nextWeek))
+        tasks.seed(testTask("f", category = TestCategories.FITNESS, weekStart = nextWeek))
         val vm = newViewModel()
-        val created = create(vm, "Swim", Category.FITNESS, weeksAhead = 1)
+        val created = create(vm, "Swim", TestCategories.FITNESS, weeksAhead = 1)
         val message = assertIs<PlannerMessage.SavedToWeek>(vm.uiState.message)
         vm.showNextWeek()
         runCurrent()
-        vm.toggleCategory(Category.FITNESS)
-        assertFalse(vm.isShownExpanded(Category.FITNESS))
+        vm.toggleCategory(TestCategories.FITNESS.id)
+        assertFalse(vm.isShownExpanded(TestCategories.FITNESS))
 
         vm.onMessageAction(message)
         runCurrent()
 
         assertEquals(nextWeek, vm.uiState.selectedWeek)
-        assertTrue(vm.isShownExpanded(Category.FITNESS))
-        assertNull(vm.recorded(Category.FITNESS))
+        assertTrue(vm.isShownExpanded(TestCategories.FITNESS))
+        assertNull(vm.recorded(TestCategories.FITNESS))
         assertEquals(created.id, assertNotNull(vm.uiState.pendingReveal).taskId)
         assertNotNull(vm.rowIndexOf(created.id))
     }
@@ -561,11 +564,11 @@ class WeeklyPlannerExpansionTest {
     @Test
     fun revealIsClearedOnlyByAcknowledgingTheCurrentId() = runTest {
         val vm = newViewModel()
-        val first = create(vm, "First", Category.WORK_TASKS)
+        val first = create(vm, "First", TestCategories.WORK_TASKS)
         val firstReveal = assertNotNull(vm.uiState.pendingReveal)
         assertEquals(first.id, firstReveal.taskId)
 
-        val second = create(vm, "Second", Category.SHOPPING)
+        val second = create(vm, "Second", TestCategories.SHOPPING)
         val secondReveal = assertNotNull(vm.uiState.pendingReveal)
         assertEquals(second.id, secondReveal.taskId, "a newer reveal replaces the older one")
         assertNotEquals(firstReveal.id, secondReveal.id)
@@ -581,12 +584,12 @@ class WeeklyPlannerExpansionTest {
 
     @Test
     fun revealSurvivesLaterEmissionsUntilHandled() = runTest {
-        tasks.seed(testTask("s", category = Category.SHOPPING, weekStart = thisWeek))
+        tasks.seed(testTask("s", category = TestCategories.SHOPPING, weekStart = thisWeek))
         val vm = newViewModel()
-        val created = create(vm, "Plan sprint", Category.WORK_TASKS)
+        val created = create(vm, "Plan sprint", TestCategories.WORK_TASKS)
         val reveal = assertNotNull(vm.uiState.pendingReveal)
 
-        tasks.seed(testTask("e", category = Category.EVENTS, weekStart = thisWeek))
+        tasks.seed(testTask("e", category = TestCategories.EVENTS, weekStart = thisWeek))
         runCurrent()
         vm.setCompleted(vm.shownTasks().single { it.id.value == "s" }, true)
         runCurrent()
@@ -598,7 +601,7 @@ class WeeklyPlannerExpansionTest {
     @Test
     fun selectingAnotherWeekDropsThePendingReveal() = runTest {
         val vm = newViewModel()
-        create(vm, "Plan sprint", Category.WORK_TASKS)
+        create(vm, "Plan sprint", TestCategories.WORK_TASKS)
         assertNotNull(vm.uiState.pendingReveal)
 
         vm.showNextWeek()
@@ -612,7 +615,7 @@ class WeeklyPlannerExpansionTest {
     @Test
     fun reselectingTheViewedWeekKeepsThePendingReveal() = runTest {
         val vm = newViewModel()
-        create(vm, "Plan sprint", Category.WORK_TASKS)
+        create(vm, "Plan sprint", TestCategories.WORK_TASKS)
         val reveal = assertNotNull(vm.uiState.pendingReveal)
 
         vm.showCurrentWeek()
@@ -627,42 +630,42 @@ class WeeklyPlannerExpansionTest {
     @Test
     fun togglingAnyCategoryDropsThePendingReveal() = runTest {
         val vm = newViewModel()
-        val created = create(vm, "Plan sprint", Category.WORK_TASKS)
+        val created = create(vm, "Plan sprint", TestCategories.WORK_TASKS)
         assertEquals(created.id, assertNotNull(vm.uiState.pendingReveal).taskId)
 
-        vm.toggleCategory(Category.WORK_TASKS) // the revealed task's own category: collapse it
+        vm.toggleCategory(TestCategories.WORK_TASKS.id) // the revealed task's own category: collapse it
         assertNull(vm.uiState.pendingReveal)
-        assertEquals(false, vm.recorded(Category.WORK_TASKS))
+        assertEquals(false, vm.recorded(TestCategories.WORK_TASKS))
         assertNull(vm.rowIndexOf(created.id))
 
-        vm.toggleCategory(Category.WORK_TASKS) // expanding it again does not bring the reveal back
+        vm.toggleCategory(TestCategories.WORK_TASKS.id) // expanding it again does not bring the reveal back
         assertNull(vm.uiState.pendingReveal)
         assertNotNull(vm.rowIndexOf(created.id))
 
-        val other = create(vm, "Buy milk", Category.SHOPPING)
+        val other = create(vm, "Buy milk", TestCategories.SHOPPING)
         assertEquals(other.id, assertNotNull(vm.uiState.pendingReveal).taskId)
         val before = vm.uiState
 
-        vm.toggleCategory(Category.FITNESS) // an unrelated category
+        vm.toggleCategory(TestCategories.FITNESS.id) // an unrelated category
         val after = vm.uiState
 
         assertNull(after.pendingReveal)
-        assertEquals(mapOf(Category.WORK_TASKS to true, Category.FITNESS to true), after.expansionChoices[thisWeek])
+        assertEquals(mapOf(TestCategories.WORK_TASKS.id to true, TestCategories.FITNESS.id to true), after.expansionChoices[thisWeek])
         assertEquals(before.copy(expansionChoices = after.expansionChoices, pendingReveal = null), after)
     }
 
     @Test
     fun togglingWithoutPendingRevealOnlyRecordsTheChoice() = runTest {
-        tasks.seed(testTask("w", category = Category.WORK_TASKS, weekStart = thisWeek))
+        tasks.seed(testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek))
         val vm = newViewModel()
         assertNull(vm.uiState.pendingReveal)
         val before = vm.uiState
 
-        vm.toggleCategory(Category.WORK_TASKS)
+        vm.toggleCategory(TestCategories.WORK_TASKS.id)
         val after = vm.uiState
 
         assertNull(after.pendingReveal)
-        assertEquals(mapOf(thisWeek to mapOf(Category.WORK_TASKS to false)), after.expansionChoices)
+        assertEquals(mapOf(thisWeek to mapOf(TestCategories.WORK_TASKS.id to false)), after.expansionChoices)
         assertEquals(before.copy(expansionChoices = after.expansionChoices), after)
     }
 }

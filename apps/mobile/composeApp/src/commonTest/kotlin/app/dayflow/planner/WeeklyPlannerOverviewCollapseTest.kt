@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
@@ -36,11 +39,11 @@ class WeeklyPlannerOverviewCollapseTest {
     private val tasks = FakeTaskOperations(clock)
 
     private fun TestScope.vm() =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
 
     private fun due(id: String, on: String, minute: Int = 0, completed: Boolean = false): Task = testTask(
         id,
-        category = Category.WORK_TASKS,
+        category = TestCategories.WORK_TASKS,
         weekStart = thisWeek,
         createdAt = Instant.parse("2026-12-01T08:00:00Z") + minute.minutes,
         completedAt = if (completed) Instant.parse("2026-12-08T08:00:00Z") else null,
@@ -158,11 +161,11 @@ class WeeklyPlannerOverviewCollapseTest {
     fun aNewViewModelStartsExpandedBecauseTheFlagIsNeverStored() = runTest {
         seedFiveToday()
         val drafts = FakeEditorDraftStore()
-        val first = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, backgroundScope)
+        val first = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope)
         runCurrent()
         first.toggleDueTodayCollapsed()
 
-        val second = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, backgroundScope)
+        val second = WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, drafts, FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope)
         runCurrent()
 
         assertTrue(first.uiState.isDueTodayCollapsed)

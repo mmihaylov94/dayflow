@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.task.CategoryId
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
@@ -40,7 +41,7 @@ class TaskSeriesStartReminderTest {
     }
 
     private fun draft(repeat: RepeatSchedule?, reminder: String?) =
-        TaskDraft("Stretch", "fitness", null, weekOf("2026-12-07"), null, repeat, reminderAt = reminder?.let(::at))
+        TaskDraft("Stretch", CategoryId("fitness"), null, weekOf("2026-12-07"), null, repeat, reminderAt = reminder?.let(::at))
 
     private suspend fun rowOn(day: String): Task =
         h.tasks(from = "2026-12-07", to = "2026-12-27").single { it.occurrence?.occurrenceDate == date(day) }

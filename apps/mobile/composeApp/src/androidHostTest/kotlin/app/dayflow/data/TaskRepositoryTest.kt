@@ -1,5 +1,7 @@
 package app.dayflow.data
 
+import app.dayflow.task.CategoryId
+import app.dayflow.testing.TestCategories
 import app.dayflow.task.Category
 import app.dayflow.task.TASK_NOTES_MAX_CODE_POINTS
 import app.dayflow.task.Task
@@ -63,10 +65,10 @@ class TaskRepositoryTest {
 
     private fun draft(
         title: String = "Gym",
-        categoryId: String? = Category.FITNESS.id,
+        categoryId: String? = TestCategories.FITNESS.id.value,
         notes: String? = null,
         weekStart: WeekStart = week,
-    ) = TaskDraft(title, categoryId, notes, weekStart)
+    ) = TaskDraft(title, categoryId?.let(::CategoryId), notes, weekStart)
 
     private suspend fun create(draft: TaskDraft = draft()): Task = assertIs<TaskCreated>(repository.createTask(draft, clock.today(), TaskId.random())).task
 
@@ -83,11 +85,11 @@ class TaskRepositoryTest {
 
     @Test
     fun createStoresValidTaskInRequestedWeek() = runTest {
-        val task = create(draft(title = "Gym", categoryId = Category.FITNESS.id, notes = "Legs", weekStart = week))
+        val task = create(draft(title = "Gym", categoryId = TestCategories.FITNESS.id.value, notes = "Legs", weekStart = week))
 
         assertEquals(task, repository.getTask(task.id))
         assertEquals("Gym", task.title)
-        assertEquals(Category.FITNESS, task.category)
+        assertEquals(TestCategories.FITNESS.id, task.categoryId)
         assertEquals("Legs", task.notes)
         assertEquals(week, task.weekStart)
         assertEquals(clock.now, task.createdAt)
@@ -99,7 +101,7 @@ class TaskRepositoryTest {
 
     @Test
     fun createNormalizesTitleAndBlankNotes() = runTest {
-        val task = create(draft(title = "  Buy\tmilk \n", categoryId = Category.SHOPPING.id, notes = " \n\t "))
+        val task = create(draft(title = "  Buy\tmilk \n", categoryId = TestCategories.SHOPPING.id.value, notes = " \n\t "))
 
         assertEquals("Buy\tmilk", task.title)
         assertNull(task.notes)
@@ -130,16 +132,22 @@ class TaskRepositoryTest {
         listOf(
             draft(title = "   "),
             draft(categoryId = null),
-            draft(categoryId = "groceries"),
             draft(notes = overLimitNotes),
-            draft(title = "", categoryId = "Fitness", notes = overLimitNotes),
+            draft(title = "", categoryId = null, notes = overLimitNotes),
         ).forEach { invalid ->
             val result = repository.createTask(invalid, clock.today(), TaskId.random())
             val errors = expectedErrors(invalid)
             assertTrue(errors.isNotEmpty())
             assertEquals(TaskInputRejected(errors), result)
         }
-        assertEquals(3, expectedErrors(draft(title = "", categoryId = "Fitness", notes = overLimitNotes)).size)
+        assertEquals(3, expectedErrors(draft(title = "", categoryId = null, notes = overLimitNotes)).size)
+        // V2 section 3: an id not in the catalog passes the pure checks and is refused inside the write transaction.
+        listOf("groceries", "Fitness").forEach { id ->
+            assertEquals(
+                TaskInputRejected(listOf(TaskInputError.CategoryUnknown(CategoryId(id)))),
+                repository.createTask(draft(categoryId = id), clock.today(), TaskId.random()),
+            )
+        }
         assertEquals(emptyList(), snapshot(week))
         assertEquals(0, idCalls)
     }
@@ -172,7 +180,7 @@ class TaskRepositoryTest {
         val existing = assertIs<TaskCreated>(repository.createTask(draft(title = "Original"), clock.today(), fixedId)).task
         clock.advanceBy(5.minutes)
 
-        assertFails { repository.createTask(draft(title = "Intruder", categoryId = Category.EVENTS.id), clock.today(), fixedId) }
+        assertFails { repository.createTask(draft(title = "Intruder", categoryId = TestCategories.EVENTS.id.value), clock.today(), fixedId) }
 
         assertEquals(existing, repository.getTask(fixedId))
         assertEquals(listOf(existing), snapshot(week))
@@ -190,14 +198,14 @@ class TaskRepositoryTest {
 
     @Test
     fun editUpdatesAllFieldsAtomicallyAndPreservesIdentity() = runTest {
-        val original = create(draft(title = "Draft", categoryId = Category.WORK_TASKS.id, notes = "old"))
+        val original = create(draft(title = "Draft", categoryId = TestCategories.WORK_TASKS.id.value, notes = "old"))
         clock.advanceBy(1.minutes)
         val completed = assertIs<TaskUpdated>(repository.completeTask(original.id)).task
         clock.advanceBy(1.minutes)
 
         val result = repository.editTask(
             original.id,
-            draft(title = "Final", categoryId = Category.EVENTS.id, notes = "new", weekStart = otherWeek),
+            draft(title = "Final", categoryId = TestCategories.EVENTS.id.value, notes = "new", weekStart = otherWeek),
             today = clock.today(),
         )
 
@@ -205,7 +213,7 @@ class TaskRepositoryTest {
         assertEquals(
             completed.copy(
                 title = "Final",
-                category = Category.EVENTS,
+                categoryId = TestCategories.EVENTS.id,
                 notes = "new",
                 weekStart = otherWeek,
                 updatedAt = clock.now,
@@ -223,12 +231,12 @@ class TaskRepositoryTest {
 
     @Test
     fun editWithEquivalentInputIsUnchanged() = runTest {
-        val original = create(draft(title = "Same", categoryId = Category.RANDOM.id, notes = null))
+        val original = create(draft(title = "Same", categoryId = TestCategories.RANDOM.id.value, notes = null))
         clock.advanceBy(10.minutes)
 
         val result = repository.editTask(
             original.id,
-            draft(title = "  Same  ", categoryId = Category.RANDOM.id, notes = "   "),
+            draft(title = "  Same  ", categoryId = TestCategories.RANDOM.id.value, notes = "   "),
             today = clock.today(),
         )
 
@@ -321,7 +329,7 @@ class TaskRepositoryTest {
 
     @Test
     fun moveCompletedTaskPreservesCompletionAndCategory() = runTest {
-        val original = create(draft(categoryId = Category.PERSONAL_DEVELOPMENT.id))
+        val original = create(draft(categoryId = TestCategories.PERSONAL_DEVELOPMENT.id.value))
         clock.advanceBy(1.minutes)
         val completed = assertIs<TaskUpdated>(repository.completeTask(original.id)).task
         clock.advanceBy(1.minutes)
@@ -329,7 +337,7 @@ class TaskRepositoryTest {
         val moved = assertIs<TasksMoved>(repository.moveTasks(setOf(original.id), otherWeek)).moved.single()
 
         assertEquals(completed.completedAt, moved.completedAt)
-        assertEquals(Category.PERSONAL_DEVELOPMENT, moved.category)
+        assertEquals(TestCategories.PERSONAL_DEVELOPMENT.id, moved.categoryId)
         assertEquals(completed.copy(weekStart = otherWeek, updatedAt = clock.now), moved)
     }
 
@@ -451,7 +459,7 @@ class TaskRepositoryTest {
         val edited = assertIs<TaskUpdated>(
             repository.editTask(
                 staleSnapshot.id,
-                draft(title = "New title", categoryId = Category.EVENTS.id, notes = "new notes", weekStart = otherWeek),
+                draft(title = "New title", categoryId = TestCategories.EVENTS.id.value, notes = "new notes", weekStart = otherWeek),
                 today = clock.today(),
             ),
         ).task
@@ -462,7 +470,7 @@ class TaskRepositoryTest {
         assertEquals(edited.copy(completedAt = clock.now, updatedAt = clock.now), completed)
         assertEquals("New title", completed.title)
         assertEquals("new notes", completed.notes)
-        assertEquals(Category.EVENTS, completed.category)
+        assertEquals(TestCategories.EVENTS.id, completed.categoryId)
         assertEquals(otherWeek, completed.weekStart)
     }
 
@@ -495,17 +503,17 @@ class TaskRepositoryTest {
         val recorder = FlowRecorder(backgroundScope, repository.observeWeek(week))
         recorder.awaitMatching { it.isEmpty() }
 
-        val first = create(draft(title = "First", categoryId = Category.WORK_TASKS.id))
+        val first = create(draft(title = "First", categoryId = TestCategories.WORK_TASKS.id.value))
         recorder.awaitMatching { it == listOf(first) }
 
         clock.advanceBy(1.minutes)
-        val second = create(draft(title = "Second", categoryId = Category.WORK_TASKS.id))
+        val second = create(draft(title = "Second", categoryId = TestCategories.WORK_TASKS.id.value))
         // Two unfinished undated Medium tasks: the plan order puts the lower id first (V2 U1), not the older one.
         recorder.awaitMatching { it == listOf(first, second).sortedBy { task -> task.id.value } }
 
         clock.advanceBy(1.minutes)
         val editedFirst = assertIs<TaskUpdated>(
-            repository.editTask(first.id, draft(title = "First, edited", categoryId = Category.WORK_TASKS.id), today = clock.today()),
+            repository.editTask(first.id, draft(title = "First, edited", categoryId = TestCategories.WORK_TASKS.id.value), today = clock.today()),
         ).task
         recorder.awaitMatching { it == listOf(editedFirst, second).sortedBy { task -> task.id.value } }
 
@@ -534,11 +542,11 @@ class TaskRepositoryTest {
 
         // All tasks share one createdAt. The incomplete work pair is inserted in reverse ID order (5 before 3),
         // so only the ID tie-breaker can put work3 first.
-        val fitness1 = add(Category.FITNESS.id)
-        val work5 = add(Category.WORK_TASKS.id)
-        val work2 = add(Category.WORK_TASKS.id)
-        val events4 = add(Category.EVENTS.id)
-        val work3 = add(Category.WORK_TASKS.id)
+        val fitness1 = add(TestCategories.FITNESS.id.value)
+        val work5 = add(TestCategories.WORK_TASKS.id.value)
+        val work2 = add(TestCategories.WORK_TASKS.id.value)
+        val events4 = add(TestCategories.EVENTS.id.value)
+        val work3 = add(TestCategories.WORK_TASKS.id.value)
         assertIs<TaskUpdated>(repository.completeTask(work2))
 
         // Category display order: Work Tasks, Personal Development, Fitness, Events, Shopping, Random.

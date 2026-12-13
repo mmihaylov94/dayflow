@@ -1,5 +1,6 @@
 package app.dayflow.acceptance
 
+import app.dayflow.testing.TestCategories
 import android.content.res.Configuration
 import android.provider.Settings
 import android.util.Log
@@ -160,7 +161,7 @@ class EditorValidationAcceptanceTest {
         rule.waitForIdle()
         requireWorstCaseEnvironment()
 
-        rule.openNewTaskEditor(Category.WORK_TASKS)
+        rule.openNewTaskEditor(TestCategories.WORK_TASKS)
         typeTitle("Plan the week")
         val longNotes = "abcdefghi ".repeat(1_001).take(10_001)
         assertEquals(10_001, longNotes.length)
@@ -205,13 +206,13 @@ class EditorValidationAcceptanceTest {
     @Test
     fun v2_categoryRejected_errorVisibleAndActionsReachable() {
         val fake = FakeTaskOperations().apply {
-            repeat(2) { scriptedRejections += TaskInputRejected(listOf(TaskInputError.CategoryUnknown(Category.WORK_TASKS.id))) }
+            repeat(2) { scriptedRejections += TaskInputRejected(listOf(TaskInputError.CategoryUnknown(TestCategories.WORK_TASKS.id))) }
         }
         rule.startApp(fake)
         rule.waitForIdle()
         requireWorstCaseEnvironment()
 
-        rule.openNewTaskEditor(Category.WORK_TASKS)
+        rule.openNewTaskEditor(TestCategories.WORK_TASKS)
         typeTitle("Plan the week")
         assertTrue(rule.activity.imeVisible(), "Gboard is visible before Save")
         val imeTopBeforeSave = rule.activity.awaitImeSettled()

@@ -1,5 +1,8 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.FakePlannerPreferences
+import app.dayflow.testing.FakeCategoryOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.testing.FakeTaskOperations
@@ -29,7 +32,7 @@ class WeeklyPlannerNavigationTest {
 
     private fun TestScope.vm(vararg seeded: app.dayflow.task.Task): WeeklyPlannerViewModel {
         tasks.seed(*seeded)
-        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), backgroundScope).also { runCurrent() }
+        return WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
     }
 
     private val WeeklyPlannerViewModel.editor get() = assertNotNull(uiState.editor)
@@ -75,12 +78,12 @@ class WeeklyPlannerNavigationTest {
         val vm = vm()
         vm.showNextWeek()
         runCurrent()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
         assertEquals(thisWeek.next(), vm.editor.fields.week, "Weekly: the displayed week")
         vm.requestCloseEditor()
 
         vm.selectTab(PlannerTab.Inbox)
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
 
         assertNull(vm.editor.fields.week, "Inbox: no week")
     }
@@ -119,7 +122,7 @@ class WeeklyPlannerNavigationTest {
     @Test
     fun theProfileTabIsIgnoredOverAnEditor() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
 
         vm.selectTab(PlannerTab.Profile)
 
@@ -190,7 +193,7 @@ class WeeklyPlannerNavigationTest {
     @Test
     fun navigationIsIgnoredWhileTheEditorIsOpen() = runTest {
         val vm = vm()
-        vm.startNewTask(Category.WORK_TASKS)
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
 
         vm.selectTab(PlannerTab.Inbox)
         vm.openReview()
@@ -271,9 +274,10 @@ class WeeklyPlannerNavigationTest {
 
         vm.selectTab(PlannerTab.Profile)
 
-        // Only the three enabled rows lead anywhere; the disabled rows have no destination to reach.
+        // Only the three enabled rows lead anywhere; the disabled rows have no destination to reach. Search and
+        // Categories are V2 section 3 destinations that no control opens until Slice B wires them.
         assertEquals(
-            setOf("Week", "Inbox", "Profile", "Review", "History", "Lists"),
+            setOf("Week", "Inbox", "Profile", "Review", "History", "Lists", "Search", "Categories"),
             PlannerDestination.entries.map { it.name }.toSet(),
         )
         assertEquals(

@@ -1,5 +1,6 @@
 package app.dayflow.acceptance
 
+import app.dayflow.testing.TestCategories
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -56,7 +57,7 @@ class CompletionDialogAcceptanceTest {
     private fun start(extra: FakeTaskOperations.() -> Unit = {}) {
         fake = FakeTaskOperations().apply {
             seedChecklistTask(
-                testTask("pack", title = "Pack bag", category = Category.WORK_TASKS, weekStart = week),
+                testTask("pack", title = "Pack bag", category = TestCategories.WORK_TASKS, weekStart = week),
                 listOf(testChecklistItem("x1", "Passport", checkedAt = ticked), testChecklistItem("x2", "Charger", position = 1)),
             )
             extra()
