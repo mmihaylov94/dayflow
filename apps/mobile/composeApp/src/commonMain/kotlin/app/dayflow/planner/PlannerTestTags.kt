@@ -47,6 +47,36 @@ object PlannerTestTags {
     /** The overview's "Planned today" header toggle (AC-TA54). */
     const val DUE_TODAY_HEADER = "dueTodayHeader"
 
+    /** The Weekly and Backlog headers' Search button (AC-CS18). */
+    const val SEARCH_BUTTON = "searchButton"
+
+    /** The shared Show completed toggle (AC-CS35). */
+    const val SHOW_COMPLETED_TOGGLE = "showCompletedToggle"
+
+    /** Search's text field. */
+    const val SEARCH_FIELD = "searchField"
+
+    /** Search's clear (×) button. */
+    const val SEARCH_CLEAR = "searchClear"
+
+    /** Search's Filters button. */
+    const val SEARCH_FILTERS = "searchFilters"
+
+    /** Search's filter sheet. */
+    const val SEARCH_FILTER_SHEET = "searchFilterSheet"
+
+    /** Search's results list. */
+    const val SEARCH_RESULTS = "searchResults"
+
+    /** The Categories screen's list. */
+    const val CATEGORY_LIST = "categoryList"
+
+    /** A Categories row's reorder handle. */
+    fun categoryHandle(id: app.dayflow.task.CategoryId) = "categoryHandle:${id.value}"
+
+    /** A Categories row. */
+    fun categoryRow(id: app.dayflow.task.CategoryId) = "categoryRow:${id.value}"
+
     /** A task row's body (tap opens details, long-press opens the task menu). */
     fun taskRowBody(id: app.dayflow.task.TaskId) = "taskRowBody:${id.value}"
 

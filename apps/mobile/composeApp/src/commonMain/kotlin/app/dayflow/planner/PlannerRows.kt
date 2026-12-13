@@ -126,16 +126,23 @@ fun dueOverviewRows(
 }
 
 /**
- * The rows of a loaded week: the empty-week line when the week has no tasks, then each category's header in catalog
- * order followed by its tasks (D-15 order) only while it is expanded. [choices] are the week's recorded expansion
- * choices by category id; a category without one is expanded when it has tasks (U-06).
+ * The rows of a loaded week: the empty-week line when the week has no stored tasks, then each category's header in
+ * catalog order followed by its tasks (D-15 order) only while it is expanded. Every category is expanded unless its id
+ * is in [collapsed] (V2 section 3, AC-CS40). While [showCompleted] is off, completed tasks (a completed parent with open
+ * subtasks too, AC-CS53) get no row; the header counts still include them (AC-CS36).
  */
-fun plannerRows(content: WeekContent.Loaded, choices: Map<CategoryId, Boolean>): List<PlannerRow> = buildList {
+fun plannerRows(
+    content: WeekContent.Loaded,
+    collapsed: Set<CategoryId>,
+    showCompleted: Boolean = true,
+): List<PlannerRow> = buildList {
     if (content.isEmpty) add(PlannerRow.EmptyWeek)
     content.groups.forEach { group ->
-        val expanded = choices[group.category.id] ?: group.tasks.isNotEmpty()
+        val expanded = group.category.id !in collapsed
         add(PlannerRow.Header(group.category, group.completedCount, group.totalCount, expanded, group.isUnknown))
-        if (expanded) group.tasks.forEach { add(PlannerRow.TaskItem(it)) }
+        if (expanded) {
+            group.tasks.forEach { if (showCompleted || !it.isCompleted) add(PlannerRow.TaskItem(it)) }
+        }
     }
 }
 
@@ -150,7 +157,7 @@ fun WeeklyPlannerUiState.plannerRows(): List<PlannerRow> {
     } else {
         emptyList()
     }
-    return overview + plannerRows(loaded, expansionChoices[selectedWeek].orEmpty())
+    return overview + plannerRows(loaded, collapsedCategories, showCompleted)
 }
 
 /**

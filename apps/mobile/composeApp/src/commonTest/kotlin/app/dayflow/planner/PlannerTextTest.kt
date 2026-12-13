@@ -22,7 +22,7 @@ class PlannerTextTest {
             PlannerText.inputErrorMessage(TaskInputError.TitleTooLong(201, 200), EnglishWeekRangeFormat, EnglishTaskDateFormat),
         )
         assertEquals("Choose a category.", PlannerText.inputErrorMessage(TaskInputError.CategoryMissing, EnglishWeekRangeFormat, EnglishTaskDateFormat))
-        assertEquals("Choose a category.", PlannerText.inputErrorMessage(TaskInputError.CategoryUnknown(app.dayflow.task.CategoryId("gym")), EnglishWeekRangeFormat, EnglishTaskDateFormat))
+        assertEquals("This category no longer exists. Choose another.", PlannerText.inputErrorMessage(TaskInputError.CategoryUnknown(app.dayflow.task.CategoryId("gym")), EnglishWeekRangeFormat, EnglishTaskDateFormat))
         assertEquals(
             "Notes are too long: 10,234 of 10,000 characters.",
             PlannerText.inputErrorMessage(TaskInputError.NotesTooLong(10_234, 10_000), EnglishWeekRangeFormat, EnglishTaskDateFormat),

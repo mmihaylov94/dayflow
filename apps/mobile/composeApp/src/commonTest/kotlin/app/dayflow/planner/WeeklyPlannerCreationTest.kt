@@ -211,15 +211,16 @@ class WeeklyPlannerCreationTest {
             testTask("s", category = TestCategories.SHOPPING, weekStart = thisWeek),
         )
         val vm = loadedViewModel()
-        vm.toggleCategory(TestCategories.WORK_TASKS.id) // populated, manually collapsed
-        vm.toggleCategory(TestCategories.FITNESS.id) // empty, manually expanded
-        // SHOPPING: populated, default expanded. EVENTS: empty, default collapsed.
+        vm.toggleCategory(TestCategories.WORK_TASKS.id) // populated, collapsed (stored, V2 section 3)
+        vm.toggleCategory(TestCategories.FITNESS.id) // empty, collapsed
+        runCurrent()
+        // SHOPPING: populated, expanded. EVENTS: empty, expanded (every category starts expanded, AC-CS41).
         val shown = vm.shownExpansion()
-        val recorded = vm.uiState.expansionChoices
+        val recorded = vm.uiState.collapsedCategories
         assertEquals(false, shown[TestCategories.WORK_TASKS])
-        assertEquals(true, shown[TestCategories.FITNESS])
+        assertEquals(false, shown[TestCategories.FITNESS])
         assertEquals(true, shown[TestCategories.SHOPPING])
-        assertEquals(false, shown[TestCategories.EVENTS])
+        assertEquals(true, shown[TestCategories.EVENTS])
 
         for (category in listOf(TestCategories.WORK_TASKS, TestCategories.FITNESS, TestCategories.SHOPPING, TestCategories.EVENTS)) {
             val recordedBefore = vm.uiState.recordedExpansion(category.id)
@@ -230,12 +231,12 @@ class WeeklyPlannerCreationTest {
             assertEquals(EditorFields("", category.id, "", thisWeek), vm.editor.fields)
             assertEquals(recordedBefore, vm.uiState.recordedExpansion(category.id))
             assertEquals(shown, vm.shownExpansion())
-            assertEquals(recorded, vm.uiState.expansionChoices)
+            assertEquals(recorded, vm.uiState.collapsedCategories)
 
             vm.requestCloseEditor()
             assertNull(vm.uiState.editor)
             assertEquals(shown, vm.shownExpansion())
-            assertEquals(recorded, vm.uiState.expansionChoices)
+            assertEquals(recorded, vm.uiState.collapsedCategories)
         }
     }
 
@@ -244,16 +245,17 @@ class WeeklyPlannerCreationTest {
         tasks.seed(testTask("w", category = TestCategories.WORK_TASKS, weekStart = thisWeek))
         val vm = loadedViewModel()
         vm.toggleCategory(TestCategories.WORK_TASKS.id)
+        runCurrent()
         val shown = vm.shownExpansion()
-        val recorded = vm.uiState.expansionChoices
+        val recorded = vm.uiState.collapsedCategories
 
         vm.openCategoryChooser()
         vm.chooseCategory(TestCategories.WORK_TASKS.id)
         assertEquals(shown, vm.shownExpansion())
-        assertEquals(recorded, vm.uiState.expansionChoices)
+        assertEquals(recorded, vm.uiState.collapsedCategories)
 
         vm.requestCloseEditor()
         assertEquals(shown, vm.shownExpansion())
-        assertEquals(recorded, vm.uiState.expansionChoices)
+        assertEquals(recorded, vm.uiState.collapsedCategories)
     }
 }

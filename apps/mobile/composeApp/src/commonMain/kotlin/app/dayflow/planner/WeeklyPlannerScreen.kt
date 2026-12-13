@@ -75,6 +75,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.dayflow.task.Category
 import app.dayflow.task.CategoryId
@@ -169,6 +170,9 @@ fun WeeklyPlannerScreen(
     onToggleDueTodayCollapsed: () -> Unit,
     onChooseOpenSubtasks: (OpenSubtaskChoice) -> Unit,
     onCancelOpenSubtasks: () -> Unit,
+    onOpenSearch: () -> Unit = {},
+    onToggleShowCompleted: () -> Unit = {},
+    onHiddenCompletionAnnounced: (Long) -> Unit = {},
 ) {
     // The Scaffold stacks a visible snackbar right above the floating button, so the list keeps that much more room
     // at its end and the reveal treats it as covered too.
@@ -192,6 +196,8 @@ fun WeeklyPlannerScreen(
                     onNextWeek = onNextWeek,
                     onTurn = { swipeTurn = it },
                     onSwipeWeek = onSwipeWeek,
+                    onOpenSearch = onOpenSearch,
+                    onToggleShowCompleted = onToggleShowCompleted,
                 )
             },
             bottomBar = {
@@ -306,7 +312,19 @@ fun WeeklyPlannerScreen(
             onCancel = onCancelOpenSubtasks,
         )
     }
+
+    // "{title} completed" when a completion hides its row (Show completed off, plan section 9).
+    PoliteAnnouncement(state.hiddenCompletion?.text)
+    state.hiddenCompletion?.let { announcement ->
+        LaunchedEffect(announcement.id) {
+            kotlinx.coroutines.delay(HIDDEN_COMPLETION_ANNOUNCEMENT_MS)
+            onHiddenCompletionAnnounced(announcement.id)
+        }
+    }
 }
+
+/** How long the "{title} completed" live region keeps its words before it is cleared. */
+internal const val HIDDEN_COMPLETION_ANNOUNCEMENT_MS = 1500L
 
 /**
  * The full-width plum header, one row within the content width (AC-18, AC-TF1): Previous week, the centred range
@@ -326,6 +344,8 @@ private fun WeekHeader(
     onNextWeek: () -> Unit,
     onTurn: (Int) -> Unit,
     onSwipeWeek: (Boolean) -> Unit,
+    onOpenSearch: () -> Unit,
+    onToggleShowCompleted: () -> Unit,
 ) {
     val colors = LocalDayflowColors.current
     // Edge-to-edge: the header draws behind the status bar but keeps its content clear of it and of side cutouts.
@@ -349,6 +369,9 @@ private fun WeekHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val highlight = colors.onHeader.copy(alpha = HEADER_TURN_ALPHA)
+                // V2 section 3 (decisions/003): `[search] [‹] [range] [›] [eye]`. A drag that starts on either
+                // button is still a week swipe and never activates it (AC-CS18, AC-TF47).
+                SearchButton(onOpenSearch)
                 SwipeArrowButton(
                     icon = PlannerIcons.ChevronLeft,
                     contentDescription = PlannerText.PREVIOUS_WEEK_LABEL,
@@ -369,6 +392,7 @@ private fun WeekHeader(
                     highlightColor = highlight,
                     onClick = onNextWeek,
                 )
+                ShowCompletedToggle(state.showCompleted, onToggleShowCompleted)
             }
         }
     }
@@ -681,7 +705,8 @@ private fun LazyListState.isFullyVisible(key: Any, bottomClearancePx: Int): Bool
  * animated), the outline category icon, the wrapping name and the completed/total count, then the plus at the trailing
  * edge, so counts and plus buttons line up down the list. The toggle area and the plus button are separate touch
  * targets, so adding a task never changes expansion. The toggle area is spoken as one heading with the name, the count
- * in words, the expansion state and the tap action (A-10); no live region.
+ * in words, the expansion state and the tap action (A-10); no live region. The "Unknown category" header is always
+ * expanded and not a toggle: it has no chevron, no click action and no expansion state (repair round 1, Minor 6).
  */
 @Composable
 private fun CategoryHeader(header: PlannerRow.Header, onToggle: () -> Unit, onAdd: () -> Unit) {
@@ -697,25 +722,39 @@ private fun CategoryHeader(header: PlannerRow.Header, onToggle: () -> Unit, onAd
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 56.dp)
-                .clickable(onClickLabel = action, role = Role.Button, onClick = onToggle)
-                .clearAndSetSemantics {
-                    heading()
-                    contentDescription = label
-                    stateDescription = stateText
-                    role = Role.Button
-                    onClick(label = action) {
-                        onToggle()
-                        true
-                    }
-                }
+                .then(
+                    if (header.isUnknown) {
+                        Modifier.clearAndSetSemantics {
+                            heading()
+                            contentDescription = label
+                        }
+                    } else {
+                        Modifier
+                            .clickable(onClickLabel = action, role = Role.Button, onClick = onToggle)
+                            .clearAndSetSemantics {
+                                heading()
+                                contentDescription = label
+                                stateDescription = stateText
+                                role = Role.Button
+                                onClick(label = action) {
+                                    onToggle()
+                                    true
+                                }
+                            }
+                    },
+                )
                 .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = if (header.isExpanded) PlannerIcons.ExpandMore else PlannerIcons.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (header.isUnknown) {
+                Spacer(Modifier.size(24.dp))
+            } else {
+                Icon(
+                    imageVector = if (header.isExpanded) PlannerIcons.ExpandMore else PlannerIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Icon(
                 imageVector = PlannerIcons.forCategory(category.icon),
                 contentDescription = null,
@@ -872,6 +911,7 @@ internal fun TaskRow(
     categories: List<Category> = emptyList(),
     actions: TaskRowActions? = null,
     trailing: (@Composable () -> Unit)? = null,
+    metaSuffix: String? = null,
 ) {
     // The long-press menu (V2 section 2, AC-TA1 to AC-TA7): off while the task has a completion or delete pending.
     val menu = remember { RowMenuState() }
@@ -946,12 +986,25 @@ internal fun TaskRow(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
+                    // Search's meta line (decisions/003): the category name ellipsizes on one line before the week
+                    // or "Backlog" suffix, which never wraps; elsewhere the name wraps as before.
                     Text(
                         text = categories.categoryName(task.categoryId),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 6.dp),
+                        maxLines = if (metaSuffix != null) 1 else Int.MAX_VALUE,
+                        overflow = if (metaSuffix != null) TextOverflow.Ellipsis else TextOverflow.Clip,
+                        modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false),
                     )
+                    if (metaSuffix != null) {
+                        Text(
+                            text = " · $metaSuffix",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            softWrap = false,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

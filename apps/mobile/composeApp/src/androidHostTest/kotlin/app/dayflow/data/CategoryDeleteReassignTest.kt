@@ -1,0 +1,448 @@
+package app.dayflow.data
+
+import app.dayflow.lists.ItemScheduled
+import app.dayflow.lists.ListKind
+import app.dayflow.task.CategoryId
+import app.dayflow.task.CategoryUsage
+import app.dayflow.task.ChecklistDraftItem
+import app.dayflow.task.ChecklistItemId
+import app.dayflow.task.ConversionSource
+import app.dayflow.task.DeleteCategoryResult
+import app.dayflow.task.RemovedSubtask
+import app.dayflow.task.RepeatEndKind
+import app.dayflow.task.RepeatRule
+import app.dayflow.task.Task
+import app.dayflow.task.TaskContentMode
+import app.dayflow.task.TaskId
+import app.dayflow.task.TaskInputError
+import app.dayflow.task.TaskInputRejected
+import app.dayflow.task.TaskPriority
+import app.dayflow.task.TaskUpdated
+import app.dayflow.testing.today
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFails
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * Deleting a category on the real repositories (V2 section 3, AC-CS7, AC-CS8): refused for the last category and for a used
+ * one without a replacement; otherwise one transaction reassigns every task, series and draft reference, removes the
+ * collapse row and renumbers, leaving every other column and table untouched.
+ */
+@RunWith(RobolectricTestRunner::class)
+class CategoryDeleteReassignTest {
+
+    private val harness = RepositoryHarness()
+    private val database get() = harness.database
+    private val categories get() = CategoryRepository(database, harness.clock)
+    private val fitness = CategoryId("fitness")
+    private val random = CategoryId("random")
+    private val events = CategoryId("events")
+    private val week = weekOf("2026-12-07")
+
+    @AfterTest
+    fun tearDown() {
+        harness.close()
+    }
+
+    private val tables = listOf(
+        "tasks", "task_series", "lists", "list_items", "checklist_trips", "checklist_trip_items", "task_checklist_items",
+        "series_checklist_items", "editor_draft", "editor_draft_items", "editor_draft_removed_items", "app_preferences",
+    )
+
+    /** Every row of [table] as column name to text, in storage order. */
+    private suspend fun dump(table: String): List<Map<String, String?>> {
+        val columns = database.rawRows("SELECT name FROM pragma_table_info('$table')").map { it.single()!! }
+        return database.rawRows("SELECT * FROM $table ORDER BY rowid").map { row -> columns.zip(row).toMap() }
+    }
+
+    private suspend fun dumpAll(): Map<String, List<Map<String, String?>>> = tables.associateWith { dump(it) }
+
+    private val categoryColumns = setOf("category_id", "initial_category_id")
+
+    /** [before] with every category reference to [from] changed to [to] and nothing else. */
+    private fun remapped(before: Map<String, List<Map<String, String?>>>, from: String, to: String) =
+        before.mapValues { (_, rows) ->
+            rows.map { row -> row.mapValues { (column, value) -> if (column in categoryColumns && value == from) to else value } }
+        }
+
+    private fun fitnessDraft(title: String, week: app.dayflow.task.WeekStart? = this.week) =
+        harness.draft(title = title, categoryId = "fitness", week = week)
+
+    /** The populated fixture: every kind of reference to [fitness]. */
+    private suspend fun populate(): Map<String, Task> {
+        val repository = harness.repository
+        val tasks = mutableMapOf<String, Task>()
+        tasks["weekly"] = harness.create(
+            fitnessDraft("Weekly run").copy(
+                dueDate = date("2026-12-09"),
+                notes = "Easy pace",
+                priority = TaskPriority.HIGH,
+                plannedTime = LocalTime(7, 30),
+                reminderAt = LocalDateTime.parse("2026-12-09T07:00"),
+            ),
+        )
+        tasks["backlog"] = harness.create(fitnessDraft("Backlog stretch", week = null).copy(notes = "Someday"))
+        tasks["history"] = harness.create(fitnessDraft("Finished swim").copy(dueDate = date("2026-12-08")))
+        harness.clock.advanceBy(10.minutes)
+        assertIs<TaskUpdated>(repository.completeTask(tasks.getValue("history").id))
+        tasks["checklist"] = harness.create(fitnessDraft("Kit").withChecklist("Shoes", "Towel"))
+        tasks["series"] = harness.create(
+            harness.draft(title = "Daily push-ups", categoryId = "fitness", due = "2026-12-08", repeat = RepeatRule.DAILY),
+            today = date("2026-12-07"),
+        )
+        tasks["other"] = harness.create(harness.draft(title = "Unrelated", categoryId = "events", notes = "keep"))
+        // A list item linked to a scheduled task in the doomed category.
+        val lists = ListRepository(database, harness.clock)
+        val list = assertIs<app.dayflow.lists.ListCreated>(lists.createList("Ideas", ListKind.LIST)).list
+        val item = assertIs<app.dayflow.lists.ItemAdded>(lists.addItem(list.id, "Yoga")).item
+        assertIs<ItemScheduled>(lists.scheduleItem(item.id, fitness, week))
+        return tasks
+    }
+
+    private fun editDraft(target: Task, category: CategoryId = fitness, initial: CategoryId = fitness) = EditorDraft(
+        targetTaskId = target.id,
+        newTaskId = null,
+        editorReturn = EditorReturn.WEEK,
+        detailReturn = null,
+        listId = null,
+        tab = EditorDraftTab.WEEK,
+        viewedWeek = week,
+        title = "Edited " + target.title,
+        category = category,
+        notes = "draft notes",
+        contentMode = TaskContentMode.CHECKLIST,
+        weekStart = week,
+        dueDate = date("2026-12-10"),
+        repeatRule = RepeatRule.WEEKLY,
+        weekdays = emptySet(),
+        reminderAt = LocalDateTime.parse("2026-12-10T08:15"),
+        moreExpanded = true,
+        initialCategory = initial,
+        initialWeekStart = week,
+        updatedAt = Instant.fromEpochMilliseconds(1_795_000_000_900),
+        items = listOf(ChecklistDraftItem(ChecklistItemId("66666666-0000-4000-8000-000000000001"), "Draft item", null, null)),
+        removedItems = listOf(
+            RemovedSubtask(ChecklistDraftItem(ChecklistItemId("66666666-0000-4000-8000-000000000002"), "Removed item", null, null), 1),
+        ),
+        priority = TaskPriority.HIGH,
+        plannedTime = LocalTime(9, 5),
+        repeatEndKind = RepeatEndKind.COUNT,
+        repeatUntil = date("2027-01-31"),
+        repeatCount = 12,
+    )
+
+    @Test
+    fun anUnusedCategoryIsDeletedWithoutAReplacementAndTheRestAreRenumbered() = runTest {
+        val before = dumpAll()
+
+        val result = categories.deleteCategory(CategoryId("shopping"), null)
+
+        assertEquals(DeleteCategoryResult.CategoryDeleted(CategoryUsage.NONE, null), result)
+        assertEquals(listOf("work_tasks", "personal_development", "fitness", "events", "random"), categories.observeCategories().first().map { it.id.value })
+        assertEquals((0..4).toList(), categories.observeCategories().first().map { it.position })
+        assertEquals(before, dumpAll(), "no task, series, draft or list row was touched")
+    }
+
+    @Test
+    fun anUnusedCategoryDeletedWithAReplacementReportsNoUsage() = runTest {
+        val result = categories.deleteCategory(CategoryId("shopping"), random)
+
+        assertEquals(DeleteCategoryResult.CategoryDeleted(CategoryUsage.NONE, random), result)
+    }
+
+    @Test
+    fun theLastCategoryIsRefusedWhateverTheReplacement() = runTest {
+        listOf("work_tasks", "personal_development", "fitness", "events", "shopping").forEach {
+            assertIs<DeleteCategoryResult.CategoryDeleted>(categories.deleteCategory(CategoryId(it), null))
+        }
+        val before = database.rawRows("SELECT * FROM categories")
+
+        assertEquals(DeleteCategoryResult.LastCategory, categories.deleteCategory(random, null))
+        assertEquals(DeleteCategoryResult.LastCategory, categories.deleteCategory(random, CategoryId("anything")))
+
+        assertEquals(before, database.rawRows("SELECT * FROM categories"))
+    }
+
+    @Test
+    fun theLastCategoryIsRefusedEvenWhenTasksUseIt() = runTest {
+        harness.create(harness.draft(title = "Only", categoryId = "random"))
+        listOf("work_tasks", "personal_development", "fitness", "events", "shopping").forEach {
+            categories.deleteCategory(CategoryId(it), null)
+        }
+
+        assertEquals(DeleteCategoryResult.LastCategory, categories.deleteCategory(random, null))
+        assertEquals(1, database.count("categories"))
+    }
+
+    @Test
+    fun aUsedCategoryWithoutAReplacementIsRefusedWithItsUsage() = runTest {
+        val tasks = populate()
+        RoomEditorDraftStore(database).save(editDraft(tasks.getValue("weekly")))
+        val before = dumpAll()
+        val categoriesBefore = database.rawRows("SELECT * FROM categories")
+        val storedTasks = database.rawRows("SELECT COUNT(*) FROM tasks WHERE category_id = 'fitness'").single().single()!!.toInt()
+
+        val result = assertIs<DeleteCategoryResult.ReplacementRequired>(categories.deleteCategory(fitness, null))
+
+        assertEquals(CategoryUsage(tasks = storedTasks, completedTasks = 1, series = 1, drafts = 1), result.usage)
+        assertTrue(result.usage.isUsed)
+        assertEquals(before, dumpAll())
+        assertEquals(categoriesBefore, database.rawRows("SELECT * FROM categories"))
+    }
+
+    @Test
+    fun usageCountsTasksCompletedSeriesAndDraftsAndIsNullForAnUnknownCategory() = runTest {
+        val tasks = populate()
+        RoomEditorDraftStore(database).save(editDraft(tasks.getValue("weekly")))
+        val stored = database.rawRows("SELECT COUNT(*) FROM tasks WHERE category_id = 'fitness'").single().single()!!.toInt()
+
+        val usage = assertNotNull(categories.categoryUsage(fitness))
+
+        assertEquals(CategoryUsage(tasks = stored, completedTasks = 1, series = 1, drafts = 1), usage)
+        assertTrue(stored >= 6, "weekly, backlog, history, checklist, series occurrences and the scheduled item")
+        assertEquals(CategoryUsage.NONE, categories.categoryUsage(CategoryId("shopping")))
+        assertEquals(null, categories.categoryUsage(CategoryId("missing")))
+    }
+
+    @Test
+    fun anInvalidReplacementIsRefusedAndNothingIsWritten() = runTest {
+        populate()
+        val before = dumpAll()
+        val categoriesBefore = database.rawRows("SELECT * FROM categories")
+
+        assertEquals(DeleteCategoryResult.ReplacementInvalid, categories.deleteCategory(fitness, fitness), "itself")
+        assertEquals(DeleteCategoryResult.ReplacementInvalid, categories.deleteCategory(fitness, CategoryId("missing")), "not in the catalog")
+
+        assertEquals(before, dumpAll())
+        assertEquals(categoriesBefore, database.rawRows("SELECT * FROM categories"))
+    }
+
+    @Test
+    fun deletingAnUnknownCategoryIsNotFound() = runTest {
+        assertEquals(DeleteCategoryResult.NotFound, categories.deleteCategory(CategoryId("missing"), random))
+        assertEquals(6, database.count("categories"))
+    }
+
+    @Test
+    fun everyReferenceMovesToTheReplacementAndNothingElseChanges() = runTest {
+        val tasks = populate()
+        RoomEditorDraftStore(database).save(editDraft(tasks.getValue("weekly")))
+        val before = dumpAll()
+        val usage = assertNotNull(categories.categoryUsage(fitness))
+
+        val result = categories.deleteCategory(fitness, random)
+
+        assertEquals(DeleteCategoryResult.CategoryDeleted(usage, random), result)
+        assertEquals(remapped(before, "fitness", "random"), dumpAll(), "only category columns changed; ids, times, completion, rules and links stay")
+        assertEquals(0, database.rawRows("SELECT 1 FROM tasks WHERE category_id = 'fitness'").size)
+        assertEquals(0, database.rawRows("SELECT 1 FROM task_series WHERE category_id = 'fitness'").size)
+        assertEquals(
+            listOf("work_tasks", "personal_development", "events", "shopping", "random"),
+            categories.observeCategories().first().map { it.id.value },
+        )
+        assertEquals((0..4).toList(), categories.observeCategories().first().map { it.position })
+    }
+
+    @Test
+    fun theReassignedTasksReadBackWithTheirTimesCompletionAndPlanUnchanged() = runTest {
+        val tasks = populate().filterKeys { it != "other" }.mapValues { (_, task) -> assertNotNull(harness.repository.getTask(task.id)) }
+        harness.clock.advanceBy(60.minutes)
+
+        categories.deleteCategory(fitness, events)
+
+        tasks.forEach { (key, task) ->
+            val after = assertNotNull(harness.repository.getTask(task.id), key)
+            assertEquals(task.copy(categoryId = events), after, key)
+        }
+    }
+
+    @Test
+    fun aDraftThatKeepsItsRulesAndSubtasksIsReassignedInBothCategoryColumns() = runTest {
+        val tasks = populate()
+        val store = RoomEditorDraftStore(database)
+        val draft = editDraft(tasks.getValue("weekly"))
+        store.save(draft)
+
+        categories.deleteCategory(fitness, random)
+
+        assertEquals(draft.copy(category = random, initialCategory = random), store.load())
+    }
+
+    @Test
+    fun aDraftWithTwoCategoriesOnlyChangesTheDeletedOne() = runTest {
+        val tasks = populate()
+        val store = RoomEditorDraftStore(database)
+        val draft = editDraft(tasks.getValue("weekly"), category = events, initial = fitness)
+        store.save(draft)
+        val usage = assertNotNull(categories.categoryUsage(fitness))
+        assertEquals(1, usage.drafts)
+
+        categories.deleteCategory(fitness, random)
+
+        assertEquals(draft.copy(category = events, initialCategory = random), store.load())
+    }
+
+    @Test
+    fun aNewTaskCloneDraftIsReassignedWithItsIdAndTimestamp() = runTest {
+        val tasks = populate()
+        val store = RoomEditorDraftStore(database)
+        val clone = editDraft(tasks.getValue("weekly")).copy(
+            targetTaskId = null,
+            newTaskId = TaskId.random(),
+            title = "Clone of Weekly run",
+        )
+        store.save(clone)
+
+        categories.deleteCategory(fitness, random)
+
+        val loaded = assertNotNull(store.load())
+        assertEquals(clone.copy(category = random, initialCategory = random), loaded)
+        assertEquals(clone.newTaskId, loaded.newTaskId)
+        assertEquals(clone.updatedAt, loaded.updatedAt)
+    }
+
+    @Test
+    fun aSubtaskConversionDraftKeepsItsSourceWhenItsCategoryIsReassigned() = runTest {
+        val tasks = populate()
+        val parent = tasks.getValue("checklist")
+        val item = harness.checklist(parent.id).first()
+        val store = RoomEditorDraftStore(database)
+        val conversion = editDraft(parent).copy(
+            targetTaskId = null,
+            newTaskId = TaskId.random(),
+            contentMode = TaskContentMode.NOTES,
+            repeatRule = null,
+            reminderAt = null,
+            repeatEndKind = null,
+            repeatUntil = null,
+            repeatCount = null,
+            items = emptyList(),
+            removedItems = emptyList(),
+            conversion = ConversionSource(item.id, parent.id),
+        )
+        store.save(conversion)
+
+        categories.deleteCategory(fitness, events)
+
+        assertEquals(conversion.copy(category = events, initialCategory = events), store.load())
+    }
+
+    @Test
+    fun aDraftOfAnotherCategoryIsNotCountedOrChanged() = runTest {
+        val tasks = populate()
+        val store = RoomEditorDraftStore(database)
+        val draft = editDraft(tasks.getValue("other"), category = events, initial = events)
+        store.save(draft)
+        val before = dump("editor_draft")
+
+        val usage = assertNotNull(categories.categoryUsage(fitness))
+        categories.deleteCategory(fitness, random)
+
+        assertEquals(0, usage.drafts)
+        assertEquals(before, dump("editor_draft"))
+    }
+
+    @Test
+    fun theCollapseRowOfTheDeletedCategoryIsRemovedAndTheReplacementKeepsItsOwn() = runTest {
+        val preferences = RoomPlannerPreferences(database)
+        preferences.setCategoryCollapsed(fitness, true)
+        preferences.setCategoryCollapsed(random, true)
+        preferences.setCategoryCollapsed(events, true)
+
+        categories.deleteCategory(fitness, random)
+
+        assertEquals(setOf(random, events), preferences.observeCollapsedCategories().first())
+        assertEquals(0, database.rawRows("SELECT 1 FROM collapsed_categories WHERE category_id = 'fitness'").size)
+    }
+
+    @Test
+    fun deletingAnUnusedCategoryRemovesItsCollapseRow() = runTest {
+        RoomPlannerPreferences(database).setCategoryCollapsed(CategoryId("shopping"), true)
+
+        categories.deleteCategory(CategoryId("shopping"), null)
+
+        assertEquals(0, database.count("collapsed_categories"))
+    }
+
+    @Test
+    fun aFailureInsideTheDeleteRollsEverythingBack() = runTest {
+        val tasks = populate()
+        RoomEditorDraftStore(database).save(editDraft(tasks.getValue("weekly")))
+        RoomPlannerPreferences(database).setCategoryCollapsed(fitness, true)
+        val before = dumpAll()
+        val categoriesBefore = database.rawRows("SELECT * FROM categories ORDER BY id")
+        val collapsedBefore = database.rawRows("SELECT * FROM collapsed_categories")
+        database.rawExecute(
+            "CREATE TRIGGER fail_category_delete BEFORE DELETE ON categories BEGIN SELECT RAISE(ABORT, 'forced failure'); END",
+        )
+
+        assertFails { categories.deleteCategory(fitness, random) }
+
+        assertEquals(before, dumpAll(), "the reassignments before the failing delete were rolled back")
+        assertEquals(categoriesBefore, database.rawRows("SELECT * FROM categories ORDER BY id"))
+        assertEquals(collapsedBefore, database.rawRows("SELECT * FROM collapsed_categories"))
+    }
+
+    @Test
+    fun aFailureWhileRenumberingRollsEverythingBackToo() = runTest {
+        populate()
+        val before = dumpAll()
+        val categoriesBefore = database.rawRows("SELECT * FROM categories ORDER BY id")
+        database.rawExecute(
+            "CREATE TRIGGER fail_position BEFORE UPDATE OF position ON categories BEGIN SELECT RAISE(ABORT, 'forced failure'); END",
+        )
+
+        assertFails { categories.deleteCategory(fitness, random) }
+
+        assertEquals(before, dumpAll())
+        assertEquals(categoriesBefore, database.rawRows("SELECT * FROM categories ORDER BY id"))
+    }
+
+    @Test
+    fun generationAfterTheDeleteCreatesOccurrencesInTheReplacementCategory() = runTest {
+        val tasks = populate()
+        val seriesId = assertNotNull(tasks.getValue("series").occurrence).seriesId.value
+        val rowsBefore = database.rawRows("SELECT id FROM tasks WHERE series_id = '$seriesId'").size
+
+        categories.deleteCategory(fitness, events)
+        harness.prepare("2026-12-07", "2026-12-27")
+
+        val after = database.rawRows("SELECT category_id FROM tasks WHERE series_id = '$seriesId'").map { it.single() }
+        assertTrue(after.size > rowsBefore, "later occurrences were generated: $rowsBefore -> ${after.size}")
+        assertEquals(setOf("events"), after.toSet())
+        assertEquals(listOf("events"), database.rawRows("SELECT category_id FROM task_series WHERE id = '$seriesId'").map { it.single() })
+    }
+
+    @Test
+    fun afterTheDeleteTasksCannotBeCreatedEditedOrScheduledInTheDeletedCategory() = runTest {
+        val tasks = populate()
+        categories.deleteCategory(fitness, random)
+        val lists = ListRepository(database, harness.clock)
+        val list = assertIs<app.dayflow.lists.ListCreated>(lists.createList("More", ListKind.LIST)).list
+        val item = assertIs<app.dayflow.lists.ItemAdded>(lists.addItem(list.id, "Pilates")).item
+
+        val created = harness.repository.createTask(fitnessDraft("New"), harness.clock.today(), TaskId.random())
+        val edited = harness.repository.editTask(
+            tasks.getValue("weekly").id,
+            fitnessDraft("Weekly run"),
+            today = harness.clock.today(),
+        )
+        val scheduled = lists.scheduleItem(item.id, fitness, week)
+
+        assertEquals(listOf(TaskInputError.CategoryUnknown(fitness)), assertIs<TaskInputRejected>(created).errors)
+        assertEquals(listOf(TaskInputError.CategoryUnknown(fitness)), assertIs<TaskInputRejected>(edited).errors)
+        assertEquals(app.dayflow.lists.CategoryUnknown(item.id, fitness), scheduled)
+    }
+}

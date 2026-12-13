@@ -181,6 +181,7 @@ internal fun ListDetailScreen(
                 categories = state.categories,
                 onChoose = onChooseCategory,
                 onDismiss = onDismissSchedule,
+                message = if (flow.categoryGone) PlannerText.CATEGORY_GONE_SHORT else null,
             )
         is ScheduleFlow.ChooseWeek -> WeekChooserSheet(
             week = flow.week,

@@ -1,6 +1,6 @@
 # v1 data model
 
-Status: implemented local schema v11 (Room), updated 2026-12-12; v3 and v4 complete milestone v1.1 (D-37 to D-41 and follow-up F001; v2 is D-34 to D-36); v5 adds Lists (D-42 to D-48, P-30); v6 adds task checklists, week-bounded deadlines and the Lists kind change (D-49 to D-58, P-32); v7 adds Choose days, undated repeats and the recoverable editor draft (D-66 to D-68, P-35); v8 adds `editor_draft.checklist_pending` (D-66, P-35); v9 adds `editor_draft_removed_items` (D-73, P-36); v10 adds priority, planned time, repeat-end columns and draft columns (D-76 to D-90, P-37); v11 adds the two conversion columns of `editor_draft` (D-94, P-40). It lives in `apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/`. It is the on-device storage format, not a future API contract.
+Status: implemented local schema v12 (Room), updated 2026-12-13; v3 and v4 complete milestone v1.1 (D-37 to D-41 and follow-up F001; v2 is D-34 to D-36); v5 adds Lists (D-42 to D-48, P-30); v6 adds task checklists, week-bounded deadlines and the Lists kind change (D-49 to D-58, P-32); v7 adds Choose days, undated repeats and the recoverable editor draft (D-66 to D-68, P-35); v8 adds `editor_draft.checklist_pending` (D-66, P-35); v9 adds `editor_draft_removed_items` (D-73, P-36); v10 adds priority, planned time, repeat-end columns and draft columns (D-76 to D-90, P-37); v11 adds the two conversion columns of `editor_draft` (D-94, P-40); v12 adds the categories, collapsed_categories and app_preferences tables and the search-key columns (D-99 to D-106, P-41). It lives in `apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/`. It is the on-device storage format, not a future API contract.
 
 ## Task
 
@@ -153,20 +153,28 @@ Domain models: `app.dayflow.lists` (`ItemList`, `ListItem`, `LinkedTask`, `Check
 - **List and item deletion.** `deleteList` removes the list's items in one transaction. It does not touch the retained trip tables, so a trip row of a deleted list stays as an orphan (C-2). Neither it nor `deleteItem` writes `tasks`, and editing or deleting a Checklist template never writes task checklists.
 - **Import (D-47).** `addFromTasks` writes only `list_items`: it trims titles, keeps the first of identical titles (exact, case-sensitive), skips titles already on the list, appends the rest unlinked in candidate order (Inbox first, weeks newest first, unfinished before completed, then `createdAt`, then ID) and reports task counts: added, already on the list (which takes precedence), repeated in the selection, and missing; together they equal the selected tasks (D-57). `observeImportCandidates` reads every task.
 
-## Category catalog
+## Category catalog (schema v12)
 
-| Stable ID | Display name |
+Since V2 section 3 (D-99 to D-103, P-41) categories are stored rows, read through the single flow `CategoryOperations.observeCategories()` in position order.
+
+| Table | Columns |
 | --- | --- |
-| work_tasks | Work Tasks |
-| personal_development | Personal Development |
-| fitness | Fitness |
-| events | Events |
-| shopping | Shopping |
-| random | Random |
+| `categories` | `id` TEXT primary key (stable, never reused), `name` (trimmed, 1 to 40 code points), `name_key` (unique case-insensitive key, so duplicates are refused in English and Cyrillic), `icon` (icon key; `label` for new categories), `position` (0..n-1, renumbered after every move and delete), `created_at`, `updated_at` |
+| `collapsed_categories` | `category_id` primary key: a row means collapsed; no row means expanded (D-106) |
+| `app_preferences` | `key` primary key, `value`: Show completed (no row means on) |
 
-The catalog and its display order (D-63) are implemented as `app.dayflow.task.Category` in shared code, with `id` as the persisted key.
+Seed (only on database creation and in the v11 to v12 migration, never at ordinary startup, so a deleted default stays deleted):
 
-The catalog is hardcoded in v1. Persist IDs rather than display names or enum ordinal positions. This allows future category management to preserve existing task associations. A category-management table and UI are deferred to v3. A stored category ID outside the catalog can only come from an out-of-band database edit; reading such a row fails loudly rather than silently re-categorizing it.
+| Stable ID | Display name | Icon |
+| --- | --- | --- |
+| work_tasks | Work Tasks | work |
+| personal_development | Personal Development | eco |
+| fitness | Fitness | fitness_center |
+| events | Events | event |
+| shopping | Shopping | shopping_cart |
+| random | Random | auto_awesome |
+
+Tasks, series and editor drafts keep `category_id` as a text reference with no foreign key; display names and ordinals are never persisted. Deleting a category is one write transaction that moves `tasks.category_id`, `task_series.category_id` and both editor-draft category columns to the chosen replacement, removes its collapse row, deletes it and renumbers positions (D-102); the last category cannot be deleted. A row whose ID is not in the catalog is kept and shown as "Unknown category" (D-103). Search keys (`tasks.title_key`, `tasks.notes_key`, `task_checklist_items.title_key`) hold the lowercased text the search matches; the migration backfills them (D-104).
 
 ## Storage and behavior
 

@@ -88,7 +88,8 @@ fun ReviewScreen(
             }
         },
     ) {
-        when (review) {
+        // Names need the catalog: until its first emission the rows wait, so none reads "Unknown category" (repair 1).
+        if (!state.isCatalogLoaded) LoadingBody() else when (review) {
             TaskListState.Loading -> LoadingBody()
             TaskListState.Failed -> FailedBody(PlannerText.REVIEW_LOAD_FAILED, onRetry)
             is TaskListState.Loaded -> if (review.tasks.isEmpty()) {

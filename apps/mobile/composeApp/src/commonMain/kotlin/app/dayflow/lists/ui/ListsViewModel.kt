@@ -681,9 +681,12 @@ class ListsViewModel(
                     }
                 }
                 is ItemNotFound -> postMessage { ListsMessage.ItemMissing(it) }
-                // The category was deleted meanwhile: nothing was written; the category sheet asks again.
+                // The category was deleted meanwhile: nothing was written; the category sheet asks again with "This
+                // category no longer exists." (plan section 6).
                 is CategoryUnknown -> if (uiState.screen is ListsScreen.Detail && uiState.schedule == null) {
-                    uiState = uiState.copy(schedule = ScheduleFlow.ChooseCategory(++lastFlowToken, write.itemId))
+                    uiState = uiState.copy(
+                        schedule = ScheduleFlow.ChooseCategory(++lastFlowToken, write.itemId, categoryGone = true),
+                    )
                 }
             }
         }

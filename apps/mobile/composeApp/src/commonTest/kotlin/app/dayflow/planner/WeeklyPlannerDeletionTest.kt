@@ -595,7 +595,7 @@ class WeeklyPlannerDeletionTest {
         assertEquals(TestCategories.all, headers.map { it.category })
         assertTrue(headers.all { it.completedCount == 0 && it.totalCount == 0 })
         assertEquals("0/0", PlannerText.countText(vm.workTasksHeader().completedCount, vm.workTasksHeader().totalCount))
-        assertFalse(vm.workTasksHeader().isExpanded)
+        assertTrue(vm.workTasksHeader().isExpanded, "V2 section 3: every category starts expanded (AC-CS41)")
     }
 
     @Test
@@ -616,15 +616,16 @@ class WeeklyPlannerDeletionTest {
         val vm = loadedViewModel(other)
         vm.toggleCategory(TestCategories.FITNESS.id)
         vm.toggleCategory(TestCategories.EVENTS.id)
+        runCurrent()
         val week = vm.uiState.selectedWeek
-        val choices = vm.uiState.expansionChoices
+        val choices = vm.uiState.collapsedCategories
         assertTrue(choices.isNotEmpty())
 
         vm.requestDelete(vm.shown())
         assertEquals(week, vm.uiState.selectedWeek)
-        assertEquals(choices, vm.uiState.expansionChoices)
+        assertEquals(choices, vm.uiState.collapsedCategories)
         vm.dismissDelete()
-        assertEquals(choices, vm.uiState.expansionChoices)
+        assertEquals(choices, vm.uiState.collapsedCategories)
 
         vm.deleteFromList()
         runCurrent()
@@ -633,8 +634,9 @@ class WeeklyPlannerDeletionTest {
 
         assertTrue(vm.shownTasks().isEmpty())
         assertEquals(week, vm.uiState.selectedWeek)
-        assertEquals(choices, vm.uiState.expansionChoices)
-        assertTrue(vm.uiState.isExpanded(TestCategories.FITNESS.id))
+        assertEquals(choices, vm.uiState.collapsedCategories)
+        // V2 section 3: categories start expanded and the toggle above collapsed FITNESS (stored, AC-CS41).
+        assertFalse(vm.uiState.isExpanded(TestCategories.FITNESS.id))
     }
 
     @Test
@@ -642,7 +644,7 @@ class WeeklyPlannerDeletionTest {
         val vm = loadedViewModel()
         vm.toggleCategory(TestCategories.FITNESS.id)
         val week = vm.uiState.selectedWeek
-        val choices = vm.uiState.expansionChoices
+        val choices = vm.uiState.collapsedCategories
 
         vm.startEditingTask()
         vm.deleteFromEditor()
@@ -650,7 +652,7 @@ class WeeklyPlannerDeletionTest {
 
         assertNull(vm.uiState.editor)
         assertEquals(week, vm.uiState.selectedWeek)
-        assertEquals(choices, vm.uiState.expansionChoices)
+        assertEquals(choices, vm.uiState.collapsedCategories)
     }
 
     @Test

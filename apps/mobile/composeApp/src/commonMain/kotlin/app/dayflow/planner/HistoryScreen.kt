@@ -50,7 +50,8 @@ fun HistoryScreen(
         backHandler = backHandler,
         onBack = onBack,
     ) {
-        when (val history = state.history) {
+        // Names need the catalog: until its first emission the rows wait, so none reads "Unknown category" (repair 1).
+        if (!state.isCatalogLoaded) LoadingBody() else when (val history = state.history) {
             HistoryState.Loading -> LoadingBody()
             HistoryState.Failed -> FailedBody(PlannerText.HISTORY_LOAD_FAILED, onRetry)
             is HistoryState.Loaded -> if (history.entries.isEmpty()) {

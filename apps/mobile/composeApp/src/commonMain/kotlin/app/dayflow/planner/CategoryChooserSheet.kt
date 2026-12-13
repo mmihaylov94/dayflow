@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.dayflow.task.Category
@@ -38,6 +39,7 @@ internal fun CategoryChooserSheet(
     onChoose: (CategoryId) -> Unit,
     onDismiss: () -> Unit,
     title: String = PlannerText.CHOOSE_CATEGORY,
+    message: String? = null,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -53,6 +55,17 @@ internal fun CategoryChooserSheet(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
             )
+            // Why the sheet asks again (Lists: "This category no longer exists.", plan section 6), spoken politely.
+            if (message != null) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+                )
+            }
             categories.sortedBy { it.position }.forEach { category ->
                 Row(
                     modifier = Modifier

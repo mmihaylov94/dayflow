@@ -12,6 +12,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,7 +28,11 @@ import app.dayflow.lists.ui.ListsDestination
 import app.dayflow.lists.ui.ListsMessage
 import app.dayflow.lists.ui.ListsText
 import app.dayflow.lists.ui.ListsViewModel
+import app.dayflow.planner.CategoriesScreen
+import app.dayflow.planner.CategoriesViewModel
 import app.dayflow.planner.HistoryScreen
+import app.dayflow.planner.SearchScreen
+import app.dayflow.planner.TaskSearchViewModel
 import app.dayflow.planner.InboxScreen
 import app.dayflow.planner.LocalShortcutGestureGuard
 import app.dayflow.planner.LocalTaskDateFormat
@@ -140,7 +146,7 @@ private fun PlannerRoot(
     drafts: EditorDraftStore,
     categories: CategoryOperations,
     preferences: PlannerPreferences,
-    @Suppress("UNUSED_PARAMETER") search: TaskSearchOperations,
+    search: TaskSearchOperations,
     backHandler: PlatformBackHandler,
     dateChangeEffect: PlatformDateChangeEffect,
     stopEffect: PlatformStopEffect,
@@ -153,6 +159,9 @@ private fun PlannerRoot(
         WeeklyPlannerViewModel(tasks, Clock.System, TimeZone::currentSystemDefault, drafts, categories, preferences)
     }
     val listsViewModel = viewModel { ListsViewModel(lists, Clock.System, TimeZone::currentSystemDefault, categories) }
+    val searchViewModel = viewModel { TaskSearchViewModel(search, categories, preferences) }
+    val categoriesViewModel = viewModel { CategoriesViewModel(categories, search = search) }
+    val searchState = searchViewModel.uiState
     val state = viewModel.uiState
     val listsState = listsViewModel.uiState
     dateChangeEffect(viewModel::onDateMayHaveChanged)
@@ -170,6 +179,10 @@ private fun PlannerRoot(
     val importListState = rememberSaveable(listsState.openListId?.value, saver = LazyListState.Saver) {
         LazyListState()
     }
+    // Search's results position survives details and editors drawn over it (AC-CS23) and configuration changes, like
+    // listDetailListState; a fresh state each time Search is left for its tab (repair rounds 1 and 2, M2 and N1).
+    var searchSession by rememberSaveable { mutableIntStateOf(0) }
+    val searchListState = rememberSaveable(searchSession, saver = LazyListState.Saver) { LazyListState() }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val access = reminderAccess()
@@ -192,6 +205,18 @@ private fun PlannerRoot(
     // Leaving Lists (Back to its tab, a reminder tap, Show on a message) clears its transient state.
     LaunchedEffect(state.destination) {
         if (state.destination != PlannerDestination.Lists) listsViewModel.reset()
+        // Leaving Search for its tab (Back, a tab, Show on a message) resets its text, filters and results (AC-CS23).
+        if (state.destination != PlannerDestination.Search) {
+            searchViewModel.reset()
+            viewModel.showSearchResults(null)
+            searchSession++
+        }
+    }
+
+    // The planner sees the rows Search lists, so its row actions, details and pending state work there (plan §8).
+    val searchedTasks = searchState.loadedTasks
+    LaunchedEffect(searchedTasks, state.destination) {
+        if (state.destination == PlannerDestination.Search) viewModel.showSearchResults(searchedTasks)
     }
 
     // Scheduling an item that is already linked opens the existing task over Lists, only while Lists shows.
@@ -398,6 +423,9 @@ private fun PlannerRoot(
                 onToggleDueTodayCollapsed = viewModel::toggleDueTodayCollapsed,
                 onChooseOpenSubtasks = viewModel::chooseOpenSubtasks,
                 onCancelOpenSubtasks = viewModel::cancelOpenSubtasks,
+                onOpenSearch = viewModel::openSearch,
+                onToggleShowCompleted = viewModel::toggleShowCompleted,
+                onHiddenCompletionAnnounced = viewModel::acknowledgeHiddenCompletion,
             )
             PlannerDestination.Inbox -> InboxScreen(
                 state = state,
@@ -431,6 +459,9 @@ private fun PlannerRoot(
                 onConfirmDelete = viewModel::confirmDelete,
                 onChooseOpenSubtasks = viewModel::chooseOpenSubtasks,
                 onCancelOpenSubtasks = viewModel::cancelOpenSubtasks,
+                onOpenSearch = viewModel::openSearch,
+                onToggleShowCompleted = viewModel::toggleShowCompleted,
+                onHiddenCompletionAnnounced = viewModel::acknowledgeHiddenCompletion,
             )
             PlannerDestination.Profile -> ProfileScreen(
                 snackbarHostState = snackbarHostState,
@@ -440,6 +471,7 @@ private fun PlannerRoot(
                 onOpenLists = viewModel::openLists,
                 onOpenHistory = viewModel::openHistory,
                 onOpenReview = viewModel::openReview,
+                onOpenCategories = viewModel::openCategories,
             )
             PlannerDestination.Review -> ReviewScreen(
                 state = state,
@@ -495,9 +527,55 @@ private fun PlannerRoot(
                     )
                 }
             }
-            // V2 section 3: nothing opens Search or Categories yet (the planner has no entry point to them in this
-            // stage); their screens are added with the search and category management UI.
-            PlannerDestination.Search, PlannerDestination.Categories -> Unit
+            PlannerDestination.Search -> SearchScreen(
+                search = searchState,
+                planner = state,
+                snackbarHostState = snackbarHostState,
+                backHandler = backHandler,
+                onBack = viewModel::navigateBack,
+                onTextChange = searchViewModel::updateText,
+                onClearText = searchViewModel::clearText,
+                onFieldFocused = searchViewModel::acknowledgeFieldFocus,
+                onRetry = searchViewModel::retry,
+                onToggleFilterCategory = searchViewModel::toggleCategory,
+                onToggleFilterPriority = searchViewModel::togglePriority,
+                onSelectStatus = searchViewModel::selectStatus,
+                onSelectScheduling = searchViewModel::selectScheduling,
+                onSetRangeStart = searchViewModel::setRangeStart,
+                onSetRangeEnd = searchViewModel::setRangeEnd,
+                onToggleUndated = searchViewModel::toggleUndated,
+                onClearFilters = searchViewModel::clearFilters,
+                onOpenTask = viewModel::openTask,
+                onSetCompleted = viewModel::setCompleted,
+                onToggleCompletionBySwipe = viewModel::toggleCompletionBySwipe,
+                onCloneTask = viewModel::cloneTask,
+                onRequestDelete = viewModel::requestDelete,
+                onDismissDelete = viewModel::dismissDelete,
+                onConfirmDelete = viewModel::confirmDelete,
+                onChooseOpenSubtasks = viewModel::chooseOpenSubtasks,
+                onCancelOpenSubtasks = viewModel::cancelOpenSubtasks,
+                listState = searchListState,
+                onOpenFilters = searchViewModel::openFilterSheet,
+                onCloseFilters = searchViewModel::closeFilterSheet,
+            )
+            PlannerDestination.Categories -> CategoriesScreen(
+                state = categoriesViewModel.uiState,
+                snackbarHostState = snackbarHostState,
+                backHandler = backHandler,
+                onBack = viewModel::navigateBack,
+                onRetry = categoriesViewModel::retry,
+                onAdd = categoriesViewModel::startCreate,
+                onRename = categoriesViewModel::startRename,
+                onMove = categoriesViewModel::move,
+                onDelete = categoriesViewModel::requestDelete,
+                onNameChange = categoriesViewModel::updateName,
+                onSave = categoriesViewModel::save,
+                onSelectReplacement = categoriesViewModel::selectReplacement,
+                onConfirmDelete = categoriesViewModel::confirmDelete,
+                onDismissDialog = categoriesViewModel::dismissDialog,
+                onMessageShown = categoriesViewModel::messageShown,
+                onAnnouncementMade = categoriesViewModel::announcementMade,
+            )
         }
     }
 }

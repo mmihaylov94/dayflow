@@ -49,7 +49,8 @@ class EditorValidationAcceptanceTest {
     val rule = createAndroidComposeRule<AcceptanceHostActivity>()
 
     private val notesError = "Notes are too long: 10,001 of 10,000 characters."
-    private val categoryError = "Choose a category."
+    // The scripted rejection is CategoryUnknown, which since v2 section 3 says the category is gone (AC-CS14).
+    private val categoryError = PlannerText.CATEGORY_GONE
 
     private fun log(message: String) = Log.i(ACCEPTANCE_TAG, message)
 

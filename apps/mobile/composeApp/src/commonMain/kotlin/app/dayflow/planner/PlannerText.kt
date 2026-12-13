@@ -58,6 +58,115 @@ object PlannerText {
     const val MENU_HISTORY = "Completion history"
     const val MENU_REVIEW = "Review unfinished tasks"
     const val MENU_CATEGORIES = "Categories"
+
+    // V2 section 3: header controls, the editor's stale category and the preference failure.
+
+    /** The Weekly header's and the Backlog bar's Search button (AC-CS18). */
+    const val SEARCH_TASKS = "Search tasks"
+
+    /** The shared Show completed toggle's fixed name; its on/off state is spoken separately (decisions/003). */
+    const val SHOW_COMPLETED_TASKS = "Show completed tasks"
+
+    /** The editor's Category error when its category was deleted (AC-CS14). */
+    const val CATEGORY_GONE = "This category no longer exists. Choose another."
+
+    /** A Show completed or collapse write failed and was reverted (plan section 9). */
+    const val SETTING_NOT_SAVED = "Couldn't save this setting."
+
+    /** The polite announcement after a completion hides its row (Show completed off, plan section 9). */
+    fun completedHidden(title: String): String = "${shortTitle(title)} completed"
+
+    // Search (V2 section 3, AC-CS18 to AC-CS33; the prototype's copy).
+    const val CLEAR_SEARCH_TEXT = "Clear search text"
+    const val FILTERS = "Filters"
+    fun filtersLabel(active: Int): String = if (active == 0) FILTERS else "Filters, $active active"
+    const val SEARCH_HINT = "Search titles, notes and subtasks, or use filters."
+    const val SEARCH_EMPTY = "No tasks match your search."
+    const val SEARCH_FAILED = "Couldn't search. Try again."
+    const val CLEAR_FILTERS = "Clear filters"
+    const val SEARCH_TRUNCATED = "Showing the first 300 matches. Refine your search."
+    fun searchResultCount(count: Int): String = if (count == 0) SEARCH_EMPTY else "$count ${if (count == 1) "result" else "results"}"
+    const val FILTER_CATEGORY = "Category"
+    const val FILTER_PRIORITY = "Priority"
+    const val FILTER_STATUS = "Status"
+    const val STATUS_ALL = "All"
+    const val STATUS_INCOMPLETE = "Incomplete"
+    const val STATUS_COMPLETED = "Completed"
+    const val FOLLOWING_SHOW_COMPLETED = "Following Show completed"
+    const val FILTER_SCHEDULING = "Scheduling"
+    const val SCHEDULING_ALL = "All"
+    const val SCHEDULING_WEEK = "Week"
+    const val SCHEDULING_BACKLOG = "Backlog"
+    const val SCHEDULING_ALL_LABEL = "All weeks and Backlog"
+    const val SCHEDULING_WEEK_LABEL = "A specific week"
+    const val SCHEDULING_BACKLOG_LABEL = "Backlog only"
+    const val CHANGE_WEEK = "Change week"
+    const val CHOOSE = "Choose"
+    const val FILTER_PLANNED_DAY = "Planned day"
+    const val RANGE_START = "Start"
+    const val RANGE_END = "End"
+    const val RANGE_ANY = "Any"
+    fun rangeBoundAction(isSet: Boolean, bound: String): String = "${if (isSet) "Change" else "Choose"} ${bound.lowercase()} date"
+    fun clearRangeBound(bound: String): String = "Clear ${bound.lowercase()} date"
+    const val NO_PLANNED_DAY = "No planned day"
+    const val RANGE_INVALID = "End date must be on or after the start date."
+    const val CLEAR_ALL = "Clear all"
+    const val SHOW_RESULTS = "Show results"
+    const val CHOOSE_WEEK_CONFIRM = "Choose week"
+
+    // Categories (V2 section 3, AC-CS1 to AC-CS13; the prototype's copy).
+    const val CATEGORIES = "Categories"
+    const val ADD_CATEGORY = "Add category"
+    const val NEW_CATEGORY = "New category"
+    const val RENAME_CATEGORY = "Rename category"
+    const val CATEGORY_NAME = "Name"
+    const val RENAME = "Rename"
+    const val CATEGORY_NAME_BLANK = "Enter a name."
+    const val CATEGORY_NAME_TOO_LONG = "Use 40 characters or fewer."
+    fun categoryNameDuplicate(existing: String): String = "A category named “$existing” already exists."
+    const val CATEGORY_SAVE_FAILED = "Couldn't save. Try again."
+    fun categoryNameCounter(codePoints: Int, max: Int): String = "$codePoints/$max"
+    fun reorderCategory(name: String): String = "Reorder $name"
+    fun categoryActions(name: String): String = "Actions for $name"
+    fun categoryMoved(name: String, position: Int, count: Int): String = "$name moved to position $position of $count"
+    fun deleteCategoryTitle(name: String): String = "Delete “$name”?"
+    const val KEEP_ONE_CATEGORY = "Keep at least one category."
+    const val MOVE_AND_DELETE = "Move and delete"
+    const val CATEGORY_DELETE_FAILED = "Couldn't delete. Try again."
+    const val CATEGORY_GONE_SHORT = "This category no longer exists."
+    const val CATEGORIES_LOAD_FAILED = "Couldn't load categories."
+    const val CREATE = "Create"
+    fun categoryAdded(name: String, position: Int, count: Int): String = "Added $name, position $position of $count"
+    fun categoryRenamed(name: String): String = "Renamed to $name"
+    const val CATEGORY_MOVE_FAILED = "Couldn't move. Try again."
+
+    /**
+     * What a delete would move (the prototype's `impactText`): "2 tasks (1 completed), 1 repeating series and an unsaved
+     * draft use “Work”. Move them to:"; one thing reads "uses … Move it to:". "(c completed)" only when c > 0.
+     */
+    fun categoryImpact(usage: app.dayflow.task.CategoryUsage, name: String): String {
+        val parts = buildList {
+            if (usage.tasks > 0) {
+                add(
+                    "${usage.tasks} ${if (usage.tasks == 1) "task" else "tasks"}" +
+                        if (usage.completedTasks > 0) " (${usage.completedTasks} completed)" else "",
+                )
+            }
+            if (usage.series > 0) add("${usage.series} repeating series")
+            if (usage.drafts > 0) add("an unsaved draft")
+        }
+        val one = parts.size == 1 && (usage.tasks == 1 || (usage.tasks == 0 && (usage.series == 1 || usage.series == 0)))
+        val subject = if (parts.size > 1) parts.dropLast(1).joinToString(", ") + " and " + parts.last() else parts.firstOrNull().orEmpty()
+        return "$subject ${if (one) "uses" else "use"} \u201C$name\u201D. Move ${if (one) "it" else "them"} to:"
+    }
+
+    /** The delete snackbar: "Deleted Work. Moved 3 tasks to Home." or, with no task moved, "Deleted Work." */
+    fun categoryDeleted(name: String, movedTasks: Int, replacement: String?): String =
+        if (replacement != null && movedTasks > 0) {
+            "Deleted $name. Moved $movedTasks ${if (movedTasks == 1) "task" else "tasks"} to $replacement."
+        } else {
+            "Deleted $name."
+        }
     const val MENU_PROFILE_SETTINGS = "Profile settings"
     const val LOG_OUT = "Log out"
 
@@ -554,7 +663,8 @@ object PlannerText {
         TaskInputError.TitleBlank -> "Enter a title."
         is TaskInputError.TitleTooLong ->
             "Title is too long: ${groupThousands(error.codePoints)} of ${groupThousands(error.maxCodePoints)} characters."
-        TaskInputError.CategoryMissing, is TaskInputError.CategoryUnknown -> "Choose a category."
+        TaskInputError.CategoryMissing -> "Choose a category."
+        is TaskInputError.CategoryUnknown -> CATEGORY_GONE
         is TaskInputError.NotesTooLong ->
             "Notes are too long: ${groupThousands(error.codePoints)} of ${groupThousands(error.maxCodePoints)} characters."
         is TaskInputError.ChecklistItemBlank -> "Enter a title."
@@ -581,6 +691,8 @@ object PlannerText {
         is PlannerMessage.DeletionFailed -> "Couldn't delete “${shortTitle(message.title)}”."
         is PlannerMessage.SavedToWeek -> "Saved to ${ranges.format(message.week)}."
         is PlannerMessage.SavedToInbox -> "Saved to Backlog."
+        is PlannerMessage.SavedToCategory -> "Saved to ${message.categoryName}."
+        is PlannerMessage.SettingNotSaved -> SETTING_NOT_SAVED
         is PlannerMessage.MovedTasks -> when (message.count) {
             0 -> "Those tasks no longer exist."
             1 -> "Moved 1 task to ${ranges.format(message.week)}"
@@ -606,6 +718,8 @@ object PlannerText {
         is PlannerMessage.DeletionFailed -> RETRY
         is PlannerMessage.SavedToWeek -> SHOW
         is PlannerMessage.SavedToInbox -> SHOW
+        is PlannerMessage.SavedToCategory -> SHOW
+        is PlannerMessage.SettingNotSaved -> null
         is PlannerMessage.MovedTasks -> if (message.count > 0) SHOW else null
         is PlannerMessage.MoveFailed -> RETRY
         is PlannerMessage.OpenedTaskMissing -> null

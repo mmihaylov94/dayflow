@@ -173,7 +173,8 @@ sealed interface ScheduleFlow {
     val token: Long
     val itemId: ListItemId
 
-    data class ChooseCategory(override val token: Long, override val itemId: ListItemId) : ScheduleFlow
+    data class ChooseCategory(override val token: Long, override val itemId: ListItemId, val categoryGone: Boolean = false) :
+        ScheduleFlow
 
     /** The week chooser on [week], which starts on [currentWeek]. [isBusy] while the schedule waits for storage. */
     data class ChooseWeek(
