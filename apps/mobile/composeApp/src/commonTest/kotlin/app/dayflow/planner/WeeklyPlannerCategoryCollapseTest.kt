@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.deleteCategoryAsShown
 import app.dayflow.task.Category
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
@@ -105,7 +106,7 @@ class WeeklyPlannerCategoryCollapseTest {
         vm.toggleCategory(fitness.id)
         runCurrent()
 
-        categories.deleteCategory(fitness.id, work.id)
+        categories.deleteCategoryAsShown(fitness.id, work.id)
         runCurrent()
         assertTrue(vm.uiState.plannerRows().filterIsInstance<PlannerRow.Header>().none { it.category.id == fitness.id })
         assertTrue(vm.expanded(work))

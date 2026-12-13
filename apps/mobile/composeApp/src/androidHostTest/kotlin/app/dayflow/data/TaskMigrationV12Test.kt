@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.deleteCategoryAsShown
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.sqlite.execSQL
@@ -384,7 +385,7 @@ class TaskMigrationV12Test {
         val (name, _, first) = upgraded()
         assertEquals(
             app.dayflow.task.DeleteCategoryResult.CategoryDeleted(app.dayflow.task.CategoryUsage.NONE, null),
-            CategoryRepository(first, clock).deleteCategory(CategoryId("personal_development"), null),
+            CategoryRepository(first, clock).deleteCategoryAsShown(CategoryId("personal_development"), null),
         )
         databases.close(first)
 

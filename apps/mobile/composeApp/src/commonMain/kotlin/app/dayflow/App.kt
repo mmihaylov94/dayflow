@@ -160,7 +160,7 @@ private fun PlannerRoot(
     }
     val listsViewModel = viewModel { ListsViewModel(lists, Clock.System, TimeZone::currentSystemDefault, categories) }
     val searchViewModel = viewModel { TaskSearchViewModel(search, categories, preferences) }
-    val categoriesViewModel = viewModel { CategoriesViewModel(categories, search = search) }
+    val categoriesViewModel = viewModel { CategoriesViewModel(categories) }
     val searchState = searchViewModel.uiState
     val state = viewModel.uiState
     val listsState = listsViewModel.uiState

@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.deleteCategoryAsShown
 import app.dayflow.task.CategoryId
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.CompletionFilter
@@ -547,7 +548,7 @@ class TaskSearchRepositoryTest {
             categories.moveCategory(CategoryId("events"), 5)
             live.until { r -> r.tasks.map { it.id } == listOf(work.id, events.id) }
 
-            categories.deleteCategory(CategoryId("events"), CategoryId("work_tasks"))
+            categories.deleteCategoryAsShown(CategoryId("events"), CategoryId("work_tasks"))
             val after = live.until { r -> r.tasks.all { it.categoryId == CategoryId("work_tasks") } && r.tasks.size == 2 }
             assertEquals(setOf(work.id, events.id), after.tasks.map { it.id }.toSet())
         } finally {
@@ -562,7 +563,7 @@ class TaskSearchRepositoryTest {
         try {
             live.until { it.tasks.isEmpty() }
 
-            categories.deleteCategory(CategoryId("shopping"), CategoryId("random"))
+            categories.deleteCategoryAsShown(CategoryId("shopping"), CategoryId("random"))
 
             live.until { r -> r.tasks.map { it.id } == listOf(task.id) }
         } finally {

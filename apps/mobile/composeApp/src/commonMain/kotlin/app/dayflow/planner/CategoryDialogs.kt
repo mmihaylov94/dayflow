@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -116,7 +117,8 @@ internal fun LastCategoryDialog(onDismiss: () -> Unit) {
 /**
  * The delete dialog (AC-CS6, AC-CS8, AC-CS10): "Delete “X”?"; unused, Cancel and Delete; used, the impact ("… use “X”. Move
  * them to:") above a radio group of the other categories in order with none preselected, and "Move and delete" disabled
- * until one is chosen. A failure shows "Couldn't delete. Try again." as an assertive live region.
+ * until one is chosen. A failure shows "Couldn't delete. Try again." as an assertive live region. When the impact changed
+ * after the dialog opened ([CategoryDialog.Delete.impactChanged], F001), a polite notice asks to check and confirm again.
  */
 @Composable
 internal fun CategoryDeleteDialog(
@@ -132,6 +134,17 @@ internal fun CategoryDeleteDialog(
         title = { Text(PlannerText.deleteCategoryTitle(dialog.category.name)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (dialog.impactChanged) {
+                    Text(
+                        text = PlannerText.CATEGORY_IMPACT_CHANGED,
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier
+                            .padding(bottom = 8.dp)
+                            .testTag(PlannerTestTags.CATEGORY_IMPACT_CHANGED)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
                 if (used) {
                     Text(PlannerText.categoryImpact(dialog.usage, dialog.category.name), style = MaterialTheme.typography.bodyMedium)
                     Column(Modifier.padding(top = 8.dp).selectableGroup()) {

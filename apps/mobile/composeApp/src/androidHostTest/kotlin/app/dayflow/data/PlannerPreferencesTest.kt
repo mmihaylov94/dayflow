@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.deleteCategoryAsShown
 import app.dayflow.task.CategoryId
 import app.dayflow.task.DeleteCategoryResult
 import app.dayflow.task.RepeatRule
@@ -151,7 +152,7 @@ class PlannerPreferencesTest {
         preferences.setCategoryCollapsed(fitness, true)
         preferences.setCategoryCollapsed(events, true)
 
-        assertIs<DeleteCategoryResult.CategoryDeleted>(categories.deleteCategory(fitness, null))
+        assertIs<DeleteCategoryResult.CategoryDeleted>(categories.deleteCategoryAsShown(fitness, null))
         reopen()
 
         assertEquals(setOf(events), collapsed())
@@ -160,7 +161,7 @@ class PlannerPreferencesTest {
     @Test
     fun aRecreatedCategoryWithTheSameNameStartsExpanded() = runTest {
         preferences.setCategoryCollapsed(fitness, true)
-        categories.deleteCategory(fitness, null)
+        categories.deleteCategoryAsShown(fitness, null)
 
         categories.createCategory(CategoryId.random(), "Fitness")
 

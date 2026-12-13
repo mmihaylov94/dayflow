@@ -265,6 +265,7 @@ fun WeeklyPlannerScreen(
                             onRetryDueOverview = onRetryDueOverview,
                             rowActions = TaskRowActions(onClone = onCloneTask, onDelete = onRequestDelete),
                             onToggleDueTodayCollapsed = onToggleDueTodayCollapsed,
+                            categories = state.categories,
                         )
                     }
                 }
@@ -496,6 +497,7 @@ private fun LoadedBody(
     onRetryDueOverview: () -> Unit,
     rowActions: TaskRowActions,
     onToggleDueTodayCollapsed: () -> Unit,
+    categories: List<Category>,
 ) {
     KeepAtTopEffect(rows.firstOrNull()?.key, listState)
     RevealEffect(rows, pendingReveal, listState, snackbarClearancePx, onRevealHandled)
@@ -577,6 +579,10 @@ private fun LoadedBody(
                                 onOpenTask = onOpenTask,
                                 onSetCompleted = onSetCompleted,
                                 showsBell = showsBell(task),
+                                // Planned today and Past planned day mix categories, so each row names its own (F001 F2,
+                                // AC-CS54); the ordinary weekly rows sit under their category header and stay compact.
+                                showCategory = true,
+                                categories = categories,
                                 actions = rowActions,
                             )
                         }
@@ -892,8 +898,9 @@ private fun DueFailedRow(onRetry: () -> Unit) {
  * the wrapping title (with a small bell when [showsBell], see [hasUpcomingReminder]) and, at the trailing edge of the
  * title line, the planned day (and time) in [dateStyle] ([compactDueLabel]), which never wraps or truncates; the title wraps instead.
  * Beneath it the second line ([compactDetail]): "Past planned day" in the error colour, then "Notes" or "Checklist · 1/3". Then
- * the category's icon and name from [categories] when [showCategory] (the Backlog; "Unknown category" for an id not in
- * the catalog). [trailing] (the Backlog's Schedule) sits at the end. A
+ * the category's icon and name from [categories] when [showCategory]: on the Backlog, the overview (Planned today and Past
+ * planned day) and Search, never on the ordinary weekly rows under their category header; "Unknown category" and the
+ * default icon for an id not in the catalog. [trailing] (the Backlog's Schedule) sits at the end. A
  * completed task shows a primary checked box and a struck-through title in secondary text. The "Past planned day" wording
  * carries the meaning, so colour is never the only signal (D3).
  */
@@ -979,12 +986,20 @@ internal fun TaskRow(
             CompactTitleLine(task, due, showsBell)
             compactDetail(task, today, weekdayNames)?.let { CompactDetailLine(it) }
             if (showCategory) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.testTag(PlannerTestTags.taskRowCategory(task.id)),
+                ) {
+                    val icon = categories.categoryIcon(task.categoryId)
                     Icon(
-                        imageVector = PlannerIcons.forCategory(categories.categoryIcon(task.categoryId)),
+                        imageVector = PlannerIcons.forCategory(icon),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
+                        // Decorative (the name is read); the tag and the test-only key let device tests check the icon.
+                        modifier = Modifier
+                            .size(18.dp)
+                            .testTag(PlannerTestTags.taskRowCategoryIcon(task.id))
+                            .semantics { categoryIconKey = icon.key },
                     )
                     // Search's meta line (decisions/003): the category name ellipsizes on one line before the week
                     // or "Backlog" suffix, which never wraps; elsewhere the name wraps as before.

@@ -3,6 +3,8 @@ package app.dayflow.testing
 import app.dayflow.data.EditorDraft
 import app.dayflow.data.EditorDraftStore
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -12,9 +14,17 @@ import kotlinx.coroutines.sync.withLock
  * and inspect what was called.
  */
 class FakeEditorDraftStore(initial: EditorDraft? = null) : EditorDraftStore {
+    private val storedState = MutableStateFlow(initial)
+
     /** The stored draft, or null. */
-    var stored: EditorDraft? = initial
-        private set
+    var stored: EditorDraft?
+        get() = storedState.value
+        private set(value) {
+            storedState.value = value
+        }
+
+    /** [stored] as a flow; [FakeCategoryOperations.observeCategoryUsage] counts drafts from it. */
+    val storedFlow: StateFlow<EditorDraft?> get() = storedState
 
     private val lock = Mutex()
 

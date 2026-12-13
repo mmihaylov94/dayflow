@@ -1,5 +1,6 @@
 package app.dayflow.planner
 
+import app.dayflow.testing.deleteCategoryAsShown
 import app.dayflow.data.EditorDraft
 import app.dayflow.data.EditorDraftTab
 import app.dayflow.task.CategoryId
@@ -105,7 +106,7 @@ class WeeklyPlannerDynamicCategoriesTest {
         tasks.seed(testTask("s", category = TestCategories.SHOPPING, weekStart = thisWeek), testTask("r", category = TestCategories.RANDOM, weekStart = thisWeek))
         val vm = newViewModel()
 
-        categories.deleteCategory(TestCategories.SHOPPING.id, TestCategories.RANDOM.id)
+        categories.deleteCategoryAsShown(TestCategories.SHOPPING.id, TestCategories.RANDOM.id)
         runCurrent()
 
         assertFalse("Shopping" in vm.headerNames())

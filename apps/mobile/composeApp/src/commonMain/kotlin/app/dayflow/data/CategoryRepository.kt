@@ -99,11 +99,22 @@ class CategoryRepository internal constructor(
         if (dao.exists(id.value)) usage(id.value) else null
     }
 
-    override suspend fun deleteCategory(id: CategoryId, replacement: CategoryId?): DeleteCategoryResult = write {
+    override fun observeCategoryUsage(id: CategoryId): Flow<CategoryUsage?> =
+        database.invalidationTracker.createFlow(*USAGE_TABLES)
+            .map { categoryUsage(id) }
+            .distinctUntilChanged()
+
+    override suspend fun deleteCategory(
+        id: CategoryId,
+        confirmed: CategoryUsage,
+        replacement: CategoryId?,
+    ): DeleteCategoryResult = write {
         val all = dao.findAll()
         if (all.none { it.id == id.value }) return@write DeleteCategoryResult.NotFound
         if (all.size == 1) return@write DeleteCategoryResult.LastCategory
         val usage = usage(id.value)
+        // F001: the user confirmed [confirmed]; anything else moving with the delete needs a new confirmation.
+        if (usage != confirmed) return@write DeleteCategoryResult.ImpactChanged(usage)
         if (usage.isUsed && replacement == null) return@write DeleteCategoryResult.ReplacementRequired(usage)
         if (replacement != null && (replacement == id || all.none { it.id == replacement.value })) {
             return@write DeleteCategoryResult.ReplacementInvalid
@@ -120,7 +131,7 @@ class CategoryRepository internal constructor(
         DeleteCategoryResult.CategoryDeleted(if (replacement != null) usage else CategoryUsage.NONE, replacement)
     }
 
-    /** What refers to [id], read inside the caller's transaction. */
+    /** What refers to [id], read inside the caller's transaction; [USAGE_TABLES] lists the tables it reads. */
     private suspend fun usage(id: String): CategoryUsage = CategoryUsage(
         tasks = dao.countTasks(id),
         completedTasks = dao.countCompletedTasks(id),
@@ -150,6 +161,9 @@ class CategoryRepository internal constructor(
     private suspend fun <R> write(block: suspend () -> R): R =
         database.useWriterConnection { connection -> connection.immediateTransaction { block() } }
 }
+
+/** The tables [CategoryRepository.observeCategoryUsage] watches: every table usage counts, plus the catalog. */
+private val USAGE_TABLES = arrayOf("tasks", "task_series", "editor_draft", "categories")
 
 /** The stored row as the catalog lists it; an unknown icon key reads as the default icon. */
 internal fun CategoryEntity.toCategory(): Category =

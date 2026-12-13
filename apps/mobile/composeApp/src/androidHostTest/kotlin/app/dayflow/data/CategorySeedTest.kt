@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.deleteCategoryAsShown
 import app.dayflow.task.CategoryId
 import app.dayflow.task.DeleteCategoryResult
 import app.dayflow.testing.TestCategories
@@ -90,7 +91,7 @@ class CategorySeedTest {
     fun aDefaultDeletedAndTheFileReopenedStaysDeleted() = runTest {
         val name = databases.newName()
         val first = databases.open(name)
-        assertIs<DeleteCategoryResult.CategoryDeleted>(CategoryRepository(first, clock).deleteCategory(CategoryId("shopping"), null))
+        assertIs<DeleteCategoryResult.CategoryDeleted>(CategoryRepository(first, clock).deleteCategoryAsShown(CategoryId("shopping"), null))
         databases.close(first)
 
         val second = databases.open(name)
@@ -110,7 +111,7 @@ class CategorySeedTest {
     fun aDeletedDefaultNeverComesBackWhenTasksAreWrittenAfterTheRestart() = runTest {
         val name = databases.newName()
         val first = databases.open(name)
-        CategoryRepository(first, clock).deleteCategory(CategoryId("events"), null)
+        CategoryRepository(first, clock).deleteCategoryAsShown(CategoryId("events"), null)
         databases.close(first)
 
         val second = databases.open(name)

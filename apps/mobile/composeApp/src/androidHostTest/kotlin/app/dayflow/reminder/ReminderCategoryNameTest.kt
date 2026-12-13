@@ -1,5 +1,6 @@
 package app.dayflow.reminder
 
+import app.dayflow.testing.deleteCategoryAsShown
 import android.app.Notification
 import android.content.Intent
 import app.dayflow.data.rawExecute
@@ -64,7 +65,7 @@ class ReminderCategoryNameTest {
     @Test
     fun aCategoryDeletedWithAReplacementShowsTheReplacementName() = runTest {
         val task = h.create("Run", reminder = "2026-12-07T09:00", category = TestCategories.FITNESS)
-        h.categories.deleteCategory(TestCategories.FITNESS.id, TestCategories.EVENTS.id)
+        h.categories.deleteCategoryAsShown(TestCategories.FITNESS.id, TestCategories.EVENTS.id)
         h.clock.now = instant("2026-12-07T09:00:00Z")
 
         handleAlarm(h.reconciler, alarmIntent(task.id.value, "2026-12-07T09:00"))

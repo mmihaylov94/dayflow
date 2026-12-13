@@ -13,6 +13,9 @@ import app.dayflow.task.validateCategoryName
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
 
@@ -115,12 +118,34 @@ class FakeCategoryOperations(
     override suspend fun categoryUsage(id: CategoryId): CategoryUsage? =
         if (store.value.none { it.id == id }) null else usageOf(id)
 
-    override suspend fun deleteCategory(id: CategoryId, replacement: CategoryId?): DeleteCategoryResult {
+    /**
+     * [categoryUsage] as a flow: re-counted after every change to the catalog, [tasks]' published tasks or [drafts]'
+     * stored draft; null once [id] leaves the catalog; distinct until changed. Counts what [categoryUsage] counts.
+     */
+    override fun observeCategoryUsage(id: CategoryId): Flow<CategoryUsage?> {
+        val taskChanges: Flow<Any?> = tasks?.observeAllWithSubtaskTitles() ?: flowOf(Unit)
+        val draftChanges: Flow<Any?> = drafts?.storedFlow ?: flowOf(null)
+        return combine(store, taskChanges, draftChanges) { catalog, _, _ ->
+            if (catalog.none { it.id == id }) null else usageOf(id)
+        }.distinctUntilChanged()
+    }
+
+    /** The usage passed as `confirmed` to [deleteCategory], in call order. */
+    val confirmedUsages = mutableListOf<CategoryUsage>()
+
+    override suspend fun deleteCategory(
+        id: CategoryId,
+        confirmed: CategoryUsage,
+        replacement: CategoryId?,
+    ): DeleteCategoryResult {
         writes += "delete $id ${replacement ?: "-"}"
+        confirmedUsages += confirmed
         beforeWrite()
         if (store.value.none { it.id == id }) return DeleteCategoryResult.NotFound
         if (store.value.size == 1) return DeleteCategoryResult.LastCategory
         val usage = usageOf(id)
+        // As the repository (F001): a usage other than the confirmed one writes nothing and is returned to confirm.
+        if (usage != confirmed) return DeleteCategoryResult.ImpactChanged(usage)
         if (replacement == null) {
             if (usage.isUsed) return DeleteCategoryResult.ReplacementRequired(usage)
         } else if (replacement == id || store.value.none { it.id == replacement }) {
@@ -153,3 +178,11 @@ class FakeCategoryOperations(
     private fun renumbered(list: List<Category>): List<Category> =
         list.mapIndexed { index, category -> if (category.position == index) category else category.copy(position = index) }
 }
+
+/**
+ * Deletes [id] confirming the usage it has now (one [CategoryOperations.categoryUsage] read, [CategoryUsage.NONE] when
+ * it is gone), as a user confirming the dialog that shows the current impact. For tests whose subject is the delete's
+ * outcome rather than a stale confirmation (F001).
+ */
+suspend fun CategoryOperations.deleteCategoryAsShown(id: CategoryId, replacement: CategoryId?): DeleteCategoryResult =
+    deleteCategory(id, categoryUsage(id) ?: CategoryUsage.NONE, replacement)

@@ -402,7 +402,7 @@ Status: **implemented on the feature branch** (D-91 to D-98, P-39, P-40; schema 
 | AC-TA63 (H) | [R] Schema 10 to 11 is non-destructive: `AutoMigration(10, 11)`, `11.json` committed, `10.json` byte-identical; tasks, drafts, removed items, series, reminders, Lists and History are kept. |
 | AC-TA64 | [R] `docs/task-flow-prototype.html` was updated first and recorded before any Kotlin slice. |
 
-### Categories, search and visibility part (V2 section 3, AC-CS1 to AC-CS54)
+### Categories, search and visibility part (V2 section 3, AC-CS1 to AC-CS55)
 
 From [V2_SPEC](V2_SPEC.md) section 3 (D-99 to D-108, schema v12), designed first in the prototype (AC-CS49). [R] is a requirement, [D] an agent default for owner review (P-42). Levels: H host, D device, M manual.
 
@@ -461,10 +461,11 @@ From [V2_SPEC](V2_SPEC.md) section 3 (D-99 to D-108, schema v12), designed first
 | AC-CS51 (H) | [R] An undated reminder shows the category's current name; [D] unknown: title only. |
 | AC-CS52 (H) | [R] A search result in another week keeps the completion dialog, delete and Clone, and reopens while completed tasks are hidden. |
 | AC-CS53 (H) | [D] With Show completed off a completed parent with open subtasks hides like any completed task. |
-| AC-CS54 (H) | [R] Review and the overview rows show live category names and the catalog order. |
+| AC-CS54 (H) | [R] Planned today and Past planned day rows each show the task's current category icon and name (an unknown ID reads "Unknown category"); a rename or reassignment shows at once. The overview keeps its section 1 order (planned day, priority, time) and is not grouped or sorted by category. Review is grouped by week, then catalog position (unknown last), with live category names; ordinary Weekly rows show no category line. |
+| AC-CS55 (H) | [R] A delete confirmation that no longer matches the stored usage (tasks, completed tasks, series or drafts, from any source, with no row cap) writes nothing and returns `ImpactChanged`; the dialog shows the new impact and "The items using this category changed. Check and confirm again." and deletes only on a new tap. A category that becomes unused needs no replacement; one that becomes used needs one; a still-valid replacement is kept. |
 
 ## Release boundary
 
-V2 section 3 (AC-CS1 to AC-CS54) is a seventh change, implemented on the feature branch; its verification is recorded in the task audit 2026-12-13-v2-categories-search. Remaining: owner review of the P-42 defaults.
+V2 section 3 (AC-CS1 to AC-CS55) is a seventh change, implemented on the feature branch; its verification is recorded in the task audit 2026-12-13-v2-categories-search. Remaining: owner review of the P-42 defaults.
 
 v1 is ready when the acceptance criteria pass on Android, local persistence is verified on a device or emulator, and the user has reviewed the weekly workflow. No backend, web or AI feature is needed to meet this boundary. Milestone 1.1 is delivered; the owner's one-week trial follows it. Recorded: emulator acceptance for AC-18 to AC-33 and for AC-34 to AC-56 (except the host-only items named above). Lists (AC-57 to AC-77) are implemented as an owner-approved pre-trial addition; their verification is recorded in the task audit. Navigation, Checklists and week-bounded deadlines (AC-78 to AC-109) are implemented as a second owner-approved pre-trial change; verification is recorded in the task audit. The task flows (AC-TF1 to AC-TF44) are a third owner-requested change, implemented from the interactive prototype, and the planner shortcuts (AC-TF45 to AC-TF63) are a fourth; verification recorded so far is in the task audits. Remaining: owner review of the P-21, P-26, P-31, P-33 and P-34 defaults and of task decisions C-1 and C-4; not yet run for the task flows: API 32 and en-GB on Android 16; [TalkBack walkthrough passed on 2026-12-11](ANDROID_UI_VERIFICATION.md#talkback-walkthrough). V2 section 2 (AC-TA1 to AC-TA64) is a sixth change, implemented on the feature branch; its verification is recorded in the task audit 2026-12-12-v2-task-actions. Host tests, device acceptance classes and an emulator walkthrough are recorded; spoken TalkBack was not run. Remaining: owner review of the P-39 defaults.

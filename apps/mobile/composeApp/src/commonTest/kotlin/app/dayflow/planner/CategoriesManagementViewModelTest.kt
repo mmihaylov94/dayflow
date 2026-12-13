@@ -4,7 +4,6 @@ import app.dayflow.task.CategoryId
 import app.dayflow.testing.FakeCategoryOperations
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.testing.FakeTaskOperations
-import app.dayflow.testing.FakeTaskSearch
 import app.dayflow.testing.TestCategories
 import app.dayflow.testing.TestClock
 import app.dayflow.testing.testTask
@@ -18,6 +17,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -392,9 +392,6 @@ class CategoriesManagementViewModelTest {
         assertEquals(TestCategories.RANDOM.id, categories.categories.first().id)
     }
 
-    private fun TestScope.viewModelWithSearch(search: FakeTaskSearch) =
-        CategoriesViewModel(categories, backgroundScope, search).also { runCurrent() }
-
     @Test
     fun theCountsRefreshOnACatalogEmissionWhileTheDeleteDialogIsOpen() = runTest {
         tasks.seed(testTask("a", category = TestCategories.EVENTS, weekStart = thisWeek))
@@ -405,7 +402,8 @@ class CategoriesManagementViewModelTest {
 
         tasks.seed(testTask("b", category = TestCategories.EVENTS, weekStart = thisWeek))
         runCurrent()
-        assertEquals(1, vm.delete().usage.tasks, "no catalog or task signal reached the ViewModel yet")
+        // F001: the usage observer sees task writes directly, before any catalog emission.
+        assertEquals(2, vm.delete().usage.tasks)
         categories.renameCategory(TestCategories.RANDOM.id, "Misc")
         runCurrent()
 
@@ -413,9 +411,9 @@ class CategoriesManagementViewModelTest {
     }
 
     @Test
-    fun aTaskChangeInThatCategoryRefreshesTheCountsThroughSearch() = runTest {
+    fun aTaskChangeInThatCategoryRefreshesTheCountsThroughTheUsageObserver() = runTest {
         tasks.seed(testTask("a", category = TestCategories.EVENTS, weekStart = thisWeek))
-        val vm = viewModelWithSearch(FakeTaskSearch(tasks))
+        val vm = newViewModel()
         vm.requestDelete(TestCategories.EVENTS.id)
         runCurrent()
         assertEquals(1 to 0, vm.delete().usage.let { it.tasks to it.completedTasks })
@@ -432,7 +430,7 @@ class CategoriesManagementViewModelTest {
     @Test
     fun aChosenReplacementSurvivesARefreshAndTheDialogStaysOpen() = runTest {
         tasks.seed(testTask("a", category = TestCategories.EVENTS, weekStart = thisWeek))
-        val vm = viewModelWithSearch(FakeTaskSearch(tasks))
+        val vm = newViewModel()
         vm.requestDelete(TestCategories.EVENTS.id)
         runCurrent()
         vm.selectReplacement(TestCategories.FITNESS.id)
@@ -447,16 +445,19 @@ class CategoriesManagementViewModelTest {
     }
 
     @Test
-    fun noSearchDependencyMeansNoTaskRefreshButTheDialogStillWorks() = runTest {
+    fun aTaskChangeRefreshesTheCountsWithoutAnySearchAndShowsTheNotice() = runTest {
+        // F001 replaced the capped search watch (and its documented P-42 limit) with the repository's usage observer.
         tasks.seed(testTask("a", category = TestCategories.EVENTS, weekStart = thisWeek))
         val vm = newViewModel()
         vm.requestDelete(TestCategories.EVENTS.id)
         runCurrent()
+        assertFalse(vm.delete().impactChanged)
 
         tasks.seed(testTask("b", category = TestCategories.EVENTS, weekStart = thisWeek))
         runCurrent()
 
-        assertEquals(1, vm.delete().usage.tasks, "documented limit (P-42): the delete itself recounts in its transaction")
+        assertEquals(2, vm.delete().usage.tasks)
+        assertTrue(vm.delete().impactChanged)
     }
 
     @Test
@@ -476,10 +477,10 @@ class CategoriesManagementViewModelTest {
 
     // Repair round 2, N3: every path that closes or replaces the Delete dialog stops the usage watching.
 
-    /** Counts usage reads and live search collections, and can stall or force results. */
+    /** Counts usage reads (one-off and observed) and live usage collections, and can stall or force results. */
     private inner class Probe {
         var reads = 0
-        var activeSearches = 0
+        var activeWatches = 0
         val readGates = ArrayDeque<CompletableDeferred<Unit>>()
         var forcedDelete: app.dayflow.task.DeleteCategoryResult? = null
 
@@ -492,31 +493,28 @@ class CategoriesManagementViewModelTest {
                 return value
             }
 
-            override suspend fun deleteCategory(id: CategoryId, replacement: CategoryId?) =
-                forcedDelete ?: categories.deleteCategory(id, replacement)
-        }
-
-        val search = object : app.dayflow.data.TaskSearchOperations {
-            val inner = FakeTaskSearch(tasks)
-            override fun observeSearch(query: app.dayflow.task.TaskSearchQuery) =
-                kotlinx.coroutines.flow.flow<app.dayflow.task.TaskSearchResult> {
-                    activeSearches++
+            override fun observeCategoryUsage(id: CategoryId) =
+                kotlinx.coroutines.flow.flow<app.dayflow.task.CategoryUsage?> {
+                    activeWatches++
                     try {
-                        emitAll(inner.observeSearch(query))
+                        emitAll(categories.observeCategoryUsage(id).onEach { reads++ })
                     } finally {
-                        activeSearches--
+                        activeWatches--
                     }
                 }
+
+            override suspend fun deleteCategory(id: CategoryId, confirmed: app.dayflow.task.CategoryUsage, replacement: CategoryId?) =
+                forcedDelete ?: categories.deleteCategory(id, confirmed, replacement)
         }
     }
 
     private fun TestScope.openDeleteWithProbe(probe: Probe, category: app.dayflow.task.Category = TestCategories.EVENTS): CategoriesViewModel {
         tasks.seed(testTask("a", category = category, weekStart = thisWeek))
-        val vm = CategoriesViewModel(probe.ops, backgroundScope, probe.search).also { runCurrent() }
+        val vm = CategoriesViewModel(probe.ops, backgroundScope).also { runCurrent() }
         vm.requestDelete(category.id)
         runCurrent()
         vm.delete()
-        assertEquals(1, probe.activeSearches, "the dialog watches its category")
+        assertEquals(1, probe.activeWatches, "the dialog watches its category")
         return vm
     }
 
@@ -524,7 +522,7 @@ class CategoriesManagementViewModelTest {
         val readsBefore = probe.reads
         tasks.seed(testTask("later-${probe.reads}", category = TestCategories.EVENTS, weekStart = thisWeek))
         runCurrent()
-        assertEquals(0, probe.activeSearches, "no search collection is left running")
+        assertEquals(0, probe.activeWatches, "no usage collection is left running")
         assertEquals(readsBefore, probe.reads, "a task change in the watched category triggers no usage read")
         assertNull((vm.uiState.dialog as? CategoryDialog.Delete))
     }
@@ -578,7 +576,7 @@ class CategoriesManagementViewModelTest {
         runCurrent()
 
         assertNull(vm.uiState.dialog)
-        assertEquals(0, probe.activeSearches)
+        assertEquals(0, probe.activeWatches)
         val reads = probe.reads
         tasks.seed(testTask("after", category = TestCategories.FITNESS, weekStart = thisWeek))
         runCurrent()
@@ -594,7 +592,7 @@ class CategoriesManagementViewModelTest {
         runCurrent()
 
         assertNull(vm.uiState.dialog)
-        assertEquals(0, probe.activeSearches)
+        assertEquals(0, probe.activeWatches)
         val reads = probe.reads
         tasks.seed(testTask("x", category = TestCategories.EVENTS, weekStart = thisWeek))
         runCurrent()
@@ -607,15 +605,15 @@ class CategoriesManagementViewModelTest {
         val vm = openDeleteWithProbe(probe)
         vm.startCreate()
         runCurrent()
-        assertEquals(0, probe.activeSearches)
+        assertEquals(0, probe.activeWatches)
 
         vm.dismissDialog()
         vm.requestDelete(TestCategories.EVENTS.id)
         runCurrent()
-        assertEquals(1, probe.activeSearches)
+        assertEquals(1, probe.activeWatches)
         vm.startRename(TestCategories.RANDOM.id)
         runCurrent()
-        assertEquals(0, probe.activeSearches)
+        assertEquals(0, probe.activeWatches)
         val reads = probe.reads
         tasks.seed(testTask("y", category = TestCategories.EVENTS, weekStart = thisWeek))
         runCurrent()
@@ -623,22 +621,231 @@ class CategoriesManagementViewModelTest {
     }
 
     @Test
-    fun aStaleSlowerReadCannotOverwriteANewerOne() = runTest {
+    fun successiveChangesLandInOrderAndTheLatestStays() = runTest {
+        // F001: one ordered usage collection replaced the separate re-reads, so an older count cannot overtake a newer one.
         val probe = Probe()
         val vm = openDeleteWithProbe(probe)
         assertEquals(1, vm.delete().usage.tasks)
-        // The next read sees two tasks but is held back; the one after it sees three and finishes first.
-        val slow = CompletableDeferred<Unit>()
-        probe.readGates += slow
         tasks.seed(testTask("b", category = TestCategories.EVENTS, weekStart = thisWeek))
         runCurrent()
+        assertEquals(2, vm.delete().usage.tasks)
         tasks.seed(testTask("c", category = TestCategories.EVENTS, weekStart = thisWeek))
         runCurrent()
-        assertEquals(3, vm.delete().usage.tasks, "the newer read has landed")
 
-        slow.complete(Unit)
+        assertEquals(3, vm.delete().usage.tasks, "the newest count has landed")
+    }
+
+    // F001: a confirm sends the shown usage; a stale one keeps the dialog open with the new impact and the notice.
+
+    @Test
+    fun aStaleConfirmKeepsTheDialogOpenWithTheNewImpactUntilTheNextTap() = runTest {
+        tasks.seed(testTask("a", category = TestCategories.EVENTS, weekStart = thisWeek))
+        val vm = newViewModel()
+        vm.requestDelete(TestCategories.EVENTS.id)
+        runCurrent()
+        vm.selectReplacement(TestCategories.FITNESS.id)
+        // The observer does not see this write in time; the delete's own recount does.
+        tasks.holdEmissions = true
+        tasks.seed(testTask("b", category = TestCategories.EVENTS, weekStart = thisWeek))
+
+        vm.confirmDelete()
         runCurrent()
 
-        assertEquals(3, vm.delete().usage.tasks, "the older, slower read was cancelled and wrote nothing")
+        val dialog = vm.delete()
+        assertEquals(1, categories.confirmedUsages.single().tasks, "the shown usage was sent as confirmed")
+        assertEquals(2, dialog.usage.tasks)
+        assertTrue(dialog.impactChanged)
+        assertFalse(dialog.isDeleting)
+        assertEquals(TestCategories.FITNESS.id, dialog.replacement, "a still-valid replacement is kept")
+        assertTrue(categories.categories.any { it.id == TestCategories.EVENTS.id }, "nothing was deleted")
+
+        vm.confirmDelete()
+        runCurrent()
+
+        assertNull(vm.uiState.dialog)
+        assertTrue(categories.categories.none { it.id == TestCategories.EVENTS.id })
+    }
+
+    @Test
+    fun aCategoryThatBecomesUnusedNeedsNoReplacementAndOneThatBecomesUsedNeedsOne() = runTest {
+        tasks.seed(testTask("a", category = TestCategories.EVENTS, weekStart = thisWeek))
+        val vm = newViewModel()
+        vm.requestDelete(TestCategories.EVENTS.id)
+        runCurrent()
+        vm.selectReplacement(TestCategories.FITNESS.id)
+
+        tasks.deleteTask(app.dayflow.task.TaskId("a"), app.dayflow.task.ChangeScope.THIS_OCCURRENCE)
+        runCurrent()
+        assertFalse(vm.delete().usage.isUsed)
+        assertNull(vm.delete().replacement)
+        assertTrue(vm.delete().impactChanged)
+
+        tasks.seed(testTask("b", category = TestCategories.EVENTS, weekStart = thisWeek))
+        runCurrent()
+        assertTrue(vm.delete().usage.isUsed)
+        assertNull(vm.delete().replacement, "a replacement must be chosen again")
+        vm.confirmDelete()
+        runCurrent()
+        assertTrue(categories.confirmedUsages.isEmpty(), "Move and delete waits for a replacement")
+    }
+
+    // F001 (D024): the live observer, the in-flight delete and the renewed confirmation.
+
+    private fun draftIn(category: CategoryId) = app.dayflow.data.EditorDraft(
+        targetTaskId = null, newTaskId = app.dayflow.task.TaskId("new-1"), editorReturn = app.dayflow.data.EditorReturn.WEEK,
+        detailReturn = null, listId = null, tab = app.dayflow.data.EditorDraftTab.WEEK, viewedWeek = thisWeek, title = "Typing",
+        category = category, notes = "", contentMode = app.dayflow.task.TaskContentMode.NOTES, weekStart = thisWeek,
+        dueDate = null, repeatRule = null, weekdays = emptySet(), reminderAt = null, moreExpanded = false,
+        initialCategory = category, initialWeekStart = thisWeek, updatedAt = Instant.parse("2026-12-09T08:00:00Z"), items = emptyList(),
+    )
+
+    @Test
+    fun aDraftOnlyChangeDrivesTheLiveRefreshAndSetsTheNotice() = runTest {
+        val vm = newViewModel()
+        vm.requestDelete(TestCategories.EVENTS.id)
+        runCurrent()
+        assertFalse(vm.delete().usage.isUsed)
+        assertFalse(vm.delete().impactChanged)
+
+        drafts.save(draftIn(TestCategories.EVENTS.id))
+        runCurrent()
+
+        assertEquals(1, vm.delete().usage.drafts)
+        assertTrue(vm.delete().impactChanged)
+        assertTrue(vm.delete().usage.isUsed)
+
+        drafts.clear()
+        runCurrent()
+        assertEquals(0, vm.delete().usage.drafts, "removing the draft is seen too")
+    }
+
+    @Test
+    fun aRefreshWhileDeletingIsIgnoredAndTheDeleteAnswerDecides() = runTest {
+        tasks.seed(testTask("a", category = TestCategories.EVENTS, weekStart = thisWeek))
+        val vm = newViewModel()
+        vm.requestDelete(TestCategories.EVENTS.id)
+        runCurrent()
+        vm.selectReplacement(TestCategories.FITNESS.id)
+        val shown = vm.delete().usage
+        val gate = CompletableDeferred<Unit>()
+        categories.writeGate = gate
+
+        vm.confirmDelete()
+        runCurrent()
+        assertTrue(vm.delete().isDeleting)
+        tasks.seed(testTask("b", category = TestCategories.EVENTS, weekStart = thisWeek))
+        runCurrent()
+
+        assertEquals(shown, vm.delete().usage, "the live update is ignored while the delete runs")
+        assertFalse(vm.delete().impactChanged)
+
+        gate.complete(Unit)
+        runCurrent()
+
+        val dialog = vm.delete()
+        assertFalse(dialog.isDeleting)
+        assertEquals(2, dialog.usage.tasks, "the delete's own recount decides")
+        assertTrue(dialog.impactChanged)
+        assertTrue(categories.categories.any { it.id == TestCategories.EVENTS.id }, "nothing was deleted")
+        assertEquals(listOf(shown), categories.confirmedUsages)
+    }
+
+    @Test
+    fun aRenewedConfirmationSendsTheNewUsageAsConfirmed() = runTest {
+        tasks.seed(testTask("a", category = TestCategories.EVENTS, weekStart = thisWeek))
+        val vm = newViewModel()
+        vm.requestDelete(TestCategories.EVENTS.id)
+        runCurrent()
+        vm.selectReplacement(TestCategories.FITNESS.id)
+        tasks.holdEmissions = true
+        tasks.seed(testTask("b", category = TestCategories.EVENTS, weekStart = thisWeek))
+        vm.confirmDelete()
+        runCurrent()
+        assertTrue(vm.delete().impactChanged)
+
+        vm.confirmDelete()
+        runCurrent()
+
+        assertEquals(listOf(1, 2), categories.confirmedUsages.map { it.tasks }, "the second tap confirms what the dialog then showed")
+        assertNull(vm.uiState.dialog)
+    }
+
+    @Test
+    fun anEmissionAfterTheDialogClosedNeverReopensIt() = runTest {
+        val probe = Probe()
+        val vm = openDeleteWithProbe(probe)
+        vm.selectReplacement(TestCategories.FITNESS.id)
+        vm.confirmDelete()
+        runCurrent()
+        assertNull(vm.uiState.dialog)
+
+        tasks.seed(testTask("z", category = TestCategories.EVENTS, weekStart = thisWeek))
+        drafts.save(draftIn(TestCategories.EVENTS.id))
+        runCurrent()
+
+        assertNull(vm.uiState.dialog)
+        assertEquals(0, probe.activeWatches)
+    }
+
+    // F001 repair 1, Minor 1: an emission that arrives while the delete is in flight is applied after its answer.
+
+    @Test
+    fun aChangeObservedDuringAFailedDeleteShowsAfterTheFailureWithTheNotice() = runTest {
+        tasks.seed(testTask("a", category = TestCategories.EVENTS, weekStart = thisWeek))
+        val vm = newViewModel()
+        vm.requestDelete(TestCategories.EVENTS.id)
+        runCurrent()
+        vm.selectReplacement(TestCategories.FITNESS.id)
+        val gate = CompletableDeferred<Unit>()
+        categories.writeGate = gate
+
+        vm.confirmDelete()
+        runCurrent()
+        tasks.seed(testTask("b", category = TestCategories.EVENTS, weekStart = thisWeek))
+        runCurrent()
+        assertEquals(1, vm.delete().usage.tasks, "not applied while the delete is in flight")
+        categories.writeFailures += IllegalStateException("disk")
+        gate.complete(Unit)
+        runCurrent()
+
+        val dialog = vm.delete()
+        assertEquals(2, dialog.usage.tasks)
+        assertTrue(dialog.impactChanged)
+        assertTrue(dialog.failed, "the failure still shows")
+        assertFalse(dialog.isDeleting)
+        assertEquals(TestCategories.FITNESS.id, dialog.replacement)
+    }
+
+    @Test
+    fun anImpactChangedAnswerOlderThanAnInFlightEmissionShowsTheEmission() = runTest {
+        tasks.seed(testTask("a", category = TestCategories.EVENTS, weekStart = thisWeek))
+        val answerGate = CompletableDeferred<Unit>()
+        val ops = object : app.dayflow.data.CategoryOperations by categories {
+            override suspend fun deleteCategory(id: CategoryId, confirmed: app.dayflow.task.CategoryUsage, replacement: CategoryId?) =
+                categories.deleteCategory(id, confirmed, replacement).also { answerGate.await() }
+        }
+        val vm = CategoriesViewModel(ops, backgroundScope).also { runCurrent() }
+        vm.requestDelete(TestCategories.EVENTS.id)
+        runCurrent()
+        vm.selectReplacement(TestCategories.FITNESS.id)
+        // The delete's recount sees two tasks; the observer does not see "b" yet.
+        tasks.holdEmissions = true
+        tasks.seed(testTask("b", category = TestCategories.EVENTS, weekStart = thisWeek))
+
+        vm.confirmDelete()
+        runCurrent()
+        // After the recount and before the answer lands, a third task commits and the observer sees it.
+        tasks.seed(testTask("c", category = TestCategories.EVENTS, weekStart = thisWeek))
+        tasks.holdEmissions = false
+        runCurrent()
+        assertTrue(vm.delete().isDeleting)
+        answerGate.complete(Unit)
+        runCurrent()
+
+        val dialog = vm.delete()
+        assertEquals(3, dialog.usage.tasks, "the newer emission wins over the answer's recount of 2")
+        assertTrue(dialog.impactChanged)
+        assertFalse(dialog.isDeleting)
+        assertTrue(categories.categories.any { it.id == TestCategories.EVENTS.id }, "nothing was deleted")
     }
 }

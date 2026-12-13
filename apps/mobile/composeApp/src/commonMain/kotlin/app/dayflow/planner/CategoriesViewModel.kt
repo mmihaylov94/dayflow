@@ -6,12 +6,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.dayflow.data.CategoryOperations
-import app.dayflow.data.TaskSearchOperations
-import app.dayflow.task.CompletionFilter
-import app.dayflow.task.PlannedDayFilter
-import app.dayflow.task.SchedulingFilter
-import app.dayflow.task.TaskSearchQuery
-import kotlinx.coroutines.flow.drop
 import app.dayflow.task.CATEGORY_NAME_MAX_CODE_POINTS
 import app.dayflow.task.Category
 import app.dayflow.task.CategoryId
@@ -55,7 +49,9 @@ sealed interface CategoryDialog {
     /**
      * Delete [category]: unused ([usage] not used) asks "Delete “X”?"; used lists the impact and the other categories with
      * none preselected, and "Move and delete" waits for [replacement] (AC-CS6, AC-CS8). [failed] shows "Couldn't
-     * delete. Try again.".
+     * delete. Try again.". [usage] is the latest observed usage and is what a confirm sends as confirmed;
+     * [impactChanged] shows "The items using this category changed. Check and confirm again." after it changed while
+     * the dialog was open or the delete answered [DeleteCategoryResult.ImpactChanged] (F001).
      */
     data class Delete(
         val category: Category,
@@ -63,6 +59,7 @@ sealed interface CategoryDialog {
         val replacement: CategoryId? = null,
         val isDeleting: Boolean = false,
         val failed: Boolean = false,
+        val impactChanged: Boolean = false,
     ) : CategoryDialog
 }
 
@@ -94,7 +91,6 @@ fun CategoryDialog.Edit.liveError(): CategoryNameError? =
 class CategoriesViewModel(
     private val categories: CategoryOperations,
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    private val search: TaskSearchOperations? = null,
 ) : ViewModel(coroutineScope) {
 
     var uiState: CategoriesUiState by mutableStateOf(CategoriesUiState())
@@ -103,11 +99,17 @@ class CategoriesViewModel(
     private var nextMessageId = 1L
     private var observer: Job? = null
 
-    /** Re-reads the open delete dialog's usage while it shows (plan section 6, repair round 1 Minor 5). */
+    /** Collects the open delete dialog's usage while it shows ([CategoryOperations.observeCategoryUsage], F001). */
     private var usageWatcher: Job? = null
 
-    /** The latest usage re-read; a newer one cancels it, so an older count never overwrites a newer one (N3). */
-    private var usageRefresh: Job? = null
+    /**
+     * The latest usage [usageWatcher] emitted, recorded even while a delete is in flight (when it is not applied), so the
+     * dialog can catch up after the answer (F001 repair 1, Minor 1). Null when nothing was observed or the watch stopped.
+     */
+    private var latestUsage: CategoryUsage? = null
+
+    /** Counts [latestUsage] updates, so a delete answer can tell whether one arrived while it was in flight. */
+    private var usageEmissions = 0L
 
     init {
         observe()
@@ -130,8 +132,6 @@ class CategoriesViewModel(
                         uiState = uiState.copy(dialog = null)
                         stopUsageWatch()
                         post(PlannerText.CATEGORY_GONE_SHORT)
-                    } else if (dialog is CategoryDialog.Delete) {
-                        refreshUsage(dialog.category.id)
                     }
                 }
             } catch (e: CancellationException) {
@@ -287,59 +287,64 @@ class CategoriesViewModel(
         }
     }
 
-    /** Stops re-reading usage; called on every path that closes or replaces the Delete dialog (N3). */
+    /** Stops observing usage; called on every path that closes or replaces the Delete dialog (N3, F001). */
     private fun stopUsageWatch() {
         usageWatcher?.cancel()
         usageWatcher = null
-        usageRefresh?.cancel()
-        usageRefresh = null
+        latestUsage = null
     }
 
     /**
-     * While the delete dialog for [id] shows, every change to the tasks in that category (observed through [search],
-     * which emits on task writes) re-reads its usage, so the impact counts stay current. Catalog emissions re-read it
-     * too ([observe]). Series and draft changes alone are not observed, and the change signal is a search capped at
-     * 300 rows, so a change beyond the first 300 tasks of the category does not refresh the shown counts either; the
-     * repository recomputes the usage inside the delete transaction and answers a changed one with
-     * [DeleteCategoryResult.ReplacementRequired].
+     * While the delete dialog for [id] shows, collects its usage from the repository, which emits after every committed
+     * change to tasks, series, the stored draft or the catalog, with no row cap (F001). A changed usage replaces the
+     * shown one and shows the impact notice. Every emission is recorded in [latestUsage]; while a delete is in flight
+     * it is not applied, and the delete's answer applies it ([settleAfterDelete]). Null (the category is gone) is handled
+     * by the catalog observer, which closes the dialog.
      */
     private fun watchUsage(id: CategoryId) {
         usageWatcher?.cancel()
-        val source = search ?: return
+        latestUsage = null
         usageWatcher = viewModelScope.launch {
-            val query = TaskSearchQuery(
-                text = "",
-                categories = setOf(id),
-                priorities = emptySet(),
-                status = CompletionFilter.ALL,
-                scheduling = SchedulingFilter.All,
-                plannedDay = PlannedDayFilter.ANY,
-            )
             try {
-                source.observeSearch(query).drop(1).collect { refreshUsage(id) }
+                categories.observeCategoryUsage(id).collect { usage ->
+                    if (usage == null) return@collect
+                    latestUsage = usage
+                    usageEmissions++
+                    val dialog = uiState.dialog as? CategoryDialog.Delete ?: return@collect
+                    if (dialog.category.id != id || dialog.isDeleting || dialog.usage == usage) return@collect
+                    uiState = uiState.copy(dialog = dialog.withChangedUsage(usage))
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Kept: the counts shown stay; the delete still recomputes them.
+                // Kept: the counts shown stay; the delete still compares them with the stored usage.
             }
         }
     }
 
-    private fun refreshUsage(id: CategoryId) {
-        usageRefresh?.cancel()
-        usageRefresh = viewModelScope.launch {
-            val usage = try {
-                categories.categoryUsage(id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                return@launch
-            } ?: return@launch
-            val dialog = uiState.dialog as? CategoryDialog.Delete ?: return@launch
-            if (dialog.category.id != id || dialog.isDeleting || dialog.usage == usage) return@launch
-            // A replacement chosen for a used category stays chosen; one that is no longer needed is kept harmlessly.
-            uiState = uiState.copy(dialog = dialog.copy(usage = usage))
-        }
+    /**
+     * The dialog showing [usage] with the impact notice (F001). A used category keeps a replacement that is still in the
+     * catalog; an unused one needs none, so the choice is dropped and a later use asks for it again.
+     */
+    private fun CategoryDialog.Delete.withChangedUsage(usage: CategoryUsage): CategoryDialog.Delete {
+        val stillValid = replacement?.takeIf { r -> r != category.id && uiState.categories?.any { it.id == r } == true }
+        return copy(
+            usage = usage,
+            replacement = if (usage.isUsed) stillValid else null,
+            isDeleting = false,
+            failed = false,
+            impactChanged = true,
+        )
+    }
+
+    /**
+     * [dialog], restored after a delete answer that leaves it open, caught up with the latest observed usage when that
+     * differs from the usage it shows (F001 repair 1, Minor 1). [failed] keeps "Couldn't delete. Try again." showing.
+     */
+    private fun settleAfterDelete(dialog: CategoryDialog.Delete, failed: Boolean): CategoryDialog.Delete {
+        val latest = latestUsage
+        val settled = if (latest != null && latest != dialog.usage) dialog.withChangedUsage(latest) else dialog
+        return settled.copy(isDeleting = false, failed = failed)
     }
 
     fun selectReplacement(id: CategoryId) {
@@ -352,18 +357,24 @@ class CategoriesViewModel(
     fun confirmDelete() {
         val dialog = uiState.dialog as? CategoryDialog.Delete ?: return
         if (dialog.isDeleting || (dialog.usage.isUsed && dialog.replacement == null)) return
-        uiState = uiState.copy(dialog = dialog.copy(isDeleting = true, failed = false))
+        uiState = uiState.copy(dialog = dialog.copy(isDeleting = true, failed = false, impactChanged = false))
         val replacementName = dialog.replacement?.let { r -> uiState.categories?.firstOrNull { it.id == r }?.name }
+        val emissionsAtConfirm = usageEmissions
         viewModelScope.launch {
             val result = try {
-                categories.deleteCategory(dialog.category.id, if (dialog.usage.isUsed) dialog.replacement else null)
+                // The usage shown is the usage confirmed; the repository refuses the delete if it changed (F001).
+                categories.deleteCategory(
+                    dialog.category.id,
+                    confirmed = dialog.usage,
+                    replacement = if (dialog.usage.isUsed) dialog.replacement else null,
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 null
             }
             when (result) {
-                null -> uiState = uiState.copy(dialog = dialog.copy(isDeleting = false, failed = true))
+                null -> uiState = uiState.copy(dialog = settleAfterDelete(dialog, failed = true))
                 is DeleteCategoryResult.CategoryDeleted -> {
                     uiState = uiState.copy(dialog = null)
                     stopUsageWatch()
@@ -379,11 +390,22 @@ class CategoriesViewModel(
                     uiState = uiState.copy(dialog = CategoryDialog.LastCategory)
                     stopUsageWatch()
                 }
-                // Usage changed since the dialog opened: ask again with the new impact.
+                // What uses the category changed since it was shown: nothing was written; show it and ask again. An
+                // emission that arrived while the delete was in flight is at least as new as the answer's recount for
+                // the dialog's purpose: any later commit emits again, so preferring it never leaves the dialog stale.
+                is DeleteCategoryResult.ImpactChanged -> {
+                    val newer = latestUsage?.takeIf { usageEmissions != emissionsAtConfirm && it != dialog.usage }
+                        ?: result.usage
+                    uiState = uiState.copy(dialog = dialog.withChangedUsage(newer))
+                }
+                // Defensive (Nit 4): confirm requires a replacement for a used category and the impact check runs
+                // first, so the ViewModel cannot reach this; kept so every answer is handled.
                 is DeleteCategoryResult.ReplacementRequired ->
-                    uiState = uiState.copy(dialog = dialog.copy(usage = result.usage, isDeleting = false, replacement = null))
+                    uiState = uiState.copy(
+                        dialog = settleAfterDelete(dialog.copy(usage = result.usage, replacement = null), failed = false),
+                    )
                 DeleteCategoryResult.ReplacementInvalid ->
-                    uiState = uiState.copy(dialog = dialog.copy(isDeleting = false, replacement = null, failed = true))
+                    uiState = uiState.copy(dialog = settleAfterDelete(dialog.copy(replacement = null), failed = true))
                 DeleteCategoryResult.NotFound -> {
                     uiState = uiState.copy(dialog = null)
                     stopUsageWatch()

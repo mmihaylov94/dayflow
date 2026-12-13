@@ -47,10 +47,21 @@ interface CategoryOperations {
     suspend fun categoryUsage(id: CategoryId): CategoryUsage?
 
     /**
-     * Deletes [id] in one write transaction (AC-CS9): refused when it is the last category, when something refers to
-     * it and [replacement] is null, or when [replacement] is [id] or unknown, writing nothing. Otherwise every task,
-     * series and stored draft reference (current and initial category) moves to [replacement], its collapse row is
-     * removed, the category is deleted and the positions are renumbered 0..n-1; a failure rolls everything back.
+     * [categoryUsage] of [id] as a Flow: emits on collection and after every committed change to anything it counts
+     * (tasks, series, the stored draft) or to the catalog, without a row cap; null once no category has [id]. Distinct
+     * until changed. The Delete dialog collects it while it is open (F001).
      */
-    suspend fun deleteCategory(id: CategoryId, replacement: CategoryId?): DeleteCategoryResult
+    fun observeCategoryUsage(id: CategoryId): Flow<CategoryUsage?>
+
+    /**
+     * Deletes [id] in one write transaction (AC-CS9), checking in this order and writing nothing when refused: no
+     * category has [id] ([DeleteCategoryResult.NotFound]); it is the last category ([DeleteCategoryResult.LastCategory]);
+     * the usage recomputed in the transaction differs in any field from [confirmed], the usage the user confirmed
+     * ([DeleteCategoryResult.ImpactChanged] with the current usage); something refers to it and [replacement] is null
+     * ([DeleteCategoryResult.ReplacementRequired]); [replacement] is [id] or unknown
+     * ([DeleteCategoryResult.ReplacementInvalid]). Otherwise every task, series and stored draft reference (current and
+     * initial category) moves to [replacement], its collapse row is removed, the category is deleted and the positions
+     * are renumbered 0..n-1; a failure rolls everything back.
+     */
+    suspend fun deleteCategory(id: CategoryId, confirmed: CategoryUsage, replacement: CategoryId?): DeleteCategoryResult
 }

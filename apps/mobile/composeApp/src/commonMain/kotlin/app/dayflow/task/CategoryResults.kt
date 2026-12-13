@@ -49,6 +49,12 @@ sealed interface DeleteCategoryResult {
     /** It is the only category; nothing written (AC-CS7). */
     data object LastCategory : DeleteCategoryResult
 
+    /**
+     * What refers to it now differs, in any field, from the usage the caller confirmed; nothing written. [usage] is the
+     * current usage, to show and confirm again (F001).
+     */
+    data class ImpactChanged(val usage: CategoryUsage) : DeleteCategoryResult
+
     /** Something refers to it and no replacement was given; nothing written (AC-CS8). */
     data class ReplacementRequired(val usage: CategoryUsage) : DeleteCategoryResult
 

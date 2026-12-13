@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.testing.deleteCategoryAsShown
 import app.dayflow.lists.ItemScheduled
 import app.dayflow.lists.ListKind
 import app.dayflow.task.CategoryId
@@ -147,7 +148,7 @@ class CategoryDeleteReassignTest {
     fun anUnusedCategoryIsDeletedWithoutAReplacementAndTheRestAreRenumbered() = runTest {
         val before = dumpAll()
 
-        val result = categories.deleteCategory(CategoryId("shopping"), null)
+        val result = categories.deleteCategoryAsShown(CategoryId("shopping"), null)
 
         assertEquals(DeleteCategoryResult.CategoryDeleted(CategoryUsage.NONE, null), result)
         assertEquals(listOf("work_tasks", "personal_development", "fitness", "events", "random"), categories.observeCategories().first().map { it.id.value })
@@ -157,7 +158,7 @@ class CategoryDeleteReassignTest {
 
     @Test
     fun anUnusedCategoryDeletedWithAReplacementReportsNoUsage() = runTest {
-        val result = categories.deleteCategory(CategoryId("shopping"), random)
+        val result = categories.deleteCategoryAsShown(CategoryId("shopping"), random)
 
         assertEquals(DeleteCategoryResult.CategoryDeleted(CategoryUsage.NONE, random), result)
     }
@@ -165,12 +166,12 @@ class CategoryDeleteReassignTest {
     @Test
     fun theLastCategoryIsRefusedWhateverTheReplacement() = runTest {
         listOf("work_tasks", "personal_development", "fitness", "events", "shopping").forEach {
-            assertIs<DeleteCategoryResult.CategoryDeleted>(categories.deleteCategory(CategoryId(it), null))
+            assertIs<DeleteCategoryResult.CategoryDeleted>(categories.deleteCategoryAsShown(CategoryId(it), null))
         }
         val before = database.rawRows("SELECT * FROM categories")
 
-        assertEquals(DeleteCategoryResult.LastCategory, categories.deleteCategory(random, null))
-        assertEquals(DeleteCategoryResult.LastCategory, categories.deleteCategory(random, CategoryId("anything")))
+        assertEquals(DeleteCategoryResult.LastCategory, categories.deleteCategoryAsShown(random, null))
+        assertEquals(DeleteCategoryResult.LastCategory, categories.deleteCategoryAsShown(random, CategoryId("anything")))
 
         assertEquals(before, database.rawRows("SELECT * FROM categories"))
     }
@@ -179,10 +180,10 @@ class CategoryDeleteReassignTest {
     fun theLastCategoryIsRefusedEvenWhenTasksUseIt() = runTest {
         harness.create(harness.draft(title = "Only", categoryId = "random"))
         listOf("work_tasks", "personal_development", "fitness", "events", "shopping").forEach {
-            categories.deleteCategory(CategoryId(it), null)
+            categories.deleteCategoryAsShown(CategoryId(it), null)
         }
 
-        assertEquals(DeleteCategoryResult.LastCategory, categories.deleteCategory(random, null))
+        assertEquals(DeleteCategoryResult.LastCategory, categories.deleteCategoryAsShown(random, null))
         assertEquals(1, database.count("categories"))
     }
 
@@ -194,7 +195,7 @@ class CategoryDeleteReassignTest {
         val categoriesBefore = database.rawRows("SELECT * FROM categories")
         val storedTasks = database.rawRows("SELECT COUNT(*) FROM tasks WHERE category_id = 'fitness'").single().single()!!.toInt()
 
-        val result = assertIs<DeleteCategoryResult.ReplacementRequired>(categories.deleteCategory(fitness, null))
+        val result = assertIs<DeleteCategoryResult.ReplacementRequired>(categories.deleteCategoryAsShown(fitness, null))
 
         assertEquals(CategoryUsage(tasks = storedTasks, completedTasks = 1, series = 1, drafts = 1), result.usage)
         assertTrue(result.usage.isUsed)
@@ -222,8 +223,8 @@ class CategoryDeleteReassignTest {
         val before = dumpAll()
         val categoriesBefore = database.rawRows("SELECT * FROM categories")
 
-        assertEquals(DeleteCategoryResult.ReplacementInvalid, categories.deleteCategory(fitness, fitness), "itself")
-        assertEquals(DeleteCategoryResult.ReplacementInvalid, categories.deleteCategory(fitness, CategoryId("missing")), "not in the catalog")
+        assertEquals(DeleteCategoryResult.ReplacementInvalid, categories.deleteCategoryAsShown(fitness, fitness), "itself")
+        assertEquals(DeleteCategoryResult.ReplacementInvalid, categories.deleteCategoryAsShown(fitness, CategoryId("missing")), "not in the catalog")
 
         assertEquals(before, dumpAll())
         assertEquals(categoriesBefore, database.rawRows("SELECT * FROM categories"))
@@ -231,7 +232,7 @@ class CategoryDeleteReassignTest {
 
     @Test
     fun deletingAnUnknownCategoryIsNotFound() = runTest {
-        assertEquals(DeleteCategoryResult.NotFound, categories.deleteCategory(CategoryId("missing"), random))
+        assertEquals(DeleteCategoryResult.NotFound, categories.deleteCategoryAsShown(CategoryId("missing"), random))
         assertEquals(6, database.count("categories"))
     }
 
@@ -242,7 +243,7 @@ class CategoryDeleteReassignTest {
         val before = dumpAll()
         val usage = assertNotNull(categories.categoryUsage(fitness))
 
-        val result = categories.deleteCategory(fitness, random)
+        val result = categories.deleteCategoryAsShown(fitness, random)
 
         assertEquals(DeleteCategoryResult.CategoryDeleted(usage, random), result)
         assertEquals(remapped(before, "fitness", "random"), dumpAll(), "only category columns changed; ids, times, completion, rules and links stay")
@@ -260,7 +261,7 @@ class CategoryDeleteReassignTest {
         val tasks = populate().filterKeys { it != "other" }.mapValues { (_, task) -> assertNotNull(harness.repository.getTask(task.id)) }
         harness.clock.advanceBy(60.minutes)
 
-        categories.deleteCategory(fitness, events)
+        categories.deleteCategoryAsShown(fitness, events)
 
         tasks.forEach { (key, task) ->
             val after = assertNotNull(harness.repository.getTask(task.id), key)
@@ -275,7 +276,7 @@ class CategoryDeleteReassignTest {
         val draft = editDraft(tasks.getValue("weekly"))
         store.save(draft)
 
-        categories.deleteCategory(fitness, random)
+        categories.deleteCategoryAsShown(fitness, random)
 
         assertEquals(draft.copy(category = random, initialCategory = random), store.load())
     }
@@ -289,7 +290,7 @@ class CategoryDeleteReassignTest {
         val usage = assertNotNull(categories.categoryUsage(fitness))
         assertEquals(1, usage.drafts)
 
-        categories.deleteCategory(fitness, random)
+        categories.deleteCategoryAsShown(fitness, random)
 
         assertEquals(draft.copy(category = events, initialCategory = random), store.load())
     }
@@ -305,7 +306,7 @@ class CategoryDeleteReassignTest {
         )
         store.save(clone)
 
-        categories.deleteCategory(fitness, random)
+        categories.deleteCategoryAsShown(fitness, random)
 
         val loaded = assertNotNull(store.load())
         assertEquals(clone.copy(category = random, initialCategory = random), loaded)
@@ -334,7 +335,7 @@ class CategoryDeleteReassignTest {
         )
         store.save(conversion)
 
-        categories.deleteCategory(fitness, events)
+        categories.deleteCategoryAsShown(fitness, events)
 
         assertEquals(conversion.copy(category = events, initialCategory = events), store.load())
     }
@@ -348,7 +349,7 @@ class CategoryDeleteReassignTest {
         val before = dump("editor_draft")
 
         val usage = assertNotNull(categories.categoryUsage(fitness))
-        categories.deleteCategory(fitness, random)
+        categories.deleteCategoryAsShown(fitness, random)
 
         assertEquals(0, usage.drafts)
         assertEquals(before, dump("editor_draft"))
@@ -361,7 +362,7 @@ class CategoryDeleteReassignTest {
         preferences.setCategoryCollapsed(random, true)
         preferences.setCategoryCollapsed(events, true)
 
-        categories.deleteCategory(fitness, random)
+        categories.deleteCategoryAsShown(fitness, random)
 
         assertEquals(setOf(random, events), preferences.observeCollapsedCategories().first())
         assertEquals(0, database.rawRows("SELECT 1 FROM collapsed_categories WHERE category_id = 'fitness'").size)
@@ -371,7 +372,7 @@ class CategoryDeleteReassignTest {
     fun deletingAnUnusedCategoryRemovesItsCollapseRow() = runTest {
         RoomPlannerPreferences(database).setCategoryCollapsed(CategoryId("shopping"), true)
 
-        categories.deleteCategory(CategoryId("shopping"), null)
+        categories.deleteCategoryAsShown(CategoryId("shopping"), null)
 
         assertEquals(0, database.count("collapsed_categories"))
     }
@@ -388,7 +389,7 @@ class CategoryDeleteReassignTest {
             "CREATE TRIGGER fail_category_delete BEFORE DELETE ON categories BEGIN SELECT RAISE(ABORT, 'forced failure'); END",
         )
 
-        assertFails { categories.deleteCategory(fitness, random) }
+        assertFails { categories.deleteCategoryAsShown(fitness, random) }
 
         assertEquals(before, dumpAll(), "the reassignments before the failing delete were rolled back")
         assertEquals(categoriesBefore, database.rawRows("SELECT * FROM categories ORDER BY id"))
@@ -404,7 +405,7 @@ class CategoryDeleteReassignTest {
             "CREATE TRIGGER fail_position BEFORE UPDATE OF position ON categories BEGIN SELECT RAISE(ABORT, 'forced failure'); END",
         )
 
-        assertFails { categories.deleteCategory(fitness, random) }
+        assertFails { categories.deleteCategoryAsShown(fitness, random) }
 
         assertEquals(before, dumpAll())
         assertEquals(categoriesBefore, database.rawRows("SELECT * FROM categories ORDER BY id"))
@@ -416,7 +417,7 @@ class CategoryDeleteReassignTest {
         val seriesId = assertNotNull(tasks.getValue("series").occurrence).seriesId.value
         val rowsBefore = database.rawRows("SELECT id FROM tasks WHERE series_id = '$seriesId'").size
 
-        categories.deleteCategory(fitness, events)
+        categories.deleteCategoryAsShown(fitness, events)
         harness.prepare("2026-12-07", "2026-12-27")
 
         val after = database.rawRows("SELECT category_id FROM tasks WHERE series_id = '$seriesId'").map { it.single() }
@@ -428,7 +429,7 @@ class CategoryDeleteReassignTest {
     @Test
     fun afterTheDeleteTasksCannotBeCreatedEditedOrScheduledInTheDeletedCategory() = runTest {
         val tasks = populate()
-        categories.deleteCategory(fitness, random)
+        categories.deleteCategoryAsShown(fitness, random)
         val lists = ListRepository(database, harness.clock)
         val list = assertIs<app.dayflow.lists.ListCreated>(lists.createList("More", ListKind.LIST)).list
         val item = assertIs<app.dayflow.lists.ItemAdded>(lists.addItem(list.id, "Pilates")).item
@@ -444,5 +445,50 @@ class CategoryDeleteReassignTest {
         assertEquals(listOf(TaskInputError.CategoryUnknown(fitness)), assertIs<TaskInputRejected>(created).errors)
         assertEquals(listOf(TaskInputError.CategoryUnknown(fitness)), assertIs<TaskInputRejected>(edited).errors)
         assertEquals(app.dayflow.lists.CategoryUnknown(item.id, fitness), scheduled)
+    }
+
+    // F001: the delete carries the usage the user confirmed and refuses a stale one.
+
+    @Test
+    fun aStaleConfirmationWithAReplacementWritesNothingAndReturnsTheCurrentUsage() = runTest {
+        populate()
+        val confirmed = assertNotNull(categories.categoryUsage(fitness))
+        harness.create(fitnessDraft("Added after the dialog opened"))
+        val before = dumpAll()
+        val categoriesBefore = database.rawRows("SELECT * FROM categories ORDER BY id")
+
+        val result = categories.deleteCategory(fitness, confirmed, random)
+
+        val changed = assertIs<DeleteCategoryResult.ImpactChanged>(result)
+        assertEquals(confirmed.copy(tasks = confirmed.tasks + 1), changed.usage)
+        assertEquals(before, dumpAll(), "nothing was reassigned")
+        assertEquals(categoriesBefore, database.rawRows("SELECT * FROM categories ORDER BY id"))
+
+        assertIs<DeleteCategoryResult.CategoryDeleted>(categories.deleteCategory(fitness, changed.usage, random))
+    }
+
+    @Test
+    fun aDraftOnlyChangeIsCaughtByTheDeleteAndSeenByTheObserver() = runTest {
+        harness.create(harness.draft(title = "Unrelated", categoryId = "events"))
+        val confirmed = assertNotNull(categories.categoryUsage(fitness))
+        assertEquals(CategoryUsage.NONE, confirmed)
+        val target = harness.create(harness.draft(title = "Other", categoryId = "events"))
+        val usageBefore = categories.observeCategoryUsage(fitness).first()
+        RoomEditorDraftStore(database).save(editDraft(target, category = fitness, initial = events))
+
+        assertEquals(CategoryUsage.NONE.copy(drafts = 1), categories.observeCategoryUsage(fitness).first())
+        assertEquals(CategoryUsage.NONE, usageBefore)
+        assertEquals(
+            DeleteCategoryResult.ImpactChanged(CategoryUsage.NONE.copy(drafts = 1)),
+            categories.deleteCategory(fitness, confirmed, null),
+        )
+        assertEquals(1, database.rawRows("SELECT id FROM categories WHERE id = 'fitness'").size)
+    }
+
+    @Test
+    fun theUsageObserverEmitsNullOnceTheCategoryIsGone() = runTest {
+        categories.deleteCategoryAsShown(fitness, null)
+
+        assertEquals(null, categories.observeCategoryUsage(fitness).first())
     }
 }

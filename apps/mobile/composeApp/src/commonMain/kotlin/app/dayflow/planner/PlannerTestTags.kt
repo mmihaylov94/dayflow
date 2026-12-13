@@ -1,5 +1,7 @@
 package app.dayflow.planner
 
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import app.dayflow.task.ChecklistItemId
 import kotlinx.datetime.LocalDate
 
@@ -77,6 +79,15 @@ object PlannerTestTags {
     /** A Categories row. */
     fun categoryRow(id: app.dayflow.task.CategoryId) = "categoryRow:${id.value}"
 
+    /** The Delete dialog's "The items using this category changed" notice (F001). */
+    const val CATEGORY_IMPACT_CHANGED = "categoryImpactChanged"
+
+    /** A task row's category line (icon and name), shown on the Backlog, the overview and search results (F001 F2). */
+    fun taskRowCategory(id: app.dayflow.task.TaskId) = "taskRowCategory:${id.value}"
+
+    /** The icon in a task row's category line; it carries [CategoryIconKey] (F001 repair 1, Minor 3). */
+    fun taskRowCategoryIcon(id: app.dayflow.task.TaskId) = "taskRowCategoryIcon:${id.value}"
+
     /** A task row's body (tap opens details, long-press opens the task menu). */
     fun taskRowBody(id: app.dayflow.task.TaskId) = "taskRowBody:${id.value}"
 
@@ -95,3 +106,12 @@ object PlannerTestTags {
     /** A date calendar day button. */
     fun dateDay(date: LocalDate) = "dateDay:$date"
 }
+
+/**
+ * The key of the category icon a node draws ([app.dayflow.task.CategoryIcon.key]), for tests only: accessibility
+ * services do not read custom semantics properties, and the category name next to the icon is already spoken.
+ */
+val CategoryIconKey = SemanticsPropertyKey<String>("CategoryIconKey")
+
+/** Sets [CategoryIconKey]. */
+var SemanticsPropertyReceiver.categoryIconKey by CategoryIconKey

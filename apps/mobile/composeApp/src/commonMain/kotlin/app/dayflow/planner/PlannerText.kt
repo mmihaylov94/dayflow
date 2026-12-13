@@ -133,6 +133,9 @@ object PlannerText {
     const val KEEP_ONE_CATEGORY = "Keep at least one category."
     const val MOVE_AND_DELETE = "Move and delete"
     const val CATEGORY_DELETE_FAILED = "Couldn't delete. Try again."
+
+    /** In the Delete dialog when what uses the category changed after it opened (F001); a new tap is needed. */
+    const val CATEGORY_IMPACT_CHANGED = "The items using this category changed. Check and confirm again."
     const val CATEGORY_GONE_SHORT = "This category no longer exists."
     const val CATEGORIES_LOAD_FAILED = "Couldn't load categories."
     const val CREATE = "Create"
