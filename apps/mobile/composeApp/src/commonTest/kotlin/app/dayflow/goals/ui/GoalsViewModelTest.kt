@@ -8,6 +8,7 @@ import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
 import app.dayflow.testing.testGoal
 import app.dayflow.testing.testTask
+import app.dayflow.task.ChangeScope
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
 import kotlin.test.Test
@@ -248,26 +249,309 @@ class GoalsViewModelTest {
         assertTrue(vm.uiState.pendingLinks.isEmpty())
     }
 
+    private fun TestScope.openSheet(goal: String = "g"): GoalsViewModel = newViewModel().also { vm ->
+        vm.openGoal(GoalId(goal))
+        runCurrent()
+        vm.openPicker()
+    }
+
+    private fun task(id: String) = tasks.tasks.single { it.id == TaskId(id) }
+
+    private val GoalsViewModel.notice get() = assertNotNull(uiState.picker).notice
+
     @Test
-    fun aFailedLinkPostsRetryWhichLinksAgain() = runTest {
+    fun aFailedLinkShowsInTheSheetNotTheSnackbarAndRetryLinksOnce() = runTest {
         goals.seed(testGoal("g"))
         tasks.seed(testTask("a", title = "Brief", weekStart = thisWeek))
+        val vm = openSheet()
+        goals.failNext.add(IllegalStateException("disk"))
+
+        vm.requestLink(task("a"))
+        runCurrent()
+
+        val failed = assertIs<GoalsMessage.WriteFailed>(vm.notice)
+        assertEquals("Couldn't link “Brief”.", GoalsText.messageText(failed))
+        assertNull(vm.uiState.message, "nothing goes to the snackbar behind the sheet")
+        assertTrue(vm.uiState.pendingLinks.isEmpty())
+
+        vm.retrySheetWrite(task("a"))
+        vm.retrySheetWrite(task("a"))
+        runCurrent()
+
+        assertEquals(GoalId("g"), task("a").goalId)
+        assertEquals(2, goals.linkCalls.size, "the failed write and exactly one retry")
+        assertNull(vm.notice, "Retry is single-shot")
+    }
+
+    @Test
+    fun aRepeatedFailureShowsTheNoticeAgainAndDismissWritesNothing() = runTest {
+        goals.seed(testGoal("g"))
+        tasks.seed(testTask("a", title = "Brief", weekStart = thisWeek))
+        val vm = openSheet()
+        goals.failNext.add(IllegalStateException("disk"))
+        goals.failNext.add(IllegalStateException("disk again"))
+
+        vm.requestLink(task("a"))
+        runCurrent()
+        val first = assertIs<GoalsMessage.WriteFailed>(vm.notice)
+        vm.retrySheetWrite(task("a"))
+        runCurrent()
+        val second = assertIs<GoalsMessage.WriteFailed>(vm.notice, "the retry failed too")
+        assertTrue(second.id != first.id, "a new notice, announced again")
+
+        vm.dismissSheetNotice()
+        runCurrent()
+
+        assertNull(vm.notice)
+        assertNull(task("a").goalId)
+        assertEquals(2, goals.linkCalls.size, "Dismiss writes nothing")
+    }
+
+    @Test
+    fun aRetryAfterTheTaskWasLinkedElsewhereAsksTheMoveQuestionInsteadOfMovingIt() = runTest {
+        goals.seed(testGoal("g", name = "Fitness"), testGoal("o", name = "Read"))
+        tasks.seed(testTask("a", title = "Run", weekStart = thisWeek))
+        val vm = openSheet()
+        goals.failNext.add(IllegalStateException("disk"))
+        vm.requestLink(task("a"))
+        runCurrent()
+        goals.linkTask(GoalId("o"), TaskId("a"))
+        runCurrent()
+        val writes = goals.linkCalls.size
+
+        vm.retrySheetWrite(task("a"))
+        runCurrent()
+
+        assertEquals(TaskId("a"), assertNotNull(vm.uiState.picker).replaceConfirmation?.id, "the existing move question")
+        assertEquals(GoalId("o"), task("a").goalId, "not moved silently")
+        assertEquals(writes, goals.linkCalls.size)
+    }
+
+    @Test
+    fun aRetryOfAConfirmedMoveRepeatsItWhileTheTaskIsStillOnThatGoal() = runTest {
+        goals.seed(testGoal("g"), testGoal("o"))
+        tasks.seed(testTask("a", weekStart = thisWeek, goalId = GoalId("o")))
+        val vm = openSheet()
+        vm.requestLink(task("a"))
+        goals.failNext.add(IllegalStateException("disk"))
+        vm.confirmReplace()
+        runCurrent()
+        assertIs<GoalsMessage.WriteFailed>(vm.notice)
+        val writes = goals.linkCalls.size
+
+        vm.retrySheetWrite(task("a"))
+        runCurrent()
+
+        assertNull(assertNotNull(vm.uiState.picker).replaceConfirmation, "already confirmed: not asked again")
+        assertEquals(GoalId("g"), task("a").goalId)
+        assertEquals(writes + 1, goals.linkCalls.size, "exactly one more write")
+    }
+
+    @Test
+    fun aMissingTaskShowsInTheSheetAndAStaleRetryIsDropped() = runTest {
+        goals.seed(testGoal("g"))
+        tasks.seed(testTask("a", title = "Brief", weekStart = thisWeek), testTask("b", title = "Plan", weekStart = thisWeek))
+        val vm = openSheet()
+        val gate = CompletableDeferred<Unit>()
+        goals.gate = gate
+        vm.requestLink(task("a"))
+        runCurrent()
+        tasks.deleteTask(TaskId("a"), ChangeScope.THIS_OCCURRENCE)
+        gate.complete(Unit)
+        runCurrent()
+        goals.gate = null
+
+        val missing = assertIs<GoalsMessage.LinkTargetMissing>(vm.notice)
+        assertEquals("That task or goal no longer exists.", GoalsText.messageText(missing))
+        assertNull(vm.uiState.message)
+
+        goals.failNext.add(IllegalStateException("disk"))
+        vm.requestLink(task("b"))
+        runCurrent()
+        assertIs<GoalsMessage.WriteFailed>(vm.notice, "the latest outcome replaces the older one")
+        val writes = goals.linkCalls.size
+        vm.retrySheetWrite(null)
+        runCurrent()
+        assertNull(vm.notice)
+        assertEquals(writes, goals.linkCalls.size, "a task no longer listed is not retried")
+    }
+
+    @Test
+    fun aNewTapOnTheTaskSupersedesItsNoticeSoTheOldRetryCannotRun() = runTest {
+        goals.seed(testGoal("g"))
+        tasks.seed(testTask("a", weekStart = thisWeek))
+        val vm = openSheet()
+        goals.failNext.add(IllegalStateException("disk"))
+        vm.requestLink(task("a"))
+        runCurrent()
+
+        vm.requestLink(task("a"))
+        runCurrent()
+        assertNull(vm.notice)
+        vm.retrySheetWrite(task("a"))
+        runCurrent()
+
+        assertEquals(2, goals.linkCalls.size, "the failed tap and the new tap; no retry")
+        assertEquals(GoalId("g"), task("a").goalId)
+    }
+
+    @Test
+    fun aFailedLinkAfterTheSheetClosedGoesToTheSnackbarWithoutRetry() = runTest {
+        goals.seed(testGoal("g"))
+        tasks.seed(testTask("a", title = "Brief", weekStart = thisWeek))
+        val vm = openSheet()
+        val gate = CompletableDeferred<Unit>()
+        goals.gate = gate
+        goals.failNext.add(IllegalStateException("disk"))
+        vm.requestLink(task("a"))
+        runCurrent()
+        vm.dismissPicker()
+        gate.complete(Unit)
+        runCurrent()
+
+        val message = assertIs<GoalsMessage.WriteFailed>(vm.uiState.message)
+        assertNull(GoalsText.messageAction(message), "only the sheet can re-check a link")
+        vm.onMessageAction(message)
+        runCurrent()
+        assertEquals(1, goals.linkCalls.size)
+    }
+
+    /**
+     * Links task "a" in goal "g"'s sheet with the write held, then moves to goal "o"'s sheet; [meanwhile] runs before
+     * the held write fails.
+     */
+    private suspend fun TestScope.linkThenMoveToAnotherGoalsSheet(meanwhile: suspend () -> Unit = {}): GoalsViewModel {
+        val vm = openSheet("g")
+        val gate = CompletableDeferred<Unit>()
+        goals.gate = gate
+        vm.requestLink(task("a"))
+        runCurrent()
+        goals.gate = null
+        vm.dismissPicker()
+        vm.closeGoal()
+        vm.openGoal(GoalId("o"))
+        runCurrent()
+        vm.openPicker()
+        meanwhile()
+        runCurrent()
+        goals.failNext.add(IllegalStateException("disk"))
+        gate.complete(Unit)
+        runCurrent()
+        return vm
+    }
+
+    @Test
+    fun aFailedLinkForAnotherGoalShowsInTheOpenSheetNamingItsGoalWithDismissOnly() = runTest {
+        goals.seed(testGoal("g", name = "Fitness"), testGoal("o", name = "Reading"))
+        tasks.seed(testTask("a", title = "Brief", weekStart = thisWeek))
+        val vm = linkThenMoveToAnotherGoalsSheet()
+
+        val notice = assertIs<GoalsMessage.LinkFailedElsewhere>(vm.notice, "shown in the open sheet, not the hidden snackbar")
+        assertEquals("Couldn't link “Brief” to Fitness.", GoalsText.messageText(notice))
+        assertNull(vm.uiState.message)
+        assertFalse(assertNotNull(vm.uiState.picker).noticeRetryable(task("a")), "no Retry")
+        assertNull(GoalsText.messageAction(notice))
+        assertEquals(1, goals.linkCalls.size)
+
+        vm.retrySheetWrite(task("a"))
+        runCurrent()
+        assertEquals(1, goals.linkCalls.size, "nothing can retry it")
+        assertNotNull(vm.notice, "only Dismiss closes it")
+        vm.dismissSheetNotice()
+        runCurrent()
+        assertNull(vm.notice)
+        assertEquals(1, goals.linkCalls.size, "Dismiss writes nothing")
+        assertNull(task("a").goalId)
+
+        // Retry is offered only when it can act: this sheet's goal, the task listed and not already linked here.
+        val failed = GoalsMessage.WriteFailed(1, GoalWrite.Link(GoalId("g"), TaskId("a"), "Brief"))
+        assertFalse(GoalPickerState(GoalId("o"), notice = failed).noticeRetryable(task("a")), "another goal's link")
+        assertTrue(GoalPickerState(GoalId("g"), notice = failed).noticeRetryable(task("a")))
+        assertFalse(GoalPickerState(GoalId("g"), notice = failed).noticeRetryable(null), "the task is not listed")
+        assertFalse(
+            GoalPickerState(GoalId("g"), notice = failed).noticeRetryable(task("a").copy(goalId = GoalId("g"))),
+            "already linked here",
+        )
+    }
+
+    @Test
+    fun aFailedLinkForADeletedGoalNamesItByTheNameTheWriteCaptured() = runTest {
+        goals.seed(testGoal("g", name = "Fitness"), testGoal("o", name = "Reading"))
+        tasks.seed(testTask("a", title = "Brief", weekStart = thisWeek))
+        val vm = linkThenMoveToAnotherGoalsSheet(meanwhile = { goals.deleteGoal(GoalId("g")) })
+
+        assertNull(vm.goalName(GoalId("g")), "the goal is gone")
+        val notice = assertIs<GoalsMessage.LinkFailedElsewhere>(vm.notice)
+        assertEquals("Couldn't link “Brief” to Fitness.", GoalsText.messageText(notice))
+        assertEquals("Couldn't link “Brief” to this goal.", GoalsText.linkFailedTo("Brief", null), "no name known at all")
+    }
+
+    @Test
+    fun anUnlinkFailureOffersNoRetryOnceItsGoalsDetailsAreClosed() = runTest {
+        goals.seed(testGoal("g"))
+        tasks.seed(testTask("a", title = "Brief", weekStart = thisWeek, goalId = GoalId("g")), testTask("b", title = "Plan", weekStart = thisWeek, goalId = GoalId("g")))
         val vm = newViewModel()
         vm.openGoal(GoalId("g"))
         runCurrent()
-        vm.openPicker()
+
+        // Failed while the details are open: Retry, until the details close; then shown again without it.
+        goals.failNext.add(IllegalStateException("disk"))
+        vm.unlink(task("a"))
+        runCurrent()
+        val open = assertIs<GoalsMessage.WriteFailed>(vm.uiState.message)
+        assertEquals(GoalsText.RETRY, GoalsText.messageAction(open))
+        vm.closeGoal()
+        val closed = assertIs<GoalsMessage.WriteFailed>(vm.uiState.message)
+        assertTrue(closed.id != open.id, "a new message replaces the one with Retry")
+        assertNull(GoalsText.messageAction(closed))
+        assertEquals("Couldn't unlink “Brief”.", GoalsText.messageText(closed))
+        vm.onMessageAction(open)
+        vm.onMessageAction(closed)
+        runCurrent()
+        assertEquals(1, goals.linkCalls.size, "neither the old nor the new message retries")
+
+        // Failed only after the details closed (a slow write): no Retry from the start.
+        vm.openGoal(GoalId("g"))
+        runCurrent()
+        val gate = CompletableDeferred<Unit>()
+        goals.gate = gate
+        goals.failNext.add(IllegalStateException("disk"))
+        vm.unlink(task("b"))
+        runCurrent()
+        vm.closeGoal()
+        gate.complete(Unit)
+        runCurrent()
+        val late = assertIs<GoalsMessage.WriteFailed>(vm.uiState.message)
+        assertEquals(TaskId("b"), (late.write as GoalWrite.Unlink).taskId)
+        assertNull(GoalsText.messageAction(late))
+        assertEquals(GoalId("g"), task("b").goalId)
+    }
+
+    @Test
+    fun aSnackbarUnlinkRetryRunsOnlyWhileTheGoalStillListsTheTask() = runTest {
+        goals.seed(testGoal("g"), testGoal("o"))
+        tasks.seed(testTask("a", title = "Brief", weekStart = thisWeek, goalId = GoalId("g")))
+        val vm = newViewModel()
+        vm.openGoal(GoalId("g"))
         runCurrent()
         goals.failNext.add(IllegalStateException("disk"))
+        goals.failNext.add(IllegalStateException("disk"))
 
-        vm.requestLink(tasks.tasks.single())
+        vm.unlink(task("a"))
         runCurrent()
-        val message = assertIs<GoalsMessage.WriteFailed>(vm.uiState.message)
-        assertEquals("Couldn't link “Brief”.", GoalsText.messageText(message))
-
-        vm.onMessageAction(message)
+        val first = assertIs<GoalsMessage.WriteFailed>(vm.uiState.message)
+        assertEquals(GoalsText.RETRY, GoalsText.messageAction(first))
+        vm.onMessageAction(first)
         runCurrent()
+        val second = assertIs<GoalsMessage.WriteFailed>(vm.uiState.message, "retried while still linked; failed again")
 
-        assertEquals(GoalId("g"), tasks.tasks.single().goalId)
+        goals.linkTask(GoalId("o"), TaskId("a"))
+        runCurrent()
+        val writes = goals.linkCalls.size
+        vm.onMessageAction(second)
+        runCurrent()
+        assertEquals(writes, goals.linkCalls.size, "linked elsewhere since: not unlinked")
+        assertEquals(GoalId("o"), task("a").goalId)
     }
 
     @Test
@@ -324,6 +608,163 @@ class GoalsViewModelTest {
         assertNull(vm.uiState.openGoalId)
         assertFalse(vm.back(), "the caller leaves Goals")
         assertEquals(emptyList(), goals.linkCalls)
+    }
+
+    // Unsaved-change protection (F001 G3)
+
+    private val GoalsViewModel.form get() = assertNotNull(uiState.form)
+
+    private fun GoalsViewModel.values() = form.let { listOf(it.name, it.kind.name, it.targetText, it.unit, it.currentText) }
+
+    @Test
+    fun anUnchangedFormOrOneChangedBackClosesAtOnceAndFocusReturnsToItsButton() = runTest {
+        goals.seed(testGoal("g", name = "Run", kind = GoalKind.NUMERIC, target = "50", current = "12.5", unit = "km"))
+        val vm = newViewModel()
+
+        vm.startNewGoal()
+        vm.requestCloseForm()
+        assertNull(vm.uiState.form, "an untouched New goal closes at once")
+        assertTrue(vm.uiState.focusFormOpener, "focus goes back to New goal")
+        vm.formOpenerFocused()
+        assertFalse(vm.uiState.focusFormOpener)
+
+        vm.openGoal(GoalId("g"))
+        runCurrent()
+        vm.editOpenGoal()
+        vm.updateName("Run more")
+        vm.updateName("Run")
+        vm.selectKind(GoalKind.LINKED_TASKS)
+        vm.selectKind(GoalKind.NUMERIC)
+        vm.updateTarget("")
+        vm.updateTarget("50")
+        assertFalse(vm.form.isChanged, "every value is back to what the form opened with")
+        assertTrue(vm.back())
+        assertNull(vm.uiState.form, "Back closes it at once")
+        assertTrue(vm.uiState.focusFormOpener, "focus goes back to Edit goal")
+        assertEquals(0, goals.createCalls)
+    }
+
+    @Test
+    fun theComparisonIsByExactStrings() = runTest {
+        goals.seed(testGoal("g", name = "Run", kind = GoalKind.NUMERIC, target = "50", current = "12.5", unit = "km"))
+        val vm = newViewModel()
+        vm.openGoal(GoalId("g"))
+        runCurrent()
+        vm.editOpenGoal()
+
+        vm.updateTarget("50.0")
+        assertTrue(vm.form.isChanged, "the same number typed differently still counts as a change")
+        vm.updateTarget("50")
+        vm.updateUnit("km ")
+        assertTrue(vm.form.isChanged)
+    }
+
+    @Test
+    fun aChangedFormAsksAndKeepEditingKeepsEveryValueWithFocusOnName() = runTest {
+        val vm = newViewModel()
+        vm.startNewGoal()
+        vm.updateName("Run")
+        vm.updateTarget("50")
+        vm.updateUnit("km")
+        val typed = vm.values()
+
+        vm.requestCloseForm()
+        assertTrue(vm.form.confirmingDiscard, "Cancel or a tap outside asks first")
+        assertEquals(typed, vm.values())
+        vm.requestCloseForm()
+        assertTrue(vm.form.confirmingDiscard, "asking again changes nothing")
+
+        vm.keepEditing()
+        assertFalse(vm.form.confirmingDiscard)
+        assertEquals(typed, vm.values(), "Keep editing keeps every value")
+        assertEquals(GoalFormFocus.NAME, vm.form.focus)
+        vm.formFocusHandled()
+        assertNull(vm.form.focus)
+
+        assertTrue(vm.back())
+        assertTrue(vm.form.confirmingDiscard, "Back asks too")
+        assertTrue(vm.back())
+        assertFalse(vm.form.confirmingDiscard, "Back on the question acts as Keep editing")
+        assertEquals(typed, vm.values())
+        assertFalse(vm.uiState.focusFormOpener)
+        assertEquals(0, goals.createCalls, "nothing is saved")
+    }
+
+    @Test
+    fun discardClosesTheFormAndSavesNothing() = runTest {
+        goals.seed(testGoal("g", name = "Run", kind = GoalKind.NUMERIC, target = "50", current = "12.5", unit = "km"))
+        val vm = newViewModel()
+        vm.openGoal(GoalId("g"))
+        runCurrent()
+        vm.editOpenGoal()
+        vm.updateCurrent("20")
+
+        vm.confirmDiscard()
+        assertNotNull(vm.uiState.form, "Discard does nothing before the question shows")
+        vm.requestCloseForm()
+        vm.confirmDiscard()
+        runCurrent()
+
+        assertNull(vm.uiState.form)
+        assertTrue(vm.uiState.focusFormOpener, "focus goes back to Edit goal")
+        assertEquals("12.5 / 50 km", GoalsText.progressText(vm.detail.summary), "the stored goal is unchanged")
+        assertEquals("12.5", goals.stored.single().current.format())
+    }
+
+    @Test
+    fun whileSavingNothingClosesOrChangesTheForm() = runTest {
+        val vm = newViewModel()
+        vm.startNewGoal()
+        vm.updateName("Run")
+        vm.updateTarget("50")
+        val gate = CompletableDeferred<Unit>()
+        goals.gate = gate
+
+        vm.saveForm()
+        runCurrent()
+        assertTrue(vm.form.isSaving)
+        vm.requestCloseForm()
+        assertTrue(vm.back(), "Back is used up while saving")
+        vm.updateName("Walk")
+        vm.selectKind(GoalKind.LINKED_TASKS)
+        vm.saveForm()
+        assertFalse(vm.form.confirmingDiscard, "no question while saving")
+        assertEquals(listOf("Run", "NUMERIC", "50", "", ""), vm.values())
+
+        gate.complete(Unit)
+        runCurrent()
+
+        assertNull(vm.uiState.form)
+        assertEquals(1, goals.createCalls, "one write")
+        assertEquals("Run", goals.stored.single().name)
+        assertFalse(vm.uiState.focusFormOpener, "a saved goal opens its details instead")
+    }
+
+    @Test
+    fun aFailedSaveKeepsTheValuesMovesFocusToSaveAndClosingStillAsks() = runTest {
+        val vm = newViewModel()
+        vm.startNewGoal()
+        vm.updateName("Run")
+        vm.updateTarget("50")
+        goals.failNext.add(IllegalStateException("disk"))
+
+        vm.saveForm()
+        runCurrent()
+
+        assertTrue(vm.form.failed)
+        assertFalse(vm.form.isSaving)
+        assertEquals(listOf("Run", "NUMERIC", "50", "", ""), vm.values())
+        assertEquals(GoalFormFocus.SAVE, vm.form.focus)
+        vm.formFocusHandled()
+
+        vm.requestCloseForm()
+        assertTrue(vm.form.confirmingDiscard, "the values still differ, so closing asks")
+        vm.keepEditing()
+        vm.saveForm()
+        runCurrent()
+
+        assertNull(vm.uiState.form)
+        assertEquals("Run", goals.stored.single().name)
     }
 
     @Test

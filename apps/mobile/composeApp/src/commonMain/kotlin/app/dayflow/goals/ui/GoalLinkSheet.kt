@@ -30,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -95,6 +96,9 @@ object GoalsTestTags {
     const val LINK_SEARCH_CLEAR = "goals-link-search-clear"
     const val LINK_SEARCH_FILTERS = "goals-link-search-filters"
     const val LINK_RESULTS = "goals-link-results"
+    const val LINK_NOTICE = "goals-link-notice"
+    const val LINK_NOTICE_RETRY = "goals-link-notice-retry"
+    const val LINK_NOTICE_DISMISS = "goals-link-notice-dismiss"
 }
 
 /**
@@ -146,7 +150,8 @@ data class GoalLinkSearchActions(
  * live category name and icon ("Unknown category" when it is gone), the week or Backlog, "Completed", and "Linked to
  * {goal}" or "Linked to this goal". A tap calls [onLink] and the sheet stays open; a row linked to this goal is not
  * tappable. The filter sheet opens over it, and the move confirmation shows while [GoalPickerState.replaceConfirmation]
- * is set. Done, Back or a scrim tap call [onDismiss]; the caller resets [search] then.
+ * is set. A link outcome ([GoalPickerState.notice]) shows inside the sheet, above the results, without touching the
+ * search, filters or scroll ([LinkNotice]). Done, Back or a scrim tap call [onDismiss]; the caller resets [search] then.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -163,6 +168,8 @@ fun GoalLinkSheet(
     onConfirmReplace: () -> Unit,
     onDismissReplace: () -> Unit,
     onDismiss: () -> Unit,
+    onRetryNotice: (Task?) -> Unit = {},
+    onDismissNotice: () -> Unit = {},
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -193,6 +200,17 @@ fun GoalLinkSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
+            picker.notice?.let { notice ->
+                // The task as the live results show it now: Retry re-checks it, and is offered only while it is listed.
+                val current = search.shownResults?.tasks?.firstOrNull { notice.concerns(it.id) }
+                LinkNotice(
+                    notice = notice,
+                    retryAvailable = picker.noticeRetryable(current),
+                    searchAgain = current == null && (notice as? GoalsMessage.WriteFailed)?.write is GoalWrite.Link,
+                    onRetry = { onRetryNotice(current) },
+                    onDismiss = onDismissNotice,
+                )
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 LinkResults(picker.goalId, search, goalNames, pending, currentWeek, today, listState, actions, onLink)
             }
@@ -230,6 +248,52 @@ fun GoalLinkSheet(
                 TextButton(onClick = onDismissReplace, modifier = Modifier.heightIn(min = 48.dp)) { Text(GoalsText.CANCEL) }
             },
         )
+    }
+}
+
+/**
+ * A link outcome inside the sheet (G2), in the editor's failure-banner pattern: the error container, announced politely
+ * when it appears or changes. A failed write reads "Couldn't link “{title}”." with Retry only when Retry can act
+ * ([retryAvailable], see [noticeRetryable]); a failed link whose task the search no longer lists adds "Search for it
+ * again to retry." ([searchAgain]); a failed link to another goal than this sheet's reads "Couldn't link “{title}” to
+ * {goal}." with Dismiss only (m-1); a vanished target reads "That task or goal no longer exists.". Dismiss closes it.
+ * Both buttons are at least 48 dp high.
+ */
+@Composable
+private fun LinkNotice(
+    notice: GoalsMessage,
+    retryAvailable: Boolean,
+    searchAgain: Boolean,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val canRetry = notice is GoalsMessage.WriteFailed && retryAvailable
+    val text = listOfNotNull(GoalsText.messageText(notice), GoalsText.SEARCH_TO_RETRY.takeIf { searchAgain }).joinToString(" ")
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .testTag(GoalsTestTags.LINK_NOTICE)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+            Row(modifier = Modifier.align(Alignment.End)) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag(GoalsTestTags.LINK_NOTICE_DISMISS),
+                ) { Text(GoalsText.DISMISS) }
+                if (canRetry) {
+                    TextButton(
+                        onClick = onRetry,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag(GoalsTestTags.LINK_NOTICE_RETRY),
+                    ) { Text(GoalsText.RETRY) }
+                }
+            }
+        }
     }
 }
 

@@ -57,6 +57,8 @@ object GoalsText {
     const val GOAL_DELETED = "Goal deleted."
     const val LINK_TARGET_MISSING = "That task or goal no longer exists."
     const val RETRY = "Retry"
+    const val DISMISS = "Dismiss"
+    const val SEARCH_TO_RETRY = "Search for it again to retry."
     const val PROGRESS = "Progress"
 
     // The task editor's Goal row.
@@ -110,6 +112,9 @@ object GoalsText {
 
     fun linkedTo(name: String) = "Linked to $name"
 
+    /** A failed link to another goal than the open sheet's (m-1); "this goal" while no name is known. */
+    fun linkFailedTo(title: String, goal: String?): String = "Couldn't link “$title” to ${goal ?: "this goal"}."
+
     fun writeFailed(write: GoalWrite): String = when (write) {
         is GoalWrite.Delete -> "Couldn't delete “${write.name}”."
         is GoalWrite.Link -> "Couldn't link “${write.title}”."
@@ -120,9 +125,15 @@ object GoalsText {
         is GoalsMessage.WriteFailed -> writeFailed(message.write)
         is GoalsMessage.GoalDeleted -> GOAL_DELETED
         is GoalsMessage.LinkTargetMissing -> LINK_TARGET_MISSING
+        is GoalsMessage.LinkFailedElsewhere -> linkFailedTo(message.title, message.goalName)
     }
 
-    fun messageAction(message: GoalsMessage): String? = if (message is GoalsMessage.WriteFailed) RETRY else null
+    /**
+     * The snackbar action: Retry for a failed delete, or a failed unlink while its goal's details are open. A failed link
+     * has none there: it can only be retried from the link sheet, which re-checks the task first (G2).
+     */
+    fun messageAction(message: GoalsMessage): String? =
+        if (message is GoalsMessage.WriteFailed && message.retryable && message.write !is GoalWrite.Link) RETRY else null
 
     fun inputError(error: GoalInputError): String = when (error) {
         GoalInputError.NameBlank -> "Enter a goal name."

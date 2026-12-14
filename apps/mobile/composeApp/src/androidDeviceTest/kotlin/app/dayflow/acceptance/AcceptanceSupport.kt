@@ -5,6 +5,8 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -24,8 +26,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
 import app.dayflow.App
 import app.dayflow.planner.PlannerTestTags
@@ -69,18 +73,46 @@ fun AndroidComposeTestRule<*, AcceptanceHostActivity>.startApp(
     goals: FakeGoalOperations = FakeGoalOperations(tasks = fake),
 ) {
     logTargetSdk()
-    setContent {
-        App(
-            tasks = fake,
-            lists = FakeListOperations(tasks = fake),
-            drafts = FakeEditorDraftStore(),
-            categories = categories,
-            preferences = preferences,
-            search = search,
-            goals = goals,
-            backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
-        )
+    setContent { AcceptanceApp(fake, categories, preferences, search, goals) }
+}
+
+/**
+ * Recreates the activity as a rotation does: its view models stay, its views and windows (dialogs too) go. The rule
+ * sets content only once, so the app is set again on the new activity, over the same operations as [startApp] got;
+ * pass the same ones. What shows afterwards comes only from the kept view models (and saved state).
+ */
+fun AndroidComposeTestRule<ActivityScenarioRule<AcceptanceHostActivity>, AcceptanceHostActivity>.recreateApp(
+    fake: FakeTaskOperations,
+    categories: FakeCategoryOperations = FakeCategoryOperations(tasks = fake),
+    preferences: FakePlannerPreferences = FakePlannerPreferences(),
+    search: FakeTaskSearch = FakeTaskSearch(fake),
+    goals: FakeGoalOperations = FakeGoalOperations(tasks = fake),
+) {
+    activityRule.scenario.recreate()
+    activityRule.scenario.onActivity { activity ->
+        activity.setContent { AcceptanceApp(fake, categories, preferences, search, goals) }
     }
+    waitForIdle()
+}
+
+@Composable
+private fun AcceptanceApp(
+    fake: FakeTaskOperations,
+    categories: FakeCategoryOperations,
+    preferences: FakePlannerPreferences,
+    search: FakeTaskSearch,
+    goals: FakeGoalOperations,
+) {
+    App(
+        tasks = fake,
+        lists = FakeListOperations(tasks = fake),
+        drafts = FakeEditorDraftStore(),
+        categories = categories,
+        preferences = preferences,
+        search = search,
+        goals = goals,
+        backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
+    )
 }
 
 /** Reads or changes [fake] on the main thread once Compose is idle; the fake is not thread-safe. */
@@ -141,6 +173,10 @@ fun Activity.awaitImeHidden(timeoutMs: Long = 4_000): Boolean {
     Log.i(ACCEPTANCE_TAG, "IME hidden after ${SystemClock.uptimeMillis() - start} ms")
     return true
 }
+
+/** The system bars' and display cutout's insets in pixels: content outside them is drawn under a bar or the cutout. */
+fun Activity.safeDrawingInsetsPx(): Insets =
+    rootInsets { it.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()) }
 
 /** The status bar's bottom edge in window pixels. */
 fun Activity.statusBarBottomPx(): Int = rootInsets { it.getInsets(WindowInsetsCompat.Type.statusBars()).top }
@@ -209,6 +245,15 @@ fun SemanticsNodeInteraction.realTap() {
     val y = centre.y.toInt()
     Log.i(ACCEPTANCE_TAG, "input tap $x $y")
     shell("input tap $x $y")
+}
+
+/**
+ * Taps the screen at ([x], [y]) pixels with `input tap`, routed like a finger to the topmost window there; for example
+ * outside a dialog's box, which the dialog takes as a tap outside. Call the rule's `waitForIdle()` afterwards.
+ */
+fun tapScreenAt(x: Float, y: Float) {
+    Log.i(ACCEPTANCE_TAG, "input tap ${x.toInt()} ${y.toInt()}")
+    shell("input tap ${x.toInt()} ${y.toInt()}")
 }
 
 /**

@@ -38,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -208,16 +209,22 @@ class CategoriesSearchIntegrationTest {
         // Restart: new storage on the same file.
         s = Stack(name)
         s.loadedPlanner()
-        // Show completed is observed apart from the week and starts at its default (shown), so the state is read only
-        // once the stored choice has applied; an earlier snapshot could still show the completed row under load.
-        val restarted = awaitOn({ s.planner.uiState }) { it.content is WeekContent.Loaded && !it.showCompleted }
+        // Show completed and the collapsed categories are each observed apart from the week and start at their defaults
+        // (shown, all expanded), so the state is read only once both stored choices have applied (the stored collapse
+        // set is not empty: Events); an earlier snapshot could still show the completed row, or every header expanded.
+        val restarted = awaitOn({ s.planner.uiState }) {
+            it.content is WeekContent.Loaded && !it.showCompleted && it.collapsedCategories.isNotEmpty()
+        }
         assertEquals(
             listOf("Work Tasks", "Personal Development", "Events", "Shopping", "Random", "Garden"),
             restarted.headers().map { it.category.name },
         )
-        assertEquals(setOf(events), awaitOn({ s.planner.uiState.collapsedCategories }) { c -> c.isNotEmpty() })
         val gardenHeader = restarted.headers().single { it.category.id == garden.id }
-        assertTrue(gardenHeader.isExpanded)
+        assertTrue(gardenHeader.isExpanded, "the replacement is expanded in the fully restored state")
+        val eventsHeader = restarted.headers().single { it.category.id == events }
+        assertFalse(eventsHeader.isExpanded, "the restored collapse applies in that state")
+        assertEquals(setOf(events), restarted.collapsedCategories)
+        assertEquals(setOf(events), awaitOn({ s.planner.uiState.collapsedCategories }) { c -> c.isNotEmpty() })
         val gardenTasks = restarted.groupOf(garden.id).tasks
         assertTrue(gardenTasks.any { it.id == run.id } && gardenTasks.any { it.id == swim.id } && gardenTasks.any { it.id == stretch.id })
         val rows = restarted.plannerRows()
@@ -257,6 +264,13 @@ class CategoriesSearchIntegrationTest {
         val byCategory = awaitOn({ s.search.uiState.results }) { it is SearchResultsState.Loaded && it.tasks.size >= 3 } as SearchResultsState.Loaded
         assertTrue(byCategory.tasks.all { it.categoryId == garden.id })
         s.stop()
+
+        // The preference is checked where it is persisted, not only in the view model: once the stack and every
+        // coroutine it launched are gone, the stored Show completed is still off.
+        val reopened = databases.open(name)
+        val stored = RoomPlannerPreferences(reopened).observeShowCompleted().first()
+        assertEquals(false, stored, "the explicit status never wrote Show completed")
+        databases.close(reopened)
     }
 
     @Test

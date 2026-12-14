@@ -7,6 +7,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,20 +48,33 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
@@ -71,12 +90,14 @@ import app.dayflow.planner.LoadingBody
 import app.dayflow.planner.LocalTaskDateFormat
 import app.dayflow.planner.LocalWeekRangeFormat
 import app.dayflow.planner.PlannerIcons
+import app.dayflow.planner.PlannerText
 import app.dayflow.planner.TaskSearchUiState
 import app.dayflow.planner.rememberIs24HourFormat
 import app.dayflow.planner.rememberWeekdayNames
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
+import kotlinx.coroutines.delay
 import kotlinx.datetime.LocalDate
 
 private val CardShape = RoundedCornerShape(12.dp)
@@ -119,6 +140,7 @@ fun GoalsDestination(
             onRetry = viewModel::retryGoals,
             onOpenGoal = viewModel::openGoal,
             onNewGoal = viewModel::startNewGoal,
+            onNewGoalFocused = viewModel::formOpenerFocused,
         )
     } else {
         GoalDetailScreen(
@@ -128,6 +150,7 @@ fun GoalsDestination(
             onBack = onBack,
             onRetry = viewModel::retryDetail,
             onEdit = viewModel::editOpenGoal,
+            onEditFocused = viewModel::formOpenerFocused,
             onDelete = viewModel::requestDelete,
             onLinkTask = viewModel::openPicker,
             onUnlink = viewModel::unlink,
@@ -145,8 +168,27 @@ fun GoalsDestination(
             onUnitChange = viewModel::updateUnit,
             onCurrentChange = viewModel::updateCurrent,
             onSave = viewModel::saveForm,
-            onDismiss = viewModel::dismissForm,
+            onRequestClose = viewModel::requestCloseForm,
+            onFocusHandled = viewModel::formFocusHandled,
         )
+        if (form.confirmingDiscard) {
+            // Over the form, like the task editor's: Back or a tap outside keeps editing.
+            AlertDialog(
+                onDismissRequest = viewModel::keepEditing,
+                title = { Text(PlannerText.DISCARD_TITLE) },
+                text = { Text(PlannerText.DISCARD_TEXT) },
+                confirmButton = {
+                    TextButton(onClick = viewModel::confirmDiscard, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(PlannerText.DISCARD)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = viewModel::keepEditing, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(PlannerText.KEEP_EDITING)
+                    }
+                },
+            )
+        }
     }
     state.deleteConfirmation?.let { confirmation ->
         AlertDialog(
@@ -175,6 +217,8 @@ fun GoalsDestination(
             onConfirmReplace = viewModel::confirmReplace,
             onDismissReplace = viewModel::dismissReplace,
             onDismiss = viewModel::dismissPicker,
+            onRetryNotice = viewModel::retrySheetWrite,
+            onDismissNotice = viewModel::dismissSheetNotice,
         )
     }
 }
@@ -190,6 +234,7 @@ private fun GoalListScreen(
     onRetry: () -> Unit,
     onOpenGoal: (GoalId) -> Unit,
     onNewGoal: () -> Unit,
+    onNewGoalFocused: () -> Unit,
 ) {
     ListScreen(
         title = GoalsText.GOALS,
@@ -199,6 +244,7 @@ private fun GoalListScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = onNewGoal,
+                modifier = Modifier.takesFocusWhen(state.focusFormOpener, onNewGoalFocused),
                 shape = CircleShape,
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -298,6 +344,7 @@ private fun GoalDetailScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onEdit: () -> Unit,
+    onEditFocused: () -> Unit,
     onDelete: () -> Unit,
     onLinkTask: () -> Unit,
     onUnlink: (Task) -> Unit,
@@ -313,16 +360,7 @@ private fun GoalDetailScreen(
         snackbarHostState = snackbarHostState,
         backHandler = backHandler,
         onBack = onBack,
-        bottomBar = {
-            if (detail != null) {
-                Surface(color = MaterialTheme.colorScheme.surface) {
-                    Button(
-                        onClick = onEdit,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 48.dp),
-                    ) { Text(GoalsText.EDIT_GOAL) }
-                }
-            }
-        },
+        bottomBar = { if (detail != null) EditGoalBar(onEdit, focusRequested = state.focusFormOpener, onFocused = onEditFocused) },
     ) {
         when (val loaded = state.detail) {
             GoalDetailState.Loading -> LoadingBody()
@@ -426,6 +464,34 @@ private fun GoalDetailScreen(
 }
 
 /**
+ * The pinned "Edit goal" button, full width above the navigation bar (G1): like the review's Move bar, it pads by the
+ * safe-drawing insets at the bottom and sides (gesture handle, 3-button bar, landscape cut-outs), keeps to the list's
+ * content width, and has 16/12 dp padding around a button at least 48 dp tall.
+ */
+@Composable
+private fun EditGoalBar(onEdit: () -> Unit, focusRequested: Boolean, onFocused: () -> Unit) {
+    val insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(insets)
+                .wrapContentWidth()
+                .widthIn(max = ListMaxContentWidth)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Button(
+                onClick = onEdit,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).takesFocusWhen(focusRequested, onFocused),
+            ) {
+                Text(GoalsText.EDIT_GOAL, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+/**
  * A linked task: its title (struck through when completed) and "{week or Backlog} · {day} · Completed" ([linkedTaskParts];
  * the day tells occurrences of one week apart), with Unlink.
  */
@@ -462,7 +528,10 @@ private fun LinkedTaskRow(task: Task, meta: List<GoalRowPart>, pending: Boolean,
 /**
  * The New goal or Edit goal form: Name, Type (Numeric target | Completed tasks) with one help line, Target, and for a
  * numeric goal Unit (optional) and Current value. Errors show under their fields after the first Save. Create (or
- * Save) reads "Saving…" while it writes; Back and tapping outside cancel.
+ * Save) reads "Saving…" while it writes, with every control disabled and Back and tapping outside doing nothing. Cancel,
+ * Back and tapping outside close an unchanged form at once and ask "Discard changes?" for a changed one
+ * ([GoalsViewModel.requestCloseForm]). A failed save keeps the values, adds the failure line (announced politely) and
+ * moves focus to Save.
  */
 @Composable
 private fun GoalFormDialog(
@@ -473,16 +542,25 @@ private fun GoalFormDialog(
     onUnitChange: (String) -> Unit,
     onCurrentChange: (String) -> Unit,
     onSave: () -> Unit,
-    onDismiss: () -> Unit,
+    onRequestClose: () -> Unit,
+    onFocusHandled: () -> Unit,
 ) {
     val enabled = !form.isSaving
     val numeric = form.kind == GoalKind.NUMERIC
     AlertDialog(
-        onDismissRequest = onDismiss,
+        // Back and tapping outside: closes, asks first, or (while saving) does nothing; see requestCloseForm.
+        onDismissRequest = onRequestClose,
         title = { Text(if (form.goalId == null) GoalsText.NEW_GOAL else GoalsText.EDIT_GOAL) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                GoalTextField(GoalsText.NAME, form.name, form.errorFor(GoalInputField.NAME)?.let(GoalsText::inputError), enabled, onNameChange)
+                GoalTextField(
+                    label = GoalsText.NAME,
+                    value = form.name,
+                    errorText = form.errorFor(GoalInputField.NAME)?.let(GoalsText::inputError),
+                    enabled = enabled,
+                    onValueChange = onNameChange,
+                    modifier = Modifier.takesFocusWhen(form.focus == GoalFormFocus.NAME && !form.confirmingDiscard, onFocusHandled),
+                )
                 Text(GoalsText.TYPE, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
                 GoalKindChoice(selected = form.kind, enabled = enabled, onSelect = onSelectKind)
                 Text(
@@ -518,12 +596,21 @@ private fun GoalFormDialog(
                     )
                 }
                 if (form.failed) {
-                    Text(GoalsText.SAVE_FAILED, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        text = GoalsText.SAVE_FAILED,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
                 }
             }
         },
         confirmButton = {
-            Button(onClick = onSave, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+            Button(
+                onClick = onSave,
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp).takesFocusWhen(form.focus == GoalFormFocus.SAVE, onFocusHandled),
+            ) {
                 Text(
                     when {
                         form.isSaving -> GoalsText.SAVING
@@ -534,7 +621,7 @@ private fun GoalFormDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextButton(onClick = onRequestClose, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(GoalsText.CANCEL)
             }
         },
@@ -615,6 +702,7 @@ private fun GoalTextField(
     onValueChange: (String) -> Unit,
     keyboard: KeyboardType = KeyboardType.Text,
     placeholder: String? = null,
+    modifier: Modifier = Modifier,
 ) {
     OutlinedTextField(
         value = value,
@@ -627,6 +715,48 @@ private fun GoalTextField(
         enabled = enabled,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         shape = RoundedCornerShape(8.dp),
-        modifier = Modifier.fillMaxWidth().semantics { if (errorText != null) error(errorText) },
+        modifier = modifier.fillMaxWidth().semantics { if (errorText != null) error(errorText) },
     )
+}
+
+/** How often, and how many times, a one-shot focus move is tried while a dialog window opens or closes (about 1 s). */
+private const val FORM_FOCUS_RETRY_MS = 50L
+private const val FORM_FOCUS_ATTEMPTS = 20
+
+/**
+ * Moves focus to this control once [requested] turns true, then calls [onHandled]. The request is retried while a
+ * dialog window opens or closes, until the control reports focus. Buttons take focus only with a keyboard by default,
+ * so the control is focusable in touch mode from the request until focus leaves it (the task editor's pattern).
+ */
+@Composable
+private fun Modifier.takesFocusWhen(requested: Boolean, onHandled: () -> Unit): Modifier {
+    val focus = remember { FocusRequester() }
+    var touchFocusable by remember { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
+    val handled by rememberUpdatedState(onHandled)
+    LaunchedEffect(requested) {
+        if (!requested) return@LaunchedEffect
+        touchFocusable = true
+        for (attempt in 1..FORM_FOCUS_ATTEMPTS) {
+            if (focused) break
+            try {
+                focus.requestFocus()
+            } catch (e: IllegalStateException) {
+                // Not attached yet: tried again after the delay.
+            }
+            delay(FORM_FOCUS_RETRY_MS)
+        }
+        handled()
+    }
+    return this
+        .focusRequester(focus)
+        .then(if (touchFocusable) Modifier.focusProperties { canFocus = true } else Modifier)
+        .onFocusChanged { state ->
+            if (state.isFocused) {
+                focused = true
+            } else if (focused) {
+                focused = false
+                touchFocusable = false
+            }
+        }
 }

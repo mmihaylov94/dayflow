@@ -9,7 +9,7 @@
 :root{--damson:#553249;--primary:#673952;--ink:#231e22;--muted:#60545c;--rule:#e5dfe3;--outline:#857781;--tint:#f5eef2;--paper:#fff;--error:#a72529;color:var(--ink);font:16px/1.45 Roboto,"Segoe UI",Arial,sans-serif}
 *{box-sizing:border-box}body{margin:0;background:#f7f5f2}button,input,textarea,select{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer}button:disabled{color:#aaa3a8;cursor:default}button:focus-visible,summary:focus-visible{outline:2px solid var(--primary);outline-offset:-3px}input:focus,textarea:focus,select:focus{outline:2px solid var(--primary);outline-offset:-2px}svg{width:24px;height:24px;fill:currentColor;flex:none;vertical-align:middle}h1,h2,h3,p{margin:0}[hidden]{display:none!important}
 .workspace{min-height:100svh;display:grid;grid-template-columns:clamp(245px,27vw,350px) 1fr}
-.rail{display:flex;flex-direction:column;background:#fcfbf9;border-right:1px solid #e5dfdf;padding:34px clamp(23px,3vw,46px);gap:38px}.brand{display:flex;align-items:center;gap:12px;font-size:23px;font-weight:650;letter-spacing:-.9px}.brand svg{border-radius:11px;width:40px;height:40px}.rail h1{font-size:clamp(29px,3vw,41px);line-height:1.04;font-weight:580;letter-spacing:-1.9px}.rail p{font-size:14px;color:var(--muted);max-width:31ch;margin-top:12px}.screenlinks{display:grid;gap:4px}.screenlinks button,.reset{display:flex;align-items:center;gap:12px;text-align:left;border-radius:10px;padding:12px;font-size:14px;color:var(--muted)}.screenlinks button[aria-current=page]{background:#eadfe6;color:var(--damson);font-weight:650}.screenlinks button:hover,.reset:hover{background:#f1ecef}.screenlinks svg,.reset svg{width:19px;height:19px}.reset{margin-top:auto;align-self:start}
+.rail{display:flex;flex-direction:column;background:#fcfbf9;border-right:1px solid #e5dfdf;padding:34px clamp(23px,3vw,46px);gap:38px}.brand{display:flex;align-items:center;gap:12px;font-size:23px;font-weight:650;letter-spacing:-.9px}.brand svg{border-radius:11px;width:40px;height:40px}.rail h1{font-size:clamp(29px,3vw,41px);line-height:1.04;font-weight:580;letter-spacing:-1.9px}.rail p{font-size:14px;color:var(--muted);max-width:31ch;margin-top:12px}.screenlinks{display:grid;gap:4px}.screenlinks button,.reset{display:flex;align-items:center;gap:12px;text-align:left;border-radius:10px;padding:12px;font-size:14px;color:var(--muted)}.screenlinks button[aria-current=page]{background:#eadfe6;color:var(--damson);font-weight:650}.screenlinks button:hover,.reset:hover{background:#f1ecef}.screenlinks svg,.reset svg{width:19px;height:19px}.simfail{display:flex;align-items:center;gap:10px;padding:0 12px;margin-top:-26px;font-size:14px;color:var(--muted)}.reset{margin-top:auto;align-self:start}
 .stage{display:grid;place-items:center;min-width:0;padding:26px 28px;background-color:#f1eeeb;background-image:radial-gradient(#d8d1d1 .8px,transparent .8px);background-size:16px 16px}
 .device{width:min(100%,400px);height:min(832px,calc(100dvh - 52px));min-height:540px;position:relative;display:flex;flex-direction:column;isolation:isolate;border:5px solid #29242a;border-radius:35px;background:var(--damson);overflow:hidden;box-shadow:0 12px 40px #35233322,0 2px 6px #35233322;color:var(--ink)}
 .status{background:var(--damson);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:8px 20px 2px;height:30px;font-size:12px;font-weight:600;flex:none}.status svg{width:44px;height:13px}.top{background:var(--damson);color:white;display:flex;align-items:center;min-height:50px;padding:0 8px;flex:none}.top h2{font-size:20px;font-weight:550;letter-spacing:-.35px}.iconbtn{width:48px;height:48px;padding:0;display:inline-grid;place-items:center;border-radius:50%;flex:none}.iconbtn:hover{background:#87738015}.top button:hover{background:#ffffff1a}.weekhead{padding:1px 5px 9px;min-height:66px}.weekhead .range{flex:1;min-width:0;text-align:center;padding:2px}.range strong{font-size:clamp(16px,4vw,20px);font-weight:550;display:block;letter-spacing:-.55px}.range small{display:block;color:#f2dee9;font-size:12px;line-height:18px}.range:disabled{color:white;cursor:default}
@@ -119,7 +119,7 @@ small.catmeta{display:flex;min-width:0;white-space:nowrap}.catmeta .metacat{min-
 .linkrow[aria-disabled=true]{cursor:default}.linkrow[aria-disabled=true]>svg{color:var(--muted)}.linkrow:not([aria-disabled=true]):hover{background:var(--tint)}
 #link-results .searchsection{padding-top:8px}#link-results .empty{text-align:center}
 </style></head>
-<body><main class="workspace"><aside class="rail"><div class="brand"><svg viewBox="0 0 160 160" aria-hidden="true"><rect width="160" height="160" fill="#553249"/><path transform="translate(80 80)" d="M-42,-21 H42 M-42,0 H7 M-42,21 H-15 M9,13 L19,23 L42,-2" fill="none" stroke="#f8eef3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>Dayflow</div><div><h1>Task flows</h1><p id="guide"></p></div><nav class="screenlinks" aria-label="Prototype starting screens" id="shortcuts"></nav><button class="reset" data-act="reset"></button></aside>
+<body><main class="workspace"><aside class="rail"><div class="brand"><svg viewBox="0 0 160 160" aria-hidden="true"><rect width="160" height="160" fill="#553249"/><path transform="translate(80 80)" d="M-42,-21 H42 M-42,0 H7 M-42,21 H-15 M9,13 L19,23 L42,-2" fill="none" stroke="#f8eef3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>Dayflow</div><div><h1>Task flows</h1><p id="guide"></p></div><nav class="screenlinks" aria-label="Prototype starting screens" id="shortcuts"></nav><button class="reset" data-act="reset"></button><label class="simfail"><input type="checkbox" id="sim-goal-fail">Fail the next goal save</label></aside>
 <section class="stage" aria-label="Interactive Android preview"><div class="device" id="device"><div class="status" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 44 14"><path d="M1 3Q7 -1 13 3L7 11Z M16 11L26 2V11Z M33 3h8v9h-8z M35 1h4v2h-4z"/></svg></div><header class="top" id="top"></header><div class="surface" id="surface"><div class="body" id="body"></div><div class="bottom-controls"><div id="feedback" role="status" hidden></div><div id="actions"></div></div></div><div class="sysnav" aria-hidden="true"></div><div id="modal"></div><span class="sr" id="announce" aria-live="polite"></span></div></section></main>
 <script>
 'use strict';
@@ -1174,19 +1174,33 @@ function parseGoalNumber(text){
   return /^-?\d{1,9}(\.\d{1,2})?$/.test(t)?Number(t):NaN;
 }
 function readGoalForm(m){for(const k of ['name','target','unit','current']){const el=$('goal-'+k);if(el)m.values[k]=el.value}}
+// Unsaved changes in New goal and Edit goal are protected as in the task editor (D-23): Back, Cancel and a tap outside
+// close an unchanged form at once (also one whose every field is back to its original value) and otherwise ask
+// "Discard changes?" over the form. Keep editing returns to the form with every value; Discard closes it. While saving
+// nothing closes the form, and a failed save keeps every value with a retry line ("Fail the next goal save" in the rail).
+const GOAL_FIELDS=['name','kind','target','unit','current'];
+function openGoalForm(values,id){const m={type:'goal-form',values,initial:{...values}};if(id)m.id=id;openModal(m);m.opener=focusAfterModal}
+function goalFormChanged(m){readGoalForm(m);return GOAL_FIELDS.some(k=>String(m.values[k]??'')!==String(m.initial[k]??''))}
+function closeGoalForm(){
+  const m=modal;if(m.saving)return;
+  if(goalFormChanged(m)){openModal({type:'goal-discard',parent:m});return}
+  focusAfterModal=m.opener;closeModal();
+}
 function goalFormSheet(m){
   const v=m.values,numeric=v.kind==='numeric',err=k=>m.errors?.[k]?'<p class="error" role="alert">'+esc(m.errors[k])+'</p>':'';
-  const body=field('Name','goal-name','<input id="goal-name" maxlength="200" autocomplete="off" value="'+esc(v.name)+'">')+err('name')+
+  const body='<fieldset style="border:0;margin:0;padding:0;min-width:0"'+(m.saving?' disabled':'')+'>'+field('Name','goal-name','<input id="goal-name" maxlength="200" autocomplete="off" value="'+esc(v.name)+'">')+err('name')+
     '<span class="fieldname">Type</span><div class="segments" role="group" aria-label="Goal type">'+
     [['numeric','Numeric target'],['tasks','Completed tasks']].map(([k,l])=>action('goal-kind',l,l,'','data-value="'+k+'" aria-pressed="'+(v.kind===k)+'"')).join('')+'</div>'+
     '<p class="help">'+(numeric?'A number you update yourself, such as a distance.':'Counts the linked tasks you complete.')+'</p>'+
     field(numeric?'Target':'Target (tasks)','goal-target','<input id="goal-target" inputmode="'+(numeric?'decimal':'numeric')+'" autocomplete="off" value="'+esc(v.target)+'">')+err('target')+
     (numeric?field('Unit (optional)','goal-unit','<input id="goal-unit" maxlength="20" autocomplete="off" placeholder="km" value="'+esc(v.unit)+'">')+
-      field('Current value','goal-current','<input id="goal-current" inputmode="decimal" autocomplete="off" placeholder="0" value="'+esc(v.current)+'">')+err('current'):'');
-  return {title:m.id?'Edit goal':'New goal',body,buttons:cancelButton()+confirmButton('goal-save',m.id?'Save':'Create')};
+      field('Current value','goal-current','<input id="goal-current" inputmode="decimal" autocomplete="off" placeholder="0" value="'+esc(v.current)+'">')+err('current'):'')+'</fieldset>'+
+    (m.failed?'<p class="error" role="alert">Couldn’t save the goal. Try again.</p>':'');
+  const off=m.saving?'disabled':'';
+  return {title:m.id?'Edit goal':'New goal',body,buttons:cmd('dismiss','Cancel','','pill',off)+cmd('goal-save',m.saving?'Saving…':m.id?'Save':'Create','','pill primary',off)};
 }
 function saveGoal(){
-  const m=modal;readGoalForm(m);
+  const m=modal;if(m.saving)return;readGoalForm(m);m.failed=false;
   const v=m.values,errors={},name=v.name.trim(),targetText=String(v.target).trim(),target=parseGoalNumber(targetText);
   if(!name)errors.name='Enter a goal name.';
   if(!targetText||target<=0)errors.target='Enter a target greater than 0.';
@@ -1196,6 +1210,12 @@ function saveGoal(){
   if(isNaN(current))errors.current='Enter a number with up to 2 decimal places.';
   else if(current<0)errors.current='Enter a current value of 0 or more.';
   if(Object.keys(errors).length){m.errors=errors;renderModal();$('goal-'+Object.keys(errors)[0])?.focus();return}
+  m.errors=null;m.saving=true;renderModal();
+  setTimeout(()=>finishGoalSave(m,name,target,current),600);
+}
+function finishGoalSave(m,name,target,current){
+  const v=m.values,fail=$('sim-goal-fail');m.saving=false;
+  if(fail?.checked){fail.checked=false;m.failed=true;if(modal===m){renderModal();$('modal').querySelector('[data-act="goal-save"]')?.focus()}return}
   const g=m.id?goalById(m.id):{id:uid()};
   // A completed-tasks goal keeps its stored current value unused, so switching back restores it.
   Object.assign(g,{name,kind:v.kind,target,unit:v.kind==='numeric'?v.unit.trim():g.unit||'',current:v.kind==='numeric'?current:g.current||0});
@@ -1273,6 +1293,8 @@ function linkTask(t,g){t.goal=g.id;persist();announce('Linked '+t.title)}
 function goalFlowSheet(m){
   switch(m.type){
     case 'goal-form':return goalFormSheet(m);
+    // Keep editing (also Back or a tap outside) returns to the form with every value; Discard closes both.
+    case 'goal-discard':return {title:'Discard changes?',body:'<p>Your unsaved changes will be lost.</p>',buttons:cmd('dismiss','Keep editing','','pill')+confirmButton('goal-discard-confirm','Discard')};
     case 'goal-link':return goalLinkSheet(m);
     case 'goal-replace':{
       // Cancel, Esc or a tap outside returns to the sheet with nothing changed.
@@ -1295,8 +1317,9 @@ function goalFlowSheet(m){
 function handleGoalAction(a,id,b){
   switch(a){
     case 'goal-open':goalId=id;show('goal');break;
-    case 'goal-new':openModal({type:'goal-form',values:{name:'',kind:'numeric',target:'',unit:'',current:''}});break;
-    case 'goal-edit':{const g=goalById(goalId);if(g)openModal({type:'goal-form',id:g.id,values:{name:g.name,kind:g.kind,target:goalNumber(g.target),unit:g.unit||'',current:goalNumber(g.current||0)}});break}
+    case 'goal-new':openGoalForm({name:'',kind:'numeric',target:'',unit:'',current:''});break;
+    case 'goal-edit':{const g=goalById(goalId);if(g)openGoalForm({name:g.name,kind:g.kind,target:goalNumber(g.target),unit:g.unit||'',current:goalNumber(g.current||0)},g.id);break}
+    case 'goal-discard-confirm':{const form=modal.parent;modal=form;focusAfterModal=form.opener;closeModal();break}
     case 'goal-kind':readGoalForm(modal);modal.values.kind=b.dataset.value;modal.errors=null;renderModal();$('modal').querySelector('[data-act="goal-kind"][aria-pressed="true"]')?.focus();break;
     case 'goal-save':saveGoal();break;
     case 'goal-link':{resetLinkSearch();const m={type:'goal-link',id};openLinkSheet(m);m.opener=focusAfterModal;break}
@@ -2078,6 +2101,7 @@ document.addEventListener('click',e=>{
 },true);
 // Cancel, Esc or a tap outside: back to the parent sheet (the link sheet keeps its search and scroll), else closed.
 function dismissFlow(){
+  if(modal?.type==='goal-form'){closeGoalForm();return}
   if(modal?.parent?.type==='goal-link'){const from=modal;openLinkSheet(from.parent,from.type==='goal-replace'?from.taskId:'filter');return}
   if(modal?.parent){openModal(modal.parent);return}
   closeModal();
