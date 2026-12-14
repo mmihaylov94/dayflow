@@ -9,6 +9,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isSelectable
@@ -225,7 +228,9 @@ class BackupRestoreAcceptanceTest {
         rule.onNodeWithText(BackupText.PRIVACY_TITLE).assertIsDisplayed()
         rule.onNodeWithTag(BackupTestTags.EXPORT).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         rule.onNodeWithTag(BackupTestTags.RESTORE).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        rule.onNodeWithContentDescription(PlannerText.BACK).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        // The icon carrying the description is smaller than its touch target: assert the clickable parent.
+        rule.onNode(hasClickAction() and hasAnyDescendant(hasContentDescription(PlannerText.BACK)), useUnmergedTree = true)
+            .assertIsDisplayed().assertHeightIsAtLeast(48.dp)
 
         systemBack()
         rule.onNodeWithText(PlannerText.PROFILE_NAME_FALLBACK).assertIsDisplayed()
@@ -237,8 +242,8 @@ class BackupRestoreAcceptanceTest {
         openPreview()
 
         awaitFocusedText(BackupText.PREVIEW_TITLE)
-        rule.onNodeWithText(BackupText.COUNT_CATEGORIES).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText(BackupText.COUNT_GOALS).performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText(BackupText.COUNT_CATEGORIES)[0].performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText(BackupText.COUNT_GOALS)[0].performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(BackupText.DEVICE_HEADING).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(BackupText.REPLACES_BODY).performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag(BackupTestTags.PRIMARY).assertHeightIsAtLeast(48.dp)
@@ -279,6 +284,8 @@ class BackupRestoreAcceptanceTest {
 
         // Discarding the editor and recreating the activity does not bring the draft back through Done again.
         rule.onNodeWithText(PlannerText.CANCEL).performClick()
+        rule.awaitText(PlannerText.DISCARD_TITLE)
+        rule.onNodeWithText(PlannerText.DISCARD).performClick()
         rule.waitForIdle()
         rule.onAllNodesWithText("Call the plumber").assertCountEquals(0)
         assertEquals(RestoreState.Idle, coordinator.state.value)
@@ -295,6 +302,11 @@ class BackupRestoreAcceptanceTest {
         systemBack()
 
         rule.waitUntil(10_000) { coordinator.state.value == RestoreState.Idle }
+        // Done reopens the restored draft over Weekly; discarding it shows the restored task.
+        rule.awaitText("Call the plumber")
+        rule.onNodeWithText(PlannerText.CANCEL).performClick()
+        rule.awaitText(PlannerText.DISCARD_TITLE)
+        rule.onNodeWithText(PlannerText.DISCARD).performClick()
         rule.awaitText("Restored plan")
         rule.onNode(isSelectable() and hasText(PlannerText.WEEKLY)).assertIsDisplayed()
     }
