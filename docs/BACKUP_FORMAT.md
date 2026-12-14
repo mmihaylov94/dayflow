@@ -123,6 +123,15 @@ rebuilds them with the app's own key function.
   conversion ids and list, `listItems.linkedTaskId`, template provenance, orphan trip rows and delivered marks for
   tasks not in the file. The export checks itself the same way (see Version rule), so Dayflow never writes a file it
   would refuse.
+- **Counted repeat ends** (`endCount`, "end after N times"). The app stores a counted series with both `endCount` and
+  `untilDate`, the until date being the Nth date on the series' schedule from its `anchorDate` (the 1st is the
+  anchor). Compatibility rule, for every version: a series with an `endCount` and a null `untilDate` is accepted, and
+  decoding fills in the until date from the anchor by that rule before validation, preview and restore, so the
+  restored series stops after N occurrences. The file's bytes are not changed. Rejected before the preview, as invalid
+  content in `taskSeries`: an `endCount` outside 1 to 999; an `endCount` whose anchor is not on the series' schedule
+  (for example a `weekdays` rule without the anchor's day), so there is no Nth date; and an `untilDate` that differs
+  from the computed Nth date. A series without an `endCount` (an end date, no end, or the earlier part of a split
+  series) is not affected.
 
 ## Version rule
 
@@ -193,7 +202,12 @@ so checkouts are byte-exact.
   merges the delivered marks, runs the reminder check, clears the marker and the journal, and raises a one-time
   "Backup restored" notice that the planner shows once. If the journal is missing, the merge is skipped. A journal
   without a marker never committed and is discarded. If the reminder work fails, the marker stays and the next check
-  retries; the screen shows "Data restored. Reminders will update the next time Dayflow opens."
+  retries. While recovery is unfinished, an alarm never posts a value recorded in the pending restore's journal
+  entry; only when the marker itself cannot be read does every entry count, and then a due value recorded only in
+  another restore's leftover entry is not posted; an unjournaled due value posts once; if the journal is unreadable the value is held in memory and posted once after recovery succeeds
+  (it is lost if the process dies first and no boot check follows). The journal keeps one entry per restore id, so a
+  rolled-back later restore never removes an earlier pending restore's entry, and a finished recovery clears every
+  entry. The screen shows "Data restored. Reminders will update the next time Dayflow opens."
   (`ReminderSync.Pending`, never "failed"). The notice is not raised for a restore that finished in the same process.
 - **Export checks.** An export over the 20 MiB restore limit is refused first; otherwise the encoded export is decoded
   and validated again in memory before anything is written. A database that would not restore is refused as

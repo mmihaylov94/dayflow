@@ -159,7 +159,8 @@ object BackupCodec {
             appVersion = BackupAppVersion(envelope.app.versionName, envelope.app.versionCode),
             roomSchemaVersion = envelope.roomSchemaVersion,
         )
-        return BackupDecodeResult.Decoded(metadata, toCurrent(sections, createdAt))
+        // The count-end compatibility rule runs on every version before validation and the preview (F001-3).
+        return BackupDecodeResult.Decoded(metadata, toCurrent(sections, createdAt).withRecoveredCountEnds())
     }
 
     private fun failed(problem: BackupProblem) = BackupDecodeResult.Failed(problem)

@@ -55,7 +55,7 @@ fun series(id: String, repeatRule: String = "weekly", weekdays: String? = null) 
     anchorDate = "2026-12-07", startDate = "2026-12-07", untilDate = null, generatedThrough = "2026-12-20",
     createdAt = 1_000, updatedAt = 2_000, reminderOffsetDays = null, reminderTime = null, contentMode = "notes",
     weekdays = weekdays, dueOffsetDays = 0, priority = "high", plannedTime = null, endCount = 5,
-)
+).withRecoveredCountEnd() // a count is stored with the until it stands for, as the app writes it
 
 fun subtask(id: String, taskId: String) = TaskChecklistItemRecord(
     id, taskId, "Subtask $id", 0, null, false, "list-src", "item-src", 1_000, 2_000,

@@ -119,7 +119,7 @@ The prototype covers v2 section 5 (Profile → Backup and restore, simulated pic
   - **"On this device now".** A neutral card with the same rows, except Display settings, from the current data.
   - **Warning.** A red-tinted "Replaces everything" card: "Restoring replaces all tasks, lists, categories, goals, reminders, display settings and any unsaved task draft on this device. It doesn't merge."
   - **Footer.** Cancel and "Replace data…".
-- **Confirmation.** A dialog titled "Replace all Dayflow data?" with "Everything on this device ({n} tasks, {n} lists, {n} categories and {n} goals) will be replaced by the backup from {date}. This can't be undone.", then Cancel and a filled "Replace data". Back or an outside tap closes only the dialog.
+- **Confirmation.** A dialog titled "Replace all Dayflow data?" with "All Dayflow data on this device ({n} tasks, {n} lists, {n} categories and {n} goals) will be replaced by the backup from {date}. This can't be undone.", then Cancel and a filled "Replace data". Back or an outside tap closes only the dialog.
 - **Restoring (the restore coordinator, D-147).** "Restoring backup…" with a spinner and "Keep Dayflow open. Your current data stays as it is until the restore finishes."
   - Once confirmed, the restore runs to its end. While it runs, and until its result is acknowledged, the Backup page stays in front: if the activity is destroyed and recreated (rotation, "Don't keep activities"), it comes back on Restoring or on the result.
   - Every other navigation is ignored, including the Profile and tab destinations and a reminder notification tap; a tap is queued.
@@ -147,8 +147,8 @@ The prototype covers v2 section 5 (Profile → Backup and restore, simulated pic
 
 **Copy and layout status.**
 - **Owner-approved** (owner answer (this task, questions/001): post-restore feedback → retry + notice; D-148): "Data restored. Reminders will update the next time Dayflow opens." and the planner's "Backup restored".
-- **Agent defaults from the earlier task, pending owner review (P-50):** the rest of the copy, the icon, Back acting as Done, and the stale-picker-answer rule.
-- **New agent defaults in this integration, pending owner review (P-53):**
+- **Agent defaults from the earlier task, accepted by the owner on 2026-12-14 (F001), with the confirmation copy "All Dayflow data on this device" (P-50):** the rest of the copy, the icon, Back acting as Done, and the stale-picker-answer rule.
+- **New agent defaults in this integration, accepted by the owner on 2026-12-14 (F001), subject to the correctness fixes of that follow-up (P-53):**
   - the row after Categories;
   - the added words "categories, goals, display settings" in the privacy, Export, warning and restored text;
   - the Unrestorable copy, including its form without details;

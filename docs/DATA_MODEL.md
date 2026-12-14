@@ -225,7 +225,7 @@ for row:
 
 Excluded: the scheduled-alarm record (`app.dayflow.reminders.scheduled`, device alarm state kept so the post-restore
 check can cancel this device's old alarms), permission-request bookkeeping (`app.dayflow.permissions`), the restore
-journal (`app.dayflow.backup.restore_journal`) and the one-time notice (`app.dayflow.backup.notice`), alarms,
+journal (`app.dayflow.backup.restore_journal`, one `marks.<id>` entry per restore id; the old single-entry layout is still read) and the one-time notice (`app.dayflow.backup.notice`), alarms,
 notifications, permissions, in-memory screen state and derived values (the search and category name keys are rebuilt on
 restore).
 

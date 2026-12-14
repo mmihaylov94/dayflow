@@ -165,7 +165,12 @@ code and only file access, hashing and reminders in Android code.
   check, clears marker and journal, and returns `ReminderSync`. The same recovery runs at the start of `reconcile` and
   `deliverFromAlarm` when a marker exists (process death after the commit), so marks are merged before any missed
   reminder is planned; a failure keeps the marker and surfaces as `ReminderSync.Pending` (`RecoveryPendingException`
-  inside the reconciler). A recovery that finishes a restore from an earlier process raises the `PostRestoreNotice`
+  inside the reconciler). The `RestoreJournal` keeps one entry per restore id (`marks.<id>`; the old single-entry
+  layout is still read), so a rolled-back later restore clears only its own entry, and a finished recovery clears every
+  entry. While recovery is unfinished, `deliverFromAlarm` never posts a value recorded in the pending restore's journal
+  entry (only when the marker itself cannot be read does every entry count, so a due value recorded only in another
+  restore's leftover entry is then not posted), posts an unjournaled due value once, and, if the journal is unreadable, holds the value in memory and posts it once after
+  recovery succeeds (lost if the process dies first and no boot check follows). A recovery that finishes a restore from an earlier process raises the `PostRestoreNotice`
   (SharedPreferences, `commit()`). The "notifications unavailable" flag is decided after the commit from
   `expectsReminders()` and the notification access the caller passes; an access read that throws counts as off.
 - **Android (`androidMain/.../backup`).** `AndroidBackupFileIo` opens SAF documents through the `ContentResolver` on
@@ -185,7 +190,10 @@ code and only file access, hashing and reminders in Android code.
 - **Planner and the epoch.** `WeeklyPlannerViewModel` launches every write through `launchWrite`, tagged with its
   `viewEpoch`, and collects `dataEpoch`. On a new epoch (`adoptEpoch`) it cancels and joins the pending draft write and
   clear, resets its transient state (including closing the category chooser and reloading the goal choices), forgets the
-  last written draft, adopts the epoch and prepares occurrences again. A planner created during a restore waits for it
+  last written draft, adopts the epoch and prepares occurrences again. A start-up or post-Done draft read records the
+  epoch it started under and checks it (and the storage epoch) after each suspension: if the epoch moved it does
+  nothing, and its drop write is tagged with the read's epoch, so the epoch check rejects it. A read that resumes while a
+  restore is running or showing its result, a rollback included, is deferred to Done or Cancel. A planner created during a restore waits for it
   before loading the stored draft and skips the load when a result is showing. Done (`onRestoreFinished`) acknowledges
   the result, shows Weekly on the current week, reloads the draft once and then opens a queued reminder tap. Navigation
   is ignored while a restore is active. `ListsViewModel`, `GoalsViewModel` and `CategoriesViewModel` tag their writes

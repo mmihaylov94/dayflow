@@ -1,5 +1,7 @@
 package app.dayflow.backup
 
+import app.dayflow.data.DataEpochCounter
+import app.dayflow.data.DayflowDatabase
 import app.dayflow.data.GoalRepository
 import app.dayflow.data.RoomBackupStore
 import app.dayflow.data.RoomEditorDraftStore
@@ -7,6 +9,7 @@ import app.dayflow.data.RoomPlannerPreferences
 import app.dayflow.data.TaskRepository
 import app.dayflow.data.TestDatabases
 import app.dayflow.goals.GoalId
+import app.dayflow.reminder.NotificationAccess
 import app.dayflow.task.CategoryId
 import app.dayflow.task.CompletionFilter
 import app.dayflow.task.PlannedDayFilter
@@ -27,9 +30,11 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.datetime.LocalDate
 import org.junit.Assume.assumeTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -81,7 +86,16 @@ class BackupV2FixtureTest {
         withTimeout(30.seconds) {
             val decoded = assertIs<BackupDecodeResult.Decoded>(BackupCodec.decode(committedBytes(), Sha256BackupDigest))
             assertEquals(v2FixtureMetadata, decoded.metadata)
-            assertEquals(v2FixtureSnapshot(), decoded.snapshot)
+            // The file's weekly series has a repeat count (4) but no until date; decoding recovers the until date
+            // from the anchor (the 4th weekly date from 2026-12-09), as the app itself stores counted series.
+            val literal = v2FixtureSnapshot()
+            assertEquals(null, literal.taskSeries.single { it.id == "v2-series-weekly" }.untilDate, "the file omits it")
+            val expected = literal.copy(
+                taskSeries = literal.taskSeries.map {
+                    if (it.id == "v2-series-weekly") it.copy(untilDate = "2026-12-30") else it
+                },
+            )
+            assertEquals(expected, decoded.snapshot)
             assertIs<BackupValidation.Valid>(validateBackup(decoded.snapshot))
 
             val database = restored()
@@ -173,6 +187,76 @@ class BackupV2FixtureTest {
             val draft = assertNotNull(RoomEditorDraftStore(database).load(), "the draft still loads")
             assertEquals(GoalId("v2-goal-gone"), draft.goalId, "the store keeps the stale goal as stored")
             assertEquals(null, GoalRepository(database, clock).observeGoals().first().find { it.goal.id == GoalId("v2-goal-gone") })
+        }
+    }
+
+    private val epoch = DataEpochCounter()
+    private val io = InMemoryBackupFileIo()
+    private val file = BackupFileHandle("content://test/backup.json")
+
+    /** Commits the replacement and reports reminders as done: these cases are about the data, not reminders. */
+    private class Platform : BackupPlatform {
+        override val appVersion = BackupAppVersion("test", 1)
+        override suspend fun deliveredMarks(): List<DeliveredMark> = emptyList()
+        override suspend fun replaceData(
+            restoreId: Long,
+            restoredDelivered: List<DeliveredMark>,
+            commit: suspend () -> Unit,
+        ): ReminderSync {
+            commit()
+            return ReminderSync.Done
+        }
+        override suspend fun remindersExpected(): Boolean = false
+        override fun log(message: String, error: Throwable?) = Unit
+    }
+
+    private fun controller(database: DayflowDatabase) = BackupController(
+        RoomBackupStore(database, epoch), io, Sha256BackupDigest, Platform(), RestoreCoordinator(epoch.value, clock), clock,
+        Dispatchers.Default,
+    )
+
+    /**
+     * Owner case (F001-3): the committed file's weekly series ends after 4 occurrences but stores no until date. Loading
+     * it through the controller recovers the until date, so after restoring, generating further weeks adds none past
+     * the 4th date.
+     */
+    @Test
+    fun frozenV2CountedSeriesStopsAfterFourOccurrences() = runBlocking<Unit> {
+        withTimeout(30.seconds) {
+            val db = databases.open(databases.newName())
+            val ctrl = controller(db)
+            io.files[file.value] = committedBytes()
+            val checked = assertIs<LoadOutcome.Loaded>(ctrl.load(file))
+            val series = checked.snapshot.taskSeries.single { it.id == "v2-series-weekly" }
+            assertEquals(4, series.endCount)
+            assertIs<RestoreOutcome.Restored>(ctrl.restore(checked, { NotificationAccess.Allowed }))
+            val repository = TaskRepository(db, clock, epoch = epoch)
+            repository.prepareOccurrences(LocalDate.parse("2026-12-14"), LocalDate.parse("2027-01-06"))
+            val dates = db.backupDao().tasks().filter { it.seriesId == series.id }.mapNotNull { it.occurrenceDate }.sorted()
+            assertEquals(
+                listOf("2026-12-09", "2026-12-16", "2026-12-23", "2026-12-30"),
+                dates,
+                "count=${series.endCount} until=${series.untilDate}",
+            )
+        }
+    }
+
+    /** Owner case (F001-3): a repeat count outside 1..999 in an otherwise valid, correctly signed file never reaches the preview. */
+    @Test
+    fun outOfRangeRepeatCountsAreRejectedBeforePreview() = runBlocking<Unit> {
+        withTimeout(30.seconds) {
+            val ctrl = controller(databases.open(databases.newName()))
+            val reference = v2FixtureSnapshot()
+            val accepted = listOf(0, -1, 1000).filter { invalidCount ->
+                val bad = reference.copy(
+                    taskSeries = reference.taskSeries.map {
+                        if (it.id == "v2-series-weekly") it.copy(endCount = invalidCount, untilDate = "2026-12-30") else it
+                    },
+                )
+                io.files[file.value] = BackupCodec.encode(bad, testMetadata, Sha256BackupDigest)
+                ctrl.load(file) is LoadOutcome.Loaded
+            }
+            assertTrue(accepted.isEmpty(), "Out-of-range repeat counts accepted: $accepted")
         }
     }
 

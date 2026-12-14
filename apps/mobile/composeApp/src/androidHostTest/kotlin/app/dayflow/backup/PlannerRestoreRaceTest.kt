@@ -10,8 +10,10 @@ import app.dayflow.data.RoomEditorDraftStore
 import app.dayflow.data.RoomPlannerPreferences
 import app.dayflow.data.TaskRepository
 import app.dayflow.data.TestDatabases
+import app.dayflow.reminder.NotificationAccess
 import app.dayflow.planner.PlannerDestination
 import app.dayflow.planner.PlannerMessage
+import app.dayflow.planner.PlannerTab
 import app.dayflow.planner.WeekContent
 import app.dayflow.planner.WeeklyPlannerViewModel
 import app.dayflow.task.TaskCreated
@@ -38,10 +40,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import org.junit.runner.RunWith
@@ -141,6 +145,199 @@ class PlannerRestoreRaceTest {
     }
 
     private suspend fun storedDraftTitles(database: DayflowDatabase) = database.backupDao().drafts().map { it.title }
+
+    // A start-up draft read that is still running when a restore commits (F001-1)
+
+    /** The backup without the original task "t1" (nor checklist rows that could point at it). */
+    private fun withoutT1() = populatedSnapshot().let { snapshot ->
+        snapshot.copy(tasks = snapshot.tasks.filterNot { it.id == "t1" }, taskChecklistItems = emptyList())
+    }
+
+    private fun staleEditDraft(target: String, title: String) = EditorDraftEntity(
+        targetTaskId = target, newTaskId = null, editorReturn = "week", detailReturn = "week", listId = null,
+        tab = "week", viewedWeek = "2026-12-07", title = title, categoryId = "work_tasks", notes = "",
+        contentMode = "notes", weekStart = "2026-12-07", dueDate = null, repeatRule = null, weekdays = null,
+        reminderAt = null, moreExpanded = false, initialCategoryId = "work_tasks", initialWeekStart = "2026-12-07",
+        updatedAt = 4_000,
+    )
+
+    /**
+     * Stores an edit draft of [target] on the original data, starts a planner whose start-up read of it is held after
+     * reading ([PausingDraftStore]) and opens the Backup screen.
+     */
+    private suspend fun plannerHoldingItsStartupRead(
+        database: DayflowDatabase,
+        target: String,
+        title: String,
+    ): Pair<WeeklyPlannerViewModel, PausingDraftStore> {
+        database.backupDao().insertDrafts(listOf(staleEditDraft(target, title)))
+        val store = PausingDraftStore(RoomEditorDraftStore(database, epoch))
+        val vm = onMain {
+            WeeklyPlannerViewModel(
+                TaskRepository(database, clock, epoch = epoch), clock, { TimeZone.UTC }, store,
+                CategoryRepository(database, clock, epoch), RoomPlannerPreferences(database, epoch), scope,
+                goals = GoalRepository(database, clock, epoch), restore = coordinator,
+            )
+        }
+        assertEquals(TaskId(target), store.firstRead.await()?.targetTaskId, "the start-up read holds the old draft")
+        onMain {
+            vm.selectTab(PlannerTab.Profile)
+            vm.openBackup()
+        }
+        assertEquals(PlannerDestination.Backup, onMain { vm.uiState.destination })
+        return vm to store
+    }
+
+    /** Restores [snapshot] at once, or rolls it back, while the planner's read is held. */
+    private suspend fun restoreNow(database: DayflowDatabase, snapshot: BackupSnapshot, rollBack: Boolean = false): RestoreOutcome {
+        val gate = RestoreGate(rollBack).also { it.release.complete(Unit) }
+        val controller = controller(database, gate)
+        return controller.restore(loaded(controller, snapshot), { NotificationAccess.Allowed })
+    }
+
+    /**
+     * Waits for the planner's current draft decision ([WeeklyPlannerViewModel.draftDecision]), then for a clear it
+     * launched: queued on the main dispatcher before the decision completed, so it has entered the store after one more
+     * main-thread turn. Bounded by [realTime].
+     */
+    private suspend fun awaitDecision(store: PausingDraftStore, decision: kotlinx.coroutines.Deferred<Unit>) {
+        decision.await()
+        onMain { }
+        if (store.clearEpochs.isNotEmpty()) store.clearFinished.await()
+    }
+
+    /** Lets the held start-up read go on and waits until it has decided. */
+    private suspend fun resumeTheHeldRead(vm: WeeklyPlannerViewModel, store: PausingDraftStore) {
+        val decision = onMain { vm.draftDecision }
+        store.resume.complete(Unit)
+        awaitDecision(store, decision)
+    }
+
+    /** Done, Cancel or Back on the restore's result; waits for the reload it starts. */
+    private suspend fun acknowledge(vm: WeeklyPlannerViewModel, store: PausingDraftStore, id: Long) {
+        val decision = onMain {
+            vm.onRestoreFinished(id)
+            vm.draftDecision
+        }
+        awaitDecision(store, decision)
+    }
+
+    @Test
+    fun delayedStartupReadMustNotClearTheNewDraft() = runTest(timeout = 30.seconds) {
+        realTime {
+            val database = databases.open(databases.newName())
+            seedOriginal(database)
+            val (vm, store) = plannerHoldingItsStartupRead(database, "t1", "Original unsaved edit")
+            // The read found "t1"; the backup has no "t1", so finishing the read on the restored data would drop.
+            assertIs<RestoreOutcome.Restored>(restoreNow(database, withoutT1()))
+            val saved = storedDraftTitles(database)
+            assertEquals(listOf("Draft ✏️"), saved)
+            assertIs<RestoreState.Finished>(coordinator.state.value)
+
+            resumeTheHeldRead(vm, store)
+            val after = storedDraftTitles(database)
+            assertEquals(saved, after, "Prior read discarded the new draft")
+            assertEquals(emptyList(), store.clearEpochs.toList(), "the read was abandoned before it decided anything")
+            assertNull(onMain { vm.uiState.editor })
+            assertEquals(PlannerDestination.Backup, onMain { vm.uiState.destination }, "the result shows until Done")
+        }
+    }
+
+    @Test
+    fun aStaleStartupReadOfAReusedTaskIdAppliesNothingAndTheRestoredDraftSurvives() = runTest(timeout = 30.seconds) {
+        realTime {
+            val database = databases.open(databases.newName())
+            seedOriginal(database)
+            val (vm, store) = plannerHoldingItsStartupRead(database, "t1", "Original unsaved edit")
+            // The backup has its own "t1" with other content: the id exists again after the commit.
+            assertIs<RestoreOutcome.Restored>(restoreNow(database, populatedSnapshot()))
+            assertEquals("Café ☕ meeting — naïve façade", database.backupDao().tasks().single { it.id == "t1" }.title)
+
+            resumeTheHeldRead(vm, store)
+            assertNull(onMain { vm.uiState.editor }, "the old draft is not applied over the restored task")
+            assertEquals(listOf("Draft ✏️"), storedDraftTitles(database))
+            assertEquals(emptyList(), store.clearEpochs.toList())
+
+            acknowledge(vm, store, assertIs<RestoreState.Finished>(coordinator.state.value).id)
+            val editor = assertNotNull(onMain { vm.uiState.editor })
+            assertEquals("Draft ✏️", editor.fields.title, "Done opens the restored draft, never the old edit")
+        }
+    }
+
+    @Test
+    fun afterDoneTheRestoredDraftOpensOnceAndAFreshDraftIsKept() = runTest(timeout = 30.seconds) {
+        realTime {
+            val database = databases.open(databases.newName())
+            seedOriginal(database)
+            val (vm, store) = plannerHoldingItsStartupRead(database, "t1", "Original unsaved edit")
+            assertIs<RestoreOutcome.Restored>(restoreNow(database, withoutT1()))
+            resumeTheHeldRead(vm, store)
+
+            acknowledge(vm, store, assertIs<RestoreState.Finished>(coordinator.state.value).id)
+            val restored = assertNotNull(onMain { vm.uiState.editor })
+            assertEquals("Draft ✏️", restored.fields.title)
+            assertTrue(restored.isRestored)
+            assertEquals(PlannerDestination.Week, onMain { vm.uiState.destination })
+
+            onMain { vm.confirmDiscard() }
+            awaitOn({ vm.uiState.editor }) { it == null }
+            // Discard's clear is the store's first: its end is signalled.
+            withTimeout(10.seconds) { store.clearFinished.await() }
+            assertEquals(emptyList(), storedDraftTitles(database), "Discard cleared the restored draft")
+            onMain {
+                vm.startNewTask(TestCategories.FITNESS.id)
+                vm.updateTitle("Fresh after Done")
+                vm.flushDraft()
+            }
+            withTimeout(10.seconds) { store.savedTitles.first { "Fresh after Done" in it } }
+            onMain { }
+
+            assertEquals(2, store.loads.get(), "the start-up read and Done's reload only: the restored draft opened once")
+            assertEquals(listOf<Long?>(1L), store.clearEpochs.toList(), "only Discard cleared, on the restored data")
+            assertEquals(listOf("Fresh after Done"), storedDraftTitles(database), "no later drop or old write removed it")
+            assertEquals("Fresh after Done", onMain { vm.uiState.editor?.fields?.title })
+        }
+    }
+
+    @Test
+    fun aStartupReadAcrossARolledBackRestoreAppliesTheUnchangedDraftAfterCancel() = runTest(timeout = 30.seconds) {
+        realTime {
+            val database = databases.open(databases.newName())
+            seedOriginal(database)
+            val (vm, store) = plannerHoldingItsStartupRead(database, "t1", "Original unsaved edit")
+            assertEquals(RestoreOutcome.Failed, restoreNow(database, populatedSnapshot(), rollBack = true))
+            assertEquals(0, epoch.value.value, "a rollback never advances the epoch")
+
+            resumeTheHeldRead(vm, store)
+            // The failure shows: the read is deferred to its acknowledgement, not applied over the Backup screen.
+            assertNull(onMain { vm.uiState.editor })
+            assertEquals(listOf("Original unsaved edit"), storedDraftTitles(database))
+
+            acknowledge(vm, store, assertIs<RestoreState.Finished>(coordinator.state.value).id)
+            assertEquals(RestoreState.Idle, coordinator.state.value)
+            val editor = assertNotNull(onMain { vm.uiState.editor }, "the unchanged data still has t1: the draft applies")
+            assertEquals("Original unsaved edit", editor.fields.title)
+            assertEquals(emptyList(), store.clearEpochs.toList())
+        }
+    }
+
+    @Test
+    fun aStartupReadAcrossARolledBackRestoreDropsAStaleDraftAfterCancel() = runTest(timeout = 30.seconds) {
+        realTime {
+            val database = databases.open(databases.newName())
+            seedOriginal(database)
+            val (vm, store) = plannerHoldingItsStartupRead(database, "gone", "Edit of a deleted task")
+            assertEquals(RestoreOutcome.Failed, restoreNow(database, populatedSnapshot(), rollBack = true))
+
+            resumeTheHeldRead(vm, store)
+            assertEquals(listOf("Edit of a deleted task"), storedDraftTitles(database), "nothing dropped while it shows")
+
+            acknowledge(vm, store, assertIs<RestoreState.Finished>(coordinator.state.value).id)
+            assertNull(onMain { vm.uiState.editor })
+            assertEquals(listOf<Long?>(0L), store.clearEpochs.toList(), "dropped under the unchanged epoch")
+            assertEquals(emptyList(), storedDraftTitles(database), "the unchanged data has no such task: dropped")
+        }
+    }
 
     @Test
     fun anOldPlannersPendingDraftWriteIsRejectedAndTheRestoredDraftIsIntact() = runTest(timeout = 30.seconds) {

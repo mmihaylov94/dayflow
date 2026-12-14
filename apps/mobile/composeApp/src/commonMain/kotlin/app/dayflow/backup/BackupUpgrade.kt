@@ -2,7 +2,12 @@ package app.dayflow.backup
 
 import app.dayflow.backup.v1.BackupSnapshotV1
 import app.dayflow.data.CategorySeed
+import app.dayflow.data.scheduleFromStorage
+import app.dayflow.task.MAX_REPEAT_COUNT
+import app.dayflow.task.MIN_REPEAT_COUNT
+import app.dayflow.task.nthOccurrenceDate
 import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
 
 /**
  * Upgrades a decoded format version 1 snapshot ([BackupSnapshotV1]) to the current model (D-146). Version 1 was written
@@ -96,4 +101,37 @@ internal fun upgradeV1(v1: BackupSnapshotV1, createdAt: Instant): BackupSnapshot
         appPreferences = emptyList(),
         goals = emptyList(),
     )
+}
+
+/**
+ * The count-end compatibility rule (F001-3), applied to every decoded file (version 1 and 2) before validation and the
+ * preview: a series with an "After N" count ([SeriesRecord.endCount]) but no [SeriesRecord.untilDate] gets the until
+ * the app stores with every count, the Nth grid date from its anchor ([nthOccurrenceDate], `TaskSeriesEntity`).
+ * Generation stops only at the until, so without it the series would never end. Every app write stores the count with
+ * its until, and every cut-back clears the count; such a row only comes from an older or hand-built file.
+ */
+internal fun BackupSnapshot.withRecoveredCountEnds(): BackupSnapshot =
+    if (taskSeries.none { it.endCount != null && it.untilDate == null }) this
+    else copy(taskSeries = taskSeries.map { it.withRecoveredCountEnd() })
+
+/**
+ * [this] with the until its count stands for, when it has a count in [MIN_REPEAT_COUNT]..[MAX_REPEAT_COUNT] and no
+ * until; otherwise unchanged (a count out of range or off the schedule's grid is left for validation to reject).
+ */
+internal fun SeriesRecord.withRecoveredCountEnd(): SeriesRecord {
+    val count = endCount ?: return this
+    if (untilDate != null || count !in MIN_REPEAT_COUNT..MAX_REPEAT_COUNT) return this
+    val until = countEndDate(this, count) ?: return this
+    return copy(untilDate = until.toString())
+}
+
+/** The Nth grid date of [series]' schedule from its anchor for [count], or null when it cannot be placed or read. */
+internal fun countEndDate(series: SeriesRecord, count: Int): LocalDate? = try {
+    nthOccurrenceDate(
+        scheduleFromStorage(series.repeatRule, series.weekdays, "Series ${series.id}"),
+        LocalDate.parse(series.anchorDate),
+        count,
+    )
+} catch (e: Exception) {
+    null
 }

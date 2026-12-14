@@ -120,9 +120,9 @@ object BackupText {
 
     fun madeWith(versionName: String): String = "Made with Dayflow $versionName"
 
-    /** "Everything on this device (12 tasks, 3 lists, 7 categories and 2 goals) will be replaced by the backup from …" */
+    /** "All Dayflow data on this device (12 tasks, 3 lists, 7 categories and 2 goals) will be replaced by the backup from …" */
     fun confirmBody(device: BackupCounts, date: String): String =
-        "Everything on this device (${count(device.tasks, "task")}, ${count(device.lists, "list")}, " +
+        "All Dayflow data on this device (${count(device.tasks, "task")}, ${count(device.lists, "list")}, " +
             "${count(device.categories, "category", "categories")} and ${count(device.goals, "goal")}) will be " +
             "replaced by the backup from $date. This can't be undone."
 

@@ -3,6 +3,10 @@ package app.dayflow.backup
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 
 /** The validator (M1): hard links, uniqueness and read-path catalog ids, and nothing stricter (AC-BR7, AC-BR8). */
 class BackupValidationTest {
@@ -299,5 +303,77 @@ class BackupValidationTest {
             base.copy(appPreferences = base.appPreferences + base.appPreferences),
             base.copy(goals = base.goals + base.goals.first()),
         ).forEach { assertIs<BackupProblem.InvalidContent>(problemOf(it)) }
+    }
+
+    // Counted repeat ends (F001-3)
+
+    private fun counted(id: String, rule: String, weekdays: String?, count: Int, until: String?) =
+        series(id, rule, weekdays).copy(endCount = count, untilDate = until)
+
+    private fun countProblem(vararg series: SeriesRecord): String {
+        val base = populatedSnapshot()
+        val problem = assertIs<BackupProblem.InvalidContent>(problemOf(base.copy(taskSeries = base.taskSeries + series)))
+        assertEquals("taskSeries", problem.section)
+        return problem.detail
+    }
+
+    @Test
+    fun countsOneAnd999AreValidOnEverySchedule() {
+        val anchor = LocalDate.parse("2026-12-07") // a Monday
+        fun plus(days: Int) = anchor.plus(days, DateTimeUnit.DAY).toString()
+        val valid = listOf(
+            counted("w1", "weekly", null, 1, plus(0)),
+            counted("w999", "weekly", null, 999, plus(998 * 7)),
+            counted("d1", "daily", null, 1, plus(0)),
+            counted("d999", "daily", null, 999, plus(998)),
+            counted("c1", "weekdays", "1,3,5", 1, plus(0)),
+            // Three slots a week: 332 whole weeks, then Monday -> Wednesday -> Friday.
+            counted("c999", "weekdays", "1,3,5", 999, plus(332 * 7 + 4)),
+        )
+        val base = populatedSnapshot()
+        assertValid(base.copy(taskSeries = base.taskSeries + valid))
+    }
+
+    @Test
+    fun aSplitSeriesIsValid() {
+        // The cut-back piece reads as a date end (count cleared); the later piece carries its own count from its anchor.
+        val earlier = series("p1").copy(chainId = "chain", endCount = null, untilDate = "2026-12-14")
+        val later = series("p2").copy(
+            chainId = "chain", anchorDate = "2026-12-21", startDate = "2026-12-21", endCount = 3, untilDate = "2027-01-04",
+        )
+        val base = populatedSnapshot()
+        assertValid(base.copy(taskSeries = base.taskSeries + earlier + later))
+    }
+
+    @Test
+    fun countsOutside1To999AreRejected() {
+        listOf(0, -1, 1000).forEach { count ->
+            val detail = countProblem(counted("x", "weekly", null, count, "2026-12-28"))
+            assertTrue(detail.contains("repeat count $count outside 1..999"), detail)
+        }
+    }
+
+    @Test
+    fun aCountWhoseUntilIsNotItsNthDateIsRejected() {
+        val detail = countProblem(counted("x", "weekly", null, 4, "2026-12-31"))
+        assertTrue(detail.contains("ends on 2026-12-28, but its until date is 2026-12-31"), detail)
+    }
+
+    @Test
+    fun aCountOffTheSchedulesGridIsRejected() {
+        // Tuesdays and Thursdays from a Monday anchor: the count has no first date to count from.
+        listOf<String?>(null, "2026-12-10").forEach { until ->
+            val detail = countProblem(counted("x", "weekdays", "2,4", 3, until))
+            assertTrue(detail.contains("is not on its schedule"), detail)
+        }
+    }
+
+    @Test
+    fun aCountWithoutAnUntilIsRecoveredOnDecode() {
+        val base = populatedSnapshot()
+        val stored = base.copy(taskSeries = listOf(base.taskSeries.single().copy(untilDate = null)))
+        val decoded = assertIs<BackupDecodeResult.Decoded>(BackupCodec.decode(BackupCodec.encode(stored, testMetadata, FakeDigest), FakeDigest))
+        assertEquals("2027-01-04", decoded.snapshot.taskSeries.single().untilDate, "the 5th weekly date from 2026-12-07")
+        assertEquals(base.taskSeries, decoded.snapshot.taskSeries)
     }
 }

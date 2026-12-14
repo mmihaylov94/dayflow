@@ -6,6 +6,8 @@ import app.dayflow.data.reminderFromStorage
 import app.dayflow.data.scheduleFromStorage
 import app.dayflow.goals.GoalKind
 import app.dayflow.lists.ListKind
+import app.dayflow.task.MAX_REPEAT_COUNT
+import app.dayflow.task.MIN_REPEAT_COUNT
 import app.dayflow.task.categoryNameKey
 import app.dayflow.task.ReminderTemplate
 import app.dayflow.task.TaskContentMode
@@ -173,7 +175,27 @@ private fun seriesProblem(series: SeriesRecord): String? {
         series.untilDate?.let(LocalDate::parse)
         series.reminderTime?.let { ReminderTemplate(checkNotNull(series.reminderOffsetDays), LocalTime.parse(it)) }
         series.plannedTime?.let(::plannedTimeFromStorage)
-    }?.let { "series $id has an unreadable value: $it" }
+    }?.let { "series $id has an unreadable value: $it" } ?: countEndProblem(series)
+}
+
+/**
+ * The "After N" count rules (F001-3): a count is [MIN_REPEAT_COUNT]..[MAX_REPEAT_COUNT], its anchor is on the
+ * schedule's grid so the Nth date exists, and a stored until is that Nth date. A count without an until is recovered
+ * before validation ([withRecoveredCountEnds]); a series without a count (no end, a date end or a cut-back piece) is
+ * not checked here.
+ */
+private fun countEndProblem(series: SeriesRecord): String? {
+    val count = series.endCount ?: return null
+    val id = series.id
+    if (count !in MIN_REPEAT_COUNT..MAX_REPEAT_COUNT) {
+        return "series $id has repeat count $count outside $MIN_REPEAT_COUNT..$MAX_REPEAT_COUNT"
+    }
+    val end = countEndDate(series, count)
+        ?: return "series $id has repeat count $count, but its anchor ${series.anchorDate} is not on its schedule"
+    if (series.untilDate != null && series.untilDate != end.toString()) {
+        return "series $id has repeat count $count, which ends on $end, but its until date is ${series.untilDate}"
+    }
+    return null
 }
 
 /** The catalog rules: at least one category, non-blank trimmed names, unique name keys. */

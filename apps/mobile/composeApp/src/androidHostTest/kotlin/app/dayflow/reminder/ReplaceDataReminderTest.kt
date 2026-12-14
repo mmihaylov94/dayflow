@@ -50,7 +50,7 @@ class ReplaceDataReminderTest {
                 taskSeries = listOf(
                     series("rs", repeatRule = "daily").copy(
                         categoryId = "work_tasks", generatedThrough = "2026-12-06", reminderOffsetDays = 0,
-                        reminderTime = "09:00", endCount = null,
+                        reminderTime = "09:00", endCount = null, untilDate = null,
                     ),
                 ),
                 tasks = listOf(task("past", reminderAt = "2026-12-07T08:00")),

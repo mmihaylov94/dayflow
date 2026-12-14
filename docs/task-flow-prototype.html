@@ -1602,7 +1602,7 @@ function backupSheet(m){
       '<h4 class="subhead">Problem files</h4>'+backupSamples.filter(f=>f.problem).map(fileRow).join(''),
     buttons:cancelButton()};
   if(m.type==='backup-confirm')return {title:'Replace all Dayflow data?',
-    body:'<p>Everything on this device ('+esc(deviceSentence(deviceCounts()))+') will be replaced by the backup from '+
+    body:'<p>All Dayflow data on this device ('+esc(deviceSentence(deviceCounts()))+') will be replaced by the backup from '+
       esc(backupWhen(backup.data.createdAt,{dateStyle:'medium'}))+'. This can’t be undone.</p>',
     buttons:cancelButton()+confirmButton('backup-replace','Replace data')};
   if(m.type==='backup-permission')return {title:'Allow Dayflow to send you notifications?',

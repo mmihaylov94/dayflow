@@ -79,6 +79,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -216,6 +217,12 @@ class WeeklyPlannerViewModel(
 
     /** Completed once the stored draft has been restored or dropped; reminder taps wait for it (AC-TF23c). */
     private var draftReady = CompletableDeferred<Unit>()
+
+    /**
+     * The current draft decision ([draftReady]): completes when the start-up read, or Done's reload, has applied,
+     * dropped, deferred or abandoned the stored draft. Read on the main thread; for the restore race tests.
+     */
+    internal val draftDecision: Deferred<Unit> get() = draftReady
 
     /**
      * The tasks Search shows ([showSearchResults]), or null while Search does not show: they count as shown, so the
@@ -3259,10 +3266,14 @@ class WeeklyPlannerViewModel(
 
     /**
      * Removes a stale stored draft at start-up while no editor is open. Unlike [clearStoredDraft] it cancels no pending
-     * write and keeps [lastWrittenDraft]; an editor opened afterwards waits for it ([writeDraft] joins [clearJob]).
+     * write and keeps [lastWrittenDraft]; an editor opened afterwards waits for it ([writeDraft] joins [clearJob]). The
+     * clear carries [readEpoch], the epoch of the read that found the draft stale, not the current one: if a restore
+     * committed since, the stored draft is the restored one and the clear writes nothing
+     * ([app.dayflow.data.DataSupersededException]).
      */
-    private fun dropStaleDraft() {
-        clearJob = launchWrite {
+    private fun dropStaleDraft(readEpoch: Long) {
+        val epoch = if (restore != null) DataEpoch(readEpoch) else EmptyCoroutineContext
+        clearJob = viewModelScope.launch(epoch) {
             try {
                 drafts.clear()
             } catch (e: CancellationException) {
@@ -3364,24 +3375,43 @@ class WeeklyPlannerViewModel(
         }
     }
 
-    /** [restoreDraft]'s work, also run after a backup restore ([onRestoreFinished]). */
+    /**
+     * [restoreDraft]'s work, also run after a backup restore ([onRestoreFinished]). The read belongs to the data epoch it
+     * started under (F001-1): after each suspension it is abandoned when a restore committed meanwhile (the planner's or
+     * the storage's epoch moved), so a draft or task read from the replaced data is never applied and never drops the
+     * restored draft; Done reloads the restored draft ([onRestoreFinished]). When it is ready to act while a restore
+     * runs or its result shows, it acts on nothing and is deferred to the acknowledgement ([startupDraftDeferred]), which
+     * loads again from the data then current.
+     */
     private suspend fun loadStoredDraft() {
+        val readEpoch = viewEpoch
+        val superseded = { restore != null && (viewEpoch != readEpoch || restore.dataEpoch.value != readEpoch) }
         try {
             val draft = drafts.load() ?: return
+            if (superseded()) return
             val target = draft.targetTaskId
             val newId = draft.newTaskId
             val task = if (target != null) tasks.getTask(target) else null
+            if (superseded()) return
             val gone = when {
                 target != null -> task == null
                 newId != null -> tasks.getTask(newId) != null
                 else -> true
             }
+            if (superseded()) return
             // A conversion returns to its parent's details page while the parent exists (AC-TA29).
             val parent = draft.conversion?.takeUnless { gone }?.let { tasks.getTask(it.parentTaskId) }
+            if (superseded()) return
+            if (isRestoreActive()) {
+                // Neither applied over the Backup screen nor dropped mid-restore: the acknowledgement loads again.
+                startupDraftDeferred = true
+                return
+            }
+            // No suspension from the checks above to the side effects below.
             when {
                 // An editor opened meanwhile writes its own draft over this one: leave its pending write alone (m4).
                 uiState.editor != null -> Unit
-                gone -> dropStaleDraft()
+                gone -> dropStaleDraft(readEpoch)
                 else -> applyDraft(draft, task, parent)
             }
         } catch (e: CancellationException) {

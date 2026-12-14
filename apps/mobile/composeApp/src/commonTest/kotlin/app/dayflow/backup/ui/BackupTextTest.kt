@@ -98,7 +98,7 @@ class BackupTextTest {
             tasksWithReminders = 0, hasDraft = false, categories = 6, goals = 1,
         )
         assertEquals(
-            "Everything on this device (1 task, 2 lists, 6 categories and 1 goal) will be replaced by the backup from " +
+            "All Dayflow data on this device (1 task, 2 lists, 6 categories and 1 goal) will be replaced by the backup from " +
                 "6 Dec 2026. This can't be undone.",
             BackupText.confirmBody(device, "6 Dec 2026"),
         )
