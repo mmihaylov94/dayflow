@@ -228,9 +228,10 @@ class BackupRestoreAcceptanceTest {
         rule.onNodeWithText(BackupText.PRIVACY_TITLE).assertIsDisplayed()
         rule.onNodeWithTag(BackupTestTags.EXPORT).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         rule.onNodeWithTag(BackupTestTags.RESTORE).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        // The icon carrying the description is smaller than its touch target: assert the clickable parent.
+        // The icon button lays out a 40 dp container and enlarges its touch target to 48 dp: assert the touch target.
         rule.onNode(hasClickAction() and hasAnyDescendant(hasContentDescription(PlannerText.BACK)), useUnmergedTree = true)
-            .assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            .assertIsDisplayed()
+            .assertTouchTargetIsAtLeast(48f, rule.activity.resources.displayMetrics.density)
 
         systemBack()
         rule.onNodeWithText(PlannerText.PROFILE_NAME_FALLBACK).assertIsDisplayed()
