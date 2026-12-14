@@ -242,6 +242,9 @@ class BackupRestoreAcceptanceTest {
         openPreview()
 
         awaitFocusedText(BackupText.PREVIEW_TITLE)
+        // Both cards, the backup's and the device's, have a Categories and a Goals row.
+        rule.onAllNodesWithText(BackupText.COUNT_CATEGORIES).assertCountEquals(2)
+        rule.onAllNodesWithText(BackupText.COUNT_GOALS).assertCountEquals(2)
         rule.onAllNodesWithText(BackupText.COUNT_CATEGORIES)[0].performScrollTo().assertIsDisplayed()
         rule.onAllNodesWithText(BackupText.COUNT_GOALS)[0].performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(BackupText.DEVICE_HEADING).performScrollTo().assertIsDisplayed()
@@ -286,6 +289,10 @@ class BackupRestoreAcceptanceTest {
         rule.onNodeWithText(PlannerText.CANCEL).performClick()
         rule.awaitText(PlannerText.DISCARD_TITLE)
         rule.onNodeWithText(PlannerText.DISCARD).performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Call the plumber").assertCountEquals(0)
+
+        recreate()
         rule.waitForIdle()
         rule.onAllNodesWithText("Call the plumber").assertCountEquals(0)
         assertEquals(RestoreState.Idle, coordinator.state.value)

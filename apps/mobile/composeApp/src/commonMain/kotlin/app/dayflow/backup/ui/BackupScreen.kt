@@ -276,13 +276,15 @@ private fun Counts(c: BackupCounts, displaySettings: String?) {
                 Text(label, style = labelStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
             }
             if (sideBySide) {
+                // Only the label is weighted: it takes all the width the value leaves, which the check above
+                // guarantees holds its widest word (two weights would cap the label at half the row).
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     labelText(Modifier.weight(1f))
                     Text(
                         value,
                         style = valueStyle,
                         textAlign = TextAlign.End,
-                        modifier = Modifier.padding(start = 12.dp).weight(1f, fill = false),
+                        modifier = Modifier.padding(start = 12.dp),
                     )
                 }
             } else {
