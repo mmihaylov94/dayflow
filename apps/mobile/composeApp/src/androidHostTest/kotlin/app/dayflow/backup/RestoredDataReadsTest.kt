@@ -43,7 +43,7 @@ class RestoredDataReadsTest {
         withTimeout(30.seconds) {
             val name = databases.newName()
             val database = databases.open(name)
-            RoomBackupStore(database).replaceAll(v2FixtureSnapshot(), 1L)
+            RoomBackupStore(database).replaceAll(readsSnapshot(), 1L)
 
             suspend fun ids(repository: TaskRepository, query: TaskSearchQuery) =
                 repository.observeSearch(query).first().tasks.map { it.id.value }.toSet()
@@ -63,7 +63,7 @@ class RestoredDataReadsTest {
     fun goalProgressIsCountedFromTheRestoredLinks() = runBlocking<Unit> {
         withTimeout(30.seconds) {
             val database = databases.open(databases.newName())
-            RoomBackupStore(database).replaceAll(v2FixtureSnapshot(), 1L)
+            RoomBackupStore(database).replaceAll(readsSnapshot(), 1L)
 
             val goals = GoalRepository(database, clock).observeGoals().first().associateBy { it.goal.id }
             val linked = goals.getValue(GoalId("g1"))
@@ -77,4 +77,13 @@ class RestoredDataReadsTest {
             assertEquals(5_000L, numeric.progress.target.hundredths)
         }
     }
+}
+
+/** [populatedSnapshot] plus a completed Bulgarian task in the user category linked to a goal, and a goal-linked draft. */
+private fun readsSnapshot(): BackupSnapshot {
+    val base = populatedSnapshot()
+    return base.copy(
+        tasks = base.tasks + task("t4", title = "Купи МЛЯКО", categoryId = "user-1", completedAt = 6_000, goalId = "g1"),
+        editorDraft = base.editorDraft.copy(draft = draft(categoryId = "user-1", goalId = "g2")),
+    )
 }
