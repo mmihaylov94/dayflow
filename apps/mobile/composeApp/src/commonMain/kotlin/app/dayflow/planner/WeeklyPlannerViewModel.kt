@@ -215,12 +215,24 @@ class WeeklyPlannerViewModel(
     /** The list Lists shows (its detail or import), reported by the root; part of an editor draft's return context. */
     private var openListId: ListId? = null
 
-    /** Completed once the stored draft has been restored or dropped; reminder taps wait for it (AC-TF23c). */
+    /**
+     * Completed once the stored draft has been restored or dropped; reminder taps wait for it (AC-TF23c). Only the
+     * current draft read completes it ([startDraftRead], [endDraftRead]): a read that a later one superseded (a start-up
+     * read still running when Done reloads) leaves it to that later read, so a queued tap never opens before the
+     * restored draft (F002).
+     */
     private var draftReady = CompletableDeferred<Unit>()
 
+    /** The current draft read's number; a read ending with another number was superseded. */
+    private var draftReadGeneration = 0L
+
+    /** The current draft read has not ended; while it runs it owns [draftReady], which is not complete. */
+    private var draftReadInFlight = false
+
     /**
-     * The current draft decision ([draftReady]): completes when the start-up read, or Done's reload, has applied,
-     * dropped, deferred or abandoned the stored draft. Read on the main thread; for the restore race tests.
+     * The current draft decision ([draftReady]): completes when the current read (the start-up read, or Done's reload,
+     * which supersedes a start-up read still running) has applied, dropped, deferred or abandoned the stored draft. Read
+     * on the main thread; for the restore race tests.
      */
     internal val draftDecision: Deferred<Unit> get() = draftReady
 
@@ -516,10 +528,14 @@ class WeeklyPlannerViewModel(
             showCurrentWeek()
         }
         if (!restored && !startupDraftDeferred) {
-            ready.complete(Unit)
+            // Nothing changed. A start-up read still running owns [ready] and completes it after deciding on the
+            // unchanged data, so a tap released by this acknowledgement still waits for that draft.
+            if (!draftReadInFlight) ready.complete(Unit)
             return
         }
         startupDraftDeferred = false
+        // Supersedes a start-up read still running: only this reload completes [ready].
+        val read = startDraftRead()
         viewModelScope.launch {
             var deferredAgain = false
             try {
@@ -533,9 +549,26 @@ class WeeklyPlannerViewModel(
                 loadStoredDraft()
             } finally {
                 // Kept open while deferred again: the next acknowledgement reuses and completes it.
-                if (!deferredAgain) ready.complete(Unit)
+                endDraftRead(read, ready, complete = !deferredAgain)
             }
         }
+    }
+
+    /** Starts a draft read that owns [draftReady] from now on; an older read still running no longer completes it. */
+    private fun startDraftRead(): Long {
+        draftReadInFlight = true
+        return ++draftReadGeneration
+    }
+
+    /**
+     * Ends draft read [generation]. Only the current read completes [ready] (unless [complete] is false, a deferral the
+     * next acknowledgement takes over); a superseded read leaves it to the read that superseded it, which reuses the
+     * same deferred, so no waiter is left without a read that completes it.
+     */
+    private fun endDraftRead(generation: Long, ready: CompletableDeferred<Unit>, complete: Boolean = true) {
+        if (generation != draftReadGeneration) return
+        draftReadInFlight = false
+        if (complete) ready.complete(Unit)
     }
 
     /**
@@ -3360,17 +3393,20 @@ class WeeklyPlannerViewModel(
      */
     private fun restoreDraft() {
         val ready = draftReady
+        val read = startDraftRead()
         viewModelScope.launch {
             // A planner created while a restore runs waits for it; while its result shows, the acknowledgement loads
             // the draft ([onRestoreFinished]).
             if (restore != null && restore.awaitNotRestoring() is RestoreState.Finished) {
                 startupDraftDeferred = true
+                endDraftRead(read, ready, complete = false)
                 return@launch
             }
             try {
                 loadStoredDraft()
             } finally {
-                ready.complete(Unit)
+                // Unless Done's reload superseded it; that reload completes [ready] then.
+                endDraftRead(read, ready)
             }
         }
     }

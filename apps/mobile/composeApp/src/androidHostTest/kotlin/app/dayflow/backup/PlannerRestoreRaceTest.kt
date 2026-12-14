@@ -169,9 +169,10 @@ class PlannerRestoreRaceTest {
         database: DayflowDatabase,
         target: String,
         title: String,
+        heldLoads: Int = 1,
     ): Pair<WeeklyPlannerViewModel, PausingDraftStore> {
         database.backupDao().insertDrafts(listOf(staleEditDraft(target, title)))
-        val store = PausingDraftStore(RoomEditorDraftStore(database, epoch))
+        val store = PausingDraftStore(RoomEditorDraftStore(database, epoch), heldLoads)
         val vm = onMain {
             WeeklyPlannerViewModel(
                 TaskRepository(database, clock, epoch = epoch), clock, { TimeZone.UTC }, store,
@@ -220,6 +221,158 @@ class PlannerRestoreRaceTest {
             vm.draftDecision
         }
         awaitDecision(store, decision)
+    }
+
+    // A queued reminder tap and the draft decision (F002, AC-BR17, AC-TF23c)
+
+    /** Taps [id]'s reminder; returns the tap's job, found on the serial main dispatcher (no delay, no polling). */
+    private suspend fun queueTap(vm: WeeklyPlannerViewModel, id: TaskId): Job = onMain {
+        val running = scope.coroutineContext.job.children.toSet()
+        vm.openTaskFromReminder(id)
+        scope.coroutineContext.job.children.single { it !in running }
+    }
+
+    private suspend fun createTask(database: DayflowDatabase, id: String, title: String) {
+        assertIs<TaskCreated>(
+            TaskRepository(database, clock).createTask(
+                TaskDraft(title = title, categoryId = TestCategories.WORK_TASKS.id, notes = null, weekStart = thisWeek),
+                LocalDate.parse("2026-12-07"),
+                TaskId(id),
+            ),
+        )
+    }
+
+    @Test
+    fun aQueuedTapWaitsForTheRestoredDraftEvenIfStartupFinishesAfterDone() = runTest(timeout = 30.seconds) {
+        realTime {
+            val database = databases.open(databases.newName())
+            seedOriginal(database)
+            // Load 0 is the start-up read, load 1 Done's reload; both are held.
+            val (vm, store) = plannerHoldingItsStartupRead(database, "t1", "Original unsaved edit", heldLoads = 2)
+            val startupJob = store.jobOf(0).await()
+            assertIs<RestoreOutcome.Restored>(restoreNow(database, populatedSnapshot()))
+            val saved = storedDraftTitles(database)
+            assertEquals(1, saved.size)
+            val finished = assertIs<RestoreState.Finished>(coordinator.state.value)
+
+            val tap = queueTap(vm, TaskId("t1"))
+            onMain { vm.onRestoreFinished(finished.id) }
+            val reloadJob = store.jobOf(1).await()
+            val decision = onMain { vm.draftDecision }
+            // The start-up read finishes after Done, before the reload has read.
+            store.resume.complete(Unit)
+            startupJob.join()
+            val premature = onMain { decision.isCompleted }
+            assertFalse(premature, "the superseded start-up read does not complete the decision")
+            val openedEarly = onMain { vm.uiState.detail != null }
+            assertFalse(openedEarly, "the queued tap still waits")
+
+            store.resumeOf(1).complete(Unit)
+            reloadJob.join()
+            decision.await()
+            tap.join()
+            val state = onMain { vm.uiState }
+            val editor = assertNotNull(state.editor)
+            assertEquals(saved, storedDraftTitles(database), "the restored draft is retained")
+            assertEquals(saved.single(), editor.fields.title)
+            assertTrue(editor.isRestored)
+            assertTrue(
+                !openedEarly && editor.isConfirmingDiscard && state.detail == null,
+                "The reminder must wait, then ask before leaving the restored draft (AC-BR17, AC-TF23c)",
+            )
+            assertEquals(2, store.loads.get(), "the restored draft appeared once: the start-up read and Done's reload")
+
+            val discarded = onMain {
+                vm.confirmDiscard()
+                vm.uiState
+            }
+            assertNull(discarded.editor)
+            assertEquals(TaskId("t1"), discarded.detail?.taskId, "Discard opens the tapped task")
+            assertEquals("Café ☕ meeting — naïve façade", discarded.detail?.task?.title, "the restored task")
+        }
+    }
+
+    @Test
+    fun aQueuedTapWaitsForAStartupReadThatOutlivesACancelledRollback() = runTest(timeout = 30.seconds) {
+        realTime {
+            val database = databases.open(databases.newName())
+            seedOriginal(database)
+            createTask(database, "other", "Another task")
+            val (vm, store) = plannerHoldingItsStartupRead(database, "t1", "Original unsaved edit")
+            val startupJob = store.jobOf(0).await()
+            assertEquals(RestoreOutcome.Failed, restoreNow(database, populatedSnapshot(), rollBack = true))
+            val finished = assertIs<RestoreState.Finished>(coordinator.state.value)
+
+            val tap = queueTap(vm, TaskId("other"))
+            // Cancel on the failure while the start-up read is still running.
+            val decision = onMain {
+                vm.onRestoreFinished(finished.id)
+                vm.draftDecision
+            }
+            assertEquals(RestoreState.Idle, coordinator.state.value)
+            assertFalse(onMain { decision.isCompleted }, "the running start-up read still owns the decision")
+            assertNull(onMain { vm.uiState.detail }, "the tap waits for the draft")
+
+            store.resume.complete(Unit)
+            startupJob.join()
+            decision.await()
+            tap.join()
+            val state = onMain { vm.uiState }
+            val editor = assertNotNull(state.editor, "the unchanged data still has t1: the draft applies")
+            assertEquals("Original unsaved edit", editor.fields.title)
+            assertTrue(editor.isConfirmingDiscard, "the tap for another task asks first")
+            assertNull(state.detail)
+            assertEquals(1, store.loads.get(), "no second read: nothing changed")
+
+            val discarded = onMain {
+                vm.confirmDiscard()
+                vm.uiState
+            }
+            assertNull(discarded.editor)
+            assertEquals(TaskId("other"), discarded.detail?.taskId, "Discard opens the tapped task")
+        }
+    }
+
+    @Test
+    fun aSecondRestoreAfterTheFirstHoldsItsQueuedTapUntilItsDraftOpened() = runTest(timeout = 30.seconds) {
+        realTime {
+            val database = databases.open(databases.newName())
+            seedOriginal(database)
+            val vm = loadedPlanner(database)
+            onMain { vm.draftDecision }.await()
+
+            assertIs<RestoreOutcome.Restored>(restoreNow(database, populatedSnapshot()))
+            val first = assertIs<RestoreState.Finished>(coordinator.state.value).id
+            onMain {
+                vm.onRestoreFinished(first)
+                vm.draftDecision
+            }.await()
+            assertEquals("Draft ✏️", onMain { vm.uiState.editor?.fields?.title })
+            onMain { vm.confirmDiscard() }
+
+            assertIs<RestoreOutcome.Restored>(restoreNow(database, populatedSnapshot()))
+            val second = assertIs<RestoreState.Finished>(coordinator.state.value).id
+            assertTrue(second > first)
+            val tap = queueTap(vm, TaskId("t1"))
+            val decision = onMain {
+                vm.onRestoreFinished(second)
+                vm.draftDecision
+            }
+            decision.await()
+            tap.join()
+            val state = onMain { vm.uiState }
+            val editor = assertNotNull(state.editor, "the second restore's draft opened")
+            assertEquals("Draft ✏️", editor.fields.title)
+            assertTrue(editor.isRestored)
+            assertTrue(editor.isConfirmingDiscard, "then the queued tap asks first")
+            assertNull(state.detail)
+
+            val discarded = onMain {
+                vm.confirmDiscard()
+                vm.uiState
+            }
+            assertEquals(TaskId("t1"), discarded.detail?.taskId, "Discard opens the tapped task")
+        }
     }
 
     @Test

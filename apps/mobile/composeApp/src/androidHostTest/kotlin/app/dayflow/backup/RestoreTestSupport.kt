@@ -9,9 +9,11 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
@@ -41,24 +43,46 @@ internal suspend fun <T> realTime(timeout: Duration = 20.seconds, block: suspend
     withContext(Dispatchers.Default) { withTimeout(timeout, block) }
 
 /**
- * A draft store whose first [load] reads, reports what it read ([firstRead]) and then holds its result until [resume]:
- * the planner's start-up read is suspended across whatever the test does meanwhile (a restore). Every [clear] records
+ * A draft store whose first [heldLoads] loads each read, report what they read ([readOf], with the reading coroutine's
+ * job, [jobOf]) and then hold their result until released ([resumeOf]): the planner's start-up read (load 0) and, with
+ * two held loads, Done's reload (load 1) are suspended across whatever the test does meanwhile. [firstRead] and
+ * [resume] are load 0's. Every [clear] records
  * the [DataEpoch] it was launched with ([clearEpochs], null when untagged) and completes [clearFinished] when it ends,
  * written or superseded. Each [save] that was written adds its title to [savedTitles].
  */
-internal class PausingDraftStore(private val inner: EditorDraftStore) : EditorDraftStore by inner {
-    val firstRead = CompletableDeferred<EditorDraft?>()
-    val resume = CompletableDeferred<Unit>()
+internal class PausingDraftStore(
+    private val inner: EditorDraftStore,
+    heldLoads: Int = 1,
+) : EditorDraftStore by inner {
+    private class HeldLoad {
+        val read = CompletableDeferred<EditorDraft?>()
+        val job = CompletableDeferred<Job>()
+        val resume = CompletableDeferred<Unit>()
+    }
+
+    private val held = List(heldLoads) { HeldLoad() }
+    val firstRead: CompletableDeferred<EditorDraft?> get() = held[0].read
+    val resume: CompletableDeferred<Unit> get() = held[0].resume
     val loads = AtomicInteger()
+
+    /** What held load [n] (0-based) read. */
+    fun readOf(n: Int): CompletableDeferred<EditorDraft?> = held[n].read
+
+    /** The coroutine job that made held load [n]: it ends when that planner read has ended. */
+    fun jobOf(n: Int): CompletableDeferred<Job> = held[n].job
+
+    /** Releases held load [n]. */
+    fun resumeOf(n: Int): CompletableDeferred<Unit> = held[n].resume
     val clearEpochs: MutableList<Long?> = java.util.Collections.synchronizedList(mutableListOf())
     val clearFinished = CompletableDeferred<Unit>()
     val savedTitles = MutableStateFlow<List<String>>(emptyList())
 
     override suspend fun load(): EditorDraft? {
         val draft = inner.load()
-        if (loads.incrementAndGet() == 1) {
-            firstRead.complete(draft)
-            resume.await()
+        held.getOrNull(loads.getAndIncrement())?.let { load ->
+            load.job.complete(currentCoroutineContext().job)
+            load.read.complete(draft)
+            load.resume.await()
         }
         return draft
     }
