@@ -20,9 +20,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.dayflow.data.CategoryOperations
+import app.dayflow.data.GoalOperations
 import app.dayflow.data.ListOperations
 import app.dayflow.data.PlannerPreferences
 import app.dayflow.data.TaskSearchOperations
+import app.dayflow.goals.ui.GoalLinkSearchActions
+import app.dayflow.goals.ui.GoalsDestination
+import app.dayflow.goals.ui.GoalsMessage
+import app.dayflow.goals.ui.GoalsText
+import app.dayflow.goals.ui.GoalsViewModel
 import app.dayflow.data.TaskOperations
 import app.dayflow.lists.ui.ListsDestination
 import app.dayflow.lists.ui.ListsMessage
@@ -98,8 +104,14 @@ typealias PlatformStopEffect = @Composable (onStop: () -> Unit) -> Unit
  * tab, each with the bottom bar, or the review, the history or Lists opened from the Profile page. Lists has its own
  * [ListsViewModel]; it is reset whenever the destination leaves Lists, and its request to open an already scheduled
  * item's task opens the task's details page over Lists. A task's details page ([TaskDetailScreen]) shows above the
- * destination and below the editor. Both ViewModels' messages show through the one snackbar host;
+ * destination and below the editor. All ViewModels' messages show through the one snackbar host;
  * opening an editor dismisses the visible one (AC-104).
+ *
+ * Goals (V2 section 4): [goals] stores goals and links. Goals has its own [GoalsViewModel], reset whenever the
+ * destination leaves Goals; a linked task opens its details page over Goals, and the editor's Goal row offers the stored
+ * goals through the planner. The link sheet searches with a second [TaskSearchViewModel] (key "goal-link-search", D-113),
+ * independent of Search's and never shown to the planner; it is reset whenever the sheet closes or Goals is left, and
+ * keeps its state while the sheet shows (rotation, the filter sheet). Nothing of it is restored after process death.
  *
  * Week ranges everywhere come from the platform's locale formatter ([rememberWeekRangeFormat]), provided once here as
  * [LocalWeekRangeFormat]; snackbar text uses the same instance. Task dates and reminder times come from
@@ -113,6 +125,7 @@ fun App(
     categories: CategoryOperations,
     preferences: PlannerPreferences,
     search: TaskSearchOperations,
+    goals: GoalOperations,
     backHandler: PlatformBackHandler,
     dateChangeEffect: PlatformDateChangeEffect = {},
     stopEffect: PlatformStopEffect = {},
@@ -130,7 +143,8 @@ fun App(
         ) {
             Box(Modifier.fillMaxSize().shortcutGestureGuard(gestureGuard)) {
                 PlannerRoot(
-                    tasks, lists, drafts, categories, preferences, search, backHandler, dateChangeEffect, stopEffect, reminderAccess, openTaskRequest,
+                    tasks, lists, drafts, categories, preferences, search, goals, backHandler, dateChangeEffect,
+                    stopEffect, reminderAccess, openTaskRequest,
                     onOpenTaskRequestHandled,
                 )
             }
@@ -147,6 +161,7 @@ private fun PlannerRoot(
     categories: CategoryOperations,
     preferences: PlannerPreferences,
     search: TaskSearchOperations,
+    goals: GoalOperations,
     backHandler: PlatformBackHandler,
     dateChangeEffect: PlatformDateChangeEffect,
     stopEffect: PlatformStopEffect,
@@ -156,11 +171,16 @@ private fun PlannerRoot(
 ) {
     val ranges = LocalWeekRangeFormat.current
     val viewModel = viewModel {
-        WeeklyPlannerViewModel(tasks, Clock.System, TimeZone::currentSystemDefault, drafts, categories, preferences)
+        WeeklyPlannerViewModel(
+            tasks, Clock.System, TimeZone::currentSystemDefault, drafts, categories, preferences, goals = goals,
+        )
     }
     val listsViewModel = viewModel { ListsViewModel(lists, Clock.System, TimeZone::currentSystemDefault, categories) }
     val searchViewModel = viewModel { TaskSearchViewModel(search, categories, preferences) }
     val categoriesViewModel = viewModel { CategoriesViewModel(categories) }
+    val goalsViewModel = viewModel { GoalsViewModel(goals) }
+    val goalLinkSearchViewModel = viewModel(key = "goal-link-search") { TaskSearchViewModel(search, categories, preferences) }
+    val goalLinkSearchActions = remember(goalLinkSearchViewModel) { GoalLinkSearchActions.of(goalLinkSearchViewModel) }
     val searchState = searchViewModel.uiState
     val state = viewModel.uiState
     val listsState = listsViewModel.uiState
@@ -172,6 +192,7 @@ private fun PlannerRoot(
     val reviewListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
     val listsOverviewListState = rememberLazyListState()
+    val goalsListState = rememberLazyListState()
     // Keyed by the open list: another list starts at its top, while the same list keeps its place under the editor.
     val listDetailListState = rememberSaveable(listsState.openListId?.value, saver = LazyListState.Saver) {
         LazyListState()
@@ -183,6 +204,9 @@ private fun PlannerRoot(
     // listDetailListState; a fresh state each time Search is left for its tab (repair rounds 1 and 2, M2 and N1).
     var searchSession by rememberSaveable { mutableIntStateOf(0) }
     val searchListState = rememberSaveable(searchSession, saver = LazyListState.Saver) { LazyListState() }
+    // The Goals link sheet's results position, the same way: kept while the sheet shows, fresh each time it opens.
+    var goalLinkSession by rememberSaveable { mutableIntStateOf(0) }
+    val goalLinkListState = rememberSaveable(goalLinkSession, saver = LazyListState.Saver) { LazyListState() }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val access = reminderAccess()
@@ -211,12 +235,40 @@ private fun PlannerRoot(
             viewModel.showSearchResults(null)
             searchSession++
         }
+        if (state.destination != PlannerDestination.Goals) goalsViewModel.reset()
+    }
+
+    // The link sheet closed (Done, Back, a scrim tap, its goal deleted, or Goals left): its search starts over, on the
+    // hint with the field focused, next time (D-113).
+    val goalLinkSheetOpen = goalsViewModel.uiState.picker != null
+    LaunchedEffect(goalLinkSheetOpen) {
+        if (!goalLinkSheetOpen) {
+            goalLinkSearchViewModel.reset()
+            goalLinkSession++
+        }
     }
 
     // The planner sees the rows Search lists, so its row actions, details and pending state work there (plan §8).
     val searchedTasks = searchState.loadedTasks
     LaunchedEffect(searchedTasks, state.destination) {
         if (state.destination == PlannerDestination.Search) viewModel.showSearchResults(searchedTasks)
+    }
+
+    val goalsMessage = goalsViewModel.uiState.message
+    LaunchedEffect(goalsMessage?.id) {
+        if (goalsMessage == null) return@LaunchedEffect
+        val action = GoalsText.messageAction(goalsMessage)
+        val result = snackbarHostState.showSnackbar(
+            message = GoalsText.messageText(goalsMessage),
+            actionLabel = action,
+            withDismissAction = action != null,
+            duration = if (action != null) SnackbarDuration.Long else SnackbarDuration.Short,
+        )
+        if (result == SnackbarResult.ActionPerformed && goalsMessage is GoalsMessage.WriteFailed) {
+            goalsViewModel.onMessageAction(goalsMessage)
+        } else {
+            goalsViewModel.onMessageShown(goalsMessage)
+        }
     }
 
     // Scheduling an item that is already linked opens the existing task over Lists, only while Lists shows.
@@ -301,6 +353,7 @@ private fun PlannerRoot(
             reminderNotices = reminderNotices(editor.fields.reminderAt, access.notifications, access.exactTiming),
             templates = state.checklistTemplates,
             categories = state.categories,
+            goals = state.goalChoices,
             actions = TaskEditorActions(
                 onTitleChange = viewModel::updateTitle,
                 onCategorySelect = viewModel::selectCategory,
@@ -366,6 +419,9 @@ private fun PlannerRoot(
                 onOpenRepeatEndPicker = viewModel::openRepeatEndPicker,
                 onRepeatCountChange = viewModel::updateRepeatCount,
                 onMoveSubtask = viewModel::moveSubtask,
+                onOpenGoalChooser = viewModel::openGoalChooser,
+                onSelectGoal = viewModel::selectGoal,
+                onDismissGoalChooser = viewModel::dismissGoalChooser,
             ),
         )
     } else if (detail != null) {
@@ -472,6 +528,7 @@ private fun PlannerRoot(
                 onOpenHistory = viewModel::openHistory,
                 onOpenReview = viewModel::openReview,
                 onOpenCategories = viewModel::openCategories,
+                onOpenGoals = viewModel::openGoals,
             )
             PlannerDestination.Review -> ReviewScreen(
                 state = state,
@@ -504,6 +561,19 @@ private fun PlannerRoot(
                 onBack = viewModel::navigateBack,
                 onRetry = viewModel::retryHistory,
                 onOpenTask = viewModel::openTask,
+            )
+            PlannerDestination.Goals -> GoalsDestination(
+                viewModel = goalsViewModel,
+                snackbarHostState = snackbarHostState,
+                backHandler = backHandler,
+                listState = goalsListState,
+                linkSearch = goalLinkSearchViewModel.uiState,
+                linkSearchActions = goalLinkSearchActions,
+                linkListState = goalLinkListState,
+                currentWeek = state.currentWeek,
+                today = state.today,
+                onExit = viewModel::navigateBack,
+                onOpenTask = viewModel::openTaskInPlace,
             )
             PlannerDestination.Lists -> {
                 ListsDestination(

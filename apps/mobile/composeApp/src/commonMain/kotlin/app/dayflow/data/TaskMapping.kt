@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.goals.GoalId
 import app.dayflow.task.CategoryId
 import app.dayflow.task.ChainPiece
 import app.dayflow.task.ChecklistItem
@@ -82,6 +83,7 @@ internal fun TaskEntity.toTask(
     priority = TaskPriority.fromId(priority)
         ?: throw IllegalStateException("Task $id has unknown priority '$priority'"),
     plannedTime = plannedTime?.let(::plannedTimeFromStorage),
+    goalId = goalId?.let(::GoalId),
 )
 
 /**

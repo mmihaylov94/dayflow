@@ -1,5 +1,6 @@
 package app.dayflow.testing
 
+import app.dayflow.goals.GoalId
 import app.dayflow.data.TaskOperations
 import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.task.Category
@@ -292,6 +293,24 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
 
     fun seed(vararg tasks: Task) {
         write(store.value + tasks)
+    }
+
+    /**
+     * Every stored task as observers see it (V2 section 4: the goal fakes read links and candidates from here). Unlike
+     * the repository, the fake never checks that a draft's goal exists: it stores [TaskDraft.goalId] as given.
+     */
+    fun observeAll(): Flow<List<Task>> = published
+
+    /** Sets [id]'s goal link to [goalId] (null unlinks); returns the task as stored, or null when it is missing. */
+    fun setGoalLink(id: TaskId, goalId: GoalId?): Task? {
+        val task = find(id) ?: return null
+        if (task.goalId == goalId) return task
+        return replace(task.copy(goalId = goalId, updatedAt = clock.now()))
+    }
+
+    /** Clears every link to [goalId] without touching the tasks otherwise (a goal deletion). */
+    fun clearGoalLinks(goalId: GoalId) {
+        write(store.value.map { if (it.goalId == goalId) it.copy(goalId = null) else it })
     }
 
     /** Seeds [task] as a checklist task with [items] (positions are renumbered in the order given). */
@@ -627,6 +646,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             contentMode = draft.contentMode,
             priority = draft.priority,
             plannedTime = draft.plannedTime?.let(::minuteOf),
+            goalId = draft.goalId,
         )
         // Atomic like the repository: a reused item id fails before anything is stored.
         val items = if (isChecklist) itemsFor(task.id, draft.checklist, emptyList()) else null
@@ -729,6 +749,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             contentMode = draft.contentMode,
             priority = draft.priority,
             plannedTime = draft.plannedTime?.let(::minuteOf),
+            goalId = draft.goalId,
         )
         // A new piece's first slot decides whether an "On date" end is before it (V2 B11, AC 15).
         val first = when {
@@ -1005,6 +1026,7 @@ fun testTask(
     checklistProgress: ChecklistProgress? = null,
     priority: TaskPriority = TaskPriority.MEDIUM,
     plannedTime: LocalTime? = null,
+    goalId: GoalId? = null,
 ): Task = Task(
     id = TaskId(id),
     title = title,
@@ -1022,4 +1044,5 @@ fun testTask(
     checklistProgress = checklistProgress,
     priority = priority,
     plannedTime = plannedTime,
+    goalId = goalId,
 )

@@ -1,5 +1,6 @@
 package app.dayflow.task
 
+import app.dayflow.goals.GoalId
 import kotlin.jvm.JvmInline
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -170,7 +171,8 @@ data class Occurrence(
  * catalog, which then renders as "Unknown category" (AC-CS14). [reopenedAt] is when the task was last reopened (its completion cleared), or null if it never was; only a
  * reopen sets it (F1-1). [contentMode] is what the Notes slot stores (U-2); [checklistProgress] is set for a checklist
  * task and null for a notes task. [priority] is the task's priority (V2, Medium by default). [plannedTime] is the
- * wall-clock time on the planned day [dueDate], at minute precision; null without a day.
+ * wall-clock time on the planned day [dueDate], at minute precision; null without a day. [goalId] is the one goal the
+ * task is linked to (V2 section 4), or null; only this task carries it, never its series or other occurrences.
  */
 data class Task(
     val id: TaskId,
@@ -189,6 +191,7 @@ data class Task(
     val checklistProgress: ChecklistProgress? = null,
     val priority: TaskPriority = TaskPriority.MEDIUM,
     val plannedTime: LocalTime? = null,
+    val goalId: GoalId? = null,
 ) {
     val isCompleted: Boolean get() = completedAt != null
 
@@ -209,6 +212,11 @@ data class Task(
  *
  * V2: [dueDate] is the planned day. [priority] is the task's priority; [plannedTime] the wall-clock time on the planned
  * day; [repeatEnd] how the [repeat] ends.
+ *
+ * V2 section 4: [goalId] is the goal the saved task links to, or null. A save writes it to the edited or created row
+ * only: the series template holds no goal, so generation and split pieces never copy it from this row (P-43); the one
+ * exception is the same-date carry-over of a deleted occurrence's own link (D-114). A goal that no longer exists is
+ * stored as no goal.
  *
  * Preconditions, checked by every [app.dayflow.data.TaskOperations] implementation before any write:
  * - a non-null [repeat] requires a non-null [weekStart];
@@ -232,6 +240,7 @@ data class TaskDraft(
     val priority: TaskPriority = TaskPriority.MEDIUM,
     val plannedTime: LocalTime? = null,
     val repeatEnd: RepeatEnd = RepeatEnd.Never,
+    val goalId: GoalId? = null,
 )
 
 /**

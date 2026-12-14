@@ -34,7 +34,8 @@ import org.robolectric.RobolectricTestRunner
  * Upgrade to schema v12 (V2 section 3): the `categories`, `collapsed_categories` and `app_preferences` tables, the three
  * search-key columns and the category index, then [Migration11To12Spec] seeds the six default categories and backfills
  * every key in Kotlin. A version 11 file is built from the committed, unchanged `11.json`, and Room validates the upgraded
- * file against `12.json` on open. The 1, 6 and 10 to 12 paths chain the earlier migrations.
+ * file against the latest schema on open (13 since V2 section 4, through the additive 12 to 13 step that
+ * [TaskMigrationV13Test] covers). The 1, 6 and 10 to latest paths chain the earlier migrations.
  */
 @RunWith(RobolectricTestRunner::class)
 class TaskMigrationV12Test {
@@ -459,8 +460,8 @@ class TaskMigrationV12Test {
         val migrated = databases.open(name)
         assertEquals(6, migrated.count("categories"), "the upgrade ran before the stamp is raised")
         databases.close(migrated)
-        withFile(name) { it.execSQL("PRAGMA user_version = 13") }
-        assertEquals(13L, userVersion(name))
+        withFile(name) { it.execSQL("PRAGMA user_version = 14") }
+        assertEquals(14L, userVersion(name))
 
         val newer = databases.open(name)
         val failure = assertFailsWith<IllegalStateException> {
@@ -470,10 +471,10 @@ class TaskMigrationV12Test {
 
         val reasons = generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.toList()
         assertTrue(
-            reasons.any { it.contains("from 13 to 12") && it.contains("migration", ignoreCase = true) },
-            "expected Room's missing-migration failure from 13 to 12 but got $reasons",
+            reasons.any { it.contains("from 14 to 13") && it.contains("migration", ignoreCase = true) },
+            "expected Room's missing-migration failure from 14 to 13 but got $reasons",
         )
-        assertEquals(13L, userVersion(name), "the stamp is untouched")
+        assertEquals(14L, userVersion(name), "the stamp is untouched")
         withFile(name) { connection ->
             assertEquals("8", connection.rows("SELECT COUNT(*) FROM tasks").single().single())
             assertEquals("6", connection.rows("SELECT COUNT(*) FROM categories").single().single())

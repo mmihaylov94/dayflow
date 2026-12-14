@@ -5,6 +5,8 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -24,8 +26,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
 import app.dayflow.App
 import app.dayflow.planner.PlannerTestTags
@@ -34,6 +38,7 @@ import app.dayflow.task.Category
 import app.dayflow.task.WeekStart
 import app.dayflow.testing.FakeCategoryOperations
 import app.dayflow.testing.FakeEditorDraftStore
+import app.dayflow.testing.FakeGoalOperations
 import app.dayflow.testing.FakeListOperations
 import app.dayflow.testing.FakePlannerPreferences
 import app.dayflow.testing.FakeTaskOperations
@@ -57,26 +62,57 @@ private const val POLL_INTERVAL_MS = 100L
 /**
  * Hosts the real root composable, ViewModel and screens around [fake], with Android's back handling as in MainActivity.
  * Setting up [fake] before this call is safe; afterwards, use [onFake]. [categories] (the default catalog, kept in step
- * with [fake]), [preferences] and [search] (over [fake]) can be passed in to set them up or inspect them.
+ * with [fake]), [preferences], [search] (over [fake]) and [goals] (over [fake]) can be passed in to set them up or
+ * inspect them.
  */
 fun AndroidComposeTestRule<*, AcceptanceHostActivity>.startApp(
     fake: FakeTaskOperations,
     categories: FakeCategoryOperations = FakeCategoryOperations(tasks = fake),
     preferences: FakePlannerPreferences = FakePlannerPreferences(),
     search: FakeTaskSearch = FakeTaskSearch(fake),
+    goals: FakeGoalOperations = FakeGoalOperations(tasks = fake),
 ) {
     logTargetSdk()
-    setContent {
-        App(
-            tasks = fake,
-            lists = FakeListOperations(tasks = fake),
-            drafts = FakeEditorDraftStore(),
-            categories = categories,
-            preferences = preferences,
-            search = search,
-            backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
-        )
+    setContent { AcceptanceApp(fake, categories, preferences, search, goals) }
+}
+
+/**
+ * Recreates the activity as a rotation does: its view models stay, its views and windows (dialogs too) go. The rule
+ * sets content only once, so the app is set again on the new activity, over the same operations as [startApp] got;
+ * pass the same ones. What shows afterwards comes only from the kept view models (and saved state).
+ */
+fun AndroidComposeTestRule<ActivityScenarioRule<AcceptanceHostActivity>, AcceptanceHostActivity>.recreateApp(
+    fake: FakeTaskOperations,
+    categories: FakeCategoryOperations = FakeCategoryOperations(tasks = fake),
+    preferences: FakePlannerPreferences = FakePlannerPreferences(),
+    search: FakeTaskSearch = FakeTaskSearch(fake),
+    goals: FakeGoalOperations = FakeGoalOperations(tasks = fake),
+) {
+    activityRule.scenario.recreate()
+    activityRule.scenario.onActivity { activity ->
+        activity.setContent { AcceptanceApp(fake, categories, preferences, search, goals) }
     }
+    waitForIdle()
+}
+
+@Composable
+private fun AcceptanceApp(
+    fake: FakeTaskOperations,
+    categories: FakeCategoryOperations,
+    preferences: FakePlannerPreferences,
+    search: FakeTaskSearch,
+    goals: FakeGoalOperations,
+) {
+    App(
+        tasks = fake,
+        lists = FakeListOperations(tasks = fake),
+        drafts = FakeEditorDraftStore(),
+        categories = categories,
+        preferences = preferences,
+        search = search,
+        goals = goals,
+        backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
+    )
 }
 
 /** Reads or changes [fake] on the main thread once Compose is idle; the fake is not thread-safe. */
@@ -137,6 +173,10 @@ fun Activity.awaitImeHidden(timeoutMs: Long = 4_000): Boolean {
     Log.i(ACCEPTANCE_TAG, "IME hidden after ${SystemClock.uptimeMillis() - start} ms")
     return true
 }
+
+/** The system bars' and display cutout's insets in pixels: content outside them is drawn under a bar or the cutout. */
+fun Activity.safeDrawingInsetsPx(): Insets =
+    rootInsets { it.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()) }
 
 /** The status bar's bottom edge in window pixels. */
 fun Activity.statusBarBottomPx(): Int = rootInsets { it.getInsets(WindowInsetsCompat.Type.statusBars()).top }
@@ -205,6 +245,15 @@ fun SemanticsNodeInteraction.realTap() {
     val y = centre.y.toInt()
     Log.i(ACCEPTANCE_TAG, "input tap $x $y")
     shell("input tap $x $y")
+}
+
+/**
+ * Taps the screen at ([x], [y]) pixels with `input tap`, routed like a finger to the topmost window there; for example
+ * outside a dialog's box, which the dialog takes as a tap outside. Call the rule's `waitForIdle()` afterwards.
+ */
+fun tapScreenAt(x: Float, y: Float) {
+    Log.i(ACCEPTANCE_TAG, "input tap ${x.toInt()} ${y.toInt()}")
+    shell("input tap ${x.toInt()} ${y.toInt()}")
 }
 
 /**
@@ -307,11 +356,39 @@ fun ComposeTestRule.openEditorFromRow(title: String) {
     waitForIdle()
 }
 
-/** Opens the editor's More section (Week, Due date, Repeat, Reminder, Delete task), collapsed by default. */
+/**
+ * Opens the editor's More section (Week, Due date, Repeat, Reminder, Goal, Delete task), collapsed by default.
+ *
+ * The keyboard race (D023, E-1): a new editor focuses Title and asks for the keyboard, which can come up only after More
+ * has been scrolled into view. The keyboard then shrinks the form's viewport, so the More row is clipped (its visible
+ * bounds become empty or move under the keyboard) and the injected click lands outside it: More stays collapsed and the
+ * next `performScrollTo` on a More control finds no node. This was measured on this branch and on main (43592b4) with
+ * the same signature. So the keyboard is first let settle, and the click is checked against More's spoken state: when a
+ * click on a collapsed More left it collapsed, it missed, and it is repeated (at most [MORE_ATTEMPTS] clicks in all;
+ * then this fails with the state). A click that reached the row is never repeated, so More is never toggled back, and a
+ * call on an already expanded More still makes exactly one click, as before.
+ */
 fun ComposeTestRule.expandMore() {
-    onNodeWithText(PlannerText.MORE).performScrollTo().performClick()
-    waitForIdle()
+    val activity = (this as? AndroidComposeTestRule<*, *>)?.activity
+    val before = moreState()
+    for (attempt in 1..MORE_ATTEMPTS) {
+        activity?.awaitImeSettled(stableMs = 300)
+        waitForIdle()
+        onNodeWithText(PlannerText.MORE).performScrollTo().performClick()
+        waitForIdle()
+        val after = moreState()
+        if (before != PlannerText.COLLAPSED || after != PlannerText.COLLAPSED) return
+        Log.i(ACCEPTANCE_TAG, "expandMore: click $attempt missed the More row (still $after; IME visible=${activity?.imeVisible()})")
+    }
+    throw AssertionError("More stayed ${moreState()} after $MORE_ATTEMPTS clicks")
 }
+
+/** How many clicks [expandMore] makes at most on a collapsed More whose row the keyboard clipped. */
+private const val MORE_ATTEMPTS = 3
+
+/** The editor More row's spoken state: "Expanded" or "Collapsed". */
+private fun ComposeTestRule.moreState(): String? =
+    onNodeWithText(PlannerText.MORE).fetchSemanticsNode("More").config.getOrNull(SemanticsProperties.StateDescription)
 
 /**
  * In the open Dayflow date calendar: steps months with the next-month arrow (the previous-month arrow when [forward] is

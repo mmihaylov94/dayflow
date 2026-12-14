@@ -375,6 +375,7 @@ class WeeklyPlannerTaskFlowsGapsTest {
             Triple(EditorReturn.HISTORY, EditorDraftTab.PROFILE, PlannerDestination.History),
             Triple(EditorReturn.LISTS, EditorDraftTab.PROFILE, PlannerDestination.Lists),
             Triple(EditorReturn.LIST_DETAIL, EditorDraftTab.PROFILE, PlannerDestination.Lists),
+            Triple(EditorReturn.GOALS, EditorDraftTab.PROFILE, PlannerDestination.Goals),
         )
         assertEquals(EditorReturn.entries.toSet() - EditorReturn.DETAIL, cases.map { it.first }.toSet(), "every non-detail value is covered")
 

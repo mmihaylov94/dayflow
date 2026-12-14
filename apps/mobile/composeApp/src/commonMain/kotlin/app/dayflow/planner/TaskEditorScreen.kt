@@ -1,5 +1,7 @@
 package app.dayflow.planner
 
+import app.dayflow.goals.GoalChoice
+import app.dayflow.goals.GoalId
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -174,7 +176,8 @@ internal class FieldTarget(
  *
  * [today] is the planner's local date for the Today and Tomorrow choices. [reminderNotices] (see [reminderNotices]) show
  * under the Reminder row. [templates] fill a new task's template sheet. [weekPicker] is the open editor-mode week picker.
- * [categories] is the catalog the Category dropdown lists (V2 section 3). Stateless.
+ * [categories] is the catalog the Category dropdown lists (V2 section 3). [goals] are the choices of the Goal row in More
+ * (V2 section 4). Stateless.
  */
 @Composable
 fun TaskEditorScreen(
@@ -187,6 +190,7 @@ fun TaskEditorScreen(
     reminderNotices: List<ReminderNotice>,
     templates: List<ChecklistTemplate>,
     categories: List<Category>,
+    goals: List<GoalChoice> = emptyList(),
 ) {
     backHandler(true, actions.onRequestClose)
     val fields = editor.fields
@@ -549,6 +553,15 @@ fun TaskEditorScreen(
                             onOpenNotificationSettings = actions.onOpenNotificationSettings,
                             onAllowExactTiming = actions.onAllowExactTiming,
                         )
+                        HorizontalDivider()
+                        EditorGoalField(
+                            goalId = fields.goalId,
+                            goals = goals,
+                            isRecurring = fields.repeat != null,
+                            enabled = editable,
+                            onChoose = actions.onOpenGoalChooser,
+                            replaces = editor.replacedGoal(goals)?.name,
+                        )
                         if (editor.canDelete) {
                             // The button's content colour is the error colour and dims while disabled.
                             TextButton(
@@ -641,6 +654,15 @@ fun TaskEditorScreen(
             initial = fields.reminderAt?.time ?: DEFAULT_REMINDER_TIME,
             onConfirm = actions.onPickReminderTime,
             onDismiss = actions.onDismissReminderTimePicker,
+        )
+    }
+
+    if (editor.isChoosingGoal) {
+        GoalChooserSheet(
+            selected = fields.goalId,
+            goals = goals,
+            onSelect = actions.onSelectGoal,
+            onDismiss = actions.onDismissGoalChooser,
         )
     }
 
@@ -759,6 +781,10 @@ class TaskEditorActions(
     val onRepeatCountChange: (String) -> Unit,
     /** Moves a subtask to a new place in the draft (the reorder drag and the Move up and Move down actions). */
     val onMoveSubtask: (ChecklistItemId, Int) -> Unit = { _, _ -> },
+    /** The Goal row (V2 section 4): Choose or Change, a chooser choice (null for no goal) and closing the chooser. */
+    val onOpenGoalChooser: () -> Unit = {},
+    val onSelectGoal: (GoalId?) -> Unit = {},
+    val onDismissGoalChooser: () -> Unit = {},
 )
 
 /** The Notes field with its persistent label; the counter shows only near the limit. */

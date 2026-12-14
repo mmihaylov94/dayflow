@@ -1,6 +1,6 @@
 # Product specification
 
-Status: agreed product scope, with implementation defaults identified in the [decision log](DECISIONS.md). Updated 2026-12-06 for milestone v1.1. Since v2 section 1 (D-76 to D-90) the product has a Planned day (with an optional time) in place of the deadline, a Backlog in place of the Inbox, and a priority; where this specification says deadline or Inbox, read [V2_SPEC](V2_SPEC.md) section 1. Since v2 section 2 (D-91 to D-98) tasks and subtasks also have Clone, Delete and Convert actions; see [V2_SPEC](V2_SPEC.md) section 2.
+Status: agreed product scope, with implementation defaults identified in the [decision log](DECISIONS.md). Updated 2026-12-06 for milestone v1.1. Since v2 section 1 (D-76 to D-90) the product has a Planned day (with an optional time) in place of the deadline, a Backlog in place of the Inbox, and a priority; where this specification says deadline or Inbox, read [V2_SPEC](V2_SPEC.md) section 1. Since v2 section 2 (D-91 to D-98) tasks and subtasks also have Clone, Delete and Convert actions; see [V2_SPEC](V2_SPEC.md) section 2. Since v2 section 3 (D-99 to D-108) categories are user-managed and tasks can be searched and filtered; see [V2_SPEC](V2_SPEC.md) section 3. Since v2 section 4 (D-109 to D-114) Profile also has Goals: numeric or completed-task targets with progress and per-task links made through task search; see [V2_SPEC](V2_SPEC.md) section 4.
 
 ## Goal
 

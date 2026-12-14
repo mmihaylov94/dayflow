@@ -35,8 +35,9 @@ fun createTaskRepository(context: Context, clock: Clock = Clock.System): TaskRep
 
 /**
  * The app's repositories, the task-editor draft store ([EditorDraftStore], plan revision 003 section D), the category
- * catalog ([CategoryRepository]) and the planner preferences ([PlannerPreferences]), sharing one [DayflowDatabase]
- * instance. [tasks] also implements the search ([TaskSearchOperations]).
+ * catalog ([CategoryRepository]), the planner preferences ([PlannerPreferences]) and the V2 section 4 goal repository
+ * ([GoalRepository]), sharing one [DayflowDatabase] instance. [tasks] also implements the search
+ * ([TaskSearchOperations]).
  */
 class DayflowStorage internal constructor(
     val tasks: TaskRepository,
@@ -44,11 +45,12 @@ class DayflowStorage internal constructor(
     val drafts: EditorDraftStore,
     val categories: CategoryRepository,
     val preferences: PlannerPreferences,
+    val goals: GoalRepository,
 )
 
 /**
  * Creates the app's [DayflowStorage]: one database instance shared by [TaskRepository], [ListRepository], the
- * [RoomEditorDraftStore], [CategoryRepository] and [RoomPlannerPreferences]. Call it once per process and hold the result: each call opens a separate database instance
+ * [RoomEditorDraftStore], [CategoryRepository], [RoomPlannerPreferences] and [GoalRepository]. Call it once per process and hold the result: each call opens a separate database instance
  * (and a separate draft-store lock). `DayflowApplication` does that.
  */
 fun createDayflowStorage(context: Context, clock: Clock = Clock.System): DayflowStorage {
@@ -59,5 +61,6 @@ fun createDayflowStorage(context: Context, clock: Clock = Clock.System): Dayflow
         drafts = RoomEditorDraftStore(database),
         categories = CategoryRepository(database, clock),
         preferences = RoomPlannerPreferences(database),
+        goals = GoalRepository(database, clock),
     )
 }

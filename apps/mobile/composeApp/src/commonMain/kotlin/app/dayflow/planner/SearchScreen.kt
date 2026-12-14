@@ -332,9 +332,12 @@ private fun SearchMessage(text: String) {
     )
 }
 
-/** A results section heading: "Backlog" or the week's range (with "Current week" beneath on the current week) and its count. */
+/**
+ * A results section heading: "Backlog" or the week's range (with "Current week" beneath on the current week) and its
+ * count. Also the Goals link sheet's headings (D-113).
+ */
 @Composable
-private fun SearchSectionHeader(section: SearchSection, currentWeek: WeekStart, ranges: WeekRangeFormat) {
+internal fun SearchSectionHeader(section: SearchSection, currentWeek: WeekStart, ranges: WeekRangeFormat) {
     val title = section.week?.let { ranges.formatForDisplay(it) } ?: PlannerText.INBOX
     val spokenTitle = section.week?.let { ranges.format(it) } ?: PlannerText.INBOX
     val caption = if (section.week == currentWeek) PlannerText.CURRENT_WEEK else null

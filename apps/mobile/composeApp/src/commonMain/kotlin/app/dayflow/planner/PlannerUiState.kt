@@ -1,5 +1,7 @@
 package app.dayflow.planner
 
+import app.dayflow.goals.GoalChoice
+import app.dayflow.goals.GoalId
 import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.lists.ListId
 import app.dayflow.lists.ListItemId
@@ -156,6 +158,11 @@ data class WeeklyPlannerUiState(
     val collapsedCategories: Set<CategoryId> = emptySet(),
     val hiddenCompletion: HiddenCompletionAnnouncement? = null,
     val isCatalogLoaded: Boolean = true,
+    /**
+     * The goals the editor's Goal row offers (V2 section 4), oldest first; observed for the ViewModel's lifetime when
+     * the ViewModel has goal storage, else empty (the row then says no goal exists).
+     */
+    val goalChoices: List<GoalChoice> = emptyList(),
 ) {
     /** Whether [task]'s row shows the small bell: an unfinished task whose reminder is after [reminderNow]. */
     fun showsReminderBell(task: Task): Boolean = task.hasUpcomingReminder(reminderNow)
@@ -179,11 +186,12 @@ data class WeeklyPlannerUiState(
 
 /**
  * The screens the planner shows under the editor. [Week], [Inbox] and [Profile] are the bottom bar's tabs; [Review],
- * [History], [Lists] and [Categories] open from the Profile page and Back returns to it (prototype `closePage`). [Lists]
- * is drawn from the lists ViewModel's own state; the planner only records that it shows. [Search] (V2 section 3) opens
- * from Weekly or the Backlog, the last list tab ([WeeklyPlannerUiState.listTab]), and Back returns there.
+ * [History], [Lists], [Categories] and [Goals] open from the Profile page and Back returns to it (prototype
+ * `closePage`). [Lists] and [Goals] (V2 section 4) are drawn from their own ViewModels' state; the planner only records
+ * that they show. [Search] (V2 section 3) opens from Weekly or the Backlog, the last list tab
+ * ([WeeklyPlannerUiState.listTab]), and Back returns there.
  */
-enum class PlannerDestination { Week, Inbox, Profile, Review, History, Lists, Search, Categories }
+enum class PlannerDestination { Week, Inbox, Profile, Review, History, Lists, Search, Categories, Goals }
 
 /** The bottom bar's tabs, in bar order: Backlog, Weekly, Profile (AC-TF9). Weekly is home. */
 enum class PlannerTab(val destination: PlannerDestination) {
@@ -201,7 +209,7 @@ fun PlannerDestination.tab(listTab: PlannerTab): PlannerTab = when (this) {
     PlannerDestination.Inbox -> PlannerTab.Inbox
     PlannerDestination.Search -> listTab
     PlannerDestination.Profile, PlannerDestination.Review, PlannerDestination.History, PlannerDestination.Lists,
-    PlannerDestination.Categories,
+    PlannerDestination.Categories, PlannerDestination.Goals,
     -> PlannerTab.Profile
 }
 
@@ -407,6 +415,10 @@ data class FieldFocusRequest(val id: Long, val field: TaskInputField)
  * another kind or no repeat is chosen, so switching back restores it within the running process. The recoverable draft
  * does not keep that: with Repeat None it stores the end kind as Never (a non-null kind marks a v10 draft, B17), so
  * after a restore from process death switching a repeat back on starts from Never.
+ *
+ * V2 section 4: [goalId] is the goal chosen in the Goal row (More), or null. It applies to this task only: a clone
+ * starts without it, and a recurring save never copies it to other occurrences. A goal change alone never asks the save
+ * scope ([saveScopeChoice] ignores it).
  */
 data class EditorFields(
     val title: String,
@@ -424,6 +436,7 @@ data class EditorFields(
     val repeatEndKind: RepeatEndKind = RepeatEndKind.NEVER,
     val repeatUntil: LocalDate? = null,
     val repeatCountText: String = "",
+    val goalId: GoalId? = null,
 ) {
     /**
      * The "After N" count typed, or null while it is empty. The editor keeps at most [MAX_COUNT_DIGITS] digits, so it
@@ -659,6 +672,8 @@ data class TaskEditorState(
      * is chosen, so edits made meanwhile survive process death; the restore clears it again (repair round 1, Minor 4).
      */
     val clearedCategory: CategoryId? = null,
+    /** Whether the Goal row's chooser sheet shows (V2 section 4). Not an unsaved change and not kept in the draft. */
+    val isChoosingGoal: Boolean = false,
 ) {
     /**
      * Whether the "Subtask removed" bar with Undo shows (AC-TF57): something was removed, the checklist has loaded and the
@@ -684,6 +699,22 @@ data class TaskEditorState(
     fun isItemChecked(id: ChecklistItemId): Boolean =
         storedChecklist?.items?.firstOrNull { it.id == id }?.isChecked == true
 
+    /** The stored task's goal (V2 section 4), held with the stored [task]; null for a new task or a task with no goal. */
+    val storedGoalId: GoalId?
+        get() = task?.goalId
+
+    /**
+     * The goal a Save would replace, for the Goal row's "Replaces {goal}" line (V2 section 4): the stored goal while
+     * another goal is chosen. Null for a new task, a task with no stored goal, an unchanged choice, a choice of no goal
+     * (that removes the link rather than replacing it), or when the stored or chosen goal is not among [goals] (deleted).
+     */
+    fun replacedGoal(goals: List<GoalChoice>): GoalChoice? {
+        val stored = storedGoalId ?: return null
+        val chosen = fields.goalId ?: return null
+        if (chosen == stored || goals.none { it.id == chosen }) return null
+        return goals.firstOrNull { it.id == stored }
+    }
+
     /** Whether "Use a checklist template" is offered: only a new task, and only when a template exists (AC-TF18/19). */
     fun offersTemplates(templates: List<ChecklistTemplate>): Boolean =
         target == EditorTarget.New && templates.isNotEmpty()
@@ -704,6 +735,7 @@ data class TaskEditorState(
             priority = fields.priority,
             plannedTime = fields.plannedTime.takeIf { fields.dueDate != null },
             repeatEnd = fields.repeatEnd,
+            goalId = fields.goalId,
         )
     }
 

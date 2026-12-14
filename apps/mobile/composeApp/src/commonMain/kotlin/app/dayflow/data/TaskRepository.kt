@@ -4,6 +4,7 @@ import androidx.room.deferredTransaction
 import androidx.room.immediateTransaction
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
+import app.dayflow.goals.GoalId
 import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.lists.ListItemId
 import app.dayflow.lists.ListKind
@@ -164,6 +165,17 @@ import kotlinx.datetime.plus
  * (U-1, I1 to I4, D-91): a manual completion with open items needs the user's [OpenSubtaskChoice] (Complete all ticks
  * and flags the outstanding items, Keep subtasks open ticks none), reopening unticks the flagged ones. Subtask clone,
  * delete, restore and conversion never write a completion, and a save that adds items no longer reopens (I5 withdrawn).
+ *
+ * Goals (V2 section 4): a create or edit writes [TaskDraft.goalId] to `tasks.goal_id` of the created or edited row only,
+ * in the same transaction, and only when that goal still exists (otherwise no goal). An edit writes it only after the
+ * edit is accepted, so a rejected save writes no goal and a goal-only change reports Updated. Series rows hold no goal, so
+ * no link spreads from the edited row or a template to generated occurrences or split pieces (P-43), and adopted rows
+ * keep their own. The one way a generated row gets a link is the same-date carry-over (D-114): when a "This and
+ * following" split or a restart deletes an unfinished linked occurrence of the chain and, in the same transaction, the
+ * new piece inserts a row on that same date, the new row gets that goal ([goalCarry]; a date whose deleted rows had two
+ * different goals, and the edited row's own date, carry none). Stop, delete-following and rolling generation carry
+ * nothing, so their deleted rows' links are removed. Deleting a row removes its link. Goal rows themselves belong to
+ * [GoalRepository].
  */
 class TaskRepository internal constructor(
     private val database: DayflowDatabase,
@@ -174,6 +186,7 @@ class TaskRepository internal constructor(
     private val categoryDao = database.categoryDao()
     private val listDao = database.listDao()
     private val checklistDao = database.taskChecklistDao()
+    private val goalDao = database.goalDao()
     private val completion = TaskCompletionWriter(database)
 
     /**
@@ -391,8 +404,16 @@ class TaskRepository internal constructor(
     /** What [prepareNewTask] decided before any write: the task to insert, or its rejection. */
     private sealed interface NewTaskPlan
 
-    /** A valid new task: its validated, placed [details], its series [plan] (null without a repeat) and [template]. */
-    private class NewTask(val details: Details, val plan: NewSeriesPlan?, val template: ReminderTemplate?) : NewTaskPlan
+    /**
+     * A valid new task: its validated, placed [details], its series [plan] (null without a repeat), [template] and the
+     * draft's [goalId] (checked against the stored goals inside the transaction).
+     */
+    private class NewTask(
+        val details: Details,
+        val plan: NewSeriesPlan?,
+        val template: ReminderTemplate?,
+        val goalId: GoalId?,
+    ) : NewTaskPlan
 
     private class NewTaskRejected(val rejection: TaskInputRejected) : NewTaskPlan
 
@@ -417,7 +438,7 @@ class TaskRepository internal constructor(
             is Rejected -> return NewTaskRejected(result.rejection)
             is Accepted -> result.input
         }
-        return NewTask(Details(input, placed), plan, template)
+        return NewTask(Details(input, placed), plan, template, draft.goalId)
     }
 
     /**
@@ -435,7 +456,7 @@ class TaskRepository internal constructor(
             dao.insertSeries(series)
             insertSeriesItems(series.id, details.checklist, now)
         }
-        dao.insert(newTaskRow(id, details, series?.id, plan?.rowDate, now))
+        dao.insert(newTaskRow(id, details, series?.id, plan?.rowDate, now).copy(goalId = existingGoal(prepared.goalId)))
         insertItems(id, details.checklist.withIndex(), now)
         if (series != null && plan != null && plan.generatesFirstWeek) generate(series, plan.initialRange, now)
     }
@@ -645,8 +666,14 @@ class TaskRepository internal constructor(
             val firstSlot = newPieceFirstSlot(stored, Details(input, draft), draft, scope, today)
             when (val result = validateDraft(draft, stored, firstSlot)) {
                 is Rejected -> result.rejection
+                // The category check returns its rejection first; V2 section 4: the goal is written to this row only,
+                // and only after the edit is accepted, so a rejected save leaves no goal link behind (R2).
                 is Accepted -> unknownCategory(result.input.categoryId)
-                    ?: editStored(stored, Details(result.input, draft), draft.repeat, draft.repeatEnd, scope, today)
+                    ?: applyGoal(
+                        editStored(stored, Details(result.input, draft), draft.repeat, draft.repeatEnd, scope, today),
+                        stored.id,
+                        draft.goalId,
+                    )
             }
         }
     }
@@ -855,6 +882,7 @@ class TaskRepository internal constructor(
                     detachListItems(stored, now)
                     dao.deleteById(id.value)
                     dao.deleteUnfinishedAfter(series.id, date.toStorage())
+                    // Nothing is generated, so the deleted rows' goal links go with them (D-114).
                     clearChainFrom(series.chainId, series.positionOf(date), series.id, id.value, now)
                     checklistDao.deleteOrphans()
                     TaskDeleted(id)
@@ -1035,6 +1063,24 @@ class TaskRepository internal constructor(
     /** Closes the database. Only tests call this; the process-wide repository stays open. */
     internal fun close() = database.close()
 
+    /** [goalId]'s stored id while that goal exists, else null (a goal deleted while the editor was open); in a transaction. */
+    private suspend fun existingGoal(goalId: GoalId?): String? = goalId?.value?.takeIf { goalDao.exists(it) }
+
+    /**
+     * Writes the editor's goal choice to row [id] after [edited] was accepted (V2 section 4, R2), inside the caller's
+     * transaction. Only a success ([TaskUpdated], [TaskUnchanged]) writes the goal; any other result is returned as it is
+     * with no goal write, since a returned rejection does not roll the transaction back. A changed link re-reads the row,
+     * so the result includes the goal and a goal-only change reports [TaskUpdated]. `split` and `restart` keep the edited
+     * row's id, so [id] is still the edited row.
+     */
+    private suspend fun applyGoal(edited: EditTaskResult, id: TaskId, goalId: GoalId?): EditTaskResult = when (edited) {
+        is TaskUpdated, is TaskUnchanged -> {
+            val changed = dao.updateGoal(id.value, existingGoal(goalId), clock.nowForStorage().toStorage())
+            if (changed > 0) TaskUpdated(checkNotNull(find(id.value))) else edited
+        }
+        is TaskInputRejected, is TaskNotFound -> edited
+    }
+
     /**
      * The validated fields a create or edit writes to the row (and to a new series' template). Only the selected
      * content mode is kept (U-2): a checklist-mode draft has null [notes], and a notes-mode draft an empty [checklist].
@@ -1147,6 +1193,7 @@ class TaskRepository internal constructor(
                 val date = occurrence.occurrenceDate
                 dao.updateUntil(series.id, date.toStorage(), now)
                 dao.deleteUnfinishedAfter(series.id, date.toStorage())
+                // Nothing is generated, so the deleted rows' goal links go with them (D-114).
                 clearChainFrom(series.chainId, series.positionOf(date), series.id, stored.id.value, now)
                 saveRow(stored.id, details, now)
                 checklistDao.deleteOrphans()
@@ -1221,10 +1268,12 @@ class TaskRepository internal constructor(
         // Measured before any write, so a reminder outside its window fails with nothing written.
         val template = pieceTemplate(stored, details, old, placed.reminderAt, base = split.reminderBase)
         dao.updateUntil(old.id, date.dayBefore().toStorage(), now)
+        // D-114: the goal links of exactly the rows the next two steps delete, read just before each delete.
+        val afterLinks = dao.findUnfinishedGoalLinksAfter(old.id, date.toStorage())
         dao.deleteUnfinishedAfter(old.id, date.toStorage())
         val cleared = clearChainFrom(old.chainId, position, old.id, stored.id.value, now)
 
-        val highWater = (cleared + old).maxOf { it.highWaterMark() }
+        val highWater = (cleared.pieces + old).maxOf { it.highWaterMark() }
         val range = if (repeat.rule == RepeatRule.WEEKLY) {
             GenerationRange.replacing(anchor, position, highWater, limit.until)
         } else {
@@ -1254,7 +1303,7 @@ class TaskRepository internal constructor(
         moveToSeries(stored.id, placed, series.id, split.slot, now)
         saveChecklist(stored.id, placed, now)
         adoptFromChain(series, position, split.slot)
-        generate(series, range, now)
+        generate(series, range, now, goalCarry(afterLinks + cleared.goalLinks, split.slot))
     }
 
     /** [splitPlacement] for the stored row and the validated draft fields. */
@@ -1314,7 +1363,7 @@ class TaskRepository internal constructor(
         val template = requireSeriesTemplate(placed.reminderAt, placed.dueDate ?: plan.rowDate)
         val cleared = clearChainFrom(old.chainId, position, old.id, stored.id.value, now)
 
-        val highWater = cleared.maxOfOrNull { it.highWaterMark() }
+        val highWater = cleared.pieces.maxOfOrNull { it.highWaterMark() }
         val range = if (plan.generatesFirstWeek) {
             GenerationRange.fromFloor(plan.anchor, position, listOfNotNull(plan.initialRange.upper, highWater), plan.until)
         } else {
@@ -1334,7 +1383,8 @@ class TaskRepository internal constructor(
         moveToSeries(stored.id, placed, series.id, plan.rowDate, now)
         saveChecklist(stored.id, placed, now)
         adoptFromChain(series, position, plan.rowDate)
-        generate(series, range, now)
+        // D-114: only the links of the rows clearChainFrom deleted; the stopped series S itself loses no row here.
+        generate(series, range, now, goalCarry(cleared.goalLinks, plan.rowDate))
     }
 
     /**
@@ -1347,7 +1397,9 @@ class TaskRepository internal constructor(
      * | Starts on or after [position] | the day before its anchor, so it generates nothing | all |
      * | Starts before [position] | the day before [position] | those dated on or after [position] |
      *
-     * Completed occurrences and the row [keepRowId] are never deleted. Returns the pieces as they were before.
+     * Completed occurrences and the row [keepRowId] are never deleted. Returns the pieces as they were before, with the
+     * goal links of the rows it deleted, each read by a query with its delete's exact WHERE immediately before that
+     * delete (D-114). Stop and delete-following ignore the links; split and restart carry them ([goalCarry]).
      */
     private suspend fun clearChainFrom(
         chainId: String,
@@ -1355,19 +1407,25 @@ class TaskRepository internal constructor(
         keepSeriesId: String,
         keepRowId: String,
         now: Long,
-    ): List<TaskSeriesEntity> {
+    ): ClearedChain {
         val pieces = dao.findActivePiecesFrom(chainId, keepSeriesId, position.toStorage())
+        val links = mutableListOf<OccurrenceGoalLink>()
         pieces.forEach { piece ->
             if (LocalDate.parse(piece.startDate) >= position) {
                 dao.updateUntil(piece.id, LocalDate.parse(piece.anchorDate).dayBefore().toStorage(), now)
+                links += dao.findUnfinishedGoalLinksInSeries(piece.id, keepRowId)
                 dao.deleteUnfinishedInSeries(piece.id, keepRowId)
             } else {
                 dao.updateUntil(piece.id, position.dayBefore().toStorage(), now)
+                links += dao.findUnfinishedGoalLinksFrom(piece.id, position.toStorage(), keepRowId)
                 dao.deleteUnfinishedFrom(piece.id, position.toStorage(), keepRowId)
             }
         }
-        return pieces
+        return ClearedChain(pieces, links)
     }
+
+    /** What [clearChainFrom] did: the [pieces] as they were before, and the goal links of the rows it deleted. */
+    private class ClearedChain(val pieces: List<TaskSeriesEntity>, val goalLinks: List<OccurrenceGoalLink>)
 
     /**
      * What a new piece generates when it is created: grid dates in ([lower], [upper]]; [upper] is also its high-water
@@ -1403,25 +1461,34 @@ class TaskRepository internal constructor(
 
     /**
      * Inserts every grid date of the new [series] in [range] unless present. No catch-up floor applies, so stored
-     * missed occurrences deleted from the pieces it replaced are regenerated rather than dropped.
+     * missed occurrences deleted from the pieces it replaced are regenerated rather than dropped. A date in [goalCarry]
+     * (the same-date carry-over of the split or restart that created [series], D-114) gives its newly inserted row that
+     * goal; no other generated row gets one.
      */
-    private suspend fun generate(series: TaskSeriesEntity, range: GenerationRange, now: Long) {
+    private suspend fun generate(
+        series: TaskSeriesEntity,
+        range: GenerationRange,
+        now: Long,
+        goalCarry: Map<LocalDate, String> = emptyMap(),
+    ) {
         val items = checklistDao.findSeriesItems(series.id)
         occurrenceDates(series.schedule(), LocalDate.parse(series.anchorDate), range.lower, range.upper)
-            .forEach { insertOccurrence(series, it, items, now) }
+            .forEach { insertOccurrence(series, it, items, now, goalCarry[it]) }
     }
 
     /**
      * Inserts the occurrence of [series] on [date] unless its (series, date) row exists. Only an inserted row gets its
-     * own unchecked, unflagged copy of the series' template [items], with new ids.
+     * own unchecked, unflagged copy of the series' template [items], with new ids. [goalId] links only an inserted row
+     * (D-114): when an adopted or edited row already holds the date, nothing is written and that row keeps its own goal.
      */
     private suspend fun insertOccurrence(
         series: TaskSeriesEntity,
         date: LocalDate,
         items: List<SeriesChecklistItemEntity>,
         now: Long,
+        goalId: String? = null,
     ) {
-        val row = series.occurrenceRow(date, now)
+        val row = series.occurrenceRow(date, now).copy(goalId = goalId)
         if (dao.insertOrIgnore(row) != -1L && items.isNotEmpty()) {
             checklistDao.insertItems(
                 items.map { item ->
@@ -1817,3 +1884,15 @@ class TaskRepository internal constructor(
 
 /** [weeks] whole weeks later. */
 private fun LocalDate.plusWeeks(weeks: Int): LocalDate = plus(weeks * 7, DateTimeUnit.DAY)
+
+/**
+ * The same-date goal carry-over of a split or restart (D-114): from the goal links of the unfinished rows the edit
+ * deleted ([deleted], same chain, same transaction), each date maps to its goal when exactly one distinct goal was
+ * deleted on it; a date with two different goals carries none. [editedDate], where the edited row now stands, is left
+ * out: the edited row keeps its own goal. Pure.
+ */
+internal fun goalCarry(deleted: List<OccurrenceGoalLink>, editedDate: LocalDate): Map<LocalDate, String> =
+    deleted.groupBy { LocalDate.parse(it.occurrenceDate) }
+        .filterKeys { it != editedDate }
+        .mapNotNull { (date, links) -> links.map { it.goalId }.distinct().singleOrNull()?.let { date to it } }
+        .toMap()

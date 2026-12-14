@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
         val drafts = (application as DayflowApplication).editorDraftStore
         val categories = (application as DayflowApplication).categoryRepository
         val preferences = (application as DayflowApplication).plannerPreferences
+        val goals = (application as DayflowApplication).goalRepository
         setContent {
             App(
                 tasks = tasks,
@@ -106,6 +107,7 @@ class MainActivity : ComponentActivity() {
                 categories = categories,
                 preferences = preferences,
                 search = tasks,
+                goals = goals,
                 backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
                 dateChangeEffect = dateChangeEffect,
                 stopEffect = stopEffect,

@@ -30,6 +30,8 @@ internal const val EDITOR_DRAFT_ID: Int = 1
  *   [convertItemId] and [convertTaskId] are the subtask a "Convert to task" editor converts and the task it belonged
  *   to ([app.dayflow.task.ConversionSource]). Both are set together or neither; a row with only one loads as no
  *   conversion. The parent is kept so Save deletes the item only while it still belongs to that task (m8).
+ * - Schema v13 (V2 section 4), nullable with no default, so a version 12 or older row reads it as null (no
+ *   goal): [goalId] is the goal chosen in the editor ([EditorDraft.goalId]).
  */
 @Entity(tableName = "editor_draft")
 data class EditorDraftEntity(
@@ -62,6 +64,7 @@ data class EditorDraftEntity(
     @ColumnInfo(name = "repeat_count") val repeatCount: Long? = null,
     @ColumnInfo(name = "convert_item_id") val convertItemId: String? = null,
     @ColumnInfo(name = "convert_task_id") val convertTaskId: String? = null,
+    @ColumnInfo(name = "goal_id") val goalId: String? = null,
 )
 
 /** One subtask row of the draft, in [position] order; [itemId] is the draft item's stable id. */

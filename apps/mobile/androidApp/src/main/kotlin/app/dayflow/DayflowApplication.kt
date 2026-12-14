@@ -6,6 +6,7 @@ import androidx.core.net.toUri
 import app.dayflow.data.CategoryRepository
 import app.dayflow.data.DayflowStorage
 import app.dayflow.data.EditorDraftStore
+import app.dayflow.data.GoalRepository
 import app.dayflow.data.ListRepository
 import app.dayflow.data.PlannerPreferences
 import app.dayflow.data.TaskRepository
@@ -26,9 +27,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Holds the process-wide [TaskRepository], [ListRepository], [EditorDraftStore], [CategoryRepository] and
- * [PlannerPreferences] (sharing one database, [createDayflowStorage]) and [ReminderReconciler]. `MainActivity` passes the repositories to the shared UI; the reminder receivers reach the
- * reconciler through [ReminderHost].
+ * Holds the process-wide [TaskRepository], [ListRepository], [EditorDraftStore], [CategoryRepository],
+ * [PlannerPreferences] and [GoalRepository] (sharing one database, [createDayflowStorage]) and [ReminderReconciler].
+ * `MainActivity` passes the repositories to the shared UI; the reminder receivers reach the reconciler through
+ * [ReminderHost].
  *
  * At process start it observes the reminder candidates in the background: the first emission runs the start-up check
  * ([ReconcileReason.AppStart]) and every later one, after a committed change (edits, completion, reopen, delete, moves,
@@ -41,6 +43,9 @@ class DayflowApplication : Application(), ReminderHost {
     val taskRepository: TaskRepository get() = storage.tasks
 
     val listRepository: ListRepository get() = storage.lists
+
+    /** The process-wide goal repository (V2 section 4), on the same database. */
+    val goalRepository: GoalRepository get() = storage.goals
 
     /** The process-wide task-editor draft store; it shares the repositories' database and lock-serialises writes. */
     val editorDraftStore: EditorDraftStore get() = storage.drafts

@@ -38,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -150,9 +151,19 @@ class CategoriesSearchIntegrationTest {
         items = emptyList(),
     )
 
-    private suspend fun Stack.saveCategory(startDialog: () -> Unit, name: String) {
-        onMain { startDialog(); manage.updateName(name); manage.save() }
+    /**
+     * Renames category [id] to [name], or creates [name] when [id] is null, through the Categories dialog, and returns
+     * once the write is visible in the catalog. `startRename` does nothing until the view model's catalog has loaded,
+     * so the catalog is awaited first and the open Edit dialog is checked before typing; otherwise a late catalog under
+     * load skipped the rename while the dialog-closed wait passed at once.
+     */
+    private suspend fun Stack.saveCategory(id: CategoryId?, name: String) {
+        catalog()
+        onMain { if (id == null) manage.startCreate() else manage.startRename(id) }
+        awaitOn({ manage.uiState.dialog }) { it is CategoryDialog.Edit && it.id == id }
+        onMain { manage.updateName(name); manage.save() }
         awaitOn({ manage.uiState.dialog }) { it == null }
+        awaitOn({ manage.uiState.categories }) { c -> c?.any { it.name == name && (id == null || it.id == id) } == true }
     }
 
     @Test
@@ -168,10 +179,10 @@ class CategoriesSearchIntegrationTest {
         s.loadedPlanner()
 
         // Rename, reorder and create through Categories.
-        s.saveCategory({ s.manage.startRename(fitness) }, "Gym")
+        s.saveCategory(fitness, "Gym")
         onMain { s.manage.move(fitness, 0) }
         awaitOn({ s.manage.uiState.categories?.first() }) { it?.id == fitness }
-        s.saveCategory({ s.manage.startCreate() }, "Garden")
+        s.saveCategory(null, "Garden")
         val garden = awaitOn({ s.manage.uiState.categories }) { c -> c?.any { it.name == "Garden" } == true }!!.single { it.name == "Garden" }
         assertEquals(listOf("Gym", "Work Tasks", "Personal Development", "Events", "Shopping", "Random", "Garden"), s.catalog().map { it.name })
         val renamed = s.loadedPlanner().let { awaitOn({ s.planner.uiState }) { st -> st.headers().firstOrNull()?.category?.name == "Gym" } }
@@ -197,15 +208,23 @@ class CategoriesSearchIntegrationTest {
 
         // Restart: new storage on the same file.
         s = Stack(name)
-        val restarted = s.loadedPlanner()
-        awaitOn({ s.planner.uiState }) { !it.showCompleted }
+        s.loadedPlanner()
+        // Show completed and the collapsed categories are each observed apart from the week and start at their defaults
+        // (shown, all expanded), so the state is read only once both stored choices have applied (the stored collapse
+        // set is not empty: Events); an earlier snapshot could still show the completed row, or every header expanded.
+        val restarted = awaitOn({ s.planner.uiState }) {
+            it.content is WeekContent.Loaded && !it.showCompleted && it.collapsedCategories.isNotEmpty()
+        }
         assertEquals(
             listOf("Work Tasks", "Personal Development", "Events", "Shopping", "Random", "Garden"),
             restarted.headers().map { it.category.name },
         )
-        assertEquals(setOf(events), awaitOn({ s.planner.uiState.collapsedCategories }) { c -> c.isNotEmpty() })
         val gardenHeader = restarted.headers().single { it.category.id == garden.id }
-        assertTrue(gardenHeader.isExpanded)
+        assertTrue(gardenHeader.isExpanded, "the replacement is expanded in the fully restored state")
+        val eventsHeader = restarted.headers().single { it.category.id == events }
+        assertFalse(eventsHeader.isExpanded, "the restored collapse applies in that state")
+        assertEquals(setOf(events), restarted.collapsedCategories)
+        assertEquals(setOf(events), awaitOn({ s.planner.uiState.collapsedCategories }) { c -> c.isNotEmpty() })
         val gardenTasks = restarted.groupOf(garden.id).tasks
         assertTrue(gardenTasks.any { it.id == run.id } && gardenTasks.any { it.id == swim.id } && gardenTasks.any { it.id == stretch.id })
         val rows = restarted.plannerRows()
@@ -245,6 +264,13 @@ class CategoriesSearchIntegrationTest {
         val byCategory = awaitOn({ s.search.uiState.results }) { it is SearchResultsState.Loaded && it.tasks.size >= 3 } as SearchResultsState.Loaded
         assertTrue(byCategory.tasks.all { it.categoryId == garden.id })
         s.stop()
+
+        // The preference is checked where it is persisted, not only in the view model: once the stack and every
+        // coroutine it launched are gone, the stored Show completed is still off.
+        val reopened = databases.open(name)
+        val stored = RoomPlannerPreferences(reopened).observeShowCompleted().first()
+        assertEquals(false, stored, "the explicit status never wrote Show completed")
+        databases.close(reopened)
     }
 
     @Test
@@ -253,7 +279,7 @@ class CategoriesSearchIntegrationTest {
         var s = Stack(name)
         val task = s.create(draft("Run 5k", due = "2026-12-09"))
         s.loadedPlanner()
-        s.saveCategory({ s.manage.startRename(fitness) }, "Gym")
+        s.saveCategory(fitness, "Gym")
         onMain { s.manage.move(fitness, 5) }
         awaitOn({ s.manage.uiState.categories?.last() }) { it?.id == fitness }
         s.stop()

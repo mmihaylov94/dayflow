@@ -274,10 +274,10 @@ class WeeklyPlannerNavigationTest {
 
         vm.selectTab(PlannerTab.Profile)
 
-        // Only the three enabled rows lead anywhere; the disabled rows have no destination to reach. Search and
-        // Categories are V2 section 3 destinations that no control opens until Slice B wires them.
+        // Only the enabled rows lead anywhere; the disabled rows have no destination to reach. Search and Categories
+        // are V2 section 3 destinations; Goals joined them in V2 section 4.
         assertEquals(
-            setOf("Week", "Inbox", "Profile", "Review", "History", "Lists", "Search", "Categories"),
+            setOf("Week", "Inbox", "Profile", "Review", "History", "Lists", "Search", "Categories", "Goals"),
             PlannerDestination.entries.map { it.name }.toSet(),
         )
         assertEquals(
@@ -297,6 +297,7 @@ class WeeklyPlannerNavigationTest {
             PlannerText.MENU_LISTS,
             PlannerText.MENU_HISTORY,
             PlannerText.MENU_REVIEW,
+            PlannerText.MENU_GOALS,
             PlannerText.MENU_CATEGORIES,
             PlannerText.MENU_PROFILE_SETTINGS,
             PlannerText.LOG_OUT,
