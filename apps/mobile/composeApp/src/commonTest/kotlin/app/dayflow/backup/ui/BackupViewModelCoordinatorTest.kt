@@ -144,11 +144,17 @@ class BackupViewModelCoordinatorTest {
         val failed = assertIs<BackupPhase.RestoreFailed>(vm.uiState.phase)
         assertEquals(FakeBackupActions.loaded, failed.loaded)
 
+        val gate = CompletableDeferred<Unit>()
+        actions.restoreGate = gate
         vm.retryRestore({ NotificationAccess.Allowed })
+        // N-1: acknowledged through the same path as Done and Cancel, so the planner releases or re-defers its draft
+        // load; the next restore has begun before Try again returns, so the planner never sees an Idle gap.
+        assertEquals(listOf(failed.restoreId), acknowledged)
+        assertIs<RestoreState.Restoring>(coordinator.state.value)
+        gate.complete(Unit)
         runCurrent()
         val restored = assertIs<BackupPhase.Restored>(vm.uiState.phase)
         assertTrue(restored.restoreId > failed.restoreId, "a new restore")
-        assertTrue(acknowledged.isEmpty(), "Try again acknowledges the failure itself; the planner is not told")
     }
 
     @Test

@@ -394,6 +394,57 @@ class WeeklyPlannerBackupTest {
     }
 
     @Test
+    fun tryAgainAfterARecreatedFailureKeepsTheDraftLoadAndTapForTheNextResult() = runTest {
+        // N-1: the planner was recreated while a failure showed, so its start-up draft load is deferred.
+        drafts.save(restoredDraft())
+        val failed = assertNotNull(coordinator.begin())
+        coordinator.finish(failed, RestoreOutcome.Failed)
+        val vm = vm()
+        vm.openTaskFromReminder(weekTask.id)
+        runCurrent()
+        val loadsBefore = drafts.loadCalls
+
+        // Try again: acknowledged through the planner, and the next restore begins at once (undispatched).
+        vm.onRestoreFinished(failed)
+        val retry = assertNotNull(coordinator.begin())
+        runCurrent()
+        assertNull(vm.uiState.editor, "no draft opens during the retried restore")
+        assertNull(vm.uiState.detail, "the queued tap still waits")
+        assertEquals(loadsBefore, drafts.loadCalls)
+
+        epoch.value = 1
+        coordinator.finish(retry, RestoreOutcome.Restored(summary, false))
+        runCurrent()
+        assertNull(vm.uiState.editor, "the result shows until Done")
+
+        vm.onRestoreFinished(retry)
+        runCurrent()
+        assertEquals(PlannerDestination.Week, vm.uiState.destination)
+        val editor = assertNotNull(vm.uiState.editor, "Done reopens the draft once")
+        assertEquals("Call the plumber", editor.fields.title)
+        assertTrue(editor.isConfirmingDiscard, "then the queued tap asks before replacing it")
+        assertEquals(loadsBefore + 1, drafts.loadCalls)
+    }
+
+    @Test
+    fun tryAgainThatFailsAgainThenCancelLoadsTheUnchangedDraft() = runTest {
+        drafts.save(restoredDraft())
+        val failed = assertNotNull(coordinator.begin())
+        coordinator.finish(failed, RestoreOutcome.Failed)
+        val vm = vm()
+
+        vm.onRestoreFinished(failed)
+        val retry = assertNotNull(coordinator.begin())
+        coordinator.finish(retry, RestoreOutcome.Failed)
+        runCurrent()
+        assertNull(vm.uiState.editor)
+
+        vm.onRestoreFinished(retry)
+        runCurrent()
+        assertEquals("Call the plumber", assertNotNull(vm.uiState.editor).fields.title)
+    }
+
+    @Test
     fun thePostRestoreNoticeShowsOnceAndIsConsumed() = runTest {
         val notice = InMemoryPostRestoreNotice(initial = true)
         val vm = vm(notice = notice)

@@ -258,23 +258,39 @@ private fun Counts(c: BackupCounts, displaySettings: String?) {
         BackupText.COUNT_DRAFT to if (c.hasDraft) BackupText.YES else BackupText.NO,
         displaySettings?.let { BackupText.COUNT_DISPLAY_SETTINGS to it },
     )
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val labelStyle = MaterialTheme.typography.bodyLarge
+    val valueStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
     rows.forEach { (label, value) ->
-        Row(
+        BoxWithConstraints(
             modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).semantics(mergeDescendants = true) {},
-            verticalAlignment = Alignment.CenterVertically,
+            contentAlignment = Alignment.CenterStart,
         ) {
-            Text(
-                label,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                value,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                textAlign = TextAlign.End,
-                modifier = Modifier.padding(start = 12.dp),
-            )
+            // Side by side only while the label keeps its widest word on a line next to the whole value; otherwise
+            // (narrow screens, large text) the value goes under its label instead of squeezing it (DEV-1).
+            val labelWord = label.split(' ').maxOf { measurer.measure(it, labelStyle).size.width }
+            val valueWidth = measurer.measure(value, valueStyle).size.width
+            val sideBySide = with(density) { labelWord.toDp() + valueWidth.toDp() } + 12.dp <= maxWidth
+            val labelText: @Composable (Modifier) -> Unit = { modifier ->
+                Text(label, style = labelStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+            }
+            if (sideBySide) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    labelText(Modifier.weight(1f))
+                    Text(
+                        value,
+                        style = valueStyle,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.padding(start = 12.dp).weight(1f, fill = false),
+                    )
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    labelText(Modifier)
+                    Text(value, style = valueStyle)
+                }
+            }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }

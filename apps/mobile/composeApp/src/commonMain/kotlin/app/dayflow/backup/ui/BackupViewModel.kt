@@ -17,6 +17,7 @@ import app.dayflow.backup.backupFileName
 import app.dayflow.reminder.NotificationAccess
 import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -176,13 +177,15 @@ class BackupViewModel(
     }
 
     /**
-     * The restore failure's "Try again": acknowledges the failure, then restores the same checked file through the
-     * confirmed path. Only while the file is still in memory (nothing changed the first time).
+     * The restore failure's "Try again": acknowledges the failure through [acknowledgeRestore] (like Cancel, so a
+     * recreated planner's deferred draft load and queued tap are released or handed to the next result), then restores
+     * the same checked file through the confirmed path. Only while the file is still in memory (nothing changed the
+     * first time).
      */
     fun retryRestore(notificationAccess: () -> NotificationAccess, exactTimingAllowed: () -> Boolean = { true }) {
         val failed = uiState.phase as? BackupPhase.RestoreFailed ?: return
         val loaded = failed.loaded ?: return
-        coordinator.acknowledge(failed.restoreId)
+        acknowledgeRestore(failed.restoreId)
         runRestore(loaded, notificationAccess, exactTimingAllowed)
     }
 
@@ -196,8 +199,9 @@ class BackupViewModel(
         workJob = null
         uiState = uiState.copy(phase = BackupPhase.Restoring)
         // The controller moves the coordinator to Restoring and then Finished, which [show] mirrors; it is
-        // non-cancellable once called, so the outcome survives this ViewModel.
-        viewModelScope.launch {
+        // non-cancellable once called, so the outcome survives this ViewModel. Started undispatched, so the coordinator
+        // is Restoring before this returns (Try again's acknowledgement never shows an Idle gap to the planner).
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             val outcome = actions.restore(loaded, notificationAccess, exactTimingAllowed)
             // A restore that could not begin (another one is running or unacknowledged) left the coordinator as it was.
             if (outcome == RestoreOutcome.Failed && coordinator.state.value == RestoreState.Idle &&

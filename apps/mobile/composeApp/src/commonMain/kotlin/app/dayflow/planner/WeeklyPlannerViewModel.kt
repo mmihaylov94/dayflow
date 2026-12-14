@@ -490,7 +490,9 @@ class WeeklyPlannerViewModel(
      * Done or Back on the restore result, or Cancel or Back on a failure (owner answer Q4, D-147): acknowledges restore
      * [id]. After a restore, Weekly shows on the current week and the restored unsaved draft, if any, reopens exactly as
      * at start-up, once; a planner that skipped its start-up load while a result showed loads the stored draft now. A
-     * reminder tap waiting meanwhile ([openTaskFromReminder]) opens after that ([draftReady]).
+     * reminder tap waiting meanwhile ([openTaskFromReminder]) opens after that ([draftReady]). The failure's "Try again"
+     * acknowledges through here too: when it has already begun the next restore, the deferred load and any queued tap
+     * wait for that restore's result instead of opening during it.
      */
     fun onRestoreFinished(id: Long) {
         val coordinator = restore ?: return
@@ -508,11 +510,19 @@ class WeeklyPlannerViewModel(
         }
         startupDraftDeferred = false
         viewModelScope.launch {
+            var deferredAgain = false
             try {
+                // Try again begins its restore as it acknowledges; that restore's result owns the reload then.
+                if (coordinator.awaitNotRestoring() is RestoreState.Finished) {
+                    startupDraftDeferred = true
+                    deferredAgain = true
+                    return@launch
+                }
                 adoptedEpoch.first { it >= coordinator.dataEpoch.value }
                 loadStoredDraft()
             } finally {
-                ready.complete(Unit)
+                // Kept open while deferred again: the next acknowledgement reuses and completes it.
+                if (!deferredAgain) ready.complete(Unit)
             }
         }
     }
