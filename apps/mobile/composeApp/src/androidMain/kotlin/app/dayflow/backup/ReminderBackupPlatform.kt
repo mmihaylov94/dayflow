@@ -4,6 +4,9 @@ import android.util.Log
 import app.dayflow.data.toReminderStorage
 import app.dayflow.reminder.ReminderReconciler
 import app.dayflow.task.TaskId
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDateTime
 
 /**
@@ -11,15 +14,21 @@ import kotlinx.datetime.LocalDateTime
  * delivered marks are read under the reconciler's lock, a restore commits through [ReminderReconciler.replaceData],
  * and the notifications decision uses [ReminderReconciler.expectsReminders]. [appVersion] comes from the app module's
  * build configuration.
+ *
+ * The reconciler work runs on [workContext], off the main thread (review NM-2; the reconciler's contract, like
+ * `ReminderHost`): the journal and scheduled-record writes, alarm and notification calls and delivered-mark reads.
+ * `withContext` keeps the caller's Job, so the controller's `NonCancellable` restore stays non-cancellable.
  */
 class ReminderBackupPlatform(
     private val reconciler: ReminderReconciler,
     override val appVersion: BackupAppVersion,
+    private val workContext: CoroutineContext = Dispatchers.Default,
 ) : BackupPlatform {
-    override suspend fun deliveredMarks(): List<DeliveredMark> =
+    override suspend fun deliveredMarks(): List<DeliveredMark> = withContext(workContext) {
         reconciler.deliveredSnapshot()
             .map { (id, value) -> DeliveredMark(id.value, value.toReminderStorage()) }
             .sortedBy { it.taskId }
+    }
 
     /** Marks whose value is not a readable `yyyy-MM-ddTHH:mm` are skipped, as the device's own record skips them. */
     override suspend fun replaceData(
@@ -35,7 +44,7 @@ class ReminderBackupPlatform(
             }
             value?.let { TaskId(mark.taskId) to it }
         }.toMap()
-        return reconciler.replaceData(restoreId, marks, commit)
+        return withContext(workContext) { reconciler.replaceData(restoreId, marks, commit) }
     }
 
     override suspend fun remindersExpected(): Boolean = reconciler.expectsReminders()

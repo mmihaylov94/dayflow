@@ -2,6 +2,7 @@ package app.dayflow.reminder
 
 import app.dayflow.backup.ReminderSync
 import app.dayflow.backup.populatedSnapshot
+import app.dayflow.backup.task
 import androidx.room.useWriterConnection
 import app.dayflow.task.ReconcileReason
 import app.dayflow.task.TaskId
@@ -81,12 +82,17 @@ class RestoreRecoveryTest {
      * AC-BR18 (review M-3): a post-commit check that fails keeps the marker and the journal; every later check first
      * retries the recovery and skips its own work while it still fails ([RecoveryPendingException]); once the data reads
      * again, the next check recovers, clears the marker and the journal, and raises no notice (the restore screen of
-     * this live restore reports it).
+     * this live restore reports it). The journaled mark equals t2's reminder, so t2 is delivered and neither planned
+     * nor posted again; t5, a restored future reminder without a mark, is planned.
      */
     @Test
     fun aFailedPostCommitCheckIsRetriedByTheNextCheck() = runBlocking<Unit> {
         withTimeout(30.seconds) {
-            val unreadable = restored.copy(tasks = restored.tasks.map { if (it.id == "t2") it.copy(reminderAt = "2026-12-08T25:99") else it })
+            val unreadable = restored.copy(
+                tasks = restored.tasks.map { if (it.id == "t2") it.copy(reminderAt = "2026-12-08T25:99") else it } +
+                    task("t5", reminderAt = "2026-12-09T10:00"),
+            )
+            val t5 = TaskId("t5")
 
             val sync = h.reconciler.replaceData(6L, mapOf(t2 to t2Reminder)) { h.backupStore.replaceAll(unreadable, 6L) }
 
@@ -95,6 +101,7 @@ class RestoreRecoveryTest {
             assertNotNull(h.journal.read(6L), "the journal stays")
             assertEquals(6L, assertFailsWith<RecoveryPendingException> { h.reconciler.reconcile(ReconcileReason.DataChanged) }.restoreId)
             assertNull(h.alarmFor(t2), "the check skipped its work")
+            assertNull(h.alarmFor(t5))
             assertEquals(6L, h.backupStore.pendingRestoreId())
 
             h.database.useWriterConnection { connection ->
@@ -106,7 +113,11 @@ class RestoreRecoveryTest {
             assertNull(h.journal.read(6L))
             assertFalse(h.notice.pending.value, "a live restore raises no notice")
             assertEquals(t2Reminder, h.store.delivered()[t2], "the journaled mark is merged")
-            assertNotNull(h.alarmFor(t2) ?: h.store.scheduled()[t2], "the restored reminder is planned")
+            assertNull(h.alarmFor(t2), "the delivered reminder is not planned again")
+            assertNull(h.store.scheduled()[t2])
+            assertEquals(0, h.posts.get(), "nothing is posted twice")
+            assertNotNull(h.alarmFor(t5), "the restored future reminder is planned")
+            assertEquals(LocalDateTime.parse("2026-12-09T10:00"), h.store.scheduled()[t5])
         }
     }
 

@@ -47,6 +47,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import android.os.Looper
 import app.dayflow.backup.ReminderSync
 import app.dayflow.backup.RestoreCoordinator
 import org.junit.runner.RunWith
@@ -266,6 +267,25 @@ class ReminderRestoreTest {
         assertEquals(1L, h.backupStore.pendingRestoreId(), "the marker stays for the retry")
 
         assertTrue(h.database.tableDump().getValue("tasks").single().contains("reminder_at=2026-12-08T25:99"))
+    }
+
+    /** Review NM-2: called from the main thread, the restore's reminder work (and so its commit) runs off it. */
+    @Test
+    fun replaceDataRunsTheReminderWorkOffTheMainThread() = runBlocking<Unit> {
+        createInSource("Future", reminder = "2026-12-08T09:30")
+        val snapshot = RoomBackupStore(source).readSnapshot()
+        assertEquals(Looper.getMainLooper(), Looper.myLooper(), "the test calls from the main thread")
+        var commitOnMain: Boolean? = null
+
+        val sync = withTimeout(10.seconds) {
+            platform.replaceData(1L, emptyList()) {
+                commitOnMain = Looper.myLooper() == Looper.getMainLooper()
+                RoomBackupStore(h.database).replaceAll(snapshot, 1L)
+            }
+        }
+
+        assertEquals(ReminderSync.Done, sync)
+        assertEquals(false, commitOnMain, "the commit ran off the main thread")
     }
 
     @Test
