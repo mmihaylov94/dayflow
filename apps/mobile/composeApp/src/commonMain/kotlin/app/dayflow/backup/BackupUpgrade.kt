@@ -1,0 +1,99 @@
+package app.dayflow.backup
+
+import app.dayflow.backup.v1.BackupSnapshotV1
+import app.dayflow.data.CategorySeed
+import kotlin.time.Instant
+
+/**
+ * Upgrades a decoded format version 1 snapshot ([BackupSnapshotV1]) to the current model (D-146). Version 1 was written
+ * before the category catalog, preferences and goals were stored, so the upgrade supplies what a schema 11 database
+ * gets from its 11 -> 12 and 12 -> 13 migrations:
+ * - the six default categories ([CategorySeed.defaults]) with their stable ids, names, icon keys and order 0 to 5,
+ *   timestamped with the backup's [createdAt] (deterministic, unlike the migration's clock);
+ * - no collapsed categories (every category expanded) and no preferences (Show completed on);
+ * - no goals, and no goal on any task or the draft.
+ *
+ * Every other row is copied column for column. Validation runs on the result, as for a version 2 file.
+ */
+internal fun upgradeV1(v1: BackupSnapshotV1, createdAt: Instant): BackupSnapshot {
+    val stamp = createdAt.toEpochMilliseconds()
+    return BackupSnapshot(
+        tasks = v1.tasks.map {
+            TaskRecord(
+                id = it.id, title = it.title, categoryId = it.categoryId, notes = it.notes, weekStart = it.weekStart,
+                createdAt = it.createdAt, updatedAt = it.updatedAt, completedAt = it.completedAt, dueDate = it.dueDate,
+                seriesId = it.seriesId, occurrenceDate = it.occurrenceDate, reminderAt = it.reminderAt,
+                reopenedAt = it.reopenedAt, contentMode = it.contentMode, priority = it.priority,
+                plannedTime = it.plannedTime, goalId = null,
+            )
+        },
+        taskSeries = v1.taskSeries.map {
+            SeriesRecord(
+                id = it.id, chainId = it.chainId, title = it.title, categoryId = it.categoryId, notes = it.notes,
+                repeatRule = it.repeatRule, anchorDate = it.anchorDate, startDate = it.startDate,
+                untilDate = it.untilDate, generatedThrough = it.generatedThrough, createdAt = it.createdAt,
+                updatedAt = it.updatedAt, reminderOffsetDays = it.reminderOffsetDays, reminderTime = it.reminderTime,
+                contentMode = it.contentMode, weekdays = it.weekdays, dueOffsetDays = it.dueOffsetDays,
+                priority = it.priority, plannedTime = it.plannedTime, endCount = it.endCount,
+            )
+        },
+        taskChecklistItems = v1.taskChecklistItems.map {
+            TaskChecklistItemRecord(
+                id = it.id, taskId = it.taskId, title = it.title, position = it.position, checkedAt = it.checkedAt,
+                checkedByCompletion = it.checkedByCompletion, sourceListId = it.sourceListId,
+                sourceItemId = it.sourceItemId, createdAt = it.createdAt, updatedAt = it.updatedAt,
+            )
+        },
+        seriesChecklistItems = v1.seriesChecklistItems.map {
+            SeriesChecklistItemRecord(
+                id = it.id, seriesId = it.seriesId, title = it.title, position = it.position,
+                sourceListId = it.sourceListId, sourceItemId = it.sourceItemId, createdAt = it.createdAt,
+                updatedAt = it.updatedAt,
+            )
+        },
+        lists = v1.lists.map { ListRecord(it.id, it.name, it.kind, it.createdAt, it.updatedAt) },
+        listItems = v1.listItems.map {
+            ListItemRecord(
+                id = it.id, listId = it.listId, title = it.title, position = it.position, checkedAt = it.checkedAt,
+                linkedTaskId = it.linkedTaskId, createdAt = it.createdAt, updatedAt = it.updatedAt,
+            )
+        },
+        legacyChecklistTrips = v1.legacyChecklistTrips.map {
+            TripRecord(it.id, it.listId, it.phase, it.startedAt, it.updatedAt)
+        },
+        legacyChecklistTripItems = v1.legacyChecklistTripItems.map {
+            TripItemRecord(it.id, it.tripId, it.sourceItemId, it.title, it.position, it.skipped, it.boughtAt)
+        },
+        editorDraft = EditorDraftSection(
+            draft = v1.editorDraft.draft?.let {
+                DraftRecord(
+                    id = it.id, targetTaskId = it.targetTaskId, newTaskId = it.newTaskId,
+                    editorReturn = it.editorReturn, detailReturn = it.detailReturn, listId = it.listId, tab = it.tab,
+                    viewedWeek = it.viewedWeek, title = it.title, categoryId = it.categoryId, notes = it.notes,
+                    contentMode = it.contentMode, weekStart = it.weekStart, dueDate = it.dueDate,
+                    repeatRule = it.repeatRule, weekdays = it.weekdays, reminderAt = it.reminderAt,
+                    moreExpanded = it.moreExpanded, initialCategoryId = it.initialCategoryId,
+                    initialWeekStart = it.initialWeekStart, updatedAt = it.updatedAt,
+                    checklistPending = it.checklistPending, priority = it.priority, plannedTime = it.plannedTime,
+                    repeatEnd = it.repeatEnd, repeatUntil = it.repeatUntil, repeatCount = it.repeatCount,
+                    convertItemId = it.convertItemId, convertTaskId = it.convertTaskId, goalId = null,
+                )
+            },
+            items = v1.editorDraft.items.map {
+                DraftItemRecord(it.itemId, it.position, it.title, it.sourceListId, it.sourceItemId)
+            },
+            removedItems = v1.editorDraft.removedItems.map {
+                DraftRemovedItemRecord(
+                    it.itemId, it.stackPosition, it.originalIndex, it.title, it.sourceListId, it.sourceItemId,
+                )
+            },
+        ),
+        reminderDelivery = v1.reminderDelivery.map { DeliveredMark(it.taskId, it.reminderAt) },
+        categories = CategorySeed.defaults.mapIndexed { position, (id, name, icon) ->
+            CategoryRecord(id, name, icon.key, position, stamp, stamp)
+        },
+        collapsedCategories = emptyList(),
+        appPreferences = emptyList(),
+        goals = emptyList(),
+    )
+}

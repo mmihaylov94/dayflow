@@ -8,6 +8,9 @@ import androidx.core.content.pm.PackageInfoCompat
 import app.dayflow.backup.AndroidBackupFileIo
 import app.dayflow.backup.BackupAppVersion
 import app.dayflow.backup.BackupController
+import app.dayflow.backup.PostRestoreNotice
+import app.dayflow.backup.RestoreCoordinator
+import app.dayflow.backup.SharedPreferencesPostRestoreNotice
 import app.dayflow.backup.ReminderBackupPlatform
 import app.dayflow.backup.Sha256BackupDigest
 import androidx.core.net.toUri
@@ -24,6 +27,7 @@ import app.dayflow.reminder.ReminderHost
 import app.dayflow.reminder.ReminderNotifications
 import app.dayflow.reminder.ReminderReconciler
 import app.dayflow.reminder.ScheduledReminderStore
+import app.dayflow.reminder.SharedPreferencesRestoreJournal
 import app.dayflow.reminder.openTaskUri
 import app.dayflow.reminder.reconcileSafely
 import app.dayflow.reminder.runReminderChecks
@@ -65,15 +69,22 @@ class DayflowApplication : Application(), ReminderHost {
     val plannerPreferences: PlannerPreferences get() = storage.preferences
 
     /**
-     * Backup and restore (v2 section 5), process-wide so a restore that outlives its screen keeps its outcome for the
-     * next one ([BackupController.takeUnreportedRestore]). A restore commits under [reminderReconciler]'s lock.
+     * The process-wide restore state over the storage's data epoch (v2 section 5, D-147): a restore that outlives its
+     * screen keeps its state and outcome here until acknowledged.
      */
+    val restoreCoordinator: RestoreCoordinator by lazy { RestoreCoordinator(storage.dataEpoch.value) }
+
+    /** The one-time "Backup restored" notice, raised by the reminder recovery after a relaunch (owner answer Q3). */
+    val postRestoreNotice: PostRestoreNotice by lazy { SharedPreferencesPostRestoreNotice(this) }
+
+    /** Backup and restore (v2 section 5). A restore commits under [reminderReconciler]'s lock. */
     val backupController: BackupController by lazy {
         BackupController(
             store = storage.backup,
             io = AndroidBackupFileIo(this),
             digest = Sha256BackupDigest,
             platform = ReminderBackupPlatform(reminderReconciler, appVersion()),
+            coordinator = restoreCoordinator,
         )
     }
 
@@ -85,6 +96,9 @@ class DayflowApplication : Application(), ReminderHost {
             store = ScheduledReminderStore(this),
             alarms = ReminderAlarms(this),
             notifications = reminderNotifications,
+            pending = storage.pendingRestore,
+            journal = SharedPreferencesRestoreJournal(this),
+            notice = postRestoreNotice,
         )
     }
 

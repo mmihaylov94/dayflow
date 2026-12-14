@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.map
 class CategoryRepository internal constructor(
     private val database: DayflowDatabase,
     private val clock: Clock,
+    private val epoch: DataEpochCounter = DataEpochCounter(),
 ) : CategoryOperations {
     private val dao = database.categoryDao()
 
@@ -159,7 +160,7 @@ class CategoryRepository internal constructor(
         database.useReaderConnection { connection -> connection.deferredTransaction { block() } }
 
     private suspend fun <R> write(block: suspend () -> R): R =
-        database.useWriterConnection { connection -> connection.immediateTransaction { block() } }
+        database.useWriterConnection { connection -> connection.immediateTransaction { epoch.requireCurrent(); block() } }
 }
 
 /** The tables [CategoryRepository.observeCategoryUsage] watches: every table usage counts, plus the catalog. */

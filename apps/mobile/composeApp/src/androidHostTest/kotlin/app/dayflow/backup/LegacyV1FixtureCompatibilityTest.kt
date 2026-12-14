@@ -1,5 +1,6 @@
 package app.dayflow.backup
 
+import app.dayflow.data.CategorySeed
 import app.dayflow.data.RoomBackupStore
 import app.dayflow.data.RoomEditorDraftStore
 import app.dayflow.data.TaskRepository
@@ -9,41 +10,30 @@ import app.dayflow.task.TaskPriority
 import app.dayflow.task.WeekStart
 import app.dayflow.testing.TestClock
 import app.dayflow.testing.TestCategories
-import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlin.time.Instant
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import org.junit.Assume.assumeTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /** The committed fixture's path under the module and on the test classpath. */
 private const val FIXTURE_RESOURCE = "backup/provisional-v1-populated.json"
 
-/** Set to `1` to rewrite the committed fixture from [fixtureSnapshot] (see [ProvisionalBackupFixtureTest.generate]). */
-private const val GENERATE_ENV = "DAYFLOW_WRITE_BACKUP_FIXTURE"
-
 /**
- * The provisional version 1 compatibility fixture (M6, AC-BR15). `provisional-v1-populated.json` is committed bytes:
- * this test decodes that file, never a freshly encoded one, asserts fixed values and restores it into a temp-file
- * database the app's read paths accept.
- *
- * **Not a compatibility promise.** The format is provisional until v2 sections 3 and 4 are integrated; finalization is
- * expected to freeze a renamed final fixture and keep this one only if provisional files stay restorable.
- *
- * Regenerate (opt-in, outside the normal suite) only when the provisional format deliberately changes:
- * `DAYFLOW_WRITE_BACKUP_FIXTURE=1 ./gradlew :composeApp:testAndroidHostTest --tests "*ProvisionalBackupFixtureTest.generate"`.
+ * The legacy version 1 fixture (D-146, AC-BR7). `provisional-v1-populated.json` is committed bytes written by the
+ * provisional f23d50b build and is never regenerated: this build writes version 2 only. The test decodes that file
+ * with the frozen version 1 classes, upgrades it ([upgradeV1]: the six default categories timestamped with the file's
+ * `createdAt`, no collapsed rows, no preferences, no goals) and restores it into a database the app's read paths accept.
  */
 @RunWith(RobolectricTestRunner::class)
-class ProvisionalBackupFixtureTest {
+class LegacyV1FixtureCompatibilityTest {
     private val databases = TestDatabases()
 
     @AfterTest
@@ -81,7 +71,7 @@ class ProvisionalBackupFixtureTest {
         assertEquals(
             BackupCounts(
                 tasks = 5, completedTasks = 1, repeatingSeries = 1, subtasks = 4, lists = 3, listItems = 4,
-                tasksWithReminders = 2, hasDraft = true,
+                tasksWithReminders = 2, hasDraft = true, categories = 6, goals = 0,
             ),
             assertIs<BackupValidation.Valid>(validateBackup(snapshot)).counts,
         )
@@ -91,9 +81,10 @@ class ProvisionalBackupFixtureTest {
     fun theCommittedFixtureRestoresIntoADatabaseTheAppReads() = runBlocking<Unit> {
         val database = databases.open(databases.newName())
         val snapshot = decoded().snapshot
-        RoomBackupStore(database).replaceAll(snapshot)
+        RoomBackupStore(database).replaceAll(snapshot, 1L)
 
         assertEquals(snapshot.copy(reminderDelivery = emptyList()), RoomBackupStore(database).readSnapshot())
+        assertEquals(CategorySeed.defaults.map { it.first }, snapshot.categories.map { it.id })
         val tasks = TaskRepository(database, TestClock(Instant.parse("2026-12-13T12:00:00Z")))
         val planned = assertNotNull(tasks.getTask(TaskId("fx-task-3")))
         assertEquals(TestCategories.EVENTS.id, planned.categoryId)
@@ -109,20 +100,6 @@ class ProvisionalBackupFixtureTest {
         assertNull(draft.priority)
     }
 
-    /** Opt-in generator: rewrites the committed fixture. Skipped unless [GENERATE_ENV] is `1`. */
-    @Test
-    fun generate() {
-        assumeTrue("set $GENERATE_ENV=1 to rewrite the fixture", System.getenv(GENERATE_ENV) == "1")
-        val target = generateSequence(File("").absoluteFile) { it.parentFile }
-            .flatMap { dir ->
-                sequenceOf(File(dir, "src/androidHostTest/resources"), File(dir, "composeApp/src/androidHostTest/resources"))
-            }
-            .first { it.isDirectory }
-            .resolve(FIXTURE_RESOURCE)
-        target.parentFile.mkdirs()
-        target.writeBytes(BackupCodec.encode(fixtureSnapshot(), fixtureMetadata, Sha256BackupDigest))
-        assertTrue(target.length() > 0)
-    }
 }
 
 internal val fixtureMetadata = BackupMetadata(
@@ -158,7 +135,7 @@ internal fun fixtureSnapshot(): BackupSnapshot {
         plannedTime: String? = null,
     ) = TaskRecord(
         id, title, categoryId, notes, weekStart, created, created + 1, completedAt, dueDate, seriesId, occurrenceDate,
-        reminderAt, null, contentMode, priority, plannedTime,
+        reminderAt, null, contentMode, priority, plannedTime, goalId = null,
     )
     return BackupSnapshot(
         tasks = listOf(
@@ -221,7 +198,7 @@ internal fun fixtureSnapshot(): BackupSnapshot {
                 repeatRule = null, weekdays = null, reminderAt = "2026-12-09T14:00", moreExpanded = true,
                 initialCategoryId = "events", initialWeekStart = "2026-12-07", updatedAt = created + 9,
                 checklistPending = false, priority = null, plannedTime = null, repeatEnd = null, repeatUntil = null,
-                repeatCount = null, convertItemId = null, convertTaskId = null,
+                repeatCount = null, convertItemId = null, convertTaskId = null, goalId = null,
             ),
             items = listOf(
                 DraftItemRecord("fx-draft-1", 0, "Reserve a table 🍽️", null, null),
@@ -230,5 +207,13 @@ internal fun fixtureSnapshot(): BackupSnapshot {
             removedItems = listOf(DraftRemovedItemRecord("fx-draft-removed", 0, 1, "Old step", null, null)),
         ),
         reminderDelivery = listOf(DeliveredMark("fx-task-1", "2026-12-07T18:00")),
+        // What upgradeV1 supplies for a version 1 file.
+        categories = CategorySeed.defaults.mapIndexed { position, (id, name, icon) ->
+            val stamp = fixtureMetadata.createdAt.toEpochMilliseconds()
+            CategoryRecord(id, name, icon.key, position, stamp, stamp)
+        },
+        collapsedCategories = emptyList(),
+        appPreferences = emptyList(),
+        goals = emptyList(),
     )
 }

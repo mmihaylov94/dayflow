@@ -41,8 +41,8 @@ class BackupCodecTest {
             envelope.keys.toList(),
         )
         assertEquals(JsonPrimitive(BackupFormat.ID), envelope["format"])
-        assertEquals(JsonPrimitive(1), envelope["formatVersion"])
-        assertEquals(JsonPrimitive(true), envelope["provisional"])
+        assertEquals(JsonPrimitive(2), envelope["formatVersion"])
+        assertEquals(JsonPrimitive(false), envelope["provisional"])
         assertEquals(JsonPrimitive("2026-12-13T10:15:00Z"), envelope["createdAt"])
         val payload = (envelope.getValue("payload") as JsonPrimitive).content
         assertEquals(JsonPrimitive(FakeDigest.sha256Hex(payload.encodeToByteArray())), envelope["payloadSha256"])
@@ -78,7 +78,7 @@ class BackupCodecTest {
     @Test
     fun brokenJsonThatLooksCompleteIsCorrupt() {
         val text = file.decodeToString()
-        val broken = text.replaceFirst("\"formatVersion\": 1", "\"formatVersion\": 1,,")
+        val broken = text.replaceFirst("\"formatVersion\": 2", "\"formatVersion\": 2,,")
         assertEquals(BackupProblem.Corrupt, problemOf(broken.encodeToByteArray()))
     }
 
@@ -100,8 +100,8 @@ class BackupCodecTest {
 
     @Test
     fun aNewerVersionIsUnsupportedEvenWithUnknownKeys() {
-        val newer = envelopeOf(file).with("formatVersion", JsonPrimitive(2)).with("categories", JsonArray(emptyList()))
-        assertEquals(BackupProblem.UnsupportedVersion(2, newer = true), problemOf(fileOf(newer)))
+        val newer = envelopeOf(file).with("formatVersion", JsonPrimitive(3)).with("tags", JsonArray(emptyList()))
+        assertEquals(BackupProblem.UnsupportedVersion(3, newer = true), problemOf(fileOf(newer)))
     }
 
     @Test
@@ -156,9 +156,9 @@ class BackupCodecTest {
     fun anUnknownSectionIsRejectedWithItsName() {
         val envelope = envelopeOf(file)
         val payload = payloadOf(envelope)
-        val sections = payload.getValue("sections").jsonObject.with("goals", JsonArray(emptyList()))
+        val sections = payload.getValue("sections").jsonObject.with("tags", JsonArray(emptyList()))
         val problem = problemOf(fileOf(withPayload(envelope, payload.with("sections", sections))))
-        assertEquals(BackupProblem.InvalidContent("goals", "sections.goals: unknown key"), problem)
+        assertEquals(BackupProblem.InvalidContent("tags", "sections.tags: unknown key"), problem)
     }
 
     @Test
@@ -287,7 +287,11 @@ class BackupCodecTest {
     fun sectionKeysMatchTheSnapshotProperties() {
         val descriptor: SerialDescriptor = BackupSnapshot.serializer().descriptor
         assertEquals(BackupSection.entries.map { it.key }, (0 until descriptor.elementsCount).map(descriptor::getElementName))
-        assertTrue(BackupSection.entries.all { it.requiredSince == 1 })
+        assertEquals(
+            listOf("categories", "collapsedCategories", "appPreferences", "goals"),
+            BackupSection.entries.filter { it.requiredSince == 2 }.map { it.key },
+        )
+        assertTrue(BackupSection.entries.all { it.requiredSince in 1..BackupFormat.VERSION })
     }
 
     @Test

@@ -22,7 +22,11 @@ class ReminderBackupPlatform(
             .sortedBy { it.taskId }
 
     /** Marks whose value is not a readable `yyyy-MM-ddTHH:mm` are skipped, as the device's own record skips them. */
-    override suspend fun replaceData(restoredDelivered: List<DeliveredMark>, commit: suspend () -> Unit) {
+    override suspend fun replaceData(
+        restoreId: Long,
+        restoredDelivered: List<DeliveredMark>,
+        commit: suspend () -> Unit,
+    ): ReminderSync {
         val marks = restoredDelivered.mapNotNull { mark ->
             val value = try {
                 LocalDateTime.parse(mark.reminderAt)
@@ -31,7 +35,7 @@ class ReminderBackupPlatform(
             }
             value?.let { TaskId(mark.taskId) to it }
         }.toMap()
-        reconciler.replaceData(marks, commit)
+        return reconciler.replaceData(restoreId, marks, commit)
     }
 
     override suspend fun remindersExpected(): Boolean = reconciler.expectsReminders()

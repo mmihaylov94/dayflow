@@ -14,7 +14,10 @@ import kotlinx.coroutines.flow.map
  * tables rather than a key-value store: no new dependency, the same invalidation flows, portable shared code, and the
  * category delete removes the collapse row in its own transaction ([CategoryRepository.deleteCategory]).
  */
-class RoomPlannerPreferences internal constructor(private val database: DayflowDatabase) : PlannerPreferences {
+class RoomPlannerPreferences internal constructor(
+    private val database: DayflowDatabase,
+    private val epoch: DataEpochCounter = DataEpochCounter(),
+) : PlannerPreferences {
     private val dao = database.preferencesDao()
 
     override fun observeShowCompleted(): Flow<Boolean> =
@@ -40,7 +43,7 @@ class RoomPlannerPreferences internal constructor(private val database: DayflowD
         database.useReaderConnection { connection -> connection.deferredTransaction { block() } }
 
     private suspend fun <R> write(block: suspend () -> R): R =
-        database.useWriterConnection { connection -> connection.immediateTransaction { block() } }
+        database.useWriterConnection { connection -> connection.immediateTransaction { epoch.requireCurrent(); block() } }
 
     private companion object {
         const val SHOW_COMPLETED_ON = "true"

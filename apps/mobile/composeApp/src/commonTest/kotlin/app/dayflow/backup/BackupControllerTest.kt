@@ -4,11 +4,13 @@ import app.dayflow.reminder.NotificationAccess
 import app.dayflow.testing.TestClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -21,12 +23,16 @@ class BackupControllerTest {
         var replaceGate: CompletableDeferred<Unit>? = null
         override val schemaVersion = 11
         override suspend fun readSnapshot() = data.copy(reminderDelivery = emptyList())
-        override suspend fun replaceAll(snapshot: BackupSnapshot) {
+        var epoch = 0L
+        val restoreIds = mutableListOf<Long>()
+        override suspend fun replaceAll(snapshot: BackupSnapshot, restoreId: Long): Long {
             replaceGate?.await()
             failReplace?.let { throw it }
             data = snapshot.copy(reminderDelivery = emptyList())
+            restoreIds += restoreId
+            return ++epoch
         }
-        override suspend fun countTasks() = data.tasks.size
+        override suspend fun currentCounts() = data.counts()
     }
 
     private class FakeIo : BackupFileIo {
@@ -54,9 +60,15 @@ class BackupControllerTest {
         var failExpected = false
         val logs = mutableListOf<String>()
         override suspend fun deliveredMarks() = delivered
-        override suspend fun replaceData(restoredDelivered: List<DeliveredMark>, commit: suspend () -> Unit) {
+        var sync = ReminderSync.Done
+        override suspend fun replaceData(
+            restoreId: Long,
+            restoredDelivered: List<DeliveredMark>,
+            commit: suspend () -> Unit,
+        ): ReminderSync {
             commit()
             this.restoredDelivered = restoredDelivered
+            return sync
         }
         override suspend fun remindersExpected(): Boolean {
             if (failExpected) error("no reminders")
@@ -71,9 +83,18 @@ class BackupControllerTest {
     private val io = FakeIo()
     private val platform = FakePlatform()
     private val clock = TestClock(Instant.parse("2026-12-13T10:15:00.123456Z"))
+    private val coordinator = RestoreCoordinator(MutableStateFlow(0L), clock)
+
+    /** Restores and acknowledges the result, so the next restore can begin. */
+    private suspend fun BackupController.restoreAndAcknowledge(
+        loaded: LoadOutcome.Loaded,
+        access: () -> NotificationAccess,
+    ): RestoreOutcome = restore(loaded, access).also {
+        (coordinator.state.value as? RestoreState.Finished)?.let { finished -> coordinator.acknowledge(finished.id) }
+    }
 
     private fun controller(context: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext) =
-        BackupController(store, io, FakeDigest, platform, clock, context)
+        BackupController(store, io, FakeDigest, platform, coordinator, clock, context)
 
     private val target = BackupFileHandle("content://docs/backup.json")
 
@@ -85,7 +106,8 @@ class BackupControllerTest {
         assertEquals(Instant.parse("2026-12-13T10:15:00.123Z"), decoded.metadata.createdAt)
         assertEquals(BackupAppVersion("2.0", 20), decoded.metadata.appVersion)
         assertEquals(11, decoded.metadata.roomSchemaVersion)
-        assertTrue(decoded.metadata.provisional)
+        assertFalse(decoded.metadata.provisional)
+        assertEquals(2, decoded.metadata.formatVersion)
         assertEquals(3, outcome.summary.counts.tasks)
         assertEquals(io.files.getValue(target.value).size, outcome.bytes)
     }
@@ -113,7 +135,7 @@ class BackupControllerTest {
         val failing = object : BackupStore by store {
             override suspend fun readSnapshot(): BackupSnapshot = error("disk")
         }
-        val outcome = BackupController(failing, io, FakeDigest, platform, clock, kotlin.coroutines.EmptyCoroutineContext).export(target)
+        val outcome = BackupController(failing, io, FakeDigest, platform, coordinator, clock, kotlin.coroutines.EmptyCoroutineContext).export(target)
         assertEquals(ExportOutcome.Failed(ExportFailure.ReadFailed), outcome)
         assertTrue(io.files.isEmpty())
     }
@@ -150,10 +172,11 @@ class BackupControllerTest {
     fun restoreReplacesTheDataAndPassesTheBackupsDeliveredMarks() = runTest {
         store.data = emptySnapshot
         val controller = controller()
-        val outcome = controller.restore(loaded(controller)) { NotificationAccess.Allowed }
+        val outcome = controller.restore(loaded(controller), { NotificationAccess.Allowed })
         assertEquals(RestoreOutcome.Restored(loaded(controller).summary, notificationsUnavailable = false), outcome)
         assertEquals(populatedSnapshot().copy(reminderDelivery = emptyList()), store.data)
         assertEquals(populatedSnapshot().reminderDelivery, platform.restoredDelivered)
+        assertIs<RestoreState.Finished>(coordinator.state.value)
     }
 
     @Test
@@ -161,12 +184,15 @@ class BackupControllerTest {
         val controller = controller()
         val loaded = loaded(controller)
         fun unavailable(outcome: RestoreOutcome) = assertIs<RestoreOutcome.Restored>(outcome).notificationsUnavailable
-        assertTrue(unavailable(controller.restore(loaded) { NotificationAccess.Denied }))
-        assertTrue(unavailable(controller.restore(loaded) { NotificationAccess.NotRequested }))
+        assertTrue(unavailable(controller.restoreAndAcknowledge(loaded) { NotificationAccess.Denied }))
+        assertTrue(unavailable(controller.restoreAndAcknowledge(loaded) { NotificationAccess.NotRequested }))
         platform.expected = false
-        assertEquals(false, unavailable(controller.restore(loaded) { NotificationAccess.Denied }))
+        assertEquals(false, unavailable(controller.restoreAndAcknowledge(loaded) { NotificationAccess.Denied }))
         platform.failExpected = true
-        assertTrue(unavailable(controller.restore(loaded) { NotificationAccess.Denied }), "unknown counts as expected")
+        assertTrue(
+            unavailable(controller.restoreAndAcknowledge(loaded) { NotificationAccess.Denied }),
+            "unknown counts as expected",
+        )
     }
 
     @Test
@@ -175,7 +201,7 @@ class BackupControllerTest {
         val controller = controller()
         val loaded = loaded(controller).let { it.copy(snapshot = it.snapshot.copy(tasks = emptyList())) }
         store.failReplace = IllegalStateException("constraint")
-        assertEquals(RestoreOutcome.Failed, controller.restore(loaded) { NotificationAccess.Allowed })
+        assertEquals(RestoreOutcome.Failed, controller.restore(loaded, { NotificationAccess.Allowed }))
         assertEquals(before, store.data)
         assertNull(platform.restoredDelivered)
     }
@@ -187,15 +213,50 @@ class BackupControllerTest {
         val controller = controller(dispatcher)
         val loaded = loaded(controller)
         store.replaceGate = CompletableDeferred()
-        val job = launch(dispatcher) { controller.restore(loaded) { NotificationAccess.Allowed } }
+        val job = launch(dispatcher) { controller.restore(loaded, { NotificationAccess.Allowed }) }
         runCurrent()
         job.cancel()
         store.replaceGate?.complete(Unit)
         job.join()
 
         assertEquals(populatedSnapshot().copy(reminderDelivery = emptyList()), store.data)
-        assertEquals(RestoreOutcome.Restored(loaded.summary, false), controller.takeUnreportedRestore())
-        assertNull(controller.takeUnreportedRestore(), "reported once")
-        assertTrue(platform.logs.any { it.startsWith("Backup restore finished after its screen was closed") })
+        val finished = assertIs<RestoreState.Finished>(coordinator.state.value, "the coordinator keeps the outcome")
+        assertEquals(RestoreOutcome.Restored(loaded.summary, false), finished.outcome)
+        assertEquals(listOf(finished.id), store.restoreIds)
+    }
+
+    @Test
+    fun aRestoreRunsOnlyFromIdleAndFinishesInTheCoordinator() = runTest {
+        val controller = controller()
+        val loaded = loaded(controller)
+        assertIs<RestoreOutcome.Restored>(controller.restore(loaded, { NotificationAccess.Allowed }))
+        val finished = assertIs<RestoreState.Finished>(coordinator.state.value)
+        assertEquals(listOf(finished.id), store.restoreIds, "the store got the coordinator's restore id")
+
+        assertEquals(RestoreOutcome.Failed, controller.restore(loaded, { NotificationAccess.Allowed }))
+        assertEquals(1, store.restoreIds.size, "a second restore before the acknowledgement writes nothing")
+        assertTrue(coordinator.acknowledge(finished.id))
+        assertEquals(RestoreState.Idle, coordinator.state.value)
+    }
+
+    @Test
+    fun theOutcomeCarriesExactTimingAndAPendingReminderSync() = runTest {
+        val controller = controller()
+        platform.sync = ReminderSync.Pending
+        val outcome = assertIs<RestoreOutcome.Restored>(
+            controller.restore(loaded(controller), { NotificationAccess.Allowed }, { false }),
+        )
+        assertEquals(ReminderSync.Pending, outcome.reminderSync)
+        assertTrue(outcome.exactTimingUnavailable)
+        assertFalse(outcome.notificationsUnavailable)
+    }
+
+    @Test
+    fun anExportThatWouldNotRestoreIsRefusedAsUnrestorableAndWritesNothing() = runTest {
+        store.data = populatedSnapshot().copy(tasks = populatedSnapshot().tasks + task("t9", categoryId = "gone"))
+        val outcome = assertIs<ExportOutcome.Failed>(controller().export(target))
+        val reason = assertIs<ExportFailure.Unrestorable>(outcome.reason)
+        assertEquals(BackupProblem.DanglingReference("tasks", "t9", "categories gone"), reason.problem)
+        assertTrue(io.files.isEmpty(), "nothing is written")
     }
 }

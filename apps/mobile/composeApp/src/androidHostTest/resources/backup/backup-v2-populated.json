@@ -1,0 +1,31 @@
+{
+  "format": "app.dayflow.backup",
+  "formatVersion": 2,
+  "provisional": false,
+  "createdAt": "2026-12-14T09:00:00Z",
+  "app": {
+    "versionName": "v2-fixture",
+    "versionCode": 0
+  },
+  "roomSchemaVersion": 13,
+  "counts": {
+    "tasks": 4,
+    "taskSeries": 1,
+    "taskChecklistItems": 1,
+    "seriesChecklistItems": 1,
+    "lists": 2,
+    "listItems": 2,
+    "legacyChecklistTrips": 1,
+    "legacyChecklistTripItems": 1,
+    "editorDraft": 1,
+    "editorDraftItems": 1,
+    "editorDraftRemovedItems": 1,
+    "reminderDelivery": 1,
+    "categories": 7,
+    "collapsedCategories": 1,
+    "appPreferences": 1,
+    "goals": 2
+  },
+  "payloadSha256": "fd6f3565e3f73d6428cfc73910136ddc5bee2f3880cdfc52382c5695243ff9e2",
+  "payload": "{\"sections\":{\"tasks\":[{\"id\":\"t1\",\"title\":\"Café ☕ meeting — naïve façade\",\"categoryId\":\"work_tasks\",\"notes\":null,\"weekStart\":\"2026-12-07\",\"createdAt\":1000,\"updatedAt\":2000,\"completedAt\":null,\"dueDate\":null,\"seriesId\":null,\"occurrenceDate\":null,\"reminderAt\":null,\"reopenedAt\":null,\"contentMode\":\"notes\",\"priority\":\"medium\",\"plannedTime\":null,\"goalId\":\"g1\"},{\"id\":\"t2\",\"title\":\"Task t2\",\"categoryId\":\"work_tasks\",\"notes\":null,\"weekStart\":\"2026-12-07\",\"createdAt\":1000,\"updatedAt\":2000,\"completedAt\":null,\"dueDate\":null,\"seriesId\":\"s1\",\"occurrenceDate\":\"2026-12-08\",\"reminderAt\":\"2026-12-08T09:30\",\"reopenedAt\":null,\"contentMode\":\"notes\",\"priority\":\"medium\",\"plannedTime\":null,\"goalId\":null},{\"id\":\"t3\",\"title\":\"Done 🎉\",\"categoryId\":\"work_tasks\",\"notes\":null,\"weekStart\":\"2026-12-07\",\"createdAt\":1000,\"updatedAt\":2000,\"completedAt\":5000,\"dueDate\":null,\"seriesId\":null,\"occurrenceDate\":null,\"reminderAt\":null,\"reopenedAt\":null,\"contentMode\":\"notes\",\"priority\":\"medium\",\"plannedTime\":null,\"goalId\":null},{\"id\":\"t4\",\"title\":\"Купи МЛЯКО\",\"categoryId\":\"user-1\",\"notes\":null,\"weekStart\":\"2026-12-07\",\"createdAt\":1000,\"updatedAt\":2000,\"completedAt\":6000,\"dueDate\":null,\"seriesId\":null,\"occurrenceDate\":null,\"reminderAt\":null,\"reopenedAt\":null,\"contentMode\":\"notes\",\"priority\":\"medium\",\"plannedTime\":null,\"goalId\":\"g1\"}],\"taskSeries\":[{\"id\":\"s1\",\"chainId\":\"s1\",\"title\":\"Series s1\",\"categoryId\":\"fitness\",\"notes\":null,\"repeatRule\":\"weekly\",\"anchorDate\":\"2026-12-07\",\"startDate\":\"2026-12-07\",\"untilDate\":null,\"generatedThrough\":\"2026-12-20\",\"createdAt\":1000,\"updatedAt\":2000,\"reminderOffsetDays\":null,\"reminderTime\":null,\"contentMode\":\"notes\",\"weekdays\":null,\"dueOffsetDays\":0,\"priority\":\"high\",\"plannedTime\":null,\"endCount\":5}],\"taskChecklistItems\":[{\"id\":\"c1\",\"taskId\":\"t1\",\"title\":\"Subtask c1\",\"position\":0,\"checkedAt\":null,\"checkedByCompletion\":false,\"sourceListId\":\"list-src\",\"sourceItemId\":\"item-src\",\"createdAt\":1000,\"updatedAt\":2000}],\"seriesChecklistItems\":[{\"id\":\"sc1\",\"seriesId\":\"s1\",\"title\":\"Template sc1\",\"position\":0,\"sourceListId\":null,\"sourceItemId\":null,\"createdAt\":1000,\"updatedAt\":2000}],\"lists\":[{\"id\":\"l1\",\"name\":\"List l1\",\"kind\":\"list\",\"createdAt\":1000,\"updatedAt\":2000},{\"id\":\"l2\",\"name\":\"List l2\",\"kind\":\"shopping\",\"createdAt\":1000,\"updatedAt\":2000}],\"listItems\":[{\"id\":\"li1\",\"listId\":\"l1\",\"title\":\"Item li1\",\"position\":0,\"checkedAt\":null,\"linkedTaskId\":\"t3\",\"createdAt\":1000,\"updatedAt\":2000},{\"id\":\"li2\",\"listId\":\"l1\",\"title\":\"Item li2\",\"position\":0,\"checkedAt\":null,\"linkedTaskId\":\"gone\",\"createdAt\":1000,\"updatedAt\":2000}],\"legacyChecklistTrips\":[{\"id\":\"trip1\",\"listId\":\"l2\",\"phase\":\"preparing\",\"startedAt\":1000,\"updatedAt\":2000}],\"legacyChecklistTripItems\":[{\"id\":\"ti1\",\"tripId\":\"trip-gone\",\"sourceItemId\":null,\"title\":\"Milk 🥛\",\"position\":0,\"skipped\":false,\"boughtAt\":null}],\"editorDraft\":{\"draft\":{\"id\":1,\"targetTaskId\":null,\"newTaskId\":\"new-task\",\"editorReturn\":\"week\",\"detailReturn\":null,\"listId\":null,\"tab\":\"week\",\"viewedWeek\":\"2026-12-07\",\"title\":\"Draft ✏️\",\"categoryId\":\"user-1\",\"notes\":\"\",\"contentMode\":\"checklist\",\"weekStart\":\"2026-12-07\",\"dueDate\":null,\"repeatRule\":null,\"weekdays\":null,\"reminderAt\":null,\"moreExpanded\":true,\"initialCategoryId\":\"work_tasks\",\"initialWeekStart\":\"2026-12-07\",\"updatedAt\":3000,\"checklistPending\":false,\"priority\":null,\"plannedTime\":null,\"repeatEnd\":null,\"repeatUntil\":null,\"repeatCount\":null,\"convertItemId\":null,\"convertTaskId\":null,\"goalId\":\"g2\"},\"items\":[{\"itemId\":\"di1\",\"position\":0,\"title\":\"Draft item\",\"sourceListId\":null,\"sourceItemId\":null}],\"removedItems\":[{\"itemId\":\"dr1\",\"stackPosition\":0,\"originalIndex\":1,\"title\":\"Removed\",\"sourceListId\":null,\"sourceItemId\":null}]},\"reminderDelivery\":[{\"taskId\":\"t2\",\"reminderAt\":\"2026-12-08T09:30\"}],\"categories\":[{\"id\":\"work_tasks\",\"name\":\"Work Tasks\",\"icon\":\"work\",\"position\":0,\"createdAt\":1000,\"updatedAt\":1000},{\"id\":\"personal_development\",\"name\":\"Personal Development\",\"icon\":\"eco\",\"position\":1,\"createdAt\":1000,\"updatedAt\":1000},{\"id\":\"fitness\",\"name\":\"Fitness\",\"icon\":\"fitness_center\",\"position\":2,\"createdAt\":1000,\"updatedAt\":1000},{\"id\":\"events\",\"name\":\"Events\",\"icon\":\"event\",\"position\":3,\"createdAt\":1000,\"updatedAt\":1000},{\"id\":\"shopping\",\"name\":\"Shopping\",\"icon\":\"shopping_cart\",\"position\":4,\"createdAt\":1000,\"updatedAt\":1000},{\"id\":\"random\",\"name\":\"Random\",\"icon\":\"auto_awesome\",\"position\":5,\"createdAt\":1000,\"updatedAt\":1000},{\"id\":\"user-1\",\"name\":\"Работа\",\"icon\":\"label\",\"position\":6,\"createdAt\":1500,\"updatedAt\":2500}],\"collapsedCategories\":[{\"categoryId\":\"fitness\"}],\"appPreferences\":[{\"key\":\"show_completed\",\"value\":\"false\"}],\"goals\":[{\"id\":\"g1\",\"name\":\"Goal g1\",\"kind\":\"linked_tasks\",\"targetHundredths\":300,\"currentHundredths\":0,\"unit\":null,\"createdAt\":1000,\"updatedAt\":2000},{\"id\":\"g2\",\"name\":\"Goal g2\",\"kind\":\"numeric\",\"targetHundredths\":5000,\"currentHundredths\":450,\"unit\":\"km\",\"createdAt\":1000,\"updatedAt\":2000}]}}"
+}

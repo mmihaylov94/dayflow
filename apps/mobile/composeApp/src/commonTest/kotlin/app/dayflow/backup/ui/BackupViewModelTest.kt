@@ -10,8 +10,8 @@ import app.dayflow.backup.BackupSummary
 import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.ExportOutcome
 import app.dayflow.backup.LoadOutcome
-import app.dayflow.backup.RestoreOutcome
 import app.dayflow.backup.counts
+import app.dayflow.backup.RestoreOutcome
 import app.dayflow.backup.populatedSnapshot
 import app.dayflow.reminder.NotificationAccess
 import app.dayflow.testing.TestClock
@@ -37,7 +37,6 @@ private class FakeBackupActions : BackupActions {
     var loadOutcome: LoadOutcome = loaded
     val restoreOutcomes = ArrayDeque<RestoreOutcome>()
     var restoreGate: CompletableDeferred<Unit>? = null
-    var unreported: RestoreOutcome? = null
     val accessSeen = mutableListOf<NotificationAccess>()
 
     override suspend fun export(target: BackupFileHandle): ExportOutcome {
@@ -53,6 +52,7 @@ private class FakeBackupActions : BackupActions {
     override suspend fun restore(
         loaded: LoadOutcome.Loaded,
         notificationAccess: () -> NotificationAccess,
+        exactTimingAllowed: () -> Boolean,
     ): RestoreOutcome {
         calls += "restore"
         restoreGate?.await()
@@ -60,14 +60,13 @@ private class FakeBackupActions : BackupActions {
         return restoreOutcomes.removeFirstOrNull() ?: RestoreOutcome.Restored(loaded.summary, false)
     }
 
-    override fun takeUnreportedRestore(): RestoreOutcome? = unreported.also { unreported = null }
 
     companion object {
         val summary = BackupSummary(
             BackupMetadata(1, true, Instant.parse("2026-12-06T17:42:00Z"), BackupAppVersion("0.1.0", 1), 11),
             populatedSnapshot().counts(),
         )
-        val loaded = LoadOutcome.Loaded(summary, populatedSnapshot(), currentTasks = 7)
+        val loaded = LoadOutcome.Loaded(summary, populatedSnapshot(), populatedSnapshot().counts().copy(tasks = 7))
     }
 }
 
@@ -358,26 +357,6 @@ class BackupViewModelTest {
         runCurrent()
         assertFalse(vm.back(), "Back after a restore is Done; the planner navigates")
         assertEquals(2, hookCalls.count { it == "onRestoreFinished" })
-    }
-
-    @Test
-    fun anOutcomeReportedLateShowsWhenTheScreenIsShownAgain() = runTest {
-        actions.unreported = RestoreOutcome.Restored(FakeBackupActions.summary, notificationsUnavailable = false)
-        val vm = vm()
-        vm.onShown()
-        assertEquals(BackupPhase.Restored(FakeBackupActions.summary, false), vm.uiState.phase)
-        assertEquals(listOf("onDataReplaced"), hookCalls)
-
-        vm.onShown()
-        assertEquals(1, hookCalls.size, "taken once")
-
-        actions.unreported = RestoreOutcome.Failed
-        vm.done()
-        vm.onShown()
-        assertEquals(BackupPhase.RestoreFailed(null), vm.uiState.phase, "no file to try again with")
-        vm.retryRestore { NotificationAccess.Allowed }
-        runCurrent()
-        assertFalse("restore" in actions.calls)
     }
 
     @Test

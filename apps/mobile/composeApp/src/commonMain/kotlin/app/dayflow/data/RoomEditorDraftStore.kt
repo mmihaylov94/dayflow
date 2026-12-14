@@ -46,7 +46,10 @@ import kotlinx.datetime.LocalTime
  * Schema v13: [EditorDraft.goalId] is stored as `goal_id`; a row written before v13 loads with no
  * goal. A goal deleted since the draft was written still loads; the editor shows no goal for it and Save stores none.
  */
-class RoomEditorDraftStore internal constructor(private val database: DayflowDatabase) : EditorDraftStore {
+class RoomEditorDraftStore internal constructor(
+    private val database: DayflowDatabase,
+    private val epoch: DataEpochCounter = DataEpochCounter(),
+) : EditorDraftStore {
     private val dao = database.editorDraftDao()
     private val mutex = Mutex()
 
@@ -60,6 +63,7 @@ class RoomEditorDraftStore internal constructor(private val database: DayflowDat
     override suspend fun save(draft: EditorDraft) = mutex.withLock {
         database.useWriterConnection { connection ->
             connection.immediateTransaction {
+                epoch.requireCurrent()
                 dao.deleteItems()
                 dao.deleteRemovedItems()
                 dao.replaceDraft(draft.toEntity())
@@ -86,6 +90,7 @@ class RoomEditorDraftStore internal constructor(private val database: DayflowDat
     override suspend fun clear() = mutex.withLock {
         database.useWriterConnection { connection ->
             connection.immediateTransaction {
+                epoch.requireCurrent()
                 dao.deleteItems()
                 dao.deleteRemovedItems()
                 dao.deleteDraft()

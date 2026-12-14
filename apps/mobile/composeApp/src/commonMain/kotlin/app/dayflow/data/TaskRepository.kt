@@ -180,6 +180,7 @@ import kotlinx.datetime.plus
 class TaskRepository internal constructor(
     private val database: DayflowDatabase,
     private val clock: Clock,
+    private val epoch: DataEpochCounter = DataEpochCounter(),
     private val newTaskId: () -> TaskId = { TaskId.random() },
 ) : TaskOperations, TaskSearchOperations {
     private val dao = database.taskDao()
@@ -1847,7 +1848,7 @@ class TaskRepository internal constructor(
     }
 
     private suspend fun <R> writeTransaction(block: suspend () -> R): R =
-        database.useWriterConnection { connection -> connection.immediateTransaction { block() } }
+        database.useWriterConnection { connection -> connection.immediateTransaction { epoch.requireCurrent(); block() } }
 
     /**
      * Runs [update] and reads the row back inside one immediate write transaction. [update] reads the clock itself,

@@ -48,7 +48,7 @@ sealed interface BackupPhase {
 
     /**
      * The replacement failed and was rolled back: "Your data hasn't changed." [loaded] is the checked backup for "Try
-     * again"; null when the outcome was reported late ([app.dayflow.backup.BackupActions.takeUnreportedRestore]).
+     * again"; null when the outcome was reported late (the restore coordinator holds it).
      */
     data class RestoreFailed(val loaded: LoadOutcome.Loaded?) : BackupPhase
 }

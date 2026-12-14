@@ -17,7 +17,7 @@ class BackupValidationTest {
         assertEquals(
             BackupCounts(
                 tasks = 3, completedTasks = 1, repeatingSeries = 1, subtasks = 1, lists = 2, listItems = 2,
-                tasksWithReminders = 1, hasDraft = true,
+                tasksWithReminders = 1, hasDraft = true, categories = 7, goals = 2,
             ),
             counts,
         )
@@ -127,8 +127,6 @@ class BackupValidationTest {
         assertSeriesRejected { it.copy(reminderOffsetDays = 9, reminderTime = "09:00") }
         assertSeriesRejected { it.copy(reminderOffsetDays = 0, reminderTime = "9am") }
         assertSeriesRejected { it.copy(plannedTime = "25:00") }
-        // Categories are a stored catalog now (V2 section 3); until the backup carries it, only a blank id is refused.
-        assertSeriesRejected { it.copy(categoryId = " ") }
         assertSeriesRejected { it.copy(contentMode = "markdown") }
         assertSeriesRejected { it.copy(priority = "urgent") }
     }
@@ -176,7 +174,6 @@ class BackupValidationTest {
     fun catalogIdsTheReadPathCannotReadAreInvalid() {
         val base = populatedSnapshot()
         listOf(
-            task("t9", categoryId = ""),
             task("t9", contentMode = "markdown"),
             task("t9", priority = "urgent"),
         ).forEach { bad ->
@@ -190,5 +187,117 @@ class BackupValidationTest {
     fun aDraftlessSnapshotHasNoDraft() {
         val snapshot = populatedSnapshot().copy(editorDraft = EditorDraftSection(null, emptyList(), emptyList()))
         assertEquals(false, assertValid(snapshot).counts.hasDraft)
+    }
+
+    // v2 (D-149, owner answer Q1): hard references are checked against the file's own catalog and goals.
+
+    @Test
+    fun aTaskOrSeriesInAMissingCategoryIsADanglingReference() {
+        val base = populatedSnapshot()
+        assertEquals(
+            BackupProblem.DanglingReference("tasks", "t9", "categories gone"),
+            problemOf(base.copy(tasks = base.tasks + task("t9", categoryId = "gone"))),
+        )
+        assertEquals(
+            BackupProblem.DanglingReference("taskSeries", "s1", "categories gone"),
+            problemOf(base.copy(taskSeries = listOf(base.taskSeries.single().copy(categoryId = "gone")))),
+        )
+    }
+
+    @Test
+    fun aCollapsedUnknownCategoryOrATaskWithAMissingGoalIsADanglingReference() {
+        val base = populatedSnapshot()
+        assertEquals(
+            BackupProblem.DanglingReference("collapsedCategories", "gone", "categories gone"),
+            problemOf(base.copy(collapsedCategories = listOf(CollapsedCategoryRecord("gone")))),
+        )
+        assertEquals(
+            BackupProblem.DanglingReference("tasks", "t9", "goals g9"),
+            problemOf(base.copy(tasks = base.tasks + task("t9", goalId = "g9"))),
+        )
+    }
+
+    @Test
+    fun softDraftReferencesRestoreUnchanged() {
+        val base = populatedSnapshot()
+        val draft = draft(categoryId = "gone", targetTaskId = "gone", goalId = "gone").copy(
+            initialCategoryId = "gone", listId = "gone", convertItemId = "gone", convertTaskId = "gone",
+        )
+        assertValid(base.copy(editorDraft = base.editorDraft.copy(draft = draft)))
+    }
+
+    @Test
+    fun duplicateCategoryNamesIgnoringCaseAreRejectedIncludingCyrillic() {
+        val base = populatedSnapshot()
+        val duplicate = CategoryRecord("user-2", "РАБОТА", "label", 7, 1_000, 1_000)
+        val problem = assertIs<BackupProblem.InvalidContent>(problemOf(base.copy(categories = base.categories + duplicate)))
+        assertEquals("categories", problem.section)
+    }
+
+    @Test
+    fun theCatalogNeedsACategoryWithAName() {
+        val base = populatedSnapshot()
+        val noCatalog = base.copy(
+            categories = emptyList(), tasks = emptyList(), taskSeries = emptyList(), taskChecklistItems = emptyList(),
+            seriesChecklistItems = emptyList(), collapsedCategories = emptyList(),
+        )
+        assertEquals("categories", assertIs<BackupProblem.InvalidContent>(problemOf(noCatalog)).section)
+        val blank = base.copy(categories = base.categories + CategoryRecord("blank", "  ", "label", 7, 1, 1))
+        assertEquals("categories", assertIs<BackupProblem.InvalidContent>(problemOf(blank)).section)
+        // An unknown icon key reads as the default icon: kept.
+        assertValid(base.copy(categories = base.categories + CategoryRecord("odd", "Odd", "sparkles", 7, 1, 1)))
+    }
+
+    @Test
+    fun onlyTheBackedUpPreferenceKeysWithBooleanValuesAreAccepted() {
+        val base = populatedSnapshot()
+        listOf(
+            AppPreferenceRecord("backup.pending_restore", "123"),
+            AppPreferenceRecord("theme", "dark"),
+        ).forEach { pref ->
+            val problem = problemOf(base.copy(appPreferences = listOf(pref)))
+            assertEquals("appPreferences", assertIs<BackupProblem.InvalidContent>(problem).section, pref.toString())
+        }
+        val notBoolean = problemOf(base.copy(appPreferences = listOf(AppPreferenceRecord("show_completed", "no"))))
+        assertEquals("appPreferences", assertIs<BackupProblem.InvalidContent>(notBoolean).section)
+        assertValid(base.copy(appPreferences = emptyList()))
+    }
+
+    @Test
+    fun goalsMustHaveAKnownKindANameAndAmountsInRange() {
+        val base = populatedSnapshot()
+        listOf(
+            goal("g9", kind = "streak"),
+            goal("g9").copy(name = " "),
+            goal("g9", target = 0),
+            goal("g9", kind = "numeric", target = 100_000_000_000),
+            goal("g9", target = 250), // linked tasks: whole tasks only
+            goal("g9", current = -1),
+            goal("g9", kind = "numeric", unit = " "),
+        ).forEach { bad ->
+            val problem = problemOf(base.copy(goals = base.goals + bad))
+            assertEquals("goals", assertIs<BackupProblem.InvalidContent>(problem).section, bad.toString())
+        }
+        // A goal switched to linked tasks keeps its old numeric current value and unit.
+        assertValid(base.copy(goals = base.goals + goal("g9", current = 1_250, unit = "km")))
+        assertValid(base.copy(goals = base.goals + goal("g9", kind = "numeric", target = 99_999_999_999, current = 1)))
+    }
+
+    @Test
+    fun draftItemsNeedADraftRow() {
+        val base = populatedSnapshot()
+        val problem = problemOf(base.copy(editorDraft = base.editorDraft.copy(draft = null)))
+        assertEquals("editorDraft", assertIs<BackupProblem.InvalidContent>(problem).section)
+    }
+
+    @Test
+    fun repeatedNewSectionIdsAreInvalid() {
+        val base = populatedSnapshot()
+        listOf(
+            base.copy(categories = base.categories + base.categories.first().copy(name = "Other")),
+            base.copy(collapsedCategories = base.collapsedCategories + base.collapsedCategories),
+            base.copy(appPreferences = base.appPreferences + base.appPreferences),
+            base.copy(goals = base.goals + base.goals.first()),
+        ).forEach { assertIs<BackupProblem.InvalidContent>(problemOf(it)) }
     }
 }

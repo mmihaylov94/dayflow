@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import app.dayflow.backup.BackupStore
+import app.dayflow.backup.PendingRestoreMarker
 import kotlin.time.Clock
 
 /** The database file name inside the app-private `databases/` directory. */
@@ -40,7 +41,8 @@ fun createTaskRepository(context: Context, clock: Clock = Clock.System): TaskRep
  * ([GoalRepository]) and the backup store ([BackupStore], v2 section 5: whole-database snapshot and atomic
  * replacement), sharing one [DayflowDatabase] instance. [tasks] also implements the search ([TaskSearchOperations]).
  * The app builds its `BackupController` from [backup], `AndroidBackupFileIo`, `Sha256BackupDigest` and a
- * `ReminderBackupPlatform` on its one `ReminderReconciler`.
+ * `ReminderBackupPlatform` on its one `ReminderReconciler`, which reads [pendingRestore] for post-restore recovery.
+ * [dataEpoch] is the one [DataEpochCounter] every write helper checks and the backup store advances (D-147).
  */
 class DayflowStorage internal constructor(
     val tasks: TaskRepository,
@@ -50,6 +52,8 @@ class DayflowStorage internal constructor(
     val preferences: PlannerPreferences,
     val goals: GoalRepository,
     val backup: BackupStore,
+    val pendingRestore: PendingRestoreMarker,
+    val dataEpoch: DataEpochCounter,
 )
 
 /**
@@ -59,13 +63,17 @@ class DayflowStorage internal constructor(
  */
 fun createDayflowStorage(context: Context, clock: Clock = Clock.System): DayflowStorage {
     val database = buildDayflowDatabase(context)
+    val epoch = DataEpochCounter()
+    val backup = RoomBackupStore(database, epoch = epoch)
     return DayflowStorage(
-        tasks = TaskRepository(database, clock),
-        lists = ListRepository(database, clock),
-        drafts = RoomEditorDraftStore(database),
-        categories = CategoryRepository(database, clock),
-        preferences = RoomPlannerPreferences(database),
-        goals = GoalRepository(database, clock),
-        backup = RoomBackupStore(database),
+        tasks = TaskRepository(database, clock, epoch = epoch),
+        lists = ListRepository(database, clock, epoch = epoch),
+        drafts = RoomEditorDraftStore(database, epoch),
+        categories = CategoryRepository(database, clock, epoch),
+        preferences = RoomPlannerPreferences(database, epoch),
+        goals = GoalRepository(database, clock, epoch),
+        backup = backup,
+        pendingRestore = backup,
+        dataEpoch = epoch,
     )
 }

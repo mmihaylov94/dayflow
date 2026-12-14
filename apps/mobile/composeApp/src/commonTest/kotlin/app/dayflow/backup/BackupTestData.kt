@@ -28,7 +28,7 @@ val testMetadata = BackupMetadata(
     provisional = BackupFormat.PROVISIONAL,
     createdAt = Instant.parse("2026-12-13T10:15:00Z"),
     appVersion = BackupAppVersion("1.0", 1),
-    roomSchemaVersion = 11,
+    roomSchemaVersion = 13,
 )
 
 fun task(
@@ -42,10 +42,12 @@ fun task(
     reminderAt: String? = null,
     contentMode: String = "notes",
     priority: String = "medium",
+    goalId: String? = null,
 ) = TaskRecord(
     id = id, title = title, categoryId = categoryId, notes = null, weekStart = weekStart, createdAt = 1_000,
     updatedAt = 2_000, completedAt = completedAt, dueDate = null, seriesId = seriesId, occurrenceDate = occurrenceDate,
     reminderAt = reminderAt, reopenedAt = null, contentMode = contentMode, priority = priority, plannedTime = null,
+    goalId = goalId,
 )
 
 fun series(id: String, repeatRule: String = "weekly", weekdays: String? = null) = SeriesRecord(
@@ -69,19 +71,32 @@ fun listItem(id: String, listId: String, linkedTaskId: String? = null) = ListIte
     id, listId, "Item $id", 0, null, linkedTaskId, 1_000, 2_000,
 )
 
-fun draft(categoryId: String = "work_tasks", targetTaskId: String? = null) = DraftRecord(
+fun draft(categoryId: String = "work_tasks", targetTaskId: String? = null, goalId: String? = null) = DraftRecord(
     id = 1, targetTaskId = targetTaskId, newTaskId = "new-task", editorReturn = "week", detailReturn = null,
     listId = null, tab = "week", viewedWeek = "2026-12-07", title = "Draft ✏️", categoryId = categoryId, notes = "",
     contentMode = "checklist", weekStart = "2026-12-07", dueDate = null, repeatRule = null, weekdays = null,
     reminderAt = null, moreExpanded = true, initialCategoryId = "work_tasks", initialWeekStart = "2026-12-07",
     updatedAt = 3_000, checklistPending = false, priority = null, plannedTime = null, repeatEnd = null,
-    repeatUntil = null, repeatCount = null, convertItemId = null, convertTaskId = null,
+    repeatUntil = null, repeatCount = null, convertItemId = null, convertTaskId = null, goalId = goalId,
 )
+
+/** The six default categories (the seeded catalog's ids, names, icons and order). */
+fun defaultCategoryRecords() = listOf(
+    CategoryRecord("work_tasks", "Work Tasks", "work", 0, 1_000, 1_000),
+    CategoryRecord("personal_development", "Personal Development", "eco", 1, 1_000, 1_000),
+    CategoryRecord("fitness", "Fitness", "fitness_center", 2, 1_000, 1_000),
+    CategoryRecord("events", "Events", "event", 3, 1_000, 1_000),
+    CategoryRecord("shopping", "Shopping", "shopping_cart", 4, 1_000, 1_000),
+    CategoryRecord("random", "Random", "auto_awesome", 5, 1_000, 1_000),
+)
+
+fun goal(id: String, kind: String = "linked_tasks", target: Long = 300, current: Long = 0, unit: String? = null) =
+    GoalRecord(id, "Goal $id", kind, target, current, unit, 1_000, 2_000)
 
 /** One row in every section, with non-ASCII and emoji text and every hard and soft link in place. */
 fun populatedSnapshot() = BackupSnapshot(
     tasks = listOf(
-        task("t1", title = "Café ☕ meeting — naïve façade"),
+        task("t1", title = "Café ☕ meeting — naïve façade", goalId = "g1"),
         task("t2", seriesId = "s1", occurrenceDate = "2026-12-08", reminderAt = "2026-12-08T09:30"),
         task("t3", completedAt = 5_000, title = "Done 🎉"),
     ),
@@ -98,11 +113,20 @@ fun populatedSnapshot() = BackupSnapshot(
         removedItems = listOf(DraftRemovedItemRecord("dr1", 0, 1, "Removed", null, null)),
     ),
     reminderDelivery = listOf(DeliveredMark("t2", "2026-12-08T09:30")),
+    categories = defaultCategoryRecords() + CategoryRecord("user-1", "Работа", "label", 6, 1_500, 2_500),
+    collapsedCategories = listOf(CollapsedCategoryRecord("fitness")),
+    appPreferences = listOf(AppPreferenceRecord("show_completed", "false")),
+    goals = listOf(goal("g1"), goal("g2", kind = "numeric", target = 5_000, current = 450, unit = "km")),
 )
 
+/** No rows except the default catalog (a valid backup needs at least one category). */
 val emptySnapshot = BackupSnapshot(
     emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
     EditorDraftSection(null, emptyList(), emptyList()), emptyList(),
+    categories = defaultCategoryRecords(),
+    collapsedCategories = emptyList(),
+    appPreferences = emptyList(),
+    goals = emptyList(),
 )
 
 private val testJson = Json { prettyPrint = false }

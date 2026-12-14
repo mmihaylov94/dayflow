@@ -1,6 +1,9 @@
 package app.dayflow.backup
 
+import app.dayflow.backup.v1.BackupFileCountsV1
+import app.dayflow.backup.v1.BackupSnapshotV1
 import kotlin.time.Instant
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
@@ -27,7 +30,9 @@ sealed interface BackupDecodeResult {
  * otherwise [BackupProblem.Corrupt]); `format` ([BackupProblem.NotABackup]); `formatVersion`
  * ([BackupProblem.UnsupportedVersion]); the envelope's exact keys and types; the payload SHA-256
  * ([BackupProblem.IntegrityMismatch]); the payload's exact sections, keys and JSON types ([BackupProblem.InvalidContent]);
- * and the envelope counts ([BackupProblem.IntegrityMismatch]). It does not check relationships: [validateBackup] does.
+ * and the envelope counts ([BackupProblem.IntegrityMismatch]). Each version has its own strict classes: a version 1 file
+ * is decoded with the frozen `backup/v1` classes and upgraded ([upgradeV1]); a version 2 file with the current ones.
+ * It does not check relationships: [validateBackup] does.
  */
 object BackupCodec {
     /** Strict (M2): unknown keys, unquoted strings and special values are rejected; nulls and defaults are written. */
@@ -50,7 +55,7 @@ object BackupCodec {
 
     /** The file bytes (UTF-8, no BOM) for [snapshot] with [metadata], whose version and flag are written as given. */
     fun encode(snapshot: BackupSnapshot, metadata: BackupMetadata, digest: BackupDigest): ByteArray {
-        val payload = json.encodeToString(BackupPayload.serializer(), BackupPayload(snapshot))
+        val payload = json.encodeToString(V2_PAYLOAD, BackupPayload(snapshot))
         val envelope = BackupEnvelope(
             format = BackupFormat.ID,
             formatVersion = metadata.formatVersion,
@@ -62,7 +67,7 @@ object BackupCodec {
             payloadSha256 = digest.sha256Hex(payload.encodeToByteArray()),
             payload = payload,
         )
-        return envelopeJson.encodeToString(BackupEnvelope.serializer(), envelope).encodeToByteArray()
+        return envelopeJson.encodeToString(V2_ENVELOPE, envelope).encodeToByteArray()
     }
 
     /** Decodes [bytes]; see the class for the checks and their order. */
@@ -89,11 +94,32 @@ object BackupCodec {
             return failed(BackupProblem.UnsupportedVersion(version, newer = false))
         }
 
-        shapeError(root, BackupEnvelope.serializer().descriptor)?.let {
+        return if (version == 1) {
+            decodeVersion(root, digest, V1_ENVELOPE, V1_PAYLOAD, BackupFileCountsV1::of) { snapshot, createdAt ->
+                upgradeV1(snapshot, createdAt)
+            }
+        } else {
+            decodeVersion(root, digest, V2_ENVELOPE, V2_PAYLOAD, BackupFileCounts::of) { snapshot, _ -> snapshot }
+        }
+    }
+
+    /**
+     * Decodes [root] strictly with one version's envelope and payload classes, checks the digest and the counts, then
+     * converts the sections to the current model with [toCurrent].
+     */
+    private fun <C, S> decodeVersion(
+        root: JsonObject,
+        digest: BackupDigest,
+        envelopeSerializer: KSerializer<BackupEnvelope<C>>,
+        payloadSerializer: KSerializer<BackupPayload<S>>,
+        countsOf: (S) -> C,
+        toCurrent: (S, Instant) -> BackupSnapshot,
+    ): BackupDecodeResult {
+        shapeError(root, envelopeSerializer.descriptor)?.let {
             return failed(BackupProblem.InvalidContent(ENVELOPE, it.describe()))
         }
         val envelope = try {
-            json.decodeFromJsonElement(BackupEnvelope.serializer(), root)
+            json.decodeFromJsonElement(envelopeSerializer, root)
         } catch (e: SerializationException) {
             return failed(BackupProblem.InvalidContent(ENVELOPE, e.message.orEmpty()))
         }
@@ -112,19 +138,19 @@ object BackupCodec {
         } catch (e: SerializationException) {
             return failed(BackupProblem.Corrupt)
         }
-        shapeError(payload, BackupPayload.serializer().descriptor)?.let { error ->
+        shapeError(payload, payloadSerializer.descriptor)?.let { error ->
             val section = if (error.path.size >= 2 && error.path[0] == SECTIONS) error.path[1] else PAYLOAD
             return failed(BackupProblem.InvalidContent(section, error.describe()))
         }
-        val snapshot = try {
-            json.decodeFromJsonElement(BackupPayload.serializer(), payload).sections
+        val sections = try {
+            json.decodeFromJsonElement(payloadSerializer, payload).sections
         } catch (e: SerializationException) {
             return failed(BackupProblem.InvalidContent(PAYLOAD, e.message.orEmpty()))
         } catch (e: IllegalArgumentException) {
             return failed(BackupProblem.InvalidContent(PAYLOAD, e.message.orEmpty()))
         }
 
-        if (BackupFileCounts.of(snapshot) != envelope.counts) return failed(BackupProblem.IntegrityMismatch)
+        if (countsOf(sections) != envelope.counts) return failed(BackupProblem.IntegrityMismatch)
 
         val metadata = BackupMetadata(
             formatVersion = envelope.formatVersion,
@@ -133,7 +159,7 @@ object BackupCodec {
             appVersion = BackupAppVersion(envelope.app.versionName, envelope.app.versionCode),
             roomSchemaVersion = envelope.roomSchemaVersion,
         )
-        return BackupDecodeResult.Decoded(metadata, snapshot)
+        return BackupDecodeResult.Decoded(metadata, toCurrent(sections, createdAt))
     }
 
     private fun failed(problem: BackupProblem) = BackupDecodeResult.Failed(problem)
@@ -142,18 +168,26 @@ object BackupCodec {
     private const val ENVELOPE = "envelope"
     private const val PAYLOAD = "payload"
     private const val SECTIONS = "sections"
+
+    private val V2_ENVELOPE = BackupEnvelope.serializer(BackupFileCounts.serializer())
+    private val V2_PAYLOAD = BackupPayload.serializer(BackupSnapshot.serializer())
+    private val V1_ENVELOPE = BackupEnvelope.serializer(BackupFileCountsV1.serializer())
+    private val V1_PAYLOAD = BackupPayload.serializer(BackupSnapshotV1.serializer())
 }
 
-/** The file's top-level object. Property order is the written key order; [payload] is last. */
+/**
+ * The file's top-level object, the same keys in every version; [counts] is the version's counts class. Property order
+ * is the written key order; [payload] is last.
+ */
 @Serializable
-internal data class BackupEnvelope(
+internal data class BackupEnvelope<C>(
     val format: String,
     val formatVersion: Int,
     val provisional: Boolean,
     val createdAt: String,
     val app: EnvelopeApp,
     val roomSchemaVersion: Int,
-    val counts: BackupFileCounts,
+    val counts: C,
     val payloadSha256: String,
     val payload: String,
 )
@@ -161,7 +195,7 @@ internal data class BackupEnvelope(
 @Serializable
 internal data class EnvelopeApp(val versionName: String, val versionCode: Long)
 
-/** Row counts per section, cross-checked against the decoded payload. */
+/** Row counts per section (format version 2), cross-checked against the decoded payload. */
 @Serializable
 internal data class BackupFileCounts(
     val tasks: Int,
@@ -176,6 +210,10 @@ internal data class BackupFileCounts(
     val editorDraftItems: Int,
     val editorDraftRemovedItems: Int,
     val reminderDelivery: Int,
+    val categories: Int,
+    val collapsedCategories: Int,
+    val appPreferences: Int,
+    val goals: Int,
 ) {
     companion object {
         fun of(snapshot: BackupSnapshot) = BackupFileCounts(
@@ -191,13 +229,17 @@ internal data class BackupFileCounts(
             editorDraftItems = snapshot.editorDraft.items.size,
             editorDraftRemovedItems = snapshot.editorDraft.removedItems.size,
             reminderDelivery = snapshot.reminderDelivery.size,
+            categories = snapshot.categories.size,
+            collapsedCategories = snapshot.collapsedCategories.size,
+            appPreferences = snapshot.appPreferences.size,
+            goals = snapshot.goals.size,
         )
     }
 }
 
-/** The payload JSON: `{"sections": {...}}`. */
+/** The payload JSON: `{"sections": {...}}`, with the version's sections class. */
 @Serializable
-internal data class BackupPayload(val sections: BackupSnapshot)
+internal data class BackupPayload<S>(val sections: S)
 
 /** A strictness failure at [path] (object keys and `[index]` steps). */
 internal data class ShapeError(val path: List<String>, val problem: String) {

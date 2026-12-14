@@ -75,7 +75,7 @@ class RoomBackupStoreTest {
         assertTrue(expected.values.all { it.isNotEmpty() }, "every table is seeded: $expected")
 
         val (targetName, target) = newDatabase()
-        RoomBackupStore(target).replaceAll(throughFile(RoomBackupStore(source).readSnapshot()))
+        RoomBackupStore(target).replaceAll(throughFile(RoomBackupStore(source).readSnapshot()), 1L)
         assertEquals(expected, target.tableDump())
 
         databases.close(target)
@@ -115,7 +115,7 @@ class RoomBackupStoreTest {
         target.backupDao().insertTasks(listOf(RoomBackupStore(source).readSnapshot().tasks.first().toEntity().copy(title = "Old")))
         assertNotEquals(source.tableDump(), target.tableDump())
 
-        RoomBackupStore(target).replaceAll(throughFile(RoomBackupStore(source).readSnapshot()))
+        RoomBackupStore(target).replaceAll(throughFile(RoomBackupStore(source).readSnapshot()), 1L)
 
         assertEquals(source.tableDump(), target.tableDump())
         val leftovers = listOf("Gym 💪 b", "Legacy row b", "Errands b", "Edited ✏️ b", "id=b-", "title=Old")
@@ -124,7 +124,7 @@ class RoomBackupStoreTest {
 
     private suspend fun assertRolledBack(target: DayflowDatabase, snapshot: BackupSnapshot, store: RoomBackupStore) {
         val before = target.tableDump()
-        assertFailsWith<Exception> { store.replaceAll(snapshot) }
+        assertFailsWith<Exception> { store.replaceAll(snapshot, 1L) }
         assertEquals(before, target.tableDump())
     }
 
@@ -171,7 +171,7 @@ class RoomBackupStoreTest {
         }
         assertRolledBack(target, snapshot, store)
         // The writer connection is released: a later replacement works.
-        RoomBackupStore(target).replaceAll(snapshot)
+        RoomBackupStore(target).replaceAll(snapshot, 1L)
         assertEquals(source.tableDump(), target.tableDump())
     }
 
@@ -201,7 +201,7 @@ class RoomBackupStoreTest {
                 activeInside = currentCoroutineContext().isActive
             }
         }
-        val job = launch(Dispatchers.Default) { store.replaceAll(snapshot) }
+        val job = launch(Dispatchers.Default) { store.replaceAll(snapshot, 1L) }
         try {
             withTimeout(10.seconds) { reached.await() }
             job.cancel()
@@ -264,10 +264,12 @@ class RoomBackupStoreTest {
     }
 
     @Test
-    fun countTasksCountsTheStoredTasks() = runBlocking<Unit> {
+    fun currentCountsCountTheStoredData() = runBlocking<Unit> {
         val (_, database) = newDatabase()
         seedPopulated(database, clock)
-        assertEquals(database.backupDao().tasks().size, RoomBackupStore(database).countTasks())
+        val store = RoomBackupStore(database)
+        assertEquals(database.backupDao().tasks().size, store.currentCounts().tasks)
+        assertEquals(database.backupDao().categories().size, store.currentCounts().categories)
     }
 
     /** Every record has exactly its entity's properties with the same values, so no column is dropped or swapped. */
@@ -288,8 +290,10 @@ class RoomBackupStoreTest {
             dao.drafts().forEach { add(it to it.toRecord()) }
             dao.draftItems().forEach { add(it to it.toRecord()) }
             dao.draftRemovedItems().forEach { add(it to it.toRecord()) }
+            dao.categories().forEach { add(it to it.toRecord()) }
+            dao.goals().forEach { add(it to it.toRecord()) }
         }
-        assertEquals(11, pairs.map { it.first.javaClass }.distinct().size)
+        assertEquals(13, pairs.map { it.first.javaClass }.distinct().size)
         pairs.forEach { (entity, record) ->
             assertEquals(
                 fields(entity) - NOT_IN_RECORDS,
@@ -304,11 +308,8 @@ class RoomBackupStoreTest {
     }
 
     private companion object {
-        /**
-         * Entity columns a record does not carry in this integration step: the search keys are derived and rebuilt on
-         * restore (V2 section 3), and the goal links (V2 section 4) join the format with the goals section.
-         */
-        val NOT_IN_RECORDS = setOf("titleKey", "notesKey", "goalId")
+        /** Derived entity columns a record does not carry: rebuilt on restore (D-146). */
+        val NOT_IN_RECORDS = setOf("titleKey", "notesKey", "nameKey")
     }
 
     private fun fields(value: Any): Map<String, Any?> = value.javaClass.declaredFields

@@ -2,6 +2,11 @@ package app.dayflow.backup
 
 import androidx.room.useReaderConnection
 import app.dayflow.data.ChecklistTripEntity
+import app.dayflow.data.CollapsedCategoryEntity
+import app.dayflow.data.GoalRepository
+import app.dayflow.data.PREFERENCE_SHOW_COMPLETED
+import app.dayflow.data.toEntity
+import app.dayflow.goals.GoalId
 import app.dayflow.data.ChecklistTripItemEntity
 import app.dayflow.data.DayflowDatabase
 import app.dayflow.data.EditorDraftEntity
@@ -48,6 +53,10 @@ internal val BACKUP_TABLES = listOf(
     "editor_draft" to "id",
     "editor_draft_items" to "item_id",
     "editor_draft_removed_items" to "item_id",
+    "categories" to "id",
+    "collapsed_categories" to "category_id",
+    "app_preferences" to "`key`",
+    "goals" to "id",
 )
 
 /**
@@ -56,7 +65,9 @@ internal val BACKUP_TABLES = listOf(
  */
 internal suspend fun DayflowDatabase.tableDump(): Map<String, List<String>> = useReaderConnection { connection ->
     BACKUP_TABLES.associate { (table, key) ->
-        table to connection.usePrepared("SELECT * FROM $table ORDER BY $key") { statement ->
+        // The pending-restore marker is device state, not backed-up data; tests assert it separately.
+        val where = if (table == "app_preferences") " WHERE `key` != 'backup.pending_restore'" else ""
+        table to connection.usePrepared("SELECT * FROM $table$where ORDER BY $key") { statement ->
             buildList {
                 while (statement.step()) {
                     add(
@@ -183,4 +194,16 @@ internal suspend fun seedPopulated(database: DayflowDatabase, clock: Clock, tag:
     )
     dao.insertDraftItems(listOf(EditorDraftItemEntity("$tag-draft-item", 0, "Draft subtask", null, null)))
     dao.insertDraftRemovedItems(listOf(EditorDraftRemovedItemEntity("$tag-removed", 0, 1, "Removed", "l", "i")))
+
+    // V2 sections: a user category, a collapsed category, the backed-up preference and two goals, one with a link.
+    dao.insertCategories(listOf(CategoryRecord("$tag-user", "Работа $tag", "label", 6, 1_500, 2_500).toEntity()))
+    dao.insertCollapsedCategories(listOf(CollapsedCategoryEntity("fitness")))
+    dao.putPreference(PREFERENCE_SHOW_COMPLETED, "false")
+    dao.insertGoals(
+        listOf(
+            GoalRecord("$tag-read", "Read 📚 $tag", "linked_tasks", 300, 0, null, 1_000, 2_000).toEntity(),
+            GoalRecord("$tag-run", "Run $tag", "numeric", 5_000, 1_250, "km", 1_000, 2_000).toEntity(),
+        ),
+    )
+    GoalRepository(database, clock).linkTask(GoalId("$tag-read"), TaskId("$tag-backlog"))
 }

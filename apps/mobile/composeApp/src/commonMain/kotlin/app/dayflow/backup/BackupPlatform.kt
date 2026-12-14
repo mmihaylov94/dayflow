@@ -72,11 +72,18 @@ interface BackupPlatform {
     suspend fun deliveredMarks(): List<DeliveredMark>
 
     /**
-     * Runs [commit] (the database replacement) under the reminder lock. When it returns, merges [restoredDelivered] into
-     * the delivered record and reconciles reminders, non-cancellably; a failure there is logged, not thrown, because
-     * the data is committed. When [commit] throws, nothing else is changed and the exception is rethrown.
+     * Runs [commit] (the database replacement for restore [restoreId]) under the reminder lock, after recording
+     * [restoredDelivered] in a device-local journal so the work after the commit survives process death (D-148). When
+     * [commit] returns, merges the marks into the delivered record and reconciles reminders, non-cancellably; a failure
+     * there is logged and reported as [ReminderSync.Pending] (the marker stays and the next check finishes it), not
+     * thrown, because the data is committed. When [commit] throws, the journal is cleared, nothing else is changed and
+     * the exception is rethrown.
      */
-    suspend fun replaceData(restoredDelivered: List<DeliveredMark>, commit: suspend () -> Unit)
+    suspend fun replaceData(
+        restoreId: Long,
+        restoredDelivered: List<DeliveredMark>,
+        commit: suspend () -> Unit,
+    ): ReminderSync
 
     /**
      * Whether the current data wants notifications: an unfinished task with a future reminder or an active series

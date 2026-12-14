@@ -6,9 +6,9 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 
 /**
- * Whole-table statements for backup and restore (v2 section 5): read every row, delete every row, insert rows without
- * replacing, and count. [RoomBackupStore] runs them in one transaction. A DAO is not part of the exported schema, so
- * adding it changes neither `13.json` nor the identity hash.
+ * Whole-table statements for backup and restore (v2 section 5) over all 15 tables of schema 13: read every row, delete
+ * every row, insert rows without replacing, write and clear the pending-restore marker, and count. [RoomBackupStore] runs them in one transaction. A DAO is not part of the exported schema, so
+ * adding it changes neither `13.json` nor the identity hash. Every table is listed in [RoomBackupStore]'s inventory.
  */
 @Dao
 interface BackupDao {
@@ -44,6 +44,51 @@ interface BackupDao {
 
     @Query("SELECT * FROM editor_draft_removed_items ORDER BY item_id")
     suspend fun draftRemovedItems(): List<EditorDraftRemovedItemEntity>
+
+    @Query("SELECT * FROM categories ORDER BY position, id")
+    suspend fun categories(): List<CategoryEntity>
+
+    @Query("SELECT * FROM collapsed_categories ORDER BY category_id")
+    suspend fun collapsedCategories(): List<CollapsedCategoryEntity>
+
+    @Query("SELECT * FROM app_preferences ORDER BY `key`")
+    suspend fun appPreferences(): List<AppPreferenceEntity>
+
+    @Query("SELECT * FROM goals ORDER BY id")
+    suspend fun goals(): List<GoalEntity>
+
+    @Query("SELECT value FROM app_preferences WHERE `key` = :key")
+    suspend fun preference(key: String): String?
+
+    @Query("INSERT OR REPLACE INTO app_preferences (`key`, value) VALUES (:key, :value)")
+    suspend fun putPreference(key: String, value: String)
+
+    @Query("DELETE FROM app_preferences WHERE `key` = :key AND value = :value")
+    suspend fun deletePreference(key: String, value: String): Int
+
+    @Query("DELETE FROM categories")
+    suspend fun deleteCategories(): Int
+
+    @Query("DELETE FROM collapsed_categories")
+    suspend fun deleteCollapsedCategories(): Int
+
+    @Query("DELETE FROM app_preferences")
+    suspend fun deleteAppPreferences(): Int
+
+    @Query("DELETE FROM goals")
+    suspend fun deleteGoals(): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertCategories(rows: List<CategoryEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertCollapsedCategories(rows: List<CollapsedCategoryEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAppPreferences(rows: List<AppPreferenceEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertGoals(rows: List<GoalEntity>)
 
     @Query("DELETE FROM tasks")
     suspend fun deleteTasks(): Int
@@ -119,13 +164,14 @@ interface BackupDao {
             (SELECT COUNT(*) FROM lists) AS lists, (SELECT COUNT(*) FROM list_items) AS listItems,
             (SELECT COUNT(*) FROM checklist_trips) AS trips, (SELECT COUNT(*) FROM checklist_trip_items) AS tripItems,
             (SELECT COUNT(*) FROM editor_draft) AS drafts, (SELECT COUNT(*) FROM editor_draft_items) AS draftItems,
-            (SELECT COUNT(*) FROM editor_draft_removed_items) AS draftRemovedItems
+            (SELECT COUNT(*) FROM editor_draft_removed_items) AS draftRemovedItems,
+            (SELECT COUNT(*) FROM categories) AS categories,
+            (SELECT COUNT(*) FROM collapsed_categories) AS collapsedCategories,
+            (SELECT COUNT(*) FROM app_preferences) AS appPreferences, (SELECT COUNT(*) FROM goals) AS goals
         """,
     )
     suspend fun countRows(): BackupTableCounts
 
-    @Query("SELECT COUNT(*) FROM tasks")
-    suspend fun countTasks(): Int
 }
 
 /** Row counts of every table, as [BackupDao.countRows] reads them in one statement. */
@@ -141,4 +187,8 @@ data class BackupTableCounts(
     val drafts: Int,
     val draftItems: Int,
     val draftRemovedItems: Int,
+    val categories: Int,
+    val collapsedCategories: Int,
+    val appPreferences: Int,
+    val goals: Int,
 )

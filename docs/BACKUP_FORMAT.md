@@ -1,13 +1,12 @@
 # Dayflow backup format
 
-> **Provisional.** This is format version 1 of the manual backup in [V2_SPEC](V2_SPEC.md) section 5. It is not
-> final: it may change before v2 sections 3 (managed categories and visibility preferences) and 4 (goals) are
-> integrated. Files written by this build are intended to stay restorable after the format is finalized, but that is
-> not guaranteed until then. The committed fixture (`provisional-v1-populated.json`) is a test aid, not a
-> compatibility promise.
+> **Final, format version 2** of the manual backup in [V2_SPEC](V2_SPEC.md) section 5, covering v2 sections 3
+> (managed categories and preferences) and 4 (goals). This build writes version 2 and reads versions 1 and 2. The
+> committed fixtures are compatibility promises: `backup-v2-populated.json` (SHA-256 pinned) and the legacy
+> `provisional-v1-populated.json`, which must keep restoring.
 
 The code is in `apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/backup/` (`BackupFormat`, `BackupSnapshot`,
-`BackupCodec`, `BackupValidation`) with the Room side in `data/RoomBackupStore.kt` and `data/BackupDao.kt`.
+`BackupCodec`, `BackupUpgrade`, `BackupValidation`, the frozen version 1 classes in `v1/`) with the Room side in `data/RoomBackupStore.kt` and `data/BackupDao.kt`.
 
 ## File
 
@@ -22,21 +21,22 @@ The code is in `apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/backup/
 ```json
 {
   "format": "app.dayflow.backup",
-  "formatVersion": 1,
-  "provisional": true,
+  "formatVersion": 2,
+  "provisional": false,
   "createdAt": "2026-12-13T10:15:00Z",
   "app": { "versionName": "1.0", "versionCode": 1 },
-  "roomSchemaVersion": 11,
+  "roomSchemaVersion": 13,
   "counts": { "tasks": 0, "taskSeries": 0, "taskChecklistItems": 0, "seriesChecklistItems": 0, "lists": 0,
     "listItems": 0, "legacyChecklistTrips": 0, "legacyChecklistTripItems": 0, "editorDraft": 0,
-    "editorDraftItems": 0, "editorDraftRemovedItems": 0, "reminderDelivery": 0 },
+    "editorDraftItems": 0, "editorDraftRemovedItems": 0, "reminderDelivery": 0, "categories": 6,
+    "collapsedCategories": 0, "appPreferences": 0, "goals": 0 },
   "payloadSha256": "<64 lowercase hex digits>",
   "payload": "<the payload JSON text, embedded as a string>"
 }
 ```
 
 - `format` identifies a Dayflow backup. `formatVersion` is the version rule's number (below). `provisional` is
-  written `true` by this build; the reader accepts either value.
+  written `false` by this build (the provisional version 1 build wrote `true`); the reader accepts either value.
 - `createdAt` is an ISO-8601 instant (UTC). `app` and `roomSchemaVersion` are informational only.
 - `counts` holds the row count of every section; a mismatch with the payload rejects the file.
 - `payloadSha256` is the SHA-256 of the UTF-8 bytes of `payload`. Embedding the payload as a string means the digest
@@ -57,10 +57,18 @@ The code is in `apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/backup/
 | `legacyChecklistTrips`, `legacyChecklistTripItems` | The retained, unused trip rows (C-2), so the replacement is total |
 | `editorDraft` | `{"draft": <row or null>, "items": [...], "removedItems": [...]}`: the recoverable task-editor draft |
 | `reminderDelivery` | `[{"taskId", "reminderAt"}]`: reminder values already posted, so the same value never fires twice |
+| `categories` | The managed catalog (`categories`): id, name, icon key, position, timestamps; at least one |
+| `collapsedCategories` | `[{"categoryId"}]`: the planner's collapsed categories |
+| `appPreferences` | `[{"key", "value"}]`: only the backed-up keys (`show_completed`, `true`/`false`); device state such as the pending-restore marker is never exported |
+| `goals` | Every goal: id, name, kind (`numeric` or `linked_tasks`), `targetHundredths`, `currentHundredths` (amounts as whole hundredths), unit, timestamps |
 
-Rows are column-faithful copies of the Room schema v11 rows, with camelCase names and the stored primitive values:
+Task and draft rows also carry `goalId` (null when unlinked).
+
+Rows are column-faithful copies of the Room schema v13 rows, with camelCase names and the stored primitive values:
 strings as stored (dates `yyyy-MM-dd`, reminders `yyyy-MM-ddTHH:mm`, times `HH:mm`, stable catalog ids), instants as
 epoch milliseconds, booleans as stored. Copying rows rather than domain objects keeps legacy values lossless.
+Derived columns (the search keys `titleKey`, `notesKey` and the category `nameKey`) are not written; a restore
+rebuilds them with the app's own key function.
 
 ### Not included
 
@@ -70,8 +78,7 @@ epoch milliseconds, booleans as stored. Copying rows rather than domain objects 
   showing notifications.
 - In-memory screen state (expansion choices, the collapsed overview, the selected week).
 - Derived state: checklist progress counts, display order, occurrences beyond `generatedThrough`, the reminder plan.
-- Categories (a fixed catalog in code until section 3), visibility preferences and goals (not persisted yet). The
-  "settings" part of the V2 acceptance criteria is not applicable until section 3.
+- Preferences other than the backed-up keys, and the pending-restore marker and journal (device state).
 
 ## Strictness
 
@@ -79,16 +86,20 @@ epoch milliseconds, booleans as stored. Copying rows rather than domain objects 
   present with the right JSON type (a string, a whole number, `true`/`false`, a list, an object; nullable values as
   an explicit `null`). An unknown key, an unknown section, a missing section or a quoted number is rejected. Data is
   never dropped silently.
-- **Absent-section rule.** Every version 1 section is a core section: a file without it is rejected. A section added
-  by a later version is optional for files of earlier versions and gets a documented default when missing (for
-  example, a missing `categories` section would mean the seeded catalog with the existing ids, a missing
-  `visibilityPreferences` section the defaults, and a missing `goals` section no goals). None exists yet; the
-  registry is `BackupSection`.
+- **Per-version decoding.** A file is decoded strictly with the classes of its own `formatVersion`: a version 1 file
+  with a version 2 key (for example `goalId`) is rejected, and every version 2 section and field is mandatory in a
+  version 2 file. A version 1 file is then upgraded (`upgradeV1`): the six default categories (seeded ids, names,
+  icons and order, timestamped with the file's `createdAt`), no collapsed categories, no preferences, no goals and
+  no goal links. The registry is `BackupSection` (`requiredSince`).
 - **Validation rejects exactly what the app's read paths would fail on, and nothing more**, so any database the app
   can read restores and nothing restores that it cannot read. It reuses the app's own mapping functions. Checked:
   ids non-blank and unique per section; the database's own uniqueness rules ((series, occurrence date), one item per
   linked task, one trip per list, draft id 1); hard links (task to series with an occurrence date, subtask to task,
-  series subtask to series, list item to list); task values the task read parses (category, content mode and
+  series subtask to series, list item to list, task and series to category, task to goal, collapsed category to
+  category, draft items to a draft row); the catalog (at least one category, non-blank names, names unique by the
+  app's name key, so a Cyrillic case variant is a duplicate); preferences (only backed-up keys, `true`/`false`);
+  goals (known kind, non-blank name, target 0.01 to 999,999,999.99, a whole-number target for `linked_tasks`, current
+  0 to the maximum, unit null or non-blank); task values the task read parses (category, content mode and
   priority ids, the week, planned day and, in a series, occurrence dates, the reminder `yyyy-MM-ddTHH:mm` and the
   planned time `HH:mm`); series values the task read and occurrence generation parse (the repeat rule with its
   weekdays, which must be ascending day numbers 1 to 7 and present exactly for the `weekdays` rule, the anchor,
@@ -96,19 +107,20 @@ epoch milliseconds, booleans as stored. Copying rows rather than domain objects 
   days and a whole-minute time, the planned time, and the category, content mode and priority ids that generation
   copies into tasks); and a list's kind. Not checked, restored unchanged: values the app tolerates or normalizes (a
   non-Monday week, an occurrence date on a task without a series, an unreadable draft, which loads as no draft),
-  dangling soft links (`linkedTaskId`, template provenance, the draft's task and conversion ids, orphan trip rows),
+  dangling soft links (`linkedTaskId`, template provenance, the draft's task, category, goal and conversion ids,
+  orphan trip rows),
   delivery marks for tasks not in the file or with unreadable values (the device record skips them and the next
   reminder check prunes the rest) and text lengths.
 
 ## Version rule
 
-- Any change to sections or fields bumps `formatVersion`. A reader accepts `MIN_READ_VERSION..VERSION` (both 1 now).
-- A newer file is refused as "made by a newer version of Dayflow"; an older one as "no longer supported".
-- The rule for future versions: once `MIN_READ_VERSION` is below `VERSION`, an older supported file will be upgraded
-  on the decoded model by explicit step functions before validation. None exists while both are 1.
-- Intended at finalization (after sections 3 and 4, not decided yet): bump to version 2 with `MIN_READ_VERSION = 1`
-  and an upgrade step that fills the new sections' absent defaults, set `provisional` to false, freeze a renamed final
-  fixture and add the permanent compatibility test.
+- Any change to sections or fields bumps `formatVersion`. A reader accepts `MIN_READ_VERSION..VERSION` (1 to 2).
+- A newer file (3 or later) is refused as "made by a newer version of Dayflow"; an older one (0) as "no longer
+  supported".
+- An older supported file is decoded with its frozen classes and upgraded on the decoded model by explicit step
+  functions (`upgradeV1`) before validation.
+- An export is decoded and validated again before it is written; a database that would not restore is refused
+  ("unrestorable") and nothing is written.
 
 ## Integrity and its limits
 
@@ -120,13 +132,17 @@ epoch milliseconds, booleans as stored. Copying rows rather than domain objects 
 
 - The whole file is read, decoded and validated before anything is written; the preview shows its counts and the
   restore needs explicit confirmation.
-- The replacement is one database transaction: every table is emptied, the backup's rows are inserted and every
-  table's count is checked. Any failure inside the transaction rolls everything back, and after process death the
+- The replacement is one database transaction: every table is emptied, the backup's rows are inserted, a
+  pending-restore marker is written and every table's count is checked. Repository writes that started before the
+  restore are rejected after it (the data epoch advances when the restore commits). Any failure inside the transaction rolls everything back, and after process death the
   next start recovers the previous data. Once confirmed, a restore is not cancelled part-way: it ends fully replaced
   or unchanged. There is no merge.
 - The delivered-mark record becomes, per task, the value equal to the restored task's reminder, otherwise this
   device's value, otherwise the backup's. The reminder check then runs without delivering missed reminders: restored
   future reminders are scheduled once and restored passed reminders this device never scheduled are not posted.
+- The reminder work after the commit is journaled. If it does not finish (the process dies, or it fails), the next
+  reminder check, alarm or boot finishes it and the planner shows a one-time "Backup restored" notice; a failure is
+  retried on the next check.
 - If notifications are off while the restored data has an unfinished task with a future reminder or an active series
   reminder template, the result says "restored, notifications unavailable"; that is never a failed import.
 
@@ -141,7 +157,6 @@ epoch milliseconds, booleans as stored. Copying rows rather than domain objects 
 - An export whose file would exceed the 20 MiB restore limit is refused before anything is written; the empty file the save picker already created stays where the user chose to save it.
 - If the activity is destroyed (not a configuration change, for example with "Don't keep activities") while Restoring,
   a newly created planner may reload the pre-restore task draft and write it back after the restore.
-- The format is provisional (see the top of this page).
 
 ## Recovering your data
 

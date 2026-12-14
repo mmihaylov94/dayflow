@@ -4,7 +4,8 @@ import kotlin.time.Instant
 import kotlinx.serialization.Serializable
 
 /*
- * The backup's rows: column-faithful copies of the Room schema v11 rows, with camelCase names and the stored primitive
+ * The backup's rows (format version 2): column-faithful copies of the Room schema v13 rows without their derived
+ * columns (search keys and the category name key, rebuilt on restore), with camelCase names and the stored primitive
  * values (strings as stored, instants as epoch milliseconds, booleans as stored). Copying rows rather than domain
  * objects keeps legacy values lossless (a `shopping` list kind, a v9 draft's null priority, unused trip rows).
  *
@@ -31,6 +32,8 @@ data class TaskRecord(
     val contentMode: String,
     val priority: String,
     val plannedTime: String?,
+    /** A hard link to a goal in [BackupSnapshot.goals], or null. */
+    val goalId: String?,
 )
 
 /** A `task_series` row (`TaskSeriesEntity`). [generatedThrough] keeps deleted occurrences deleted. */
@@ -163,6 +166,8 @@ data class DraftRecord(
     val repeatCount: Long?,
     val convertItemId: String?,
     val convertTaskId: String?,
+    /** A soft link: a goal missing from the file restores unchanged and the editor shows no goal. */
+    val goalId: String?,
 )
 
 /** An `editor_draft_items` row. */
@@ -186,6 +191,41 @@ data class DraftRemovedItemRecord(
     val sourceItemId: String?,
 )
 
+/**
+ * A `categories` row without its derived `name_key`. [icon] is the stored icon key (an unknown key reads as the
+ * default icon).
+ */
+@Serializable
+data class CategoryRecord(
+    val id: String,
+    val name: String,
+    val icon: String,
+    val position: Int,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+/** A `collapsed_categories` row: a hard link to a category in [BackupSnapshot.categories]. */
+@Serializable
+data class CollapsedCategoryRecord(val categoryId: String)
+
+/** An `app_preferences` row whose key is backed up (`show_completed` only). */
+@Serializable
+data class AppPreferenceRecord(val key: String, val value: String)
+
+/** A `goals` row. Amounts are whole hundredths (`450` is 4.5), so they round-trip exactly; progress is not stored. */
+@Serializable
+data class GoalRecord(
+    val id: String,
+    val name: String,
+    val kind: String,
+    val targetHundredths: Long,
+    val currentHundredths: Long,
+    val unit: String?,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
 /** The recoverable editor draft: the row (or null when there is none), its items and its removed subtasks. */
 @Serializable
 data class EditorDraftSection(
@@ -205,7 +245,8 @@ data class DeliveredMark(
 )
 
 /**
- * Everything a backup holds: every Room table and the reminder delivery record. The property names are the payload's
+ * Everything a backup holds: every Room table (the `app_preferences` rows filtered to the backed-up keys) and the
+ * reminder delivery record. The property names are the payload's
  * section names ([BackupSection]). The backup does not include scheduled alarms, notification or alarm permissions,
  * permission-request bookkeeping or in-memory screen state.
  */
@@ -221,6 +262,10 @@ data class BackupSnapshot(
     val legacyChecklistTripItems: List<TripItemRecord>,
     val editorDraft: EditorDraftSection,
     val reminderDelivery: List<DeliveredMark>,
+    val categories: List<CategoryRecord>,
+    val collapsedCategories: List<CollapsedCategoryRecord>,
+    val appPreferences: List<AppPreferenceRecord>,
+    val goals: List<GoalRecord>,
 )
 
 /** The app that wrote a backup. */
@@ -245,6 +290,8 @@ data class BackupCounts(
     val listItems: Int,
     val tasksWithReminders: Int,
     val hasDraft: Boolean,
+    val categories: Int = 0,
+    val goals: Int = 0,
 ) {
     val openTasks: Int get() = tasks - completedTasks
 }
@@ -262,4 +309,6 @@ fun BackupSnapshot.counts(): BackupCounts = BackupCounts(
     listItems = listItems.size,
     tasksWithReminders = tasks.count { it.completedAt == null && it.reminderAt != null },
     hasDraft = editorDraft.draft != null,
+    categories = categories.size,
+    goals = goals.size,
 )

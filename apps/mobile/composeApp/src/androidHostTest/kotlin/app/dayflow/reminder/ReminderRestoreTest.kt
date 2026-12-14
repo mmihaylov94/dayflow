@@ -47,6 +47,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import app.dayflow.backup.ReminderSync
+import app.dayflow.backup.RestoreCoordinator
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -71,7 +73,8 @@ class ReminderRestoreTest {
     }
 
     private fun controller(faults: RestoreFaultInjector = RestoreFaultInjector.None) = BackupController(
-        RoomBackupStore(h.database, faults), io, Sha256BackupDigest, platform, h.clock, Dispatchers.Unconfined,
+        RoomBackupStore(h.database, h.epoch, faults), io, Sha256BackupDigest, platform,
+        RestoreCoordinator(h.epoch.value, h.clock), h.clock, Dispatchers.Unconfined,
     )
 
     private suspend fun createInSource(title: String, reminder: String?, due: String? = null, repeat: RepeatRule? = null): Task =
@@ -103,7 +106,7 @@ class ReminderRestoreTest {
     ): RestoreOutcome {
         val controller = controller(faults)
         val loaded = assertIs<LoadOutcome.Loaded>(controller.load(file))
-        return controller.restore(loaded) { access }
+        return controller.restore(loaded, { access })
     }
 
     private fun alarmState() = h.reminderAlarms().map { h.intentOf(it).data to it.triggerAtTime }.toSet() to
@@ -210,7 +213,7 @@ class ReminderRestoreTest {
         }
         assertFailsWith<CancellationException> {
             withTimeout(10.seconds) {
-                platform.replaceData(listOf(DeliveredMark("y", "2026-12-07T07:00"))) { store.replaceAll(snapshot) }
+                platform.replaceData(1L, listOf(DeliveredMark("y", "2026-12-07T07:00"))) { store.replaceAll(snapshot, 1L) }
             }
         }
 
@@ -219,6 +222,8 @@ class ReminderRestoreTest {
         assertEquals(emptyMap(), h.store.delivered())
         assertEquals(alarms, alarmState())
         assertNotNull(h.alarmFor(deviceTask.id))
+        assertNull(h.backupStore.pendingRestoreId(), "the marker rolled back with the data")
+        assertNull(h.journal.read(1L), "the journal of a rolled-back restore is cleared")
     }
 
     @Test
@@ -253,9 +258,12 @@ class ReminderRestoreTest {
         val snapshot = RoomBackupStore(source).readSnapshot()
         val unreadable = snapshot.copy(tasks = snapshot.tasks.map { it.copy(reminderAt = "2026-12-08T25:99") })
 
-        withTimeout(10.seconds) {
-            platform.replaceData(emptyList()) { RoomBackupStore(h.database).replaceAll(unreadable) }
+        val sync = withTimeout(10.seconds) {
+            platform.replaceData(1L, emptyList()) { RoomBackupStore(h.database).replaceAll(unreadable, 1L) }
         }
+
+        assertEquals(ReminderSync.Pending, sync, "the data is committed; the reminder work is retried later")
+        assertEquals(1L, h.backupStore.pendingRestoreId(), "the marker stays for the retry")
 
         assertTrue(h.database.tableDump().getValue("tasks").single().contains("reminder_at=2026-12-08T25:99"))
     }

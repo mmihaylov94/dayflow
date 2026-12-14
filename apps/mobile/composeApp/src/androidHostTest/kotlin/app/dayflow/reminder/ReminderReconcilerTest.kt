@@ -46,6 +46,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import app.dayflow.backup.InMemoryPostRestoreNotice
+import app.dayflow.data.DataEpochCounter
+import app.dayflow.data.RoomBackupStore
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -60,15 +63,23 @@ internal class ReminderHarness(start: Instant, var zone: TimeZone = TimeZone.UTC
     private val databases = TestDatabases()
     val clock = TestClock(start)
     val database = databases.open(databases.newName())
-    val repository = TaskRepository(database, clock)
-    val categories = CategoryRepository(database, clock)
+    /** One data epoch for the harness's repositories and backup store, as [app.dayflow.data.createDayflowStorage] wires. */
+    val epoch = DataEpochCounter()
+    val repository = TaskRepository(database, clock, epoch = epoch)
+    val categories = CategoryRepository(database, clock, epoch)
+    val backupStore = RoomBackupStore(database, epoch = epoch)
+    val journal = InMemoryRestoreJournal()
+    val notice = InMemoryPostRestoreNotice()
     val store = ScheduledReminderStore(context)
     val posts = AtomicInteger(0)
     val notifications = ReminderNotifications(context, android.R.drawable.ic_dialog_info, "Reminders", "Reminders") { id ->
         posts.incrementAndGet()
         Intent(Intent.ACTION_VIEW, Uri.parse(openTaskUri(id)))
     }
-    val reconciler = ReminderReconciler(repository, { categories.getCategory(it)?.name }, store, ReminderAlarms(context), notifications, clock) { zone }
+    val reconciler = ReminderReconciler(
+        repository, { categories.getCategory(it)?.name }, store, ReminderAlarms(context), notifications, clock, { zone },
+        pending = backupStore, journal = journal, notice = notice,
+    )
     private val alarmManager: AlarmManager = context.getSystemService(AlarmManager::class.java)
     private val alarmShadow = shadowOf(alarmManager)
     val notificationManager: NotificationManager = context.getSystemService(NotificationManager::class.java)

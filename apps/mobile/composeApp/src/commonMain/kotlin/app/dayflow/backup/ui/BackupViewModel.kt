@@ -44,7 +44,7 @@ class BackupPlannerHooks(
  * [BackupFileResult] ([onFileResult]); a null handle (cancelled picker) returns to Idle with no message.
  *
  * A confirmed restore runs to the end: the controller is non-cancellable once called, so when this ViewModel's scope is
- * cancelled the outcome is kept by the controller and taken on the next [onShown] ([BackupActions.takeUnreportedRestore]).
+ * cancelled the outcome is kept by the restore coordinator (read from it from slice B on).
  */
 class BackupViewModel(
     private val actions: BackupActions,
@@ -63,11 +63,11 @@ class BackupViewModel(
     /** The running export or validation; dropped (its result ignored) when the screen is left or reset. */
     private var workJob: Job? = null
 
-    /** The screen was shown: reports a restore that finished after its screen went away, once. */
-    fun onShown() {
-        val outcome = actions.takeUnreportedRestore() ?: return
-        report(outcome, loaded = null)
-    }
+    /**
+     * The screen was shown. Slice A removed `takeUnreportedRestore`: a restore that outlives its screen keeps its state
+     * and outcome in `RestoreCoordinator`, which this ViewModel reads from slice B on (D-147).
+     */
+    fun onShown() = Unit
 
     /** "Export backup" and the export failure's "Try again": opens the save picker with today's suggested name. */
     fun export() = requestPicker(BackupPickerKind.Export)
@@ -164,7 +164,7 @@ class BackupViewModel(
     private fun runRestore(loaded: LoadOutcome.Loaded, notificationAccess: () -> NotificationAccess) {
         uiState = uiState.copy(phase = BackupPhase.Restoring)
         viewModelScope.launch {
-            // Once restore() is called it is non-cancellable and reports itself (takeUnreportedRestore). Before that,
+            // Once restore() is called it is non-cancellable and keeps its outcome in the coordinator. Before that,
             // a cancellation (or a failure in the hook) must not leave the planner's hold up (review n-3).
             var started = false
             try {
