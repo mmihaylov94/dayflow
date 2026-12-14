@@ -1,6 +1,8 @@
 package app.dayflow.backup.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,8 +41,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -52,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
 import app.dayflow.backup.BackupCounts
+import app.dayflow.backup.ReminderSync
 import app.dayflow.planner.CompactTopBar
 import app.dayflow.planner.ListMaxContentWidth
 import app.dayflow.planner.LocalTaskDateFormat
@@ -144,18 +152,18 @@ fun BackupScreen(
                     when (phase) {
                         BackupPhase.Idle, BackupPhase.Exporting, is BackupPhase.ExportSaved, is BackupPhase.ExportFailed ->
                             BackupPage(state, actions)
-                        BackupPhase.Validating -> StatusRow(BackupText.VALIDATING, body = null)
+                        BackupPhase.Validating -> StatusRow(BackupText.VALIDATING, body = null, takeFocus = true)
                         is BackupPhase.Invalid -> {
-                            StepHeading(BackupText.INVALID_TITLE)
+                            StepHeading(BackupText.INVALID_TITLE, focusKey = phase)
                             Text(BackupText.problem(phase.problem), style = MaterialTheme.typography.bodyLarge)
                             BackupText.problemDetail(phase.problem)?.let { MutedText(it) }
                             Text(BackupText.NOTHING_CHANGED, style = MaterialTheme.typography.bodyLarge)
                         }
                         is BackupPhase.Preview -> PreviewPage(phase, timeZone)
-                        BackupPhase.Restoring -> StatusRow(BackupText.RESTORING, BackupText.RESTORING_BODY)
+                        BackupPhase.Restoring -> StatusRow(BackupText.RESTORING, BackupText.RESTORING_BODY, takeFocus = true)
                         is BackupPhase.Restored -> RestoredPage(phase, access, timeZone)
                         is BackupPhase.RestoreFailed -> {
-                            StepHeading(BackupText.RESTORE_FAILED_TITLE)
+                            StepHeading(BackupText.RESTORE_FAILED_TITLE, focusKey = phase.restoreId)
                             Text(BackupText.RESTORE_FAILED_BODY, style = MaterialTheme.typography.bodyLarge)
                         }
                     }
@@ -168,7 +176,7 @@ fun BackupScreen(
             onDismissRequest = actions.onDismissConfirmation,
             title = { Text(BackupText.CONFIRM_TITLE) },
             text = {
-                Text(BackupText.confirmBody(phase.loaded.currentTasks, shortDate(phase.loaded.summary.metadata.createdAt, timeZone)))
+                Text(BackupText.confirmBody(phase.loaded.currentCounts, shortDate(phase.loaded.summary.metadata.createdAt, timeZone)))
             },
             confirmButton = { Button(onClick = actions.onConfirmReplace) { Text(BackupText.CONFIRM_ACTION) } },
             dismissButton = { TextButton(onClick = actions.onDismissConfirmation) { Text(BackupText.CANCEL) } },
@@ -215,7 +223,7 @@ private fun PreviewPage(phase: BackupPhase.Preview, timeZone: TimeZone) {
     val dates = LocalTaskDateFormat.current
     val time = dates.time(created.time, rememberIs24HourFormat())
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        StepHeading(BackupText.PREVIEW_TITLE)
+        StepHeading(BackupText.PREVIEW_TITLE, focusKey = phase.loaded)
         MutedText(
             BackupText.backupFrom(dates.fullDate(created.date), time) + "\n" +
                 BackupText.madeWith(summary.metadata.appVersion.name),
@@ -226,25 +234,29 @@ private fun PreviewPage(phase: BackupPhase.Preview, timeZone: TimeZone) {
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.semantics { heading() },
             )
-            Counts(summary.counts)
+            Counts(summary.counts, displaySettings = BackupText.displaySettings(summary.metadata.formatVersion))
         }
+        // The current-device card: the same rows from this device's data now, without Display settings.
+        InfoCard(BackupText.DEVICE_HEADING) { Counts(phase.loaded.currentCounts, displaySettings = null) }
         WarningCard(BackupText.REPLACES_TITLE) {
             Text(BackupText.REPLACES_BODY, style = MaterialTheme.typography.bodyMedium)
-            Text(BackupText.deviceTasks(phase.loaded.currentTasks), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
 
 @Composable
-private fun Counts(c: BackupCounts) {
-    val rows = listOf(
+private fun Counts(c: BackupCounts, displaySettings: String?) {
+    val rows = listOfNotNull(
         BackupText.COUNT_TASKS to BackupText.taskCount(c),
         BackupText.COUNT_SERIES to c.repeatingSeries.toString(),
         BackupText.COUNT_SUBTASKS to c.subtasks.toString(),
         BackupText.COUNT_LISTS to c.lists.toString(),
         BackupText.COUNT_LIST_ITEMS to c.listItems.toString(),
+        BackupText.COUNT_CATEGORIES to c.categories.toString(),
+        BackupText.COUNT_GOALS to c.goals.toString(),
         BackupText.COUNT_REMINDERS to c.tasksWithReminders.toString(),
         BackupText.COUNT_DRAFT to if (c.hasDraft) BackupText.YES else BackupText.NO,
+        displaySettings?.let { BackupText.COUNT_DISPLAY_SETTINGS to it },
     )
     rows.forEach { (label, value) ->
         Row(
@@ -271,17 +283,20 @@ private fun Counts(c: BackupCounts) {
 @Composable
 private fun RestoredPage(phase: BackupPhase.Restored, access: ReminderAccessController, timeZone: TimeZone) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        StepHeading(BackupText.RESTORED_TITLE)
+        StepHeading(BackupText.RESTORED_TITLE, focusKey = phase.restoreId)
         Text(
             BackupText.restoredBody(shortDate(phase.summary.metadata.createdAt, timeZone)),
             style = MaterialTheme.typography.bodyLarge,
         )
         if (phase.summary.counts.hasDraft) Text(BackupText.DRAFT_REOPENS, style = MaterialTheme.typography.bodyLarge)
-        // "Restored, notifications unavailable": the lines follow the live access, so granting removes them.
-        val notificationsOff = access.notifications != NotificationAccess.Allowed
-        val late = !access.exactTiming
-        if (phase.notificationsUnavailable && (notificationsOff || late)) {
+        // The reminder lines, in this order: pending (owner-approved), notifications, exact timing. The access lines were
+        // decided at the commit and then follow the live access, so granting one removes its line at once.
+        val pending = phase.reminderSync == ReminderSync.Pending
+        val notificationsOff = phase.notificationsUnavailable && access.notifications != NotificationAccess.Allowed
+        val late = phase.exactTimingUnavailable && !access.exactTiming
+        if (pending || notificationsOff || late) {
             InfoCard(title = null) {
+                if (pending) Text(BackupText.REMINDERS_PENDING, style = MaterialTheme.typography.bodyMedium)
                 if (notificationsOff) {
                     val notAsked = access.notifications == NotificationAccess.NotRequested
                     Text(
@@ -317,12 +332,16 @@ private fun ExportSaved(counts: BackupCounts) {
 
 @Composable
 private fun ExportFailed(phase: BackupPhase.ExportFailed, onRetry: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    // The failure takes focus, so it is read and in view (AC-BR20).
+    LaunchedEffect(phase) { runCatching { focus.requestFocus() } }
     StatusSurface(error = true) {
         Column {
             Text(
                 BackupText.EXPORT_FAILED_TITLE,
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.focusRequester(focus).focusable(),
             )
             MutedText(BackupText.exportFailedBody(phase.reason))
             if (phase.canRetry) {
@@ -332,13 +351,19 @@ private fun ExportFailed(phase: BackupPhase.ExportFailed, onRetry: () -> Unit) {
     }
 }
 
-/** A progress line with a spinner, announced politely. */
+/** A progress line with a spinner, announced politely; [takeFocus] moves focus to its title (checking, restoring). */
 @Composable
-private fun StatusRow(title: String, body: String?) {
+private fun StatusRow(title: String, body: String?, takeFocus: Boolean = false) {
+    val focus = remember { FocusRequester() }
+    if (takeFocus) LaunchedEffect(title) { runCatching { focus.requestFocus() } }
     StatusSurface(error = false) {
         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp)
         Column(Modifier.padding(start = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                modifier = if (takeFocus) Modifier.focusRequester(focus).focusable() else Modifier,
+            )
             body?.let { MutedText(it) }
         }
     }
@@ -415,16 +440,21 @@ private fun Card(
     }
 }
 
-/** A step's large heading, announced when the step appears. */
+/** A step's large heading, announced when the step appears; focus moves to it once per [focusKey] (AC-BR20). */
 @Composable
-private fun StepHeading(text: String) {
+private fun StepHeading(text: String, focusKey: Any?) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(focusKey) { runCatching { focus.requestFocus() } }
     Text(
         text,
         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-        modifier = Modifier.semantics {
-            heading()
-            liveRegion = LiveRegionMode.Polite
-        },
+        modifier = Modifier
+            .semantics {
+                heading()
+                liveRegion = LiveRegionMode.Polite
+            }
+            .focusRequester(focus)
+            .focusable(),
     )
 }
 
@@ -433,7 +463,12 @@ private fun MutedText(text: String, modifier: Modifier = Modifier) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 }
 
-/** The step's pinned actions (prototype `backupFooter()`), above the navigation bar; nothing on the Backup page. */
+/**
+ * The step's pinned actions (prototype `backupFooter()`), built like the Goals "Edit goal" bar: inside the navigation,
+ * keyboard and side insets, the list's maximum width, 16/12 dp padding and buttons at least 48 dp tall. Two actions share
+ * a row while each label's longest word fits its half; otherwise they stack full width (Cancel first). Nothing on the
+ * Backup page.
+ */
 @Composable
 private fun BackupFooter(phase: BackupPhase, actions: BackupScreenActions) {
     val (secondary, primary) = when (phase) {
@@ -445,8 +480,11 @@ private fun BackupFooter(phase: BackupPhase, actions: BackupScreenActions) {
         else -> return
     }
     val insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+    val measurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelLarge
+    val density = LocalDensity.current
     Surface(color = MaterialTheme.colorScheme.surface) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(insets)
@@ -454,21 +492,41 @@ private fun BackupFooter(phase: BackupPhase, actions: BackupScreenActions) {
                 .widthIn(max = ListMaxContentWidth)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (secondary != null) {
-                OutlinedButton(
-                    onClick = secondary.second,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag(BackupTestTags.CANCEL),
-                ) { Text(secondary.first, textAlign = TextAlign.Center) }
+            val labels = listOfNotNull(secondary?.first, primary?.first)
+            // A button's text has 24 dp of padding on each side; a word wider than its half would break mid-word.
+            val half = (maxWidth - 8.dp) / 2
+            val sideBySide = labels.size < 2 || labels.all { label ->
+                val widest = label.split(' ').maxOf { word -> measurer.measure(word, labelStyle).size.width }
+                with(density) { widest.toDp() } + 48.dp <= half
             }
-            if (primary != null) {
-                Button(
-                    onClick = primary.second,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag(BackupTestTags.PRIMARY),
-                ) { Text(primary.first, textAlign = TextAlign.Center) }
+            val cancel: @Composable (Modifier) -> Unit = { modifier ->
+                if (secondary != null) {
+                    OutlinedButton(
+                        onClick = secondary.second,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = modifier.heightIn(min = 48.dp).testTag(BackupTestTags.CANCEL),
+                    ) { Text(secondary.first, textAlign = TextAlign.Center) }
+                }
+            }
+            val main: @Composable (Modifier) -> Unit = { modifier ->
+                if (primary != null) {
+                    Button(
+                        onClick = primary.second,
+                        modifier = modifier.heightIn(min = 48.dp).testTag(BackupTestTags.PRIMARY),
+                    ) { Text(primary.first, textAlign = TextAlign.Center) }
+                }
+            }
+            if (sideBySide) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    cancel(Modifier.weight(1f))
+                    main(Modifier.weight(1f))
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    cancel(Modifier.fillMaxWidth())
+                    main(Modifier.fillMaxWidth())
+                }
             }
         }
     }

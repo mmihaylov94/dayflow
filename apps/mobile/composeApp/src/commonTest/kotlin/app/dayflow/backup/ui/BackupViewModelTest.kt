@@ -11,7 +11,9 @@ import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.ExportOutcome
 import app.dayflow.backup.LoadOutcome
 import app.dayflow.backup.counts
+import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.backup.RestoreOutcome
+import app.dayflow.backup.RestoreState
 import app.dayflow.backup.populatedSnapshot
 import app.dayflow.reminder.NotificationAccess
 import app.dayflow.testing.TestClock
@@ -23,21 +25,27 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.plus
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 
-/** A scripted [BackupActions] that records every call; [restoreGate] holds a restore open. */
-private class FakeBackupActions : BackupActions {
+/**
+ * A scripted [BackupActions] that records every call; [restoreGate] holds a restore open. Its restore drives the real
+ * [coordinator] like the backup controller: begin (Failed when another restore is not acknowledged), commit (the data
+ * epoch advances), finish.
+ */
+internal class FakeBackupActions(val coordinator: RestoreCoordinator, val epoch: MutableStateFlow<Long>) : BackupActions {
     val calls = mutableListOf<String>()
     var exportOutcome: ExportOutcome = ExportOutcome.Exported(summary, bytes = 100)
     var loadOutcome: LoadOutcome = loaded
     val restoreOutcomes = ArrayDeque<RestoreOutcome>()
     var restoreGate: CompletableDeferred<Unit>? = null
     val accessSeen = mutableListOf<NotificationAccess>()
+    val exactSeen = mutableListOf<Boolean>()
 
     override suspend fun export(target: BackupFileHandle): ExportOutcome {
         calls += "export ${target.value}"
@@ -55,11 +63,18 @@ private class FakeBackupActions : BackupActions {
         exactTimingAllowed: () -> Boolean,
     ): RestoreOutcome {
         calls += "restore"
-        restoreGate?.await()
-        accessSeen += notificationAccess()
-        return restoreOutcomes.removeFirstOrNull() ?: RestoreOutcome.Restored(loaded.summary, false)
+        val id = coordinator.begin() ?: return RestoreOutcome.Failed
+        // Like the controller, a begun restore runs to its end even if the screen's ViewModel is cleared.
+        return withContext(NonCancellable) {
+            restoreGate?.await()
+            accessSeen += notificationAccess()
+            exactSeen += exactTimingAllowed()
+            val outcome = restoreOutcomes.removeFirstOrNull() ?: RestoreOutcome.Restored(loaded.summary, false)
+            if (outcome is RestoreOutcome.Restored) epoch.value += 1
+            coordinator.finish(id, outcome)
+            outcome
+        }
     }
-
 
     companion object {
         val summary = BackupSummary(
@@ -73,21 +88,25 @@ private class FakeBackupActions : BackupActions {
 /**
  * The backup screen's state machine (v2 section 5): AC-BR1 (leaving), BR6 (cancel writes nothing), BR9 (preview and
  * explicit confirmation), BR12 (restored with notifications off is not a failure), the picker contract (cancel, stale
- * and unpaired results), the unreported outcome and the planner hooks' order.
+ * and unpaired results), and the restore result read from the coordinator and acknowledged by Done, Back and Cancel
+ * (D-147).
  */
 class BackupViewModelTest {
     private val clock = TestClock(Instant.parse("2026-12-09T09:00:00Z"))
-    private val actions = FakeBackupActions()
-    private val hookCalls = mutableListOf<String>()
-    private val hooks = BackupPlannerHooks(
-        beforeRestore = { hookCalls += "beforeRestore" },
-        onDataReplaced = { hookCalls += "onDataReplaced" },
-        onRestoreFailed = { hookCalls += "onRestoreFailed" },
-        onRestoreFinished = { hookCalls += "onRestoreFinished" },
-    )
+    private val epoch = MutableStateFlow(0L)
+    private val coordinator = RestoreCoordinator(epoch, clock)
+    private val actions = FakeBackupActions(coordinator, epoch)
+    private val acknowledged = mutableListOf<Long>()
     private var resultId = 0L
 
-    private fun TestScope.vm() = BackupViewModel(actions, clock, { TimeZone.UTC }, hooks, backgroundScope)
+    private fun TestScope.vm() = BackupViewModel(
+        actions, clock, { TimeZone.UTC }, coordinator,
+        acknowledgeRestore = { id ->
+            acknowledged += id
+            coordinator.acknowledge(id)
+        },
+        coroutineScope = backgroundScope,
+    ).also { runCurrent() }
 
     private fun exportTarget(handle: String?) =
         BackupFileResult.ExportTarget(++resultId, handle?.let(::BackupFileHandle))
@@ -167,47 +186,22 @@ class BackupViewModelTest {
     }
 
     @Test
-    fun aRestoreCancelledBeforeItStartsReleasesThePlannerHold() = runTest {
-        val gate = CompletableDeferred<Unit>()
-        val heldHooks = BackupPlannerHooks(
-            beforeRestore = {
-                hookCalls += "beforeRestore"
-                gate.await()
-            },
-            onDataReplaced = { hookCalls += "onDataReplaced" },
-            onRestoreFailed = { hookCalls += "onRestoreFailed" },
-            onRestoreFinished = { hookCalls += "onRestoreFinished" },
-        )
-        val vmJob = Job(backgroundScope.coroutineContext[Job])
-        val vm = BackupViewModel(actions, clock, { TimeZone.UTC }, heldHooks, backgroundScope + vmJob)
+    fun aRestoreStartedElsewhereShowsAsRunningAndBlocksThePage() = runTest {
+        val vm = vm()
         pick(vm)
         vm.requestReplace()
-        vm.confirmReplace { NotificationAccess.Allowed }
+        val other = coordinator.begin()!!
         runCurrent()
-        assertEquals(listOf("beforeRestore"), hookCalls, "waiting inside the planner hold")
+        assertEquals(BackupPhase.Restoring, vm.uiState.phase, "the screen mirrors the coordinator")
+        vm.confirmReplace({ NotificationAccess.Allowed })
+        vm.export()
+        assertNull(vm.uiState.pickerRequest, "nothing starts while another restore runs")
 
-        vmJob.cancel()
+        coordinator.finish(other, RestoreOutcome.Failed)
+        coordinator.acknowledge(other)
         runCurrent()
-
-        assertEquals(listOf("beforeRestore", "onRestoreFailed"), hookCalls, "the hold is released")
+        assertEquals(BackupPhase.Idle, vm.uiState.phase, "an acknowledged result ends the shown restore")
         assertFalse("restore" in actions.calls, "no restore was started")
-    }
-
-    @Test
-    fun aFailingPlannerHookReleasesTheHoldAndShowsRestoreFailed() = runTest {
-        val failingHooks = BackupPlannerHooks(
-            beforeRestore = { error("hook failed") },
-            onRestoreFailed = { hookCalls += "onRestoreFailed" },
-        )
-        val vm = BackupViewModel(actions, clock, { TimeZone.UTC }, failingHooks, backgroundScope)
-        pick(vm)
-        vm.requestReplace()
-        vm.confirmReplace { NotificationAccess.Allowed }
-        runCurrent()
-
-        assertEquals(BackupPhase.RestoreFailed(FakeBackupActions.loaded), vm.uiState.phase)
-        assertEquals(listOf("onRestoreFailed"), hookCalls)
-        assertFalse("restore" in actions.calls)
     }
 
     @Test
@@ -269,7 +263,7 @@ class BackupViewModelTest {
         assertEquals(FakeBackupActions.loaded, preview.loaded)
         assertFalse(preview.isConfirming)
 
-        vm.confirmReplace { NotificationAccess.Allowed }
+        vm.confirmReplace({ NotificationAccess.Allowed })
         runCurrent()
         assertFalse("restore" in actions.calls, "no restore without the dialog")
 
@@ -281,20 +275,22 @@ class BackupViewModelTest {
         runCurrent()
         assertEquals(BackupPhase.Idle, vm.uiState.phase)
         assertFalse("restore" in actions.calls, "cancelling the preview or the dialog writes nothing")
-        assertTrue(hookCalls.isEmpty())
+        assertEquals(RestoreState.Idle, coordinator.state.value)
+        assertTrue(acknowledged.isEmpty())
     }
 
     @Test
-    fun aConfirmedRestoreHoldsBackThenReportsRestoredAfterTheHooks() = runTest {
+    fun aConfirmedRestoreHoldsBackThenReportsRestoredFromTheCoordinator() = runTest {
         val gate = CompletableDeferred<Unit>()
         actions.restoreGate = gate
         val vm = vm()
         pick(vm)
         vm.requestReplace()
-        vm.confirmReplace { NotificationAccess.Allowed }
+        vm.confirmReplace({ NotificationAccess.Allowed })
         runCurrent()
 
         assertEquals(BackupPhase.Restoring, vm.uiState.phase)
+        assertIs<RestoreState.Restoring>(coordinator.state.value)
         assertFalse(vm.uiState.isBackEnabled)
         assertFalse(vm.back(), "Back does nothing while restoring")
         assertEquals(BackupPhase.Restoring, vm.uiState.phase)
@@ -303,8 +299,10 @@ class BackupViewModelTest {
 
         gate.complete(Unit)
         runCurrent()
-        assertEquals(BackupPhase.Restored(FakeBackupActions.summary, false), vm.uiState.phase)
-        assertEquals(listOf("beforeRestore", "onDataReplaced"), hookCalls)
+        val finished = assertIs<RestoreState.Finished>(coordinator.state.value)
+        assertEquals(BackupPhase.Restored(FakeBackupActions.summary, false, restoreId = finished.id), vm.uiState.phase)
+        assertEquals(1L, epoch.value, "the restore committed once")
+        assertTrue(acknowledged.isEmpty(), "the result waits for Done")
         assertEquals(listOf("load content://backup", "restore"), actions.calls)
     }
 
@@ -314,13 +312,13 @@ class BackupViewModelTest {
         val vm = vm()
         pick(vm)
         vm.requestReplace()
-        vm.confirmReplace { NotificationAccess.Denied }
+        vm.confirmReplace({ NotificationAccess.Denied })
         runCurrent()
 
         val restored = assertIs<BackupPhase.Restored>(vm.uiState.phase)
         assertTrue(restored.notificationsUnavailable)
         assertEquals(listOf(NotificationAccess.Denied), actions.accessSeen, "the access is read through the lambda")
-        assertEquals(listOf("beforeRestore", "onDataReplaced"), hookCalls)
+        assertIs<RestoreState.Finished>(coordinator.state.value)
     }
 
     @Test
@@ -329,12 +327,13 @@ class BackupViewModelTest {
         val vm = vm()
         pick(vm)
         vm.requestReplace()
-        vm.confirmReplace { NotificationAccess.Allowed }
+        vm.confirmReplace({ NotificationAccess.Allowed })
         runCurrent()
-        assertEquals(BackupPhase.RestoreFailed(FakeBackupActions.loaded), vm.uiState.phase)
-        assertEquals(listOf("beforeRestore", "onRestoreFailed"), hookCalls)
+        val finished = assertIs<RestoreState.Finished>(coordinator.state.value)
+        assertEquals(BackupPhase.RestoreFailed(FakeBackupActions.loaded, finished.id), vm.uiState.phase)
+        assertEquals(0L, epoch.value, "nothing changed")
 
-        vm.retryRestore { NotificationAccess.Allowed }
+        vm.retryRestore({ NotificationAccess.Allowed })
         runCurrent()
         assertIs<BackupPhase.Restored>(vm.uiState.phase)
         assertEquals(2, actions.calls.count { it == "restore" })
@@ -345,18 +344,43 @@ class BackupViewModelTest {
         val vm = vm()
         pick(vm)
         vm.requestReplace()
-        vm.confirmReplace { NotificationAccess.Allowed }
+        vm.confirmReplace({ NotificationAccess.Allowed })
         runCurrent()
+        val first = assertIs<BackupPhase.Restored>(vm.uiState.phase).restoreId
         vm.done()
+        runCurrent()
         assertEquals(BackupPhase.Idle, vm.uiState.phase)
-        assertEquals("onRestoreFinished", hookCalls.last())
+        assertEquals(listOf(first), acknowledged)
+        assertEquals(RestoreState.Idle, coordinator.state.value)
 
         pick(vm)
         vm.requestReplace()
-        vm.confirmReplace { NotificationAccess.Allowed }
+        vm.confirmReplace({ NotificationAccess.Allowed })
         runCurrent()
+        val second = assertIs<BackupPhase.Restored>(vm.uiState.phase).restoreId
         assertFalse(vm.back(), "Back after a restore is Done; the planner navigates")
-        assertEquals(2, hookCalls.count { it == "onRestoreFinished" })
+        assertEquals(listOf(first, second), acknowledged)
+        assertEquals(RestoreState.Idle, coordinator.state.value)
+    }
+
+    @Test
+    fun cancelOnAFailedRestoreAcknowledgesItAndReturnsToThePage() = runTest {
+        actions.restoreOutcomes += RestoreOutcome.Failed
+        val vm = vm()
+        pick(vm)
+        vm.requestReplace()
+        vm.confirmReplace({ NotificationAccess.Allowed })
+        runCurrent()
+        val failed = assertIs<BackupPhase.RestoreFailed>(vm.uiState.phase)
+
+        assertFalse(vm.back(), "Back on a failure is Cancel")
+        runCurrent()
+        assertEquals(BackupPhase.Idle, vm.uiState.phase)
+        assertEquals(listOf(failed.restoreId), acknowledged)
+        assertEquals(RestoreState.Idle, coordinator.state.value)
+        vm.retryRestore({ NotificationAccess.Allowed })
+        runCurrent()
+        assertEquals(1, actions.calls.count { it == "restore" }, "Try again is gone after Cancel")
     }
 
     @Test
@@ -381,5 +405,16 @@ class BackupViewModelTest {
         vm.reset()
         runCurrent()
         assertEquals(BackupUiState(), vm.uiState)
+    }
+
+    @Test
+    fun theExactTimingAnswerIsReadThroughItsLambda() = runTest {
+        val vm = vm()
+        pick(vm)
+        vm.requestReplace()
+        vm.confirmReplace({ NotificationAccess.Allowed }, { false })
+        runCurrent()
+        assertIs<BackupPhase.Restored>(vm.uiState.phase)
+        assertEquals(listOf(false), actions.exactSeen)
     }
 }

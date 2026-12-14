@@ -43,6 +43,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.StateFlow
+import kotlin.coroutines.EmptyCoroutineContext
+import app.dayflow.data.DataEpoch
 import kotlinx.datetime.TimeZone
 
 /**
@@ -66,6 +69,7 @@ class ListsViewModel(
     private val timeZone: () -> TimeZone,
     private val categories: CategoryOperations,
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val dataEpoch: StateFlow<Long>? = null,
 ) : ViewModel(coroutineScope) {
 
     var uiState: ListsUiState by mutableStateOf(ListsUiState())
@@ -78,7 +82,32 @@ class ListsViewModel(
     private var lastRequestId = 0L
     private var lastFlowToken = 0L
 
+    /** The data epoch this state belongs to (v2 section 5, D-147); write launches are tagged with it ([launchWrite]). */
+    private var viewEpoch: Long = dataEpoch?.value ?: 0L
+
+    /** A leaf write tagged with [viewEpoch]: once a restore committed, a write started before it writes nothing. */
+    private fun launchWrite(block: suspend CoroutineScope.() -> Unit): Job =
+        viewModelScope.launch(if (dataEpoch != null) DataEpoch(viewEpoch) else EmptyCoroutineContext, block = block)
+
+    /** A restore committed: the open list, its dialogs, the schedule flow and the import selection are reset (they pointed at the old data), then the new epoch is adopted. */
+    private fun observeDataEpoch() {
+        val epochs = dataEpoch ?: return
+        viewModelScope.launch {
+            epochs.collect {
+                if (it > viewEpoch) {
+                    resetForReplacedData()
+                    viewEpoch = it
+                }
+            }
+        }
+    }
+
+    private fun resetForReplacedData() {
+        reset()
+    }
+
     init {
+        observeDataEpoch()
         observeCategories()
         observeLists()
     }
@@ -205,14 +234,14 @@ class ListsViewModel(
             return
         }
         uiState = uiState.copy(newList = dialog.copy(isSaving = true, problem = null))
-        viewModelScope.launch {
+        launchWrite {
             val result = try {
                 lists.createList(dialog.name, dialog.kind)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 updateNewList(whileSaving = true) { it.copy(isSaving = false, problem = EntryProblem.Failed) }
-                return@launch
+                return@launchWrite
             }
             when (result) {
                 is ListCreated -> if (uiState.newList?.isSaving == true) {
@@ -254,14 +283,14 @@ class ListsViewModel(
             return
         }
         uiState = uiState.copy(rename = dialog.copy(isSaving = true, problem = null))
-        viewModelScope.launch {
+        launchWrite {
             val result: ListResult = try {
                 lists.renameList(dialog.listId, dialog.name)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 updateRename(dialog) { it.copy(isSaving = false, problem = EntryProblem.Failed) }
-                return@launch
+                return@launchWrite
             }
             when (result) {
                 is ListUpdated, is ListUnchanged -> closeRename(dialog)
@@ -396,14 +425,14 @@ class ListsViewModel(
             return
         }
         uiState = uiState.copy(itemEdit = dialog.copy(isSaving = true, problem = null))
-        viewModelScope.launch {
+        launchWrite {
             val result: ItemResult = try {
                 lists.editItem(dialog.itemId, dialog.title)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 updateItemEdit(dialog) { it.copy(isSaving = false, problem = EntryProblem.Failed) }
-                return@launch
+                return@launchWrite
             }
             when (result) {
                 is ItemUpdated, is ItemUnchanged -> closeItemEdit(dialog)
@@ -564,7 +593,7 @@ class ListsViewModel(
         val key = checkNotNull(pendingKey(write))
         if (key in uiState.pending) return
         uiState = uiState.copy(pending = uiState.pending + key)
-        viewModelScope.launch {
+        launchWrite {
             try {
                 when (write) {
                     is ListWrite.SetChecked ->
@@ -606,7 +635,7 @@ class ListsViewModel(
 
     /** The quick-add's write; `quickAdd.isSaving` is already set. */
     private fun addItem(listId: ListId, title: String) {
-        viewModelScope.launch {
+        launchWrite {
             var problem: EntryProblem? = null
             try {
                 when (val result = lists.addItem(listId, title)) {
@@ -652,7 +681,7 @@ class ListsViewModel(
             return
         }
         uiState = uiState.copy(pending = uiState.pending + key)
-        viewModelScope.launch {
+        launchWrite {
             var rejected = false
             val result: ScheduleResult? = try {
                 lists.scheduleItem(write.itemId, write.category, write.week)
@@ -694,7 +723,7 @@ class ListsViewModel(
 
     /** The import's write; `isImporting` is already set. */
     private fun runImport(write: ListWrite.Import) {
-        viewModelScope.launch {
+        launchWrite {
             var rejected = false
             val result: ImportResult? = try {
                 lists.addFromTasks(write.listId, write.taskIds)

@@ -5,7 +5,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.dayflow.backup.PostRestoreNotice
+import app.dayflow.backup.RestoreCoordinator
+import app.dayflow.backup.RestoreState
 import app.dayflow.data.CategoryOperations
+import app.dayflow.data.DataEpoch
 import app.dayflow.data.EditorDraft
 import app.dayflow.data.EditorDraftStore
 import app.dayflow.data.GoalOperations
@@ -69,6 +73,7 @@ import app.dayflow.task.splitReminder
 import app.dayflow.task.splitsRecurringSeries
 import app.dayflow.task.startReminder
 import app.dayflow.task.takesReminderTemplateFromDraft
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -137,6 +142,8 @@ class WeeklyPlannerViewModel(
     private val preferences: PlannerPreferences,
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     private val goals: GoalOperations? = null,
+    private val restore: RestoreCoordinator? = null,
+    private val postRestoreNotice: PostRestoreNotice? = null,
 ) : ViewModel(coroutineScope) {
 
     var uiState: WeeklyPlannerUiState by mutableStateOf(initialState())
@@ -208,7 +215,7 @@ class WeeklyPlannerViewModel(
     private var openListId: ListId? = null
 
     /** Completed once the stored draft has been restored or dropped; reminder taps wait for it (AC-TF23c). */
-    private val draftReady = CompletableDeferred<Unit>()
+    private var draftReady = CompletableDeferred<Unit>()
 
     /**
      * The tasks Search shows ([showSearchResults]), or null while Search does not show: they count as shown, so the
@@ -234,11 +241,16 @@ class WeeklyPlannerViewModel(
     private var goalChoicesJob: Job? = null
 
     /**
-     * True from the start of a backup restore ([quiesceDraftWrites]) until it failed ([onRestoreFailed]) or the user
-     * tapped Done ([onRestoreFinished]): navigation is ignored and reminder taps wait (v2 section 5, minor 3), so the
-     * Restoring and Restored screens stay until Done.
+     * The data epoch this ViewModel's state belongs to (v2 section 5, D-147): every planner write is tagged with it at
+     * launch ([launchWrite]), and it is replaced only by [adoptEpoch] after a restore committed.
      */
-    private val restoreHold = MutableStateFlow(false)
+    private var viewEpoch: Long = restore?.dataEpoch?.value ?: 0L
+
+    /** [viewEpoch] as a flow, so Done's draft reload waits until the restore was adopted. */
+    private val adoptedEpoch = MutableStateFlow(viewEpoch)
+
+    /** The start-up draft load was skipped because a restore result was showing; acknowledging it loads the draft. */
+    private var startupDraftDeferred = false
 
     init {
         // The catalog first, so the first week emission already groups by it.
@@ -252,6 +264,7 @@ class WeeklyPlannerViewModel(
         observeGoalChoices()
         prepare()
         restartMidnightTimer()
+        observeRestore()
         restoreDraft()
     }
 
@@ -339,7 +352,7 @@ class WeeklyPlannerViewModel(
         val show = !uiState.showCompleted
         pendingShowCompleted = show
         uiState = uiState.copy(showCompleted = show)
-        viewModelScope.launch {
+        launchWrite {
             val failed = try {
                 preferences.setShowCompleted(show)
                 storedShowCompleted = show
@@ -369,31 +382,67 @@ class WeeklyPlannerViewModel(
      */
     fun openBackup() = navigate(PlannerDestination.Backup)
 
-    // Backup and restore (v2 section 5, decision 002 M4)
+    // Backup and restore (v2 section 5, D-147: the data epoch and the restore coordinator)
+
+    /** Whether a restore runs or its result waits to be acknowledged: navigation is ignored (the Backup screen stays). */
+    private fun isRestoreActive(): Boolean = restore != null && restore.state.value != RestoreState.Idle
 
     /**
-     * Called by the backup screen just before a confirmed restore: holds navigation and reminder taps, then cancels and
-     * joins the pending draft write and waits for the last clear, so no late write or clear lands on the restored
-     * draft. No editor can be open on the Backup screen.
+     * Launches a planner write tagged with the data epoch this ViewModel shows, captured now ([viewEpoch]). A write that
+     * reaches storage after a restore committed writes nothing ([app.dayflow.data.DataSupersededException], a
+     * cancellation), so no pre-restore state lands on the restored data. Only leaf writes, never around a collection;
+     * occurrence generation ([prepare]) stays untagged.
      */
-    suspend fun quiesceDraftWrites() {
-        restoreHold.value = true
-        val pending = draftJob
-        draftJob = null
-        pending?.cancelAndJoin()
-        clearJob?.join()
+    private fun launchWrite(block: suspend CoroutineScope.() -> Unit): Job =
+        viewModelScope.launch(if (restore != null) DataEpoch(viewEpoch) else EmptyCoroutineContext, block = block)
+
+    /** Adopts each committed restore ([adoptEpoch]) and shows the one-time "Backup restored" notice. */
+    private fun observeRestore() {
+        restore?.let { coordinator ->
+            viewModelScope.launch { coordinator.dataEpoch.collect { if (it > viewEpoch) adoptEpoch(it) } }
+        }
+        postRestoreNotice?.let { notice ->
+            viewModelScope.launch {
+                notice.pending.collect { pending ->
+                    if (!pending) return@collect
+                    uiState = uiState.copy(message = PlannerMessage.BackupRestored(nextMessageId()))
+                    notice.consume()
+                }
+            }
+        }
     }
 
     /**
-     * The restore committed (the data on the device is now the backup's): resets the transient planner state that
-     * pointed at the old data (details, editor, dialogs including the category chooser, sheets, selections, pending
-     * sets, the hidden-completion announcement, the last written draft), observes the goal choices again and prepares
-     * occurrences for the restored series. Category collapse and Show completed are stored preferences, not reset here. The destination stays on the Backup screen, so
-     * its Restored result shows until Done ([onRestoreFinished]).
+     * A restore committed (plan revision 002 section 6.6), in this order: the pending draft write and clear are
+     * cancelled and joined; the transient state that pointed at the old data is reset; the last written draft is
+     * forgotten; the new epoch is adopted; occurrences are prepared for the restored series. The destination stays on
+     * the Backup screen, whose result shows until Done ([onRestoreFinished]).
      */
-    fun onDataReplaced() {
+    private suspend fun adoptEpoch(epoch: Long) {
+        val pendingDraft = draftJob
+        draftJob = null
+        pendingDraft?.cancelAndJoin()
+        val pendingClear = clearJob
+        clearJob = null
+        pendingClear?.cancelAndJoin()
+        resetForReplacedData()
         lastWrittenDraft = null
+        viewEpoch = epoch
+        adoptedEpoch.value = epoch
+        prepare()
+    }
+
+    /**
+     * Resets the transient planner state that pointed at the replaced data: details, editor, dialogs including the
+     * category chooser, sheets, selections, pending sets and optimistic settings (a superseded write never answers),
+     * the hidden-completion announcement and the expansion choices; the goal choices are observed again. Category
+     * collapse and Show completed are stored preferences and come back from storage.
+     */
+    private fun resetForReplacedData() {
         pendingOpenTask = null
+        isMoveInFlight = false
+        pendingShowCompleted = null
+        pendingCollapse = emptyMap()
         deletedAwaitingListUpdate = emptySet()
         deferredDeletionRetries = emptyMap()
         checklistJob?.cancel()
@@ -421,30 +470,49 @@ class WeeklyPlannerViewModel(
             // reloaded from the restored data (until then [withKnownGoal] keeps a draft's goal as chosen).
             hiddenCompletion = null,
             goalChoices = emptyList(),
+            showCompleted = storedShowCompleted,
         )
+        publishCollapsed()
         goalChoicesLoaded = false
         observeGoalChoices()
-        prepare()
-    }
-
-    /** A restore failed and rolled back (nothing changed): navigation and reminder taps work again. */
-    fun onRestoreFailed() {
-        restoreHold.value = false
     }
 
     /**
-     * Done on the Restored screen (owner answer Q4): shows Weekly on the current week, then reopens the restored unsaved
-     * draft, if any, exactly as at start-up ([restoreDraft]); then releases the hold, so a reminder tap that waited
-     * meanwhile runs after the draft decision.
+     * While a restore runs or its result waits (the root calls this whenever the coordinator is not Idle, also after
+     * recreation): the Backup screen is the destination.
      */
-    fun onRestoreFinished() {
-        setDestination(PlannerDestination.Week)
-        showCurrentWeek()
+    fun showRestoreInProgress() {
+        if (restore == null || uiState.destination == PlannerDestination.Backup) return
+        setDestination(PlannerDestination.Backup)
+    }
+
+    /**
+     * Done or Back on the restore result, or Cancel or Back on a failure (owner answer Q4, D-147): acknowledges restore
+     * [id]. After a restore, Weekly shows on the current week and the restored unsaved draft, if any, reopens exactly as
+     * at start-up, once; a planner that skipped its start-up load while a result showed loads the stored draft now. A
+     * reminder tap waiting meanwhile ([openTaskFromReminder]) opens after that ([draftReady]).
+     */
+    fun onRestoreFinished(id: Long) {
+        val coordinator = restore ?: return
+        // Replaced before the acknowledgement, so a reminder tap released by it waits for this reload.
+        val ready = if (draftReady.isCompleted) CompletableDeferred<Unit>() else draftReady
+        draftReady = ready
+        val restored = coordinator.acknowledge(id)
+        if (restored) {
+            setDestination(PlannerDestination.Week)
+            showCurrentWeek()
+        }
+        if (!restored && !startupDraftDeferred) {
+            ready.complete(Unit)
+            return
+        }
+        startupDraftDeferred = false
         viewModelScope.launch {
             try {
+                adoptedEpoch.first { it >= coordinator.dataEpoch.value }
                 loadStoredDraft()
             } finally {
-                restoreHold.value = false
+                ready.complete(Unit)
             }
         }
     }
@@ -737,8 +805,10 @@ class WeeklyPlannerViewModel(
      */
     fun openTaskFromReminder(id: TaskId) {
         viewModelScope.launch {
+            // While a restore runs or its result shows, a tap waits (the root also queues it until then); afterwards it
+            // waits for the draft decision, so it opens after a restored draft.
+            restore?.state?.first { it == RestoreState.Idle }
             draftReady.await()
-            restoreHold.first { !it }
             val task = try {
                 tasks.getTask(id)
             } catch (e: CancellationException) {
@@ -1218,7 +1288,7 @@ class WeeklyPlannerViewModel(
         val taskId = detail.taskId
         val wasCompleted = detail.task?.isCompleted
         updateDetailFor(taskId) { it.copy(pendingTicks = it.pendingTicks + id) }
-        viewModelScope.launch {
+        launchWrite {
             try {
                 when (val result = tasks.setChecklistItemChecked(id, checked)) {
                     is ChecklistItemUpdated -> updateDetailFor(taskId) {
@@ -1354,7 +1424,7 @@ class WeeklyPlannerViewModel(
         val title = (item ?: detail.items.firstOrNull { it.id == id } ?: return).title
         val taskId = detail.taskId
         updateDetailFor(taskId) { it.copy(pendingSubtaskActions = it.pendingSubtaskActions + id) }
-        viewModelScope.launch {
+        launchWrite {
             try {
                 write(taskId)
             } catch (e: CancellationException) {
@@ -1747,7 +1817,7 @@ class WeeklyPlannerViewModel(
         val conversion = editor.conversion
         val pendingDraft = draftJob
         draftJob = null
-        viewModelScope.launch {
+        launchWrite {
             pendingDraft?.cancelAndJoin()
             var sourceGone = false
             val saved = try {
@@ -1917,7 +1987,7 @@ class WeeklyPlannerViewModel(
     fun flushDraft() {
         if (uiState.editor == null) return
         val pending = draftJob
-        draftJob = viewModelScope.launch {
+        draftJob = launchWrite {
             pending?.cancelAndJoin()
             writeDraft()
         }
@@ -1999,6 +2069,7 @@ class WeeklyPlannerViewModel(
             is PlannerMessage.SavedToWeek -> showTaskInWeek(message.week, message.category, message.taskId)
             is PlannerMessage.SavedToCategory -> showTaskInWeek(message.week, message.category, message.taskId)
             is PlannerMessage.SettingNotSaved -> Unit
+            is PlannerMessage.BackupRestored -> Unit
             is PlannerMessage.SavedToInbox -> if (uiState.editor == null) setDestination(PlannerDestination.Inbox)
             is PlannerMessage.MovedTasks -> {
                 if (message.count == 0 || uiState.editor != null) return
@@ -2205,7 +2276,7 @@ class WeeklyPlannerViewModel(
         if (id in uiState.pendingCompletion || id in uiState.pendingDeletion) return
         if (uiState.subtaskChoice != null) return
         uiState = uiState.copy(pendingCompletion = uiState.pendingCompletion + id)
-        viewModelScope.launch {
+        launchWrite {
             var taskMissing = false
             try {
                 when (val result = if (completed) tasks.completeTask(id, choice) else tasks.reopenTask(id)) {
@@ -2259,7 +2330,7 @@ class WeeklyPlannerViewModel(
     private fun deleteFromList(id: TaskId, title: String, scope: ChangeScope) {
         if (id in uiState.pendingDeletion) return
         uiState = uiState.copy(pendingDeletion = uiState.pendingDeletion + id)
-        viewModelScope.launch {
+        launchWrite {
             try {
                 tasks.deleteTask(id, scope)
                 keepPendingUntilListDrops(id)
@@ -2280,7 +2351,7 @@ class WeeklyPlannerViewModel(
      * Retry banner.
      */
     private fun deleteFromEditor(id: TaskId, scope: ChangeScope) {
-        viewModelScope.launch {
+        launchWrite {
             try {
                 tasks.deleteTask(id, scope)
                 if (uiState.editor?.target == EditorTarget.Existing(id)) {
@@ -2436,7 +2507,7 @@ class WeeklyPlannerViewModel(
 
     /** A user navigation: [setDestination], ignored while an editor, the details page or a dialog is open. */
     private fun navigate(destination: PlannerDestination) {
-        if (restoreHold.value) return
+        if (isRestoreActive()) return
         if (uiState.editor != null || uiState.detail != null || uiState.deleteConfirmation != null) return
         if (uiState.subtaskChoice != null) return
         setDestination(destination)
@@ -2528,7 +2599,7 @@ class WeeklyPlannerViewModel(
         if (isMoveInFlight) return
         isMoveInFlight = true
         val weeksBefore = knownWeeks(ids)
-        viewModelScope.launch {
+        launchWrite {
             try {
                 val moved = when (val result = tasks.moveTasks(ids, week, deadlines)) {
                     is TasksMoved -> result.moved
@@ -2545,7 +2616,7 @@ class WeeklyPlannerViewModel(
                                 conflict = MoveConflict(result.conflicts, isBulk = ids.size > 1),
                             ),
                         )
-                        return@launch
+                        return@launchWrite
                     }
                 }
                 val changed = moved.count { task ->
@@ -2840,7 +2911,7 @@ class WeeklyPlannerViewModel(
 
     /**
      * Keeps [WeeklyPlannerUiState.goalChoices] current; a failure leaves the choices empty (the editor shows None). A
-     * second call (after a backup restore, [onDataReplaced]) replaces the earlier observation.
+     * second call (after a backup restore, [adoptEpoch]) replaces the earlier observation.
      */
     private fun observeGoalChoices() {
         val source = goals ?: return
@@ -3000,7 +3071,7 @@ class WeeklyPlannerViewModel(
     private fun setCategoryCollapsed(category: CategoryId, collapsed: Boolean) {
         pendingCollapse = pendingCollapse + (category to collapsed)
         publishCollapsed()
-        viewModelScope.launch {
+        launchWrite {
             val failed = try {
                 preferences.setCategoryCollapsed(category, collapsed)
                 storedCollapsed = if (collapsed) storedCollapsed + category else storedCollapsed - category
@@ -3127,7 +3198,7 @@ class WeeklyPlannerViewModel(
     private fun scheduleDraftWrite() {
         if (uiState.editor == null) return
         draftJob?.cancel()
-        draftJob = viewModelScope.launch {
+        draftJob = launchWrite {
             delay(DRAFT_DEBOUNCE)
             writeDraft()
         }
@@ -3160,7 +3231,7 @@ class WeeklyPlannerViewModel(
         val pending = draftJob
         draftJob = null
         lastWrittenDraft = null
-        clearJob = viewModelScope.launch {
+        clearJob = launchWrite {
             pending?.cancelAndJoin()
             try {
                 drafts.clear()
@@ -3177,7 +3248,7 @@ class WeeklyPlannerViewModel(
      * write and keeps [lastWrittenDraft]; an editor opened afterwards waits for it ([writeDraft] joins [clearJob]).
      */
     private fun dropStaleDraft() {
-        clearJob = viewModelScope.launch {
+        clearJob = launchWrite {
             try {
                 drafts.clear()
             } catch (e: CancellationException) {
@@ -3263,11 +3334,18 @@ class WeeklyPlannerViewModel(
      * writes its own draft.
      */
     private fun restoreDraft() {
+        val ready = draftReady
         viewModelScope.launch {
+            // A planner created while a restore runs waits for it; while its result shows, the acknowledgement loads
+            // the draft ([onRestoreFinished]).
+            if (restore != null && restore.awaitNotRestoring() is RestoreState.Finished) {
+                startupDraftDeferred = true
+                return@launch
+            }
             try {
                 loadStoredDraft()
             } finally {
-                draftReady.complete(Unit)
+                ready.complete(Unit)
             }
         }
     }

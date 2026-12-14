@@ -162,6 +162,8 @@ class MainActivity : ComponentActivity() {
                 backupFilePicker = backupFilePicker,
                 backupFileResult = backupFileResult,
                 onBackupFileResultHandled = { backupFileResult = null },
+                restoreCoordinator = (application as DayflowApplication).restoreCoordinator,
+                postRestoreNotice = (application as DayflowApplication).postRestoreNotice,
             )
         }
     }

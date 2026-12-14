@@ -890,6 +890,9 @@ sealed interface PlannerMessage {
     /** "Couldn't save this setting." A Show completed or collapse write failed and was reverted. No action. */
     data class SettingNotSaved(override val id: Long) : PlannerMessage
 
+    /** "Backup restored": once after a relaunch finished a restore's reminder update (v2 section 5, owner answer Q3). */
+    data class BackupRestored(override val id: Long) : PlannerMessage
+
     /** "Saved to Backlog." Action: Show, which opens the Backlog. */
     data class SavedToInbox(override val id: Long, val taskId: TaskId) : PlannerMessage
 

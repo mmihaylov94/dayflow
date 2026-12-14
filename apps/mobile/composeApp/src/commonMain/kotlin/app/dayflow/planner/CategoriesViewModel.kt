@@ -21,6 +21,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.StateFlow
+import kotlin.coroutines.EmptyCoroutineContext
+import app.dayflow.data.DataEpoch
 
 /** A name error in the create or rename dialog (AC-CS3, AC-CS4). */
 sealed interface CategoryNameError {
@@ -91,6 +94,7 @@ fun CategoryDialog.Edit.liveError(): CategoryNameError? =
 class CategoriesViewModel(
     private val categories: CategoryOperations,
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val dataEpoch: StateFlow<Long>? = null,
 ) : ViewModel(coroutineScope) {
 
     var uiState: CategoriesUiState by mutableStateOf(CategoriesUiState())
@@ -111,7 +115,34 @@ class CategoriesViewModel(
     /** Counts [latestUsage] updates, so a delete answer can tell whether one arrived while it was in flight. */
     private var usageEmissions = 0L
 
+    /** The data epoch this state belongs to (v2 section 5, D-147); write launches are tagged with it ([launchWrite]). */
+    private var viewEpoch: Long = dataEpoch?.value ?: 0L
+
+    /** A leaf write tagged with [viewEpoch]: once a restore committed, a write started before it writes nothing. */
+    private fun launchWrite(block: suspend CoroutineScope.() -> Unit): Job =
+        viewModelScope.launch(if (dataEpoch != null) DataEpoch(viewEpoch) else EmptyCoroutineContext, block = block)
+
+    /** A restore committed: the dialogs (with a delete impact confirmed against the old data) and messages are reset (they pointed at the old data), then the new epoch is adopted. */
+    private fun observeDataEpoch() {
+        val epochs = dataEpoch ?: return
+        viewModelScope.launch {
+            epochs.collect {
+                if (it > viewEpoch) {
+                    resetForReplacedData()
+                    viewEpoch = it
+                }
+            }
+        }
+    }
+
+    private fun resetForReplacedData() {
+        stopUsageWatch()
+        latestUsage = null
+        uiState = uiState.copy(dialog = null, message = null, announcement = null)
+    }
+
     init {
+        observeDataEpoch()
         observe()
     }
 
@@ -189,7 +220,7 @@ class CategoriesViewModel(
             is CategoryNameValidation.Valid -> Unit
         }
         uiState = uiState.copy(dialog = dialog.copy(isSaving = true, error = null))
-        viewModelScope.launch {
+        launchWrite {
             val result = try {
                 if (dialog.id == null) {
                     categories.createCategory(CategoryId.random(), dialog.name)
@@ -237,7 +268,7 @@ class CategoriesViewModel(
         if (from < 0 || toIndex !in list.indices || toIndex == from || uiState.isMoving) return
         val name = list[from].name
         uiState = uiState.copy(isMoving = true)
-        viewModelScope.launch {
+        launchWrite {
             val result = try {
                 categories.moveCategory(id, toIndex)
             } catch (e: CancellationException) {
@@ -360,7 +391,7 @@ class CategoriesViewModel(
         uiState = uiState.copy(dialog = dialog.copy(isDeleting = true, failed = false, impactChanged = false))
         val replacementName = dialog.replacement?.let { r -> uiState.categories?.firstOrNull { it.id == r }?.name }
         val emissionsAtConfirm = usageEmissions
-        viewModelScope.launch {
+        launchWrite {
             val result = try {
                 // The usage shown is the usage confirmed; the repository refuses the delete if it changed (F001).
                 categories.deleteCategory(

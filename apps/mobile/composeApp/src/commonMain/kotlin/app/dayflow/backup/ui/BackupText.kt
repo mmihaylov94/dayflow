@@ -7,19 +7,21 @@ import app.dayflow.planner.PlannerText
 
 /**
  * The Backup and restore screen's English copy (v2 section 5), designed first in the prototype (`backupPage()`,
- * `backupProblems`). All of it is an agent default pending owner review (P-50). The notification lines reuse the
- * editor's wording. Apostrophes are straight, like the rest of the app's strings.
+ * `backupProblems`). Agent defaults pending owner review (P-50, and P-53 for the integration's additions), except
+ * [REMINDERS_PENDING] and the planner's "Backup restored", which are owner-approved (integration task, owner answer
+ * Q3). The notification lines reuse the editor's wording. Apostrophes are straight, like the rest of the app's strings.
  */
 object BackupText {
     const val TITLE = "Backup and restore"
 
     const val PRIVACY_TITLE = "Keep backups private"
     const val PRIVACY_BODY = "Backups are not encrypted. Anyone who can open the file can read your tasks, notes, " +
-        "lists and reminders. Save it somewhere private."
+        "lists, goals and reminders. Save it somewhere private."
     const val PERMISSIONS_NOT_INCLUDED = "Notification and alarm permissions aren't included."
 
     const val EXPORT_HEADING = "Export"
-    const val EXPORT_BODY = "Save all your tasks, repeats, subtasks, reminders, lists and any unsaved task draft to one file."
+    const val EXPORT_BODY = "Save all your tasks, repeats, subtasks, reminders, lists, categories, goals, display " +
+        "settings and any unsaved task draft to one file."
     const val EXPORT_ACTION = "Export backup"
     const val EXPORTING = "Saving backup…"
     const val EXPORT_SAVED = "Backup saved"
@@ -45,13 +47,21 @@ object BackupText {
     const val COUNT_SUBTASKS = "Subtasks"
     const val COUNT_LISTS = "Lists"
     const val COUNT_LIST_ITEMS = "List items"
+    const val COUNT_CATEGORIES = "Categories"
+    const val COUNT_GOALS = "Goals"
     const val COUNT_REMINDERS = "Tasks with reminders"
     const val COUNT_DRAFT = "Unsaved task draft"
     const val YES = "Yes"
     const val NO = "No"
+    const val COUNT_DISPLAY_SETTINGS = "Display settings"
+    const val INCLUDED = "Included"
+
+    /** A format 1 file had no display settings; its upgrade uses the defaults. */
+    const val DEFAULTS = "Defaults"
+    const val DEVICE_HEADING = "On this device now"
     const val REPLACES_TITLE = "Replaces everything"
-    const val REPLACES_BODY = "Restoring replaces all tasks, lists, subtasks, reminders and any unsaved task draft on " +
-        "this device. It doesn't merge."
+    const val REPLACES_BODY = "Restoring replaces all tasks, lists, categories, goals, reminders, display settings and " +
+        "any unsaved task draft on this device. It doesn't merge."
     const val REPLACE_ACTION = "Replace data…"
 
     const val CONFIRM_TITLE = "Replace all Dayflow data?"
@@ -70,41 +80,66 @@ object BackupText {
     const val ALLOW_EXACT_TIMING = PlannerText.ALLOW_EXACT_TIMING
     const val DONE = "Done"
 
+    /** Owner-approved (integration task, owner answer Q3): the reminder update after the commit has not finished. */
+    const val REMINDERS_PENDING = "Data restored. Reminders will update the next time Dayflow opens."
+
     const val RESTORE_FAILED_TITLE = "Couldn't restore the backup"
     const val RESTORE_FAILED_BODY = "Your data hasn't changed."
 
     /** "1 task", "3 tasks". */
     fun count(n: Int, one: String, other: String = one + "s"): String = "$n ${if (n == 1) one else other}"
 
-    /** The export result's counts: "7 tasks · 1 repeating task · 3 subtasks · 3 lists · 10 list items" (zeros left out). */
+    /**
+     * The export result's counts: "7 tasks · 1 repeating task · 3 subtasks · 3 lists · 10 list items · 7 categories ·
+     * 2 goals". The category count always shows; other zeros, except tasks and lists, are left out.
+     */
     fun exportCounts(c: BackupCounts): String = listOfNotNull(
         count(c.tasks, "task"),
         c.repeatingSeries.takeIf { it > 0 }?.let { count(it, "repeating task") },
         c.subtasks.takeIf { it > 0 }?.let { count(it, "subtask") },
         count(c.lists, "list"),
         c.listItems.takeIf { it > 0 }?.let { count(it, "list item") },
+        count(c.categories, "category", "categories"),
+        c.goals.takeIf { it > 0 }?.let { count(it, "goal") },
     ).joinToString(" · ")
 
-    /** The preview's Tasks value: "9" or "9 · 1 completed". */
-    fun taskCount(c: BackupCounts): String =
-        if (c.completedTasks > 0) "${c.tasks} · ${c.completedTasks} completed" else c.tasks.toString()
+    /** The Tasks row: "8 open · 1 completed", "8 open", "1 completed" or "0". */
+    fun taskCount(c: BackupCounts): String {
+        if (c.tasks == 0) return "0"
+        return listOfNotNull(
+            c.openTasks.takeIf { it > 0 }?.let { "$it open" },
+            c.completedTasks.takeIf { it > 0 }?.let { "$it completed" },
+        ).joinToString(" · ")
+    }
+
+    /** The Display settings row: "Defaults" for a format 1 file (it had none), otherwise "Included". */
+    fun displaySettings(formatVersion: Int): String = if (formatVersion == 1) DEFAULTS else INCLUDED
 
     /** [date] and [time] are already in the device's locale format. */
     fun backupFrom(date: String, time: String): String = "Backup from $date at $time"
 
     fun madeWith(versionName: String): String = "Made with Dayflow $versionName"
 
-    fun deviceTasks(currentTasks: Int): String = "This device has ${count(currentTasks, "task")} now."
+    /** "Everything on this device (12 tasks, 3 lists, 7 categories and 2 goals) will be replaced by the backup from …" */
+    fun confirmBody(device: BackupCounts, date: String): String =
+        "Everything on this device (${count(device.tasks, "task")}, ${count(device.lists, "list")}, " +
+            "${count(device.categories, "category", "categories")} and ${count(device.goals, "goal")}) will be " +
+            "replaced by the backup from $date. This can't be undone."
 
-    fun confirmBody(currentTasks: Int, date: String): String =
-        "Everything on this device (${count(currentTasks, "task")}) will be replaced by the backup from $date. " +
-            "This can't be undone."
+    fun restoredBody(date: String): String =
+        "Dayflow now has the tasks, lists, categories, goals and reminders from the backup of $date."
 
-    fun restoredBody(date: String): String = "Dayflow now has the tasks, lists and reminders from the backup of $date."
-
-    /** The export-failed body: too large has its own (no Try again), every other reason the location advice. */
-    fun exportFailedBody(reason: ExportFailure): String =
-        if (reason == ExportFailure.TooLarge) EXPORT_TOO_LARGE_BODY else EXPORT_FAILED_BODY
+    /**
+     * The export-failed body: Too large and Unrestorable have their own (no Try again), the read and write failures the
+     * location advice. Unrestorable names the validator's detail when the problem has one.
+     */
+    fun exportFailedBody(reason: ExportFailure): String = when (reason) {
+        ExportFailure.TooLarge -> EXPORT_TOO_LARGE_BODY
+        is ExportFailure.Unrestorable -> detailText(reason.problem)
+            ?.let { "Dayflow found data it can't back up safely (Details: $it). Nothing was saved." }
+            ?: "Dayflow found data it can't back up safely. Nothing was saved."
+        ExportFailure.ReadFailed, ExportFailure.WriteFailed -> EXPORT_FAILED_BODY
+    }
 
     /** The message for each [BackupProblem] (prototype `backupProblems`); Corrupt and IntegrityMismatch share one. */
     fun problem(problem: BackupProblem): String = when (problem) {
@@ -124,11 +159,14 @@ object BackupText {
             "The backup is inconsistent: some items refer to data that isn't in the file."
     }
 
-    /** The small detail line under some problems, or null. */
-    fun problemDetail(problem: BackupProblem): String? = when (problem) {
-        is BackupProblem.InvalidContent -> "Details: ${problem.section}: ${problem.detail}"
+    /** The small detail line under some problems ("Details: …"), or null. */
+    fun problemDetail(problem: BackupProblem): String? = detailText(problem)?.let { "Details: $it" }
+
+    /** The validator's detail for invalid content and a missing reference, without the "Details: " prefix. */
+    fun detailText(problem: BackupProblem): String? = when (problem) {
+        is BackupProblem.InvalidContent -> "${problem.section}: ${problem.detail}"
         is BackupProblem.DanglingReference ->
-            "Details: ${problem.section} ${problem.rowId} refers to ${problem.target}, which isn't in the file"
+            "${problem.section} ${problem.rowId} refers to ${problem.target}, which isn't in the file"
         else -> null
     }
 }

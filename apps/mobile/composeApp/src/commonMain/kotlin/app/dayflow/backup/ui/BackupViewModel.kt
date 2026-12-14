@@ -10,11 +10,12 @@ import app.dayflow.backup.BackupFileHandle
 import app.dayflow.backup.BackupFileResult
 import app.dayflow.backup.ExportOutcome
 import app.dayflow.backup.LoadOutcome
+import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.backup.RestoreOutcome
+import app.dayflow.backup.RestoreState
 import app.dayflow.backup.backupFileName
 import app.dayflow.reminder.NotificationAccess
 import kotlin.time.Clock
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,33 +25,22 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 
 /**
- * What the planner does around a restore (decision 002 M4). The app wires it to `WeeklyPlannerViewModel`.
- *
- * - [beforeRestore]: holds planner navigation and reminder taps, and quiesces draft writes, before the replacement.
- * - [onDataReplaced]: the replacement committed; reset transient planner state (the Restored screen stays).
- * - [onRestoreFailed]: the replacement rolled back; release the hold.
- * - [onRestoreFinished]: Done; show Weekly and reopen a restored draft, then release the hold.
- */
-class BackupPlannerHooks(
-    val beforeRestore: suspend () -> Unit = {},
-    val onDataReplaced: () -> Unit = {},
-    val onRestoreFailed: () -> Unit = {},
-    val onRestoreFinished: () -> Unit = {},
-)
-
-/**
  * The Backup and restore screen's state machine (v2 section 5) on [BackupActions]. Export and restore each start with a
  * one-shot picker request ([BackupUiState.pickerRequest]) and continue when the host delivers the matching
  * [BackupFileResult] ([onFileResult]); a null handle (cancelled picker) returns to Idle with no message.
  *
- * A confirmed restore runs to the end: the controller is non-cancellable once called, so when this ViewModel's scope is
- * cancelled the outcome is kept by the restore coordinator (read from it from slice B on).
+ * Restoring and its result come from the process-wide [coordinator] (D-147), not from this ViewModel, so a recreated
+ * screen (rotation, "Don't keep activities") shows the running restore or its result again. Only the checked file for
+ * "Try again" lives here. Done, Back on the result and Cancel on a failure acknowledge the result through
+ * [acknowledgeRestore] (the app wires the planner's `onRestoreFinished`, which acknowledges, shows Weekly and reopens the
+ * restored draft); Try again acknowledges directly and restores again.
  */
 class BackupViewModel(
     private val actions: BackupActions,
     private val clock: Clock,
     private val timeZone: () -> TimeZone,
-    private val hooks: BackupPlannerHooks = BackupPlannerHooks(),
+    private val coordinator: RestoreCoordinator,
+    private val acknowledgeRestore: (Long) -> Unit = { coordinator.acknowledge(it) },
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(coroutineScope) {
 
@@ -63,11 +53,41 @@ class BackupViewModel(
     /** The running export or validation; dropped (its result ignored) when the screen is left or reset. */
     private var workJob: Job? = null
 
-    /**
-     * The screen was shown. Slice A removed `takeUnreportedRestore`: a restore that outlives its screen keeps its state
-     * and outcome in `RestoreCoordinator`, which this ViewModel reads from slice B on (D-147).
-     */
-    fun onShown() = Unit
+    /** The confirmed backup, kept for "Try again" while this ViewModel lives. */
+    private var confirmed: LoadOutcome.Loaded? = null
+
+    init {
+        viewModelScope.launch { coordinator.state.collect(::show) }
+    }
+
+    /** The screen was shown: it reflects the coordinator again (its collector normally already did). */
+    fun onShown() = show(coordinator.state.value)
+
+    /** Mirrors the coordinator: Restoring and Finished replace the page's own phase; Idle ends a shown result. */
+    private fun show(state: RestoreState) {
+        uiState = when (state) {
+            is RestoreState.Restoring -> uiState.copy(phase = BackupPhase.Restoring, pickerRequest = null, awaiting = null)
+            is RestoreState.Finished -> uiState.copy(
+                phase = when (val outcome = state.outcome) {
+                    is RestoreOutcome.Restored -> BackupPhase.Restored(
+                        summary = outcome.summary,
+                        notificationsUnavailable = outcome.notificationsUnavailable,
+                        exactTimingUnavailable = outcome.exactTimingUnavailable,
+                        reminderSync = outcome.reminderSync,
+                        restoreId = state.id,
+                    )
+                    RestoreOutcome.Failed -> BackupPhase.RestoreFailed(confirmed, state.id)
+                },
+                pickerRequest = null,
+                awaiting = null,
+            )
+            RestoreState.Idle -> when (uiState.phase) {
+                BackupPhase.Restoring, is BackupPhase.Restored, is BackupPhase.RestoreFailed ->
+                    uiState.copy(phase = BackupPhase.Idle)
+                else -> uiState
+            }
+        }
+    }
 
     /** "Export backup" and the export failure's "Try again": opens the save picker with today's suggested name. */
     fun export() = requestPicker(BackupPickerKind.Export)
@@ -76,7 +96,7 @@ class BackupViewModel(
     fun chooseBackupFile() = requestPicker(BackupPickerKind.Import)
 
     private fun requestPicker(kind: BackupPickerKind) {
-        if (!uiState.canStart) return
+        if (!uiState.canStart || coordinator.state.value != RestoreState.Idle) return
         val name = backupFileName(clock.todayIn(timeZone()))
         uiState = uiState.copy(pickerRequest = BackupPickerRequest(++lastRequestId, kind, name), awaiting = kind)
     }
@@ -148,66 +168,64 @@ class BackupViewModel(
         uiState = uiState.copy(phase = preview.copy(isConfirming = false))
     }
 
-    /** The confirmation's "Replace data". [notificationAccess] is read after the commit. */
-    fun confirmReplace(notificationAccess: () -> NotificationAccess) {
+    /** The confirmation's "Replace data". The access is read after the commit. */
+    fun confirmReplace(notificationAccess: () -> NotificationAccess, exactTimingAllowed: () -> Boolean = { true }) {
         val preview = uiState.phase as? BackupPhase.Preview ?: return
         if (!preview.isConfirming) return
-        runRestore(preview.loaded, notificationAccess)
+        runRestore(preview.loaded, notificationAccess, exactTimingAllowed)
     }
 
-    /** The restore failure's "Try again": the same checked file, already confirmed. Nothing changed the first time. */
-    fun retryRestore(notificationAccess: () -> NotificationAccess) {
+    /**
+     * The restore failure's "Try again": acknowledges the failure, then restores the same checked file through the
+     * confirmed path. Only while the file is still in memory (nothing changed the first time).
+     */
+    fun retryRestore(notificationAccess: () -> NotificationAccess, exactTimingAllowed: () -> Boolean = { true }) {
         val failed = uiState.phase as? BackupPhase.RestoreFailed ?: return
-        runRestore(failed.loaded ?: return, notificationAccess)
+        val loaded = failed.loaded ?: return
+        coordinator.acknowledge(failed.restoreId)
+        runRestore(loaded, notificationAccess, exactTimingAllowed)
     }
 
-    private fun runRestore(loaded: LoadOutcome.Loaded, notificationAccess: () -> NotificationAccess) {
+    private fun runRestore(
+        loaded: LoadOutcome.Loaded,
+        notificationAccess: () -> NotificationAccess,
+        exactTimingAllowed: () -> Boolean,
+    ) {
+        confirmed = loaded
+        workJob?.cancel()
+        workJob = null
         uiState = uiState.copy(phase = BackupPhase.Restoring)
+        // The controller moves the coordinator to Restoring and then Finished, which [show] mirrors; it is
+        // non-cancellable once called, so the outcome survives this ViewModel.
         viewModelScope.launch {
-            // Once restore() is called it is non-cancellable and keeps its outcome in the coordinator. Before that,
-            // a cancellation (or a failure in the hook) must not leave the planner's hold up (review n-3).
-            var started = false
-            try {
-                hooks.beforeRestore()
-                started = true
-                report(actions.restore(loaded, notificationAccess), loaded)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (started) throw e
+            val outcome = actions.restore(loaded, notificationAccess, exactTimingAllowed)
+            // A restore that could not begin (another one is running or unacknowledged) left the coordinator as it was.
+            if (outcome == RestoreOutcome.Failed && coordinator.state.value == RestoreState.Idle &&
+                uiState.phase == BackupPhase.Restoring
+            ) {
                 uiState = uiState.copy(phase = BackupPhase.RestoreFailed(loaded))
-            } finally {
-                if (!started) hooks.onRestoreFailed()
             }
         }
     }
 
-    private fun report(outcome: RestoreOutcome, loaded: LoadOutcome.Loaded?) {
-        uiState = when (outcome) {
-            is RestoreOutcome.Restored -> {
-                hooks.onDataReplaced()
-                uiState.copy(phase = BackupPhase.Restored(outcome.summary, outcome.notificationsUnavailable))
-            }
-            RestoreOutcome.Failed -> {
-                hooks.onRestoreFailed()
-                uiState.copy(phase = BackupPhase.RestoreFailed(loaded))
-            }
-        }
-    }
-
-    /** The Restored screen's Done: back to the Backup page state, then the planner shows Weekly and the draft. */
+    /** The Restored screen's Done (and Back): acknowledges the result; the planner shows Weekly and the draft. */
     fun done() {
-        if (uiState.phase !is BackupPhase.Restored) return
+        val restored = uiState.phase as? BackupPhase.Restored ?: return
         uiState = uiState.copy(phase = BackupPhase.Idle)
-        hooks.onRestoreFinished()
+        acknowledgeRestore(restored.restoreId)
     }
 
     /** Cancel on the invalid, preview and failure screens: back to the Backup page; nothing is written. */
     fun cancel() {
-        when (uiState.phase) {
-            is BackupPhase.Validating, is BackupPhase.Invalid, is BackupPhase.Preview, is BackupPhase.RestoreFailed -> {
+        when (val phase = uiState.phase) {
+            is BackupPhase.Validating, is BackupPhase.Invalid, is BackupPhase.Preview -> {
                 workJob?.cancel()
                 uiState = uiState.copy(phase = BackupPhase.Idle)
+            }
+            is BackupPhase.RestoreFailed -> {
+                confirmed = null
+                uiState = uiState.copy(phase = BackupPhase.Idle)
+                if (coordinator.state.value is RestoreState.Finished) acknowledgeRestore(phase.restoreId)
             }
             else -> Unit
         }
@@ -215,16 +233,13 @@ class BackupViewModel(
 
     /**
      * Back (toolbar or system). Returns true when the screen should close (the planner then returns to Profile). While
-     * restoring it does nothing; after a restore it is Done; the confirmation closes first; a restore step returns to
-     * the Backup page.
+     * restoring it does nothing; after a restore it is Done; on a failure it is Cancel; the confirmation closes first; a
+     * restore step returns to the Backup page.
      */
     fun back(): Boolean {
         when (val phase = uiState.phase) {
             BackupPhase.Restoring -> return false
-            is BackupPhase.Restored -> {
-                done()
-                return false
-            }
+            is BackupPhase.Restored -> done()
             is BackupPhase.Preview -> if (phase.isConfirming) dismissConfirmation() else cancel()
             BackupPhase.Validating, is BackupPhase.Invalid, is BackupPhase.RestoreFailed -> cancel()
             BackupPhase.Idle, BackupPhase.Exporting, is BackupPhase.ExportSaved, is BackupPhase.ExportFailed -> {
@@ -237,13 +252,14 @@ class BackupViewModel(
 
     /**
      * The screen was left: back to Idle for the next visit. A running export finishes in the background with its result
-     * dropped. A restore in progress or its result is never reset (Back cannot leave then).
+     * dropped. A restore in progress or its unacknowledged result is never reset (the screen cannot be left then).
      */
     fun reset() {
-        if (uiState.phase is BackupPhase.Restoring || uiState.phase is BackupPhase.Restored) return
+        if (coordinator.state.value != RestoreState.Idle) return
         // An export is not cancelled mid-write (that could leave a partial file); only its result is dropped.
         if (uiState.phase != BackupPhase.Exporting) workJob?.cancel()
         workJob = null
+        confirmed = null
         uiState = BackupUiState()
     }
 }

@@ -52,6 +52,18 @@ class BackupTextTest {
     }
 
     @Test
+    fun anUnrestorableExportSaysNothingWasSavedWithItsDetailWhenThereIsOne() {
+        assertEquals(
+            "Dayflow found data it can't back up safely (Details: tasks: unknown repeat). Nothing was saved.",
+            BackupText.exportFailedBody(ExportFailure.Unrestorable(BackupProblem.InvalidContent("tasks", "unknown repeat"))),
+        )
+        assertEquals(
+            "Dayflow found data it can't back up safely. Nothing was saved.",
+            BackupText.exportFailedBody(ExportFailure.Unrestorable(BackupProblem.Corrupt)),
+        )
+    }
+
+    @Test
     fun onlyContentAndLinkProblemsHaveADetailLine() {
         assertNull(BackupText.problemDetail(BackupProblem.Truncated))
         assertEquals("Details: tasks: unknown repeat", BackupText.problemDetail(BackupProblem.InvalidContent("tasks", "unknown repeat")))
@@ -65,12 +77,37 @@ class BackupTextTest {
     fun theExportCountsLeaveOutZerosAndPluralise() {
         val counts = BackupCounts(
             tasks = 7, completedTasks = 1, repeatingSeries = 0, subtasks = 3, lists = 1, listItems = 0,
-            tasksWithReminders = 0, hasDraft = false,
+            tasksWithReminders = 0, hasDraft = false, categories = 7, goals = 0,
         )
-        assertEquals("7 tasks · 3 subtasks · 1 list", BackupText.exportCounts(counts))
-        assertEquals("7 · 1 completed", BackupText.taskCount(counts))
-        assertEquals("7", BackupText.taskCount(counts.copy(completedTasks = 0)))
-        assertEquals("This device has 1 task now.", BackupText.deviceTasks(1))
+        // Categories always show (the six defaults exist on every device); goals only when there are any.
+        assertEquals("7 tasks · 3 subtasks · 1 list · 7 categories", BackupText.exportCounts(counts))
+        assertEquals(
+            "7 tasks · 3 subtasks · 1 list · 1 category · 2 goals",
+            BackupText.exportCounts(counts.copy(categories = 1, goals = 2)),
+        )
+        assertEquals("6 open · 1 completed", BackupText.taskCount(counts))
+        assertEquals("7 open", BackupText.taskCount(counts.copy(completedTasks = 0)))
+        assertEquals("1 completed", BackupText.taskCount(counts.copy(tasks = 1, completedTasks = 1)))
+        assertEquals("0", BackupText.taskCount(counts.copy(tasks = 0, completedTasks = 0)))
+    }
+
+    @Test
+    fun theConfirmationNamesWhatIsOnTheDeviceNow() {
+        val device = BackupCounts(
+            tasks = 1, completedTasks = 0, repeatingSeries = 0, subtasks = 0, lists = 2, listItems = 0,
+            tasksWithReminders = 0, hasDraft = false, categories = 6, goals = 1,
+        )
+        assertEquals(
+            "Everything on this device (1 task, 2 lists, 6 categories and 1 goal) will be replaced by the backup from " +
+                "6 Dec 2026. This can't be undone.",
+            BackupText.confirmBody(device, "6 Dec 2026"),
+        )
+    }
+
+    @Test
+    fun aFormat1FileRestoresDefaultDisplaySettings() {
+        assertEquals("Defaults", BackupText.displaySettings(1))
+        assertEquals("Included", BackupText.displaySettings(2))
     }
 
     @Test

@@ -5,6 +5,7 @@ import app.dayflow.backup.BackupProblem
 import app.dayflow.backup.BackupSummary
 import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.LoadOutcome
+import app.dayflow.backup.ReminderSync
 
 /**
  * What the Backup and restore screen shows (v2 section 5, prototype `backupPage()`). Picking is [Idle] with
@@ -22,10 +23,10 @@ sealed interface BackupPhase {
 
     /**
      * The export failed for [reason]; nothing on the device changed. "Try again" opens the save picker again, except
-     * for [ExportFailure.TooLarge], where retrying cannot help (see [canRetry]).
+     * for [ExportFailure.TooLarge] and [ExportFailure.Unrestorable], where retrying cannot help (see [canRetry]).
      */
     data class ExportFailed(val reason: ExportFailure) : BackupPhase {
-        val canRetry: Boolean get() = reason != ExportFailure.TooLarge
+        val canRetry: Boolean get() = reason == ExportFailure.WriteFailed || reason == ExportFailure.ReadFailed
     }
 
     /** Reading and checking the picked file; nothing is written. */
@@ -41,16 +42,24 @@ sealed interface BackupPhase {
     data object Restoring : BackupPhase
 
     /**
-     * Every table was replaced. [notificationsUnavailable]: the restored data wants reminders and notifications are not
-     * allowed (decided after the commit); the screen then adds the notification notice. It stays until Done (M4).
+     * Every table was replaced (restore [restoreId] of the coordinator, D-147). [notificationsUnavailable] and
+     * [exactTimingUnavailable] were decided after the commit (the restored data wants reminders and the access is
+     * missing); each adds its line while the live access is still missing. [reminderSync] Pending adds the owner-approved
+     * "Data restored. Reminders will update the next time Dayflow opens." The screen stays until Done.
      */
-    data class Restored(val summary: BackupSummary, val notificationsUnavailable: Boolean) : BackupPhase
+    data class Restored(
+        val summary: BackupSummary,
+        val notificationsUnavailable: Boolean,
+        val exactTimingUnavailable: Boolean = false,
+        val reminderSync: ReminderSync = ReminderSync.Done,
+        val restoreId: Long = 0L,
+    ) : BackupPhase
 
     /**
      * The replacement failed and was rolled back: "Your data hasn't changed." [loaded] is the checked backup for "Try
-     * again"; null when the outcome was reported late (the restore coordinator holds it).
+     * again", kept only in this ViewModel: null after the activity was recreated without it, so only Cancel shows.
      */
-    data class RestoreFailed(val loaded: LoadOutcome.Loaded?) : BackupPhase
+    data class RestoreFailed(val loaded: LoadOutcome.Loaded?, val restoreId: Long = 0L) : BackupPhase
 }
 
 /** The system picker a request opens and a result answers. */

@@ -132,6 +132,11 @@ small.catmeta{display:flex;min-width:0;white-space:nowrap}.catmeta .metacat{min-
 .backup-step>.backup-status{margin-top:0}
 .backup-step h3{font-size:24px;font-weight:650;letter-spacing:-.8px;line-height:1.2}.backup-step h3:focus{outline:none}
 .backup-step h4.subhead{margin:0 0 2px}.backup-step .meta{font-size:14px}
+/* Every Backup action is at least 48 px tall, the text buttons inside status and notice cards included. */
+.backup-page .textbtn,.backup-step .textbtn{min-height:48px}.backup-status strong:focus{outline:none}
+/* The two footer actions share a row while each label fits its half; otherwise they stack full width. */
+.footer.backup-footer{flex-wrap:wrap}.backup-footer .pill{flex:1 1 9em}
+.simbtn{align-self:start;margin-top:-30px;padding:6px 12px;border-radius:10px;font-size:14px;color:var(--primary);font-weight:600}.simbtn:hover{background:#f1ecef}
 .counts{margin:0;font-variant-numeric:tabular-nums}
 .counts div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;border-bottom:1px solid var(--rule);font-size:15px}
 .counts dt{color:var(--muted)}.counts dd{margin:0;font-weight:600;text-align:end}
@@ -140,7 +145,7 @@ small.catmeta{display:flex;min-width:0;white-space:nowrap}.catmeta .metacat{min-
 @keyframes spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spinner{animation-duration:2.4s}}
 </style></head>
-<body><main class="workspace"><aside class="rail"><div class="brand"><svg viewBox="0 0 160 160" aria-hidden="true"><rect width="160" height="160" fill="#553249"/><path transform="translate(80 80)" d="M-42,-21 H42 M-42,0 H7 M-42,21 H-15 M9,13 L19,23 L42,-2" fill="none" stroke="#f8eef3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>Dayflow</div><div><h1>Task flows</h1><p id="guide"></p></div><nav class="screenlinks" aria-label="Prototype starting screens" id="shortcuts"></nav><button class="reset" data-act="reset"></button><label class="simfail"><input type="checkbox" id="sim-goal-fail">Fail the next goal save</label></aside>
+<body><main class="workspace"><aside class="rail"><div class="brand"><svg viewBox="0 0 160 160" aria-hidden="true"><rect width="160" height="160" fill="#553249"/><path transform="translate(80 80)" d="M-42,-21 H42 M-42,0 H7 M-42,21 H-15 M9,13 L19,23 L42,-2" fill="none" stroke="#f8eef3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>Dayflow</div><div><h1>Task flows</h1><p id="guide"></p></div><nav class="screenlinks" aria-label="Prototype starting screens" id="shortcuts"></nav><button class="reset" data-act="reset"></button><label class="simfail"><input type="checkbox" id="sim-goal-fail">Fail the next goal save</label><button type="button" class="simbtn" id="sim-recreate" data-act="sim-recreate" hidden>Recreate the activity</button></aside>
 <section class="stage" aria-label="Interactive Android preview"><div class="device" id="device"><div class="status" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 44 14"><path d="M1 3Q7 -1 13 3L7 11Z M16 11L26 2V11Z M33 3h8v9h-8z M35 1h4v2h-4z"/></svg></div><header class="top" id="top"></header><div class="surface" id="surface"><div class="body" id="body"></div><div class="bottom-controls"><div id="feedback" role="status" hidden></div><div id="actions"></div></div></div><div class="sysnav" aria-hidden="true"></div><div id="modal"></div><span class="sr" id="announce" aria-live="polite"></span></div></section></main>
 <script>
 'use strict';
@@ -1378,21 +1383,32 @@ function handleGoalAction(a,id,b){
   return true;
 }
 
-// v2 section 5: Profile → Backup and restore, designed here before Compose. Every string on this page, in its two
-// pickers and in its dialog is an agent default pending owner review (owner answers: the file is unencrypted and says
-// so; a restored unsaved draft reopens on Done). The pickers are prototype stand-ins for the Android "Save to" screen
-// and file picker: nothing is read from or written to a real file. A restore really replaces this prototype's data
-// (Reset demo brings the sample tasks back).
-// States: idle, exporting, export-saved, export-failed, validating, invalid, preview (plus the confirmation dialog),
-// restoring, restored and restore-failed. Picking is idle with a picker open; cancelling it returns to idle silently.
-// "Restored, notifications off" is restored with the notification notice, which follows reminderAccess live.
+// v2 section 5: Profile → Backup and restore, designed here before Compose. The pickers and the permission request are
+// prototype stand-ins for the Android "Save to" screen, the file picker and the system dialog: nothing is read from or
+// written to a real file. A restore really replaces this prototype's data, display settings and draft (Reset demo
+// brings the sample tasks back). Copy status: the reminder-update line on the result and the planner's one-time
+// "Backup restored" are owner-approved (integration task, owner Q3); every other string is an agent default pending
+// owner review (P-50, P-53). Apostrophes are curly here like the rest of the prototype; the app's are straight.
+//
+// Two layers, as in the app:
+// - `backup` is the Backup page's own state (BackupViewModel): idle, exporting, export-saved, export-failed,
+//   validating, invalid and preview (plus the confirmation dialog). `backup.data` is the checked file. It is lost when
+//   the activity is recreated without its ViewModels ("Recreate the activity" on the left).
+// - `restore` is the process-wide RestoreCoordinator: idle, restoring, or finished with an outcome (restored or
+//   failed). While it is not idle the Backup page stays in front and every other navigation is ignored; it survives
+//   recreation. Done or Back on a restored result, and Cancel, Back or Try again on a failed one, acknowledge it.
+// A restore whose reminder update is still pending leaves a marker in local storage. Reloading the page (a relaunch)
+// finishes it, and the planner then says "Backup restored" once.
 let backup={state:'idle'},backupToken=0,backupTimer=null;
-const backupLocked=()=>page==='backup'&&backup.state==='restoring';
+let restore={state:'idle'},restoreSeq=0;
+const restoreMarkerKey=dataKey+'-restore-pending';
+const restoreActive=()=>restore.state!=='idle';
+const backupLocked=()=>page==='backup'&&restore.state==='restoring';
 const backupFileName=()=>'dayflow-backup-'+today+'.json';
 const countOf=(n,one,other=one+'s')=>n+' '+(n===1?one:other);
 const backupWhen=(stamp,options)=>new Date(stamp).toLocaleString(undefined,options);
-// One message per BackupProblem. Corrupt and IntegrityMismatch share "damaged". `older` cannot happen while the format
-// version and the oldest readable version are both 1, so no sample file shows it.
+// One message per BackupProblem. Corrupt and IntegrityMismatch share "damaged". Format 2 reads versions 1 and 2, so a
+// version 0 file is "older" and a version 3 file "newer".
 const backupProblems={
   readFailed:'Couldn’t read the file.',
   tooLarge:'This file is too large to be a Dayflow backup.',
@@ -1404,178 +1420,266 @@ const backupProblems={
   invalid:'The backup contains data Dayflow can’t use.',
   dangling:'The backup is inconsistent: some items refer to data that isn’t in the file.'
 };
+// `detail` is the validator's text after "Details: " (in the app: "{section}: {detail}" for invalid content and
+// "{section} {id} refers to {target}, which isn't in the file" for a missing reference). The ids here are samples.
 const backupSamples=[
-  {id:'full',name:()=>'dayflow-backup-'+addDays(today,-3)+'.json',desc:'Valid backup with reminders and an unsaved task draft',data:()=>sampleBackup(true,-3)},
-  {id:'plain',name:()=>'dayflow-backup-'+addDays(today,-30)+'.json',desc:'Valid backup without reminders or a draft',data:()=>sampleBackup(false,-30)},
-  {id:'write-fails',name:()=>'dayflow-backup-'+addDays(today,-3)+' (1).json',desc:'Valid backup; the first restore attempt fails while writing (simulated)',data:()=>sampleBackup(true,-3),failWrite:true},
+  {id:'full',name:()=>'dayflow-backup-'+addDays(today,-3)+'.json',desc:'Categories, goals, reminders and an unsaved task draft',data:()=>sampleBackup(true,-3)},
+  {id:'plain',name:()=>'dayflow-backup-'+addDays(today,-30)+'.json',desc:'No reminders and no draft',data:()=>sampleBackup(false,-30)},
+  {id:'legacy',name:()=>'dayflow-backup-'+addDays(today,-60)+'.json',desc:'Format 1, made before categories and goals',data:()=>sampleBackup(false,-60,true)},
+  {id:'slow',sim:true,name:()=>'dayflow-backup-large.json',desc:'The restore takes about 10 seconds: try Recreate the activity',data:()=>sampleBackup(true,-3),restoreMs:10000},
+  {id:'write-fails',sim:true,name:()=>'dayflow-backup-'+addDays(today,-3)+' (1).json',desc:'The first restore attempt fails while writing',data:()=>sampleBackup(true,-3),failWrite:true},
+  {id:'reminders-pending',sim:true,name:()=>'dayflow-backup-'+addDays(today,-3)+' (2).json',desc:'Reminders can’t be updated after the data is replaced',data:()=>sampleBackup(true,-3),reminderPending:true},
+  {id:'app-closes',sim:true,name:()=>'dayflow-backup-'+addDays(today,-3)+' (3).json',desc:'Dayflow closes right after the data is replaced, then opens again',data:()=>sampleBackup(true,-3),closes:true},
   {id:'truncated',name:()=>'dayflow-backup-partial.json',desc:'Copy that stopped partway',problem:'truncated'},
-  {id:'newer',name:()=>'dayflow-backup-v2.json',desc:'Made by a newer Dayflow',problem:'newer'},
   {id:'damaged',name:()=>'dayflow-backup-edited.json',desc:'Changed after it was saved',problem:'damaged'},
-  {id:'dangling',name:()=>'dayflow-backup-inconsistent.json',desc:'A subtask refers to a task that isn’t in the file',problem:'dangling'},
   {id:'not-backup',name:()=>'notes.json',desc:'Another app’s JSON file',problem:'notBackup'},
   {id:'too-large',name:()=>'dayflow-backup-big.json',desc:'Larger than 20 MiB',problem:'tooLarge'},
   {id:'unreadable',name:()=>'dayflow-backup-offline.json',desc:'The storage app can’t open it',problem:'readFailed'},
-  {id:'unusable',name:()=>'dayflow-backup-unknown-repeat.json',desc:'A task uses a repeat Dayflow doesn’t know',problem:'invalid',detail:'Repeating tasks: unknown repeat rule “Monthly”'}
+  {id:'newer',name:()=>'dayflow-backup-v3.json',desc:'Made by a newer Dayflow (format 3)',problem:'newer'},
+  {id:'older',name:()=>'dayflow-backup-v0.json',desc:'A format this Dayflow no longer reads (format 0)',problem:'older'},
+  {id:'unusable',name:()=>'dayflow-backup-unknown-priority.json',desc:'A task uses a priority Dayflow doesn’t know',problem:'invalid',detail:'tasks: task bk-tickets has unknown priority \'urgent\''},
+  {id:'dangling',name:()=>'dayflow-backup-inconsistent.json',desc:'A task refers to a category that isn’t in the file',problem:'dangling',detail:'tasks bk-gift refers to categories bk-trips, which isn’t in the file'}
 ];
-// A sample backup made `daysAgo` days before today: a Mon/Wed/Fri series with this week's occurrences, notes and
-// subtasks, Backlog, a completed task, lists and templates; `rich` adds two future reminders and an unsaved draft.
-function sampleBackup(rich,daysAgo){
+// A sample backup made `daysAgo` days before today: the six default categories plus "Travel", two goals, a Mon/Wed/Fri
+// series with this week's occurrences linked to a goal, notes and subtasks, Backlog, a completed task, lists and
+// templates, and Personal Development collapsed. `rich` adds two future reminders and an unsaved draft. `legacy` is a
+// format 1 file after its upgrade: the six default categories, no goals and default display settings.
+function sampleBackup(rich,daysAgo,legacy=false){
+  const categories=defaultCategories().filter(c=>c.id!=='sample_long');
+  if(!legacy)categories.push({id:'bk-travel',name:'Travel',icon:'label',position:categories.length});
+  const goalList=legacy?[]:[{id:'bk-goal-runs',name:'Run 12 times this term',kind:'tasks',target:12,current:0,unit:''},
+    {id:'bk-goal-books',name:'Read 10 books',kind:'numeric',target:10,current:3.5,unit:'books'}];
   const t=(id,title,cat,day,extra={})=>({...baseTask(id,title,cat,day?monday(day):current),due:day||'',...extra});
   const tomorrow=addDays(today,1),later=addDays(today,3);
-  const run={...baseTask('bk-run','Morning run',5,current),repeat:'Weekly',weekly:'days',days:[0,2,4],series:'bk-series',slot:0,occurrence:current};
-  const rule={id:'bk-series',start:current,first:current,anchorId:'bk-run',anchorDay:current,preserved:[],repeat:'Weekly',weekly:'days',days:[0,2,4],until:null,endCount:null,next:null,blueprint:clone(run)};
+  const plain={...baseTask('bk-run','Morning run','fitness',current),repeat:'Weekly',weekly:'days',days:[0,2,4],series:'bk-series',slot:0,occurrence:current};
+  const run=legacy?plain:{...plain,goal:'bk-goal-runs'};
+  const rule={id:'bk-series',start:current,first:current,anchorId:'bk-run',anchorDay:current,preserved:[],repeat:'Weekly',weekly:'days',days:[0,2,4],until:null,endCount:null,next:null,blueprint:clone(plain)};
   const tasks=[
-    t('bk-review','Plan the quarterly review',0,tomorrow,{priority:'high',time:'10:00',notes:'Collect the numbers from each team first.',reminder:rich?tomorrow+'T09:30':''}),
-    t('bk-course','Finish module 3 of the design course',1,'',{mode:'subtasks',items:[item('Watch the lectures',true),item('Do the exercises'),item('Post a summary')]}),
-    t('bk-gift','Buy a birthday gift for Sam',3,later,{reminder:rich?later+'T08:00':''}),
-    t('bk-tickets','Book the train tickets',2,'',{week:addDays(current,7),priority:'high'}),
-    t('bk-passport','Renew the passport',4,'',{week:addDays(current,-7),done:true,completed:new Date(date(addDays(today,daysAgo-2))).toISOString()}),
-    t('bk-bread','Learn to make sourdough',4,'',{week:null,priority:'low'}),
+    t('bk-review','Plan the quarterly review','work_tasks',tomorrow,{priority:'high',time:'10:00',notes:'Collect the numbers from each team first.',reminder:rich?tomorrow+'T09:30':''}),
+    t('bk-course','Finish module 3 of the design course','personal_development','',{mode:'subtasks',items:[item('Watch the lectures',true),item('Do the exercises'),item('Post a summary')]}),
+    t('bk-gift','Buy a birthday gift for Sam','shopping',later,{reminder:rich?later+'T08:00':''}),
+    t('bk-tickets','Book the train tickets',legacy?'events':'bk-travel','',{week:addDays(current,7),priority:'high'}),
+    t('bk-passport','Renew the passport','random','',{week:addDays(current,-7),done:true,completed:new Date(date(addDays(today,daysAgo-2))).toISOString()}),
+    t('bk-bread','Learn to make sourdough','random','',{week:null,priority:'low'}),
     run,...[2,4].map(slot=>({...clone(run),id:'bk-series/'+current+'/'+slot,slot,occurrence:addDays(current,slot)}))
   ];
   const lists=[['Weekend groceries','Checklist',['Milk','Apples','Pasta','Tomatoes']],['Trip packing','Checklist',['Passport','Chargers','Rain jacket']],['Places to visit','List',['Botanical garden','Old town museum']]].map(([name,kind,titles])=>({id:uid(),name,kind,items:titles.map(s=>item(s))}));
   // The draft as the editor left it: a new Random task, Title and Notes typed, so Cancel asks "Discard changes?".
-  const draftCache=rich?{draft:{...baseTask('bk-draft','Call the plumber about the kitchen tap',4,current),notes:'Ask about Saturday morning.'},editingId:null,
-    before:JSON.stringify(baseTask('bk-draft','',4,current)),editingFrom:'weekly',origin:'weekly',tab:'weekly',week:current,more:false,listId:null,removedSubtasks:[],conversion:null}:null;
-  return {createdAt:new Date(date(addDays(today,daysAgo)).setHours(18,42,0,0)).toISOString(),appVersion:'0.1.0',db:{tasks,series:[rule],lists,v2:true},draftCache};
+  const draftCache=rich?{draft:{...baseTask('bk-draft','Call the plumber about the kitchen tap','random',current),notes:'Ask about Saturday morning.'},editingId:null,
+    before:JSON.stringify(baseTask('bk-draft','','random',current)),editingFrom:'weekly',origin:'weekly',tab:'weekly',week:current,more:false,listId:null,removedSubtasks:[],conversion:null}:null;
+  return {formatVersion:legacy?1:2,createdAt:new Date(date(addDays(today,daysAgo)).setHours(18,42,0,0)).toISOString(),appVersion:legacy?'0.1.0':'0.2.0',
+    db:{categories,tasks,series:[rule],lists,goals:goalList,v2:true},
+    prefs:legacy?{showCompleted:true,collapsed:[]}:{showCompleted:true,collapsed:['personal_development']},draftCache};
 }
-// The counts the preview and the export result show (the Android BackupSummary).
+// The counts the export result, the preview and the device card show (the app's BackupCounts). Tasks with reminders
+// counts unfinished tasks with a reminder.
 function backupCounts(data,draftCache){
   const tasks=data.tasks;
   return {tasks:tasks.length,completed:tasks.filter(t=>t.done).length,series:data.series.length,
     subtasks:tasks.reduce((n,t)=>n+(t.mode==='subtasks'?t.items.length:0),0),lists:data.lists.length,
-    listItems:data.lists.reduce((n,l)=>n+l.items.length,0),reminders:tasks.filter(t=>t.reminder).length,
+    listItems:data.lists.reduce((n,l)=>n+l.items.length,0),categories:data.categories.length,goals:(data.goals||[]).length,
+    reminders:tasks.filter(t=>t.reminder&&!t.done).length,
     futureReminders:tasks.some(t=>t.reminder&&!t.done&&new Date(t.reminder)>new Date()),draft:!!draftCache?.draft};
 }
+// This device's data now (BackupStore.currentCounts in the app).
+const deviceCounts=()=>backupCounts({...db,goals:goals()},read(draftKey));
+// "7 tasks · 1 repeating task · 3 subtasks · 3 lists · 10 list items · 7 categories · 2 goals": the category count always
+// shows (there is at least one), the other zeros except tasks and lists are left out.
 function countLine(c){
   return [countOf(c.tasks,'task'),c.series?countOf(c.series,'repeating task'):'',c.subtasks?countOf(c.subtasks,'subtask'):'',
-    countOf(c.lists,'list'),c.listItems?countOf(c.listItems,'list item'):''].filter(Boolean).join(' · ');
+    countOf(c.lists,'list'),c.listItems?countOf(c.listItems,'list item'):'',countOf(c.categories,'category','categories'),
+    c.goals?countOf(c.goals,'goal'):''].filter(Boolean).join(' · ');
+}
+// The Tasks row: "8 open · 1 completed", "8 open", "1 completed" or "0".
+const taskSummary=c=>!c.tasks?'0':[c.tasks>c.completed?(c.tasks-c.completed)+' open':'',c.completed?c.completed+' completed':''].filter(Boolean).join(' · ');
+// The preview's rows. The backup also gets "Display settings" (Show completed and collapsed categories): "Included",
+// or "Defaults" for a format 1 file, which had none. The device card has no such row.
+function countRows(c,settings){
+  const row=(label,value)=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>';
+  return '<dl class="counts">'+row('Tasks',taskSummary(c))+row('Repeating tasks',c.series)+row('Subtasks',c.subtasks)+row('Lists',c.lists)+
+    row('List items',c.listItems)+row('Categories',c.categories)+row('Goals',c.goals)+row('Tasks with reminders',c.reminders)+
+    row('Unsaved task draft',c.draft?'Yes':'No')+(settings?row('Display settings',settings):'')+'</dl>';
+}
+// "12 tasks, 3 lists, 7 categories and 2 goals" for the confirmation dialog.
+const deviceSentence=c=>countOf(c.tasks,'task')+', '+countOf(c.lists,'list')+', '+countOf(c.categories,'category','categories')+' and '+countOf(c.goals,'goal');
+function exportFailureText(b){
+  if(b.reason==='tooLarge')return 'This backup is too large to restore later, so it wasn’t saved.';
+  if(b.reason==='unrestorable')return 'Dayflow found data it can’t back up safely (Details: '+b.detail+'). Nothing was saved.';
+  return 'Check that the location is still available and has space, then try again.';
 }
 function backupReset(){backupToken++;clearTimeout(backupTimer);backup={state:'idle'}}
-// Simulated work. A result that arrives after the page closed or the flow restarted is dropped.
+// Simulated page work (export, checking). A result that arrives after the page closed or the flow restarted is dropped.
 function backupLater(ms,fn){
   const token=++backupToken;clearTimeout(backupTimer);
   backupTimer=setTimeout(()=>{if(token===backupToken&&page==='backup')fn()},ms);
 }
-function focusBackup(act){
-  const el=act?$('body').querySelector('[data-act="'+act+'"]'):$('backup-heading');
-  el?.focus({preventScroll:true});
+// Focus goes to the step title, the error or the given action, scrolled into view inside the phone's content only.
+function focusBackup(act,id='backup-heading'){
+  const el=act?$('body').querySelector('[data-act="'+act+'"]'):$(id);
+  if(!el)return;
+  el.focus({preventScroll:true});
+  const body=$('body'),r=el.getBoundingClientRect(),view=body.getBoundingClientRect();
+  if(r.top<view.top||r.bottom>view.bottom)body.scrollTop+=r.top-view.top-16;
+}
+// What the page shows: the coordinator's state first, then the page's own.
+function backupPhase(){
+  if(restore.state==='restoring')return 'restoring';
+  if(restore.state==='finished')return restore.outcome.kind==='restored'?'restored':'restore-failed';
+  return backup.state;
 }
 function backupPage(){
-  const b=backup,s=b.state,file=b.sample?'<small class="meta">'+esc(b.sample.name())+'</small>':'';
+  const b=backup,s=backupPhase(),file=b.sample?'<small class="meta">'+esc(b.sample.name())+'</small>':'';
   const heading=text=>'<h3 id="backup-heading" tabindex="-1">'+esc(text)+'</h3>';
+  const working=text=>'<div class="backup-step"><div class="backup-status" role="status"><span class="spinner" aria-hidden="true"></span><span><strong id="backup-heading" tabindex="-1">'+esc(text)+'</strong>';
   if(['idle','exporting','export-saved','export-failed'].includes(s)){
     const busy=s==='exporting';
     const status=busy?'<div class="backup-status" role="status"><span class="spinner" aria-hidden="true"></span><span>Saving backup…</span></div>':
       s==='export-saved'?'<div class="backup-status" role="status">'+icon('Check')+'<span><strong>Backup saved</strong><small class="meta">'+esc(b.file)+'</small><small class="meta">'+esc(countLine(b.counts))+'</small></span></div>':
-      s==='export-failed'?'<div class="backup-status fail" role="alert"><span><strong>Couldn’t save the backup</strong><small class="meta">Check that the location is still available and has space, then try again.</small>'+cmd('backup-export','Try again','')+'</span></div>':'';
+      s==='export-failed'?'<div class="backup-status fail" role="alert"><span><strong id="backup-export-status" tabindex="-1">Couldn’t save the backup</strong><small class="meta">'+esc(exportFailureText(b))+'</small>'+
+        (b.reason==='write'?cmd('backup-export','Try again',''):'')+'</span></div>':'';
     return '<div class="backup-page">'+
       '<section class="backup-card" aria-labelledby="backup-privacy"><h3 id="backup-privacy">Keep backups private</h3>'+
-        '<p>Backups are not encrypted. Anyone who can open the file can read your tasks, notes, lists and reminders. Save it somewhere private.</p>'+
+        '<p>Backups are not encrypted. Anyone who can open the file can read your tasks, notes, lists, goals and reminders. Save it somewhere private.</p>'+
         '<p>Notification and alarm permissions aren’t included.</p></section>'+
-      '<section class="backup-section"><h3>Export</h3><p>Save all your tasks, repeats, subtasks, reminders, lists and any unsaved task draft to one file.</p>'+
+      '<section class="backup-section"><h3>Export</h3><p>Save all your tasks, repeats, subtasks, reminders, lists, categories, goals, display settings and any unsaved task draft to one file.</p>'+
         cmd('backup-export','Export backup','','pill primary',busy?'disabled':'')+status+'</section>'+
       '<section class="backup-section"><h3>Restore</h3><p>Replace everything in Dayflow on this device with a backup file.</p>'+
         cmd('backup-restore','Restore from backup','','pill',busy?'disabled':'')+'</section></div>';
   }
-  if(s==='validating')return '<div class="backup-step"><div class="backup-status" role="status"><span class="spinner" aria-hidden="true"></span><span><strong>Checking backup…</strong>'+file+'</span></div></div>';
+  if(s==='validating')return working('Checking backup…')+file+'</span></div></div>';
   if(s==='invalid')return '<div class="backup-step">'+heading('Can’t restore this file')+
     '<p>'+esc(backupProblems[b.sample.problem])+'</p>'+(b.sample.detail?'<p class="small">Details: '+esc(b.sample.detail)+'</p>':'')+
     '<p>Nothing on this device has changed.</p>'+file+'</div>';
   if(s==='preview'){
-    const c=b.counts,row=(label,value)=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>';
     return '<div class="backup-step">'+heading('Restore this backup?')+
       '<p class="meta small">Backup from '+esc(backupWhen(b.data.createdAt,{dateStyle:'full',timeStyle:'short'}))+'<br>Made with Dayflow '+esc(b.data.appVersion)+'</p>'+file+
-      '<section aria-labelledby="backup-contents"><h4 class="subhead" id="backup-contents">In this backup</h4><dl class="counts">'+
-        row('Tasks',c.tasks+(c.completed?' · '+c.completed+' completed':''))+row('Repeating tasks',c.series)+row('Subtasks',c.subtasks)+
-        row('Lists',c.lists)+row('List items',c.listItems)+row('Tasks with reminders',c.reminders)+row('Unsaved task draft',c.draft?'Yes':'No')+'</dl></section>'+
+      '<section aria-labelledby="backup-contents"><h4 class="subhead" id="backup-contents">In this backup</h4>'+countRows(b.counts,b.data.formatVersion===1?'Defaults':'Included')+'</section>'+
+      '<section class="backup-card" aria-labelledby="backup-device"><h4 id="backup-device">On this device now</h4>'+countRows(deviceCounts())+'</section>'+
       '<section class="backup-card warn" aria-labelledby="backup-replace"><h4 id="backup-replace">Replaces everything</h4>'+
-        '<p>Restoring replaces all tasks, lists, subtasks, reminders and any unsaved task draft on this device. It doesn’t merge.</p>'+
-        '<p>This device has '+countOf(db.tasks.length,'task')+' and '+countOf(db.lists.length,'list')+' now.</p></section></div>';
+        '<p>Restoring replaces all tasks, lists, categories, goals, reminders, display settings and any unsaved task draft on this device. It doesn’t merge.</p></section></div>';
   }
-  if(s==='restoring')return '<div class="backup-step"><div class="backup-status" role="status"><span class="spinner" aria-hidden="true"></span><span><strong>Restoring backup…</strong>'+
+  if(s==='restoring')return working('Restoring backup…')+
     '<small class="meta">Keep Dayflow open. Your current data stays as it is until the restore finishes.</small></span></div></div>';
   if(s==='restored'){
-    // Shown only when the restored data has an unfinished task with a future reminder (same copy as the editor).
-    const c=b.counts,notices=c.futureReminders&&(!reminderAccess.notifications||!reminderAccess.exact)?'<section class="backup-card" aria-label="Reminders">'+
-      (!reminderAccess.notifications?'<p>Notifications are off for Dayflow, so reminders won’t appear.</p>'+cmd('access-notifications','Open settings',''):'')+
-      (!reminderAccess.exact?'<p>Reminders may arrive up to an hour late.</p>'+cmd('access-exact','Allow exact timing',''):'')+'</section>':'';
+    // The reminder lines: the owner-approved pending line, then the access lines, which the outcome decides at the
+    // commit and which then follow the live access (allowing one removes it).
+    const o=restore.outcome,c=o.counts,lines=[];
+    if(o.reminderSync==='pending')lines.push('<p>Data restored. Reminders will update the next time Dayflow opens.</p>');
+    if(o.notificationsUnavailable&&!reminderAccess.notifications)lines.push(reminderAccess.asked?
+      '<p>Notifications are off for Dayflow, so reminders won’t appear.</p>'+cmd('access-notifications','Open settings',''):
+      '<p>Allow notifications so the restored reminders can appear.</p>'+cmd('backup-ask-notifications','Allow notifications',''));
+    if(o.exactTimingUnavailable&&!reminderAccess.exact)lines.push('<p>Reminders may arrive up to an hour late.</p>'+cmd('access-exact','Allow exact timing',''));
     return '<div class="backup-step">'+heading('Data restored')+
-      '<p>Dayflow now has the tasks, lists and reminders from the backup of '+esc(backupWhen(b.data.createdAt,{dateStyle:'medium'}))+'.</p>'+
-      (c.draft?'<p>The backup’s unsaved task draft opens when you tap Done.</p>':'')+notices+'</div>';
+      '<p>Dayflow now has the tasks, lists, categories, goals and reminders from the backup of '+esc(backupWhen(o.createdAt,{dateStyle:'medium'}))+'.</p>'+
+      (c.draft?'<p>The backup’s unsaved task draft opens when you tap Done.</p>':'')+
+      (lines.length?'<section class="backup-card" aria-label="Reminders">'+lines.join('')+'</section>':'')+'</div>';
   }
   return '<div class="backup-step">'+heading('Couldn’t restore the backup')+'<p>Your data hasn’t changed.</p>'+file+'</div>';
 }
 function backupFooter(){
-  switch(backup.state){
+  switch(backupPhase()){
     case 'invalid':return cmd('backup-cancel','Cancel','','pill')+cmd('backup-restore','Choose another file','','pill primary');
     case 'preview':return cmd('backup-cancel','Cancel','','pill')+cmd('backup-review','Replace data…','','pill primary','aria-haspopup="dialog"');
     case 'restored':return cmd('backup-done','Done','','pill primary');
-    case 'restore-failed':return cmd('backup-cancel','Cancel','','pill')+cmd('backup-retry','Try again','','pill primary');
+    // Try again only while the checked file is still in memory (not after the activity was recreated).
+    case 'restore-failed':return cmd('backup-cancel','Cancel','','pill')+(backup.data?cmd('backup-retry','Try again','','pill primary'):'');
     default:return '';
   }
 }
 function backupSheet(m){
   const fileRow=f=>action('backup-pick',f.name()+', '+f.desc,'<span>'+esc(f.name())+'<small class="meta">'+esc(f.desc)+'</small></span>','menurow','data-id="'+f.id+'"');
+  const saveRow=(id,label,detail)=>action('backup-save-to',label+', '+detail,'<span>'+esc(label)+'<small class="meta">'+esc(detail)+'</small></span>','menurow','data-id="'+id+'"');
   if(m.type==='backup-save')return {title:'Save backup',
     body:'<p>Prototype stand-in for the Android “Save to” screen. Suggested name: '+esc(backupFileName())+'</p>'+
-      action('backup-save-to','Save to Downloads','<span>Save to Downloads<small class="meta">The file is written</small></span>','menurow','data-id="ok"')+
-      action('backup-save-to','Save to a location that fails','<span>Save to a location that fails<small class="meta">Writing stops partway (simulated)</small></span>','menurow','data-id="fail"'),
+      saveRow('ok','Save to Downloads','The file is written')+
+      saveRow('fail','Save to a location that fails','Writing stops partway (simulated)')+
+      saveRow('large','Save to Downloads, data over 20 MiB','Too large to restore later (simulated)')+
+      saveRow('unsafe','Save to Downloads, data Dayflow can’t back up','A task refers to a missing category (simulated)'),
     buttons:cancelButton()};
   if(m.type==='backup-open')return {title:'Choose a backup file',
-    body:'<p>Prototype stand-in for the Android file picker.</p><h4 class="subhead">Backups</h4>'+backupSamples.filter(f=>!f.problem).map(fileRow).join('')+
+    body:'<p>Prototype stand-in for the Android file picker.</p><h4 class="subhead">Backups</h4>'+backupSamples.filter(f=>!f.problem&&!f.sim).map(fileRow).join('')+
+      '<h4 class="subhead">Backups with a simulated restore problem</h4>'+backupSamples.filter(f=>f.sim).map(fileRow).join('')+
       '<h4 class="subhead">Problem files</h4>'+backupSamples.filter(f=>f.problem).map(fileRow).join(''),
     buttons:cancelButton()};
   if(m.type==='backup-confirm')return {title:'Replace all Dayflow data?',
-    body:'<p>Everything on this device ('+countOf(db.tasks.length,'task')+', '+countOf(db.lists.length,'list')+') will be replaced by the backup from '+
+    body:'<p>Everything on this device ('+esc(deviceSentence(deviceCounts()))+') will be replaced by the backup from '+
       esc(backupWhen(backup.data.createdAt,{dateStyle:'medium'}))+'. This can’t be undone.</p>',
     buttons:cancelButton()+confirmButton('backup-replace','Replace data')};
+  if(m.type==='backup-permission')return {title:'Allow Dayflow to send you notifications?',
+    body:'<p>Prototype stand-in for the Android permission request.</p>',
+    buttons:cmd('backup-permission','Don’t allow','deny','pill')+cmd('backup-permission','Allow','allow','pill primary')};
   return null;
 }
-function runExport(fail){
+function runExport(kind){
   backupReset();backup={state:'exporting'};render();announce('Saving backup');
   backupLater(800,()=>{
-    backup=fail?{state:'export-failed'}:{state:'export-saved',file:backupFileName(),counts:backupCounts(db,read(draftKey))};
-    render();announce(fail?'Couldn’t save the backup':'Backup saved');
+    if(kind==='ok'){backup={state:'export-saved',file:backupFileName(),counts:deviceCounts()};render();announce('Backup saved');return}
+    backup={state:'export-failed',reason:kind==='large'?'tooLarge':kind==='unsafe'?'unrestorable':'write',
+      detail:kind==='unsafe'?'tasks t-7f3a refers to categories c-old, which isn’t in the file':''};
+    render();focusBackup(null,'backup-export-status');announce('Couldn’t save the backup. '+exportFailureText(backup));
   });
 }
 function validateSample(id){
   const sample=backupSamples.find(f=>f.id===id);if(!sample)return;
-  backupReset();backup={state:'validating',sample};render();announce('Checking backup');
+  backupReset();backup={state:'validating',sample};render();focusBackup();announce('Checking backup');
   backupLater(900,()=>{
     if(sample.problem)backup={state:'invalid',sample};
     else{const data=sample.data();backup={state:'preview',sample,data,counts:backupCounts(data.db,data.draftCache)}}
     render();focusBackup();announce(sample.problem?backupProblems[sample.problem]:'Backup checked');
   });
 }
-// Back is disabled while restoring; a failed attempt changed nothing, so Try again restores the same checked file.
+// The coordinator runs the restore to its end whatever happens to the screen (it cannot be cancelled once confirmed);
+// the page only shows its state. A failed attempt changed nothing, so Try again restores the same checked file.
 function runRestore(){
-  const b=backup;b.state='restoring';render();announce('Restoring backup');
-  backupLater(1300,()=>{
-    if(b.sample.failWrite&&!b.failedOnce){b.failedOnce=true;b.state='restore-failed';render();focusBackup();announce('Couldn’t restore the backup. Your data hasn’t changed.');return}
-    commitRestore(b.data);b.state='restored';render();focusBackup();announce('Data restored');
-  });
+  const b=backup;if(!b.data||restore.state==='restoring')return;
+  const id=++restoreSeq;restore={state:'restoring',id};
+  render();focusBackup();announce('Restoring backup');
+  setTimeout(()=>{
+    if(restore.id!==id)return;
+    if(b.sample.failWrite&&!b.failedOnce){b.failedOnce=true;finishRestore(id,{kind:'failed'});return}
+    const counts=backupCounts(b.data.db,b.data.draftCache);
+    commitRestore(b.data);
+    // Committed. The reminder update happens next; until it succeeds a marker stays for the next start.
+    if(b.sample.closes||b.sample.reminderPending)write(restoreMarkerKey,{id});
+    if(b.sample.closes){location.reload();return}
+    finishRestore(id,{kind:'restored',counts,createdAt:b.data.createdAt,reminderSync:b.sample.reminderPending?'pending':'done',
+      notificationsUnavailable:counts.futureReminders&&!reminderAccess.notifications,
+      exactTimingUnavailable:counts.futureReminders&&!reminderAccess.exact});
+  },b.sample.restoreMs||1300);
 }
-// The commit replaces everything in one step and resets the planner's transient state (onDataReplaced). Navigation
-// and the draft reopen wait for Done (onRestoreFinished), so the result stays on screen until then.
+function finishRestore(id,outcome){
+  if(restore.id!==id)return;
+  restore={state:'finished',id,outcome};
+  if(page==='backup'){render();focusBackup()}
+  announce(outcome.kind==='failed'?'Couldn’t restore the backup. Your data hasn’t changed.':
+    outcome.reminderSync==='pending'?'Data restored. Reminders will update the next time Dayflow opens.':'Data restored');
+}
+// Finished -> idle. True only for a restored outcome: the caller then reopens the stored draft (once).
+function acknowledgeRestore(){const was=restore;restore={state:'idle'};return was.state==='finished'&&was.outcome.kind==='restored'}
+// The commit replaces everything in one step, display settings included, and resets the planner's transient state
+// (lists, goals and search included). Navigation and the draft reopen wait for Done, so the result stays on screen.
 function commitRestore(data){
   endDraft();
   db=clone(data.db);persist();write(draftKey,data.draftCache?clone(data.draftCache):null);
-  expanded={};reviewSelection.clear();importSelection.clear();listId=null;listDone=false;showCompleted=false;active=null;deletedSub=null;toast=null;
+  prefs.showCompleted=data.prefs.showCompleted;collapsed.clear();for(const c of data.prefs.collapsed)collapsed.add(c);savePrefs();
+  expanded={};reviewSelection.clear();importSelection.clear();listId=null;listDone=false;inboxDoneOpen=false;active=null;deletedSub=null;toast=null;
+  goalId=null;resetLinkSearch();resetSearch();
 }
 // Done (and Back after a restore): Weekly on the current week, then the restored draft, if any, reopens in the editor.
 function backupDone(){
-  const cached=read(draftKey);
+  const reopen=acknowledgeRestore();
   backupReset();week=current;tab='weekly';origin='weekly';
   show('weekly');
-  if(restoreDraft(cached))render();
+  if(reopen&&restoreDraft(read(draftKey)))render();
 }
 function backupBack(){
-  const s=backup.state;
-  if(s==='restoring')return;
-  if(s==='restored'){backupDone();return}
+  if(restore.state==='restoring')return;
+  if(restore.state==='finished'){
+    if(restore.outcome.kind==='restored'){backupDone();return}
+    acknowledgeRestore();backupReset();render();focusBackup('backup-restore');return;
+  }
   // Leaving a restore step writes nothing and returns to the Backup page.
-  if(['validating','invalid','preview','restore-failed'].includes(s)){backupReset();render();focusBackup('backup-restore');return}
+  if(['validating','invalid','preview'].includes(backup.state)){backupReset();render();focusBackup('backup-restore');return}
   backupReset();show('profile');
 }
 // A picker closed without a choice returns to idle with no message.
@@ -1583,17 +1687,34 @@ function backupPickerCancelled(){
   const act=modal.type==='backup-save'?'backup-export':'backup-restore';
   modal=null;focusAfterModal=null;backupReset();render();focusBackup(act);
 }
+// The system notification request from "Allow notifications". Refusing (or dismissing) it counts as denied, so the
+// line becomes "Notifications are off…" with Open settings.
+function answerNotificationRequest(allow){
+  modal=null;focusAfterModal=null;reminderAccess.asked=true;if(allow)reminderAccess.notifications=true;render(true);
+  ($('body').querySelector('[data-act="access-notifications"]')||$('backup-heading'))?.focus({preventScroll:true});
+}
+// Prototype aid: the activity is destroyed and created again without its ViewModels ("Don't keep activities"). The
+// coordinator belongs to the application, so Restoring and the result come back in front; the Backup page's own state
+// (a checked file, an export result, an open picker or dialog) does not, and a late picker answer is ignored.
+function recreateActivity(){
+  if(page!=='backup')return;
+  modal=null;focusAfterModal=null;backupReset();
+  render();focusBackup(restoreActive()?undefined:'backup-restore');
+}
 function handleBackupAction(a,id){
   switch(a){
     case 'backup-export':openModal({type:'backup-save'});break;
-    case 'backup-save-to':modal=null;runExport(id==='fail');break;
+    case 'backup-save-to':modal=null;runExport(id);break;
     case 'backup-restore':openModal({type:'backup-open'});break;
     case 'backup-pick':modal=null;validateSample(id);break;
     case 'backup-review':openModal({type:'backup-confirm'});break;
     case 'backup-replace':modal=null;runRestore();break;
-    case 'backup-retry':runRestore();break;
-    case 'backup-cancel':backupReset();render();focusBackup('backup-restore');break;
+    case 'backup-retry':acknowledgeRestore();runRestore();break;
+    case 'backup-cancel':if(restore.state==='finished')acknowledgeRestore();backupReset();render();focusBackup('backup-restore');break;
     case 'backup-done':backupDone();break;
+    case 'backup-ask-notifications':openModal({type:'backup-permission'});break;
+    case 'backup-permission':answerNotificationRequest(id==='allow');break;
+    case 'sim-recreate':recreateActivity();break;
     default:return false;
   }
   return true;
@@ -1609,7 +1730,7 @@ const tips={
   edit:'Drag a subtask by its handle to reorder it, or tap the handle for Move up and Move down. The trash button removes it, and Undo restores it in place.',
   repeat:'Try Monday, Wednesday and Friday with the planned day empty, then end it after 4 occurrences.',profile:'Open Lists, completion history, or tasks left in earlier weeks.',inbox:'Capture a task here and assign it to a week later.',lists:'Manage lists and reusable checklist templates.',list:'Use the row menu for item actions.',import:'Choose task titles to copy into this list.',history:'Open a completed task to see its details.',review:'Select unfinished tasks and move them into a week together.',
   goals:'Create a numeric goal (such as 50 km) or a goal that counts completed linked tasks.',goal:'Link task opens the search, empty until you type or filter: try “stretch” (linked to Run 50 km, so linking it asks first) or “счетоводител”. Only completed linked tasks count, and Unlink keeps the task.',
-  backup:'Export opens a stand-in for the Save screen. Restore offers sample files: try a valid one for the preview, confirmation and result, or a problem file for its message. All backup copy is an agent default pending owner review.'
+  backup:'Export opens a stand-in for the Save screen, with simulated failures. Restore offers sample files: a backup shows the preview, confirmation and result; the simulated ones show a slow restore (try Recreate the activity while it runs), a failed write with Try again, pending reminders, and Dayflow closing after the restore; problem files show their messages. Reload the page to relaunch Dayflow. The reminder-update line and “Backup restored” are owner-approved; the rest is an agent default.'
 };
 function render(keepScroll=false){
   const body=$('body'), offset=keepScroll?body.scrollTop:page==='search'?search.scroll:0;
@@ -1641,9 +1762,10 @@ function render(keepScroll=false){
   else if(page==='detail')footer=action('edit','Edit task','Edit task','pill primary');
   else if(page==='backup')footer=backupFooter();
   else if(page==='editor')footer=action('cancel','Cancel','Cancel','pill')+action('save','Save','Save','pill primary');
-  $('actions').className=footer&&!hasTabs?'footer':'';$('actions').innerHTML=footer;body.scrollTop=offset;
+  $('actions').className=footer&&!hasTabs?'footer'+(page==='backup'?' backup-footer':''):'';$('actions').innerHTML=footer;body.scrollTop=offset;
   guideKey=page==='editor'?more&&draft.repeat==='Weekly'?'repeat':editingId?'edit':'new':page;
   $('guide').textContent=tips[guideKey]||tips.detail;
+  $('sim-recreate').hidden=page!=='backup';
   $('shortcuts').innerHTML=startScreens.map(([k,label,ic])=>action('jump',label,icon(ic)+label,'','data-to="'+k+'" '+(k===guideKey?'aria-current="page"':''))).join('');
   const removed=page==='editor'&&draft.mode==='subtasks'&&removedSubtasks.at(-1);
   // The details Undo bar ends when details closes or shows another task.
@@ -1758,7 +1880,8 @@ function removeTask(id=editingId,scope='one'){
   persist();endDraft();show(['weekly','search'].includes(page)?page:origin);notice('Task deleted');
 }
 function jump(dest){
-  if(backupLocked())return;
+  // While a restore runs or its result waits for Done, the Backup page stays in front.
+  if(restoreActive())return;
   if(page==='editor'&&JSON.stringify(draft)!==before){openModal({type:'discard',jump:dest});return}
   endDraft();week=current;tab='weekly';origin='weekly';show('weekly');
   if(dest==='weekly')return;
@@ -1782,7 +1905,7 @@ function confirmModal(){
   if(m.type==='switch'){commit(true);return}
   if(m.type==='delete'){removeTask(m.taskId);return}
   if(m.type==='discard'){discard();if(m.jump)jump(m.jump);return}
-  if(m.type==='reset'){endDraft();db=seed();db.lists=defaultLists();reviewSelection.clear();listId=null;inboxDoneOpen=false;prefs.showCompleted=true;collapsed.clear();savePrefs();persist();expanded={};active=null;week=current;show('weekly')}
+  if(m.type==='reset'){endDraft();write(restoreMarkerKey,null);db=seed();db.lists=defaultLists();reviewSelection.clear();listId=null;inboxDoneOpen=false;prefs.showCompleted=true;collapsed.clear();savePrefs();persist();expanded={};active=null;week=current;show('weekly')}
 }
 function openWeek(purpose,props={}){
   const chosen=purpose==='editor'?(draft.week||week):purpose==='browse'?week:purpose==='filter'?(searchFor(props.parent).sched.week||week):current;
@@ -2095,7 +2218,7 @@ function handleFlowAction(a,id,b=null){
     case 'reminder-date':openCalendar('reminder',draft.reminder.slice(0,10)||draft.due);break;
     case 'reminder-clear':changeSetting(()=>draft.reminder='');break;
     case 'access-notifications':case 'access-exact':openModal({type:'access',setting:a==='access-exact'?'exact':'notifications'});break;
-    case 'access-allow':reminderAccess[m.setting]=true;modal=null;render(true);break;
+    case 'access-allow':reminderAccess[m.setting]=true;if(m.setting==='notifications')reminderAccess.asked=true;modal=null;render(true);break;
     case 'pick-day':m.selected=id;renderModal();break;
     case 'date-apply':
       if(m.purpose==='conflict')applyMove(m.parent,'date',m.selected);
@@ -2355,6 +2478,7 @@ document.addEventListener('click',e=>{
 // Cancel, Esc or a tap outside: back to the parent sheet (the link sheet keeps its search and scroll), else closed.
 function dismissFlow(){
   if(modal?.type==='backup-save'||modal?.type==='backup-open'){backupPickerCancelled();return}
+  if(modal?.type==='backup-permission'){answerNotificationRequest(false);return}
   if(modal?.type==='goal-form'){closeGoalForm();return}
   if(modal?.parent?.type==='goal-link'){const from=modal;openLinkSheet(from.parent,from.type==='goal-replace'?from.taskId:'filter');return}
   if(modal?.parent){openModal(modal.parent);return}
@@ -2370,7 +2494,7 @@ document.addEventListener('click',e=>{
   if(handleFlowAction(a,id,b))return;
   switch(a){
     case 'jump':jump(b.dataset.to);break;
-    case 'reset':if(!backupLocked())openModal({type:'reset'});break;
+    case 'reset':if(!restoreActive())openModal({type:'reset'});break;
     case 'browse-week':openWeek('browse');break;
     case 'prev':case 'next':switchWeek(addDays(week,a==='next'?7:-7));break;
     case 'group':
@@ -2529,6 +2653,12 @@ function restoreDraft(cached){
   if(editingFrom==='detail'&&!taskById(active))editingFrom=origin==='detail'?'weekly':origin;
   return true;
 }
+// A restore that committed but whose reminder update had not finished (it failed, or Dayflow closed first) is finished
+// at this start, and the planner says so once ("Backup restored", owner Q3). In the same session it stays silent.
+const restoredOnStart=!!read(restoreMarkerKey);
+if(restoredOnStart)write(restoreMarkerKey,null);
 restoreDraft(read(draftKey));
+if(restoredOnStart)toast={message:'Backup restored',target:null};
 render();
+if(restoredOnStart)announce('Backup restored');
 </script></body></html>
