@@ -90,14 +90,17 @@ rebuilds them with the app's own key function.
   with a version 2 key (for example `goalId`) is rejected, and every version 2 section and field is mandatory in a
   version 2 file. A version 1 file is then upgraded (`upgradeV1`): the six default categories (seeded ids, names,
   icons and order, timestamped with the file's `createdAt`), no collapsed categories, no preferences, no goals and
-  no goal links. The registry is `BackupSection` (`requiredSince`).
+  no goal links. The registry is `BackupSection` (`requiredSince`). The search keys are rebuilt on restore for every
+  file (see "Derived columns" above), so an upgraded file needs no key. **A malformed version 2 file is never
+  defaulted:** a missing section or key, a quoted number or an unknown key rejects the file; only a genuine version 1
+  file is upgraded.
 - **Validation rejects exactly what the app's read paths would fail on, and nothing more**, so any database the app
   can read restores and nothing restores that it cannot read. It reuses the app's own mapping functions. Checked:
   ids non-blank and unique per section; the database's own uniqueness rules ((series, occurrence date), one item per
   linked task, one trip per list, draft id 1); hard links (task to series with an occurrence date, subtask to task,
   series subtask to series, list item to list, task and series to category, task to goal, collapsed category to
   category, draft items to a draft row); the catalog (at least one category, non-blank names, names unique by the
-  app's name key, so a Cyrillic case variant is a duplicate); preferences (only backed-up keys, `true`/`false`);
+  app's name key, so a Cyrillic case variant is a duplicate); preferences (only backed-up keys, `true`/`false`; the internal `backup.pending_restore` key inside a file is rejected);
   goals (known kind, non-blank name, target 0.01 to 999,999,999.99, a whole-number target for `linked_tasks`, current
   0 to the maximum, unit null or non-blank); task values the task read parses (category, content mode and
   priority ids, the week, planned day and, in a series, occurrence dates, the reminder `yyyy-MM-ddTHH:mm` and the
@@ -111,6 +114,15 @@ rebuilds them with the app's own key function.
   orphan trip rows),
   delivery marks for tasks not in the file or with unreadable values (the device record skips them and the next
   reminder check prunes the rest) and text lengths.
+- **Hard and soft references** (owner answer (this task, questions/001): hard references → Reject; D-149). A hard
+  reference is one the app itself guarantees with an existence check plus a cascade or reassignment on delete. Hard: a
+  task's or series' category and a task's goal (checked against the file's own catalog and goals, never this
+  installation), a collapsed category, a task to its series, a subtask to its task, a series subtask to its series, and
+  a list item to its list. A broken hard reference rejects the file as "dangling reference" and nothing is written.
+  Soft references are restored unchanged: the draft's category, initial category, goal, target task, new task,
+  conversion ids and list, `listItems.linkedTaskId`, template provenance, orphan trip rows and delivered marks for
+  tasks not in the file. The export checks itself the same way (see Version rule), so Dayflow never writes a file it
+  would refuse.
 
 ## Version rule
 
@@ -121,6 +133,23 @@ rebuilds them with the app's own key function.
   functions (`upgradeV1`) before validation.
 - An export is decoded and validated again before it is written; a database that would not restore is refused
   ("unrestorable") and nothing is written.
+- **Compatibility policy (D-146).** Version 2 is final. Version 1 files made by the provisional build stay restorable
+  through the explicit v1 → v2 upgrade. The two committed fixtures are the promise: a change that stops either from
+  restoring is a defect, or needs a new format version and an explicit owner decision. `provisional` is informational
+  on read.
+
+## Fixtures
+
+Both live in `apps/mobile/composeApp/src/androidHostTest/resources/backup/` and are marked `-text` in `.gitattributes`
+so checkouts are byte-exact.
+
+- `provisional-v1-populated.json`: the legacy version 1 file. `LegacyV1FixtureCompatibilityTest` checks that it
+  upgrades to the six default categories and no goals, validates and restores.
+- `backup-v2-populated.json` (SHA-256 `7e2208a470c6254514de24876172221a7f18166ab0fb345755619fad0e868ce0` over its raw
+  bytes): populated tasks, three repeat kinds, subtasks, reminders, lists with a legacy trip, categories, goals of
+  every kind and a draft. `BackupV2FixtureTest` pins the hash, checks that the encoder reproduces the bytes, decodes
+  it, validates it, restores it row for row and reads it back through search and goal progress.
+  Regenerate only on purpose with `DAYFLOW_WRITE_BACKUP_FIXTURE=1`.
 
 ## Integrity and its limits
 
@@ -130,21 +159,52 @@ rebuilds them with the app's own key function.
 
 ## Restore
 
-- The whole file is read, decoded and validated before anything is written; the preview shows its counts and the
-  restore needs explicit confirmation.
-- The replacement is one database transaction: every table is emptied, the backup's rows are inserted, a
-  pending-restore marker is written and every table's count is checked. Repository writes that started before the
-  restore are rejected after it (the data epoch advances when the restore commits). Any failure inside the transaction rolls everything back, and after process death the
-  next start recovers the previous data. Once confirmed, a restore is not cancelled part-way: it ends fully replaced
-  or unchanged. There is no merge.
-- The delivered-mark record becomes, per task, the value equal to the restored task's reminder, otherwise this
-  device's value, otherwise the backup's. The reminder check then runs without delivering missed reminders: restored
-  future reminders are scheduled once and restored passed reminders this device never scheduled are not posted.
-- The reminder work after the commit is journaled. If it does not finish (the process dies, or it fails), the next
-  reminder check, alarm or boot finishes it and the planner shows a one-time "Backup restored" notice; a failure is
-  retried on the next check.
+- The whole file is read, decoded and validated before anything is written; the preview shows its counts beside this
+  device's current counts, and the restore needs explicit confirmation. There is no merge. Once confirmed, a restore is
+  not cancelled part-way: it ends fully replaced or unchanged.
+- **One restore at a time.** A `RestoreCoordinator` moves `Idle → Restoring → Finished → Idle`. The Backup screen stays
+  in front until the user acknowledges the result, so a recreated activity comes back on Restoring or on the result.
+- **Commit sequence**, under the reminder reconciler's mutex:
+  1. Finish any earlier pending restore, then write the journal `{restoreId, delivered marks}`
+     (SharedPreferences `app.dayflow.backup.restore_journal`, written with `commit()`).
+  2. `RoomBackupStore.replaceAll` runs one immediate write transaction: empty every table, insert the backup's rows
+     (rebuilding the derived keys), write the **pending-restore marker** (`backup.pending_restore` in
+     `app_preferences`, inside the same transaction), and check every table's count. Any failure rolls everything back,
+     clears the journal and leaves the data and the epoch unchanged. After process death before the commit, the next
+     start has the previous data.
+  3. Still holding the writer connection, the **data epoch** advances.
+  4. The reminder work runs (below), then the marker and the journal are cleared. The result carries
+     `ReminderSync.Done` or `ReminderSync.Pending`.
+- **How an old write is kept from overwriting restored data.** A write that may carry pre-restore state (the planner's
+  debounced draft, edits, preference writes, and the Lists, Goals and Categories writes) is launched with the epoch it
+  started under. Every repository write helper compares it inside its own write transaction and throws
+  `DataSupersededException` (a `CancellationException`, so the view model ends the launch silently) without writing.
+  SQLite has one writer: a write already in flight commits before the restore and is then replaced, and a write that
+  starts later sees the new epoch. Writes with no epoch (the reminder reconciler, receivers, occurrence generation, the
+  restore itself) are never rejected. This is why a recreated planner, including after the activity is destroyed during
+  a restore, cannot write the pre-restore draft back.
+- **Reminders (`ReminderSync`).** The delivered-mark record becomes, per task, the value equal to the restored task's
+  reminder, otherwise this device's value, otherwise the backup's. A `DataChanged` reminder check then runs without
+  delivering missed reminders: the old alarms are cancelled using the kept scheduled record, notifications of tasks
+  that no longer exist are cancelled, restored future reminders are scheduled once, and restored passed reminders this
+  device never scheduled are not posted.
+- **Recovery after process death.** If the process ends after the commit, the marker is still in the database. The
+  next reminder check (app start, resume, boot, data change or alarm delivery) first reads the journal for that id,
+  merges the delivered marks, runs the reminder check, clears the marker and the journal, and raises a one-time
+  "Backup restored" notice that the planner shows once. If the journal is missing, the merge is skipped. A journal
+  without a marker never committed and is discarded. If the reminder work fails, the marker stays and the next check
+  retries; the screen shows "Data restored. Reminders will update the next time Dayflow opens."
+  (`ReminderSync.Pending`, never "failed"). The notice is not raised for a restore that finished in the same process.
+- **Export checks.** An export over the 20 MiB restore limit is refused first; otherwise the encoded export is decoded
+  and validated again in memory before anything is written. A database that would not restore is refused as
+  "unrestorable" and nothing is written.
+- **Result of a restore.** `BackupController.restore` finishes the coordinator in a `finally`: the result is
+  `Restored` once the commit happened (with `ReminderSync.Pending` if anything after it threw), and `Failed` only when
+  nothing was committed. A notification-access read that throws counts as access off. The reminder work and the
+  delivered-mark read run off the main thread.
 - If notifications are off while the restored data has an unfinished task with a future reminder or an active series
-  reminder template, the result says "restored, notifications unavailable"; that is never a failed import.
+  reminder template, the result says "restored, notifications unavailable"; that is never a failed import. A separate line says
+  reminders may arrive up to an hour late while exact alarms are off.
 
 ## Known limitations
 
@@ -155,8 +215,18 @@ rebuilds them with the app's own key function.
 - If a write fails part-way, the chosen file may hold partial content. The export reads the file back and reports a
   failure unless it holds exactly the written bytes.
 - An export whose file would exceed the 20 MiB restore limit is refused before anything is written; the empty file the save picker already created stays where the user chose to save it.
-- If the activity is destroyed (not a configuration change, for example with "Don't keep activities") while Restoring,
-  a newly created planner may reload the pre-restore task draft and write it back after the restore.
+- A database left with a dangling hard reference by something other than Dayflow (an adb edit, an OS restore) cannot
+  be exported: it is refused as "unrestorable" with the validator's detail, and never fails silently (P-54).
+- If the restore journal is lost (SharedPreferences unwritable, or an OS restore brings back a journal without its
+  marker), the delivered-mark merge is skipped, and a restored reminder already delivered on the source device within
+  the last 24 hours could be posted again after a boot (the window is `ReminderReconciler`'s 24-hour rule) (P-54).
+- Delivered marks for tasks not in the file are pruned by the next reminder check.
+- The source manifest declares neither `allowBackup` nor data-extraction rules, so Android's default Auto Backup
+  applies and may copy the database, the reminder records, the journal and the notice file; a journal restored without
+  its marker is discarded on the first check (P-54).
+- A process that ends while the result waits for Done loses only the in-memory result. The restored draft is in the
+  database and opens through the normal start.
+- Device verification passed for what ran (emulator walkthrough on a dedicated API 36 emulator; `BackupRestoreAcceptanceTest` 4 of 4). Not performed: spoken TalkBack, cloud document providers, Bulgarian typing on a device and a provider I/O failure (host-tested).
 
 ## Recovering your data
 
@@ -167,4 +237,6 @@ rebuilds them with the app's own key function.
    replaced, including any unsaved task draft.
 3. Notification and alarm permissions are not in the backup. If "Data restored" asks you to allow notifications, or
    says "Notifications are off for Dayflow, so reminders won't appear.", allow them so reminders appear.
+   If "Data restored. Reminders will update the next time Dayflow opens." shows, open Dayflow again; the update is
+   finished then and "Backup restored" shows once.
 4. If the file is reported damaged or incomplete, copy it again from where you kept it, or use an older backup.

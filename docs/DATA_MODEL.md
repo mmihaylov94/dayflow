@@ -211,30 +211,34 @@ Tasks, series and editor drafts keep `category_id` as a text reference with no f
 
 ## Backup and restore (v2 section 5)
 
-The manual backup ([BACKUP_FORMAT.md](BACKUP_FORMAT.md), provisional format version 1) covers all persisted data,
-copied row for row:
+The manual backup ([BACKUP_FORMAT.md](BACKUP_FORMAT.md), final format version 2) covers all persisted data, copied row
+for row:
 
-- **Room schema v11, every table:** `tasks` (including completion history), `task_series` (including
+- **Room schema v13, all 15 tables:** `tasks` (including completion history and `goal_id`), `task_series` (including
   `generated_through` and `end_count`), `task_checklist_items`, `series_checklist_items`, `lists`, `list_items`, the
-  retained trip tables `checklist_trips` and `checklist_trip_items` (C-2), and `editor_draft` with
-  `editor_draft_items` and `editor_draft_removed_items`.
+  retained trip tables `checklist_trips` and `checklist_trip_items` (C-2), `editor_draft` with `editor_draft_items`
+  and `editor_draft_removed_items`, `categories`, `collapsed_categories`, `app_preferences` and `goals`.
+- **`app_preferences`:** only the allow-listed key `show_completed` is exported. The key `backup.pending_restore` also
+  lives in this table, but it is **internal restore bookkeeping, not a user preference**: the restore writes it in its
+  own transaction, the reminder recovery clears it, and it is never exported (a file that contains it is rejected).
 - **SharedPreferences:** the delivered-reminder record (`app.dayflow.reminders.delivered`).
 
 Excluded: the scheduled-alarm record (`app.dayflow.reminders.scheduled`, device alarm state kept so the post-restore
-check can cancel this device's old alarms), permission-request bookkeeping (`app.dayflow.permissions`), alarms,
-notifications, permissions, in-memory screen state and derived values. Categories are the fixed catalog in code, and
-visibility preferences and goals are not persisted yet, so there is nothing of theirs to back up until sections 3 and
-4 define them.
+check can cancel this device's old alarms), permission-request bookkeeping (`app.dayflow.permissions`), the restore
+journal (`app.dayflow.backup.restore_journal`) and the one-time notice (`app.dayflow.backup.notice`), alarms,
+notifications, permissions, in-memory screen state and derived values (the search and category name keys are rebuilt on
+restore).
 
-**No schema change.** `BackupDao` (whole-table SELECT, DELETE, INSERT without replace, and counts) and
-`DayflowDatabase.backupDao()` add statements only; a DAO is not part of the exported schema, so the version stays 11
-and `11.json` and its identity hash are unchanged. `RoomBackupStore` reads all tables in one read transaction and
-replaces them in one immediate write transaction (delete all, insert all, check every table's count), so a failure rolls back to the
-previous data (a confirmed restore is not cancelled part-way). Validation before the write rejects exactly the stored values the read mappers
-(`TaskMapping`, occurrence generation) would throw on, reusing those functions, and nothing more (see
-[BACKUP_FORMAT.md](BACKUP_FORMAT.md#strictness)); hard links (task to series, subtask to task, series subtask to series, list item to list) must resolve, while soft
-links (`list_items.linked_task_id`, template provenance, the draft's task and conversion ids, orphan trip rows) restore
-unchanged.
+**No schema change.** `BackupDao` (whole-table SELECT, DELETE, INSERT without replace, counts, and the marker and
+preference statements) and `DayflowDatabase.backupDao()` add statements only; a DAO is not part of the exported schema,
+so the version stays 13 and `13.json` and its identity hash are unchanged. `RoomBackupStore` reads all tables in one
+read transaction and replaces them in one immediate write transaction (delete all, insert all, write the marker,
+check every table's count), so a failure rolls back to the previous data (a confirmed restore is not cancelled
+part-way). Validation before the write rejects exactly the stored values the read mappers (`TaskMapping`, occurrence
+generation) would throw on, reusing those functions, and nothing more (see
+[BACKUP_FORMAT.md](BACKUP_FORMAT.md#strictness)). Hard references (task or series to category, task to goal, collapsed
+category, task to series, subtask to task, series subtask to series, list item to list) must resolve; soft references
+(`list_items.linked_task_id`, template provenance, the draft's ids, orphan trip rows) restore unchanged.
 
 ## Migration policy
 

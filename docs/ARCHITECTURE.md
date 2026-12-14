@@ -113,7 +113,7 @@ Pure rules live in shared code (`task/Reminder.kt`): wall-clock resolution with 
 
 | Piece | Role |
 | --- | --- |
-| `ReminderReconciler` | One mutex. `reconcile(reason)` generates occurrences through today + 14 days for series with a reminder template only, plans, cancels and sets alarms, replaces the scheduled record (a passed reminder that may still fire stays in it, alarm untouched, until delivered, cancelled or more than 24 hours late), delivers missed reminders for Boot, TimeZoneChanged and TimeChanged only (a passed reminder posts only for an unfinished task not reopened after the reminder time, `Task.reopenedAt`; edits and moves do not suppress it), cancels notifications of finished or deleted tasks and of tasks whose reminder value changed (other tasks' notifications are left alone; this runs after missed reminders are posted, against a fresh read of the delivered record), and sets or cancels the daily wake. `deliverFromAlarm(id, value)` checks, posts, marks delivered and reconciles under the same mutex. For backup (v2 section 5): `deliveredSnapshot()` reads the delivered record under the mutex, `replaceData(restoredDelivered, commit)` runs a restore's commit and then, non-cancellably, the delivered-mark merge and a check under the same mutex, and `expectsReminders()` says whether the data wants notifications. |
+| `ReminderReconciler` | One mutex. `reconcile(reason)` generates occurrences through today + 14 days for series with a reminder template only, plans, cancels and sets alarms, replaces the scheduled record (a passed reminder that may still fire stays in it, alarm untouched, until delivered, cancelled or more than 24 hours late), delivers missed reminders for Boot, TimeZoneChanged and TimeChanged only (a passed reminder posts only for an unfinished task not reopened after the reminder time, `Task.reopenedAt`; edits and moves do not suppress it), cancels notifications of finished or deleted tasks and of tasks whose reminder value changed (other tasks' notifications are left alone; this runs after missed reminders are posted, against a fresh read of the delivered record), and sets or cancels the daily wake. `deliverFromAlarm(id, value)` checks, posts, marks delivered and reconciles under the same mutex. For backup (v2 section 5): `deliveredSnapshot()` reads the delivered record under the mutex, `replaceData(restoreId, restoredDelivered, commit)` journals, runs a restore's commit and then, non-cancellably, the delivered-mark merge and a check under the same mutex (the pending-restore marker is also recovered at the start of `reconcile` and `deliverFromAlarm`), and `expectsReminders()` says whether the data wants notifications. |
 | `ScheduledReminderStore` | SharedPreferences maps of scheduled and delivered values, written with `commit()`. |
 | `ReminderAlarms` | One immutable `PendingIntent` per task (`dayflow-reminder://task/{id}`) and one for the daily wake (`dayflow-reminder://daily`); `setExactAndAllowWhileIdle` when allowed, otherwise `setAndAllowWhileIdle` (also the fallback on `SecurityException`). |
 | `ReminderAlarmReceiver` | Not exported. Alarm and daily-wake actions run in `goAsync`. |
@@ -125,7 +125,7 @@ Pure rules live in shared code (`task/Reminder.kt`): wall-clock resolution with 
 
 ### Backup storage and reminders (v2 section 5)
 
-The manual backup ([format](BACKUP_FORMAT.md), provisional) keeps the format, codec, validation and use cases in shared
+The manual backup ([format](BACKUP_FORMAT.md), final version 2) keeps the format, codec, validation and use cases in shared
 code and only file access, hashing and reminders in Android code.
 
 - **Shared (`commonMain/.../backup`).** `BackupFormat` (id, version range, 20 MiB cap, `BackupSection` registry),
@@ -133,24 +133,41 @@ code and only file access, hashing and reminders in Android code.
   (kotlinx-serialization-json with a strict configuration plus an exact key and JSON type check against the serial
   descriptors, the payload SHA-256 and the counts check), `validateBackup` (rejects exactly what the read mappers throw on),
   `BackupProblem`, and `BackupController`, which implements `BackupActions` (`export`, `load`, `restore`,
-  `takeUnreportedRestore`) on the seams `BackupStore`, `BackupFileIo`, `BackupDigest` and `BackupPlatform`.
+  `restore`) on the seams `BackupStore`, `BackupFileIo`, `BackupDigest` and `BackupPlatform`.
   `BackupFileHandle`, `BackupFilePicker` and `BackupFileResult` are the picker seams the app supplies.
 - **Storage (`commonMain/.../data`).** `BackupDao` and `RoomBackupStore` (in `DayflowStorage.backup`). The snapshot
   is one deferred read transaction; the restore is one immediate write transaction (delete every table, insert,
   check every table's count), so any exception inside it rolls back and process death leaves the previous data;
   cancelling the caller does not interrupt a running transaction, which then commits as a whole.
   Room's invalidation tracker refreshes every observer once after the commit, and the shared database instance stays
-  open. A `RestoreFaultInjector` test seam sits inside the transaction. No schema change (still version 11).
-- **Restore order.** `BackupController.load` reads (bounded), decodes and validates on `Dispatchers.Default`, outside
-  the reminder lock. `restore` runs non-cancellably once confirmed: `ReminderBackupPlatform.replaceData` calls
-  `ReminderReconciler.replaceData`, which holds the reconciler mutex across the commit, the delivered-mark merge
-  (per task: the value equal to the restored reminder, else the device's, else the backup's) and a
-  `ReconcileReason.DataChanged` check, so no alarm delivery interleaves and no missed reminder is posted. The
-  scheduled record is kept, so the check cancels the old alarms. A check failure after the commit is logged and the
-  restore is still reported as restored; the next data-change, resume or boot check retries. The
-  "notifications unavailable" flag is decided after the commit from `expectsReminders()` and the notification
-  access the caller passes. If the caller is cancelled during a restore, the outcome is kept for
-  `takeUnreportedRestore()` and logged.
+  open. A `RestoreFaultInjector` test seam sits inside the transaction. No schema change (still version 13).
+- **Data epoch.** `data/DataEpoch.kt`: `DataEpochCounter` (one per `DayflowStorage`, exposed as `dataEpoch`, shared by
+  every repository and `RoomBackupStore`), the `DataEpoch(value)` coroutine context element and
+  `DataSupersededException` (a `CancellationException`). The first statement inside every write helper's immediate
+  transaction (`TaskRepository`, `ListRepository`, `CategoryRepository`, `GoalRepository`, `RoomPlannerPreferences`,
+  `RoomEditorDraftStore.save` and `clear`) is `epoch.requireCurrent()`: a write tagged with an older epoch throws and
+  writes nothing, and an untagged write always runs. `RoomBackupStore.replaceAll` advances the epoch right after its
+  commit while still holding the writer connection. `WriteHelperGateTest` scans the sources so a write cannot bypass
+  the check. ViewModels tag only leaf launches (`launchWrite`), never collectors.
+- **RestoreCoordinator.** In `backup/`, UI and navigation only: `RestoreState` (`Idle`, `Restoring(id)`,
+  `Finished(id, outcome)`), `begin()` (only from Idle), `finish`, `acknowledge` (true once, only for a restored
+  outcome) and `awaitNotRestoring()`. The outcome (`Restored(summary, notificationsUnavailable,
+  exactTimingUnavailable, reminderSync)` or `Failed`) lives in the coordinator until acknowledged, so it survives
+  recreation.
+- **Restore order and recovery.** `BackupController.load` reads (bounded), decodes and validates on
+  `Dispatchers.Default`, outside the reminder lock. `restore` runs non-cancellably once confirmed: `begin`, then
+  `ReminderBackupPlatform.replaceData`, then `finish` in a `finally`: `Restored` once the commit happened (with
+  `ReminderSync.Pending` if anything after it threw), `Failed` only when nothing was committed.
+  `ReminderBackupPlatform` runs the reminder work and `deliveredMarks` off the main thread. `ReminderReconciler.replaceData` holds the reconciler mutex: it
+  finishes any earlier pending restore, writes the `RestoreJournal` (SharedPreferences, `commit()`), runs the commit
+  (the marker `backup.pending_restore` is written inside the transaction), then merges the delivered marks (per task:
+  the value equal to the restored reminder, else the device's, else the backup's), runs an untagged `DataChanged`
+  check, clears marker and journal, and returns `ReminderSync`. The same recovery runs at the start of `reconcile` and
+  `deliverFromAlarm` when a marker exists (process death after the commit), so marks are merged before any missed
+  reminder is planned; a failure keeps the marker and surfaces as `ReminderSync.Pending` (`RecoveryPendingException`
+  inside the reconciler). A recovery that finishes a restore from an earlier process raises the `PostRestoreNotice`
+  (SharedPreferences, `commit()`). The "notifications unavailable" flag is decided after the commit from
+  `expectsReminders()` and the notification access the caller passes; an access read that throws counts as off.
 - **Android (`androidMain/.../backup`).** `AndroidBackupFileIo` opens SAF documents through the `ContentResolver` on
   `Dispatchers.IO` (`wt` to truncate, `w` fallback; reads at most the cap plus one byte); the controller reads the
   file back after writing and reports a failure unless it holds exactly the written bytes. `Sha256BackupDigest` uses
@@ -162,18 +179,25 @@ code and only file access, hashing and reminders in Android code.
   `isConfirming`, Restoring, Restored, RestoreFailed), a one-shot `BackupPickerRequest` (id, kind, suggested name)
   and the picker kind it is awaiting. `App` hands a request to the picker once and reports it launched; the host's
   `BackupFileResult` comes back through `App` and is handled once by id. A result of the other kind, with nothing
-  awaited, or for a phase already left, is ignored. `onShown()` takes `takeUnreportedRestore()`. `BackupText` holds
+  awaited, or for a phase already left, is ignored. The phase for a running or finished restore comes from `RestoreCoordinator.state`, so a recreated screen shows Restoring or the result. `BackupText` holds
   the copy and `BackupScreen` draws every phase, the confirmation dialog and the footer; the screen's
   notification notice reads the live `ReminderAccessController`.
-- **Planner hooks.** `BackupPlannerHooks` binds the restore to `WeeklyPlannerViewModel`: `quiesceDraftWrites()`
-  (raises a hold, finishes the draft write and clear jobs) runs before `restore`; `onDataReplaced()` clears the
-  editor, details, dialogs, pending sets and per-session choices and prepares occurrences again;
-  `onRestoreFailed()` releases the hold; `onRestoreFinished()` (Done) shows Weekly on the current week, loads the
-  stored draft and then releases the hold. While held, `navigate` returns early and `openTaskFromReminder` waits.
-  `PlannerDestination.Backup` belongs to the Profile tab and Back returns to Profile. Leaving it resets the backup
-  ViewModel, which drops a pending check or export result but never a running restore.
-- **Android host.** `DayflowApplication.backupController` is process-wide, so a restore outlives the screen and
-  keeps its outcome. `MainActivity` registers `CreateDocument(MIME_TYPE)` and `OpenDocument` launchers, numbers
+- **Planner and the epoch.** `WeeklyPlannerViewModel` launches every write through `launchWrite`, tagged with its
+  `viewEpoch`, and collects `dataEpoch`. On a new epoch (`adoptEpoch`) it cancels and joins the pending draft write and
+  clear, resets its transient state (including closing the category chooser and reloading the goal choices), forgets the
+  last written draft, adopts the epoch and prepares occurrences again. A planner created during a restore waits for it
+  before loading the stored draft and skips the load when a result is showing. Done (`onRestoreFinished`) acknowledges
+  the result, shows Weekly on the current week, reloads the draft once and then opens a queued reminder tap. Navigation
+  is ignored while a restore is active. `ListsViewModel`, `GoalsViewModel` and `CategoriesViewModel` tag their writes
+  the same way and reset their transient state on a new epoch. The planner shows the one-time
+  `PlannerMessage.BackupRestored` from `PostRestoreNotice` and consumes it. `PlannerDestination.Backup` belongs to the
+  Profile tab and Back returns to Profile; while a restore is not Idle, `App` forces the Backup destination. Leaving it
+  resets the backup ViewModel, which drops a pending check or export result but never a running restore.
+- **Android host.** `DayflowApplication` builds the process-wide `backupController`, `restoreCoordinator` (over
+  `storage.dataEpoch`) and `postRestoreNotice`, and gives the reconciler the `SharedPreferencesRestoreJournal` and the
+  notice, so a restore outlives the screen and keeps its outcome. `RestoreJournal` and
+  `SharedPreferencesPostRestoreNotice` are device-local and never exported. `MainActivity` keeps a queued reminder tap
+  in saved state. It registers `CreateDocument(MIME_TYPE)` and `OpenDocument` launchers, numbers
   each answer (the counter is in saved state), turns `ActivityNotFoundException` into a cancelled answer and passes
   the controller, the picker and the latest answer to `App`.
 - **Dependency.** `org.jetbrains.kotlinx:kotlinx-serialization-json` 1.13.0 in `commonMain` and the Kotlin
@@ -198,9 +222,9 @@ apps/mobile/
                        #   app/dayflow/theme: DayflowTheme (Material colour scheme plus header roles via LocalDayflowColors, named text styles)
                        #   app/dayflow/lists: list and item models, the Checklist template model, results and validation; lists/ui: ListsViewModel, screens, row builders and texts
                        #   app/dayflow/goals: goal model, amounts, progress and validation; goals/ui: GoalsViewModel, screens, the link sheet (on section 3's search) and texts
-                       #   app/dayflow/backup: backup format, snapshot records, codec, validation, problems, BackupController and platform seams; backup/ui: BackupViewModel, BackupScreen and texts
+                       #   app/dayflow/backup: backup format, snapshot records, codec, validation, the v1 upgrade, problems, BackupController, RestoreCoordinator, PostRestoreNotice and platform seams (data/DataEpoch.kt holds the write epoch); backup/ui: BackupViewModel, BackupScreen and texts
       commonTest/      # Shared behavior tests (compiled as Android host tests)
-      androidMain/     # Android database factory (driver, app-private file), createDayflowStorage, createTaskRepository, the reminder runtime, backup file I/O, SHA-256 and ReminderBackupPlatform, TimeFormat.android, WeekdayNames.android, WeekRangeFormat.android and TaskDateFormat.android
+      androidMain/     # Android database factory (driver, app-private file), createDayflowStorage, createTaskRepository, the reminder runtime, backup file I/O, SHA-256, ReminderBackupPlatform, the restore journal and the post-restore notice store, TimeFormat.android, WeekdayNames.android, WeekRangeFormat.android and TaskDateFormat.android
       androidHostTest/ # Robolectric tests against real Room/SQLite, the reminder receivers and reconciler, and the worked-example integration test; robolectric.properties pins SDK 36
       androidDeviceTest/ # Test-only instrumented acceptance tests (test host activity, FakeTaskOperations); compiled by build, run manually
   androidApp/          # Android application: DayflowApplication, MainActivity, manifest, app resources
