@@ -8,6 +8,9 @@ import androidx.lifecycle.viewModelScope
 import app.dayflow.data.CategoryOperations
 import app.dayflow.data.EditorDraft
 import app.dayflow.data.EditorDraftStore
+import app.dayflow.data.GoalOperations
+import app.dayflow.goals.GoalChoice
+import app.dayflow.goals.GoalId
 import app.dayflow.data.EditorDraftTab
 import app.dayflow.data.EditorReturn
 import app.dayflow.data.PlannerPreferences
@@ -120,6 +123,10 @@ import kotlin.time.Duration.Companion.milliseconds
  * The category catalog ([categories], V2 section 3) is observed for the ViewModel's lifetime into
  * [WeeklyPlannerUiState.categories]; Weekly's groups follow it (catalog order, a trailing "Unknown category" group) and
  * are regrouped when it changes. [preferences] holds the persisted Show completed and collapse state.
+ *
+ * V2 section 4: [goals], when given, supplies the editor's Goal row choices ([WeeklyPlannerUiState.goalChoices]),
+ * observed for the ViewModel's lifetime; without it the row offers no goal. The Goals screen itself has its own
+ * ViewModel ([app.dayflow.goals.ui.GoalsViewModel]); the planner only records that it shows ([openGoals]).
  */
 class WeeklyPlannerViewModel(
     private val tasks: TaskOperations,
@@ -129,6 +136,7 @@ class WeeklyPlannerViewModel(
     private val categories: CategoryOperations,
     private val preferences: PlannerPreferences,
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val goals: GoalOperations? = null,
 ) : ViewModel(coroutineScope) {
 
     var uiState: WeeklyPlannerUiState by mutableStateOf(initialState())
@@ -219,6 +227,9 @@ class WeeklyPlannerViewModel(
 
     private var pendingCollapse: Map<CategoryId, Boolean> = emptyMap()
 
+    /** Whether the stored goals have been received ([observeGoalChoices]); a failed observation resets it. */
+    private var goalChoicesLoaded = false
+
     init {
         // The catalog first, so the first week emission already groups by it.
         observeCategories()
@@ -228,6 +239,7 @@ class WeeklyPlannerViewModel(
         observeInbox()
         observeReview(uiState.currentWeek)
         observeChecklistTemplates()
+        observeGoalChoices()
         prepare()
         restartMidnightTimer()
         restoreDraft()
@@ -336,6 +348,12 @@ class WeeklyPlannerViewModel(
     }
 
     /**
+     * The Profile page's "Goals" (V2 section 4): shows the Goals screen, drawn from the goals ViewModel's own state. Back
+     * returns to the Profile page, on the same week. Ignored while an editor or a dialog is open.
+     */
+    fun openGoals() = navigate(PlannerDestination.Goals)
+
+    /**
      * Back (toolbar or system) outside the editor (AC-TF10): an open week picker closes, keeping the week; the review,
      * the history and Lists' overview return to the Profile page; the Profile page returns to the last of Weekly and
      * Backlog ([WeeklyPlannerUiState.listTab]); the Backlog tab returns to Weekly. On Weekly it does nothing (the platform
@@ -357,7 +375,7 @@ class WeeklyPlannerViewModel(
             PlannerDestination.Inbox -> navigate(PlannerDestination.Week)
             PlannerDestination.Profile -> navigate(uiState.listTab.destination)
             PlannerDestination.Review, PlannerDestination.History, PlannerDestination.Lists,
-            PlannerDestination.Categories,
+            PlannerDestination.Categories, PlannerDestination.Goals,
             -> navigate(PlannerDestination.Profile)
             // Search opens only from Weekly or the Backlog, so it returns there (V2 section 3).
             PlannerDestination.Search -> navigate(uiState.listTab.destination)
@@ -1345,6 +1363,29 @@ class WeeklyPlannerViewModel(
      */
     fun clearDueDate() = updateFields { it.copy(dueDate = null, plannedTime = null) }
 
+    // Goal (V2 section 4)
+
+    /** The Goal row's Choose or Change: opens the goal chooser. Ignored while saving or deleting. */
+    fun openGoalChooser() {
+        val editor = uiState.editor ?: return
+        if (editor.isBusy) return
+        uiState = uiState.copy(editor = editor.copy(isChoosingGoal = true))
+    }
+
+    /**
+     * The chooser's choice: [goal], or no goal when null, for this task only (P-43); the chooser closes. A goal change
+     * alone never asks the save scope.
+     */
+    fun selectGoal(goal: GoalId?) {
+        val editor = uiState.editor ?: return
+        if (editor.isBusy) return
+        uiState = uiState.copy(editor = editor.copy(isChoosingGoal = false))
+        updateFields { it.copy(goalId = goal) }
+    }
+
+    /** Cancel, Back or tapping outside the goal chooser: closes it and keeps the goal. */
+    fun dismissGoalChooser() = updateEditor { it.copy(isChoosingGoal = false) }
+
     /** Priority: High, Medium or Low (V2 U3). A change on an occurrence asks the save scope, like the title. */
     fun selectPriority(priority: TaskPriority) = updateFields { it.copy(priority = priority) }
 
@@ -1568,7 +1609,7 @@ class WeeklyPlannerViewModel(
         if (editor.isBusy) return
         syncToday()
         val today = uiState.today
-        val draft = editor.toDraft()
+        val draft = editor.toDraft().withKnownGoal()
         if (takesReminderTemplateFromDraft(editor.task, draft, scope)) {
             // A split's window is measured only from its placement, never the unmoved deadline (F002 G1).
             val split = splitsRecurringSeries(editor.task, draft, scope)
@@ -2498,6 +2539,7 @@ class WeeklyPlannerViewModel(
             repeatEndKind = end.kind,
             repeatUntil = (end as? RepeatEnd.OnDate)?.date,
             repeatCountText = (end as? RepeatEnd.AfterCount)?.count?.toString() ?: "",
+            goalId = task.goalId,
         )
     }
 
@@ -2696,6 +2738,34 @@ class WeeklyPlannerViewModel(
                 uiState = uiState.copy(checklistTemplates = emptyList())
             }
         }
+    }
+
+    /** Keeps [WeeklyPlannerUiState.goalChoices] current; a failure leaves the choices empty (the editor shows None). */
+    private fun observeGoalChoices() {
+        val source = goals ?: return
+        viewModelScope.launch {
+            try {
+                source.observeGoals().collect { list ->
+                    goalChoicesLoaded = true
+                    uiState = uiState.copy(goalChoices = list.map { GoalChoice(it.goal.id, it.goal.name) })
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                goalChoicesLoaded = false
+                uiState = uiState.copy(goalChoices = emptyList())
+            }
+        }
+    }
+
+    /**
+     * [this] draft with no goal when its goal is known to be gone: the stored goals have loaded and do not include it (a
+     * goal deleted while the editor or its stored draft referred to it; the row shows "None", V2 section 4). While the
+     * goals are not loaded, or failed to load, the goal is sent as chosen; the repository stores none for a missing goal.
+     */
+    private fun TaskDraft.withKnownGoal(): TaskDraft {
+        val goal = goalId ?: return this
+        return if (goalChoicesLoaded && uiState.goalChoices.none { it.id == goal }) copy(goalId = null) else this
     }
 
     /** Resolves the open conflict with [choices] (added to those confirmed before) and moves again. */
@@ -3063,6 +3133,7 @@ class WeeklyPlannerViewModel(
             checklistPending = checklistPending,
             removedItems = if (checklistPending) emptyList() else editor.removedSubtasks,
             conversion = editor.conversion,
+            goalId = fields.goalId,
         )
     }
 
@@ -3077,6 +3148,7 @@ class WeeklyPlannerViewModel(
         // Search opens from Weekly or the Backlog; a restored draft returns there, not to Search (agent default).
         PlannerDestination.Search -> if (uiState.listTab == PlannerTab.Inbox) EditorReturn.INBOX else EditorReturn.WEEK
         PlannerDestination.Categories -> EditorReturn.PROFILE
+        PlannerDestination.Goals -> EditorReturn.GOALS
     }
 
     /**
@@ -3146,6 +3218,7 @@ class WeeklyPlannerViewModel(
             EditorReturn.REVIEW -> PlannerDestination.Review
             EditorReturn.HISTORY -> PlannerDestination.History
             EditorReturn.LISTS, EditorReturn.LIST_DETAIL -> PlannerDestination.Lists
+            EditorReturn.GOALS -> PlannerDestination.Goals
             EditorReturn.DETAIL, null -> tabDestination
         }
         setDestination(destination)
@@ -3164,6 +3237,7 @@ class WeeklyPlannerViewModel(
             contentMode = draft.contentMode,
             subtasks = draft.items,
             weekdays = draft.weekdays,
+            goalId = draft.goalId,
         ).withV2From(draft, task)
         if (task == null) {
             val toParent = draft.editorReturn == EditorReturn.DETAIL && parent != null

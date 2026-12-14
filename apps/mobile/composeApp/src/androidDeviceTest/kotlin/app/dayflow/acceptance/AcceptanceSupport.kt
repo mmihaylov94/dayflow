@@ -34,6 +34,7 @@ import app.dayflow.task.Category
 import app.dayflow.task.WeekStart
 import app.dayflow.testing.FakeCategoryOperations
 import app.dayflow.testing.FakeEditorDraftStore
+import app.dayflow.testing.FakeGoalOperations
 import app.dayflow.testing.FakeListOperations
 import app.dayflow.testing.FakePlannerPreferences
 import app.dayflow.testing.FakeTaskOperations
@@ -57,13 +58,15 @@ private const val POLL_INTERVAL_MS = 100L
 /**
  * Hosts the real root composable, ViewModel and screens around [fake], with Android's back handling as in MainActivity.
  * Setting up [fake] before this call is safe; afterwards, use [onFake]. [categories] (the default catalog, kept in step
- * with [fake]), [preferences] and [search] (over [fake]) can be passed in to set them up or inspect them.
+ * with [fake]), [preferences], [search] (over [fake]) and [goals] (over [fake]) can be passed in to set them up or
+ * inspect them.
  */
 fun AndroidComposeTestRule<*, AcceptanceHostActivity>.startApp(
     fake: FakeTaskOperations,
     categories: FakeCategoryOperations = FakeCategoryOperations(tasks = fake),
     preferences: FakePlannerPreferences = FakePlannerPreferences(),
     search: FakeTaskSearch = FakeTaskSearch(fake),
+    goals: FakeGoalOperations = FakeGoalOperations(tasks = fake),
 ) {
     logTargetSdk()
     setContent {
@@ -74,6 +77,7 @@ fun AndroidComposeTestRule<*, AcceptanceHostActivity>.startApp(
             categories = categories,
             preferences = preferences,
             search = search,
+            goals = goals,
             backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
         )
     }
@@ -307,11 +311,39 @@ fun ComposeTestRule.openEditorFromRow(title: String) {
     waitForIdle()
 }
 
-/** Opens the editor's More section (Week, Due date, Repeat, Reminder, Delete task), collapsed by default. */
+/**
+ * Opens the editor's More section (Week, Due date, Repeat, Reminder, Goal, Delete task), collapsed by default.
+ *
+ * The keyboard race (D023, E-1): a new editor focuses Title and asks for the keyboard, which can come up only after More
+ * has been scrolled into view. The keyboard then shrinks the form's viewport, so the More row is clipped (its visible
+ * bounds become empty or move under the keyboard) and the injected click lands outside it: More stays collapsed and the
+ * next `performScrollTo` on a More control finds no node. This was measured on this branch and on main (43592b4) with
+ * the same signature. So the keyboard is first let settle, and the click is checked against More's spoken state: when a
+ * click on a collapsed More left it collapsed, it missed, and it is repeated (at most [MORE_ATTEMPTS] clicks in all;
+ * then this fails with the state). A click that reached the row is never repeated, so More is never toggled back, and a
+ * call on an already expanded More still makes exactly one click, as before.
+ */
 fun ComposeTestRule.expandMore() {
-    onNodeWithText(PlannerText.MORE).performScrollTo().performClick()
-    waitForIdle()
+    val activity = (this as? AndroidComposeTestRule<*, *>)?.activity
+    val before = moreState()
+    for (attempt in 1..MORE_ATTEMPTS) {
+        activity?.awaitImeSettled(stableMs = 300)
+        waitForIdle()
+        onNodeWithText(PlannerText.MORE).performScrollTo().performClick()
+        waitForIdle()
+        val after = moreState()
+        if (before != PlannerText.COLLAPSED || after != PlannerText.COLLAPSED) return
+        Log.i(ACCEPTANCE_TAG, "expandMore: click $attempt missed the More row (still $after; IME visible=${activity?.imeVisible()})")
+    }
+    throw AssertionError("More stayed ${moreState()} after $MORE_ATTEMPTS clicks")
 }
+
+/** How many clicks [expandMore] makes at most on a collapsed More whose row the keyboard clipped. */
+private const val MORE_ATTEMPTS = 3
+
+/** The editor More row's spoken state: "Expanded" or "Collapsed". */
+private fun ComposeTestRule.moreState(): String? =
+    onNodeWithText(PlannerText.MORE).fetchSemanticsNode("More").config.getOrNull(SemanticsProperties.StateDescription)
 
 /**
  * In the open Dayflow date calendar: steps months with the next-month arrow (the previous-month arrow when [forward] is

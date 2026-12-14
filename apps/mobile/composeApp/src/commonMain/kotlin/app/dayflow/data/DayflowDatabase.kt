@@ -68,10 +68,19 @@ import androidx.sqlite.execSQL
  *   `app_preferences` (key-value planner preferences: `show_completed`); the search-key columns `tasks.title_key`
  *   (TEXT NOT NULL DEFAULT ''), `tasks.notes_key` (nullable) and `task_checklist_items.title_key` (TEXT NOT NULL DEFAULT
  *   ''); and the index `index_tasks_category_id`. Room generates the 11 -> 12 migration ([AutoMigration]) as
- *   `CREATE TABLE`, `ALTER TABLE ... ADD COLUMN` and `CREATE INDEX` statements only, so no table is rebuilt;
- *   [Migration11To12Spec] then seeds the six default categories in their v1 order and backfills every search key in
- *   Kotlin, in the migration's transaction. A new file is seeded by [DayflowDatabaseCallback]. `editor_draft` and
+ *   `CREATE TABLE`, `ALTER TABLE ... ADD COLUMN` and `CREATE INDEX` statements, and because `tasks` gains an index
+ *   as well as columns it rebuilds `tasks` in the migration's transaction, copying every version 11 column of every
+ *   row (corrected at the goals integration; this KDoc used to say no table is rebuilt); [Migration11To12Spec] then
+ *   seeds the six default categories in their v1 order and backfills every search key in Kotlin, in the migration's
+ *   transaction. A new file is seeded by [DayflowDatabaseCallback]. `editor_draft` and
  *   `task_series` are unchanged. Version 11 was published, so its schema is never changed in place.
+ * - Version 13 (v2 goals): the table `goals`, the nullable `tasks.goal_id` with its index `index_tasks_goal_id`, and the
+ *   nullable `editor_draft.goal_id`. Room generates the 12 -> 13 migration ([AutoMigration], no spec): `CREATE TABLE
+ *   goals` and `ALTER TABLE editor_draft ADD COLUMN goal_id`; because `tasks` gains an index as well as a column, Room
+ *   rebuilds `tasks` inside the migration's transaction (as in its 11 -> 12 step), copying every version 12 column of
+ *   every row, and recreates its indexes. No existing value changes, every task starts with no goal and a stored
+ *   version 12 draft reads as no goal. There is no data step, so categories and preferences are not seeded again.
+ *   Version 12 was published, so its schema is never changed in place.
  */
 @Database(
     entities = [
@@ -89,8 +98,9 @@ import androidx.sqlite.execSQL
         CategoryEntity::class,
         CollapsedCategoryEntity::class,
         AppPreferenceEntity::class,
+        GoalEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -104,6 +114,7 @@ import androidx.sqlite.execSQL
         AutoMigration(from = 9, to = 10),
         AutoMigration(from = 10, to = 11),
         AutoMigration(from = 11, to = 12, spec = Migration11To12Spec::class),
+        AutoMigration(from = 12, to = 13),
     ],
 )
 @ConstructedBy(DayflowDatabaseConstructor::class)
@@ -119,6 +130,8 @@ abstract class DayflowDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
 
     abstract fun preferencesDao(): PreferencesDao
+
+    abstract fun goalDao(): GoalDao
 }
 
 /**

@@ -150,9 +150,19 @@ class CategoriesSearchIntegrationTest {
         items = emptyList(),
     )
 
-    private suspend fun Stack.saveCategory(startDialog: () -> Unit, name: String) {
-        onMain { startDialog(); manage.updateName(name); manage.save() }
+    /**
+     * Renames category [id] to [name], or creates [name] when [id] is null, through the Categories dialog, and returns
+     * once the write is visible in the catalog. `startRename` does nothing until the view model's catalog has loaded,
+     * so the catalog is awaited first and the open Edit dialog is checked before typing; otherwise a late catalog under
+     * load skipped the rename while the dialog-closed wait passed at once.
+     */
+    private suspend fun Stack.saveCategory(id: CategoryId?, name: String) {
+        catalog()
+        onMain { if (id == null) manage.startCreate() else manage.startRename(id) }
+        awaitOn({ manage.uiState.dialog }) { it is CategoryDialog.Edit && it.id == id }
+        onMain { manage.updateName(name); manage.save() }
         awaitOn({ manage.uiState.dialog }) { it == null }
+        awaitOn({ manage.uiState.categories }) { c -> c?.any { it.name == name && (id == null || it.id == id) } == true }
     }
 
     @Test
@@ -168,10 +178,10 @@ class CategoriesSearchIntegrationTest {
         s.loadedPlanner()
 
         // Rename, reorder and create through Categories.
-        s.saveCategory({ s.manage.startRename(fitness) }, "Gym")
+        s.saveCategory(fitness, "Gym")
         onMain { s.manage.move(fitness, 0) }
         awaitOn({ s.manage.uiState.categories?.first() }) { it?.id == fitness }
-        s.saveCategory({ s.manage.startCreate() }, "Garden")
+        s.saveCategory(null, "Garden")
         val garden = awaitOn({ s.manage.uiState.categories }) { c -> c?.any { it.name == "Garden" } == true }!!.single { it.name == "Garden" }
         assertEquals(listOf("Gym", "Work Tasks", "Personal Development", "Events", "Shopping", "Random", "Garden"), s.catalog().map { it.name })
         val renamed = s.loadedPlanner().let { awaitOn({ s.planner.uiState }) { st -> st.headers().firstOrNull()?.category?.name == "Gym" } }
@@ -197,8 +207,10 @@ class CategoriesSearchIntegrationTest {
 
         // Restart: new storage on the same file.
         s = Stack(name)
-        val restarted = s.loadedPlanner()
-        awaitOn({ s.planner.uiState }) { !it.showCompleted }
+        s.loadedPlanner()
+        // Show completed is observed apart from the week and starts at its default (shown), so the state is read only
+        // once the stored choice has applied; an earlier snapshot could still show the completed row under load.
+        val restarted = awaitOn({ s.planner.uiState }) { it.content is WeekContent.Loaded && !it.showCompleted }
         assertEquals(
             listOf("Work Tasks", "Personal Development", "Events", "Shopping", "Random", "Garden"),
             restarted.headers().map { it.category.name },
@@ -253,7 +265,7 @@ class CategoriesSearchIntegrationTest {
         var s = Stack(name)
         val task = s.create(draft("Run 5k", due = "2026-12-09"))
         s.loadedPlanner()
-        s.saveCategory({ s.manage.startRename(fitness) }, "Gym")
+        s.saveCategory(fitness, "Gym")
         onMain { s.manage.move(fitness, 5) }
         awaitOn({ s.manage.uiState.categories?.last() }) { it?.id == fitness }
         s.stop()

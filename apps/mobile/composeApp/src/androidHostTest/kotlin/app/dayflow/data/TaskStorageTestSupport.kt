@@ -18,7 +18,7 @@ import kotlinx.coroutines.withTimeout
  * The current schema version (`DayflowDatabase` `version`): every upgrade test expects a migrated file to end here, so a
  * schema bump changes this one constant.
  */
-internal const val LATEST_SCHEMA_VERSION: Long = 12L
+internal const val LATEST_SCHEMA_VERSION: Long = 13L
 
 /**
  * Opens real file-backed Room databases in the Robolectric app context and cleans them up: [closeAndDeleteAll]

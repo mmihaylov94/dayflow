@@ -51,13 +51,18 @@ object PlannerText {
     const val WEEKLY_RETURN_TO_CURRENT = "Weekly, return to current week"
     const val PROFILE = "Profile"
 
-    // Profile page (no counts). Categories, Profile settings and Log out are visible but disabled: no accounts.
+    // Profile page (no counts). Categories (V2 section 3) and Goals (V2 section 4) are enabled; Profile settings and
+    // Log out are visible but disabled: no accounts.
     /** The Profile card's name: Dayflow has no accounts, so a fixed local name (owner decision Q1). */
     const val PROFILE_NAME_FALLBACK = "Dayflow user"
     const val MENU_LISTS = "Lists"
     const val MENU_HISTORY = "Completion history"
     const val MENU_REVIEW = "Review unfinished tasks"
+    const val MENU_GOALS = "Goals"
     const val MENU_CATEGORIES = "Categories"
+
+    /** The editor's Goal row support line while Save would move the task from its stored goal [name] (V2 section 4). */
+    fun replacesGoal(name: String): String = "Replaces $name"
 
     // V2 section 3: header controls, the editor's stale category and the preference failure.
 

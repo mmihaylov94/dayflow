@@ -175,6 +175,21 @@ interface TaskDao {
     @Query(TASK_WITH_SERIES)
     suspend fun findAll(): List<TaskWithSeries>
 
+    /** The rows linked to goal [goalId] (V2 section 4), finished or not, any week or the Backlog. */
+    @Query("$TASK_WITH_SERIES WHERE tasks.goal_id = :goalId")
+    suspend fun findByGoal(goalId: String): List<TaskWithSeries>
+
+    /**
+     * Links row [id] to [goalId], or unlinks it when null, and records [updatedAt]; only when the link changes. Touches
+     * no other row and no other column, so a link never spreads to the row's series or other occurrences.
+     */
+    @Query("UPDATE tasks SET goal_id = :goalId, updated_at = :updatedAt WHERE id = :id AND goal_id IS NOT :goalId")
+    suspend fun updateGoal(id: String, goalId: String?, updatedAt: Long): Int
+
+    /** Unlinks every row from [goalId] (the goal is being deleted); the rows' other fields and `updated_at` stay. */
+    @Query("UPDATE tasks SET goal_id = NULL WHERE goal_id = :goalId")
+    suspend fun clearGoal(goalId: String): Int
+
     /** Unfinished rows with a reminder, any week or the Inbox. */
     @Query("$TASK_WITH_SERIES WHERE tasks.completed_at IS NULL AND tasks.reminder_at IS NOT NULL")
     suspend fun findReminderCandidates(): List<TaskWithSeries>
@@ -280,6 +295,37 @@ interface TaskDao {
 
     @Query("DELETE FROM tasks WHERE id = :id")
     suspend fun deleteById(id: String): Int
+
+    /**
+     * The goal links of exactly the rows [deleteUnfinishedInSeries] deletes (same WHERE, plus `goal_id IS NOT NULL`);
+     * read immediately before that delete, in the same transaction, for the same-date carry-over (D-114).
+     */
+    @Query(
+        """
+        SELECT occurrence_date AS occurrenceDate, goal_id AS goalId FROM tasks
+        WHERE series_id = :seriesId AND completed_at IS NULL AND id != :keepRowId AND goal_id IS NOT NULL
+        """,
+    )
+    suspend fun findUnfinishedGoalLinksInSeries(seriesId: String, keepRowId: String): List<OccurrenceGoalLink>
+
+    /** The goal links of exactly the rows [deleteUnfinishedFrom] deletes; read immediately before it (D-114). */
+    @Query(
+        """
+        SELECT occurrence_date AS occurrenceDate, goal_id AS goalId FROM tasks
+        WHERE series_id = :seriesId AND occurrence_date >= :date AND completed_at IS NULL AND id != :keepRowId
+            AND goal_id IS NOT NULL
+        """,
+    )
+    suspend fun findUnfinishedGoalLinksFrom(seriesId: String, date: String, keepRowId: String): List<OccurrenceGoalLink>
+
+    /** The goal links of exactly the rows [deleteUnfinishedAfter] deletes; read immediately before it (D-114). */
+    @Query(
+        """
+        SELECT occurrence_date AS occurrenceDate, goal_id AS goalId FROM tasks
+        WHERE series_id = :seriesId AND occurrence_date > :occurrenceDate AND completed_at IS NULL AND goal_id IS NOT NULL
+        """,
+    )
+    suspend fun findUnfinishedGoalLinksAfter(seriesId: String, occurrenceDate: String): List<OccurrenceGoalLink>
 
     /** Deletes every unfinished occurrence of [seriesId] except [keepRowId]; completed ones stay. */
     @Query("DELETE FROM tasks WHERE series_id = :seriesId AND completed_at IS NULL AND id != :keepRowId")
@@ -406,3 +452,9 @@ interface TaskDao {
     )
     suspend fun findAdoptableInChainFrom(chainId: String, date: String): List<TaskEntity>
 }
+
+/**
+ * A goal link of an unfinished occurrence about to be deleted by a series edit: its `occurrence_date` and `goal_id`
+ * (D-114). Read only by the `find…GoalLinks…` queries, each mirroring one delete.
+ */
+data class OccurrenceGoalLink(val occurrenceDate: String, val goalId: String)

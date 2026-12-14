@@ -4,6 +4,7 @@ import androidx.room.deferredTransaction
 import androidx.room.immediateTransaction
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
+import app.dayflow.goals.GoalId
 import app.dayflow.lists.ListId
 import app.dayflow.task.CategoryId
 import app.dayflow.task.ChecklistDraftItem
@@ -41,6 +42,9 @@ import kotlinx.datetime.LocalTime
  *
  * Schema v11: a draft's [EditorDraft.conversion] is stored as `convert_item_id` and `convert_task_id`; a row written
  * before v11 (both null) loads with no conversion, and so does a row with only one of them.
+ *
+ * Schema v13: [EditorDraft.goalId] is stored as `goal_id`; a row written before v13 loads with no
+ * goal. A goal deleted since the draft was written still loads; the editor shows no goal for it and Save stores none.
  */
 class RoomEditorDraftStore internal constructor(private val database: DayflowDatabase) : EditorDraftStore {
     private val dao = database.editorDraftDao()
@@ -121,6 +125,7 @@ internal fun EditorDraft.toEntity(): EditorDraftEntity = EditorDraftEntity(
     repeatCount = repeatCount,
     convertItemId = conversion?.itemId?.value,
     convertTaskId = conversion?.parentTaskId?.value,
+    goalId = goalId?.value,
 )
 
 /**
@@ -176,6 +181,7 @@ internal fun EditorDraftEntity.toDraftOrNull(
         } else {
             null
         },
+        goalId = goalId?.let(::GoalId),
     )
 } catch (e: IllegalArgumentException) {
     null // a malformed date or reminder (kotlinx-datetime parse failures are IllegalArgumentException)

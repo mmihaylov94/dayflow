@@ -14,7 +14,8 @@ import app.dayflow.task.TaskContentMode
  *   its time, priority, and the subtask titles in position order;
  * - reset: every subtask gets a new id from [newItemId] and no template source, and is unchecked (a draft item holds no
  *   tick); repeat None with no weekdays and the end Never; no reminder. Identity, completion, series membership and List
- *   links belong to the stored task, not to these values, so a clone has none of them.
+ *   links belong to the stored task, not to these values, so a clone has none of them; nor a goal link (V2 sections 2
+ *   and 4: [EditorFields.goalId] stays null).
  *
  * Pure: it reads nothing else and writes nothing. The editor opens with these values as its initial ones, so Cancel with
  * no edits closes without asking (AC-TA12).

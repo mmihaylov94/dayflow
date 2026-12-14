@@ -32,6 +32,11 @@ import androidx.room.PrimaryKey
  *   written beside them on every insert and update; [notesKey] is null exactly when [notes] is. They have no Kotlin
  *   defaults, so every construction site supplies them; never `copy(title = ...)` or `copy(notes = ...)` without also
  *   setting the key. `index_tasks_category_id` serves the category usage counts and reassignment.
+ * - Schema v13 (V2 section 4): [goalId] is the `goals.id` this one row is linked to, or null. There
+ *   is no foreign key (as for series and list links, P-17): the goal repository clears the column when the goal is
+ *   deleted, and deleting the row removes its link. Series rows have no goal column, so generation never copies it
+ *   from the template; only a split or restart sets it on a regenerated row, from the row it deleted on that date
+ *   (D-114).
  */
 @Entity(
     tableName = "tasks",
@@ -42,6 +47,7 @@ import androidx.room.PrimaryKey
         Index("completed_at"),
         Index("reminder_at"),
         Index("category_id"),
+        Index("goal_id"),
     ],
 )
 data class TaskEntity(
@@ -63,6 +69,7 @@ data class TaskEntity(
     @ColumnInfo(name = "content_mode", defaultValue = "'notes'") val contentMode: String = CONTENT_MODE_NOTES,
     @ColumnInfo(defaultValue = "'medium'") val priority: String = PRIORITY_MEDIUM,
     @ColumnInfo(name = "planned_time") val plannedTime: String? = null,
+    @ColumnInfo(name = "goal_id") val goalId: String? = null,
 )
 
 /** The stored `content_mode` of a notes task, also the column default for rows from before schema v6. */

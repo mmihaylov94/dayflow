@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import app.dayflow.goals.GoalId
 import app.dayflow.lists.ListId
 import app.dayflow.task.CategoryId
 import app.dayflow.task.ChecklistDraftItem
@@ -47,6 +48,9 @@ enum class EditorReturn(val id: String) {
     HISTORY("history"),
     LISTS("lists"),
     LIST_DETAIL("list_detail"),
+
+    /** The Goals screen (V2 section 4), opened from the Profile page; a restore shows its goal list. */
+    GOALS("goals"),
 
     /** The task details page; its own origin is [EditorDraft.detailReturn]. */
     DETAIL("detail"),
@@ -100,6 +104,8 @@ enum class EditorDraftTab(val id: String) {
  *   range until Save validates it; a Long, so every count the editor accepts, up to 18 digits, survives verbatim).
  * - [conversion] (schema v11) is set only for a new-task editor opened by "Convert to task" on a subtask (AC-TA26): its
  *   Save converts that item ([TaskOperations.convertSubtaskToTask]). Null for every other draft.
+ * - [goalId] (schema v13) is the goal chosen in the editor (V2 section 4), or null for none and for every draft written
+ *   before v13.
  */
 data class EditorDraft(
     val targetTaskId: TaskId?,
@@ -131,6 +137,7 @@ data class EditorDraft(
     val repeatUntil: LocalDate? = null,
     val repeatCount: Long? = null,
     val conversion: ConversionSource? = null,
+    val goalId: GoalId? = null,
 ) {
     init {
         require(conversion == null || newTaskId != null) { "Only a new-task draft converts a subtask" }
