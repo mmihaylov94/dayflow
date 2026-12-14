@@ -26,6 +26,9 @@ import org.robolectric.RobolectricTestRunner
 /** The committed fixture's path under the module and on the test classpath. */
 private const val FIXTURE_RESOURCE = "backup/provisional-v1-populated.json"
 
+/** The SHA-256 of the committed legacy bytes (`-text`, so byte-exact on every checkout); they must never change. */
+private const val FIXTURE_SHA256 = "bef9a544cf6b1f6d96539db8baace1eb71aa255f5bfb882486195dc96df18f62"
+
 /**
  * The legacy version 1 fixture (D-146, AC-BR7). `provisional-v1-populated.json` is committed bytes written by the
  * provisional f23d50b build and is never regenerated: this build writes version 2 only. The test decodes that file
@@ -44,6 +47,12 @@ class LegacyV1FixtureCompatibilityTest {
             .use { it.readBytes() }
 
     private fun decoded() = assertIs<BackupDecodeResult.Decoded>(BackupCodec.decode(committedBytes(), Sha256BackupDigest))
+
+    @Test
+    fun theCommittedFixtureBytesArePinned() {
+        val sha = java.security.MessageDigest.getInstance("SHA-256").digest(committedBytes()).joinToString("") { "%02x".format(it) }
+        assertEquals(FIXTURE_SHA256, sha)
+    }
 
     @Test
     fun theCommittedFixtureDecodesWithItsFixedValues() {

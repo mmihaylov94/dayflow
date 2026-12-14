@@ -2,11 +2,13 @@ package app.dayflow.reminder
 
 import app.dayflow.backup.ReminderSync
 import app.dayflow.backup.populatedSnapshot
+import androidx.room.useWriterConnection
 import app.dayflow.task.ReconcileReason
 import app.dayflow.task.TaskId
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -72,6 +74,39 @@ class RestoreRecoveryTest {
             assertTrue(h.notice.pending.value)
             assertEquals(0, h.posts.get(), "the task is gone from the restored data")
             assertNotNull(h.alarmFor(t2), "the restored future reminder is scheduled")
+        }
+    }
+
+    /**
+     * AC-BR18 (review M-3): a post-commit check that fails keeps the marker and the journal; every later check first
+     * retries the recovery and skips its own work while it still fails ([RecoveryPendingException]); once the data reads
+     * again, the next check recovers, clears the marker and the journal, and raises no notice (the restore screen of
+     * this live restore reports it).
+     */
+    @Test
+    fun aFailedPostCommitCheckIsRetriedByTheNextCheck() = runBlocking<Unit> {
+        withTimeout(30.seconds) {
+            val unreadable = restored.copy(tasks = restored.tasks.map { if (it.id == "t2") it.copy(reminderAt = "2026-12-08T25:99") else it })
+
+            val sync = h.reconciler.replaceData(6L, mapOf(t2 to t2Reminder)) { h.backupStore.replaceAll(unreadable, 6L) }
+
+            assertEquals(ReminderSync.Pending, sync)
+            assertEquals(6L, h.backupStore.pendingRestoreId(), "the marker stays")
+            assertNotNull(h.journal.read(6L), "the journal stays")
+            assertEquals(6L, assertFailsWith<RecoveryPendingException> { h.reconciler.reconcile(ReconcileReason.DataChanged) }.restoreId)
+            assertNull(h.alarmFor(t2), "the check skipped its work")
+            assertEquals(6L, h.backupStore.pendingRestoreId())
+
+            h.database.useWriterConnection { connection ->
+                connection.usePrepared("UPDATE tasks SET reminder_at = '2026-12-08T09:30' WHERE id = 't2'") { it.step() }
+            }
+            h.reconciler.reconcile(ReconcileReason.DataChanged)
+
+            assertNull(h.backupStore.pendingRestoreId(), "the next check recovered")
+            assertNull(h.journal.read(6L))
+            assertFalse(h.notice.pending.value, "a live restore raises no notice")
+            assertEquals(t2Reminder, h.store.delivered()[t2], "the journaled mark is merged")
+            assertNotNull(h.alarmFor(t2) ?: h.store.scheduled()[t2], "the restored reminder is planned")
         }
     }
 

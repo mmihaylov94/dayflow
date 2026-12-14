@@ -4,6 +4,7 @@ import app.dayflow.reminder.NotificationAccess
 import app.dayflow.testing.TestClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -61,13 +62,17 @@ class BackupControllerTest {
         val logs = mutableListOf<String>()
         override suspend fun deliveredMarks() = delivered
         var sync = ReminderSync.Done
+        var failBeforeCommit: Throwable? = null
+        var failAfterCommit: Throwable? = null
         override suspend fun replaceData(
             restoreId: Long,
             restoredDelivered: List<DeliveredMark>,
             commit: suspend () -> Unit,
         ): ReminderSync {
+            failBeforeCommit?.let { throw it }
             commit()
             this.restoredDelivered = restoredDelivered
+            failAfterCommit?.let { throw it }
             return sync
         }
         override suspend fun remindersExpected(): Boolean {
@@ -258,5 +263,70 @@ class BackupControllerTest {
         val reason = assertIs<ExportFailure.Unrestorable>(outcome.reason)
         assertEquals(BackupProblem.DanglingReference("tasks", "t9", "categories gone"), reason.problem)
         assertTrue(io.files.isEmpty(), "nothing is written")
+    }
+
+    /** An Error, which the controller's `catch (e: Exception)` blocks do not catch. */
+    private class FatalTestError : Error("fatal")
+
+    @Test
+    fun anOversizedExportIsTooLargeBeforeAnySelfCheck() = runTest {
+        // Over the limit and unrestorable (a dangling category): the cheap size refusal wins (review M-2).
+        val notes = "\"".repeat((BackupFormat.MAX_FILE_BYTES / 4 + 1024).toInt())
+        store.data = emptySnapshot.copy(tasks = listOf(task("big", categoryId = "gone").copy(notes = notes)))
+        assertEquals(ExportOutcome.Failed(ExportFailure.TooLarge), controller().export(target))
+        assertTrue(io.files.isEmpty(), "nothing is written")
+    }
+
+    @Test
+    fun aFailureAfterTheCommitIsRestoredWithAPendingSync() = runTest {
+        val controller = controller()
+        val loaded = loaded(controller)
+        platform.failAfterCommit = IllegalStateException("reminder work failed")
+
+        val outcome = assertIs<RestoreOutcome.Restored>(controller.restore(loaded, { NotificationAccess.Allowed }))
+
+        assertEquals(ReminderSync.Pending, outcome.reminderSync)
+        assertEquals(outcome, assertIs<RestoreState.Finished>(coordinator.state.value).outcome, "the coordinator left Restoring")
+        assertEquals(populatedSnapshot().copy(reminderDelivery = emptyList()), store.data)
+    }
+
+    @Test
+    fun throwingPermissionReadsAfterTheCommitStillFinishAsRestored() = runTest {
+        val controller = controller()
+        val loaded = loaded(controller)
+
+        val outcome = assertIs<RestoreOutcome.Restored>(
+            controller.restore(loaded, { error("permission read failed") }, { error("alarm read failed") }),
+        )
+
+        assertTrue(outcome.notificationsUnavailable, "an unreadable permission counts as off")
+        assertTrue(outcome.exactTimingUnavailable)
+        assertEquals(outcome, assertIs<RestoreState.Finished>(coordinator.state.value).outcome, "the coordinator left Restoring")
+    }
+
+    @Test
+    fun anErrorAfterTheCommitStillLeavesRestoringAsRestored() = runTest {
+        val controller = controller()
+        val loaded = loaded(controller)
+
+        assertFailsWith<FatalTestError> { controller.restore(loaded, { throw FatalTestError() }) }
+
+        val finished = assertIs<RestoreState.Finished>(coordinator.state.value, "the coordinator left Restoring")
+        assertEquals(RestoreOutcome.Restored(loaded.summary, false, reminderSync = ReminderSync.Pending), finished.outcome)
+        assertEquals(populatedSnapshot().copy(reminderDelivery = emptyList()), store.data, "the commit stands")
+        assertTrue(coordinator.acknowledge(finished.id))
+    }
+
+    @Test
+    fun anErrorBeforeTheCommitFinishesAsFailed() = runTest {
+        val before = store.data
+        val controller = controller()
+        val loaded = loaded(controller).let { it.copy(snapshot = it.snapshot.copy(tasks = emptyList())) }
+        platform.failBeforeCommit = FatalTestError()
+
+        assertFailsWith<FatalTestError> { controller.restore(loaded, { NotificationAccess.Allowed }) }
+
+        assertEquals(RestoreOutcome.Failed, assertIs<RestoreState.Finished>(coordinator.state.value).outcome)
+        assertEquals(before, store.data)
     }
 }

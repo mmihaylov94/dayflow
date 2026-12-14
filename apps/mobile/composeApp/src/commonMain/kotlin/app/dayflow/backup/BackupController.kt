@@ -102,14 +102,15 @@ class BackupController(
         }
         val metadata = currentMetadata(clock.now())
         val bytes = withContext(workContext) { BackupCodec.encode(snapshot, metadata, digest) }
+        // The cheap size refusal first: the self-check decodes the whole file again in memory.
+        if (bytes.size > BackupFormat.MAX_FILE_BYTES) {
+            platform.log("Backup export is ${bytes.size} bytes, over the restore limit; nothing written", null)
+            return ExportOutcome.Failed(ExportFailure.TooLarge)
+        }
         // Self-check (owner answer Q1's premise): never save a file this build would refuse to restore.
         selfCheck(bytes)?.let { problem ->
             platform.log("Backup export refused: the data would not restore ($problem); nothing written", null)
             return ExportOutcome.Failed(ExportFailure.Unrestorable(problem))
-        }
-        if (bytes.size > BackupFormat.MAX_FILE_BYTES) {
-            platform.log("Backup export is ${bytes.size} bytes, over the restore limit; nothing written", null)
-            return ExportOutcome.Failed(ExportFailure.TooLarge)
         }
         try {
             io.write(target, bytes)
@@ -162,11 +163,29 @@ class BackupController(
             platform.log("Backup restore ignored: another restore is running or not yet acknowledged", null)
             return RestoreOutcome.Failed
         }
+        // The coordinator always leaves Restoring (review M-1): whatever throws, even an Error, the finally reports
+        // Restored (reminder work Pending) once the commit happened, otherwise Failed.
         return withContext(NonCancellable) {
-            val outcome = replace(id, loaded, notificationAccess, exactTimingAllowed)
-            coordinator.finish(id, outcome)
-            outcome
+            val progress = RestoreProgress()
+            var outcome: RestoreOutcome? = null
+            try {
+                replace(id, loaded, notificationAccess, exactTimingAllowed, progress).also { outcome = it }
+            } finally {
+                coordinator.finish(
+                    id,
+                    outcome ?: if (progress.committed) {
+                        RestoreOutcome.Restored(loaded.summary, notificationsUnavailable = false, reminderSync = ReminderSync.Pending)
+                    } else {
+                        RestoreOutcome.Failed
+                    },
+                )
+            }
         }
+    }
+
+    /** Whether the restore's transaction committed: from then on its outcome is Restored, never Failed. */
+    private class RestoreProgress {
+        var committed = false
     }
 
     private suspend fun replace(
@@ -174,25 +193,39 @@ class BackupController(
         loaded: LoadOutcome.Loaded,
         notificationAccess: () -> NotificationAccess,
         exactTimingAllowed: () -> Boolean,
+        progress: RestoreProgress,
     ): RestoreOutcome {
         val sync = try {
-            platform.replaceData(id, loaded.snapshot.reminderDelivery) { store.replaceAll(loaded.snapshot, id) }
+            platform.replaceData(id, loaded.snapshot.reminderDelivery) {
+                store.replaceAll(loaded.snapshot, id)
+                progress.committed = true
+            }
         } catch (e: Exception) {
-            platform.log("Backup restore failed and was rolled back", e)
-            return RestoreOutcome.Failed
+            if (!progress.committed) {
+                platform.log("Backup restore failed and was rolled back", e)
+                return RestoreOutcome.Failed
+            }
+            platform.log("Backup restore committed; the reminder work after it failed and is retried", e)
+            ReminderSync.Pending
         }
-        val expected = try {
-            platform.remindersExpected()
-        } catch (e: Exception) {
-            platform.log("Backup restore could not check the restored reminders", e)
-            true // say so whenever notifications or exact timing are off, rather than miss it
-        }
+        val expected = guarded("check the restored reminders") { platform.remindersExpected() }
+        // An unreadable setting counts as off: say so rather than miss it.
+        val notificationsOff = guarded("read the notification permission") { notificationAccess() != NotificationAccess.Allowed }
+        val exactTimingOff = guarded("read the exact alarm permission") { !exactTimingAllowed() }
         return RestoreOutcome.Restored(
             summary = loaded.summary,
-            notificationsUnavailable = expected && notificationAccess() != NotificationAccess.Allowed,
-            exactTimingUnavailable = expected && !exactTimingAllowed(),
+            notificationsUnavailable = expected && notificationsOff,
+            exactTimingUnavailable = expected && exactTimingOff,
             reminderSync = sync,
         )
+    }
+
+    /** [read], or true (and a log line) when it throws an [Exception]; the restore has committed by then. */
+    private suspend fun guarded(what: String, read: suspend () -> Boolean): Boolean = try {
+        read()
+    } catch (e: Exception) {
+        platform.log("Backup restore could not $what", e)
+        true
     }
 
     /** Decodes and validates [bytes] in memory; the problem a restore would report, or null. */

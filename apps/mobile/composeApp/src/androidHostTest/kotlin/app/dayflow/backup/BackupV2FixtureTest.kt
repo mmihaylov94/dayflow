@@ -154,7 +154,11 @@ class BackupV2FixtureTest {
         }
     }
 
-    /** A draft whose goal is gone is a soft link: the file validates, restores as stored and the draft still loads. */
+    /**
+     * A draft whose goal is gone is a soft link (AC-BR5): the file validates, restores as stored and the draft loads
+     * with the stale goal id kept. The planner then shows and saves None for it
+     * (`WeeklyPlannerEditorGoalTest.deletedGoalDraftSavesNone`).
+     */
     @Test
     fun aDraftWithAStaleGoalIdRestores() = runBlocking<Unit> {
         withTimeout(30.seconds) {
@@ -166,7 +170,8 @@ class BackupV2FixtureTest {
             RoomBackupStore(database).replaceAll(stale, 1L)
 
             assertEquals("v2-goal-gone", RoomBackupStore(database).readSnapshot().editorDraft.draft?.goalId)
-            RoomEditorDraftStore(database).load()
+            val draft = assertNotNull(RoomEditorDraftStore(database).load(), "the draft still loads")
+            assertEquals(GoalId("v2-goal-gone"), draft.goalId, "the store keeps the stale goal as stored")
             assertEquals(null, GoalRepository(database, clock).observeGoals().first().find { it.goal.id == GoalId("v2-goal-gone") })
         }
     }
