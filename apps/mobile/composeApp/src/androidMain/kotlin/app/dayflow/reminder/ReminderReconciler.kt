@@ -1,5 +1,6 @@
 package app.dayflow.reminder
 
+import android.util.Log
 import app.dayflow.data.TaskRepository
 import app.dayflow.task.CategoryId
 import app.dayflow.task.MAX_HORIZON_DAYS
@@ -12,8 +13,10 @@ import app.dayflow.task.resolveReminderInstant
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -88,6 +91,59 @@ class ReminderReconciler(
         reconcileLocked(ReconcileReason.AlarmFired)
     }
 
+    /** This device's delivered marks, read under the mutex (a backup export includes them). */
+    suspend fun deliveredSnapshot(): Map<TaskId, LocalDateTime> = mutex.withLock { store.delivered() }
+
+    /**
+     * Replaces all task data through [commit] (a backup restore, v2 section 5), all under the mutex, so no alarm
+     * delivery or check interleaves with the swap:
+     * 1. runs [commit]. When it throws (the database rolled back), it rethrows having touched nothing else, so the old
+     *    alarms and records still match the old data;
+     * 2. after the commit, non-cancellably (M3): merges [restoredDelivered] (the backup's marks) into the delivered
+     *    record ([mergeDeliveredMarks]) and runs a full check with [ReconcileReason.DataChanged] semantics, which
+     *    delivers no missed reminder (minor 11). The scheduled record is kept, so the check cancels this device's
+     *    alarms for tasks that are gone or changed, schedules the restored future reminders once and posts no restored
+     *    passed reminder this device never scheduled. A failure here is logged, not thrown: the data is committed, and
+     *    the next data-change, resume or boot check retries.
+     *
+     * Returns [commit]'s result. If the caller is cancelled during step 2, step 2 still completes and the result is
+     * returned; the caller sees its cancellation at its next suspension point (the data stays committed).
+     */
+    suspend fun <T> replaceData(restoredDelivered: Map<TaskId, LocalDateTime>, commit: suspend () -> T): T =
+        mutex.withLock {
+            val result = commit()
+            withContext(NonCancellable) {
+                try {
+                    // Unreadable restored reminders only lose the "matches the restored task" preference.
+                    val restoredReminders = try {
+                        repository.reminderCandidates().associate { it.id to it.reminderAt }
+                    } catch (e: Exception) {
+                        Log.w(REMINDER_LOG_TAG, "Restored reminders could not be read for the delivered marks", e)
+                        emptyMap()
+                    }
+                    store.replaceDelivered(mergeDeliveredMarks(store.delivered(), restoredDelivered, restoredReminders))
+                    reconcileLocked(ReconcileReason.DataChanged)
+                } catch (e: Exception) {
+                    Log.w(REMINDER_LOG_TAG, "Reminder check after a restore failed; the next check retries", e)
+                }
+            }
+            result
+        }
+
+    /**
+     * Whether the current data wants notifications: an unfinished task with a reminder after now, or a series with a
+     * reminder template that is still active today (the daily wake's rule). A backup restore reports "notifications
+     * unavailable" from it (minor 5).
+     */
+    suspend fun expectsReminders(): Boolean {
+        val now = clock.now()
+        val zone = timeZone()
+        if (repository.hasActiveReminderTemplate(now.toLocalDateTime(zone).date)) return true
+        return repository.reminderCandidates().any { task ->
+            task.reminderAt?.let { it.resolveReminderInstant(zone) > now } == true
+        }
+    }
+
     private suspend fun reconcileLocked(reason: ReconcileReason) {
         val now = clock.now()
         val zone = timeZone()
@@ -147,6 +203,26 @@ class ReminderReconciler(
     private companion object {
         /** An alarm up to this early still delivers; the next check reschedules it otherwise (and the mark stops a repeat). */
         val EARLY_TOLERANCE = 1.minutes
+    }
+}
+
+/**
+ * The delivered record after a restore (minor 4): for every task with a mark on this [device] or in the [backup], keep
+ * the value equal to the restored task's current reminder ([restoredReminders], unfinished tasks only), otherwise the
+ * device's value, otherwise the backup's. The next check then prunes every mark that does not match its task.
+ */
+internal fun mergeDeliveredMarks(
+    device: Map<TaskId, LocalDateTime>,
+    backup: Map<TaskId, LocalDateTime>,
+    restoredReminders: Map<TaskId, LocalDateTime?>,
+): Map<TaskId, LocalDateTime> = (device.keys + backup.keys).associateWith { id ->
+    val current = restoredReminders[id]
+    val onDevice = device[id]
+    val inBackup = backup[id]
+    when {
+        onDevice != null && onDevice == current -> onDevice
+        inBackup != null && inBackup == current -> inBackup
+        else -> onDevice ?: checkNotNull(inBackup)
     }
 }
 

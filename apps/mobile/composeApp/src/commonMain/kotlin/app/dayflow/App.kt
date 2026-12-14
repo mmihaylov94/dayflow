@@ -69,6 +69,14 @@ import app.dayflow.planner.TaskDetailScreen
 import app.dayflow.lists.ui.ListsOverviewState
 import app.dayflow.data.EditorDraftStore
 import androidx.compose.runtime.snapshotFlow
+import app.dayflow.backup.BackupActions
+import app.dayflow.backup.BackupFilePicker
+import app.dayflow.backup.BackupFileResult
+import app.dayflow.backup.ui.BackupPickerKind
+import app.dayflow.backup.ui.BackupPlannerHooks
+import app.dayflow.backup.ui.BackupScreen
+import app.dayflow.backup.ui.BackupScreenActions
+import app.dayflow.backup.ui.BackupViewModel
 
 /** Delivers system Back to shared code; each platform host supplies its own (Android: `BackHandler`). */
 typealias PlatformBackHandler = @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit
@@ -98,7 +106,10 @@ typealias PlatformStopEffect = @Composable (onStop: () -> Unit) -> Unit
  *   offline task search (V2 section 3).
  * - [openTaskRequest] is a task to open from a reminder notification, or null. Each new value is handed to the planner
  *   once ([WeeklyPlannerViewModel.openTaskFromReminder]), then [onOpenTaskRequestHandled] is called and the host clears
- *   it.
+ *   it. While a backup restore runs or its result shows, the planner holds it until Done.
+ * - [backup] and [backupFilePicker] enable Profile → Backup and restore (v2 section 5); without both the row is not
+ *   shown. The pickers' answers arrive as [backupFileResult], handed to the backup ViewModel once, then
+ *   [onBackupFileResultHandled] is called and the host clears it.
  *
  * The screen under the editor follows the planner's destination: the Weekly tab (home), the Inbox tab or the Profile
  * tab, each with the bottom bar, or the review, the history or Lists opened from the Profile page. Lists has its own
@@ -132,6 +143,10 @@ fun App(
     reminderAccess: PlatformReminderAccess = { NoReminderAccess },
     openTaskRequest: TaskId? = null,
     onOpenTaskRequestHandled: () -> Unit = {},
+    backup: BackupActions? = null,
+    backupFilePicker: BackupFilePicker? = null,
+    backupFileResult: BackupFileResult? = null,
+    onBackupFileResultHandled: () -> Unit = {},
 ) {
     DayflowTheme {
         // The window's second-pointer guard for the planner shortcuts (F001 G2); dialogs and sheets install their own.
@@ -145,12 +160,20 @@ fun App(
                 PlannerRoot(
                     tasks, lists, drafts, categories, preferences, search, goals, backHandler, dateChangeEffect,
                     stopEffect, reminderAccess, openTaskRequest,
-                    onOpenTaskRequestHandled,
+                    onOpenTaskRequestHandled, BackupHost(backup, backupFilePicker, backupFileResult, onBackupFileResultHandled),
                 )
             }
         }
     }
 }
+
+/** [App]'s backup parameters, passed through together. */
+private class BackupHost(
+    val actions: BackupActions?,
+    val picker: BackupFilePicker?,
+    val result: BackupFileResult?,
+    val onResultHandled: () -> Unit,
+)
 
 /** [App]'s content inside the theme and the week range formatter; see [App]. */
 @Composable
@@ -168,6 +191,7 @@ private fun PlannerRoot(
     reminderAccess: PlatformReminderAccess,
     openTaskRequest: TaskId?,
     onOpenTaskRequestHandled: () -> Unit,
+    backupHost: BackupHost,
 ) {
     val ranges = LocalWeekRangeFormat.current
     val viewModel = viewModel {
@@ -182,6 +206,22 @@ private fun PlannerRoot(
     val goalLinkSearchViewModel = viewModel(key = "goal-link-search") { TaskSearchViewModel(search, categories, preferences) }
     val goalLinkSearchActions = remember(goalLinkSearchViewModel) { GoalLinkSearchActions.of(goalLinkSearchViewModel) }
     val searchState = searchViewModel.uiState
+    // Backup and restore (v2 section 5): its own ViewModel, wired to the planner's restore hooks (decision 002 M4).
+    val backupViewModel = backupHost.actions?.takeIf { backupHost.picker != null }?.let { actions ->
+        viewModel {
+            BackupViewModel(
+                actions = actions,
+                clock = Clock.System,
+                timeZone = TimeZone::currentSystemDefault,
+                hooks = BackupPlannerHooks(
+                    beforeRestore = viewModel::quiesceDraftWrites,
+                    onDataReplaced = viewModel::onDataReplaced,
+                    onRestoreFailed = viewModel::onRestoreFailed,
+                    onRestoreFinished = viewModel::onRestoreFinished,
+                ),
+            )
+        }
+    }
     val state = viewModel.uiState
     val listsState = listsViewModel.uiState
     dateChangeEffect(viewModel::onDateMayHaveChanged)
@@ -236,6 +276,25 @@ private fun PlannerRoot(
             searchSession++
         }
         if (state.destination != PlannerDestination.Goals) goalsViewModel.reset()
+        if (state.destination != PlannerDestination.Backup) backupViewModel?.reset()
+    }
+
+    // The backup screen's picker requests open the system pickers once; their answers are handed over once.
+    val pickerRequest = backupViewModel?.uiState?.pickerRequest
+    LaunchedEffect(pickerRequest?.id) {
+        val request = pickerRequest ?: return@LaunchedEffect
+        val picker = backupHost.picker ?: return@LaunchedEffect
+        backupViewModel.onPickerLaunched(request.id)
+        when (request.kind) {
+            BackupPickerKind.Export -> picker.requestExport(request.suggestedName)
+            BackupPickerKind.Import -> picker.requestImport()
+        }
+    }
+    val currentOnBackupFileResultHandled by rememberUpdatedState(backupHost.onResultHandled)
+    LaunchedEffect(backupHost.result?.id) {
+        val result = backupHost.result ?: return@LaunchedEffect
+        backupViewModel?.onFileResult(result)
+        currentOnBackupFileResultHandled()
     }
 
     // The link sheet closed (Done, Back, a scrim tap, its goal deleted, or Goals left): its search starts over, on the
@@ -529,6 +588,7 @@ private fun PlannerRoot(
                 onOpenReview = viewModel::openReview,
                 onOpenCategories = viewModel::openCategories,
                 onOpenGoals = viewModel::openGoals,
+                onOpenBackup = if (backupViewModel != null) viewModel::openBackup else null,
             )
             PlannerDestination.Review -> ReviewScreen(
                 state = state,
@@ -646,6 +706,30 @@ private fun PlannerRoot(
                 onMessageShown = categoriesViewModel::messageShown,
                 onAnnouncementMade = categoriesViewModel::announcementMade,
             )
+            PlannerDestination.Backup -> if (backupViewModel != null) {
+                BackupScreen(
+                    state = backupViewModel.uiState,
+                    snackbarHostState = snackbarHostState,
+                    backHandler = backHandler,
+                    access = access,
+                    timeZone = TimeZone.currentSystemDefault(),
+                    actions = BackupScreenActions(
+                        onShown = backupViewModel::onShown,
+                        onBack = { if (backupViewModel.back()) viewModel.navigateBack() },
+                        onExport = backupViewModel::export,
+                        onChooseFile = backupViewModel::chooseBackupFile,
+                        onRequestReplace = backupViewModel::requestReplace,
+                        onDismissConfirmation = backupViewModel::dismissConfirmation,
+                        onConfirmReplace = { backupViewModel.confirmReplace { currentAccess.notifications } },
+                        onRetryRestore = { backupViewModel.retryRestore { currentAccess.notifications } },
+                        onCancel = backupViewModel::cancel,
+                        onDone = backupViewModel::done,
+                    ),
+                )
+            } else {
+                // A host without backup support never shows the row; leave if the destination survived somehow.
+                LaunchedEffect(Unit) { viewModel.navigateBack() }
+            }
         }
     }
 }

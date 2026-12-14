@@ -230,6 +230,16 @@ class WeeklyPlannerViewModel(
     /** Whether the stored goals have been received ([observeGoalChoices]); a failed observation resets it. */
     private var goalChoicesLoaded = false
 
+    /** The goal choices observation ([observeGoalChoices]); replaced after a backup restore. */
+    private var goalChoicesJob: Job? = null
+
+    /**
+     * True from the start of a backup restore ([quiesceDraftWrites]) until it failed ([onRestoreFailed]) or the user
+     * tapped Done ([onRestoreFinished]): navigation is ignored and reminder taps wait (v2 section 5, minor 3), so the
+     * Restoring and Restored screens stay until Done.
+     */
+    private val restoreHold = MutableStateFlow(false)
+
     init {
         // The catalog first, so the first week emission already groups by it.
         observeCategories()
@@ -354,6 +364,92 @@ class WeeklyPlannerViewModel(
     fun openGoals() = navigate(PlannerDestination.Goals)
 
     /**
+     * The Profile page's "Backup and restore" (v2 section 5): shows the Backup screen. What it shows is the backup
+     * ViewModel's state; Back returns to the Profile page.
+     */
+    fun openBackup() = navigate(PlannerDestination.Backup)
+
+    // Backup and restore (v2 section 5, decision 002 M4)
+
+    /**
+     * Called by the backup screen just before a confirmed restore: holds navigation and reminder taps, then cancels and
+     * joins the pending draft write and waits for the last clear, so no late write or clear lands on the restored
+     * draft. No editor can be open on the Backup screen.
+     */
+    suspend fun quiesceDraftWrites() {
+        restoreHold.value = true
+        val pending = draftJob
+        draftJob = null
+        pending?.cancelAndJoin()
+        clearJob?.join()
+    }
+
+    /**
+     * The restore committed (the data on the device is now the backup's): resets the transient planner state that
+     * pointed at the old data (details, editor, dialogs including the category chooser, sheets, selections, pending
+     * sets, the hidden-completion announcement, the last written draft), observes the goal choices again and prepares
+     * occurrences for the restored series. Category collapse and Show completed are stored preferences, not reset here. The destination stays on the Backup screen, so
+     * its Restored result shows until Done ([onRestoreFinished]).
+     */
+    fun onDataReplaced() {
+        lastWrittenDraft = null
+        pendingOpenTask = null
+        deletedAwaitingListUpdate = emptySet()
+        deferredDeletionRetries = emptyMap()
+        checklistJob?.cancel()
+        checklistJob = null
+        detailChecklistJob?.cancel()
+        detailChecklistJob = null
+        uiState = uiState.copy(
+            editor = null,
+            detail = null,
+            message = null,
+            weekPicker = null,
+            weekChooser = null,
+            deleteConfirmation = null,
+            subtaskChoice = null,
+            isCategoryChooserOpen = false,
+            listOpenRequest = null,
+            pendingReveal = null,
+            pendingCompletion = emptySet(),
+            pendingDeletion = emptySet(),
+            reviewSelection = emptySet(),
+            isInboxCompletedExpanded = false,
+            isDueTodayExpanded = false,
+            isOverdueExpanded = false,
+            // V2 sections 3 and 4: the hidden-completion announcement named an old task, and the goal choices are
+            // reloaded from the restored data (until then [withKnownGoal] keeps a draft's goal as chosen).
+            hiddenCompletion = null,
+            goalChoices = emptyList(),
+        )
+        goalChoicesLoaded = false
+        observeGoalChoices()
+        prepare()
+    }
+
+    /** A restore failed and rolled back (nothing changed): navigation and reminder taps work again. */
+    fun onRestoreFailed() {
+        restoreHold.value = false
+    }
+
+    /**
+     * Done on the Restored screen (owner answer Q4): shows Weekly on the current week, then reopens the restored unsaved
+     * draft, if any, exactly as at start-up ([restoreDraft]); then releases the hold, so a reminder tap that waited
+     * meanwhile runs after the draft decision.
+     */
+    fun onRestoreFinished() {
+        setDestination(PlannerDestination.Week)
+        showCurrentWeek()
+        viewModelScope.launch {
+            try {
+                loadStoredDraft()
+            } finally {
+                restoreHold.value = false
+            }
+        }
+    }
+
+    /**
      * Back (toolbar or system) outside the editor (AC-TF10): an open week picker closes, keeping the week; the review,
      * the history and Lists' overview return to the Profile page; the Profile page returns to the last of Weekly and
      * Backlog ([WeeklyPlannerUiState.listTab]); the Backlog tab returns to Weekly. On Weekly it does nothing (the platform
@@ -375,7 +471,7 @@ class WeeklyPlannerViewModel(
             PlannerDestination.Inbox -> navigate(PlannerDestination.Week)
             PlannerDestination.Profile -> navigate(uiState.listTab.destination)
             PlannerDestination.Review, PlannerDestination.History, PlannerDestination.Lists,
-            PlannerDestination.Categories, PlannerDestination.Goals,
+            PlannerDestination.Categories, PlannerDestination.Goals, PlannerDestination.Backup,
             -> navigate(PlannerDestination.Profile)
             // Search opens only from Weekly or the Backlog, so it returns there (V2 section 3).
             PlannerDestination.Search -> navigate(uiState.listTab.destination)
@@ -642,6 +738,7 @@ class WeeklyPlannerViewModel(
     fun openTaskFromReminder(id: TaskId) {
         viewModelScope.launch {
             draftReady.await()
+            restoreHold.first { !it }
             val task = try {
                 tasks.getTask(id)
             } catch (e: CancellationException) {
@@ -2339,6 +2436,7 @@ class WeeklyPlannerViewModel(
 
     /** A user navigation: [setDestination], ignored while an editor, the details page or a dialog is open. */
     private fun navigate(destination: PlannerDestination) {
+        if (restoreHold.value) return
         if (uiState.editor != null || uiState.detail != null || uiState.deleteConfirmation != null) return
         if (uiState.subtaskChoice != null) return
         setDestination(destination)
@@ -2740,10 +2838,14 @@ class WeeklyPlannerViewModel(
         }
     }
 
-    /** Keeps [WeeklyPlannerUiState.goalChoices] current; a failure leaves the choices empty (the editor shows None). */
+    /**
+     * Keeps [WeeklyPlannerUiState.goalChoices] current; a failure leaves the choices empty (the editor shows None). A
+     * second call (after a backup restore, [onDataReplaced]) replaces the earlier observation.
+     */
     private fun observeGoalChoices() {
         val source = goals ?: return
-        viewModelScope.launch {
+        goalChoicesJob?.cancel()
+        goalChoicesJob = viewModelScope.launch {
             try {
                 source.observeGoals().collect { list ->
                     goalChoicesLoaded = true
@@ -3149,6 +3251,8 @@ class WeeklyPlannerViewModel(
         PlannerDestination.Search -> if (uiState.listTab == PlannerTab.Inbox) EditorReturn.INBOX else EditorReturn.WEEK
         PlannerDestination.Categories -> EditorReturn.PROFILE
         PlannerDestination.Goals -> EditorReturn.GOALS
+        // No stored id of its own (minor 3): a draft can never be written on the Backup screen anyway.
+        PlannerDestination.Backup -> EditorReturn.PROFILE
     }
 
     /**
@@ -3161,30 +3265,37 @@ class WeeklyPlannerViewModel(
     private fun restoreDraft() {
         viewModelScope.launch {
             try {
-                val draft = drafts.load() ?: return@launch
-                val target = draft.targetTaskId
-                val newId = draft.newTaskId
-                val task = if (target != null) tasks.getTask(target) else null
-                val gone = when {
-                    target != null -> task == null
-                    newId != null -> tasks.getTask(newId) != null
-                    else -> true
-                }
-                // A conversion returns to its parent's details page while the parent exists (AC-TA29).
-                val parent = draft.conversion?.takeUnless { gone }?.let { tasks.getTask(it.parentTaskId) }
-                when {
-                    // An editor opened meanwhile writes its own draft over this one: leave its pending write alone (m4).
-                    uiState.editor != null -> Unit
-                    gone -> dropStaleDraft()
-                    else -> applyDraft(draft, task, parent)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Unreadable now: kept for the next start.
+                loadStoredDraft()
             } finally {
                 draftReady.complete(Unit)
             }
+        }
+    }
+
+    /** [restoreDraft]'s work, also run after a backup restore ([onRestoreFinished]). */
+    private suspend fun loadStoredDraft() {
+        try {
+            val draft = drafts.load() ?: return
+            val target = draft.targetTaskId
+            val newId = draft.newTaskId
+            val task = if (target != null) tasks.getTask(target) else null
+            val gone = when {
+                target != null -> task == null
+                newId != null -> tasks.getTask(newId) != null
+                else -> true
+            }
+            // A conversion returns to its parent's details page while the parent exists (AC-TA29).
+            val parent = draft.conversion?.takeUnless { gone }?.let { tasks.getTask(it.parentTaskId) }
+            when {
+                // An editor opened meanwhile writes its own draft over this one: leave its pending write alone (m4).
+                uiState.editor != null -> Unit
+                gone -> dropStaleDraft()
+                else -> applyDraft(draft, task, parent)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Unreadable now: kept for the next start.
         }
     }
 

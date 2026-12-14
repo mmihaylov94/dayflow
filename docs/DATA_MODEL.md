@@ -209,6 +209,33 @@ Tasks, series and editor drafts keep `category_id` as a text reference with no f
 - **Instants.** UTC instants are stored at millisecond precision and truncated before they are returned, so a returned task equals the same task read later.
 - **Clock.** The clock is injected for deterministic tests. Device timestamps do not provide reliable cross-device conflict ordering.
 
+## Backup and restore (v2 section 5)
+
+The manual backup ([BACKUP_FORMAT.md](BACKUP_FORMAT.md), provisional format version 1) covers all persisted data,
+copied row for row:
+
+- **Room schema v11, every table:** `tasks` (including completion history), `task_series` (including
+  `generated_through` and `end_count`), `task_checklist_items`, `series_checklist_items`, `lists`, `list_items`, the
+  retained trip tables `checklist_trips` and `checklist_trip_items` (C-2), and `editor_draft` with
+  `editor_draft_items` and `editor_draft_removed_items`.
+- **SharedPreferences:** the delivered-reminder record (`app.dayflow.reminders.delivered`).
+
+Excluded: the scheduled-alarm record (`app.dayflow.reminders.scheduled`, device alarm state kept so the post-restore
+check can cancel this device's old alarms), permission-request bookkeeping (`app.dayflow.permissions`), alarms,
+notifications, permissions, in-memory screen state and derived values. Categories are the fixed catalog in code, and
+visibility preferences and goals are not persisted yet, so there is nothing of theirs to back up until sections 3 and
+4 define them.
+
+**No schema change.** `BackupDao` (whole-table SELECT, DELETE, INSERT without replace, and counts) and
+`DayflowDatabase.backupDao()` add statements only; a DAO is not part of the exported schema, so the version stays 11
+and `11.json` and its identity hash are unchanged. `RoomBackupStore` reads all tables in one read transaction and
+replaces them in one immediate write transaction (delete all, insert all, check every table's count), so a failure rolls back to the
+previous data (a confirmed restore is not cancelled part-way). Validation before the write rejects exactly the stored values the read mappers
+(`TaskMapping`, occurrence generation) would throw on, reusing those functions, and nothing more (see
+[BACKUP_FORMAT.md](BACKUP_FORMAT.md#strictness)); hard links (task to series, subtask to task, series subtask to series, list item to list) must resolve, while soft
+links (`list_items.linked_task_id`, template provenance, the draft's task and conversion ids, orphan trip rows) restore
+unchanged.
+
 ## Migration policy
 
 - The current schema is version 13. The exported JSON of each version is committed under `apps/mobile/composeApp/schemas/app.dayflow.data.DayflowDatabase/` (`1.json` to `13.json`); identity hashes: v2 `00082b7445d88d81d02f0982c07b7168`, v3 `c053cff890f22db3d3b8bee53b2a56af`, v4 `82eb8c4e2b3d60ec233996423e0866c7`, v5 `e3fd4f7bfbc27950751336202df1b223`, v6 `e3c346fb5832de2c6709d622c19d0339`, v7 `cb7f832b266f6dc6d5ce32689c7187e6` (as published, never changed in place), v8 `91c3c18ef7812ce81128d6f24ad0c9dc`, v9 `2349f6d8d649e8f7389039ee28f276d4`, v10 `81b47a8197b4c109ab88a3b360c2ac44`, v11 `cce101c096d0fdc120107397a05067a7`, v12 `9013859c3b2ff90ea456e09d394eaf69`, v13 `f2646a5c9272da8e0189e5a36b96ebcc`. The build regenerates them, so schema drift shows up in review.
@@ -228,6 +255,6 @@ Tasks, series and editor drafts keep `category_id` as a text reference with no f
 
 ## Future migrations
 
-[App v2](V2_SPEC.md) reuses the existing due date as Planned day within the assigned week, with optional local time. Preserve weekless dates and stable IDs. Plan migrations for priority, repeat limits, managed categories, goals and task links. Preserve completion with open subtasks, draft ordering and visibility preferences across restarts and backup round trips. App v2 started from Room schema 9; section 1 made it 10, section 2 made it 11, section 3 made it 12 and section 4 made it 13. v4 adds account ownership and the metadata required by the chosen sync protocol. Specify and test each migration when that release is built.
+[App v2](V2_SPEC.md) reuses the existing due date as Planned day within the assigned week, with optional local time. Preserve weekless dates and stable IDs. Plan migrations for priority, repeat limits, managed categories, goals and task links. Preserve completion with open subtasks, draft ordering and visibility preferences across restarts and backup round trips. The backup (section 5) round-trips every current table; when managed categories, visibility preferences and goals get storage, add them as backup sections with documented absent defaults (see [BACKUP_FORMAT.md](BACKUP_FORMAT.md#version-rule)). App v2 started from Room schema 9; section 1 made it 10, section 2 made it 11, section 3 made it 12 and section 4 made it 13. v4 adds account ownership and the metadata required by the chosen sync protocol. Specify and test each migration when that release is built.
 
 Schema 9 has due dates and occurrence dates but no separate planned day, priority, project, account, agent assignment or remote version fields.

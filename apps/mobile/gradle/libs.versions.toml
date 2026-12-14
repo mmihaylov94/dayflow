@@ -13,6 +13,8 @@ sqlite = "2.7.1"
 kotlinxCoroutines = "1.9.0"
 # Pin exactly: Maven metadata's "latest" may be a -0.6.x-compat artifact.
 kotlinxDatetime = "0.8.0"
+# Backup codec (v2 section 5). Pin exactly; 1.13.0 is built with Kotlin 2.4.10 and runs with the Kotlin 2.5.0 plugin.
+kotlinxSerialization = "1.13.0"
 robolectric = "4.18.1"
 androidxTestCore = "1.7.0"
 # Device-test (acceptance harness) only; same AndroidX Test release line as androidxTestCore.
@@ -41,6 +43,7 @@ androidx-sqlite-framework = { module = "androidx.sqlite:sqlite-framework", versi
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinxDatetime" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
@@ -54,5 +57,6 @@ androidApplication = { id = "com.android.application", version.ref = "agp" }
 androidMultiplatformLibrary = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlinSerialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 androidxRoom = { id = "androidx.room", version.ref = "room" }

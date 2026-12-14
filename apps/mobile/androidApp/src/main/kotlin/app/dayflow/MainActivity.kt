@@ -27,6 +27,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import app.dayflow.backup.BackupFileHandle
+import app.dayflow.backup.BackupFilePicker
+import app.dayflow.backup.BackupFileResult
+import app.dayflow.backup.BackupFormat
 import app.dayflow.reminder.NotificationAccess
 import app.dayflow.reminder.PlatformReminderAccess
 import app.dayflow.reminder.ReminderAccessController
@@ -78,6 +82,44 @@ class MainActivity : ComponentActivity() {
     private val notificationPermissionRequest =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { refreshReminderAccess() }
 
+    /**
+     * The backup pickers' latest answer until the shared UI reports it handled (v2 section 5). A null handle means the
+     * picker was cancelled. An answer delivered after process death reaches a fresh backup screen that awaits nothing,
+     * which ignores it (a known limitation: the empty file the save picker created stays).
+     */
+    private var backupFileResult by mutableStateOf<BackupFileResult?>(null)
+
+    /** Distinguishes picker answers; kept across recreation so a new answer never repeats a handled id. */
+    private var lastBackupResultId = 0L
+
+    /** The save picker ("Save to"), creating a `application/json` document with the suggested name. */
+    private val exportDocument = registerForActivityResult(ActivityResultContracts.CreateDocument(BackupFormat.MIME_TYPE)) {
+        backupFileResult = BackupFileResult.ExportTarget(++lastBackupResultId, it?.let { uri -> BackupFileHandle(uri.toString()) })
+    }
+
+    /** The open picker, accepting the MIME types providers use for `.json` files. */
+    private val importDocument = registerForActivityResult(ActivityResultContracts.OpenDocument()) {
+        backupFileResult = BackupFileResult.ImportSource(++lastBackupResultId, it?.let { uri -> BackupFileHandle(uri.toString()) })
+    }
+
+    /** Starts the pickers; a device without a document picker answers as if cancelled. */
+    private val backupFilePicker = BackupFilePicker(
+        requestExport = { name ->
+            try {
+                exportDocument.launch(name)
+            } catch (_: ActivityNotFoundException) {
+                backupFileResult = BackupFileResult.ExportTarget(++lastBackupResultId, null)
+            }
+        },
+        requestImport = {
+            try {
+                importDocument.launch(BackupFormat.OPEN_MIME_TYPES.toTypedArray())
+            } catch (_: ActivityNotFoundException) {
+                backupFileResult = BackupFileResult.ImportSource(++lastBackupResultId, null)
+            }
+        },
+    )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // The native splash: shown by the platform on API 31+ and emulated on API 26-30, then Theme.Dayflow. No
         // keep-on-screen condition, so the planner appears as soon as it draws.
@@ -86,6 +128,7 @@ class MainActivity : ComponentActivity() {
         // navigation bar follows the system theme over the content surface.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        lastBackupResultId = savedInstanceState?.getLong(STATE_BACKUP_RESULT_ID) ?: 0L
         openTaskRequest = savedInstanceState?.getString(STATE_OPEN_TASK)?.let(::TaskId)
             ?: openTaskIdFrom(
                 data = intent?.dataString,
@@ -99,6 +142,7 @@ class MainActivity : ComponentActivity() {
         val categories = (application as DayflowApplication).categoryRepository
         val preferences = (application as DayflowApplication).plannerPreferences
         val goals = (application as DayflowApplication).goalRepository
+        val backup = (application as DayflowApplication).backupController
         setContent {
             App(
                 tasks = tasks,
@@ -114,6 +158,10 @@ class MainActivity : ComponentActivity() {
                 reminderAccess = reminderAccess,
                 openTaskRequest = openTaskRequest,
                 onOpenTaskRequestHandled = { openTaskRequest = null },
+                backup = backup,
+                backupFilePicker = backupFilePicker,
+                backupFileResult = backupFileResult,
+                onBackupFileResultHandled = { backupFileResult = null },
             )
         }
     }
@@ -131,6 +179,7 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         // An open request not yet handled survives recreation; a handled one is never replayed from the intent.
         openTaskRequest?.let { outState.putString(STATE_OPEN_TASK, it.value) }
+        outState.putLong(STATE_BACKUP_RESULT_ID, lastBackupResultId)
     }
 
     override fun onStart() {
@@ -220,6 +269,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val STATE_OPEN_TASK = "app.dayflow.state.OPEN_TASK"
+        const val STATE_BACKUP_RESULT_ID = "app.dayflow.state.BACKUP_RESULT_ID"
         const val PREFERENCES = "app.dayflow.permissions"
         const val PREF_NOTIFICATIONS_REQUESTED = "notifications_requested"
     }

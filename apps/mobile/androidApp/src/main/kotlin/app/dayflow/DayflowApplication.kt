@@ -2,6 +2,14 @@ package app.dayflow
 
 import android.app.Application
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.pm.PackageInfoCompat
+import app.dayflow.backup.AndroidBackupFileIo
+import app.dayflow.backup.BackupAppVersion
+import app.dayflow.backup.BackupController
+import app.dayflow.backup.ReminderBackupPlatform
+import app.dayflow.backup.Sha256BackupDigest
 import androidx.core.net.toUri
 import app.dayflow.data.CategoryRepository
 import app.dayflow.data.DayflowStorage
@@ -56,6 +64,19 @@ class DayflowApplication : Application(), ReminderHost {
     /** The process-wide planner preferences: Show completed and category collapse (V2 section 3). */
     val plannerPreferences: PlannerPreferences get() = storage.preferences
 
+    /**
+     * Backup and restore (v2 section 5), process-wide so a restore that outlives its screen keeps its outcome for the
+     * next one ([BackupController.takeUnreportedRestore]). A restore commits under [reminderReconciler]'s lock.
+     */
+    val backupController: BackupController by lazy {
+        BackupController(
+            store = storage.backup,
+            io = AndroidBackupFileIo(this),
+            digest = Sha256BackupDigest,
+            platform = ReminderBackupPlatform(reminderReconciler, appVersion()),
+        )
+    }
+
     override val reminderReconciler: ReminderReconciler by lazy {
         ReminderReconciler(
             repository = taskRepository,
@@ -91,6 +112,17 @@ class DayflowApplication : Application(), ReminderHost {
     /** Starts a reminder check for [reason] in the background (for example on activity resume). */
     fun requestReminderCheck(reason: ReconcileReason) {
         appScope.launch { reminderReconciler.reconcileSafely(reason) }
+    }
+
+    /** This build's version name and code, written into backups. */
+    private fun appVersion(): BackupAppVersion {
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0)
+        }
+        return BackupAppVersion(info.versionName.orEmpty(), PackageInfoCompat.getLongVersionCode(info))
     }
 
     /** Opens [taskId] in `MainActivity` (singleTop): the reminder notification's content intent. */

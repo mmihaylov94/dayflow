@@ -186,12 +186,12 @@ data class WeeklyPlannerUiState(
 
 /**
  * The screens the planner shows under the editor. [Week], [Inbox] and [Profile] are the bottom bar's tabs; [Review],
- * [History], [Lists], [Categories] and [Goals] open from the Profile page and Back returns to it (prototype
- * `closePage`). [Lists] and [Goals] (V2 section 4) are drawn from their own ViewModels' state; the planner only records
- * that they show. [Search] (V2 section 3) opens from Weekly or the Backlog, the last list tab
+ * [History], [Lists], [Categories], [Goals] and [Backup] open from the Profile page and Back returns to it (prototype
+ * `closePage`). [Lists], [Goals] (V2 section 4) and [Backup] (v2 section 5) are drawn from their own ViewModels' state;
+ * the planner only records that they show. [Search] (V2 section 3) opens from Weekly or the Backlog, the last list tab
  * ([WeeklyPlannerUiState.listTab]), and Back returns there.
  */
-enum class PlannerDestination { Week, Inbox, Profile, Review, History, Lists, Search, Categories, Goals }
+enum class PlannerDestination { Week, Inbox, Profile, Review, History, Lists, Search, Categories, Goals, Backup }
 
 /** The bottom bar's tabs, in bar order: Backlog, Weekly, Profile (AC-TF9). Weekly is home. */
 enum class PlannerTab(val destination: PlannerDestination) {
@@ -209,7 +209,7 @@ fun PlannerDestination.tab(listTab: PlannerTab): PlannerTab = when (this) {
     PlannerDestination.Inbox -> PlannerTab.Inbox
     PlannerDestination.Search -> listTab
     PlannerDestination.Profile, PlannerDestination.Review, PlannerDestination.History, PlannerDestination.Lists,
-    PlannerDestination.Categories, PlannerDestination.Goals,
+    PlannerDestination.Categories, PlannerDestination.Goals, PlannerDestination.Backup,
     -> PlannerTab.Profile
 }
 

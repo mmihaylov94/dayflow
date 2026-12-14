@@ -74,7 +74,7 @@ The shared package `app.dayflow.goals` holds `Goal`, `GoalId`, `GoalKind`, `Goal
 
 ### Android construction
 
-`composeApp/src/androidMain` builds the database in the app-private `databases/` directory (`dayflow.db`) with `AndroidSQLiteDriver`, the platform SQLite. That driver adds no native libraries to the APK, and Robolectric supports it, so host tests run the production database builder unchanged. A future iOS target chooses its own driver. `createDayflowStorage(context)` builds one `DayflowDatabase` and returns a `DayflowStorage(tasks, lists, drafts)`, so `TaskRepository`, `ListRepository` and `RoomEditorDraftStore` share one database. `DayflowApplication` in `androidApp` holds one lazily created storage per process and exposes `taskRepository`, `listRepository` and `editorDraftStore`; the planner's first week observation at launch opens the database. `MainActivity` passes both repositories to the shared `App`. No DI framework is used. The database declares `AutoMigration(1, 2)`, `AutoMigration(2, 3)`, `AutoMigration(3, 4)`, `AutoMigration(4, 5)`, `AutoMigration(5, 6, spec = Migration5To6Spec::class)` (the spec relabels the `shopping` list kind) and `AutoMigration(6, 7, spec = Migration6To7Spec::class)` (the spec sets `due_offset_days = 0` on existing series) and `AutoMigration(7, 8)` (adds `editor_draft.checklist_pending`) and `AutoMigration(8, 9)`, `AutoMigration(9, 10)` and `AutoMigration(10, 11)` (adds `editor_draft.convert_item_id` and `convert_task_id`), so the builder registers no migration and still has no destructive fallback.
+`composeApp/src/androidMain` builds the database in the app-private `databases/` directory (`dayflow.db`) with `AndroidSQLiteDriver`, the platform SQLite. That driver adds no native libraries to the APK, and Robolectric supports it, so host tests run the production database builder unchanged. A future iOS target chooses its own driver. `createDayflowStorage(context)` builds one `DayflowDatabase` and returns a `DayflowStorage(tasks, lists, drafts, backup)`, so `TaskRepository`, `ListRepository`, `RoomEditorDraftStore` and `RoomBackupStore` share one database. `DayflowApplication` in `androidApp` holds one lazily created storage per process and exposes `taskRepository`, `listRepository` and `editorDraftStore`; the planner's first week observation at launch opens the database. `MainActivity` passes both repositories to the shared `App`. No DI framework is used. The database declares `AutoMigration(1, 2)`, `AutoMigration(2, 3)`, `AutoMigration(3, 4)`, `AutoMigration(4, 5)`, `AutoMigration(5, 6, spec = Migration5To6Spec::class)` (the spec relabels the `shopping` list kind) and `AutoMigration(6, 7, spec = Migration6To7Spec::class)` (the spec sets `due_offset_days = 0` on existing series) and `AutoMigration(7, 8)` (adds `editor_draft.checklist_pending`) and `AutoMigration(8, 9)`, `AutoMigration(9, 10)` and `AutoMigration(10, 11)` (adds `editor_draft.convert_item_id` and `convert_task_id`), so the builder registers no migration and still has no destructive fallback.
 
 There is no network data source, server, account, sync queue or MCP service in v1. Database operations must be atomic, and schema upgrades must preserve data rather than silently recreate the database.
 
@@ -113,7 +113,7 @@ Pure rules live in shared code (`task/Reminder.kt`): wall-clock resolution with 
 
 | Piece | Role |
 | --- | --- |
-| `ReminderReconciler` | One mutex. `reconcile(reason)` generates occurrences through today + 14 days for series with a reminder template only, plans, cancels and sets alarms, replaces the scheduled record (a passed reminder that may still fire stays in it, alarm untouched, until delivered, cancelled or more than 24 hours late), delivers missed reminders for Boot, TimeZoneChanged and TimeChanged only (a passed reminder posts only for an unfinished task not reopened after the reminder time, `Task.reopenedAt`; edits and moves do not suppress it), cancels notifications of finished or deleted tasks and of tasks whose reminder value changed (other tasks' notifications are left alone; this runs after missed reminders are posted, against a fresh read of the delivered record), and sets or cancels the daily wake. `deliverFromAlarm(id, value)` checks, posts, marks delivered and reconciles under the same mutex. |
+| `ReminderReconciler` | One mutex. `reconcile(reason)` generates occurrences through today + 14 days for series with a reminder template only, plans, cancels and sets alarms, replaces the scheduled record (a passed reminder that may still fire stays in it, alarm untouched, until delivered, cancelled or more than 24 hours late), delivers missed reminders for Boot, TimeZoneChanged and TimeChanged only (a passed reminder posts only for an unfinished task not reopened after the reminder time, `Task.reopenedAt`; edits and moves do not suppress it), cancels notifications of finished or deleted tasks and of tasks whose reminder value changed (other tasks' notifications are left alone; this runs after missed reminders are posted, against a fresh read of the delivered record), and sets or cancels the daily wake. `deliverFromAlarm(id, value)` checks, posts, marks delivered and reconciles under the same mutex. For backup (v2 section 5): `deliveredSnapshot()` reads the delivered record under the mutex, `replaceData(restoredDelivered, commit)` runs a restore's commit and then, non-cancellably, the delivered-mark merge and a check under the same mutex, and `expectsReminders()` says whether the data wants notifications. |
 | `ScheduledReminderStore` | SharedPreferences maps of scheduled and delivered values, written with `commit()`. |
 | `ReminderAlarms` | One immutable `PendingIntent` per task (`dayflow-reminder://task/{id}`) and one for the daily wake (`dayflow-reminder://daily`); `setExactAndAllowWhileIdle` when allowed, otherwise `setAndAllowWhileIdle` (also the fallback on `SecurityException`). |
 | `ReminderAlarmReceiver` | Not exported. Alarm and daily-wake actions run in `goAsync`. |
@@ -122,6 +122,63 @@ Pure rules live in shared code (`task/Reminder.kt`): wall-clock resolution with 
 | `ReminderHost` | Interface implemented by `DayflowApplication`; gives the receivers the process-wide reconciler. |
 | `DayflowApplication` | Observes the reminder candidates in a background scope, debounced 300 ms, retrying after an error: the first emission runs AppStart, later ones DataChanged. Also builds the notification's explicit intent. |
 | `MainActivity` | Owns the splash install, the permission launcher, the settings intents, reading notification and exact-alarm state into the access controller (refreshed on every resume, with a Resume check) and the open-task request. It parses the intent only for a fresh launch not from Recents and in `onNewIntent` (`openTaskIdFrom`), and keeps the request in saved state until `App` reports it handled. `App` and the ViewModel own what the request does (week or Inbox, discard prompt, "no longer exists") and when to ask for notifications (once, when a reminder time is confirmed). |
+
+### Backup storage and reminders (v2 section 5)
+
+The manual backup ([format](BACKUP_FORMAT.md), provisional) keeps the format, codec, validation and use cases in shared
+code and only file access, hashing and reminders in Android code.
+
+- **Shared (`commonMain/.../backup`).** `BackupFormat` (id, version range, 20 MiB cap, `BackupSection` registry),
+  `BackupSnapshot` (one `@Serializable` record class per table, column for column, no default values), `BackupCodec`
+  (kotlinx-serialization-json with a strict configuration plus an exact key and JSON type check against the serial
+  descriptors, the payload SHA-256 and the counts check), `validateBackup` (rejects exactly what the read mappers throw on),
+  `BackupProblem`, and `BackupController`, which implements `BackupActions` (`export`, `load`, `restore`,
+  `takeUnreportedRestore`) on the seams `BackupStore`, `BackupFileIo`, `BackupDigest` and `BackupPlatform`.
+  `BackupFileHandle`, `BackupFilePicker` and `BackupFileResult` are the picker seams the app supplies.
+- **Storage (`commonMain/.../data`).** `BackupDao` and `RoomBackupStore` (in `DayflowStorage.backup`). The snapshot
+  is one deferred read transaction; the restore is one immediate write transaction (delete every table, insert,
+  check every table's count), so any exception inside it rolls back and process death leaves the previous data;
+  cancelling the caller does not interrupt a running transaction, which then commits as a whole.
+  Room's invalidation tracker refreshes every observer once after the commit, and the shared database instance stays
+  open. A `RestoreFaultInjector` test seam sits inside the transaction. No schema change (still version 11).
+- **Restore order.** `BackupController.load` reads (bounded), decodes and validates on `Dispatchers.Default`, outside
+  the reminder lock. `restore` runs non-cancellably once confirmed: `ReminderBackupPlatform.replaceData` calls
+  `ReminderReconciler.replaceData`, which holds the reconciler mutex across the commit, the delivered-mark merge
+  (per task: the value equal to the restored reminder, else the device's, else the backup's) and a
+  `ReconcileReason.DataChanged` check, so no alarm delivery interleaves and no missed reminder is posted. The
+  scheduled record is kept, so the check cancels the old alarms. A check failure after the commit is logged and the
+  restore is still reported as restored; the next data-change, resume or boot check retries. The
+  "notifications unavailable" flag is decided after the commit from `expectsReminders()` and the notification
+  access the caller passes. If the caller is cancelled during a restore, the outcome is kept for
+  `takeUnreportedRestore()` and logged.
+- **Android (`androidMain/.../backup`).** `AndroidBackupFileIo` opens SAF documents through the `ContentResolver` on
+  `Dispatchers.IO` (`wt` to truncate, `w` fallback; reads at most the cap plus one byte); the controller reads the
+  file back after writing and reports a failure unless it holds exactly the written bytes. `Sha256BackupDigest` uses
+  `java.security.MessageDigest`, keeping `java.*` out of shared code. `ReminderBackupPlatform` binds the process-wide
+  `ReminderReconciler`.
+- **Screen state (`commonMain/.../backup/ui`).** `BackupViewModel` is built by `App` with `viewModel { … }` only when
+  the host supplies both `BackupActions` and a `BackupFilePicker` (otherwise Profile shows no row). `BackupUiState`
+  holds one `BackupPhase` (Idle, Exporting, ExportSaved, ExportFailed, Validating, Invalid, Preview with
+  `isConfirming`, Restoring, Restored, RestoreFailed), a one-shot `BackupPickerRequest` (id, kind, suggested name)
+  and the picker kind it is awaiting. `App` hands a request to the picker once and reports it launched; the host's
+  `BackupFileResult` comes back through `App` and is handled once by id. A result of the other kind, with nothing
+  awaited, or for a phase already left, is ignored. `onShown()` takes `takeUnreportedRestore()`. `BackupText` holds
+  the copy and `BackupScreen` draws every phase, the confirmation dialog and the footer; the screen's
+  notification notice reads the live `ReminderAccessController`.
+- **Planner hooks.** `BackupPlannerHooks` binds the restore to `WeeklyPlannerViewModel`: `quiesceDraftWrites()`
+  (raises a hold, finishes the draft write and clear jobs) runs before `restore`; `onDataReplaced()` clears the
+  editor, details, dialogs, pending sets and per-session choices and prepares occurrences again;
+  `onRestoreFailed()` releases the hold; `onRestoreFinished()` (Done) shows Weekly on the current week, loads the
+  stored draft and then releases the hold. While held, `navigate` returns early and `openTaskFromReminder` waits.
+  `PlannerDestination.Backup` belongs to the Profile tab and Back returns to Profile. Leaving it resets the backup
+  ViewModel, which drops a pending check or export result but never a running restore.
+- **Android host.** `DayflowApplication.backupController` is process-wide, so a restore outlives the screen and
+  keeps its outcome. `MainActivity` registers `CreateDocument(MIME_TYPE)` and `OpenDocument` launchers, numbers
+  each answer (the counter is in saved state), turns `ActivityNotFoundException` into a cancelled answer and passes
+  the controller, the picker and the latest answer to `App`.
+- **Dependency.** `org.jetbrains.kotlinx:kotlinx-serialization-json` 1.13.0 in `commonMain` and the Kotlin
+  serialization compiler plugin (`org.jetbrains.kotlin.plugin.serialization`, version of Kotlin), declared
+  `apply false` in the root build. No minification is configured, so no keep rules are needed.
 
 Dependencies: `androidx.core:core-splashscreen` 1.2.0 in `androidApp` only (`installSplashScreen()` before `super.onCreate`, `Theme.Dayflow.Starting`, `postSplashScreenTheme` `Theme.Dayflow`). Permissions: `POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`, `RECEIVE_BOOT_COMPLETED`; no `INTERNET`. Doze and phone-maker battery restrictions are untested.
 
@@ -141,8 +198,9 @@ apps/mobile/
                        #   app/dayflow/theme: DayflowTheme (Material colour scheme plus header roles via LocalDayflowColors, named text styles)
                        #   app/dayflow/lists: list and item models, the Checklist template model, results and validation; lists/ui: ListsViewModel, screens, row builders and texts
                        #   app/dayflow/goals: goal model, amounts, progress and validation; goals/ui: GoalsViewModel, screens, the link sheet (on section 3's search) and texts
+                       #   app/dayflow/backup: backup format, snapshot records, codec, validation, problems, BackupController and platform seams; backup/ui: BackupViewModel, BackupScreen and texts
       commonTest/      # Shared behavior tests (compiled as Android host tests)
-      androidMain/     # Android database factory (driver, app-private file), createDayflowStorage, createTaskRepository, the reminder runtime, TimeFormat.android, WeekdayNames.android, WeekRangeFormat.android and TaskDateFormat.android
+      androidMain/     # Android database factory (driver, app-private file), createDayflowStorage, createTaskRepository, the reminder runtime, backup file I/O, SHA-256 and ReminderBackupPlatform, TimeFormat.android, WeekdayNames.android, WeekRangeFormat.android and TaskDateFormat.android
       androidHostTest/ # Robolectric tests against real Room/SQLite, the reminder receivers and reconciler, and the worked-example integration test; robolectric.properties pins SDK 36
       androidDeviceTest/ # Test-only instrumented acceptance tests (test host activity, FakeTaskOperations); compiled by build, run manually
   androidApp/          # Android application: DayflowApplication, MainActivity, manifest, app resources

@@ -1,0 +1,83 @@
+package app.dayflow.backup.ui
+
+import app.dayflow.backup.BackupCounts
+import app.dayflow.backup.BackupProblem
+import app.dayflow.backup.ExportFailure
+import app.dayflow.planner.PlannerText
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The backup copy as designed in the prototype (AC-BR14 and the problem messages). */
+class BackupTextTest {
+
+    @Test
+    fun theSensitivityCopySaysTheFileIsNotEncryptedAndPermissionsAreNotIncluded() {
+        assertTrue("not encrypted" in BackupText.PRIVACY_BODY)
+        assertTrue("Save it somewhere private" in BackupText.PRIVACY_BODY)
+        assertEquals("Notification and alarm permissions aren't included.", BackupText.PERMISSIONS_NOT_INCLUDED)
+        assertTrue("doesn't merge" in BackupText.REPLACES_BODY)
+    }
+
+    @Test
+    fun eachProblemHasItsMessageAndDamagedFilesShareOne() {
+        assertEquals("The file is incomplete. It may not have finished copying.", BackupText.problem(BackupProblem.Truncated))
+        assertEquals(BackupText.problem(BackupProblem.Corrupt), BackupText.problem(BackupProblem.IntegrityMismatch))
+        assertEquals(
+            "Made by a newer version of Dayflow. Update the app to restore it.",
+            BackupText.problem(BackupProblem.UnsupportedVersion(found = 2, newer = true)),
+        )
+        assertNotEquals(
+            BackupText.problem(BackupProblem.UnsupportedVersion(2, newer = true)),
+            BackupText.problem(BackupProblem.UnsupportedVersion(0, newer = false)),
+        )
+        val messages = listOf(
+            BackupProblem.ReadFailed, BackupProblem.TooLarge, BackupProblem.NotABackup, BackupProblem.Truncated,
+            BackupProblem.Corrupt, BackupProblem.UnsupportedVersion(2, true), BackupProblem.UnsupportedVersion(0, false),
+            BackupProblem.InvalidContent("tasks", "x"), BackupProblem.DanglingReference("tasks", "t1", "taskSeries s1"),
+        ).map(BackupText::problem)
+        assertEquals(messages.size, messages.toSet().size, "every other problem reads differently")
+    }
+
+    @Test
+    fun aTooLargeExportHasItsOwnMessageAndOtherFailuresKeepTheLocationAdvice() {
+        assertEquals(
+            "This backup is too large to restore later, so it wasn't saved.",
+            BackupText.exportFailedBody(ExportFailure.TooLarge),
+        )
+        assertEquals(BackupText.EXPORT_FAILED_BODY, BackupText.exportFailedBody(ExportFailure.WriteFailed))
+        assertEquals(BackupText.EXPORT_FAILED_BODY, BackupText.exportFailedBody(ExportFailure.ReadFailed))
+    }
+
+    @Test
+    fun onlyContentAndLinkProblemsHaveADetailLine() {
+        assertNull(BackupText.problemDetail(BackupProblem.Truncated))
+        assertEquals("Details: tasks: unknown repeat", BackupText.problemDetail(BackupProblem.InvalidContent("tasks", "unknown repeat")))
+        assertEquals(
+            "Details: tasks t1 refers to taskSeries s1, which isn't in the file",
+            BackupText.problemDetail(BackupProblem.DanglingReference("tasks", "t1", "taskSeries s1")),
+        )
+    }
+
+    @Test
+    fun theExportCountsLeaveOutZerosAndPluralise() {
+        val counts = BackupCounts(
+            tasks = 7, completedTasks = 1, repeatingSeries = 0, subtasks = 3, lists = 1, listItems = 0,
+            tasksWithReminders = 0, hasDraft = false,
+        )
+        assertEquals("7 tasks · 3 subtasks · 1 list", BackupText.exportCounts(counts))
+        assertEquals("7 · 1 completed", BackupText.taskCount(counts))
+        assertEquals("7", BackupText.taskCount(counts.copy(completedTasks = 0)))
+        assertEquals("This device has 1 task now.", BackupText.deviceTasks(1))
+    }
+
+    @Test
+    fun theNotificationLinesReuseTheEditorsWording() {
+        assertEquals(PlannerText.NOTIFICATIONS_OFF, BackupText.NOTIFICATIONS_OFF)
+        assertEquals(PlannerText.REMINDERS_MAY_BE_LATE, BackupText.REMINDERS_MAY_BE_LATE)
+        assertEquals("Backup and restore", PlannerText.MENU_BACKUP)
+        assertEquals(BackupText.TITLE, PlannerText.MENU_BACKUP)
+    }
+}

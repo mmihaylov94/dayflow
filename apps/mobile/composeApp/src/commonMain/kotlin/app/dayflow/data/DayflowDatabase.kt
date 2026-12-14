@@ -132,6 +132,9 @@ abstract class DayflowDatabase : RoomDatabase() {
     abstract fun preferencesDao(): PreferencesDao
 
     abstract fun goalDao(): GoalDao
+
+    /** Whole-table statements for backup and restore; a DAO is not part of the schema (still version 13). */
+    abstract fun backupDao(): BackupDao
 }
 
 /**

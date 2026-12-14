@@ -19,8 +19,8 @@ import app.dayflow.task.CategoryIcon
  * comes verbatim from the google/material-design-icons repository at a pinned commit, noted beside it. The `inbox`
  * and `notifications` icons (plan 003) carry their own source notes. The Lists icons (`more_vert`, `close`), the
  * navigation icons (`account_circle`, `calendar_view_week`) and the Profile page icons (`person`, `checklist`, `history`,
- * `pending_actions`, `grid_view`, `tune`, `logout`) come from the same Android Studio bundle as the others. The strings are parsed at runtime by
- * Compose's common path parser, so no icon library is needed.
+ * `pending_actions`, `import_export`, `grid_view`, `tune`, `logout`) come from the same Android Studio bundle as the
+ * others. The strings are parsed at runtime by Compose's common path parser, so no icon library is needed.
  */
 internal object PlannerIcons {
     /** `add`, v21. */
@@ -206,6 +206,15 @@ internal object PlannerIcons {
     /** `outlined_flag` (outlined set): the Profile page's Goals (V2 section 4). */
     val Goals: ImageVector by lazy {
         materialIcon("OutlinedFlag", "M14,6l-1,-2H5v17h2v-7h5l1,2h7V6h-6zM18,14h-4l-1,-2H7V6h5l1,2h5v6z")
+    }
+
+    /**
+     * `import_export`, v12 (outlined set, `materialiconsoutlined/import_export/outline_import_export_24.xml` in the same
+     * Android Studio bundle): the Profile page's Backup and restore (v2 section 5). Two arrows, no cloud: the file stays
+     * local.
+     */
+    val Backup: ImageVector by lazy {
+        materialIcon("ImportExport", "M9,3L5,6.99h3L8,14h2L10,6.99h3L9,3zM16,17.01L16,10h-2v7.01h-3L15,21l4,-3.99h-3z")
     }
 
     /** `grid_view`, v12 (outlined set): the Profile page's Categories row (enabled since V2 section 3). */

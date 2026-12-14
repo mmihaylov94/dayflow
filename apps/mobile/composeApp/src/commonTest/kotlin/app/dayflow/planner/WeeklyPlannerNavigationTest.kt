@@ -275,9 +275,9 @@ class WeeklyPlannerNavigationTest {
         vm.selectTab(PlannerTab.Profile)
 
         // Only the enabled rows lead anywhere; the disabled rows have no destination to reach. Search and Categories
-        // are V2 section 3 destinations; Goals joined them in V2 section 4.
+        // are V2 section 3 destinations; Goals joined them in V2 section 4 and Backup in v2 section 5.
         assertEquals(
-            setOf("Week", "Inbox", "Profile", "Review", "History", "Lists", "Search", "Categories", "Goals"),
+            setOf("Week", "Inbox", "Profile", "Review", "History", "Lists", "Search", "Categories", "Goals", "Backup"),
             PlannerDestination.entries.map { it.name }.toSet(),
         )
         assertEquals(

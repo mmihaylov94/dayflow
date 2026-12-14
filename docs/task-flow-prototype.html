@@ -118,6 +118,27 @@ small.catmeta{display:flex;min-width:0;white-space:nowrap}.catmeta .metacat{min-
 .linkrow>span:first-child{flex:1;min-width:0}.linkrow>svg{color:var(--primary)}.linkrow.complete .titletext{color:var(--muted);text-decoration:line-through}
 .linkrow[aria-disabled=true]{cursor:default}.linkrow[aria-disabled=true]>svg{color:var(--muted)}.linkrow:not([aria-disabled=true]):hover{background:var(--tint)}
 #link-results .searchsection{padding-top:8px}#link-results .empty{text-align:center}
+/* v2 section 5: Profile → Backup and restore (designed here first; copy pending owner review). */
+.backup-page,.backup-step{display:flex;flex-direction:column;gap:16px}
+.backup-card{padding:14px 16px;border:1px solid #e3d3dc;border-radius:16px;background:var(--tint);font-size:14px}
+.backup-card h3,.backup-card h4{margin:0 0 4px;font-size:15px;font-weight:650}
+.backup-card p+p{margin-top:8px}.backup-card .textbtn{margin-top:2px}
+.backup-card.warn{background:#fcf0f0;border-color:#ebc8ca}.backup-card.warn h4{color:var(--error)}
+.backup-section h3{font-size:17px;font-weight:650;letter-spacing:-.35px}
+.backup-section>p{font-size:14px;color:var(--muted);margin:3px 0 10px}.backup-section>.pill{width:100%}
+.backup-status{display:flex;align-items:flex-start;gap:12px;margin-top:10px;padding:12px 14px;border:1px solid var(--rule);border-radius:12px;font-size:14px}
+.backup-status strong{display:block;font-weight:650}.backup-status>svg{width:20px;height:20px;color:var(--primary)}
+.backup-status.fail{background:#fcf0f0;border-color:#ebc8ca}.backup-status.fail strong{color:var(--error)}
+.backup-step>.backup-status{margin-top:0}
+.backup-step h3{font-size:24px;font-weight:650;letter-spacing:-.8px;line-height:1.2}.backup-step h3:focus{outline:none}
+.backup-step h4.subhead{margin:0 0 2px}.backup-step .meta{font-size:14px}
+.counts{margin:0;font-variant-numeric:tabular-nums}
+.counts div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;border-bottom:1px solid var(--rule);font-size:15px}
+.counts dt{color:var(--muted)}.counts dd{margin:0;font-weight:600;text-align:end}
+.sheet .menurow small.meta{font-weight:400}
+.spinner{width:20px;height:20px;flex:none;border:2.5px solid #e3d3dc;border-top-color:var(--primary);border-radius:50%;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spinner{animation-duration:2.4s}}
 </style></head>
 <body><main class="workspace"><aside class="rail"><div class="brand"><svg viewBox="0 0 160 160" aria-hidden="true"><rect width="160" height="160" fill="#553249"/><path transform="translate(80 80)" d="M-42,-21 H42 M-42,0 H7 M-42,21 H-15 M9,13 L19,23 L42,-2" fill="none" stroke="#f8eef3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>Dayflow</div><div><h1>Task flows</h1><p id="guide"></p></div><nav class="screenlinks" aria-label="Prototype starting screens" id="shortcuts"></nav><button class="reset" data-act="reset"></button><label class="simfail"><input type="checkbox" id="sim-goal-fail">Fail the next goal save</label></aside>
 <section class="stage" aria-label="Interactive Android preview"><div class="device" id="device"><div class="status" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 44 14"><path d="M1 3Q7 -1 13 3L7 11Z M16 11L26 2V11Z M33 3h8v9h-8z M35 1h4v2h-4z"/></svg></div><header class="top" id="top"></header><div class="surface" id="surface"><div class="body" id="body"></div><div class="bottom-controls"><div id="feedback" role="status" hidden></div><div id="actions"></div></div></div><div class="sysnav" aria-hidden="true"></div><div id="modal"></div><span class="sr" id="announce" aria-live="polite"></span></div></section></main>
@@ -133,6 +154,8 @@ paths.ContentCopy="M16,1L4,1c-1.1,0 -2,0.9 -2,2v14h2L4,3h12L16,1zM19,5L8,5c-1.1,
 paths.NorthEast="M9,5v2h6.59L4,18.59L5.41,20L17,8.41V15h2V5H9z";
 // v2 section 4: outlined_flag (Goals).
 paths.Flag="M14,6l-1,-2H5v17h2v-7h5l1,2h7V6h-6zM18,14h-4l-1,-2H7V6h5l1,2h5v6z";
+// v2 section 5: import_export (baseline), the prototype's Backup and restore shortcut.
+paths.ImportExport="M9,3L5,6.99h3V14h2V6.99h3L9,3zM16,17.01V10h-2v7.01h-3L15,21l4,-3.99h-3z";
 paths.DragIndicator="M11,18c0,1.1 -0.9,2 -2,2s-2,-0.9 -2,-2 0.9,-2 2,-2 2,0.9 2,2zM9,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM9,4c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM15,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM15,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM15,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z";
 // v2 section 3 (Material Icons from the same bundle; the Compose slice copies these paths): search (baseline, the
 // Weekly and Backlog Search action), filter_list (baseline, Filters), visibility and visibility_off (outlined, the Show
@@ -478,6 +501,7 @@ function closePage(){
   if(page==='list'){show('lists');return}
   if(page==='import'){importSelection.clear();show('list');return}
   if(page==='goal'){show('goals');return}
+  if(page==='backup'){backupBack();return}
   if(['lists','history','review','goals'].includes(page)){show('profile');return}
   if(page==='profile'){show(tab);return}
   if(page==='inbox')show('weekly');
@@ -837,6 +861,8 @@ const profileEntries = [
   ['Review unfinished tasks', 'M7 4h13v13H7zM4 8v12h12M13.5 7v4l2.5 1', 'review'],
   ['Goals', 'M5 21V4h8l1 2h6v9h-7l-1-2H5', 'goals'],
   ['Categories', 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z', 'categories'],
+  // v2 section 5 (agent default): after Categories, an export-and-import arrow pair (no cloud: the file stays local).
+  ['Backup and restore', 'M9 14V4M5.5 7.5 9 4l3.5 3.5M15 10v10M11.5 16.5 15 20l3.5-3.5', 'backup'],
   ['Profile settings', 'M3 6h8m4 0h6M3 12h2m4 0h12M3 18h12m4 0h2M15 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M9 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M19 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0']
 ];
 function profileRow(label, path, destination) {
@@ -1352,7 +1378,228 @@ function handleGoalAction(a,id,b){
   return true;
 }
 
-const startScreens=[['weekly','Weekly planner','Weekly'],['search','Search','Search'],['detail','Task details','Check'],['new','New task','Add'],['edit','Edit subtasks','ShoppingCart'],['repeat','Weekly repeat','Event'],['categories','Categories','Label'],['profile','Profile','Profile'],['goals','Goals','Flag']];
+// v2 section 5: Profile → Backup and restore, designed here before Compose. Every string on this page, in its two
+// pickers and in its dialog is an agent default pending owner review (owner answers: the file is unencrypted and says
+// so; a restored unsaved draft reopens on Done). The pickers are prototype stand-ins for the Android "Save to" screen
+// and file picker: nothing is read from or written to a real file. A restore really replaces this prototype's data
+// (Reset demo brings the sample tasks back).
+// States: idle, exporting, export-saved, export-failed, validating, invalid, preview (plus the confirmation dialog),
+// restoring, restored and restore-failed. Picking is idle with a picker open; cancelling it returns to idle silently.
+// "Restored, notifications off" is restored with the notification notice, which follows reminderAccess live.
+let backup={state:'idle'},backupToken=0,backupTimer=null;
+const backupLocked=()=>page==='backup'&&backup.state==='restoring';
+const backupFileName=()=>'dayflow-backup-'+today+'.json';
+const countOf=(n,one,other=one+'s')=>n+' '+(n===1?one:other);
+const backupWhen=(stamp,options)=>new Date(stamp).toLocaleString(undefined,options);
+// One message per BackupProblem. Corrupt and IntegrityMismatch share "damaged". `older` cannot happen while the format
+// version and the oldest readable version are both 1, so no sample file shows it.
+const backupProblems={
+  readFailed:'Couldn’t read the file.',
+  tooLarge:'This file is too large to be a Dayflow backup.',
+  notBackup:'This file isn’t a Dayflow backup.',
+  truncated:'The file is incomplete. It may not have finished copying.',
+  damaged:'The file is damaged and can’t be restored.',
+  newer:'Made by a newer version of Dayflow. Update the app to restore it.',
+  older:'This backup’s format is no longer supported.',
+  invalid:'The backup contains data Dayflow can’t use.',
+  dangling:'The backup is inconsistent: some items refer to data that isn’t in the file.'
+};
+const backupSamples=[
+  {id:'full',name:()=>'dayflow-backup-'+addDays(today,-3)+'.json',desc:'Valid backup with reminders and an unsaved task draft',data:()=>sampleBackup(true,-3)},
+  {id:'plain',name:()=>'dayflow-backup-'+addDays(today,-30)+'.json',desc:'Valid backup without reminders or a draft',data:()=>sampleBackup(false,-30)},
+  {id:'write-fails',name:()=>'dayflow-backup-'+addDays(today,-3)+' (1).json',desc:'Valid backup; the first restore attempt fails while writing (simulated)',data:()=>sampleBackup(true,-3),failWrite:true},
+  {id:'truncated',name:()=>'dayflow-backup-partial.json',desc:'Copy that stopped partway',problem:'truncated'},
+  {id:'newer',name:()=>'dayflow-backup-v2.json',desc:'Made by a newer Dayflow',problem:'newer'},
+  {id:'damaged',name:()=>'dayflow-backup-edited.json',desc:'Changed after it was saved',problem:'damaged'},
+  {id:'dangling',name:()=>'dayflow-backup-inconsistent.json',desc:'A subtask refers to a task that isn’t in the file',problem:'dangling'},
+  {id:'not-backup',name:()=>'notes.json',desc:'Another app’s JSON file',problem:'notBackup'},
+  {id:'too-large',name:()=>'dayflow-backup-big.json',desc:'Larger than 20 MiB',problem:'tooLarge'},
+  {id:'unreadable',name:()=>'dayflow-backup-offline.json',desc:'The storage app can’t open it',problem:'readFailed'},
+  {id:'unusable',name:()=>'dayflow-backup-unknown-repeat.json',desc:'A task uses a repeat Dayflow doesn’t know',problem:'invalid',detail:'Repeating tasks: unknown repeat rule “Monthly”'}
+];
+// A sample backup made `daysAgo` days before today: a Mon/Wed/Fri series with this week's occurrences, notes and
+// subtasks, Backlog, a completed task, lists and templates; `rich` adds two future reminders and an unsaved draft.
+function sampleBackup(rich,daysAgo){
+  const t=(id,title,cat,day,extra={})=>({...baseTask(id,title,cat,day?monday(day):current),due:day||'',...extra});
+  const tomorrow=addDays(today,1),later=addDays(today,3);
+  const run={...baseTask('bk-run','Morning run',5,current),repeat:'Weekly',weekly:'days',days:[0,2,4],series:'bk-series',slot:0,occurrence:current};
+  const rule={id:'bk-series',start:current,first:current,anchorId:'bk-run',anchorDay:current,preserved:[],repeat:'Weekly',weekly:'days',days:[0,2,4],until:null,endCount:null,next:null,blueprint:clone(run)};
+  const tasks=[
+    t('bk-review','Plan the quarterly review',0,tomorrow,{priority:'high',time:'10:00',notes:'Collect the numbers from each team first.',reminder:rich?tomorrow+'T09:30':''}),
+    t('bk-course','Finish module 3 of the design course',1,'',{mode:'subtasks',items:[item('Watch the lectures',true),item('Do the exercises'),item('Post a summary')]}),
+    t('bk-gift','Buy a birthday gift for Sam',3,later,{reminder:rich?later+'T08:00':''}),
+    t('bk-tickets','Book the train tickets',2,'',{week:addDays(current,7),priority:'high'}),
+    t('bk-passport','Renew the passport',4,'',{week:addDays(current,-7),done:true,completed:new Date(date(addDays(today,daysAgo-2))).toISOString()}),
+    t('bk-bread','Learn to make sourdough',4,'',{week:null,priority:'low'}),
+    run,...[2,4].map(slot=>({...clone(run),id:'bk-series/'+current+'/'+slot,slot,occurrence:addDays(current,slot)}))
+  ];
+  const lists=[['Weekend groceries','Checklist',['Milk','Apples','Pasta','Tomatoes']],['Trip packing','Checklist',['Passport','Chargers','Rain jacket']],['Places to visit','List',['Botanical garden','Old town museum']]].map(([name,kind,titles])=>({id:uid(),name,kind,items:titles.map(s=>item(s))}));
+  // The draft as the editor left it: a new Random task, Title and Notes typed, so Cancel asks "Discard changes?".
+  const draftCache=rich?{draft:{...baseTask('bk-draft','Call the plumber about the kitchen tap',4,current),notes:'Ask about Saturday morning.'},editingId:null,
+    before:JSON.stringify(baseTask('bk-draft','',4,current)),editingFrom:'weekly',origin:'weekly',tab:'weekly',week:current,more:false,listId:null,removedSubtasks:[],conversion:null}:null;
+  return {createdAt:new Date(date(addDays(today,daysAgo)).setHours(18,42,0,0)).toISOString(),appVersion:'0.1.0',db:{tasks,series:[rule],lists,v2:true},draftCache};
+}
+// The counts the preview and the export result show (the Android BackupSummary).
+function backupCounts(data,draftCache){
+  const tasks=data.tasks;
+  return {tasks:tasks.length,completed:tasks.filter(t=>t.done).length,series:data.series.length,
+    subtasks:tasks.reduce((n,t)=>n+(t.mode==='subtasks'?t.items.length:0),0),lists:data.lists.length,
+    listItems:data.lists.reduce((n,l)=>n+l.items.length,0),reminders:tasks.filter(t=>t.reminder).length,
+    futureReminders:tasks.some(t=>t.reminder&&!t.done&&new Date(t.reminder)>new Date()),draft:!!draftCache?.draft};
+}
+function countLine(c){
+  return [countOf(c.tasks,'task'),c.series?countOf(c.series,'repeating task'):'',c.subtasks?countOf(c.subtasks,'subtask'):'',
+    countOf(c.lists,'list'),c.listItems?countOf(c.listItems,'list item'):''].filter(Boolean).join(' · ');
+}
+function backupReset(){backupToken++;clearTimeout(backupTimer);backup={state:'idle'}}
+// Simulated work. A result that arrives after the page closed or the flow restarted is dropped.
+function backupLater(ms,fn){
+  const token=++backupToken;clearTimeout(backupTimer);
+  backupTimer=setTimeout(()=>{if(token===backupToken&&page==='backup')fn()},ms);
+}
+function focusBackup(act){
+  const el=act?$('body').querySelector('[data-act="'+act+'"]'):$('backup-heading');
+  el?.focus({preventScroll:true});
+}
+function backupPage(){
+  const b=backup,s=b.state,file=b.sample?'<small class="meta">'+esc(b.sample.name())+'</small>':'';
+  const heading=text=>'<h3 id="backup-heading" tabindex="-1">'+esc(text)+'</h3>';
+  if(['idle','exporting','export-saved','export-failed'].includes(s)){
+    const busy=s==='exporting';
+    const status=busy?'<div class="backup-status" role="status"><span class="spinner" aria-hidden="true"></span><span>Saving backup…</span></div>':
+      s==='export-saved'?'<div class="backup-status" role="status">'+icon('Check')+'<span><strong>Backup saved</strong><small class="meta">'+esc(b.file)+'</small><small class="meta">'+esc(countLine(b.counts))+'</small></span></div>':
+      s==='export-failed'?'<div class="backup-status fail" role="alert"><span><strong>Couldn’t save the backup</strong><small class="meta">Check that the location is still available and has space, then try again.</small>'+cmd('backup-export','Try again','')+'</span></div>':'';
+    return '<div class="backup-page">'+
+      '<section class="backup-card" aria-labelledby="backup-privacy"><h3 id="backup-privacy">Keep backups private</h3>'+
+        '<p>Backups are not encrypted. Anyone who can open the file can read your tasks, notes, lists and reminders. Save it somewhere private.</p>'+
+        '<p>Notification and alarm permissions aren’t included.</p></section>'+
+      '<section class="backup-section"><h3>Export</h3><p>Save all your tasks, repeats, subtasks, reminders, lists and any unsaved task draft to one file.</p>'+
+        cmd('backup-export','Export backup','','pill primary',busy?'disabled':'')+status+'</section>'+
+      '<section class="backup-section"><h3>Restore</h3><p>Replace everything in Dayflow on this device with a backup file.</p>'+
+        cmd('backup-restore','Restore from backup','','pill',busy?'disabled':'')+'</section></div>';
+  }
+  if(s==='validating')return '<div class="backup-step"><div class="backup-status" role="status"><span class="spinner" aria-hidden="true"></span><span><strong>Checking backup…</strong>'+file+'</span></div></div>';
+  if(s==='invalid')return '<div class="backup-step">'+heading('Can’t restore this file')+
+    '<p>'+esc(backupProblems[b.sample.problem])+'</p>'+(b.sample.detail?'<p class="small">Details: '+esc(b.sample.detail)+'</p>':'')+
+    '<p>Nothing on this device has changed.</p>'+file+'</div>';
+  if(s==='preview'){
+    const c=b.counts,row=(label,value)=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>';
+    return '<div class="backup-step">'+heading('Restore this backup?')+
+      '<p class="meta small">Backup from '+esc(backupWhen(b.data.createdAt,{dateStyle:'full',timeStyle:'short'}))+'<br>Made with Dayflow '+esc(b.data.appVersion)+'</p>'+file+
+      '<section aria-labelledby="backup-contents"><h4 class="subhead" id="backup-contents">In this backup</h4><dl class="counts">'+
+        row('Tasks',c.tasks+(c.completed?' · '+c.completed+' completed':''))+row('Repeating tasks',c.series)+row('Subtasks',c.subtasks)+
+        row('Lists',c.lists)+row('List items',c.listItems)+row('Tasks with reminders',c.reminders)+row('Unsaved task draft',c.draft?'Yes':'No')+'</dl></section>'+
+      '<section class="backup-card warn" aria-labelledby="backup-replace"><h4 id="backup-replace">Replaces everything</h4>'+
+        '<p>Restoring replaces all tasks, lists, subtasks, reminders and any unsaved task draft on this device. It doesn’t merge.</p>'+
+        '<p>This device has '+countOf(db.tasks.length,'task')+' and '+countOf(db.lists.length,'list')+' now.</p></section></div>';
+  }
+  if(s==='restoring')return '<div class="backup-step"><div class="backup-status" role="status"><span class="spinner" aria-hidden="true"></span><span><strong>Restoring backup…</strong>'+
+    '<small class="meta">Keep Dayflow open. Your current data stays as it is until the restore finishes.</small></span></div></div>';
+  if(s==='restored'){
+    // Shown only when the restored data has an unfinished task with a future reminder (same copy as the editor).
+    const c=b.counts,notices=c.futureReminders&&(!reminderAccess.notifications||!reminderAccess.exact)?'<section class="backup-card" aria-label="Reminders">'+
+      (!reminderAccess.notifications?'<p>Notifications are off for Dayflow, so reminders won’t appear.</p>'+cmd('access-notifications','Open settings',''):'')+
+      (!reminderAccess.exact?'<p>Reminders may arrive up to an hour late.</p>'+cmd('access-exact','Allow exact timing',''):'')+'</section>':'';
+    return '<div class="backup-step">'+heading('Data restored')+
+      '<p>Dayflow now has the tasks, lists and reminders from the backup of '+esc(backupWhen(b.data.createdAt,{dateStyle:'medium'}))+'.</p>'+
+      (c.draft?'<p>The backup’s unsaved task draft opens when you tap Done.</p>':'')+notices+'</div>';
+  }
+  return '<div class="backup-step">'+heading('Couldn’t restore the backup')+'<p>Your data hasn’t changed.</p>'+file+'</div>';
+}
+function backupFooter(){
+  switch(backup.state){
+    case 'invalid':return cmd('backup-cancel','Cancel','','pill')+cmd('backup-restore','Choose another file','','pill primary');
+    case 'preview':return cmd('backup-cancel','Cancel','','pill')+cmd('backup-review','Replace data…','','pill primary','aria-haspopup="dialog"');
+    case 'restored':return cmd('backup-done','Done','','pill primary');
+    case 'restore-failed':return cmd('backup-cancel','Cancel','','pill')+cmd('backup-retry','Try again','','pill primary');
+    default:return '';
+  }
+}
+function backupSheet(m){
+  const fileRow=f=>action('backup-pick',f.name()+', '+f.desc,'<span>'+esc(f.name())+'<small class="meta">'+esc(f.desc)+'</small></span>','menurow','data-id="'+f.id+'"');
+  if(m.type==='backup-save')return {title:'Save backup',
+    body:'<p>Prototype stand-in for the Android “Save to” screen. Suggested name: '+esc(backupFileName())+'</p>'+
+      action('backup-save-to','Save to Downloads','<span>Save to Downloads<small class="meta">The file is written</small></span>','menurow','data-id="ok"')+
+      action('backup-save-to','Save to a location that fails','<span>Save to a location that fails<small class="meta">Writing stops partway (simulated)</small></span>','menurow','data-id="fail"'),
+    buttons:cancelButton()};
+  if(m.type==='backup-open')return {title:'Choose a backup file',
+    body:'<p>Prototype stand-in for the Android file picker.</p><h4 class="subhead">Backups</h4>'+backupSamples.filter(f=>!f.problem).map(fileRow).join('')+
+      '<h4 class="subhead">Problem files</h4>'+backupSamples.filter(f=>f.problem).map(fileRow).join(''),
+    buttons:cancelButton()};
+  if(m.type==='backup-confirm')return {title:'Replace all Dayflow data?',
+    body:'<p>Everything on this device ('+countOf(db.tasks.length,'task')+', '+countOf(db.lists.length,'list')+') will be replaced by the backup from '+
+      esc(backupWhen(backup.data.createdAt,{dateStyle:'medium'}))+'. This can’t be undone.</p>',
+    buttons:cancelButton()+confirmButton('backup-replace','Replace data')};
+  return null;
+}
+function runExport(fail){
+  backupReset();backup={state:'exporting'};render();announce('Saving backup');
+  backupLater(800,()=>{
+    backup=fail?{state:'export-failed'}:{state:'export-saved',file:backupFileName(),counts:backupCounts(db,read(draftKey))};
+    render();announce(fail?'Couldn’t save the backup':'Backup saved');
+  });
+}
+function validateSample(id){
+  const sample=backupSamples.find(f=>f.id===id);if(!sample)return;
+  backupReset();backup={state:'validating',sample};render();announce('Checking backup');
+  backupLater(900,()=>{
+    if(sample.problem)backup={state:'invalid',sample};
+    else{const data=sample.data();backup={state:'preview',sample,data,counts:backupCounts(data.db,data.draftCache)}}
+    render();focusBackup();announce(sample.problem?backupProblems[sample.problem]:'Backup checked');
+  });
+}
+// Back is disabled while restoring; a failed attempt changed nothing, so Try again restores the same checked file.
+function runRestore(){
+  const b=backup;b.state='restoring';render();announce('Restoring backup');
+  backupLater(1300,()=>{
+    if(b.sample.failWrite&&!b.failedOnce){b.failedOnce=true;b.state='restore-failed';render();focusBackup();announce('Couldn’t restore the backup. Your data hasn’t changed.');return}
+    commitRestore(b.data);b.state='restored';render();focusBackup();announce('Data restored');
+  });
+}
+// The commit replaces everything in one step and resets the planner's transient state (onDataReplaced). Navigation
+// and the draft reopen wait for Done (onRestoreFinished), so the result stays on screen until then.
+function commitRestore(data){
+  endDraft();
+  db=clone(data.db);persist();write(draftKey,data.draftCache?clone(data.draftCache):null);
+  expanded={};reviewSelection.clear();importSelection.clear();listId=null;listDone=false;showCompleted=false;active=null;deletedSub=null;toast=null;
+}
+// Done (and Back after a restore): Weekly on the current week, then the restored draft, if any, reopens in the editor.
+function backupDone(){
+  const cached=read(draftKey);
+  backupReset();week=current;tab='weekly';origin='weekly';
+  show('weekly');
+  if(restoreDraft(cached))render();
+}
+function backupBack(){
+  const s=backup.state;
+  if(s==='restoring')return;
+  if(s==='restored'){backupDone();return}
+  // Leaving a restore step writes nothing and returns to the Backup page.
+  if(['validating','invalid','preview','restore-failed'].includes(s)){backupReset();render();focusBackup('backup-restore');return}
+  backupReset();show('profile');
+}
+// A picker closed without a choice returns to idle with no message.
+function backupPickerCancelled(){
+  const act=modal.type==='backup-save'?'backup-export':'backup-restore';
+  modal=null;focusAfterModal=null;backupReset();render();focusBackup(act);
+}
+function handleBackupAction(a,id){
+  switch(a){
+    case 'backup-export':openModal({type:'backup-save'});break;
+    case 'backup-save-to':modal=null;runExport(id==='fail');break;
+    case 'backup-restore':openModal({type:'backup-open'});break;
+    case 'backup-pick':modal=null;validateSample(id);break;
+    case 'backup-review':openModal({type:'backup-confirm'});break;
+    case 'backup-replace':modal=null;runRestore();break;
+    case 'backup-retry':runRestore();break;
+    case 'backup-cancel':backupReset();render();focusBackup('backup-restore');break;
+    case 'backup-done':backupDone();break;
+    default:return false;
+  }
+  return true;
+}
+
+const startScreens=[['weekly','Weekly planner','Weekly'],['search','Search','Search'],['detail','Task details','Check'],['new','New task','Add'],['edit','Edit subtasks','ShoppingCart'],['repeat','Weekly repeat','Event'],['categories','Categories','Label'],['profile','Profile','Profile'],['goals','Goals','Flag'],['backup','Backup and restore','ImportExport']];
 const tips={
   weekly:'Drag the date header or a category heading to change weeks. Press and hold a task (or use the context-menu key) for Clone and Delete. Completing Thursday shop asks about its open subtasks. The eye hides completed tasks; collapsed categories stay collapsed on every week.',
   search:'Search titles, notes and subtasks in every week and the Backlog, for example “shop”, “счетоводител” or “charger”. Filters combine with the text, and Back from a task returns here with both intact.',
@@ -1361,14 +1608,16 @@ const tips={
   new:'Start typing a title, then choose Notes or Subtasks.',
   edit:'Drag a subtask by its handle to reorder it, or tap the handle for Move up and Move down. The trash button removes it, and Undo restores it in place.',
   repeat:'Try Monday, Wednesday and Friday with the planned day empty, then end it after 4 occurrences.',profile:'Open Lists, completion history, or tasks left in earlier weeks.',inbox:'Capture a task here and assign it to a week later.',lists:'Manage lists and reusable checklist templates.',list:'Use the row menu for item actions.',import:'Choose task titles to copy into this list.',history:'Open a completed task to see its details.',review:'Select unfinished tasks and move them into a week together.',
-  goals:'Create a numeric goal (such as 50 km) or a goal that counts completed linked tasks.',goal:'Link task opens the search, empty until you type or filter: try “stretch” (linked to Run 50 km, so linking it asks first) or “счетоводител”. Only completed linked tasks count, and Unlink keeps the task.'
+  goals:'Create a numeric goal (such as 50 km) or a goal that counts completed linked tasks.',goal:'Link task opens the search, empty until you type or filter: try “stretch” (linked to Run 50 km, so linking it asks first) or “счетоводител”. Only completed linked tasks count, and Unlink keeps the task.',
+  backup:'Export opens a stand-in for the Save screen. Restore offers sample files: try a valid one for the preview, confirmation and result, or a problem file for its message. All backup copy is an agent default pending owner review.'
 };
 function render(keepScroll=false){
   const body=$('body'), offset=keepScroll?body.scrollTop:page==='search'?search.scroll:0;
   const isList=page==='weekly'||page==='inbox';
   const hasTabs=isList||page==='profile';
-  const title={profile:'Profile',detail:'Task',editor:editingId?'Edit task':'New task',inbox:'Backlog',history:'Completion history',review:'Review unfinished tasks',lists:'Lists',list:selectedList()?.name||'List',import:'Add from tasks',categories:'Categories',goals:'Goals',goal:'Goal'}[page];
+  const title={profile:'Profile',detail:'Task',editor:editingId?'Edit task':'New task',inbox:'Backlog',history:'Completion history',review:'Review unfinished tasks',backup:'Backup and restore',lists:'Lists',list:selectedList()?.name||'List',import:'Add from tasks',categories:'Categories',goals:'Goals',goal:'Goal'}[page];
   $('top').className='top'+(page==='weekly'?' weekhead':page==='search'?' searchhead':'');$('top').innerHTML=page==='weekly'?weekHeader():page==='search'?searchBar():toolbar(title);
+  if(backupLocked())$('top').querySelector('[data-act="back"]').disabled=true;
   $('surface').classList.toggle('round',isList);body.className='body '+(page==='weekly'?'planner':page==='search'?'searchlist':'pad');
   let content='';
   if(page==='weekly')content=planner();
@@ -1377,6 +1626,7 @@ function render(keepScroll=false){
   else if(page==='detail')content=detail(currentTask());
   else if(page==='editor')content=editor();
   else if(page==='profile')content=profile();
+  else if(page==='backup')content=backupPage();
   else content=secondary();
   body.innerHTML=content;
   let footer='';
@@ -1389,6 +1639,7 @@ function render(keepScroll=false){
   else if(page==='import')footer=cmd('import-save','Add '+importSelection.size+' to list','','pill primary',importSelection.size?'':'disabled');
   else if(page==='review')footer=cmd('review-move','Move '+reviewSelection.size+' to…','','pill primary',reviewSelection.size?'':'disabled');
   else if(page==='detail')footer=action('edit','Edit task','Edit task','pill primary');
+  else if(page==='backup')footer=backupFooter();
   else if(page==='editor')footer=action('cancel','Cancel','Cancel','pill')+action('save','Save','Save','pill primary');
   $('actions').className=footer&&!hasTabs?'footer':'';$('actions').innerHTML=footer;body.scrollTop=offset;
   guideKey=page==='editor'?more&&draft.repeat==='Weekly'?'repeat':editingId?'edit':'new':page;
@@ -1462,7 +1713,7 @@ function renderModal(){
   if(!modal)return;
   if(rowMenus.includes(modal.type)){target.innerHTML=rowMenu(modal);placeMenu(modal);return}
   let title='',body='',buttons='',stack=false,linkSheet=false;
-  const extra=flowSheet(modal);
+  const extra=flowSheet(modal)||backupSheet(modal);
   if(extra){
     ({title,body='',buttons='',stack=false,linkSheet=false}=extra);
     // The link sheet: its title with Done on one line above the search bar, so Done stays in reach over long results.
@@ -1507,6 +1758,7 @@ function removeTask(id=editingId,scope='one'){
   persist();endDraft();show(['weekly','search'].includes(page)?page:origin);notice('Task deleted');
 }
 function jump(dest){
+  if(backupLocked())return;
   if(page==='editor'&&JSON.stringify(draft)!==before){openModal({type:'discard',jump:dest});return}
   endDraft();week=current;tab='weekly';origin='weekly';show('weekly');
   if(dest==='weekly')return;
@@ -1514,6 +1766,7 @@ function jump(dest){
   if(dest==='categories'){show('profile');show('categories');return}
   if(dest==='search'){openSearch();return}
   if(dest==='goals'){show('profile');show('goals');return}
+  if(dest==='backup'){backupReset();show('backup');return}
   if(dest==='new'){openModal({type:'category'});return}
   const sample=dest==='repeat'?(db.tasks.find(t=>t.id==='stretch')||db.tasks.find(t=>t.cat==='fitness'&&t.week===current)):(db.tasks.find(t=>t.id==='shop')||db.tasks.find(t=>t.mode==='subtasks'&&t.week===current));
   if(!sample){begin(null,catById(dest==='repeat'?'fitness':'shopping')?.id||cats()[0].id);return}
@@ -2101,6 +2354,7 @@ document.addEventListener('click',e=>{
 },true);
 // Cancel, Esc or a tap outside: back to the parent sheet (the link sheet keeps its search and scroll), else closed.
 function dismissFlow(){
+  if(modal?.type==='backup-save'||modal?.type==='backup-open'){backupPickerCancelled();return}
   if(modal?.type==='goal-form'){closeGoalForm();return}
   if(modal?.parent?.type==='goal-link'){const from=modal;openLinkSheet(from.parent,from.type==='goal-replace'?from.taskId:'filter');return}
   if(modal?.parent){openModal(modal.parent);return}
@@ -2112,10 +2366,11 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
   const a=b.dataset.act,i=Number(b.dataset.i),id=b.dataset.id;
   if(modal&&!b.closest('#modal'))return;
+  if(handleBackupAction(a,id))return;
   if(handleFlowAction(a,id,b))return;
   switch(a){
     case 'jump':jump(b.dataset.to);break;
-    case 'reset':openModal({type:'reset'});break;
+    case 'reset':if(!backupLocked())openModal({type:'reset'});break;
     case 'browse-week':openWeek('browse');break;
     case 'prev':case 'next':switchWeek(addDays(week,a==='next'?7:-7));break;
     case 'group':
@@ -2124,7 +2379,7 @@ document.addEventListener('click',e=>{
       $('body').querySelector('[data-act="group"][data-id="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});break;
     case 'show-due':expanded.due=!expanded.due;render(true);break;
     case 'tab-profile':show('profile');break;
-    case 'profile-link':show(b.dataset.to);break;
+    case 'profile-link':if(b.dataset.to==='backup')backupReset();show(b.dataset.to);break;
     case 'back':closePage();break;
     case 'new':openModal({type:'category'});break;
     case 'choose-category':
@@ -2245,10 +2500,11 @@ document.addEventListener('keydown',e=>{
 });
 $('shortcuts').nextElementSibling.innerHTML=icon('Reopen')+'Reset demo';
 ensureWeek(week);
-const cached=read(draftKey);
+// Reopens a stored draft in the editor (on load, and on Done after a restore). Returns whether it did.
 // An edit draft needs its task; a new-task draft (including Clone and Convert to task) is dropped once its own task
 // exists, for example after a conversion that saved just before the page closed.
-if(cached?.draft&&(cached.editingId?db.tasks.some(t=>t.id===cached.editingId):!taskById(cached.draft.id))){
+function restoreDraft(cached){
+  if(!(cached?.draft&&(cached.editingId?db.tasks.some(t=>t.id===cached.editingId):!taskById(cached.draft.id))))return false;
   ({draft,editingId,before,editingFrom,origin,tab,week,more}=cached);listId=cached.listId||null;
   // A draft saved before v2 inherits the stored task's priority, time and repeat end (Medium, none, Never when new).
   const inherit=d=>{
@@ -2271,6 +2527,8 @@ if(cached?.draft&&(cached.editingId?db.tasks.some(t=>t.id===cached.editingId):!t
   if(origin==='list'&&!selectedList())origin='lists';
   active=editingId||conversion?.parentTaskId||null;page='editor';
   if(editingFrom==='detail'&&!taskById(active))editingFrom=origin==='detail'?'weekly':origin;
+  return true;
 }
+restoreDraft(read(draftKey));
 render();
 </script></body></html>

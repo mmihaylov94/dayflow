@@ -59,6 +59,7 @@ object PlannerText {
     const val MENU_HISTORY = "Completion history"
     const val MENU_REVIEW = "Review unfinished tasks"
     const val MENU_GOALS = "Goals"
+    const val MENU_BACKUP = "Backup and restore"
     const val MENU_CATEGORIES = "Categories"
 
     /** The editor's Goal row support line while Save would move the task from its stored goal [name] (V2 section 4). */
