@@ -226,7 +226,7 @@ so checkouts are byte-exact.
   its marker is discarded on the first check (P-54).
 - A process that ends while the result waits for Done loses only the in-memory result. The restored draft is in the
   database and opens through the normal start.
-- Device verification passed for what ran (emulator walkthrough on a dedicated API 36 emulator; `BackupRestoreAcceptanceTest` 4 of 4). Not performed: spoken TalkBack, cloud document providers, Bulgarian typing on a device and a provider I/O failure (host-tested).
+- Device verification passed for what ran (emulator walkthrough on a dedicated API 36 emulator; `BackupRestoreAcceptanceTest` 4 of 4). Not performed: spoken TalkBack, cloud document providers, Bulgarian typing on a device and a provider I/O failure (host-tested); also not performed: any device run on API 26 (all device runs were on API 36) and a large generated backup under "Don't keep activities".
 
 ## Recovering your data
 
