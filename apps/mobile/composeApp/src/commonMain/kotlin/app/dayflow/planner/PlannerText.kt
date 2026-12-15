@@ -59,6 +59,7 @@ object PlannerText {
     const val MENU_HISTORY = "Completion history"
     const val MENU_REVIEW = "Review unfinished tasks"
     const val MENU_GOALS = "Goals"
+    const val MENU_BACKUP = "Backup and restore"
     const val MENU_CATEGORIES = "Categories"
 
     /** The editor's Goal row support line while Save would move the task from its stored goal [name] (V2 section 4). */
@@ -77,6 +78,9 @@ object PlannerText {
 
     /** A Show completed or collapse write failed and was reverted (plan section 9). */
     const val SETTING_NOT_SAVED = "Couldn't save this setting."
+
+    /** Owner-approved (backup integration task, owner answer Q3). */
+    const val BACKUP_RESTORED = "Backup restored"
 
     /** The polite announcement after a completion hides its row (Show completed off, plan section 9). */
     fun completedHidden(title: String): String = "${shortTitle(title)} completed"
@@ -701,6 +705,7 @@ object PlannerText {
         is PlannerMessage.SavedToInbox -> "Saved to Backlog."
         is PlannerMessage.SavedToCategory -> "Saved to ${message.categoryName}."
         is PlannerMessage.SettingNotSaved -> SETTING_NOT_SAVED
+        is PlannerMessage.BackupRestored -> BACKUP_RESTORED
         is PlannerMessage.MovedTasks -> when (message.count) {
             0 -> "Those tasks no longer exist."
             1 -> "Moved 1 task to ${ranges.format(message.week)}"
@@ -728,6 +733,7 @@ object PlannerText {
         is PlannerMessage.SavedToInbox -> SHOW
         is PlannerMessage.SavedToCategory -> SHOW
         is PlannerMessage.SettingNotSaved -> null
+        is PlannerMessage.BackupRestored -> null
         is PlannerMessage.MovedTasks -> if (message.count > 0) SHOW else null
         is PlannerMessage.MoveFailed -> RETRY
         is PlannerMessage.OpenedTaskMissing -> null

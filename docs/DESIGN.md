@@ -11,7 +11,7 @@ The [interactive Dayflow prototype](task-flow-prototype.html) is the design refe
 - Keep the I2 Damson header and original Iris category and task rows. On Weekly, place the date range between the two week chevrons. The range and its relative caption share one button on every week, with fully rounded ends matching the chevrons' interaction shape. Tapping the label opens the week picker. The arrows step one week. Show the caption “Current week”, “Next week” or “Previous week” only for those three weeks.
 - Weekly and the editor's Week field use the same month calendar. Open on the viewed or assigned week, with Monday first and ISO week numbers down the left. Each Monday–Sunday row is one accessible selection target, including its week number and dates from adjacent months. Month arrows browse. “This week” and “Next week” select. “Show week” navigates the planner, “Use week” updates the draft, and Cancel or Back keeps the original week. Format ranges in the device locale, including across months and years. For 7–13 December 2026, US English reads “Dec 7–13, 2026” and UK English reads “7–13 Dec 2026”.
 - **Superseded by D-99 and D-100 (v2 §3): the order is the user-managed catalog order; the six names are only the seed order.** Order categories consistently in Weekly and the pickers by catalog position. Keep existing category IDs. The daily overview stays inline on the current week with up to three due tasks, “Show all N” and “Show fewer”, followed by collapsible Overdue. Omit the repeated due label in Due today. On ordinary task rows, put the deadline weekday at the trailing edge of the title with notes or checklist progress beneath. An undated task has no deadline label.
-- Use the three bottom destinations Inbox, Weekly and Profile, in that order. Profile is a full page. Its top card contains an avatar and display name. Lists, Completion history and Review unfinished tasks open their screens from compact, rounded, outlined rows with leading icons. Profile settings and Log out are visibly and semantically disabled; Categories is enabled since v2 §3 (AC-CS1, superseding AC-TF11). The displayed identity is preview data. Preserve the selected planner week across navigation.
+- Use the three bottom destinations Inbox, Weekly and Profile, in that order. Profile is a full page. Its top card contains an avatar and display name. Lists, Completion history, Review unfinished tasks, Goals, Categories and Backup and restore open their screens from compact, rounded, outlined rows with leading icons. Profile settings and Log out are visibly and semantically disabled; Categories is enabled since v2 §3 (AC-CS1, superseding AC-TF11), and Backup and restore sits after Categories, before the disabled rows (v2 §5, D-130 to D-149). The displayed identity is preview data. Preserve the selected planner week across navigation.
 - Weekly responds to a horizontal drag of at least 64 dp on the header, category headings, the Due today heading and open panel space with one week (left next, right previous), tinting the arrow in the drag direction; task rows keep their swipe, and the Weekly tab returns to the current week when another week is shown (D-70). Picker months and chooser weeks swipe the same way (D-71). On details, a 72 dp right swipe ticks a subtask (D-72).
 - Due, conflict and reminder dates use the Dayflow date calendar, not Material3's picker: the selected date in full, the locale month title between arrows, Monday-first headings, 48 dp day buttons with the locale's digits, disabled days outside the deadline week, arrows and swipes that stop at the months the week touches, and "Use date" or "Next" with Cancel. There is no typed-date entry (D-71). In the editor each subtask row has a trash button, with an Undo bar; the removal list is kept in the recoverable draft (D-73).
 
@@ -88,6 +88,84 @@ The prototype covers v2 section 4, designed first (Profile → Goals in `docs/ta
 - **Editor Goal row.** In More, after Reminder: "Goal", the goal name or "None", and Choose or Change (labelled "Choose goal" / "Change goal") opening a "Choose a goal" sheet with "No goal" and every goal as radio rows. With no goals it says "Create goals in Profile, Goals."; on a recurring task it adds "Applies to this occurrence only." Choosing a goal other than the stored one replaces it without a dialog and shows "Replaces {goal}" (the stored goal) under the row; choosing the stored goal again or None removes the line.
 
 All Goals copy and layout were agent defaults and were **accepted by the owner on 2026-12-14** (P-43). Two behaviours are owner answers, not defaults (questions/001-qa.md of the integration task): the link sheet starts on the search hint (Q3), and a task on another goal asks before it is moved (Q2).
+
+### Backup and restore (v2 section 5, D-130 to D-145)
+
+The prototype covers v2 section 5 (Profile → Backup and restore, simulated pickers and the restore flow), designed first. The integration task 2026-12-14-v2-backup-integration reconciled it with merged main (categories, goals, display settings, the restore coordinator and post-restore recovery) in the prototype first; the Compose screen follows that design (step B2). An emulator walkthrough on `Dayflow_Backup_API_36` covered it (device-walkthrough-001; spoken TalkBack not run); its count-row defect at 360 dp and 200% text was fixed and rechecked, and `BackupRestoreAcceptanceTest` passed 4 of 4. The final format is described in [BACKUP_FORMAT](BACKUP_FORMAT.md).
+
+- **Entry.** Profile gains a "Backup and restore" row (Material outlined `import_export` icon) after Categories, before the disabled Profile settings. Lists, Completion history, Review unfinished tasks, Goals and Categories keep their places. Back from the page returns to Profile.
+- **Backup page.** A neutral "Keep backups private" card ("Backups are not encrypted. Anyone who can open the file can read your tasks, notes, lists, goals and reminders. Save it somewhere private." and "Notification and alarm permissions aren't included."). Then an Export section ("Save all your tasks, repeats, subtasks, reminders, lists, categories, goals, display settings and any unsaved task draft to one file.") with a filled "Export backup" button, and a Restore section ("Replace everything in Dayflow on this device with a backup file.") with an outlined "Restore from backup" button. Export opens the system save picker with `dayflow-backup-YYYY-MM-DD.json`; Restore opens the system open picker. While a picker is open or an export runs, both buttons are disabled. A cancelled picker returns silently, with focus back on the button that opened it.
+- **Export outcomes.** "Saving backup…" with a spinner, then one status card under the button:
+  - **Saved.** "Backup saved" with the counts, for example "7 tasks · 1 repeating task · 3 subtasks · 3 lists · 10 list items · 7 categories · 2 goals". The category count always shows. Other zeros, except tasks and lists, are left out.
+  - **Failed.** "Couldn't save the backup" with "Check that the location is still available and has space, then try again." and a "Try again" text button, which opens the save picker again.
+  - **Too large.** The same title with "This backup is too large to restore later, so it wasn't saved." and no Try again.
+  - **Unrestorable.** The export checks its own file before writing. When that check fails, the title reads "Couldn't save the backup" and the body reads "Dayflow found data it can't back up safely (Details: …). Nothing was saved.", with no Try again. "…" is the validator's detail: "{section}: {detail}" for invalid content, or "{section} {id} refers to {target}, which isn't in the file" for a missing reference. For any other problem the parenthesis is left out: "Dayflow found data it can't back up safely. Nothing was saved."
+  - The failure card is an alert and takes focus. For Too large and Unrestorable, the empty file the save picker already created stays in place (P-50 (12)).
+- **Checking and invalid files.** "Checking backup…" with a spinner. A file that can't be restored shows "Can't restore this file" with one message per problem:
+  - incomplete: "The file is incomplete. It may not have finished copying.";
+  - damaged, a corrupt file or an integrity mismatch: "The file is damaged and can't be restored.";
+  - not a backup: "This file isn't a Dayflow backup.";
+  - too large: "This file is too large to be a Dayflow backup.";
+  - unreadable: "Couldn't read the file.";
+  - newer, format 3 or later: "Made by a newer version of Dayflow. Update the app to restore it.";
+  - older, format 0: "This backup's format is no longer supported.";
+  - invalid content: "The backup contains data Dayflow can't use.";
+  - dangling reference: "The backup is inconsistent: some items refer to data that isn't in the file.".
+
+  The last two add a small "Details: …" line. Every message is followed by "Nothing on this device has changed.". The footer has Cancel and "Choose another file", which is the retry. Back and Cancel return to the Backup page.
+- **Preview.**
+  - **Header.** "Restore this backup?", then "Backup from {full date} at {time}" and "Made with Dayflow {version}".
+  - **"In this backup".** One row each: Tasks ("8 open · 1 completed", or "8 open", "1 completed" or "0"), Repeating tasks, Subtasks, Lists, List items, Categories, Goals, Tasks with reminders (unfinished tasks with a reminder), Unsaved task draft (Yes or No) and Display settings. Display settings reads "Included", or "Defaults" for a format 1 file. A row whose label and value cannot fit side by side (360 dp at 200% text) stacks the label over the value. A format 1 file had no display settings; it also shows the six default categories and 0 goals after its upgrade.
+  - **"On this device now".** A neutral card with the same rows, except Display settings, from the current data.
+  - **Warning.** A red-tinted "Replaces everything" card: "Restoring replaces all tasks, lists, categories, goals, reminders, display settings and any unsaved task draft on this device. It doesn't merge."
+  - **Footer.** Cancel and "Replace data…".
+- **Confirmation.** A dialog titled "Replace all Dayflow data?" with "All Dayflow data on this device ({n} tasks, {n} lists, {n} categories and {n} goals) will be replaced by the backup from {date}. This can't be undone.", then Cancel and a filled "Replace data". Back or an outside tap closes only the dialog.
+- **Restoring (the restore coordinator, D-147).** "Restoring backup…" with a spinner and "Keep Dayflow open. Your current data stays as it is until the restore finishes."
+  - Once confirmed, the restore runs to its end. While it runs, and until its result is acknowledged, the Backup page stays in front: if the activity is destroyed and recreated (rotation, "Don't keep activities"), it comes back on Restoring or on the result.
+  - Every other navigation is ignored, including the Profile and tab destinations and a reminder notification tap; a tap is queued.
+  - While restoring, the top-bar Back is disabled and system Back does nothing.
+- **Restored.** "Data restored" and "Dayflow now has the tasks, lists, categories, goals and reminders from the backup of {date}." When the file had a draft, "The backup's unsaved task draft opens when you tap Done." follows. One "Reminders" notice card follows when any of these lines applies, in this order:
+  - **Reminders pending.** When the reminder update after the commit failed: "Data restored. Reminders will update the next time Dayflow opens." The next start retries.
+  - **Notifications unavailable.** Only when the outcome reports it, and only while access is still missing (the line follows the live access). If permission was not yet asked: "Allow notifications so the restored reminders can appear." with "Allow notifications", which shows the system request. A refusal turns it into the denied line. If denied: the editor's "Notifications are off for Dayflow, so reminders won't appear." with "Open settings".
+  - **Exact timing off.** Only when the outcome reports it, and while exact alarms stay off: the editor's "Reminders may arrive up to an hour late." with "Allow exact timing". This line now stands on its own; it no longer needs the notifications line.
+
+  Granting an access removes its line at once. The single footer button is "Done". Done, the top-bar Back and system Back all do the same, in this order:
+  1. show Weekly on the current week;
+  2. reopen the restored draft in the editor, exactly once, as a restored draft ("Discard changes?" on Cancel);
+  3. open a queued reminder tap (a task that no longer exists opens nothing).
+
+  A backup without a draft leaves no draft.
+- **Failure.** "Couldn't restore the backup" with "Your data hasn't changed.". The footer has Cancel and "Try again", which acknowledges the failure through the planner (like Done and Cancel) and restores the same checked file again through the confirmed path. Try again shows only while that file is still in memory. After the activity was recreated without the Backup screen's state, only Cancel remains, and the user picks the file again from the Backup page. Cancel and Back return to the Backup page.
+- **After a relaunch.** If Dayflow closes after the data was replaced but before reminders were updated, or the update failed, the next start finishes the update. The planner then shows the message "Backup restored" once, on the snackbar with Dismiss, announced politely. It does not show in the session that did the restore. If the process ended while the result was waiting for Done, the result is not shown again: a restored draft opens through the normal start, and the notice appears if reminders were still pending. A process that ends during Restoring leaves the previous data unchanged.
+- **Focus and accessibility.**
+  - Step titles are headings. Focus moves to the step title when checking starts and after an invalid file, a preview, Restoring, a restored or a failed result. Focus moves to the failure title after an export failure.
+  - Progress and results are polite live regions, and the export failure is an alert.
+  - Every action, the text buttons in status and notice cards included, is at least 48 dp.
+  - The screen scrolls at 200% text.
+  - The page has no text field, so the keyboard does not cover it. The confirmation dialog keeps its actions on the dialog.
+- **Footer layout.** The footer bar is built like the Goals "Edit goal" bar (Task 4 F001): inside the navigation and side insets, the same maximum content width, 16/12 dp padding, and buttons at least 48 dp tall. The two actions share a row while each label fits its half without breaking a word, otherwise they stack full width in the same order (Cancel first).
+
+**Copy and layout status.**
+- **Owner-approved** (owner answer (this task, questions/001): post-restore feedback → retry + notice; D-148): "Data restored. Reminders will update the next time Dayflow opens." and the planner's "Backup restored".
+- **Agent defaults from the earlier task, accepted by the owner on 2026-12-14 (F001), with the confirmation copy "All Dayflow data on this device" (P-50):** the rest of the copy, the icon, Back acting as Done, and the stale-picker-answer rule.
+- **New agent defaults in this integration, accepted by the owner on 2026-12-14 (F001), subject to the correctness fixes of that follow-up (P-53):**
+  - the row after Categories;
+  - the added words "categories, goals, display settings" in the privacy, Export, warning and restored text;
+  - the Unrestorable copy, including its form without details;
+  - the Categories, Goals and Display settings rows, with "Included" or "Defaults";
+  - the "N open · M completed" Tasks value;
+  - the "On this device now" card;
+  - the four counts in the confirmation;
+  - the stand-alone exact-timing line;
+  - Restoring and its result staying in front, the queued reminder tap and Try again only with the file in memory;
+  - the stacking footer;
+  - focus on the export failure.
+- **Superseded P-50 items.** The device card and the four-count confirmation resolve P-50 (4), and the separate exact-timing line resolves P-50 (8). P-50 (11) changes: a result is no longer reported late, because the coordinator keeps it in front until it is acknowledged.
+- **Departures from the prototype.**
+  - Straight apostrophes are used, as elsewhere in the app (the prototype uses curly ones).
+  - The saved, checking, invalid, preview and failure states do not show the file name, because the picker handle has none (P-50 (5)).
+  - The Details text is whatever the validator reports; the prototype's ids are samples.
+  - The prototype's "Recreate the activity" control and its "Backups with a simulated restore problem" files are review aids, not app UI.
 
 ## Android implementation baseline
 

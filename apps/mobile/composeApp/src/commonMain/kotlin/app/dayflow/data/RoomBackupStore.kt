@@ -1,0 +1,349 @@
+package app.dayflow.data
+
+import androidx.room.deferredTransaction
+import androidx.room.immediateTransaction
+import androidx.room.useReaderConnection
+import androidx.room.useWriterConnection
+import app.dayflow.backup.AppPreferenceRecord
+import app.dayflow.backup.BackupCounts
+import app.dayflow.backup.BackupSnapshot
+import app.dayflow.backup.BackupStore
+import app.dayflow.backup.CategoryRecord
+import app.dayflow.backup.CollapsedCategoryRecord
+import app.dayflow.backup.DraftItemRecord
+import app.dayflow.backup.DraftRecord
+import app.dayflow.backup.DraftRemovedItemRecord
+import app.dayflow.backup.EditorDraftSection
+import app.dayflow.backup.GoalRecord
+import app.dayflow.backup.ListItemRecord
+import app.dayflow.backup.ListRecord
+import app.dayflow.backup.PendingRestoreMarker
+import app.dayflow.backup.RestoreFaultInjector
+import app.dayflow.backup.RestorePhase
+import app.dayflow.backup.SeriesChecklistItemRecord
+import app.dayflow.backup.SeriesRecord
+import app.dayflow.backup.TaskChecklistItemRecord
+import app.dayflow.backup.TaskRecord
+import app.dayflow.backup.TripItemRecord
+import app.dayflow.backup.TripRecord
+import app.dayflow.backup.counts
+import app.dayflow.task.categoryNameKey
+import app.dayflow.task.searchKey
+
+/** The Room schema version a backup records ([DayflowDatabase] `version`); a host test keeps them equal. */
+internal const val BACKUP_ROOM_SCHEMA_VERSION: Int = 13
+
+/**
+ * The `app_preferences` key of the pending-restore marker ([PendingRestoreMarker]); never exported, refused in files.
+ */
+internal const val PREFERENCE_PENDING_RESTORE = "backup.pending_restore"
+
+/** The `app_preferences` keys a backup carries; every other key is device state (the marker included). */
+internal val BACKED_UP_PREFERENCE_KEYS: Set<String> = setOf(PREFERENCE_SHOW_COMPLETED)
+
+/**
+ * The tables Room keeps for itself and SQLite or Android create; the inventory guard ignores them. Every other table
+ * in the database is a backup section.
+ */
+internal val BACKUP_EXCLUDED_TABLES: Set<String> = setOf("room_master_table", "sqlite_sequence", "android_metadata")
+
+/**
+ * The production [BackupStore] on [DayflowDatabase] (v2 section 5), and the [PendingRestoreMarker].
+ *
+ * - [readSnapshot] reads all 15 tables in one deferred read transaction, so the snapshot is consistent while other
+ *   writes run (each table in primary-key order); `app_preferences` is filtered to [BACKED_UP_PREFERENCE_KEYS].
+ * - [replaceAll] runs one immediate write transaction (the repositories' `useWriterConnection { immediateTransaction }`
+ *   pattern): it deletes every table's rows, inserts the snapshot's without replacing (search keys and the category
+ *   name key rebuilt, as the repositories write them), writes the marker and checks every table's count. SQLite's
+ *   journal rolls everything back on any exception thrown inside (a `CancellationException` included), and on process
+ *   death the next open recovers the old data. As observed in host tests (Robolectric) with Room 2.8.5, cancelling the
+ *   caller does not interrupt a running transaction, which then commits as a whole (`RoomBackupStoreTest` pins this).
+ *   After the commit, still inside `useWriterConnection`, it advances [epoch], so no write can start between the
+ *   commit and the advance (D-147). Room's invalidation tracker refreshes every observer once, after the commit. The
+ *   open database instance shared by all repositories stays valid. Nothing is reseeded or renumbered.
+ *
+ * It never calls `requireCurrent`: the restore and the marker clear carry no data epoch. [faultInjector] is a test
+ * seam inside the transaction.
+ */
+class RoomBackupStore internal constructor(
+    private val database: DayflowDatabase,
+    private val epoch: DataEpochCounter = DataEpochCounter(),
+    private val faultInjector: RestoreFaultInjector = RestoreFaultInjector.None,
+) : BackupStore, PendingRestoreMarker {
+    private val dao = database.backupDao()
+
+    override val schemaVersion: Int = BACKUP_ROOM_SCHEMA_VERSION
+
+    override suspend fun readSnapshot(): BackupSnapshot = database.useReaderConnection { connection ->
+        connection.deferredTransaction {
+            BackupSnapshot(
+                tasks = dao.tasks().map { it.toRecord() },
+                taskSeries = dao.series().map { it.toRecord() },
+                taskChecklistItems = dao.taskChecklistItems().map { it.toRecord() },
+                seriesChecklistItems = dao.seriesChecklistItems().map { it.toRecord() },
+                lists = dao.lists().map { it.toRecord() },
+                listItems = dao.listItems().map { it.toRecord() },
+                legacyChecklistTrips = dao.trips().map { it.toRecord() },
+                legacyChecklistTripItems = dao.tripItems().map { it.toRecord() },
+                editorDraft = EditorDraftSection(
+                    draft = dao.drafts().singleOrNull()?.toRecord(),
+                    items = dao.draftItems().map { it.toRecord() },
+                    removedItems = dao.draftRemovedItems().map { it.toRecord() },
+                ),
+                reminderDelivery = emptyList(),
+                categories = dao.categories().map { it.toRecord() },
+                collapsedCategories = dao.collapsedCategories().map { CollapsedCategoryRecord(it.categoryId) },
+                appPreferences = dao.appPreferences()
+                    .filter { it.key in BACKED_UP_PREFERENCE_KEYS }
+                    .map { AppPreferenceRecord(it.key, it.value) },
+                goals = dao.goals().map { it.toRecord() },
+            )
+        }
+    }
+
+    override suspend fun replaceAll(snapshot: BackupSnapshot, restoreId: Long): Long =
+        database.useWriterConnection { connection ->
+            connection.immediateTransaction {
+                dao.deleteTasks()
+                dao.deleteSeries()
+                dao.deleteTaskChecklistItems()
+                dao.deleteSeriesChecklistItems()
+                dao.deleteLists()
+                dao.deleteListItems()
+                dao.deleteTrips()
+                dao.deleteTripItems()
+                dao.deleteDrafts()
+                dao.deleteDraftItems()
+                dao.deleteDraftRemovedItems()
+                dao.deleteCategories()
+                dao.deleteCollapsedCategories()
+                dao.deleteAppPreferences()
+                dao.deleteGoals()
+                faultInjector.reached(RestorePhase.DELETED, 0)
+
+                var inserted = 0
+                suspend fun <T> insert(rows: List<T>, write: suspend (List<T>) -> Unit) {
+                    if (rows.isNotEmpty()) write(rows)
+                    inserted += rows.size
+                    faultInjector.reached(RestorePhase.INSERTING, inserted)
+                }
+                insert(snapshot.taskSeries.map { it.toEntity() }) { dao.insertSeries(it) }
+                insert(snapshot.tasks.map { it.toEntity() }) { dao.insertTasks(it) }
+                insert(snapshot.taskChecklistItems.map { it.toEntity() }) { dao.insertTaskChecklistItems(it) }
+                insert(snapshot.seriesChecklistItems.map { it.toEntity() }) { dao.insertSeriesChecklistItems(it) }
+                insert(snapshot.lists.map { it.toEntity() }) { dao.insertLists(it) }
+                insert(snapshot.listItems.map { it.toEntity() }) { dao.insertListItems(it) }
+                insert(snapshot.legacyChecklistTrips.map { it.toEntity() }) { dao.insertTrips(it) }
+                insert(snapshot.legacyChecklistTripItems.map { it.toEntity() }) { dao.insertTripItems(it) }
+                insert(snapshot.categories.map { it.toEntity() }) { dao.insertCategories(it) }
+                insert(snapshot.collapsedCategories.map { CollapsedCategoryEntity(it.categoryId) }) {
+                    dao.insertCollapsedCategories(it)
+                }
+                insert(snapshot.appPreferences.map { AppPreferenceEntity(it.key, it.value) }) {
+                    dao.insertAppPreferences(it)
+                }
+                insert(snapshot.goals.map { it.toEntity() }) { dao.insertGoals(it) }
+                insert(listOfNotNull(snapshot.editorDraft.draft?.toEntity())) { dao.insertDrafts(it) }
+                insert(snapshot.editorDraft.items.map { it.toEntity() }) { dao.insertDraftItems(it) }
+                insert(snapshot.editorDraft.removedItems.map { it.toEntity() }) { dao.insertDraftRemovedItems(it) }
+                dao.putPreference(PREFERENCE_PENDING_RESTORE, restoreId.toString())
+
+                val expected = snapshot.tableCounts(markerRows = 1)
+                val actual = dao.countRows()
+                check(actual == expected) { "Restored row counts $actual differ from the backup's $expected" }
+                faultInjector.reached(RestorePhase.VERIFIED, inserted)
+            }
+            // Committed; the writer is still held, so no write starts between the commit and the advance.
+            epoch.advance()
+        }
+
+    override suspend fun currentCounts(): BackupCounts = readSnapshot().counts()
+
+    override suspend fun pendingRestoreId(): Long? = database.useReaderConnection { connection ->
+        connection.deferredTransaction { dao.preference(PREFERENCE_PENDING_RESTORE)?.toLongOrNull() }
+    }
+
+    override suspend fun clearPendingRestore(id: Long) {
+        database.useWriterConnection { connection ->
+            connection.immediateTransaction { dao.deletePreference(PREFERENCE_PENDING_RESTORE, id.toString()) }
+        }
+    }
+}
+
+private fun BackupSnapshot.tableCounts(markerRows: Int) = BackupTableCounts(
+    tasks = tasks.size,
+    series = taskSeries.size,
+    taskChecklistItems = taskChecklistItems.size,
+    seriesChecklistItems = seriesChecklistItems.size,
+    lists = lists.size,
+    listItems = listItems.size,
+    trips = legacyChecklistTrips.size,
+    tripItems = legacyChecklistTripItems.size,
+    drafts = if (editorDraft.draft == null) 0 else 1,
+    draftItems = editorDraft.items.size,
+    draftRemovedItems = editorDraft.removedItems.size,
+    categories = categories.size,
+    collapsedCategories = collapsedCategories.size,
+    appPreferences = appPreferences.size + markerRows,
+    goals = goals.size,
+)
+
+internal fun TaskEntity.toRecord() = TaskRecord(
+    id = id,
+    title = title,
+    categoryId = categoryId,
+    notes = notes,
+    weekStart = weekStart,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    completedAt = completedAt,
+    dueDate = dueDate,
+    seriesId = seriesId,
+    occurrenceDate = occurrenceDate,
+    reminderAt = reminderAt,
+    reopenedAt = reopenedAt,
+    contentMode = contentMode,
+    priority = priority,
+    plannedTime = plannedTime,
+    goalId = goalId,
+)
+
+/** The derived search keys are rebuilt as the repositories write them (V2 section 3), never read from a file. */
+internal fun TaskRecord.toEntity() = TaskEntity(
+    id = id,
+    title = title,
+    titleKey = searchKey(title),
+    categoryId = categoryId,
+    notes = notes,
+    notesKey = notes?.let(::searchKey),
+    weekStart = weekStart,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    completedAt = completedAt,
+    dueDate = dueDate,
+    seriesId = seriesId,
+    occurrenceDate = occurrenceDate,
+    reminderAt = reminderAt,
+    reopenedAt = reopenedAt,
+    contentMode = contentMode,
+    priority = priority,
+    plannedTime = plannedTime,
+    goalId = goalId,
+)
+
+internal fun TaskSeriesEntity.toRecord() = SeriesRecord(
+    id, chainId, title, categoryId, notes, repeatRule, anchorDate, startDate, untilDate, generatedThrough, createdAt,
+    updatedAt, reminderOffsetDays, reminderTime, contentMode, weekdays, dueOffsetDays, priority, plannedTime, endCount,
+)
+
+internal fun SeriesRecord.toEntity() = TaskSeriesEntity(
+    id, chainId, title, categoryId, notes, repeatRule, anchorDate, startDate, untilDate, generatedThrough, createdAt,
+    updatedAt, reminderOffsetDays, reminderTime, contentMode, weekdays, dueOffsetDays, priority, plannedTime, endCount,
+)
+
+internal fun TaskChecklistItemEntity.toRecord() = TaskChecklistItemRecord(
+    id = id,
+    taskId = taskId,
+    title = title,
+    position = position,
+    checkedAt = checkedAt,
+    checkedByCompletion = checkedByCompletion,
+    sourceListId = sourceListId,
+    sourceItemId = sourceItemId,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+)
+
+/** The derived search key is rebuilt, never read from a file. */
+internal fun TaskChecklistItemRecord.toEntity() = TaskChecklistItemEntity(
+    id = id,
+    taskId = taskId,
+    title = title,
+    titleKey = searchKey(title),
+    position = position,
+    checkedAt = checkedAt,
+    checkedByCompletion = checkedByCompletion,
+    sourceListId = sourceListId,
+    sourceItemId = sourceItemId,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+)
+
+internal fun SeriesChecklistItemEntity.toRecord() = SeriesChecklistItemRecord(
+    id, seriesId, title, position, sourceListId, sourceItemId, createdAt, updatedAt,
+)
+
+internal fun SeriesChecklistItemRecord.toEntity() = SeriesChecklistItemEntity(
+    id, seriesId, title, position, sourceListId, sourceItemId, createdAt, updatedAt,
+)
+
+internal fun ListEntity.toRecord() = ListRecord(id, name, kind, createdAt, updatedAt)
+
+internal fun ListRecord.toEntity() = ListEntity(id, name, kind, createdAt, updatedAt)
+
+internal fun ListItemEntity.toRecord() = ListItemRecord(
+    id, listId, title, position, checkedAt, linkedTaskId, createdAt, updatedAt,
+)
+
+internal fun ListItemRecord.toEntity() = ListItemEntity(
+    id, listId, title, position, checkedAt, linkedTaskId, createdAt, updatedAt,
+)
+
+internal fun ChecklistTripEntity.toRecord() = TripRecord(id, listId, phase, startedAt, updatedAt)
+
+internal fun TripRecord.toEntity() = ChecklistTripEntity(id, listId, phase, startedAt, updatedAt)
+
+internal fun ChecklistTripItemEntity.toRecord() = TripItemRecord(
+    id, tripId, sourceItemId, title, position, skipped, boughtAt,
+)
+
+internal fun TripItemRecord.toEntity() = ChecklistTripItemEntity(
+    id, tripId, sourceItemId, title, position, skipped, boughtAt,
+)
+
+internal fun EditorDraftEntity.toRecord() = DraftRecord(
+    id, targetTaskId, newTaskId, editorReturn, detailReturn, listId, tab, viewedWeek, title, categoryId, notes,
+    contentMode, weekStart, dueDate, repeatRule, weekdays, reminderAt, moreExpanded, initialCategoryId,
+    initialWeekStart, updatedAt, checklistPending, priority, plannedTime, repeatEnd, repeatUntil, repeatCount,
+    convertItemId, convertTaskId, goalId,
+)
+
+internal fun DraftRecord.toEntity() = EditorDraftEntity(
+    id, targetTaskId, newTaskId, editorReturn, detailReturn, listId, tab, viewedWeek, title, categoryId, notes,
+    contentMode, weekStart, dueDate, repeatRule, weekdays, reminderAt, moreExpanded, initialCategoryId,
+    initialWeekStart, updatedAt, checklistPending, priority, plannedTime, repeatEnd, repeatUntil, repeatCount,
+    convertItemId, convertTaskId, goalId,
+)
+
+internal fun EditorDraftItemEntity.toRecord() = DraftItemRecord(itemId, position, title, sourceListId, sourceItemId)
+
+internal fun DraftItemRecord.toEntity() = EditorDraftItemEntity(itemId, position, title, sourceListId, sourceItemId)
+
+internal fun EditorDraftRemovedItemEntity.toRecord() = DraftRemovedItemRecord(
+    itemId, stackPosition, originalIndex, title, sourceListId, sourceItemId,
+)
+
+internal fun DraftRemovedItemRecord.toEntity() = EditorDraftRemovedItemEntity(
+    itemId, stackPosition, originalIndex, title, sourceListId, sourceItemId,
+)
+
+internal fun CategoryEntity.toRecord() = CategoryRecord(id, name, icon, position, createdAt, updatedAt)
+
+/** The derived name key is rebuilt as the catalog writes it ([categoryNameKey]). */
+internal fun CategoryRecord.toEntity() = CategoryEntity(
+    id = id,
+    name = name,
+    nameKey = categoryNameKey(name),
+    icon = icon,
+    position = position,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+)
+
+internal fun GoalEntity.toRecord() = GoalRecord(
+    id, name, kind, targetHundredths, currentHundredths, unit, createdAt, updatedAt,
+)
+
+internal fun GoalRecord.toEntity() = GoalEntity(
+    id, name, kind, targetHundredths, currentHundredths, unit, createdAt, updatedAt,
+)

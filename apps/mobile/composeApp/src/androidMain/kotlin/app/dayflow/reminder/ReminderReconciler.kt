@@ -1,5 +1,10 @@
 package app.dayflow.reminder
 
+import android.util.Log
+import app.dayflow.backup.InMemoryPostRestoreNotice
+import app.dayflow.backup.PendingRestoreMarker
+import app.dayflow.backup.PostRestoreNotice
+import app.dayflow.backup.ReminderSync
 import app.dayflow.data.TaskRepository
 import app.dayflow.task.CategoryId
 import app.dayflow.task.MAX_HORIZON_DAYS
@@ -12,8 +17,11 @@ import app.dayflow.task.resolveReminderInstant
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -42,6 +50,13 @@ internal val DAILY_WAKE_TIME = LocalTime(0, 5)
  *
  * An undated reminder's text is its category's current name, looked up through [categoryName] when it is posted
  * (AC-CS51), so a rename shows on the next notification; null (the category is not in the catalog) posts the title only.
+ *
+ * Post-restore recovery (v2 section 5, D-148): a restore writes [journal] (the backup's delivered marks) before its
+ * transaction and the pending-restore marker ([pending]) inside it. Every entry point first finishes a committed
+ * restore whose reminder work did not run ([recoverPendingRestoreLocked]): it merges the journal's marks, runs a
+ * data-change check, clears the marker and the journal, and raises [notice] when the restore was committed by an
+ * earlier process. So a Boot, time-change or AppStart check after process death merges the marks before it plans
+ * missed reminders.
  */
 class ReminderReconciler(
     private val repository: TaskRepository,
@@ -51,8 +66,22 @@ class ReminderReconciler(
     private val notifications: ReminderNotifications,
     private val clock: Clock = Clock.System,
     private val timeZone: () -> TimeZone = TimeZone::currentSystemDefault,
+    private val pending: PendingRestoreMarker = PendingRestoreMarker.None,
+    private val journal: RestoreJournal = InMemoryRestoreJournal(),
+    private val notice: PostRestoreNotice = InMemoryPostRestoreNotice(),
 ) {
     private val mutex = Mutex()
+
+    /** Restores committed by this process ([replaceData]); their recovery never raises the relaunch notice. */
+    private val liveRestoreIds = mutableSetOf<Long>()
+
+    /**
+     * Alarm values that were due while the recovery was unfinished and the journal could not be read (F001-2a), posted
+     * by [deliverHeldLocked] once a recovery finishes. In memory only: after process death only a following Boot or
+     * time-change check (a [ReconcileReason.deliversMissed] reason) delivers the value, as missed, from the scheduled
+     * record it was kept in; an AppStart check does not, and the value is pruned once it is more than 24 hours late.
+     */
+    private val held = mutableMapOf<TaskId, LocalDateTime>()
 
     /**
      * One full check for [reason]:
@@ -66,7 +95,10 @@ class ReminderReconciler(
      *    whose current reminder is not the value recorded as delivered (the reminder changed after it was shown, F1-2);
      * 6. sets the daily wake alarm while a series with a reminder template is active, and cancels it otherwise.
      */
-    suspend fun reconcile(reason: ReconcileReason) = mutex.withLock { reconcileLocked(reason) }
+    suspend fun reconcile(reason: ReconcileReason) = mutex.withLock {
+        recoverPendingRestoreLocked()
+        reconcileLocked(reason)
+    }
 
     /**
      * Handles [taskId]'s alarm carrying [reminderAt]: posts it when the rules above hold, records it as delivered,
@@ -74,6 +106,11 @@ class ReminderReconciler(
      * mutex.
      */
     suspend fun deliverFromAlarm(taskId: TaskId, reminderAt: LocalDateTime) = mutex.withLock {
+        // A failed recovery is logged. While it is unfinished, a value recorded as delivered in the pending restore's
+        // journal entry (the restored backup's marks, not merged yet) counts as delivered too (F001-2a); only when the
+        // marker itself cannot be read does every entry count. When the journal cannot be read, the value is held and
+        // posted after the recovery finishes ([deliverHeldLocked]).
+        val journaled = journaledValues(recoverLogged(), taskId)
         val now = clock.now()
         val zone = timeZone()
         val task = repository.getTask(taskId)
@@ -82,10 +119,206 @@ class ReminderReconciler(
         if (task != null && task.reminderAt == reminderAt && store.delivered()[taskId] != reminderAt && due &&
             isDeliverable(task, at, now)
         ) {
-            post(task, at, now, zone)
+            when {
+                journaled == null -> held[taskId] = reminderAt
+                reminderAt !in journaled -> post(task, at, now, zone)
+            }
         }
-        if (due && store.scheduled()[taskId] == reminderAt) store.removeScheduled(taskId)
+        // A held value keeps its scheduled entry, so after process death a following Boot or time-change check still
+        // delivers it as missed (an AppStart check does not).
+        if (due && store.scheduled()[taskId] == reminderAt && held[taskId] != reminderAt) store.removeScheduled(taskId)
         reconcileLocked(ReconcileReason.AlarmFired)
+    }
+
+    /** This device's delivered marks, read under the mutex (a backup export includes them). */
+    suspend fun deliveredSnapshot(): Map<TaskId, LocalDateTime> = mutex.withLock { store.delivered() }
+
+    /**
+     * Replaces all data through [commit] (backup restore [restoreId], v2 section 5), all under the mutex, so no alarm
+     * delivery or check interleaves with the swap (D-148):
+     * 1. finishes an earlier pending restore, if any (a failure is logged: this restore supersedes it);
+     * 2. records [restoredDelivered] (the backup's marks) in the journal, before the transaction;
+     * 3. runs [commit], which writes the pending-restore marker inside its transaction and advances the data epoch after
+     *    the commit. When it throws, the exception is rethrown; if it rolled back (the marker does not name
+     *    [restoreId]), this restore's journal entry is cleared first, having touched nothing else, so the old alarms
+     *    and records still match the old data; if it committed or the marker cannot be read, the entry is kept for the
+     *    next check's recovery;
+     * 4. after the commit, non-cancellably: merges the marks into the delivered record ([mergeDeliveredMarks]), runs a
+     *    full check with [ReconcileReason.DataChanged] semantics (no missed reminder is delivered; this device's alarms
+     *    for gone or changed tasks are cancelled, restored future reminders are scheduled once, notifications of
+     *    vanished tasks are cancelled) and clears the marker and the journal.
+     *
+     * Returns [ReminderSync.Done], or [ReminderSync.Pending] when step 4 failed: the data is committed and the marker
+     * stays, so the next check retries. Its writes carry no data epoch and are never superseded.
+     */
+    suspend fun replaceData(
+        restoreId: Long,
+        restoredDelivered: Map<TaskId, LocalDateTime>,
+        commit: suspend () -> Unit,
+    ): ReminderSync = mutex.withLock {
+        recoverLogged()
+        journal.write(restoreId, restoredDelivered)
+        liveRestoreIds += restoreId
+        try {
+            commit()
+        } catch (e: Throwable) {
+            // [commit] may throw after its transaction committed (for example a cancellation delivered when Room's
+            // connection block returns, or an error in the caller's code after the store call): the journal then belongs
+            // to a committed restore and stays for the next check's recovery (F001 finding 5). It is cleared only when
+            // the marker shows this restore did not commit; an unreadable marker keeps it (a stale entry is discarded by
+            // the next recovery or the next check without a marker).
+            if (!markerNamesLocked(restoreId)) {
+                journal.clear(restoreId)
+                liveRestoreIds -= restoreId
+            }
+            throw e
+        }
+        withContext(NonCancellable) { applyRecoveryLocked(restoreId, notify = false) }
+    }
+
+    /**
+     * Whether the current data wants notifications: an unfinished task with a reminder after now, or a series with a
+     * reminder template that is still active today (the daily wake's rule). A backup restore reports "notifications
+     * unavailable" from it (minor 5).
+     */
+    suspend fun expectsReminders(): Boolean {
+        val now = clock.now()
+        val zone = timeZone()
+        if (repository.hasActiveReminderTemplate(now.toLocalDateTime(zone).date)) return true
+        return repository.reminderCandidates().any { task ->
+            task.reminderAt?.let { it.resolveReminderInstant(zone) > now } == true
+        }
+    }
+
+    /**
+     * Whether the committed pending-restore marker names [restoreId]; true when it cannot be read (unknown counts as
+     * committed, so its journal is kept). Read non-cancellably: it runs while a cancellation may be propagating.
+     */
+    private suspend fun markerNamesLocked(restoreId: Long): Boolean = withContext(NonCancellable) {
+        try {
+            pending.pendingRestoreId() == restoreId
+        } catch (e: Exception) {
+            Log.w(REMINDER_LOG_TAG, "The pending-restore marker could not be read after restore $restoreId failed", e)
+            true
+        }
+    }
+
+    /** How [recoverLogged] ended. */
+    private sealed interface Recovery {
+        /** Nothing is pending: no marker, or its recovery finished. */
+        data object Finished : Recovery
+
+        /** The marker names restore [id], whose recovery failed. */
+        data class Unfinished(val id: Long) : Recovery
+
+        /** The marker could not be read, so which restore is pending is unknown. */
+        data object MarkerUnreadable : Recovery
+    }
+
+    /** [recoverPendingRestoreLocked], logging a failure instead of throwing it. */
+    private suspend fun recoverLogged(): Recovery {
+        val id = try {
+            pending.pendingRestoreId()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(REMINDER_LOG_TAG, "The pending-restore marker could not be read; the next check retries", e)
+            return Recovery.MarkerUnreadable
+        }
+        return try {
+            recoverLocked(id)
+            Recovery.Finished
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(REMINDER_LOG_TAG, "Post-restore reminder recovery failed; the next check retries", e)
+            // Without a marker the journal's entries are stale: nothing is pending.
+            if (id == null) Recovery.Finished else Recovery.Unfinished(id)
+        }
+    }
+
+    /**
+     * The values recorded as delivered for [taskId] while [recovery] is unfinished: none when it finished; the pending
+     * restore's own entry when the marker names it (an older entry left by a rolled-back restore is ignored, F001
+     * finding 2); every entry only when the marker cannot be read. Null when the journal cannot be read.
+     */
+    private fun journaledValues(recovery: Recovery, taskId: TaskId): Set<LocalDateTime>? = try {
+        when (recovery) {
+            Recovery.Finished -> emptySet()
+            is Recovery.Unfinished -> setOfNotNull(journal.read(recovery.id)?.get(taskId))
+            Recovery.MarkerUnreadable -> journal.allMarks().mapNotNullTo(HashSet()) { it[taskId] }
+        }
+    } catch (e: Exception) {
+        Log.w(REMINDER_LOG_TAG, "The restore journal could not be read; the reminder of $taskId is held", e)
+        null
+    }
+
+    /**
+     * Posts the alarm values held while the recovery was unfinished and the journal unreadable, once the recovery has
+     * finished (the marks are merged): each only while it is still its task's reminder, not recorded as delivered and
+     * deliverable now; then removes it from the scheduled record. Every held value is dropped either way.
+     */
+    private suspend fun deliverHeldLocked() {
+        if (held.isEmpty()) return
+        val values = held.toMap()
+        held.clear()
+        val now = clock.now()
+        val zone = timeZone()
+        val delivered = store.delivered()
+        values.forEach { (taskId, reminderAt) ->
+            val task = repository.getTask(taskId)
+            val at = reminderAt.resolveReminderInstant(zone)
+            if (task != null && task.reminderAt == reminderAt && delivered[taskId] != reminderAt &&
+                isDeliverable(task, at, now)
+            ) {
+                post(task, at, now, zone)
+            }
+            if (store.scheduled()[taskId] == reminderAt) store.removeScheduled(taskId)
+        }
+    }
+
+    /**
+     * Under the mutex: finishes a committed restore whose reminder work has not run. Cheap when there is no marker; a
+     * journal without a marker belongs to a restore that never committed and is discarded. Throws
+     * [RecoveryPendingException] when the work failed, leaving the marker for the next call.
+     */
+    private suspend fun recoverPendingRestoreLocked() = recoverLocked(pending.pendingRestoreId())
+
+    /** [recoverPendingRestoreLocked] for the marker value [id] already read (null: no marker). */
+    private suspend fun recoverLocked(id: Long?) {
+        if (id == null) {
+            journal.clearIfPresent()
+        } else if (applyRecoveryLocked(id, notify = id !in liveRestoreIds) == ReminderSync.Pending) {
+            throw RecoveryPendingException(id)
+        }
+        deliverHeldLocked()
+    }
+
+    /**
+     * Merges restore [id]'s journaled marks (a missing journal skips the merge), runs an untagged data-change check,
+     * clears the marker and the journal, and raises the notice when [notify]. A failure is logged and reported as
+     * [ReminderSync.Pending], with the marker kept.
+     */
+    private suspend fun applyRecoveryLocked(id: Long, notify: Boolean): ReminderSync = try {
+        val marks = journal.read(id) ?: run {
+            Log.w(REMINDER_LOG_TAG, "No reminder journal for restore $id; delivered marks are not merged")
+            emptyMap()
+        }
+        val restored = repository.reminderCandidates().associate { it.id to it.reminderAt }
+        store.replaceDelivered(mergeDeliveredMarks(store.delivered(), marks, restored))
+        reconcileLocked(ReconcileReason.DataChanged)
+        pending.clearPendingRestore(id)
+        // Every entry goes: this one is merged, and an earlier restore's entry (kept when a later one rolled back,
+        // F001-2b) is superseded by this committed restore.
+        journal.clearIfPresent()
+        liveRestoreIds -= id
+        if (notify) notice.raise()
+        ReminderSync.Done
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(REMINDER_LOG_TAG, "Reminder work after restore $id failed; the next check retries", e)
+        ReminderSync.Pending
     }
 
     private suspend fun reconcileLocked(reason: ReconcileReason) {
@@ -150,6 +383,26 @@ class ReminderReconciler(
     }
 }
 
+/**
+ * The delivered record after a restore (minor 4): for every task with a mark on this [device] or in the [backup], keep
+ * the value equal to the restored task's current reminder ([restoredReminders], unfinished tasks only), otherwise the
+ * device's value, otherwise the backup's. The next check then prunes every mark that does not match its task.
+ */
+internal fun mergeDeliveredMarks(
+    device: Map<TaskId, LocalDateTime>,
+    backup: Map<TaskId, LocalDateTime>,
+    restoredReminders: Map<TaskId, LocalDateTime?>,
+): Map<TaskId, LocalDateTime> = (device.keys + backup.keys).associateWith { id ->
+    val current = restoredReminders[id]
+    val onDevice = device[id]
+    val inBackup = backup[id]
+    when {
+        onDevice != null && onDevice == current -> onDevice
+        inBackup != null && inBackup == current -> inBackup
+        else -> onDevice ?: checkNotNull(inBackup)
+    }
+}
+
 /** The next local [DAILY_WAKE_TIME] strictly after [now] in [zone]. */
 internal fun nextDailyWake(now: Instant, zone: TimeZone): Instant {
     val today = now.toLocalDateTime(zone).date
@@ -157,3 +410,7 @@ internal fun nextDailyWake(now: Instant, zone: TimeZone): Instant {
     return if (todayWake > now) todayWake else LocalDateTime(today.plus(1, DateTimeUnit.DAY), DAILY_WAKE_TIME)
         .resolveReminderInstant(zone)
 }
+
+/** A committed restore's reminder work failed again; the check that found it is skipped and the next one retries. */
+class RecoveryPendingException(val restoreId: Long) :
+    IllegalStateException("Reminder work after restore $restoreId is still pending")

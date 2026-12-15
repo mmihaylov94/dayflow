@@ -43,6 +43,7 @@ private val GOAL_READ_TABLES = arrayOf("goals", *TASK_READ_TABLES)
 class GoalRepository internal constructor(
     private val database: DayflowDatabase,
     private val clock: Clock,
+    private val epoch: DataEpochCounter = DataEpochCounter(),
 ) : GoalOperations {
     private val goalDao = database.goalDao()
     private val taskDao = database.taskDao()
@@ -133,5 +134,5 @@ class GoalRepository internal constructor(
         database.useReaderConnection { connection -> connection.deferredTransaction { block() } }
 
     private suspend fun <R> write(block: suspend () -> R): R =
-        database.useWriterConnection { connection -> connection.immediateTransaction { block() } }
+        database.useWriterConnection { connection -> connection.immediateTransaction { epoch.requireCurrent(); block() } }
 }

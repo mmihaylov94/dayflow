@@ -1,0 +1,86 @@
+package app.dayflow.backup
+
+import app.dayflow.testing.TestClock
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
+
+/** The process-wide restore state machine (rev 002 section 6): Idle -> Restoring -> Finished -> Idle. */
+class RestoreCoordinatorTest {
+    private val clock = TestClock(Instant.parse("2026-12-14T09:00:00Z"))
+    private val coordinator = RestoreCoordinator(MutableStateFlow(0L), clock)
+    private val restored = RestoreOutcome.Restored(BackupSummary(testMetadata, emptySnapshot.counts()), false)
+
+    @Test
+    fun aRestoreBeginsOnlyFromIdle() = runTest(timeout = 30.seconds) {
+        val id = assertNotNull(coordinator.begin())
+        assertEquals(RestoreState.Restoring(id), coordinator.state.value)
+        assertNull(coordinator.begin(), "a second restore cannot begin while one runs")
+
+        coordinator.finish(id, restored)
+        assertNull(coordinator.begin(), "nor before the result is acknowledged")
+    }
+
+    @Test
+    fun finishIgnoresAnotherIdAndAcknowledgeReturnsToIdleOnce() = runTest(timeout = 30.seconds) {
+        val id = assertNotNull(coordinator.begin())
+        coordinator.finish(id + 1, RestoreOutcome.Failed)
+        assertEquals(RestoreState.Restoring(id), coordinator.state.value)
+
+        coordinator.finish(id, restored)
+        assertEquals(RestoreState.Finished(id, restored), coordinator.state.value)
+        assertFalse(coordinator.acknowledge(id + 1))
+        assertTrue(coordinator.acknowledge(id), "a restored outcome asks the caller to reopen the draft")
+        assertEquals(RestoreState.Idle, coordinator.state.value)
+        assertFalse(coordinator.acknowledge(id), "only once")
+    }
+
+    @Test
+    fun acknowledgingAFailureReturnsFalseButStillGoesIdle() = runTest(timeout = 30.seconds) {
+        val id = assertNotNull(coordinator.begin())
+        coordinator.finish(id, RestoreOutcome.Failed)
+        assertFalse(coordinator.acknowledge(id))
+        assertEquals(RestoreState.Idle, coordinator.state.value)
+    }
+
+    @Test
+    fun idsIncreaseEvenWhenTheClockDoesNot() = runTest(timeout = 30.seconds) {
+        val first = assertNotNull(coordinator.begin())
+        coordinator.finish(first, RestoreOutcome.Failed)
+        coordinator.acknowledge(first)
+        val second = assertNotNull(coordinator.begin())
+        assertTrue(second > first)
+        assertEquals(clock.now.toEpochMilliseconds(), first)
+    }
+
+    @Test
+    fun awaitNotRestoringSuspendsUntilTheRestoreFinishes() = runTest(timeout = 30.seconds) {
+        val id = assertNotNull(coordinator.begin())
+        val waiting = async { coordinator.awaitNotRestoring() }
+        yield()
+        assertFalse(waiting.isCompleted)
+
+        coordinator.finish(id, restored)
+        assertIs<RestoreState.Finished>(waiting.await())
+    }
+
+    @Test
+    fun theInMemoryNoticeIsRaisedAndConsumedOnce() {
+        val notice = InMemoryPostRestoreNotice()
+        assertFalse(notice.pending.value)
+        notice.raise()
+        assertTrue(notice.pending.value)
+        notice.consume()
+        assertFalse(notice.pending.value)
+    }
+}

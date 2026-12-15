@@ -27,6 +27,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.StateFlow
+import kotlin.coroutines.EmptyCoroutineContext
+import app.dayflow.data.DataEpoch
 
 /**
  * Screen state and actions of Goals (V2 section 4), opened from Profile → Goals. State is one immutable [GoalsUiState]
@@ -43,6 +46,7 @@ import kotlinx.coroutines.launch
 class GoalsViewModel(
     private val goals: GoalOperations,
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val dataEpoch: StateFlow<Long>? = null,
 ) : ViewModel(coroutineScope) {
 
     var uiState: GoalsUiState by mutableStateOf(GoalsUiState())
@@ -52,7 +56,33 @@ class GoalsViewModel(
     private var detailJob: Job? = null
     private var lastMessageId = 0L
 
+    /** The data epoch this state belongs to (v2 section 5, D-147); write launches are tagged with it ([launchWrite]). */
+    private var viewEpoch: Long = dataEpoch?.value ?: 0L
+
+    /** A leaf write tagged with [viewEpoch]: once a restore committed, a write started before it writes nothing. */
+    private fun launchWrite(block: suspend CoroutineScope.() -> Unit): Job =
+        viewModelScope.launch(if (dataEpoch != null) DataEpoch(viewEpoch) else EmptyCoroutineContext, block = block)
+
+    /** A restore committed: the open goal, the link sheet, the goal form, the delete question and messages are reset (they pointed at the old data), then the new epoch is adopted. */
+    private fun observeDataEpoch() {
+        val epochs = dataEpoch ?: return
+        viewModelScope.launch {
+            epochs.collect {
+                if (it > viewEpoch) {
+                    resetForReplacedData()
+                    viewEpoch = it
+                }
+            }
+        }
+    }
+
+    private fun resetForReplacedData() {
+        reset()
+        uiState = uiState.copy(picker = null, deleteConfirmation = null, message = null)
+    }
+
     init {
+        observeDataEpoch()
         observeGoals()
     }
 
@@ -203,7 +233,7 @@ class GoalsViewModel(
         uiState = uiState.copy(
             form = form.copy(showValidation = true, isSaving = true, failed = false, rejectedErrors = emptyList(), focus = null),
         )
-        viewModelScope.launch {
+        launchWrite {
             val result = try {
                 val editing = form.goalId
                 if (editing == null) goals.createGoal(form.toDraft(), form.newGoalId) else goals.editGoal(editing, form.toDraft())
@@ -211,7 +241,7 @@ class GoalsViewModel(
                 throw e
             } catch (e: Exception) {
                 updateForm(allowWhileSaving = true) { it.copy(isSaving = false, failed = true, focus = GoalFormFocus.SAVE) }
-                return@launch
+                return@launchWrite
             }
             when (result) {
                 is GoalRejected -> updateForm(allowWhileSaving = true) { it.copy(isSaving = false, rejectedErrors = result.errors) }
@@ -246,7 +276,7 @@ class GoalsViewModel(
 
     private fun delete(goalId: GoalId, name: String) {
         uiState = uiState.copy(isDeleting = true)
-        viewModelScope.launch {
+        launchWrite {
             try {
                 goals.deleteGoal(goalId)
             } catch (e: CancellationException) {
@@ -257,7 +287,7 @@ class GoalsViewModel(
                     deleteConfirmation = null,
                     message = GoalsMessage.WriteFailed(nextMessageId(), GoalWrite.Delete(goalId, name)),
                 )
-                return@launch
+                return@launchWrite
             }
             uiState = uiState.copy(isDeleting = false, deleteConfirmation = null)
             if (uiState.openGoalId == goalId) closeGoal()
@@ -355,19 +385,19 @@ class GoalsViewModel(
         }
         if (taskId in uiState.pendingLinks) return
         uiState = uiState.copy(pendingLinks = uiState.pendingLinks + taskId)
-        viewModelScope.launch {
+        launchWrite {
             val result: GoalLinkResult = try {
                 when (write) {
                     is GoalWrite.Link -> goals.linkTask(write.goalId, write.taskId)
                     is GoalWrite.Unlink -> goals.unlinkTask(write.taskId)
-                    is GoalWrite.Delete -> return@launch
+                    is GoalWrite.Delete -> return@launchWrite
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 uiState = uiState.copy(pendingLinks = uiState.pendingLinks - taskId)
                 post(GoalsMessage.WriteFailed(nextMessageId(), write))
-                return@launch
+                return@launchWrite
             }
             uiState = uiState.copy(pendingLinks = uiState.pendingLinks - taskId)
             when (result) {

@@ -47,9 +47,9 @@ private val RowShape = RoundedCornerShape(12.dp)
 /**
  * The Profile tab (AC-TF11, prototype `profile()`): the compact plum top bar with Back and "Profile", then a card with
  * the generic avatar and the local name "Dayflow user" (owner decision Q1; no account exists), then compact rounded
- * outlined rows with leading icons: Lists, Completion history, Review unfinished tasks, Goals (V2 section 4) and
- * Categories (V2 section 3) (enabled, with a chevron), Profile settings (disabled visually and semantically, with no
- * click action), and Log out at the bottom
+ * outlined rows with leading icons: Lists, Completion history, Review unfinished tasks, Goals (V2 section 4),
+ * Categories (V2 section 3) and, when [onOpenBackup] is given, Backup and restore (v2 section 5) (enabled, with a
+ * chevron), Profile settings (disabled visually and semantically, with no click action), and Log out at the bottom
  * (disabled). The bottom bar shows Profile selected; there is no Add button. The toolbar arrow and system Back call
  * [onBack] (to the last of Weekly and Inbox). Stateless; the app stays offline.
  */
@@ -64,6 +64,7 @@ fun ProfileScreen(
     onOpenReview: () -> Unit,
     onOpenGoals: () -> Unit,
     onOpenCategories: () -> Unit = {},
+    onOpenBackup: (() -> Unit)? = null,
 ) {
     ListScreen(
         title = PlannerText.PROFILE,
@@ -94,6 +95,10 @@ fun ProfileScreen(
                     ProfileRow(PlannerText.MENU_REVIEW, PlannerIcons.Review, onClick = onOpenReview)
                     ProfileRow(PlannerText.MENU_GOALS, PlannerIcons.Goals, onClick = onOpenGoals)
                     ProfileRow(PlannerText.MENU_CATEGORIES, PlannerIcons.Categories, onClick = onOpenCategories)
+                    // v2 section 5: only when the host supplies backup support (the app does; tests may not).
+                    if (onOpenBackup != null) {
+                        ProfileRow(PlannerText.MENU_BACKUP, PlannerIcons.Backup, onClick = onOpenBackup)
+                    }
                     ProfileRow(PlannerText.MENU_PROFILE_SETTINGS, PlannerIcons.Settings, onClick = null)
                 }
                 Spacer(Modifier.height(14.dp))

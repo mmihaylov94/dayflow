@@ -2,6 +2,17 @@ package app.dayflow
 
 import android.app.Application
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.pm.PackageInfoCompat
+import app.dayflow.backup.AndroidBackupFileIo
+import app.dayflow.backup.BackupAppVersion
+import app.dayflow.backup.BackupController
+import app.dayflow.backup.PostRestoreNotice
+import app.dayflow.backup.RestoreCoordinator
+import app.dayflow.backup.SharedPreferencesPostRestoreNotice
+import app.dayflow.backup.ReminderBackupPlatform
+import app.dayflow.backup.Sha256BackupDigest
 import androidx.core.net.toUri
 import app.dayflow.data.CategoryRepository
 import app.dayflow.data.DayflowStorage
@@ -16,6 +27,7 @@ import app.dayflow.reminder.ReminderHost
 import app.dayflow.reminder.ReminderNotifications
 import app.dayflow.reminder.ReminderReconciler
 import app.dayflow.reminder.ScheduledReminderStore
+import app.dayflow.reminder.SharedPreferencesRestoreJournal
 import app.dayflow.reminder.openTaskUri
 import app.dayflow.reminder.reconcileSafely
 import app.dayflow.reminder.runReminderChecks
@@ -56,6 +68,26 @@ class DayflowApplication : Application(), ReminderHost {
     /** The process-wide planner preferences: Show completed and category collapse (V2 section 3). */
     val plannerPreferences: PlannerPreferences get() = storage.preferences
 
+    /**
+     * The process-wide restore state over the storage's data epoch (v2 section 5, D-147): a restore that outlives its
+     * screen keeps its state and outcome here until acknowledged.
+     */
+    val restoreCoordinator: RestoreCoordinator by lazy { RestoreCoordinator(storage.dataEpoch.value) }
+
+    /** The one-time "Backup restored" notice, raised by the reminder recovery after a relaunch (owner answer Q3). */
+    val postRestoreNotice: PostRestoreNotice by lazy { SharedPreferencesPostRestoreNotice(this) }
+
+    /** Backup and restore (v2 section 5). A restore commits under [reminderReconciler]'s lock. */
+    val backupController: BackupController by lazy {
+        BackupController(
+            store = storage.backup,
+            io = AndroidBackupFileIo(this),
+            digest = Sha256BackupDigest,
+            platform = ReminderBackupPlatform(reminderReconciler, appVersion()),
+            coordinator = restoreCoordinator,
+        )
+    }
+
     override val reminderReconciler: ReminderReconciler by lazy {
         ReminderReconciler(
             repository = taskRepository,
@@ -64,6 +96,9 @@ class DayflowApplication : Application(), ReminderHost {
             store = ScheduledReminderStore(this),
             alarms = ReminderAlarms(this),
             notifications = reminderNotifications,
+            pending = storage.pendingRestore,
+            journal = SharedPreferencesRestoreJournal(this),
+            notice = postRestoreNotice,
         )
     }
 
@@ -91,6 +126,17 @@ class DayflowApplication : Application(), ReminderHost {
     /** Starts a reminder check for [reason] in the background (for example on activity resume). */
     fun requestReminderCheck(reason: ReconcileReason) {
         appScope.launch { reminderReconciler.reconcileSafely(reason) }
+    }
+
+    /** This build's version name and code, written into backups. */
+    private fun appVersion(): BackupAppVersion {
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0)
+        }
+        return BackupAppVersion(info.versionName.orEmpty(), PackageInfoCompat.getLongVersionCode(info))
     }
 
     /** Opens [taskId] in `MainActivity` (singleTop): the reminder notification's content intent. */

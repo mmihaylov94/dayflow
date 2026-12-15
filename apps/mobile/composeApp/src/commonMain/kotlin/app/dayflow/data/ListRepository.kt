@@ -66,6 +66,7 @@ import kotlinx.coroutines.flow.map
 class ListRepository internal constructor(
     private val database: DayflowDatabase,
     private val clock: Clock,
+    private val epoch: DataEpochCounter = DataEpochCounter(),
     private val newId: () -> String = { Uuid.random().toString() },
 ) : ListOperations {
     private val dao = database.listDao()
@@ -107,9 +108,12 @@ class ListRepository internal constructor(
             is ListTextValidationResult.Invalid -> return ListTextRejected(result.error)
             is ListTextValidationResult.Valid -> result.text
         }
-        val now = clock.nowForStorage().toStorage()
-        val entity = ListEntity(id = newId(), name = text, kind = kind.id, createdAt = now, updatedAt = now)
-        dao.insertList(entity)
+        // Inside the write helper, so a stale data epoch (a restore committed since) writes nothing (D-147).
+        val entity = writeTransaction {
+            val now = clock.nowForStorage().toStorage()
+            ListEntity(id = newId(), name = text, kind = kind.id, createdAt = now, updatedAt = now)
+                .also { dao.insertList(it) }
+        }
         return ListCreated(entity.toItemList())
     }
 
@@ -351,7 +355,7 @@ class ListRepository internal constructor(
     }
 
     private suspend fun <R> writeTransaction(block: suspend () -> R): R =
-        database.useWriterConnection { connection -> connection.immediateTransaction { block() } }
+        database.useWriterConnection { connection -> connection.immediateTransaction { epoch.requireCurrent(); block() } }
 
     private companion object {
         /** Every table a [ListDetail] reads, including `tasks` for linked items. */

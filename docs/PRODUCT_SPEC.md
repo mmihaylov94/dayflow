@@ -53,7 +53,7 @@ v1 contains a weekly screen and a task editor. Day prefixes such as `[Tue]` are 
 
 Not in v1 (v1.1 adds deadlines, recurring tasks, Inbox, review, history, reminders and Lists; see above): daily view, date-specific scheduling beyond deadlines, priorities, projects, user-managed categories, search, automatic rollover, backup/restore, accounts, backend, synchronization, web, MCP, agent execution or iPhone delivery.
 
-Manual backup and restore are deferred to v2, not removed from the roadmap. Local persistence is not a backup: uninstalling the app or losing its local data may lose tasks.
+Manual backup and restore are delivered in v2 section 5 (Profile → Backup and restore, [BACKUP_FORMAT](BACKUP_FORMAT.md); acceptance AC-BR1 to AC-BR22 in [V1_SPEC](V1_SPEC.md)). Local persistence is not a backup: uninstalling the app or losing its local data may lose tasks.
 
 v1.1 keeps the weekly planner as the home screen. It still has no daily planning or Today screen, networking or accounts, no notification actions or snooze, no more than one reminder per task, and no reminder rule other than a time relative to a repeating task's due date. Lists have no sharing, prices, budgeting, pantry inventory or automatic shopping schedules, no trips (removed, D-51), no item notes or quantities, no moving items between lists and no change of a list's kind. Categories and Profile settings are disabled menu entries only; there is no category management, account or settings screen.
 

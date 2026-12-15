@@ -1,0 +1,2 @@
+# Backup fixtures are compared byte for byte (SHA-256 pinned): never convert their line endings.
+apps/mobile/composeApp/src/androidHostTest/resources/backup/*.json -text
