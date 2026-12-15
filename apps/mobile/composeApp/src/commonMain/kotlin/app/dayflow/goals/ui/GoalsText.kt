@@ -14,6 +14,9 @@ object GoalsText {
     const val GOALS = "Goals"
     const val GOAL = "Goal"
     const val NEW_GOAL = "New goal"
+
+    /** The full-screen editor's title for a new goal (post-v2 smoke fixes, Q3); the list's button stays "New goal". */
+    const val CREATE_GOAL = "Create goal"
     const val EDIT_GOAL = "Edit goal"
     const val DELETE_GOAL = "Delete goal"
     const val EMPTY = "No goals yet. Create one to track progress."

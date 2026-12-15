@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -40,6 +41,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -53,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +65,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
@@ -83,6 +88,8 @@ import app.dayflow.goals.GoalInputField
 import app.dayflow.goals.GoalKind
 import app.dayflow.goals.GoalProgress
 import app.dayflow.goals.GoalSummary
+import app.dayflow.planner.CompactTopBar
+import app.dayflow.planner.EditorActions
 import app.dayflow.planner.FailedBody
 import app.dayflow.planner.ListMaxContentWidth
 import app.dayflow.planner.ListScreen
@@ -92,6 +99,7 @@ import app.dayflow.planner.LocalWeekRangeFormat
 import app.dayflow.planner.PlannerIcons
 import app.dayflow.planner.PlannerText
 import app.dayflow.planner.TaskSearchUiState
+import app.dayflow.planner.TopBarDeleteAction
 import app.dayflow.planner.rememberIs24HourFormat
 import app.dayflow.planner.rememberWeekdayNames
 import app.dayflow.task.Task
@@ -105,13 +113,26 @@ private val CardShape = RoundedCornerShape(12.dp)
 /** Bottom list padding, so the floating New goal button never covers the last card. */
 private val ListBottomPadding = 96.dp
 
+/** Test tags of the Goals screens (post-v2 smoke fixes): the full-screen goal editor and the details' list. */
+object GoalsScreenTestTags {
+    /** The Create goal / Edit goal editor page. Its Delete goal is [app.dayflow.planner.PlannerTestTags.EDITOR_DELETE]. */
+    const val EDITOR = "goals-editor"
+
+    /** The goal details' scrolling list, whose position survives the editor (AC6.8). */
+    const val DETAIL_LIST = "goals-detail-list"
+}
+
 /**
- * Goals (V2 section 4), drawn for the planner's Goals destination from [viewModel]'s state: the goal list or one goal's
- * details, with the goal form, the delete confirmation and the link sheet over them. Back inside Goals closes the
- * details ([GoalsViewModel.back]); Back on the list calls [onExit] (the planner's return to the Profile page).
- * [onOpenTask] opens a linked task's details page over Goals. [listState] is hoisted by the caller. The link sheet
- * ([GoalLinkSheet]) draws [linkSearch], the root's second search state, and sends its search input to
- * [linkSearchActions]; [linkListState], [currentWeek] and [today] are for its results and filter sheet.
+ * Goals (V2 section 4), drawn for the planner's Goals destination from [viewModel]'s state: the goal list, one goal's
+ * details, or (post-v2 smoke fixes) the full-screen Create goal / Edit goal editor ([GoalEditorScreen]) in their place
+ * while [GoalsUiState.form] is set; "Discard changes?", the delete confirmation and the link sheet stay modal over them.
+ * Back inside Goals closes, in order, the link sheet, the delete confirmation, the discard question, the editor and the
+ * details ([GoalsViewModel.back]); Back on the list calls [onExit] (the planner's return to the Profile page). The
+ * details' scroll position is kept here, so it survives the editor; the list's is [listState], hoisted by the caller.
+ * When the editor closes, the list's New goal or the details' Edit goal takes focus ([GoalsUiState.focusFormOpener]).
+ * [onOpenTask] opens a linked task's details page over Goals. The link sheet ([GoalLinkSheet]) draws [linkSearch], the
+ * root's second search state, and sends its search input to [linkSearchActions]; [linkListState], [currentWeek] and
+ * [today] are for its results and filter sheet.
  */
 @Composable
 fun GoalsDestination(
@@ -130,8 +151,27 @@ fun GoalsDestination(
     val state = viewModel.uiState
     val onBack: () -> Unit = { if (!viewModel.back()) onExit() }
     val open = state.openGoalId
-    if (open == null) {
-        GoalListScreen(
+    // One per open goal, held above the details so their scroll position survives the editor (AC6.8).
+    val detailListState = rememberSaveable(open, saver = LazyListState.Saver) { LazyListState() }
+    val form = state.form
+    when {
+        form != null -> GoalEditorScreen(
+            form = form,
+            isDeleting = state.isDeleting,
+            snackbarHostState = snackbarHostState,
+            backHandler = backHandler,
+            onBack = onBack,
+            onNameChange = viewModel::updateName,
+            onSelectKind = viewModel::selectKind,
+            onTargetChange = viewModel::updateTarget,
+            onUnitChange = viewModel::updateUnit,
+            onCurrentChange = viewModel::updateCurrent,
+            onSave = viewModel::saveForm,
+            onRequestClose = viewModel::requestCloseForm,
+            onDelete = viewModel::requestDelete,
+            onFocusHandled = viewModel::formFocusHandled,
+        )
+        open == null -> GoalListScreen(
             state = state,
             listState = listState,
             snackbarHostState = snackbarHostState,
@@ -142,16 +182,15 @@ fun GoalsDestination(
             onNewGoal = viewModel::startNewGoal,
             onNewGoalFocused = viewModel::formOpenerFocused,
         )
-    } else {
-        GoalDetailScreen(
+        else -> GoalDetailScreen(
             state = state,
+            listState = detailListState,
             snackbarHostState = snackbarHostState,
             backHandler = backHandler,
             onBack = onBack,
             onRetry = viewModel::retryDetail,
             onEdit = viewModel::editOpenGoal,
             onEditFocused = viewModel::formOpenerFocused,
-            onDelete = viewModel::requestDelete,
             onLinkTask = viewModel::openPicker,
             onUnlink = viewModel::unlink,
             onOpenTask = onOpenTask,
@@ -159,47 +198,43 @@ fun GoalsDestination(
         )
     }
 
-    state.form?.let { form ->
-        GoalFormDialog(
-            form = form,
-            onNameChange = viewModel::updateName,
-            onSelectKind = viewModel::selectKind,
-            onTargetChange = viewModel::updateTarget,
-            onUnitChange = viewModel::updateUnit,
-            onCurrentChange = viewModel::updateCurrent,
-            onSave = viewModel::saveForm,
-            onRequestClose = viewModel::requestCloseForm,
-            onFocusHandled = viewModel::formFocusHandled,
+    if (form?.confirmingDiscard == true) {
+        // Over the editor, like the task editor's: Back or a tap outside keeps editing.
+        AlertDialog(
+            onDismissRequest = viewModel::keepEditing,
+            title = { Text(PlannerText.DISCARD_TITLE) },
+            text = { Text(PlannerText.DISCARD_TEXT) },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmDiscard, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(PlannerText.DISCARD)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::keepEditing, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(PlannerText.KEEP_EDITING)
+                }
+            },
         )
-        if (form.confirmingDiscard) {
-            // Over the form, like the task editor's: Back or a tap outside keeps editing.
-            AlertDialog(
-                onDismissRequest = viewModel::keepEditing,
-                title = { Text(PlannerText.DISCARD_TITLE) },
-                text = { Text(PlannerText.DISCARD_TEXT) },
-                confirmButton = {
-                    TextButton(onClick = viewModel::confirmDiscard, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(PlannerText.DISCARD)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = viewModel::keepEditing, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(PlannerText.KEEP_EDITING)
-                    }
-                },
-            )
-        }
     }
     state.deleteConfirmation?.let { confirmation ->
+        // Names the saved goal (AC6.6); Back or a tap outside cancels and keeps the editor's edits, except while it runs.
         AlertDialog(
             onDismissRequest = viewModel::dismissDelete,
             title = { Text(GoalsText.deleteTitle(confirmation.name)) },
             text = { Text(GoalsText.DELETE_TEXT) },
             confirmButton = {
-                TextButton(onClick = viewModel::confirmDelete, enabled = !state.isDeleting) { Text(GoalsText.DELETE) }
+                TextButton(
+                    onClick = viewModel::confirmDelete,
+                    enabled = !state.isDeleting,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(GoalsText.DELETE) }
             },
             dismissButton = {
-                TextButton(onClick = viewModel::dismissDelete, enabled = !state.isDeleting) { Text(GoalsText.CANCEL) }
+                TextButton(
+                    onClick = viewModel::dismissDelete,
+                    enabled = !state.isDeleting,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(GoalsText.CANCEL) }
             },
         )
     }
@@ -333,19 +368,20 @@ private fun GoalBar(progress: GoalProgress, label: String?) {
 
 /**
  * A goal's details: name, kind, the actual totals and the capped bar, a note for a numeric goal, then the linked tasks
- * (each opens its task details, with Unlink) under "Link task", and "Delete goal". The toolbar title is "Goal"; the
- * bottom button is "Edit goal".
+ * (each opens its task details, with Unlink) under "Link task". The toolbar title is "Goal"; the bottom button is
+ * "Edit goal", which opens the full-screen editor, the only place with "Delete goal" (post-v2 smoke fixes AC6.6). The
+ * list's [listState] is held by [GoalsDestination], so its position survives the editor.
  */
 @Composable
 private fun GoalDetailScreen(
     state: GoalsUiState,
+    listState: LazyListState,
     snackbarHostState: SnackbarHostState,
     backHandler: PlatformBackHandler,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onEdit: () -> Unit,
     onEditFocused: () -> Unit,
-    onDelete: () -> Unit,
     onLinkTask: () -> Unit,
     onUnlink: (Task) -> Unit,
     onOpenTask: (TaskId) -> Unit,
@@ -375,8 +411,9 @@ private fun GoalDetailScreen(
                 val goal = summary.goal
                 val ranges = LocalWeekRangeFormat.current
                 LazyColumn(
+                    state = listState,
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().testTag(GoalsScreenTestTags.DETAIL_LIST),
                 ) {
                     item(key = "header") {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -447,16 +484,6 @@ private fun GoalDetailScreen(
                             onUnlink = { onUnlink(task) },
                         )
                     }
-                    item(key = "delete") {
-                        TextButton(
-                            onClick = onDelete,
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier.padding(top = 16.dp).heightIn(min = 48.dp),
-                        ) {
-                            Icon(PlannerIcons.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text(GoalsText.DELETE_GOAL, modifier = Modifier.padding(start = 8.dp))
-                        }
-                    }
                 }
             }
         }
@@ -526,16 +553,23 @@ private fun LinkedTaskRow(task: Task, meta: List<GoalRowPart>, pending: Boolean,
 }
 
 /**
- * The New goal or Edit goal form: Name, Type (Numeric target | Completed tasks) with one help line, Target, and for a
- * numeric goal Unit (optional) and Current value. Errors show under their fields after the first Save. Create (or
- * Save) reads "Saving…" while it writes, with every control disabled and Back and tapping outside doing nothing. Cancel,
- * Back and tapping outside close an unchanged form at once and ask "Discard changes?" for a changed one
- * ([GoalsViewModel.requestCloseForm]). A failed save keeps the values, adds the failure line (announced politely) and
- * moves focus to Save.
+ * The full-screen Create goal / Edit goal editor (post-v2 smoke fixes AC6.4), built like the task editor: the plum
+ * [CompactTopBar] with Back and the title, for Edit goal the light-red [TopBarDeleteAction] "Delete goal" at its top
+ * right ([onDelete]), the scrolling fields, and Cancel with Create or Save ([EditorActions]) pinned at the bottom above
+ * the navigation bar or the keyboard. The fields: Name, Type (Numeric target | Completed tasks) with one help line,
+ * Target, and for a numeric goal Unit (optional) and Current value; errors show under their fields after the first Save.
+ * Create (or Save) reads "Saving…" while it writes; while it writes or a delete runs ([isDeleting]) every control is
+ * disabled and Back does nothing. Cancel and Back close an unchanged form at once and ask "Discard changes?" for a
+ * changed one ([GoalsViewModel.requestCloseForm]). A failed save keeps the values, adds the failure line (announced
+ * politely) and moves focus to Save. Snackbar messages (a failed delete's Retry) show here too.
  */
 @Composable
-private fun GoalFormDialog(
+private fun GoalEditorScreen(
     form: GoalFormState,
+    isDeleting: Boolean,
+    snackbarHostState: SnackbarHostState,
+    backHandler: PlatformBackHandler,
+    onBack: () -> Unit,
     onNameChange: (String) -> Unit,
     onSelectKind: (GoalKind) -> Unit,
     onTargetChange: (String) -> Unit,
@@ -543,16 +577,61 @@ private fun GoalFormDialog(
     onCurrentChange: (String) -> Unit,
     onSave: () -> Unit,
     onRequestClose: () -> Unit,
+    onDelete: () -> Unit,
     onFocusHandled: () -> Unit,
 ) {
-    val enabled = !form.isSaving
+    // System Back goes through GoalsViewModel.back: the delete confirmation, the discard question, then the form.
+    backHandler(true, onBack)
+    val enabled = !form.isSaving && !isDeleting
     val numeric = form.kind == GoalKind.NUMERIC
-    AlertDialog(
-        // Back and tapping outside: closes, asks first, or (while saving) does nothing; see requestCloseForm.
-        onDismissRequest = onRequestClose,
-        title = { Text(if (form.goalId == null) GoalsText.NEW_GOAL else GoalsText.EDIT_GOAL) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Scaffold(
+        modifier = Modifier.testTag(GoalsScreenTestTags.EDITOR),
+        topBar = {
+            CompactTopBar(
+                title = if (form.goalId == null) GoalsText.CREATE_GOAL else GoalsText.EDIT_GOAL,
+                enabled = enabled,
+                onBack = onRequestClose,
+                insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                trailing = if (form.goalId != null) {
+                    { TopBarDeleteAction(GoalsText.DELETE_GOAL, enabled = enabled, onClick = onDelete) }
+                } else {
+                    null
+                },
+            )
+        },
+        bottomBar = {
+            EditorActions(
+                saveLabel = when {
+                    form.isSaving -> GoalsText.SAVING
+                    form.goalId == null -> GoalsText.CREATE
+                    else -> GoalsText.SAVE
+                },
+                enabled = enabled,
+                isCompact = false,
+                onCancel = onRequestClose,
+                onSave = onSave,
+                cancelLabel = GoalsText.CANCEL,
+                saveModifier = Modifier.takesFocusWhen(form.focus == GoalFormFocus.SAVE, onFocusHandled),
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .wrapContentWidth()
+                    .widthIn(max = ListMaxContentWidth)
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 GoalTextField(
                     label = GoalsText.NAME,
                     value = form.name,
@@ -604,28 +683,8 @@ private fun GoalFormDialog(
                     )
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = onSave,
-                enabled = enabled,
-                modifier = Modifier.heightIn(min = 48.dp).takesFocusWhen(form.focus == GoalFormFocus.SAVE, onFocusHandled),
-            ) {
-                Text(
-                    when {
-                        form.isSaving -> GoalsText.SAVING
-                        form.goalId == null -> GoalsText.CREATE
-                        else -> GoalsText.SAVE
-                    },
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onRequestClose, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(GoalsText.CANCEL)
-            }
-        },
-    )
+        }
+    }
 }
 
 /** A goal kind's choice label: "Numeric target" or "Completed tasks". */
@@ -719,7 +778,7 @@ private fun GoalTextField(
     )
 }
 
-/** How often, and how many times, a one-shot focus move is tried while a dialog window opens or closes (about 1 s). */
+/** How often, and how many times, a one-shot focus move is tried while a page or dialog window appears (about 1 s). */
 private const val FORM_FOCUS_RETRY_MS = 50L
 private const val FORM_FOCUS_ATTEMPTS = 20
 

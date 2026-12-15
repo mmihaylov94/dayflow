@@ -5,10 +5,15 @@ import kotlinx.datetime.LocalDate
 /**
  * The Dayflow backup file format (v2 section 5), described in `docs/BACKUP_FORMAT.md`.
  *
- * **Final, version 2** (D-146): every Room table of schema 13 is a section, including the category catalog, the
- * collapsed categories, the backed-up preferences and the goals. Version 1 files (the provisional format written
- * before sections 3 and 4 were integrated) are still read: they are decoded with their own frozen classes
- * (`backup/v1`) and upgraded explicitly ([upgradeV1]) before validation.
+ * **Version 3** (post-v2 smoke fixes; amends D-146): every Room table of schema 14 is a section, including the
+ * category catalog (with each category's `color` key), the collapsed categories, the backed-up preferences and the
+ * goals. Older files are still read, each through its own frozen classes, and upgraded explicitly before validation:
+ * - version 1 (the provisional format written before sections 3 and 4 were integrated): `backup/v1`, [upgradeV1];
+ * - version 2 (the final format of v2 section 5, schema 13): `backup/v2`, [upgradeV2].
+ * Both upgrades give every category Plum. Each version's digest and envelope counts are checked against its own
+ * sections, with its own counts class (`BackupFileCountsV1`, `BackupFileCountsV2`, `BackupFileCounts`; none is shared),
+ * before the upgrade. A version 3 `color` that is a string but not one of the eight keys is kept and renders as Plum; a
+ * missing or non-string `color` is invalid content.
  *
  * The rules:
  * - one UTF-8 JSON envelope (`format`, `formatVersion`, `provisional`, `createdAt`, `app`, `roomSchemaVersion`,
@@ -27,7 +32,7 @@ object BackupFormat {
     const val ID: String = "app.dayflow.backup"
 
     /** The version this build writes. */
-    const val VERSION: Int = 2
+    const val VERSION: Int = 3
 
     /** The oldest version this build reads. */
     const val MIN_READ_VERSION: Int = 1
@@ -50,8 +55,9 @@ fun backupFileName(date: LocalDate): String = "dayflow-backup-$date.json"
 
 /**
  * The payload sections ([BackupSnapshot] property names) and the format version each became required in. Every
- * section is mandatory in the version that reads it: a version 2 file without any of them is invalid. A version 1 file
- * has only the sections with [requiredSince] 1; [upgradeV1] supplies the rest.
+ * section is mandatory in the version that reads it: a version 2 or 3 file without any of them is invalid. A version 1
+ * file has only the sections with [requiredSince] 1; [upgradeV1] supplies the rest. Version 3 added no section, only
+ * the `categories[].color` field.
  */
 enum class BackupSection(val key: String, val requiredSince: Int) {
     TASKS("tasks", 1),

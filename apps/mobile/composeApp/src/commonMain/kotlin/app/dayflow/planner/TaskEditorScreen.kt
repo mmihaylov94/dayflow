@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -82,8 +83,10 @@ import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.lists.ListId
 import app.dayflow.lists.ListItemId
 import app.dayflow.task.Category
+import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
+import app.dayflow.task.categoryColor
 import app.dayflow.task.categoryIcon
 import app.dayflow.task.categoryName
 import app.dayflow.task.ChangeScope
@@ -97,6 +100,7 @@ import app.dayflow.task.TaskPriority
 import app.dayflow.task.TaskInputField
 import app.dayflow.task.WeekStart
 import app.dayflow.task.countCodePoints
+import app.dayflow.theme.CategoryGlyph
 import app.dayflow.theme.LocalDayflowColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -319,6 +323,14 @@ fun TaskEditorScreen(
     }
 
     val screenTitle = if (editor.target == EditorTarget.New) PlannerText.NEW_TASK else PlannerText.EDIT_TASK
+    // Post-v2 smoke fixes AC6.2: a saved task's delete is the header trash in both header layouts, reachable with More
+    // collapsed; a new task or a clone ([TaskEditorState.canDelete] false) shows none. The request path (scopes,
+    // confirmation, failure banner, busy guards) is unchanged.
+    val deleteAction: (@Composable RowScope.() -> Unit)? = if (editor.canDelete) {
+        { TopBarDeleteAction(PlannerText.DELETE_TASK, enabled = editable, onClick = actions.onRequestDelete) }
+    } else {
+        null
+    }
     // Short editor (T-09): when the height left between the status bar and the keyboard (or navigation bar) cannot hold
     // the pinned top bar, the pinned action row and the Title label, field and supporting text, the top bar scrolls
     // with the form instead and a focused field shows without its label (R1-D1). Read through derivedStateOf so the
@@ -350,6 +362,7 @@ fun TaskEditorScreen(
                         enabled = editable,
                         onBack = actions.onRequestClose,
                         insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                        trailing = deleteAction,
                     )
                 }
             },
@@ -366,7 +379,7 @@ fun TaskEditorScreen(
                         )
                     }
                     EditorActions(
-                        isSaving = editor.isSaving,
+                        saveLabel = if (editor.isSaving) PlannerText.SAVING else PlannerText.SAVE,
                         enabled = editable,
                         isCompact = isShort,
                         onCancel = actions.onRequestClose,
@@ -392,6 +405,7 @@ fun TaskEditorScreen(
                         enabled = editable,
                         onBack = actions.onRequestClose,
                         insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                        trailing = deleteAction,
                     )
                 }
                 Column(
@@ -562,18 +576,6 @@ fun TaskEditorScreen(
                             onChoose = actions.onOpenGoalChooser,
                             replaces = editor.replacedGoal(goals)?.name,
                         )
-                        if (editor.canDelete) {
-                            // The button's content colour is the error colour and dims while disabled.
-                            TextButton(
-                                onClick = actions.onRequestDelete,
-                                enabled = editable,
-                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) {
-                                Icon(PlannerIcons.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text(PlannerText.DELETE_TASK, modifier = Modifier.padding(start = 8.dp))
-                            }
-                        }
                     }
                 }
             }
@@ -854,89 +856,6 @@ private fun MoreToggle(expanded: Boolean, enabled: Boolean, onToggle: () -> Unit
 }
 
 /**
- * The compact top bar of the editor and the Backlog, review and history screens: a full-width plum header with Back and
- * the screen title (a heading) on one line at the start of the content width. At least 48 dp high below [insets],
- * growing with large text. Pinned, it draws behind the status bar; in a short editor it scrolls with the form below a
- * separate status-bar strip. Back is disabled while a save or delete runs.
- */
-@Composable
-internal fun CompactTopBar(title: String, enabled: Boolean, onBack: () -> Unit, insets: WindowInsets) {
-    val colors = LocalDayflowColors.current
-    Surface(color = colors.header, contentColor = colors.onHeader) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(insets)
-                .wrapContentWidth()
-                .widthIn(max = MaxContentWidth)
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack, enabled = enabled) {
-                Icon(PlannerIcons.ArrowBack, contentDescription = PlannerText.BACK)
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp).semantics { heading() },
-            )
-        }
-    }
-}
-
-/**
- * The pinned action row: an outlined Cancel and a primary-filled Save sharing the content width after 16 dp gutters and
- * an 8 dp gap, above the navigation bar or the open keyboard (whichever is taller). Its vertical padding drops from 12
- * to 0 dp in a short editor ([isCompact]), keeping the 48 dp buttons. Both are disabled while a save or delete runs;
- * Save then reads "Saving…".
- */
-@Composable
-private fun EditorActions(
-    isSaving: Boolean,
-    enabled: Boolean,
-    isCompact: Boolean,
-    onCancel: () -> Unit,
-    onSave: () -> Unit,
-) {
-    val insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
-    Surface(color = MaterialTheme.colorScheme.surface) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(insets)
-                .wrapContentWidth()
-                .widthIn(max = MaxContentWidth)
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = if (isCompact) 0.dp else 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // The default outlined border uses the divider role; the control outline keeps the boundary visible.
-            OutlinedButton(
-                onClick = onCancel,
-                enabled = enabled,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (enabled) {
-                        MaterialTheme.colorScheme.outline
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                    },
-                ),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-            ) { Text(PlannerText.CANCEL, textAlign = TextAlign.Center) }
-            Button(
-                onClick = onSave,
-                enabled = enabled,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-            ) { Text(if (isSaving) PlannerText.SAVING else PlannerText.SAVE, textAlign = TextAlign.Center) }
-        }
-    }
-}
-
-/**
  * The "Subtask removed" bar with Undo (AC-TF57), above the Cancel/Save row while
  * [TaskEditorState.showsSubtaskUndo]: driven by state, not a timer, on the inverse surface like a snackbar. Each removal
  * is announced by the screen's polite announcement, so a second one is spoken too. Undo takes focus in touch mode only
@@ -1068,10 +987,13 @@ private fun CategoryDropdown(
                 onValueChange = {},
                 readOnly = true,
                 singleLine = true,
+                // The chosen category's icon in its colour (AC3.4); before one is chosen, the default icon in Plum.
                 leadingIcon = {
-                    Icon(
-                        PlannerIcons.forCategory(selected?.let { categories.categoryIcon(it) } ?: CategoryIcon.DEFAULT),
-                        contentDescription = null,
+                    val color = selected?.let { categories.categoryColor(it) } ?: CategoryColor.DEFAULT
+                    CategoryGlyph(
+                        icon = selected?.let { categories.categoryIcon(it) } ?: CategoryIcon.DEFAULT,
+                        color = color,
+                        modifier = Modifier.semantics { categoryColorKey = color.key },
                     )
                 },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuShown) },
@@ -1099,7 +1021,13 @@ private fun CategoryDropdown(
                                 fontWeight = if (isCurrent) FontWeight.Bold else null,
                             )
                         },
-                        leadingIcon = { Icon(PlannerIcons.forCategory(category.icon), contentDescription = null) },
+                        leadingIcon = {
+                            CategoryGlyph(
+                                icon = category.icon,
+                                color = category.color,
+                                modifier = Modifier.semantics { categoryColorKey = category.color.key },
+                            )
+                        },
                         onClick = {
                             onSelect(category.id)
                             expanded = false

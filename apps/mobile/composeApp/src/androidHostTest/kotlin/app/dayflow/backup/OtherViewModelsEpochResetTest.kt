@@ -288,4 +288,33 @@ class OtherViewModelsEpochResetTest {
             )
         }
     }
+
+    /** AC3.8: an Edit (name, icon and color) saved while a restore commits is superseded and writes nothing. */
+    @Test
+    fun aStaleCategoryEditWritesNothing() = runTest(timeout = 30.seconds) {
+        realTime {
+            val database = databases.open(databases.newName())
+            val vm = newCategories(database)
+            awaitOn({ vm.uiState.categories }) { it != null }
+            onMain {
+                vm.startRename(TestCategories.FITNESS.id)
+                vm.updateName("Gym")
+                vm.selectIcon(app.dayflow.task.CategoryIcon.LABEL)
+                vm.selectColor(app.dayflow.task.CategoryColor.CORAL)
+            }
+            val restoreGate = gate()
+            val restore = async { RoomBackupStore(database, epoch, restoreGate.injector).replaceAll(populatedSnapshot(), 1L) }
+            restoreGate.holding.await()
+            onMain { vm.save() }
+            delay(200.milliseconds)
+            restoreGate.release.complete(Unit)
+            restore.await()
+
+            val state = awaitOn({ vm.uiState }) { it.dialog == null }
+            assertNull(state.message, "a superseded write shows no error")
+            delay(300.milliseconds)
+            val fitness = database.backupDao().categories().single { it.id == TestCategories.FITNESS.id.value }
+            assertEquals(Triple("Fitness", "fitness_center", "plum"), Triple(fitness.name, fitness.icon, fitness.color), "the restored row stays")
+        }
+    }
 }

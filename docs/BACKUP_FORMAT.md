@@ -1,12 +1,14 @@
 # Dayflow backup format
 
-> **Final, format version 2** of the manual backup in [V2_SPEC](V2_SPEC.md) section 5, covering v2 sections 3
-> (managed categories and preferences) and 4 (goals). This build writes version 2 and reads versions 1 and 2. The
-> committed fixtures are compatibility promises: `backup-v2-populated.json` (SHA-256 pinned) and the legacy
-> `provisional-v1-populated.json`, which must keep restoring.
+> **Final, format version 3** of the manual backup in [V2_SPEC](V2_SPEC.md) section 5, covering v2 sections 3
+> (managed categories and preferences) and 4 (goals). Version 2 was the format when section 5 was delivered; version 3
+> adds one field, `categories[].color` (D-152, D-157). This build writes version 3 and reads versions 1, 2 and 3. The
+> committed fixtures are compatibility promises: `backup-v3-populated.json`, `backup-v2-populated.json` and the legacy
+> `provisional-v1-populated.json` (each SHA-256 pinned), which must keep restoring.
 
 The code is in `apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/backup/` (`BackupFormat`, `BackupSnapshot`,
-`BackupCodec`, `BackupUpgrade`, `BackupValidation`, the frozen version 1 classes in `v1/`) with the Room side in `data/RoomBackupStore.kt` and `data/BackupDao.kt`.
+`BackupCodec`, `BackupUpgrade`, `BackupValidation`, the frozen version 1 classes in `v1/` and the frozen version 2
+classes in `v2/`) with the Room side in `data/RoomBackupStore.kt` and `data/BackupDao.kt`.
 
 ## File
 
@@ -21,11 +23,11 @@ The code is in `apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/backup/
 ```json
 {
   "format": "app.dayflow.backup",
-  "formatVersion": 2,
+  "formatVersion": 3,
   "provisional": false,
   "createdAt": "2026-12-13T10:15:00Z",
   "app": { "versionName": "1.0", "versionCode": 1 },
-  "roomSchemaVersion": 13,
+  "roomSchemaVersion": 14,
   "counts": { "tasks": 0, "taskSeries": 0, "taskChecklistItems": 0, "seriesChecklistItems": 0, "lists": 0,
     "listItems": 0, "legacyChecklistTrips": 0, "legacyChecklistTripItems": 0, "editorDraft": 0,
     "editorDraftItems": 0, "editorDraftRemovedItems": 0, "reminderDelivery": 0, "categories": 6,
@@ -57,14 +59,14 @@ The code is in `apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/backup/
 | `legacyChecklistTrips`, `legacyChecklistTripItems` | The retained, unused trip rows (C-2), so the replacement is total |
 | `editorDraft` | `{"draft": <row or null>, "items": [...], "removedItems": [...]}`: the recoverable task-editor draft |
 | `reminderDelivery` | `[{"taskId", "reminderAt"}]`: reminder values already posted, so the same value never fires twice |
-| `categories` | The managed catalog (`categories`): id, name, icon key, position, timestamps; at least one |
+| `categories` | The managed catalog (`categories`): id, name, icon key, `color` key (version 3), position, timestamps; at least one |
 | `collapsedCategories` | `[{"categoryId"}]`: the planner's collapsed categories |
 | `appPreferences` | `[{"key", "value"}]`: only the backed-up keys (`show_completed`, `true`/`false`); device state such as the pending-restore marker is never exported |
 | `goals` | Every goal: id, name, kind (`numeric` or `linked_tasks`), `targetHundredths`, `currentHundredths` (amounts as whole hundredths), unit, timestamps |
 
 Task and draft rows also carry `goalId` (null when unlinked).
 
-Rows are column-faithful copies of the Room schema v13 rows, with camelCase names and the stored primitive values:
+Rows are column-faithful copies of the Room schema v14 rows, with camelCase names and the stored primitive values:
 strings as stored (dates `yyyy-MM-dd`, reminders `yyyy-MM-ddTHH:mm`, times `HH:mm`, stable catalog ids), instants as
 epoch milliseconds, booleans as stored. Copying rows rather than domain objects keeps legacy values lossless.
 Derived columns (the search keys `titleKey`, `notesKey` and the category `nameKey`) are not written; a restore
@@ -86,14 +88,25 @@ rebuilds them with the app's own key function.
   present with the right JSON type (a string, a whole number, `true`/`false`, a list, an object; nullable values as
   an explicit `null`). An unknown key, an unknown section, a missing section or a quoted number is rejected. Data is
   never dropped silently.
-- **Per-version decoding.** A file is decoded strictly with the classes of its own `formatVersion`: a version 1 file
-  with a version 2 key (for example `goalId`) is rejected, and every version 2 section and field is mandatory in a
-  version 2 file. A version 1 file is then upgraded (`upgradeV1`): the six default categories (seeded ids, names,
-  icons and order, timestamped with the file's `createdAt`), no collapsed categories, no preferences, no goals and
-  no goal links. The registry is `BackupSection` (`requiredSince`). The search keys are rebuilt on restore for every
-  file (see "Derived columns" above), so an upgraded file needs no key. **A malformed version 2 file is never
-  defaulted:** a missing section or key, a quoted number or an unknown key rejects the file; only a genuine version 1
-  file is upgraded.
+- **Per-version decoding.** A file is decoded strictly with the classes of its own `formatVersion`, and each older
+  version has its own frozen classes that later format changes never touch: version 1 in `backup/v1`, version 2 in
+  `backup/v2` (the payload, snapshot, every record class and `BackupFileCountsV2`). Counts classes are not shared
+  (`BackupFileCountsV1`, `BackupFileCountsV2` and the current `BackupFileCounts`), and the payload digest and the
+  envelope counts are checked against the file's own sections before any upgrade. A version 1 file with a version 2
+  key (for example `goalId`) is rejected, a version 2 file with a `color` key is rejected, and a version 3 file
+  without `color` on every category is rejected (the version 2 fixture's payload fails the version 3 shape; only the
+  version dispatch accepts it). A version 1 file is upgraded (`upgradeV1`): the six default categories (seeded ids,
+  names, icons and order, timestamped with the file's `createdAt`, all Plum), no collapsed categories, no
+  preferences, no goals and no goal links. A version 2 file is upgraded (`upgradeV2`): every category gets Plum, the
+  color the 13 → 14 migration gives existing rows. The registry is `BackupSection` (`requiredSince`; version 3 added
+  no section). The search keys are rebuilt on restore for every file (see "Derived columns" above), so an upgraded
+  file needs no key. **A malformed version 2 or 3 file is never defaulted:** a missing section or key, a quoted number
+  or an unknown key rejects the file; only a genuine version 1 or 2 file is upgraded.
+- **Category colors (D-152, AC3.10).** `color` is one of eight keys: `plum`, `blue`, `teal`, `green`, `amber`,
+  `coral`, `violet`, `slate` (exact, case-sensitive). A version 3 `color` that is missing, `null` or not a string is
+  rejected as invalid content in `categories`. A string that is not one of the eight keys is accepted and stored
+  unchanged; the app shows that category in Plum, the Edit dialog shows no swatch selected, and saving the dialog
+  without choosing a color keeps the stored key.
 - **Validation rejects exactly what the app's read paths would fail on, and nothing more**, so any database the app
   can read restores and nothing restores that it cannot read. It reuses the app's own mapping functions. Checked:
   ids non-blank and unique per section; the database's own uniqueness rules ((series, occurrence date), one item per
@@ -135,30 +148,38 @@ rebuilds them with the app's own key function.
 
 ## Version rule
 
-- Any change to sections or fields bumps `formatVersion`. A reader accepts `MIN_READ_VERSION..VERSION` (1 to 2).
-- A newer file (3 or later) is refused as "made by a newer version of Dayflow"; an older one (0) as "no longer
+- Any change to sections or fields bumps `formatVersion`. A reader accepts `MIN_READ_VERSION..VERSION` (1 to 3).
+- A newer file (4 or later) is refused as "made by a newer version of Dayflow"; an older one (0) as "no longer
   supported".
 - An older supported file is decoded with its frozen classes and upgraded on the decoded model by explicit step
-  functions (`upgradeV1`) before validation.
+  functions (`upgradeV1`, `upgradeV2`) before validation.
 - An export is decoded and validated again before it is written; a database that would not restore is refused
   ("unrestorable") and nothing is written.
-- **Compatibility policy (D-146).** Version 2 is final. Version 1 files made by the provisional build stay restorable
-  through the explicit v1 → v2 upgrade. The two committed fixtures are the promise: a change that stops either from
-  restoring is a defect, or needs a new format version and an explicit owner decision. `provisional` is informational
-  on read.
+- **Compatibility policy (D-146, amended by D-157).** Version 3 is the current final format. Version 2 files (the
+  format when section 5 was delivered) and version 1 files made by the provisional build stay restorable through the
+  explicit upgrades, with Plum on every category. The three committed fixtures are the promise: a change that stops
+  any of them from restoring is a defect, or needs a new format version and an explicit owner decision.
+  `provisional` is informational on read.
 
 ## Fixtures
 
-Both live in `apps/mobile/composeApp/src/androidHostTest/resources/backup/` and are marked `-text` in `.gitattributes`
-so checkouts are byte-exact.
+All three live in `apps/mobile/composeApp/src/androidHostTest/resources/backup/` and are marked `-text` in
+`.gitattributes` so checkouts are byte-exact. The version 1 and version 2 files are unchanged by format 3.
 
-- `provisional-v1-populated.json`: the legacy version 1 file. `LegacyV1FixtureCompatibilityTest` checks that it
-  upgrades to the six default categories and no goals, validates and restores.
+- `provisional-v1-populated.json` (SHA-256 `bef9a544cf6b1f6d96539db8baace1eb71aa255f5bfb882486195dc96df18f62`): the
+  legacy version 1 file. `LegacyV1FixtureCompatibilityTest` checks the hash and that it upgrades to the six default
+  categories (Plum) and no goals, validates and restores.
 - `backup-v2-populated.json` (SHA-256 `7e2208a470c6254514de24876172221a7f18166ab0fb345755619fad0e868ce0` over its raw
   bytes): populated tasks, three repeat kinds, subtasks, reminders, lists with a legacy trip, categories, goals of
-  every kind and a draft. `BackupV2FixtureTest` pins the hash, checks that the encoder reproduces the bytes, decodes
-  it, validates it, restores it row for row and reads it back through search and goal progress.
-  Regenerate only on purpose with `DAYFLOW_WRITE_BACKUP_FIXTURE=1`.
+  every kind and a draft, as written by format 2. `BackupV2FixtureTest` pins the hash, decodes it through the frozen
+  version 2 classes (every category Plum), validates it, restores it row for row and reads it back through search and
+  goal progress, and checks that its payload fails the version 3 shape. It has no generator and no encoder-equality
+  check: the current encoder no longer writes version 2.
+- `backup-v3-populated.json` (SHA-256 `fbf528952d2755bbe3f4b7875d5662bf869cc723b40d47237f2b843ef35f76fc` over its raw
+  bytes): the same kinds of data with categories of several colors. `BackupV3FixtureTest` pins the hash, checks that
+  the encoder reproduces the committed bytes, decodes, validates and restores it, and round-trips restore, export and
+  encode. It owns the only generator; regenerate only on purpose with `DAYFLOW_WRITE_BACKUP_FIXTURE=1` (it writes
+  only the version 3 file).
 
 ## Integrity and its limits
 

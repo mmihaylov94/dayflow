@@ -26,17 +26,26 @@ internal object PlannerIcons {
     /** `add`, v21. */
     val Add: ImageVector by lazy { materialIcon("Add", "M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z") }
 
+    /**
+     * `warning`, outlined set (an outlined triangle with "!"): the High priority glyph (post-v2 smoke fixes, the accepted
+     * prototype's `paths.PriorityHigh`). It replaces the earlier upward arrow.
+     */
+    val PriorityHigh: ImageVector by lazy {
+        materialIcon("PriorityHigh", "M12,5.99L19.53,19H4.47L12,5.99M12,2L1,21h22L12,2zM13,16h-2v2h2v-2zM13,10h-2v4h2v-4z")
+    }
+
+    /**
+     * `keyboard_double_arrow_down`, baseline: the Low priority glyph (post-v2 smoke fixes, the prototype's
+     * `paths.PriorityLow`). It replaces the earlier downward arrow; the two shapes differ without colour.
+     */
+    val PriorityLow: ImageVector by lazy {
+        materialIcon(
+            "PriorityLow",
+            "M18,6.41L16.59,5L12,9.58L7.41,5L6,6.41l6,6L18,6.41zM18,13l-1.41,-1.41L12,16.17l-4.59,-4.58L6,13l6,6L18,13z",
+        )
+    }
+
     /** `check`, v18: the swipe-to-complete reveal. */
-    /** The High priority row marker (V2). */
-    val ArrowUpward: ImageVector by lazy {
-        materialIcon("ArrowUpward", "M4,12l1.41,1.41L11,7.83V20h2V7.83l5.58,5.59L20,12l-8,-8 -8,8z")
-    }
-
-    /** The Low priority row marker (V2). */
-    val ArrowDownward: ImageVector by lazy {
-        materialIcon("ArrowDownward", "M20,12l-1.41,-1.41L13,16.17V4h-2v12.17l-5.58,-5.59L4,12l8,8 8,-8z")
-    }
-
     val Check: ImageVector by lazy { materialIcon("Check", "M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z") }
 
     /** `chevron_left`, v16. Mirrored in right-to-left layouts. */

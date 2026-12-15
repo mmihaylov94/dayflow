@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import app.dayflow.data.CategoryOperations
 import app.dayflow.task.CATEGORY_NAME_MAX_CODE_POINTS
 import app.dayflow.task.Category
+import app.dayflow.task.CategoryColor
+import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
 import app.dayflow.task.CategoryNameValidation
 import app.dayflow.task.CategoryUsage
@@ -42,9 +44,30 @@ sealed interface CategoryNameError {
 
 /** The dialog open over Categories, if any. */
 sealed interface CategoryDialog {
-    /** Create ([id] null, "New category") or rename ("Rename category"). */
-    data class Edit(val id: CategoryId?, val name: String, val error: CategoryNameError? = null, val isSaving: Boolean = false) :
-        CategoryDialog
+    /**
+     * Create ([id] null, "New category", Label and Plum) or Edit ("Edit category", the saved values preselected). [icon]
+     * and [color] are the current choices; [color] is null while the stored key ([initialColorKey]) is not one of the
+     * eight and no swatch has been picked, so no swatch shows as selected, the preview renders Plum and Save keeps the
+     * stored key (AC3.10). [icon] follows the same rule for an unknown stored icon key ([initialIconKey]): null until an
+     * icon is picked, the preview renders Label, and Save keeps the stored key (repair R1 M1). [initialIconKey] and
+     * [initialColorKey] are what the dialog opened with.
+     */
+    data class Edit(
+        val id: CategoryId?,
+        val name: String,
+        val icon: CategoryIcon? = CategoryIcon.DEFAULT,
+        val color: CategoryColor? = CategoryColor.DEFAULT,
+        val initialIconKey: String = icon?.key ?: CategoryIcon.DEFAULT.key,
+        val initialColorKey: String = color?.key ?: CategoryColor.DEFAULT.key,
+        val error: CategoryNameError? = null,
+        val isSaving: Boolean = false,
+    ) : CategoryDialog {
+        /** The icon the preview renders: [icon], or Label while none is selected. */
+        val shownIcon: CategoryIcon get() = icon ?: CategoryIcon.DEFAULT
+
+        /** The color the preview and the icon choices render: [color], or Plum while none is selected. */
+        val shownColor: CategoryColor get() = color ?: CategoryColor.DEFAULT
+    }
 
     /** "Keep at least one category." with OK (AC-CS7). */
     data object LastCategory : CategoryDialog
@@ -87,7 +110,8 @@ fun CategoryDialog.Edit.liveError(): CategoryNameError? =
 
 /**
  * The Categories screen's state holder (V2 section 3, AC-CS1 to AC-CS13): the ordered catalog from [categories], the
- * create and rename dialog (local validation, then the storage result, which also checks duplicates), one write per
+ * Create and Edit dialog (name, icon and color; local validation, then one storage write that also checks duplicates,
+ * AC3.1 to AC3.3), one write per
  * reorder (drag drop, Move up or Move down, AC-CS5) with its polite announcement, and the delete flow (last category,
  * unused, used with a required replacement; one storage call, AC-CS6 to AC-CS10).
  */
@@ -179,15 +203,32 @@ class CategoriesViewModel(
         observe()
     }
 
+    /** "New category": an empty name, Label and Plum (AC3.1). */
     fun startCreate() {
         stopUsageWatch()
-        uiState = uiState.copy(dialog = CategoryDialog.Edit(id = null, name = ""))
+        uiState = uiState.copy(
+            dialog = CategoryDialog.Edit(id = null, name = "", icon = CategoryIcon.DEFAULT, color = CategoryColor.DEFAULT),
+        )
     }
 
+    /**
+     * "Edit category" for [id] (the menu item "Edit"; the name is kept for its callers): the saved name, icon and color
+     * preselected. A stored color key that is not one of the eight selects no swatch (AC3.10), and an unknown stored icon
+     * key selects no icon (repair R1 M1).
+     */
     fun startRename(id: CategoryId) {
         val category = uiState.categories?.firstOrNull { it.id == id } ?: return
         stopUsageWatch()
-        uiState = uiState.copy(dialog = CategoryDialog.Edit(id = id, name = category.name))
+        uiState = uiState.copy(
+            dialog = CategoryDialog.Edit(
+                id = id,
+                name = category.name,
+                icon = category.knownIcon,
+                color = CategoryColor.knownOrNull(category.colorKey),
+                initialIconKey = category.iconKey,
+                initialColorKey = category.colorKey,
+            ),
+        )
     }
 
     /** Typing clears a Save-time error; the too-long error shows live ([liveError]). */
@@ -197,6 +238,20 @@ class CategoriesViewModel(
         uiState = uiState.copy(dialog = dialog.copy(name = name, error = null))
     }
 
+    /** Picks [icon] in the open Create or Edit dialog (single select); ignored while saving. */
+    fun selectIcon(icon: CategoryIcon) {
+        val dialog = uiState.dialog as? CategoryDialog.Edit ?: return
+        if (dialog.isSaving) return
+        uiState = uiState.copy(dialog = dialog.copy(icon = icon))
+    }
+
+    /** Picks [color] in the open Create or Edit dialog (single select; replaces an unknown stored key on Save). */
+    fun selectColor(color: CategoryColor) {
+        val dialog = uiState.dialog as? CategoryDialog.Edit ?: return
+        if (dialog.isSaving) return
+        uiState = uiState.copy(dialog = dialog.copy(color = color))
+    }
+
     fun dismissDialog() {
         val dialog = uiState.dialog
         if ((dialog as? CategoryDialog.Edit)?.isSaving == true || (dialog as? CategoryDialog.Delete)?.isDeleting == true) return
@@ -204,7 +259,11 @@ class CategoriesViewModel(
         stopUsageWatch()
     }
 
-    /** Save (or IME Done): local validation first, then one write; storage checks duplicates (AC-CS3, AC-CS4). */
+    /**
+     * Save (or IME Done): local validation first, then one write of the name, icon and color together; storage checks
+     * duplicates (AC-CS3, AC-CS4, AC3.2). An edit with no swatch picked passes no color, so the stored key stays
+     * (AC3.10); likewise an edit with no icon picked passes no icon (repair R1 M1). A failure keeps every input in the dialog (AC3.3).
+     */
     fun save() {
         val dialog = uiState.dialog as? CategoryDialog.Edit ?: return
         if (dialog.isSaving) return
@@ -223,9 +282,9 @@ class CategoriesViewModel(
         launchWrite {
             val result = try {
                 if (dialog.id == null) {
-                    categories.createCategory(CategoryId.random(), dialog.name)
+                    categories.createCategory(CategoryId.random(), dialog.name, dialog.shownIcon, dialog.shownColor)
                 } else {
-                    categories.renameCategory(dialog.id, dialog.name)
+                    categories.updateCategory(dialog.id, dialog.name, dialog.icon, dialog.color)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -244,7 +303,7 @@ class CategoriesViewModel(
                         val count = (uiState.categories?.size ?: 0).coerceAtLeast(result.category.position + 1)
                         announce(PlannerText.categoryAdded(result.category.name, result.category.position + 1, count))
                     } else {
-                        announce(PlannerText.categoryRenamed(result.category.name))
+                        announce(CategoryText.categorySaved(result.category.name))
                     }
                 }
                 is CategoryWriteResult.Unchanged -> uiState = uiState.copy(dialog = null)

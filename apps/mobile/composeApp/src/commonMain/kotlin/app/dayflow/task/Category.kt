@@ -37,18 +37,68 @@ enum class CategoryIcon(val key: String) {
         val DEFAULT: CategoryIcon = LABEL
 
         /** Exact, case-sensitive match on [key]; an unknown key reads as [DEFAULT]. */
-        fun fromKey(key: String): CategoryIcon = entries.firstOrNull { it.key == key } ?: DEFAULT
+        fun fromKey(key: String): CategoryIcon = knownOrNull(key) ?: DEFAULT
+
+        /** The icon whose [key] is exactly [key], or null when the key is not one of the seven. */
+        fun knownOrNull(key: String): CategoryIcon? = entries.firstOrNull { it.key == key }
+    }
+}
+
+/**
+ * The fixed color vocabulary of a category's icon tint (post-v2 smoke fixes, schema v14), persisted by [key]. Every
+ * category the user creates, every category of an upgraded install and every category restored from a format 1 or 2
+ * backup gets [DEFAULT]. Never persist the enum name or ordinal. The rendered tints live in `theme/CategoryPalette.kt`.
+ */
+enum class CategoryColor(val key: String) {
+    PLUM("plum"),
+    BLUE("blue"),
+    TEAL("teal"),
+    GREEN("green"),
+    AMBER("amber"),
+    CORAL("coral"),
+    VIOLET("violet"),
+    SLATE("slate"),
+    ;
+
+    companion object {
+        /** The color of a new, upgraded or legacy-restored category, and of a row whose category is unknown. */
+        val DEFAULT: CategoryColor = PLUM
+
+        /** Exact, case-sensitive match on [key]; an unknown key reads as [DEFAULT] (AC3.10). */
+        fun fromKey(key: String): CategoryColor = knownOrNull(key) ?: DEFAULT
+
+        /** The color whose [key] is exactly [key], or null when the key is not one of the eight. */
+        fun knownOrNull(key: String): CategoryColor? = entries.firstOrNull { it.key == key }
     }
 }
 
 /**
  * One user-managed category, as the single catalog ([app.dayflow.data.CategoryOperations.observeCategories]) lists it:
  * [name] is trimmed, [position] is its 0-based place in the catalog order (display, grouping and sort order).
+ * [colorKey] is the stored color key as is: a restored file may carry a key that is not one of the eight, which renders
+ * as [CategoryColor.DEFAULT] ([color]) and is kept until the user picks a color (AC3.10). [iconKey] is the stored icon
+ * key as is, under the same rule (repair R1 M1): [icon] is what renders ([CategoryIcon.fromKey] of [iconKey], so an
+ * unknown key renders as [CategoryIcon.DEFAULT]), and the key is kept until the user picks an icon. Construct it with a
+ * known [icon] and leave [iconKey] to its default, or keep the two consistent.
  *
  * Tasks refer to a category by [id] only, so a rename or reorder never touches a task. A task whose id is not in the
- * catalog renders with [UNKNOWN_CATEGORY_NAME] and [CategoryIcon.DEFAULT] and is never dropped (AC-CS14).
+ * catalog renders with [UNKNOWN_CATEGORY_NAME], [CategoryIcon.DEFAULT] and [CategoryColor.DEFAULT] and is never dropped
+ * (AC-CS14).
  */
-data class Category(val id: CategoryId, val name: String, val icon: CategoryIcon, val position: Int)
+data class Category(
+    val id: CategoryId,
+    val name: String,
+    val icon: CategoryIcon,
+    val position: Int,
+    val colorKey: String = CategoryColor.DEFAULT.key,
+    val iconKey: String = icon.key,
+) {
+    /** The icon [iconKey] names when it is one of the seven, otherwise null (an unknown stored key). */
+    val knownIcon: CategoryIcon? get() = CategoryIcon.knownOrNull(iconKey)
+
+    /** The rendered color: [colorKey] when it is one of the eight, otherwise [CategoryColor.DEFAULT]. */
+    val color: CategoryColor get() = CategoryColor.fromKey(colorKey)
+}
 
 /** Inclusive category-name limit, in Unicode code points, measured after trimming (counted like the task title). */
 const val CATEGORY_NAME_MAX_CODE_POINTS: Int = 40
@@ -100,6 +150,9 @@ fun List<Category>.categoryName(id: CategoryId): String = categoryOf(id)?.name ?
 
 /** The icon of [id]: its catalog icon, or [CategoryIcon.DEFAULT] (AC-CS14). */
 fun List<Category>.categoryIcon(id: CategoryId): CategoryIcon = categoryOf(id)?.icon ?: CategoryIcon.DEFAULT
+
+/** The rendered color of [id]: its catalog color, or [CategoryColor.DEFAULT] (AC-CS14, AC3.4). */
+fun List<Category>.categoryColor(id: CategoryId): CategoryColor = categoryOf(id)?.color ?: CategoryColor.DEFAULT
 
 /**
  * The sort position of each category id in this catalog, for [taskDisplayOrder] and [taskReviewOrder]: its

@@ -1,16 +1,19 @@
 package app.dayflow.backup
 
+import app.dayflow.task.CategoryColor
 import kotlin.time.Instant
 import kotlinx.serialization.Serializable
 
 /*
- * The backup's rows (format version 2): column-faithful copies of the Room schema v13 rows without their derived
+ * The backup's rows (format version 3): column-faithful copies of the Room schema v14 rows without their derived
  * columns (search keys and the category name key, rebuilt on restore), with camelCase names and the stored primitive
  * values (strings as stored, instants as epoch milliseconds, booleans as stored). Copying rows rather than domain
  * objects keeps legacy values lossless (a `shopping` list kind, a v9 draft's null priority, unused trip rows).
  *
- * No property has a default value, so a file missing any key fails to decode (M2). Nullable properties are written as
- * explicit nulls and must be present.
+ * Every key is required in the file (M2): the codec's shape check rejects a missing key before decoding, so the one
+ * Kotlin default ([CategoryRecord.color], for source compatibility) never fills in a value from a file. Nullable
+ * properties are written as explicit nulls and must be present. Format version 2 files are decoded with the frozen
+ * `backup/v2` classes and format version 1 files with `backup/v1`; these classes are the current format only.
  */
 
 /** A `tasks` row (`TaskEntity`). */
@@ -193,7 +196,9 @@ data class DraftRemovedItemRecord(
 
 /**
  * A `categories` row without its derived `name_key`. [icon] is the stored icon key (an unknown key reads as the
- * default icon).
+ * default icon). [color] (format version 3) is the stored color key: a well-typed key that is not one of the eight is
+ * kept and renders as Plum (Q1, AC3.10); a missing or non-string `color` is refused by the codec. A format 1 or 2 file
+ * gets Plum on upgrade. The Kotlin default only keeps existing constructor calls compiling.
  */
 @Serializable
 data class CategoryRecord(
@@ -203,6 +208,7 @@ data class CategoryRecord(
     val position: Int,
     val createdAt: Long,
     val updatedAt: Long,
+    val color: String = CategoryColor.DEFAULT.key,
 )
 
 /** A `collapsed_categories` row: a hard link to a category in [BackupSnapshot.categories]. */

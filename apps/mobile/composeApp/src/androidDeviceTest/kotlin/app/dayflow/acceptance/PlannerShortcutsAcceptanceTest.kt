@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
@@ -958,32 +959,38 @@ class PlannerShortcutsAcceptanceTest {
     private fun assertMonthArrows(previousOn: Boolean, nextOn: Boolean, state: String) =
         assertArrows(PlannerText.PREVIOUS_MONTH_LABEL, PlannerText.NEXT_MONTH_LABEL, previousOn, nextOn, state)
 
+    /** The Weekly header has no week arrows (post-v2 smoke fixes, AC7.1); [state] names the moment, for a failing run. */
+    private fun assertNoHeaderArrows(@Suppress("UNUSED_PARAMETER") state: String) {
+        rule.onAllNodesWithContentDescription(PlannerText.PREVIOUS_WEEK_LABEL).assertCountEquals(0)
+        rule.onAllNodesWithContentDescription(PlannerText.NEXT_WEEK_LABEL).assertCountEquals(0)
+    }
+
     @Test
-    fun theWeeklyHeaderTintsTheArrowInTheDirectionOfAHeldHeaderDragAndClearsOnReleaseAndCancel() {
+    fun theWeeklyHeaderHasNoArrowsWhileAHeldHeaderDragStillMovesTheWeekOnReleaseAndNotOnCancel() {
         start()
-        assertWeekArrows(false, false, "idle")
+        assertNoHeaderArrows("idle")
 
         header.holdGesture(rule) {
             val start = atWidth(0.75f)
             listOf(start, dpOffset(start, -70f))
         }
-        assertWeekArrows(previousOn = false, nextOn = true, state = "a left drag is held")
+        assertNoHeaderArrows("a left drag is held")
         header.releaseGesture(rule)
-        assertWeekArrows(false, false, "released")
+        assertNoHeaderArrows("released")
         assertShowsWeek(current.next())
 
         header.holdGesture(rule) {
             val start = atWidth(0.25f)
             listOf(start, dpOffset(start, 70f))
         }
-        assertWeekArrows(previousOn = true, nextOn = false, state = "a right drag is held")
+        assertNoHeaderArrows("a right drag is held")
         header.cancelHeldGesture(rule)
-        assertWeekArrows(false, false, "cancelled")
+        assertNoHeaderArrows("cancelled")
         assertShowsWeek(current.next()) // a cancelled drag changes nothing
     }
 
     @Test
-    fun aHeldDragOnThePanelTintsTheHeaderArrowsToo() {
+    fun aHeldDragOnThePanelShowsNoHeaderArrowsEither() {
         start()
         val y = centreYOfDescription(workHeading(0, 2))
         val top = panel.windowBounds().top
@@ -992,28 +999,28 @@ class PlannerShortcutsAcceptanceTest {
             val start = Offset(width * 0.6f, y - top)
             listOf(start, dpOffset(start, -70f))
         }
-        assertWeekArrows(previousOn = false, nextOn = true, state = "a left drag is held on the panel")
+        assertNoHeaderArrows("a left drag is held on the panel")
         panel.releaseGesture(rule)
-        assertWeekArrows(false, false, "released")
+        assertNoHeaderArrows("released")
 
         panel.holdGesture(rule) {
             val start = Offset(width * 0.4f, centreYOfDescription(workHeading(0, 0)) - top)
             listOf(start, dpOffset(start, 70f))
         }
-        assertWeekArrows(previousOn = true, nextOn = false, state = "a right drag is held on the panel")
+        assertNoHeaderArrows("a right drag is held on the panel")
         panel.cancelHeldGesture(rule)
-        assertWeekArrows(false, false, "cancelled")
+        assertNoHeaderArrows("cancelled")
     }
 
     @Test
-    fun aVerticalOrAnEdgeDragTintsNoArrow() {
+    fun aVerticalOrAnEdgeDragShowsNoHeaderArrow() {
         start()
 
         header.holdGesture(rule) {
             val start = atWidth(0.5f)
             listOf(start, dpOffset(start, 0f, 60f))
         }
-        assertWeekArrows(false, false, "a vertical drag is held")
+        assertNoHeaderArrows("a vertical drag is held")
         header.releaseGesture(rule)
 
         val nodeLeft = header.windowBounds().left
@@ -1021,7 +1028,7 @@ class PlannerShortcutsAcceptanceTest {
             val start = Offset(6.dp.toPx() - nodeLeft, centerY)
             listOf(start, dpOffset(start, 70f))
         }
-        assertWeekArrows(false, false, "a drag that began in the edge zone is held")
+        assertNoHeaderArrows("a drag that began in the edge zone is held")
         header.releaseGesture(rule)
     }
 

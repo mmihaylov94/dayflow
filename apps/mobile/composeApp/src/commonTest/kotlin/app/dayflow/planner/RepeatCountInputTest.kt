@@ -12,6 +12,7 @@ import app.dayflow.task.TaskInputField
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -204,6 +205,15 @@ class RepeatCountInputTest {
                 assertEquals(RepeatEndKind.COUNT, fields.repeatEndKind)
                 assertEquals(restored, fields.repeatCountText, "restored after process death")
             }
+    }
+
+    /** AC1.1, AC1.2 (post-v2 smoke fixes): 16 dp corners, 96 dp minimum, wider when "999" needs it at large text. */
+    @Test
+    fun theCountFieldIsRoundedAndGrowsForThreeDigits() {
+        assertEquals(androidx.compose.foundation.shape.RoundedCornerShape(16.dp), CountFieldShape)
+        assertEquals(96.dp, countFieldWidth(20.dp), "default text: the 96 dp minimum")
+        assertEquals(96.dp, countFieldWidth(56.dp), "exactly the minimum")
+        assertEquals(100.dp, countFieldWidth(60.dp), "200% text: the digits plus 40 dp of padding")
     }
 
     @Test

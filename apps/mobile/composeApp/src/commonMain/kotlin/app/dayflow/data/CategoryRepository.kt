@@ -6,6 +6,7 @@ import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
 import androidx.sqlite.SQLiteException
 import app.dayflow.task.Category
+import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
 import app.dayflow.task.CategoryNameValidation
@@ -41,7 +42,12 @@ class CategoryRepository internal constructor(
 
     override suspend fun getCategory(id: CategoryId): Category? = read { dao.find(id.value)?.toCategory() }
 
-    override suspend fun createCategory(id: CategoryId, name: String): CategoryWriteResult {
+    override suspend fun createCategory(
+        id: CategoryId,
+        name: String,
+        icon: CategoryIcon,
+        color: CategoryColor,
+    ): CategoryWriteResult {
         val valid = when (val result = validateCategoryName(name)) {
             CategoryNameValidation.Blank -> return CategoryWriteResult.NameBlank
             is CategoryNameValidation.TooLong -> return CategoryWriteResult.NameTooLong(result.codePoints, result.maxCodePoints)
@@ -55,16 +61,53 @@ class CategoryRepository internal constructor(
                 id = id.value,
                 name = valid.name,
                 nameKey = valid.key,
-                icon = CategoryIcon.DEFAULT.key,
+                icon = icon.key,
                 position = dao.findAll().size,
                 createdAt = now,
                 updatedAt = now,
+                color = color.key,
             )
             dao.insert(row)
             CategoryWriteResult.Saved(row.toCategory())
         }
     }
 
+    /**
+     * One immediate transaction (AC3.2): the epoch check, the existence and duplicate checks (excluding itself), then one
+     * guarded statement for name, icon and color. A null [color] keeps the stored key, an unknown one included (AC3.10);
+     * a null [icon] keeps the stored icon key the same way (repair R1 M1).
+     */
+    override suspend fun updateCategory(
+        id: CategoryId,
+        name: String,
+        icon: CategoryIcon?,
+        color: CategoryColor?,
+    ): CategoryWriteResult {
+        val valid = when (val result = validateCategoryName(name)) {
+            CategoryNameValidation.Blank -> return CategoryWriteResult.NameBlank
+            is CategoryNameValidation.TooLong -> return CategoryWriteResult.NameTooLong(result.codePoints, result.maxCodePoints)
+            is CategoryNameValidation.Valid -> result
+        }
+        return writeCatchingDuplicate(valid.name) {
+            val stored = dao.find(id.value) ?: return@writeCatchingDuplicate CategoryWriteResult.NotFound
+            val other = dao.findByNameKey(valid.key)
+            if (other != null && other.id != stored.id) {
+                return@writeCatchingDuplicate CategoryWriteResult.NameDuplicate(other.name)
+            }
+            val changed = dao.updateCategory(
+                id = id.value,
+                name = valid.name,
+                nameKey = valid.key,
+                icon = icon?.key ?: stored.icon,
+                color = color?.key ?: stored.color,
+                updatedAt = clock.nowForStorage().toStorage(),
+            )
+            val after = checkNotNull(dao.find(id.value)).toCategory()
+            if (changed > 0) CategoryWriteResult.Saved(after) else CategoryWriteResult.Unchanged(after)
+        }
+    }
+
+    /** The name-only write (no icon or color statement), so an unknown stored icon or color key stays as stored. */
     override suspend fun renameCategory(id: CategoryId, name: String): CategoryWriteResult {
         val valid = when (val result = validateCategoryName(name)) {
             CategoryNameValidation.Blank -> return CategoryWriteResult.NameBlank
@@ -166,6 +209,15 @@ class CategoryRepository internal constructor(
 /** The tables [CategoryRepository.observeCategoryUsage] watches: every table usage counts, plus the catalog. */
 private val USAGE_TABLES = arrayOf("tasks", "task_series", "editor_draft", "categories")
 
-/** The stored row as the catalog lists it; an unknown icon key reads as the default icon. */
-internal fun CategoryEntity.toCategory(): Category =
-    Category(id = CategoryId(id), name = name, icon = CategoryIcon.fromKey(icon), position = position)
+/**
+ * The stored row as the catalog lists it; an unknown icon key renders as the default icon, and both keys are kept as
+ * stored ([Category.iconKey], [Category.colorKey]; [Category.color] renders an unknown color as Plum).
+ */
+internal fun CategoryEntity.toCategory(): Category = Category(
+    id = CategoryId(id),
+    name = name,
+    icon = CategoryIcon.fromKey(icon),
+    position = position,
+    colorKey = color,
+    iconKey = icon,
+)

@@ -3,6 +3,12 @@ package app.dayflow.acceptance
 import android.util.Log
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import app.dayflow.goals.ui.GoalsScreenTestTags
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -26,12 +32,15 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import app.dayflow.goals.GoalId
 import app.dayflow.goals.ui.GoalsTestTags
 import app.dayflow.goals.ui.GoalsText
@@ -77,7 +86,25 @@ class GoalsAcceptanceTest {
 
     private fun inDialog(text: String) = rule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
 
-    private fun field(label: String) = rule.onNode(hasSetTextAction() and hasText(label) and hasAnyAncestor(isDialog()))
+    /** The full-screen Create goal / Edit goal page (post-v2 smoke fixes AC6.4): it is a page, not a dialog. */
+    private val inEditorPage = hasAnyAncestor(hasTestTag(GoalsScreenTestTags.EDITOR))
+
+    private fun inEditor(text: String) = rule.onNode(hasText(text) and inEditorPage)
+
+    private fun field(label: String) = rule.onNode(hasSetTextAction() and hasText(label) and inEditorPage)
+
+    private fun editorShown() = rule.onAllNodes(hasTestTag(GoalsScreenTestTags.EDITOR)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun hasEditorText(text: String) = rule.onAllNodes(hasText(text) and inEditorPage).fetchSemanticsNodes().isNotEmpty()
+
+    private fun awaitEditor(title: String) {
+        rule.waitUntil(10_000) { editorShown() }
+        inEditor(title).assertExists()
+    }
+
+    private fun awaitEditorClosed() = rule.waitUntil(10_000) { !editorShown() }
+
+    private val trash get() = rule.onNodeWithTag(PlannerTestTags.EDITOR_DELETE)
 
     private fun linkSearchField() = rule.onNodeWithTag(GoalsTestTags.LINK_SEARCH_FIELD)
 
@@ -118,14 +145,20 @@ class GoalsAcceptanceTest {
 
         // Create a completed-tasks goal.
         rule.onNodeWithContentDescription(GoalsText.NEW_GOAL).performClick()
-        rule.waitForIdle()
+        awaitEditor(GoalsText.CREATE_GOAL)
+        rule.onAllNodesWithContentDescription(GoalsText.DELETE_GOAL).assertCountEquals(0)
+        rule.onAllNodesWithTag(PlannerTestTags.EDITOR_DELETE).assertCountEquals(0)
         field(GoalsText.NAME).performTextInput("Fitness")
-        inDialog(GoalsText.LINKED_TASKS).performClick()
+        inEditor(GoalsText.LINKED_TASKS).performClick()
         rule.waitForIdle()
         field(GoalsText.TARGET_TASKS).performTextInput("2")
-        inDialog(GoalsText.CREATE).performClick()
+        inEditor(GoalsText.CREATE).performClick()
         rule.awaitText("0 / 2 tasks completed")
+        awaitEditorClosed()
         assertEquals("Fitness", goals.stored.single().name)
+        // Create lands on the new goal's details, which have no Delete goal (AC6.6).
+        rule.onAllNodesWithText(GoalsText.DELETE_GOAL).assertCountEquals(0)
+        rule.onAllNodesWithContentDescription(GoalsText.DELETE_GOAL).assertCountEquals(0)
 
         // Link through the sheet's search: it starts on the hint with the field focused, a tap links and the sheet stays
         // open.
@@ -161,9 +194,16 @@ class GoalsAcceptanceTest {
         rule.waitUntil(10_000) { fake.tasks.single { it.title == "Run 5 km" }.goalId != null }
         rule.onNodeWithText(GoalsText.DONE).performClick()
         rule.awaitText("1 / 2 tasks completed")
-        rule.onNodeWithText(GoalsText.DELETE_GOAL).performScrollTo().performClick()
+        rule.onAllNodesWithText(GoalsText.DELETE_GOAL).assertCountEquals(0)
+        rule.onAllNodesWithContentDescription(GoalsText.DELETE_GOAL).assertCountEquals(0)
+        editGoalButton().performClick()
+        awaitEditor(GoalsText.EDIT_GOAL)
+        trash.assertContentDescriptionEquals(GoalsText.DELETE_GOAL)
+        trash.performClick()
+        inDialog(GoalsText.deleteTitle("Fitness")).assertExists()
         inDialog(GoalsText.DELETE).performClick()
         rule.awaitText(GoalsText.GOAL_DELETED)
+        awaitEditorClosed()
 
         assertEquals(emptyList(), goals.stored)
         val task = fake.tasks.single { it.title == "Run 5 km" }
@@ -228,12 +268,12 @@ class GoalsAcceptanceTest {
         openGoals()
         rule.awaitText(GoalsText.EMPTY)
         rule.onNodeWithContentDescription(GoalsText.NEW_GOAL).performClick()
-        rule.waitForIdle()
+        awaitEditor(GoalsText.CREATE_GOAL)
 
         // "Completed tasks" no longer breaks mid-word in half the width: each kind is a full-width radio row instead.
         val radio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
-        val completedTasks = rule.onNode(radio and hasText(GoalsText.LINKED_TASKS) and hasAnyAncestor(isDialog()))
-        rule.onNode(radio and hasText(GoalsText.NUMERIC) and hasAnyAncestor(isDialog())).assertIsSelected()
+        val completedTasks = rule.onNode(radio and hasText(GoalsText.LINKED_TASKS) and inEditorPage)
+        rule.onNode(radio and hasText(GoalsText.NUMERIC) and inEditorPage).assertIsSelected()
         captureScreen("goals-type-stacked")
         completedTasks.performClick()
         rule.waitForIdle()
@@ -300,16 +340,30 @@ class GoalsAcceptanceTest {
         rule.waitUntil(10_000, done)
     }
 
-    /** A tap just under the status bar: outside the centred dialog's box. */
-    private fun tapOutsideDialog() {
-        val activity = rule.activity
-        tapScreenAt(activity.window.decorView.width / 2f, activity.statusBarBottomPx() + 24 * activity.resources.displayMetrics.density)
+    private fun hasDialogText(text: String) = rule.onAllNodes(hasText(text) and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty()
+
+    private val nameField = hasSetTextAction() and hasText(GoalsText.NAME) and inEditorPage
+
+    /**
+     * Hides the soft keyboard without a Back press and waits until it is gone, so the next system Back reaches the app
+     * (DF4: a Back that lands on the keyboard after text typed through semantics actions made the field's reading
+     * unreliable; what is checked here is the app's Back, not the keyboard's).
+     */
+    private fun hideKeyboard() {
+        rule.runOnIdle {
+            val window = rule.activity.window
+            // Safe call: older androidx.core versions typed this as nullable.
+            WindowCompat.getInsetsController(window, window.decorView)?.hide(WindowInsetsCompat.Type.ime())
+        }
+        rule.waitUntil(10_000) { !rule.activity.imeVisible() }
         rule.waitForIdle()
     }
 
-    private fun hasDialogText(text: String) = rule.onAllNodes(hasText(text) and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty()
-
-    private val nameField = hasSetTextAction() and hasText(GoalsText.NAME) and hasAnyAncestor(isDialog())
+    /** The Name field shows [expected], given time to settle after a dialog or a recreation; [why] names the step. */
+    private fun assertNameShows(expected: String, why: String) {
+        runCatching { rule.waitUntil(5_000) { rule.onNode(nameField).editableText() == expected } }
+        assertEquals(expected, rule.onNode(nameField).editableText(), why)
+    }
 
     @Test
     fun aChangedGoalFormAsksBeforeClosingKeepsItsValuesAndDiscardSavesNothing() {
@@ -324,25 +378,29 @@ class GoalsAcceptanceTest {
         // Unchanged: Cancel closes at once, and focus goes back to Edit goal.
         editGoalButton().performClick()
         field(GoalsText.NAME).assertExists()
-        inDialog(GoalsText.CANCEL).performClick()
-        noDialog()
+        inEditor(GoalsText.CANCEL).performClick()
+        awaitEditorClosed()
         awaitFocused(hasText(GoalsText.EDIT_GOAL) and hasClickAction())
 
         // Changed and put back (the name retyped, the type switched and back): Back closes at once.
         editGoalButton().performClick()
         field(GoalsText.NAME).performTextClearance()
         field(GoalsText.NAME).performTextInput("Fitness")
-        inDialog(GoalsText.NUMERIC).performClick()
-        inDialog(GoalsText.LINKED_TASKS).performClick()
+        inEditor(GoalsText.NUMERIC).performClick()
+        inEditor(GoalsText.LINKED_TASKS).performClick()
         rule.waitForIdle()
-        backUntil { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        backUntil { !editorShown() }
         assertTrue(!hasDialogText(PlannerText.DISCARD_TITLE))
 
-        // Changed: a tap outside asks. The question names no goal and offers Keep editing, then Discard.
+        // Changed: Back asks. The question names no goal and offers Keep editing, then Discard.
         editGoalButton().performClick()
+        awaitEditor(GoalsText.EDIT_GOAL)
         field(GoalsText.NAME).performTextClearance()
         field(GoalsText.NAME).performTextInput("Reading")
-        tapOutsideDialog()
+        assertNameShows("Reading", "typed")
+        hideKeyboard()
+        rule.pressSystemBack()
+        rule.waitUntil(10_000) { hasDialogText(PlannerText.DISCARD_TITLE) }
         rule.awaitText(PlannerText.DISCARD_TITLE)
         inDialog(PlannerText.DISCARD_TEXT).assertExists()
         inDialog(PlannerText.KEEP_EDITING).assertTouchTargetIsAtLeast(48f, rule.activity.resources.displayMetrics.density)
@@ -351,25 +409,25 @@ class GoalsAcceptanceTest {
         // Back on the question keeps editing: every value stays and focus goes to Name.
         rule.pressSystemBack()
         rule.awaitNoText(PlannerText.DISCARD_TITLE)
-        assertEquals("Reading", rule.onNode(nameField).editableText())
+        assertNameShows("Reading", "Keep editing (Back on the question) keeps the typed name")
         awaitFocused(nameField)
 
         // Cancel asks too; Keep editing returns to the form; the form survives the activity being recreated.
-        inDialog(GoalsText.CANCEL).performClick()
+        inEditor(GoalsText.CANCEL).performClick()
         rule.awaitText(PlannerText.DISCARD_TITLE)
         inDialog(PlannerText.KEEP_EDITING).performClick()
         rule.awaitNoText(PlannerText.DISCARD_TITLE)
         rule.recreateApp(fake, preferences = FakePlannerPreferences(), goals = goals)
-        rule.waitUntil(10_000) { hasDialogText(GoalsText.SAVE) }
-        assertEquals("Reading", rule.onNode(nameField).editableText(), "the typed name survives recreation")
-        inDialog(GoalsText.CANCEL).performClick()
+        rule.waitUntil(10_000) { hasEditorText(GoalsText.SAVE) }
+        assertNameShows("Reading", "the typed name survives recreation")
+        inEditor(GoalsText.CANCEL).performClick()
         rule.awaitText(PlannerText.DISCARD_TITLE)
         rule.recreateApp(fake, preferences = FakePlannerPreferences(), goals = goals)
         rule.waitUntil(10_000) { hasDialogText(PlannerText.DISCARD_TITLE) }
 
         // Discard: the form closes, nothing is saved, and focus goes back to Edit goal.
         inDialog(PlannerText.DISCARD).performClick()
-        noDialog()
+        awaitEditorClosed()
         assertEquals("Fitness", rule.runOnIdle { goals.stored.single().name })
         rule.awaitText("0 / 3 tasks completed")
         awaitFocused(hasText(GoalsText.EDIT_GOAL) and hasClickAction())
@@ -382,7 +440,7 @@ class GoalsAcceptanceTest {
         openGoals()
         rule.awaitText(GoalsText.EMPTY)
         rule.onNodeWithContentDescription(GoalsText.NEW_GOAL).performClick()
-        rule.waitForIdle()
+        awaitEditor(GoalsText.CREATE_GOAL)
         field(GoalsText.NAME).performTextInput("Run")
         field(GoalsText.TARGET).performTextInput("50")
 
@@ -392,40 +450,40 @@ class GoalsAcceptanceTest {
             goals.gate = gate
             goals.failNext.add(IllegalStateException("scripted failure"))
         }
-        inDialog(GoalsText.CREATE).performClick()
+        inEditor(GoalsText.CREATE).performClick()
         rule.awaitText(GoalsText.SAVING)
-        inDialog(GoalsText.SAVING).assertIsNotEnabled()
-        inDialog(GoalsText.CANCEL).assertIsNotEnabled()
+        inEditor(GoalsText.SAVING).assertIsNotEnabled()
+        inEditor(GoalsText.CANCEL).assertIsNotEnabled()
         // A disabled field has no SetText action, so it is found by its editable text.
-        rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText) and hasText(GoalsText.NAME) and hasAnyAncestor(isDialog()))
+        rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText) and hasText(GoalsText.NAME) and inEditorPage)
             .assertIsNotEnabled()
-        inDialog(GoalsText.LINKED_TASKS).assertIsNotEnabled()
+        inEditor(GoalsText.LINKED_TASKS).assertIsNotEnabled()
         captureScreen("goals-form-saving")
         rule.pressSystemBack()
         rule.pressSystemBack()
-        tapOutsideDialog()
-        assertTrue(hasDialogText(GoalsText.SAVING), "the form stays while it saves")
+        trash.assertDoesNotExist() // a Create goal page has no Delete goal
+        assertTrue(hasEditorText(GoalsText.SAVING), "the form stays while it saves")
         assertTrue(!hasDialogText(PlannerText.DISCARD_TITLE))
 
         // The save fails: the values stay, with the failure line, and focus moves to Save.
         gate.complete(Unit)
         rule.awaitText(GoalsText.SAVE_FAILED)
-        inDialog(GoalsText.SAVE_FAILED).assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        inEditor(GoalsText.SAVE_FAILED).assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         assertEquals("Run", rule.onNode(nameField).editableText())
         assertEquals("50", field(GoalsText.TARGET).editableText())
-        inDialog(GoalsText.CREATE).assertIsEnabled()
-        awaitFocused(hasText(GoalsText.CREATE) and hasAnyAncestor(isDialog()))
+        inEditor(GoalsText.CREATE).assertIsEnabled()
+        awaitFocused(hasText(GoalsText.CREATE) and inEditorPage)
         captureScreen("goals-form-save-failed")
         assertEquals(emptyList(), rule.runOnIdle { goals.stored })
 
         // Closing afterwards still asks; Keep editing, then Create saves once.
         rule.runOnIdle { goals.gate = null }
-        inDialog(GoalsText.CANCEL).performClick()
+        inEditor(GoalsText.CANCEL).performClick()
         rule.awaitText(PlannerText.DISCARD_TITLE)
         inDialog(PlannerText.KEEP_EDITING).performClick()
         rule.awaitNoText(PlannerText.DISCARD_TITLE)
-        inDialog(GoalsText.CREATE).performClick()
-        noDialog()
+        inEditor(GoalsText.CREATE).performClick()
+        awaitEditorClosed()
         assertEquals(listOf("Run"), rule.runOnIdle { goals.stored.map { it.name } })
     }
 
@@ -562,5 +620,233 @@ class GoalsAcceptanceTest {
         rule.runOnIdle { goals.gate = null }
         rule.onNodeWithTag(GoalsTestTags.LINK_NOTICE_DISMISS).performClick()
         rule.waitUntil(10_000) { rule.onAllNodes(hasTestTag(GoalsTestTags.LINK_NOTICE)).fetchSemanticsNodes().isEmpty() }
+    }
+
+    // Post-v2 smoke fixes (AC6.4 to AC6.9): the full-screen goal editor and Delete goal at the top right of Edit goal.
+
+    private fun seedFitness(vararg extra: app.dayflow.task.Task) {
+        goals.seed(testGoal("fitness", name = "Fitness", target = "3"))
+        fake.seed(*extra)
+    }
+
+    private fun openFitnessDetails() {
+        rule.startApp(fake, preferences = FakePlannerPreferences(), goals = goals)
+        rule.waitForIdle()
+        openGoals()
+        awaitDescription("Fitness, 0 / 3 tasks completed")
+        rule.onNode(hasContentDescription("Fitness, 0 / 3 tasks completed")).performClick()
+        rule.awaitText("0 / 3 tasks completed")
+    }
+
+    private fun openEditGoal() {
+        editGoalButton().performClick()
+        awaitEditor(GoalsText.EDIT_GOAL)
+    }
+
+    private fun linkedRun() = testTask("run", title = "Run 5 km", weekStart = week, goalId = GoalId("fitness"))
+
+    private val failedDelete = "Couldn't delete “Fitness”."
+
+    @Test
+    fun createOpensAFullScreenPageWithNoDeleteAndACleanCancelClosesAtOnce() {
+        rule.startApp(fake, preferences = FakePlannerPreferences(), goals = goals)
+        rule.waitForIdle()
+        openGoals()
+        rule.awaitText(GoalsText.EMPTY)
+
+        rule.onNodeWithContentDescription(GoalsText.NEW_GOAL).performClick()
+        awaitEditor(GoalsText.CREATE_GOAL)
+
+        rule.onNodeWithTag(GoalsScreenTestTags.EDITOR).assertIsDisplayed()
+        assertTrue(rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty(), "the editor is a page, not a dialog")
+        inEditor(GoalsText.CANCEL).assertExists()
+        inEditor(GoalsText.CREATE).assertExists()
+        rule.onAllNodesWithTag(PlannerTestTags.EDITOR_DELETE).assertCountEquals(0)
+        rule.onAllNodesWithContentDescription(GoalsText.DELETE_GOAL).assertCountEquals(0)
+        captureScreen("goals-create-page")
+
+        inEditor(GoalsText.CANCEL).performClick()
+        awaitEditorClosed()
+        assertTrue(!hasDialogText(PlannerText.DISCARD_TITLE), "a clean form closes without asking")
+        rule.waitUntil(10_000) {
+            rule.onAllNodes(hasContentDescription(GoalsText.NEW_GOAL) and isFocused()).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(emptyList(), goals.stored)
+    }
+
+    @Test
+    fun aDirtyCreateAsksOnTheTopBarBackAndDiscardWritesNothing() {
+        rule.startApp(fake, preferences = FakePlannerPreferences(), goals = goals)
+        rule.waitForIdle()
+        openGoals()
+        rule.awaitText(GoalsText.EMPTY)
+        rule.onNodeWithContentDescription(GoalsText.NEW_GOAL).performClick()
+        awaitEditor(GoalsText.CREATE_GOAL)
+
+        field(GoalsText.NAME).performTextInput("Draft")
+        rule.onNode(hasContentDescription(PlannerText.BACK) and inEditorPage).performClick()
+        rule.awaitText(PlannerText.DISCARD_TITLE)
+        inDialog(PlannerText.DISCARD).performClick()
+
+        awaitEditorClosed()
+        assertEquals(emptyList(), goals.stored)
+        rule.waitUntil(10_000) {
+            rule.onAllNodes(hasContentDescription(GoalsText.NEW_GOAL) and isFocused()).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun editOpensTheEditGoalPageWithATopBarDeleteAndSaveReturnsToTheDetails() {
+        seedFitness()
+        openFitnessDetails()
+        rule.onAllNodesWithTag(GoalsScreenTestTags.DETAIL_LIST).assertCountEquals(1)
+        rule.onAllNodesWithContentDescription(GoalsText.DELETE_GOAL).assertCountEquals(0)
+
+        openEditGoal()
+
+        trash.assertIsDisplayed()
+        trash.assertContentDescriptionEquals(GoalsText.DELETE_GOAL)
+        trash.assertTouchTargetIsAtLeast(48f, rule.activity.resources.displayMetrics.density)
+        captureScreen("goals-edit-page")
+        field(GoalsText.NAME).performTextClearance()
+        field(GoalsText.NAME).performTextInput("Fitness plan")
+        inEditor(GoalsText.SAVE).performClick()
+        awaitEditorClosed()
+
+        assertEquals("Fitness plan", rule.runOnIdle { goals.stored.single().name })
+        rule.onAllNodesWithTag(GoalsScreenTestTags.DETAIL_LIST).assertCountEquals(1)
+        rule.onNodeWithText("Fitness plan").assertExists()
+        awaitFocused(hasText(GoalsText.EDIT_GOAL) and hasClickAction())
+    }
+
+    @Test
+    fun cancellingTheDeleteConfirmationKeepsTheEditsAndBackThenAsksToDiscard() {
+        seedFitness(linkedRun())
+        openFitnessDetails()
+        openEditGoal()
+        field(GoalsText.NAME).performTextClearance()
+        field(GoalsText.NAME).performTextInput("Fitness plan")
+
+        trash.performClick()
+        // The question names the saved goal, not the unsaved edit.
+        rule.awaitText(GoalsText.deleteTitle("Fitness"))
+        inDialog(GoalsText.DELETE_TEXT).assertExists()
+        inDialog(GoalsText.CANCEL).performClick()
+        rule.awaitNoText(GoalsText.deleteTitle("Fitness"))
+
+        assertTrue(editorShown(), "the editor stays")
+        assertEquals("Fitness plan", rule.onNode(hasSetTextAction() and hasText(GoalsText.NAME) and inEditorPage).editableText())
+        assertEquals(0, rule.runOnIdle { goals.deleteCalls }, "Cancel deletes nothing")
+        assertEquals("Fitness", rule.runOnIdle { goals.stored.single().name })
+
+        backUntil { hasDialogText(PlannerText.DISCARD_TITLE) }
+        inDialog(PlannerText.KEEP_EDITING).performClick()
+        rule.awaitNoText(PlannerText.DISCARD_TITLE)
+        assertTrue(editorShown())
+    }
+
+    @Test
+    fun backClosesTheDeleteConfirmationFirstThenAsksToDiscardTheEdits() {
+        seedFitness()
+        openFitnessDetails()
+        openEditGoal()
+        field(GoalsText.NAME).performTextInput("!")
+
+        trash.performClick()
+        rule.awaitText(GoalsText.deleteTitle("Fitness"))
+        backUntil { !hasDialogText(GoalsText.deleteTitle("Fitness")) }
+        assertTrue(editorShown(), "the first Back closed only the confirmation")
+        assertTrue(!hasDialogText(PlannerText.DISCARD_TITLE), "no discard question is stacked on the confirmation")
+
+        backUntil { hasDialogText(PlannerText.DISCARD_TITLE) }
+        inDialog(PlannerText.DISCARD).performClick()
+        awaitEditorClosed()
+        assertEquals("Fitness", rule.runOnIdle { goals.stored.single().name })
+        assertEquals(0, rule.runOnIdle { goals.deleteCalls })
+    }
+
+    @Test
+    fun deletingFromEditGoalUnlinksTheTaskShowsTheListAndAnnouncesGoalDeleted() {
+        seedFitness(linkedRun())
+        openFitnessDetails()
+        openEditGoal()
+
+        trash.performClick()
+        rule.awaitText(GoalsText.deleteTitle("Fitness"))
+        inDialog(GoalsText.DELETE).performClick()
+        rule.awaitText(GoalsText.GOAL_DELETED)
+        awaitEditorClosed()
+
+        assertEquals(emptyList(), rule.runOnIdle { goals.stored })
+        rule.awaitText(GoalsText.EMPTY)
+        rule.onAllNodesWithTag(GoalsScreenTestTags.DETAIL_LIST).assertCountEquals(0)
+        val task = rule.runOnIdle { fake.tasks.single { it.title == "Run 5 km" } }
+        assertNull(task.goalId, "the link is removed")
+        assertEquals(1, rule.runOnIdle { fake.tasks.size }, "the task stays in the planner")
+        rule.waitUntil(10_000) {
+            rule.onAllNodes(hasContentDescription(GoalsText.NEW_GOAL) and isFocused()).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun theDetailsScrollPositionSurvivesOpeningAndClosingTheEditor() {
+        // R2 test gap 7 (AC6.8): the editor replaces the details, which keep their place in the linked tasks.
+        goals.seed(testGoal("fitness", name = "Fitness", target = "30"))
+        fake.seed(*(1..20).map { testTask("t$it", title = "Task %02d".format(it), weekStart = week, goalId = GoalId("fitness")) }.toTypedArray())
+        rule.startApp(fake, preferences = FakePlannerPreferences(), goals = goals)
+        rule.waitForIdle()
+        openGoals()
+        awaitDescription("Fitness, 0 / 30 tasks completed")
+        rule.onNode(hasContentDescription("Fitness, 0 / 30 tasks completed")).performClick()
+        rule.awaitText("0 / 30 tasks completed")
+
+        fun composed(title: String) = rule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()
+
+        // Item 0 is the goal's header; item n is "Task n".
+        rule.onNodeWithTag(GoalsScreenTestTags.DETAIL_LIST).performScrollToIndex(18)
+        rule.waitForIdle()
+        assertTrue(composed("Task 18"), "scrolled to Task 18")
+        assertTrue(!composed("Task 01") && !composed("0 / 30 tasks completed"), "the top is scrolled away")
+
+        openEditGoal()
+        rule.onAllNodesWithTag(GoalsScreenTestTags.DETAIL_LIST).assertCountEquals(0)
+        inEditor(GoalsText.CANCEL).performClick()
+        awaitEditorClosed()
+        awaitFocused(hasText(GoalsText.EDIT_GOAL) and hasClickAction())
+
+        rule.onAllNodesWithTag(GoalsScreenTestTags.DETAIL_LIST).assertCountEquals(1)
+        assertTrue(composed("Task 18"), "the details still show Task 18")
+        assertTrue(!composed("Task 01") && !composed("0 / 30 tasks completed"), "the details did not jump back to the top")
+        captureScreen("goals-detail-scroll-kept")
+    }
+
+    @Test
+    fun aFailedDeleteKeepsTheEditorAndItsEditsAndRetrySucceeds() {
+        seedFitness(linkedRun())
+        openFitnessDetails()
+        openEditGoal()
+        field(GoalsText.NAME).performTextClearance()
+        field(GoalsText.NAME).performTextInput("Fitness plan")
+        rule.runOnIdle { goals.failNext.add(IllegalStateException("scripted failure")) }
+
+        trash.performClick()
+        rule.awaitText(GoalsText.deleteTitle("Fitness"))
+        inDialog(GoalsText.DELETE).performClick()
+        rule.awaitText(failedDelete)
+
+        assertTrue(editorShown(), "a failed delete keeps the editor")
+        assertEquals("Fitness plan", rule.onNode(hasSetTextAction() and hasText(GoalsText.NAME) and inEditorPage).editableText())
+        assertEquals(1, rule.runOnIdle { goals.deleteCalls })
+        assertEquals(1, rule.runOnIdle { goals.stored.size })
+        captureScreen("goals-delete-failed")
+
+        rule.onNodeWithText(GoalsText.RETRY).performClick()
+        rule.awaitText(GoalsText.GOAL_DELETED)
+        awaitEditorClosed()
+
+        assertEquals(2, rule.runOnIdle { goals.deleteCalls }, "one retry")
+        assertEquals(emptyList(), rule.runOnIdle { goals.stored })
+        assertNull(rule.runOnIdle { fake.tasks.single().goalId })
+        rule.awaitText(GoalsText.EMPTY)
     }
 }

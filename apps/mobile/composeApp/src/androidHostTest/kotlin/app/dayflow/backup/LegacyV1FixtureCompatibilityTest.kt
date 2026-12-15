@@ -31,7 +31,7 @@ private const val FIXTURE_SHA256 = "bef9a544cf6b1f6d96539db8baace1eb71aa255f5bfb
 
 /**
  * The legacy version 1 fixture (D-146, AC-BR7). `provisional-v1-populated.json` is committed bytes written by the
- * provisional f23d50b build and is never regenerated: this build writes version 2 only. The test decodes that file
+ * provisional f23d50b build and is never regenerated: this build writes version 3 only. The test decodes that file
  * with the frozen version 1 classes, upgrades it ([upgradeV1]: the six default categories timestamped with the file's
  * `createdAt`, no collapsed rows, no preferences, no goals) and restores it into a database the app's read paths accept.
  */

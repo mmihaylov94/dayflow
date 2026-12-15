@@ -13,17 +13,18 @@ import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 
 /**
- * Everything the Goals screen shows (V2 section 4): the goal list, the open goal's details, and at most one of the goal
- * form, the delete confirmation and the link sheet over it.
+ * Everything the Goals screen shows (V2 section 4): the goal list, the open goal's details, the full-screen goal editor
+ * in their place while [form] is set (post-v2 smoke fixes), and the modal delete confirmation, discard question or link
+ * sheet over them.
  */
 data class GoalsUiState(
     val goals: GoalListState = GoalListState.Loading,
     /** The goal whose details show; null while the list shows. */
     val openGoalId: GoalId? = null,
     val detail: GoalDetailState = GoalDetailState.Loading,
-    /** The New goal or Edit goal form; null while hidden. */
+    /** The full-screen Create goal or Edit goal editor; null while hidden. */
     val form: GoalFormState? = null,
-    /** The goal the delete confirmation asks about; null while hidden. */
+    /** The saved goal the delete confirmation asks about, by its stored id and name; null while hidden. */
     val deleteConfirmation: GoalDeleteConfirmation? = null,
     /** The "Link a task" sheet; null while hidden. */
     val picker: GoalPickerState? = null,
@@ -34,8 +35,8 @@ data class GoalsUiState(
     /** A one-shot snackbar message, cleared by its id. */
     val message: GoalsMessage? = null,
     /**
-     * The form closed without saving (Cancel, Back, tapping outside or Discard): focus goes back to the button that
-     * opened it, New goal or Edit goal. Cleared once handled ([GoalsViewModel.formOpenerFocused]).
+     * The editor closed (Cancel, Back or Discard without saving; a save; a delete): focus goes to the list's New goal or
+     * the details' Edit goal, whichever shows. Cleared once handled ([GoalsViewModel.formOpenerFocused]).
      */
     val focusFormOpener: Boolean = false,
 )

@@ -37,7 +37,8 @@ private const val MAX_GOAL_HUNDREDTHS = 99_999_999_999L
  *   `checklist_trips.list_id`, the draft row id 1, and the category name key ([categoryNameKey]: "РАБОТА" and
  *   "работа" collide);
  * - the catalog: at least one category, each with a non-blank trimmed name (an unknown icon key reads as the default
- *   icon and is kept);
+ *   icon and is kept; a color key that is not one of the eight renders as Plum and is kept as well, Q1 and AC3.10,
+ *   while a missing or non-string color never gets here: the codec refuses it);
  * - hard links ([BackupProblem.DanglingReference]): task → series (with an occurrence date), task subtask → task,
  *   series subtask → series, list item → list, task and series → category, collapsed row → category, task → goal;
  * - preferences: only [BACKED_UP_PREFERENCE_KEYS] (the internal restore marker is refused), with `true` or `false`;

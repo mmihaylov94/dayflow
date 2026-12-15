@@ -2,6 +2,7 @@ package app.dayflow.testing
 
 import app.dayflow.data.CategoryOperations
 import app.dayflow.task.Category
+import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
 import app.dayflow.task.CategoryNameValidation
@@ -42,7 +43,7 @@ class FakeCategoryOperations(
     /** The catalog in position order. */
     val categories: List<Category> get() = store.value
 
-    /** Every create, rename, move and delete request, as a short description, in call order. */
+    /** Every create, update, rename, move and delete request, as a short description, in call order. */
     val writes = mutableListOf<String>()
 
     /** When set, every write waits for it before reading the catalog. */
@@ -66,7 +67,12 @@ class FakeCategoryOperations(
 
     override suspend fun getCategory(id: CategoryId): Category? = store.value.firstOrNull { it.id == id }
 
-    override suspend fun createCategory(id: CategoryId, name: String): CategoryWriteResult {
+    override suspend fun createCategory(
+        id: CategoryId,
+        name: String,
+        icon: CategoryIcon,
+        color: CategoryColor,
+    ): CategoryWriteResult {
         writes += "create $id $name"
         beforeWrite()
         store.value.firstOrNull { it.id == id }?.let { return CategoryWriteResult.Unchanged(it) }
@@ -78,9 +84,38 @@ class FakeCategoryOperations(
         }
         store.value.firstOrNull { categoryNameKey(it.name) == valid.key }
             ?.let { return CategoryWriteResult.NameDuplicate(it.name) }
-        val created = Category(id, valid.name, CategoryIcon.DEFAULT, store.value.size)
+        val created = Category(id, valid.name, icon, store.value.size, color.key)
         store.value = store.value + created
         return CategoryWriteResult.Saved(created)
+    }
+
+    /** As the repository: one atomic write of name, icon and color; a null [icon] or [color] keeps the stored key. */
+    override suspend fun updateCategory(
+        id: CategoryId,
+        name: String,
+        icon: CategoryIcon?,
+        color: CategoryColor?,
+    ): CategoryWriteResult {
+        writes += "update $id $name ${icon?.key ?: "-"} ${color?.key ?: "-"}"
+        beforeWrite()
+        val current = store.value.firstOrNull { it.id == id } ?: return CategoryWriteResult.NotFound
+        val valid = when (val result = validateCategoryName(name)) {
+            is CategoryNameValidation.Valid -> result
+            CategoryNameValidation.Blank -> return CategoryWriteResult.NameBlank
+            is CategoryNameValidation.TooLong ->
+                return CategoryWriteResult.NameTooLong(result.codePoints, result.maxCodePoints)
+        }
+        store.value.firstOrNull { it.id != id && categoryNameKey(it.name) == valid.key }
+            ?.let { return CategoryWriteResult.NameDuplicate(it.name) }
+        val updated = current.copy(
+            name = valid.name,
+            icon = icon ?: current.icon,
+            iconKey = icon?.key ?: current.iconKey,
+            colorKey = color?.key ?: current.colorKey,
+        )
+        if (updated == current) return CategoryWriteResult.Unchanged(current)
+        store.value = store.value.map { if (it.id == id) updated else it }
+        return CategoryWriteResult.Saved(updated)
     }
 
     override suspend fun renameCategory(id: CategoryId, name: String): CategoryWriteResult {

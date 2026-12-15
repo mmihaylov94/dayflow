@@ -1,6 +1,7 @@
 package app.dayflow.data
 
 import app.dayflow.task.Category
+import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
 import app.dayflow.task.CategoryWriteResult
@@ -11,6 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -283,5 +285,113 @@ class CategoryRepositoryTest {
 
         assertEquals(first.size, after.size)
         assertNull(after.firstOrNull { it.name == "Shopping" })
+    }
+
+    // Post-v2 smoke fixes: icon and color (AC3.1, AC3.2, AC3.3, AC3.10).
+
+    private suspend fun stored(id: CategoryId) =
+        database.rawRows("SELECT name, name_key, icon, color, position, updated_at FROM categories WHERE id = '${id.value}'").single()
+
+    @Test
+    fun aCreatedCategoryStoresTheChosenIconAndColorAndDefaultsToLabelAndPlum() = runTest {
+        val chosen = CategoryId.random()
+        val saved = assertIs<CategoryWriteResult.Saved>(categories.createCategory(chosen, "Garden", CategoryIcon.ECO, CategoryColor.GREEN))
+        assertEquals(Category(chosen, "Garden", CategoryIcon.ECO, 6, "green"), saved.category)
+        assertEquals(listOf("Garden", "garden", "eco", "green", "6"), stored(chosen).take(5))
+
+        val plain = CategoryId.random()
+        create("Pets", plain)
+        assertEquals(listOf("label", "plum"), stored(plain).subList(2, 4))
+    }
+
+    @Test
+    fun anIconOnlyAndAColorOnlyEditSaveAtomicallyOnASeededCategory() = runTest {
+        val fitness = TestCategories.FITNESS.id
+        clock.advanceBy(5.minutes)
+        val icon = assertIs<CategoryWriteResult.Saved>(categories.updateCategory(fitness, "Fitness", CategoryIcon.SPARKLE, CategoryColor.PLUM))
+        assertEquals(TestCategories.FITNESS.copy(icon = CategoryIcon.SPARKLE, iconKey = CategoryIcon.SPARKLE.key), icon.category)
+        val color = assertIs<CategoryWriteResult.Saved>(categories.updateCategory(fitness, "Fitness", CategoryIcon.SPARKLE, CategoryColor.AMBER))
+        assertEquals(TestCategories.FITNESS.copy(icon = CategoryIcon.SPARKLE, iconKey = CategoryIcon.SPARKLE.key, colorKey = "amber"), color.category)
+        val all = assertIs<CategoryWriteResult.Saved>(categories.updateCategory(fitness, " Gym ", CategoryIcon.WORK, CategoryColor.VIOLET))
+        assertEquals(Category(fitness, "Gym", CategoryIcon.WORK, 2, "violet"), all.category)
+        assertEquals(listOf("Gym", "gym", "work", "violet", "2"), stored(fitness).take(5), "id and position stay")
+
+        reopen()
+        assertEquals(Category(fitness, "Gym", CategoryIcon.WORK, 2, "violet"), categories.getCategory(fitness))
+    }
+
+    @Test
+    fun anUnchangedEditWritesNothingAndAnInvalidOneIsRefusedWithoutWriting() = runTest {
+        val events = TestCategories.EVENTS.id
+        val before = rows()
+        clock.advanceBy(5.minutes)
+
+        assertIs<CategoryWriteResult.Unchanged>(categories.updateCategory(events, "Events", CategoryIcon.EVENT, CategoryColor.PLUM))
+        assertIs<CategoryWriteResult.Unchanged>(categories.updateCategory(events, " Events ", CategoryIcon.EVENT, null))
+        assertEquals(CategoryWriteResult.NameBlank, categories.updateCategory(events, " ", CategoryIcon.LABEL, CategoryColor.BLUE))
+        assertEquals(
+            CategoryWriteResult.NameDuplicate("Work Tasks"),
+            categories.updateCategory(events, "WORK tasks", CategoryIcon.LABEL, CategoryColor.BLUE),
+        )
+        assertEquals(CategoryWriteResult.NotFound, categories.updateCategory(CategoryId("missing"), "X", CategoryIcon.LABEL, CategoryColor.BLUE))
+        assertEquals(before, rows(), "nothing was written, not even updated_at")
+    }
+
+    /** AC3.10: an unknown stored key stays on a name-only, icon-only or rename write, and a picked color replaces it. */
+    @Test
+    fun anUnknownStoredColorKeyIsKeptUntilAColorIsPicked() = runTest {
+        val shopping = TestCategories.SHOPPING.id
+        database.backupDao().deleteCategories()
+        database.backupDao().insertCategories(
+            TestCategories.all.map {
+                CategoryEntity(it.id.value, it.name, app.dayflow.task.categoryNameKey(it.name), it.icon.key, it.position, 1, 1,
+                    color = if (it.id == shopping) "magenta" else "plum")
+            },
+        )
+        val loaded = assertNotNull(categories.getCategory(shopping))
+        assertEquals("magenta" to CategoryColor.PLUM, loaded.colorKey to loaded.color)
+
+        categories.updateCategory(shopping, "Groceries", CategoryIcon.LABEL, null)
+        assertEquals(listOf("Groceries", "groceries", "label", "magenta"), stored(shopping).take(4))
+        categories.renameCategory(shopping, "Market")
+        assertEquals(listOf("Market", "market", "label", "magenta"), stored(shopping).take(4))
+        assertIs<CategoryWriteResult.Unchanged>(categories.updateCategory(shopping, "Market", CategoryIcon.LABEL, null))
+
+        categories.updateCategory(shopping, "Market", CategoryIcon.LABEL, CategoryColor.TEAL)
+        assertEquals("teal", stored(shopping)[3])
+    }
+
+    /**
+     * Repair R1 M1: an unknown stored icon key is kept like an unknown color key. It renders as Label, an untouched save
+     * is Unchanged and writes nothing, a name-only or color-only edit (no icon) keeps it, and a picked icon replaces it.
+     */
+    @Test
+    fun anUnknownStoredIconKeyIsKeptUntilAnIconIsPicked() = runTest {
+        val shopping = TestCategories.SHOPPING.id
+        database.backupDao().deleteCategories()
+        database.backupDao().insertCategories(
+            TestCategories.all.map {
+                CategoryEntity(it.id.value, it.name, app.dayflow.task.categoryNameKey(it.name),
+                    if (it.id == shopping) "sparkles" else it.icon.key, it.position, 1, 1, color = "plum")
+            },
+        )
+        val loaded = assertNotNull(categories.getCategory(shopping))
+        assertEquals(Triple("sparkles", CategoryIcon.LABEL, null), Triple(loaded.iconKey, loaded.icon, loaded.knownIcon))
+        val before = rows()
+        clock.advanceBy(5.minutes)
+
+        assertIs<CategoryWriteResult.Unchanged>(categories.updateCategory(shopping, "Shopping", null, null))
+        assertEquals(before, rows(), "an untouched save writes nothing, not even updated_at")
+
+        categories.updateCategory(shopping, "Groceries", null, null)
+        assertEquals(listOf("Groceries", "groceries", "sparkles", "plum"), stored(shopping).take(4))
+        categories.updateCategory(shopping, "Groceries", null, CategoryColor.CORAL)
+        assertEquals(listOf("Groceries", "groceries", "sparkles", "coral"), stored(shopping).take(4))
+        categories.renameCategory(shopping, "Market")
+        assertEquals("sparkles", stored(shopping)[2])
+
+        categories.updateCategory(shopping, "Market", CategoryIcon.SHOPPING, null)
+        assertEquals(listOf("shopping_cart", "coral"), stored(shopping).subList(2, 4))
+        assertEquals(CategoryIcon.SHOPPING, assertNotNull(categories.getCategory(shopping)).knownIcon)
     }
 }

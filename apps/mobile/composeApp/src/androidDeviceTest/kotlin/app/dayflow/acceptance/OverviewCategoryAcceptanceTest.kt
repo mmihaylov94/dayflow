@@ -15,10 +15,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.dayflow.planner.CategoryColorKey
 import app.dayflow.planner.CategoryIconKey
 import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
 import app.dayflow.task.Category
+import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
 import app.dayflow.task.TaskId
@@ -91,6 +93,11 @@ class OverviewCategoryAcceptanceTest {
     private fun iconKey(id: String): String =
         rule.onNodeWithTag(PlannerTestTags.taskRowCategoryIcon(TaskId(id)), useUnmergedTree = true)
             .fetchSemanticsNode().config[CategoryIconKey]
+
+    /** The color key the task's category icon is tinted with (post-v2 smoke fixes AC3.4, test-only semantics). */
+    private fun colorKey(id: String): String =
+        rule.onNodeWithTag(PlannerTestTags.taskRowCategoryIcon(TaskId(id)), useUnmergedTree = true)
+            .fetchSemanticsNode().config[CategoryColorKey]
 
     private fun hasCategoryLine(id: String) =
         rule.onAllNodesWithTag(PlannerTestTags.taskRowCategory(TaskId(id)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -185,5 +192,61 @@ class OverviewCategoryAcceptanceTest {
         rule.onNode(hasText(PlannerText.CATEGORY_IMPACT_CHANGED) and hasAnyAncestor(isDialog())).assertExists()
         assertTrue(categories.categories.any { it.id == b.id }, "nothing was deleted")
         captureScreen("categories-impact-changed")
+    }
+
+    @Test
+    fun theCategoryIconsAreTintedWithTheirCategoryColors() {
+        categories.setCategories(
+            TestCategories.all.map {
+                when (it.id) {
+                    a.id -> it.copy(colorKey = CategoryColor.BLUE.key)
+                    b.id -> it.copy(colorKey = CategoryColor.CORAL.key)
+                    else -> it
+                }
+            },
+        )
+        start()
+        expandPastPlanned()
+
+        assertEquals(CategoryColor.BLUE.key, colorKey("todayA"))
+        assertEquals(CategoryColor.CORAL.key, colorKey("todayB"))
+        assertEquals(CategoryColor.CORAL.key, colorKey("pastB"), "the Past planned day section too")
+    }
+
+    @Test
+    fun anEditedCategoryColorUpdatesTheRowsWithoutARestart() {
+        start()
+        expandPastPlanned()
+        assertEquals(CategoryColor.PLUM.key, colorKey("todayB"), "the seeded default")
+
+        runBlocking { categories.updateCategory(b.id, b.name, b.icon, CategoryColor.GREEN) }
+        rule.waitUntil(5_000) { hasCategoryLine("todayB") && colorKey("todayB") == CategoryColor.GREEN.key }
+
+        assertEquals(CategoryColor.GREEN.key, colorKey("pastB"))
+        assertEquals(CategoryColor.PLUM.key, colorKey("todayA"), "the other category is unchanged")
+    }
+
+    @Test
+    fun anUnknownColorKeyOrCategoryIsTintedPlum() {
+        categories.setCategories(TestCategories.all.map { if (it.id == a.id) it.copy(colorKey = "chartreuse") else it })
+        val ghost = Category(CategoryId("ghost"), "Ghost", CategoryIcon.FITNESS, 99, CategoryColor.TEAL.key)
+        start(testTask("orphan", title = "Orphan today", category = ghost, weekStart = current.previous(), dueDate = today))
+
+        assertEquals(CategoryColor.PLUM.key, colorKey("todayA"), "an unknown stored key reads as Plum")
+        assertEquals(CategoryColor.PLUM.key, colorKey("orphan"), "an id outside the catalog reads as Plum")
+    }
+
+    @Test
+    fun theWeeklyGroupHeaderIconIsTintedWithItsCategoryColor() {
+        // Personal Development has no overview row, so only its group header can draw a violet icon.
+        val group = TestCategories.PERSONAL_DEVELOPMENT
+        categories.setCategories(TestCategories.all.map { if (it.id == group.id) it.copy(colorKey = CategoryColor.VIOLET.key) else it })
+        start(testTask("grouped", title = "Grouped task", category = group, weekStart = current))
+
+        val keys = rule.onAllNodes(
+            androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(CategoryColorKey),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().map { it.config[CategoryColorKey] }
+        assertTrue(CategoryColor.VIOLET.key in keys, "the Personal Development group header icon is violet: $keys")
     }
 }

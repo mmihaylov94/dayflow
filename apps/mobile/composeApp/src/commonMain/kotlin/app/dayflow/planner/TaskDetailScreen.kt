@@ -64,9 +64,12 @@ import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
 import app.dayflow.task.Category
 import app.dayflow.task.ChecklistItem
+import app.dayflow.task.categoryColor
 import app.dayflow.task.categoryIcon
 import app.dayflow.task.categoryName
 import app.dayflow.task.DeletedSubtask
+import app.dayflow.theme.CategoryGlyph
+import app.dayflow.theme.LocalDayflowColors
 import app.dayflow.task.TaskPriority
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.Task
@@ -234,11 +237,13 @@ private fun DetailContent(
     val names = rememberWeekdayNames()
     val dates = LocalTaskDateFormat.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = PlannerIcons.forCategory(categories.categoryIcon(task.categoryId)),
-            contentDescription = null,
-            tint = secondary,
-            modifier = Modifier.size(18.dp),
+        // The category icon in its colour (AC3.4); decorative, the name follows.
+        val color = categories.categoryColor(task.categoryId)
+        CategoryGlyph(
+            icon = categories.categoryIcon(task.categoryId),
+            color = color,
+            size = 18.dp,
+            modifier = Modifier.semantics { categoryColorKey = color.key },
         )
         Text(
             text = categories.categoryName(task.categoryId),
@@ -295,9 +300,10 @@ private fun DetailContent(
 
 /**
  * The priority line (F001 F3): "High priority", "Medium priority" or "Low priority" in the metadata lines' style and
- * colour, High and Low led by the rows' arrow ([priorityMarkerIcon]). The arrow is decorative and the line is one merged
- * node, so TalkBack reads the text once. The arrow is sized from the text style, so it grows with the font scale, and
- * the text wraps beside it like the other lines.
+ * colour, High and Low led by the rows' glyph ([priorityMarkerIcon]) in the rows' priority colour ([priorityTint]). The
+ * glyph is decorative and the line is one merged node, so TalkBack reads the text once; the merged node carries the
+ * test-only [priorityGlyphKey]. The glyph is sized from the text style, so it grows with the font scale, and the text
+ * wraps beside it like the other lines.
  */
 @Composable
 private fun PriorityLine(priority: TaskPriority, color: Color) {
@@ -313,10 +319,11 @@ private fun PriorityLine(priority: TaskPriority, color: Color) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = color,
+                tint = priorityTint(priority, LocalDayflowColors.current),
                 modifier = Modifier
                     .padding(top = ((lineHeight - iconSize) / 2).coerceAtLeast(0.dp), end = 4.dp)
-                    .size(iconSize),
+                    .size(iconSize)
+                    .semantics { priorityGlyphKey = priority.id },
             )
         }
         Text(text = PlannerText.priorityDetail(priority), style = style, color = color)

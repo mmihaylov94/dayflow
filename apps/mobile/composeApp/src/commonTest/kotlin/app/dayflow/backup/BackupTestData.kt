@@ -1,5 +1,6 @@
 package app.dayflow.backup
 
+import app.dayflow.data.BACKUP_ROOM_SCHEMA_VERSION
 import kotlin.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -28,7 +29,7 @@ val testMetadata = BackupMetadata(
     provisional = BackupFormat.PROVISIONAL,
     createdAt = Instant.parse("2026-12-13T10:15:00Z"),
     appVersion = BackupAppVersion("1.0", 1),
-    roomSchemaVersion = 13,
+    roomSchemaVersion = BACKUP_ROOM_SCHEMA_VERSION,
 )
 
 fun task(
@@ -80,7 +81,7 @@ fun draft(categoryId: String = "work_tasks", targetTaskId: String? = null, goalI
     repeatUntil = null, repeatCount = null, convertItemId = null, convertTaskId = null, goalId = goalId,
 )
 
-/** The six default categories (the seeded catalog's ids, names, icons and order). */
+/** The six default categories (the seeded catalog's ids, names, icons, order and Plum). */
 fun defaultCategoryRecords() = listOf(
     CategoryRecord("work_tasks", "Work Tasks", "work", 0, 1_000, 1_000),
     CategoryRecord("personal_development", "Personal Development", "eco", 1, 1_000, 1_000),
@@ -113,7 +114,7 @@ fun populatedSnapshot() = BackupSnapshot(
         removedItems = listOf(DraftRemovedItemRecord("dr1", 0, 1, "Removed", null, null)),
     ),
     reminderDelivery = listOf(DeliveredMark("t2", "2026-12-08T09:30")),
-    categories = defaultCategoryRecords() + CategoryRecord("user-1", "Работа", "label", 6, 1_500, 2_500),
+    categories = defaultCategoryRecords() + CategoryRecord("user-1", "Работа", "label", 6, 1_500, 2_500, color = "teal"),
     collapsedCategories = listOf(CollapsedCategoryRecord("fitness")),
     appPreferences = listOf(AppPreferenceRecord("show_completed", "false")),
     goals = listOf(goal("g1"), goal("g2", kind = "numeric", target = 5_000, current = 450, unit = "km")),

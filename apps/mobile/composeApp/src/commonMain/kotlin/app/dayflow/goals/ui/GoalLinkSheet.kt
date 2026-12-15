@@ -84,8 +84,10 @@ import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskPriority
 import app.dayflow.task.WeekStart
+import app.dayflow.task.categoryColor
 import app.dayflow.task.categoryIcon
 import app.dayflow.task.categoryName
+import app.dayflow.theme.CategoryGlyph
 import kotlinx.coroutines.delay
 import kotlinx.datetime.LocalDate
 
@@ -526,7 +528,8 @@ private fun LinkRow(
         ) {
             // Everything shown is in the row's label, so the parts are not read again.
             Column(Modifier.weight(1f).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // The marker sits on the first title line, as on the planner rows, in the shared priority colour.
+                Row(verticalAlignment = Alignment.Top) {
                     Text(
                         text = task.title,
                         style = MaterialTheme.typography.bodyLarge.copy(
@@ -535,14 +538,14 @@ private fun LinkRow(
                         color = if (task.isCompleted) muted else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    PriorityMarker(task.priority, muted)
+                    PriorityMarker(task.priority)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = PlannerIcons.forCategory(categories.categoryIcon(task.categoryId)),
-                        contentDescription = null,
-                        tint = muted,
-                        modifier = Modifier.size(16.dp),
+                    // The category icon in its colour (AC3.4).
+                    CategoryGlyph(
+                        icon = categories.categoryIcon(task.categoryId),
+                        color = categories.categoryColor(task.categoryId),
+                        size = 16.dp,
                     )
                     GoalRowMeta(parts, MaterialTheme.typography.bodySmall, Modifier.padding(start = 4.dp))
                 }

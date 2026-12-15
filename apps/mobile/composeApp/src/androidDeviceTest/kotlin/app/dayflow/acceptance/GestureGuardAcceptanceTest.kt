@@ -123,6 +123,8 @@ class GestureGuardAcceptanceTest {
     private fun highlighted(description: String) = rule.onAllNodesWithContentDescription(description).fetchSemanticsNodes()
         .firstOrNull()?.config?.getOrNull(SwipeHighlighted) == true
 
+    private fun noWeekArrows() = !exists(PlannerText.PREVIOUS_WEEK_LABEL) && !exists(PlannerText.NEXT_WEEK_LABEL)
+
     private fun alpha() = testTask("alpha", title = "Alpha task", category = TestCategories.WORK_TASKS, weekStart = current)
     private fun bravo() = testTask("bravo", title = "Bravo task", category = TestCategories.WORK_TASKS, weekStart = current)
 
@@ -279,9 +281,7 @@ class GestureGuardAcceptanceTest {
             dragPointer(0, startLocal, endLocal)
         }
         rule.waitForIdle()
-        expect(!highlighted(PlannerText.PREVIOUS_WEEK_LABEL) && !highlighted(PlannerText.NEXT_WEEK_LABEL)) {
-            "no arrow tint appears for an edge-zone drag"
-        }
+        expect(noWeekArrows()) { "the Weekly header has no week arrows to tint during an edge-zone drag" }
         header.releaseGesture(rule)
 
         expect(showsWeek(current)) { "the week is unchanged after releasing inside the $name" }
@@ -338,21 +338,13 @@ class GestureGuardAcceptanceTest {
     fun aVerticalEdgeDragStartingOnTheShowCompletedToggleDoesNotFlipIt() = edgeDragOnShowCompletedToggle(vertical = true)
 
     @Test
-    fun aStationaryTapOnEachWeekArrowStillChangesTheWeekByOne() {
-        val fake = start()
+    fun theWeeklyHeaderHasNoWeekArrowsAndTheRangeButtonStillOpensThePicker() {
+        start()
 
-        rule.onNodeWithContentDescription(PlannerText.PREVIOUS_WEEK_LABEL).performClick()
+        expect(noWeekArrows()) { "no Previous or Next week arrow exists in the Weekly header" }
+        rule.onNodeWithContentDescription(headerName(current)).performClick()
         rule.waitForIdle()
-        expect(showsWeek(current.previous())) { "Previous week tap shows the previous week" }
-        rule.onNodeWithContentDescription(PlannerText.NEXT_WEEK_LABEL).performClick()
-        rule.waitForIdle()
-        expect(showsWeek(current)) { "Next week tap returns to the current week" }
-        rule.onNodeWithContentDescription(PlannerText.NEXT_WEEK_LABEL).performClick()
-        rule.waitForIdle()
-        expect(showsWeek(current.next())) { "Next week tap shows the next week" }
-        expect(observed(fake).takeLast(3) == listOf(current.previous(), current, current.next())) {
-            "one week per tap: ${observed(fake)}"
-        }
+        expect(textExists(PlannerText.CHOOSE_WEEK)) { "the range button opens the week picker" }
         finish()
     }
 
@@ -458,9 +450,7 @@ class GestureGuardAcceptanceTest {
     // G2: the Weekly header and panel.
 
     private fun assertNoWeekTint(state: String) {
-        expect(!highlighted(PlannerText.PREVIOUS_WEEK_LABEL) && !highlighted(PlannerText.NEXT_WEEK_LABEL)) {
-            "the arrow tint clears $state"
-        }
+        expect(noWeekArrows()) { "no week arrow exists, so none is tinted $state" }
     }
 
     private fun oneFingerWeekSwipeStepsOnce(fake: FakeTaskOperations) {
@@ -487,7 +477,7 @@ class GestureGuardAcceptanceTest {
             second = secondOn(),
             secondAt = { center },
             beforeClaim = beforeClaim,
-            afterClaim = { expect(highlighted(PlannerText.NEXT_WEEK_LABEL)) { "the claimed drag tints the Next arrow" } },
+            afterClaim = { assertNoWeekTint("after the claim") },
             afterSecondDown = { assertNoWeekTint("when the second pointer arrives") },
             secondLiftsFirst = secondLiftsFirst,
         )
@@ -510,10 +500,6 @@ class GestureGuardAcceptanceTest {
         headerWithSecondPointer({ rule.onNodeWithContentDescription(headerName(current)) }, beforeClaim = true)
 
     @Test
-    fun aSecondPointerOnAWeekArrowAfterTheClaimCancelsTheHeaderSwipeAndItsTap() =
-        headerWithSecondPointer({ rule.onNodeWithContentDescription(PlannerText.PREVIOUS_WEEK_LABEL) }, beforeClaim = false)
-
-    @Test
     fun aSecondPointerOnTheInboxTabAfterTheClaimCancelsTheHeaderSwipeAndTheTabTap() =
         headerWithSecondPointer({ inboxTab() }, beforeClaim = false)
 
@@ -534,7 +520,7 @@ class GestureGuardAcceptanceTest {
             second = secondOn(),
             secondAt = { center },
             beforeClaim = beforeClaim,
-            afterClaim = { expect(highlighted(PlannerText.NEXT_WEEK_LABEL)) { "the claimed panel drag tints the Next arrow" } },
+            afterClaim = { assertNoWeekTint("after the claim on the panel") },
             afterSecondDown = { assertNoWeekTint("when the second pointer arrives") },
             secondLiftsFirst = secondLiftsFirst,
         )
@@ -916,18 +902,18 @@ class GestureGuardAcceptanceTest {
     }
 
     @Test
-    fun aWeekArrowStillStepsOnTapWhileAFingerRestsOnTheBottomBar() {
-        val fake = start()
+    fun theRangeButtonStillOpensThePickerOnTapWhileAFingerRestsOnTheBottomBar() {
+        start()
         weeklyTab.performTouchInput { down(0, center) }
         rule.waitForIdle()
-        rule.onNodeWithContentDescription(PlannerText.NEXT_WEEK_LABEL).performTouchInput {
+        rule.onNodeWithContentDescription(headerName(current)).performTouchInput {
             down(1, center)
             up(1)
         }
         rule.waitForIdle()
-        expect(showsWeek(current.next())) { "the second finger's tap on the Next week arrow did not step the week" }
-        expect(observed(fake).last() == current.next()) { "the next week was not observed: ${observed(fake)}" }
-        rule.onRoot().performTouchInput { cancel() }
+        expect(textExists(PlannerText.CHOOSE_WEEK)) { "the second finger's tap on the range button did not open the picker" }
+        // The picker has its own window, so rule.onRoot() would be ambiguous: cancel through the main window's Weekly tab.
+        weeklyTab.performTouchInput { cancel() }
         rule.waitForIdle()
         finish()
     }

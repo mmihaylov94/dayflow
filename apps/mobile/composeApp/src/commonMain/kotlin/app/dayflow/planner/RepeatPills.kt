@@ -22,6 +22,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -261,8 +263,9 @@ private fun RowScope.Pill(
 /**
  * The repeat's end under Repeat (V2 B9, the prototype's end controls): the "Ends" label and single-select Never, On date
  * and After pills. On date shows the end date with Change ("Change end date", opening the calendar) and "Includes the end
- * date."; After shows a three-digit number field ("Number of occurrences") followed by "occurrences" and "Includes the
- * first occurrence.". [errorText] (RepeatEndBeforeFirst or RepeatCountOutOfRange) shows below in the error colour.
+ * date."; After shows a three-digit number field ("Number of occurrences", 16 dp corners, at least 96 dp wide and wider
+ * when "999" needs it at large text) followed by "occurrences", with no help line (post-v2 smoke fixes: 1 still means
+ * the first occurrence only). [errorText] (RepeatEndBeforeFirst or RepeatCountOutOfRange) shows below in the error colour.
  * [target] (REPEAT_END) is the number field for After and Change for On date.
  */
 @Composable
@@ -313,9 +316,10 @@ internal fun RepeatEndControls(
                 PlannerText.END_DATE_HELP
             }
             kind == RepeatEndKind.COUNT -> {
-                Row(
+                // The suffix moves under the field rather than clipping when both do not fit on one line.
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     OutlinedTextField(
                         value = countText,
@@ -323,9 +327,10 @@ internal fun RepeatEndControls(
                         readOnly = !enabled,
                         singleLine = true,
                         isError = errorText != null,
+                        shape = CountFieldShape,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                         modifier = Modifier
-                            .width(CountFieldWidth)
+                            .width(countFieldWidth())
                             .touchFocusTarget(target)
                             .testTag(PlannerTestTags.REPEAT_END_COUNT)
                             .semantics {
@@ -339,7 +344,7 @@ internal fun RepeatEndControls(
                         modifier = Modifier.clearAndSetSemantics {},
                     )
                 }
-                PlannerText.END_COUNT_HELP
+                null
             }
             else -> null
         }
@@ -363,5 +368,24 @@ internal fun RepeatEndControls(
     }
 }
 
-/** The "After" number field's width: three digits at large text, plus the outlined field's padding. */
-private val CountFieldWidth = 96.dp
+/** The "After" number field's minimum width (prototype `.endcount input`). */
+internal val CountFieldMinWidth = 96.dp
+
+/** The outlined field's horizontal content padding (16 dp each side) plus room for the cursor. */
+private val CountFieldPadding = 40.dp
+
+/** The "After" number field's corners: visibly rounded, independent of the editor's 8 dp [FieldShape]. */
+internal val CountFieldShape = RoundedCornerShape(16.dp)
+
+/** The field's width for [digitsWidth] (the measured width of "999" at the current text size): never below 96 dp. */
+internal fun countFieldWidth(digitsWidth: Dp): Dp = maxOf(CountFieldMinWidth, digitsWidth + CountFieldPadding)
+
+/** The "After" field's width at the current text size, so "999" is never clipped at 200% font. */
+@Composable
+private fun countFieldWidth(): Dp {
+    val measurer = rememberTextMeasurer()
+    val style = LocalTextStyle.current
+    val density = LocalDensity.current
+    val digits = remember(style, density, measurer) { measurer.measure("999", style).size.width }
+    return countFieldWidth(with(density) { digits.toDp() })
+}

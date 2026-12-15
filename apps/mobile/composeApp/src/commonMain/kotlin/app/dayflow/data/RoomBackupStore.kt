@@ -31,7 +31,7 @@ import app.dayflow.task.categoryNameKey
 import app.dayflow.task.searchKey
 
 /** The Room schema version a backup records ([DayflowDatabase] `version`); a host test keeps them equal. */
-internal const val BACKUP_ROOM_SCHEMA_VERSION: Int = 13
+internal const val BACKUP_ROOM_SCHEMA_VERSION: Int = 14
 
 /**
  * The `app_preferences` key of the pending-restore marker ([PendingRestoreMarker]); never exported, refused in files.
@@ -327,9 +327,12 @@ internal fun DraftRemovedItemRecord.toEntity() = EditorDraftRemovedItemEntity(
     itemId, stackPosition, originalIndex, title, sourceListId, sourceItemId,
 )
 
-internal fun CategoryEntity.toRecord() = CategoryRecord(id, name, icon, position, createdAt, updatedAt)
+internal fun CategoryEntity.toRecord() = CategoryRecord(id, name, icon, position, createdAt, updatedAt, color)
 
-/** The derived name key is rebuilt as the catalog writes it ([categoryNameKey]). */
+/**
+ * The derived name key is rebuilt as the catalog writes it ([categoryNameKey]); the color key is stored as given (an
+ * unknown key included, AC3.10).
+ */
 internal fun CategoryRecord.toEntity() = CategoryEntity(
     id = id,
     name = name,
@@ -338,6 +341,7 @@ internal fun CategoryRecord.toEntity() = CategoryEntity(
     position = position,
     createdAt = createdAt,
     updatedAt = updatedAt,
+    color = color,
 )
 
 internal fun GoalEntity.toRecord() = GoalRecord(

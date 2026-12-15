@@ -18,11 +18,9 @@ import app.dayflow.task.TaskSearchQuery
 import app.dayflow.task.categoryNameKey
 import app.dayflow.task.searchKey
 import app.dayflow.testing.TestClock
-import java.io.File
 import java.security.MessageDigest
 import kotlin.test.AfterTest
 import kotlin.test.Test
-import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -35,7 +33,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.LocalDate
-import org.junit.Assume.assumeTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -45,11 +42,12 @@ private const val V2_FIXTURE_RESOURCE = "backup/backup-v2-populated.json"
 private const val V2_FIXTURE_SHA256 = "7e2208a470c6254514de24876172221a7f18166ab0fb345755619fad0e868ce0"
 
 /**
- * The frozen version 2 fixture (request section 4, AC-BR7): representative data from every supported feature
- * ([v2FixtureSnapshot]), committed as bytes (`-text` in `.gitattributes`, so every checkout is byte-exact) and pinned
- * by SHA-256. Rewritten only with `DAYFLOW_WRITE_BACKUP_FIXTURE=1`; otherwise it must decode to the same snapshot,
- * re-encode to the same bytes and restore into a database whose rows, rebuilt keys, search, preferences, draft and goal
- * progress the app reads as expected.
+ * The frozen version 2 fixture (request section 4, AC-BR7; post-v2 smoke fixes AC3.6): representative data from every
+ * supported feature ([v2FixtureSnapshot]), committed as bytes (`-text` in `.gitattributes`, so every checkout is
+ * byte-exact) and pinned by SHA-256. This build writes version 3, so the file is never regenerated (the encoder check
+ * and the generator moved to [BackupV3FixtureTest]). It must decode through the frozen `backup/v2` classes to the same
+ * snapshot with every category Plum, validate, and restore into a database whose rows, rebuilt keys, search,
+ * preferences, draft and goal progress the app reads as expected.
  */
 @RunWith(RobolectricTestRunner::class)
 class BackupV2FixtureTest {
@@ -63,8 +61,6 @@ class BackupV2FixtureTest {
         assertNotNull(javaClass.classLoader?.getResourceAsStream(V2_FIXTURE_RESOURCE), "$V2_FIXTURE_RESOURCE is committed")
             .use { it.readBytes() }
 
-    private fun encoded() = BackupCodec.encode(v2FixtureSnapshot(), v2FixtureMetadata, Sha256BackupDigest)
-
     private suspend fun restored() = databases.open(databases.newName()).also { database ->
         val decoded = assertIs<BackupDecodeResult.Decoded>(BackupCodec.decode(committedBytes(), Sha256BackupDigest))
         RoomBackupStore(database).replaceAll(decoded.snapshot, 1L)
@@ -76,9 +72,18 @@ class BackupV2FixtureTest {
         assertEquals(V2_FIXTURE_SHA256, sha)
     }
 
+    /**
+     * AC3.6: the committed version 2 payload has no category `color`, so under the version 3 classes it fails the shape
+     * check; only the version dispatch (frozen `backup/v2` classes, then `upgradeV2`) accepts it. The envelope's
+     * version is relabelled to 3; the payload and its digest are the committed ones.
+     */
     @Test
-    fun theEncoderStillWritesTheCommittedBytes() {
-        assertContentEquals(committedBytes(), encoded())
+    fun theVersion2PayloadFailsTheVersion3Shape() {
+        val text = committedBytes().decodeToString()
+        assertTrue("\"formatVersion\": 2," in text)
+        val relabelled = text.replaceFirst("\"formatVersion\": 2,", "\"formatVersion\": 3,").encodeToByteArray()
+        val failed = assertIs<BackupDecodeResult.Failed>(BackupCodec.decode(relabelled, Sha256BackupDigest))
+        assertEquals(BackupProblem.InvalidContent("categories", "sections.categories.[0].color: missing key"), failed.problem)
     }
 
     @Test
@@ -96,6 +101,7 @@ class BackupV2FixtureTest {
                 },
             )
             assertEquals(expected, decoded.snapshot)
+            assertTrue(decoded.snapshot.categories.all { it.color == "plum" }, "a version 2 file restores every category as Plum")
             assertIs<BackupValidation.Valid>(validateBackup(decoded.snapshot))
 
             val database = restored()
@@ -258,13 +264,6 @@ class BackupV2FixtureTest {
             }
             assertTrue(accepted.isEmpty(), "Out-of-range repeat counts accepted: $accepted")
         }
-    }
-
-    /** Opt-in generator: `DAYFLOW_WRITE_BACKUP_FIXTURE=1` rewrites the committed fixture from [v2FixtureSnapshot]. */
-    @Test
-    fun generate() {
-        assumeTrue(System.getenv("DAYFLOW_WRITE_BACKUP_FIXTURE") == "1")
-        File("src/androidHostTest/resources/$V2_FIXTURE_RESOURCE").writeBytes(encoded())
     }
 }
 

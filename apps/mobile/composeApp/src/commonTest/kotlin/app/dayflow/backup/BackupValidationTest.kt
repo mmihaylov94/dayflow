@@ -250,6 +250,10 @@ class BackupValidationTest {
         assertEquals("categories", assertIs<BackupProblem.InvalidContent>(problemOf(blank)).section)
         // An unknown icon key reads as the default icon: kept.
         assertValid(base.copy(categories = base.categories + CategoryRecord("odd", "Odd", "sparkles", 7, 1, 1)))
+        // Q1, AC3.10: a color key that is not one of the eight renders as Plum: kept too, as is any of the eight.
+        assertValid(base.copy(categories = base.categories + CategoryRecord("tint", "Tint", "label", 7, 1, 1, color = "PLUM")))
+        assertValid(base.copy(categories = base.categories + CategoryRecord("empty", "Empty", "label", 7, 1, 1, color = "")))
+        assertValid(base.copy(categories = base.categories.map { it.copy(color = "violet") }))
     }
 
     @Test

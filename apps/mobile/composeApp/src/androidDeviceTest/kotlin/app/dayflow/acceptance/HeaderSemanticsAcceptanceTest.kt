@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -14,18 +15,22 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.dayflow.planner.AndroidWeekRangeFormat
+import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
 import app.dayflow.planner.describeWeekHeader
 import app.dayflow.task.WeekStart
 import app.dayflow.task.isoWeekNumber
 import app.dayflow.testing.FakeTaskOperations
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,10 +89,11 @@ class HeaderSemanticsAcceptanceTest {
         toggle.assertIsOn()
         toggle.assertHeightIsAtLeast(48.dp)
         val searchLeft = search.fetchSemanticsNode().boundsInWindow.left
-        val previousLeft = rule.onNodeWithContentDescription(PlannerText.PREVIOUS_WEEK_LABEL).fetchSemanticsNode().boundsInWindow.left
-        val nextLeft = rule.onNodeWithContentDescription(PlannerText.NEXT_WEEK_LABEL).fetchSemanticsNode().boundsInWindow.left
+        val rangeLeft = rule.onNodeWithContentDescription(headerName(current)).fetchSemanticsNode().boundsInWindow.left
         val toggleLeft = toggle.fetchSemanticsNode().boundsInWindow.left
-        assertEquals(listOf(searchLeft, previousLeft, nextLeft, toggleLeft).sorted(), listOf(searchLeft, previousLeft, nextLeft, toggleLeft))
+        assertEquals(listOf(searchLeft, rangeLeft, toggleLeft).sorted(), listOf(searchLeft, rangeLeft, toggleLeft), "Search, the range, Show completed")
+        rule.onAllNodesWithContentDescription(PlannerText.PREVIOUS_WEEK_LABEL).assertCountEquals(0)
+        rule.onAllNodesWithContentDescription(PlannerText.NEXT_WEEK_LABEL).assertCountEquals(0)
 
         toggle.performClick()
         rule.waitForIdle()
@@ -114,9 +120,15 @@ class HeaderSemanticsAcceptanceTest {
 
     @Test
     fun anotherWeeksRangeIsAlsoAChooseWeekButtonAndOpensThePickerOnThatWeek() {
-        start()
-        rule.onNodeWithContentDescription(PlannerText.NEXT_WEEK_LABEL).performClick()
+        val fake = start()
+        // With no header arrows, another week is reached through the picker (Next week chip, then Show week).
+        rule.onNodeWithContentDescription(headerName(current)).performClick()
         rule.waitForIdle()
+        rule.onNodeWithText(PlannerText.NEXT_WEEK).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(PlannerText.SHOW_WEEK).performClick()
+        rule.waitForIdle()
+        assertEquals(current.next(), rule.onFake(fake) { observedWeeks.last() })
 
         val name = headerName(current.next())
         assertEquals("${ranges.describe(current.next())}, Next week, choose week", name)
@@ -167,5 +179,21 @@ class HeaderSemanticsAcceptanceTest {
         rule.onNodeWithContentDescription(headerName(current)).assertIsDisplayed()
         rule.onNodeWithText(PlannerText.SHOW_WEEK).assertDoesNotExist()
         assertEquals(observed, rule.onFake(fake) { observedWeeks.toList() }, "no week was selected")
+    }
+
+    /** AC7.1 (R2 test gap 8): with no arrows the range is centred between Search and Show completed. */
+    @Test
+    fun theRangeIsCentredBetweenSearchAndShowCompleted() {
+        start()
+
+        val header = rule.onNodeWithTag(PlannerTestTags.WEEK_HEADER).fetchSemanticsNode().boundsInWindow
+        val search = rule.onNodeWithContentDescription(PlannerText.SEARCH_TASKS).fetchSemanticsNode().boundsInWindow
+        val toggle = rule.onNodeWithContentDescription(PlannerText.SHOW_COMPLETED_TASKS).fetchSemanticsNode().boundsInWindow
+        val range = rule.onNodeWithContentDescription(headerName(current)).fetchSemanticsNode().boundsInWindow
+        val density = rule.activity.resources.displayMetrics.density
+
+        assertTrue(search.right <= range.left + 0.5f, "Search ($search) ends before the range ($range)")
+        assertTrue(range.right <= toggle.left + 0.5f, "the range ($range) ends before Show completed ($toggle)")
+        assertEquals(header.center.x, range.center.x, 8f * density, "the range is centred in the header $header")
     }
 }

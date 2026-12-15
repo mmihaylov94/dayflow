@@ -32,19 +32,19 @@ class CategorySeedTest {
     }
 
     private suspend fun DayflowDatabase.categoryRows() =
-        rawRows("SELECT id, name, name_key, icon, position FROM categories ORDER BY position, id")
+        rawRows("SELECT id, name, name_key, icon, position, color FROM categories ORDER BY position, id")
 
     private val defaultRows = listOf(
-        listOf("work_tasks", "Work Tasks", "work tasks", "work", "0"),
-        listOf("personal_development", "Personal Development", "personal development", "eco", "1"),
-        listOf("fitness", "Fitness", "fitness", "fitness_center", "2"),
-        listOf("events", "Events", "events", "event", "3"),
-        listOf("shopping", "Shopping", "shopping", "shopping_cart", "4"),
-        listOf("random", "Random", "random", "auto_awesome", "5"),
+        listOf("work_tasks", "Work Tasks", "work tasks", "work", "0", "plum"),
+        listOf("personal_development", "Personal Development", "personal development", "eco", "1", "plum"),
+        listOf("fitness", "Fitness", "fitness", "fitness_center", "2", "plum"),
+        listOf("events", "Events", "events", "event", "3", "plum"),
+        listOf("shopping", "Shopping", "shopping", "shopping_cart", "4", "plum"),
+        listOf("random", "Random", "random", "auto_awesome", "5", "plum"),
     )
 
     @Test
-    fun aFreshDatabaseHasTheSixDefaultsInV1OrderWithTheirIconsAndKeys() = runTest {
+    fun aFreshDatabaseHasTheSixDefaultsInV1OrderWithTheirIconsKeysAndPlum() = runTest {
         val database = databases.open(databases.newName())
 
         assertEquals(defaultRows, database.categoryRows())

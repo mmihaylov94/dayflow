@@ -4,6 +4,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteStatement
+import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.categoryNameKey
 import app.dayflow.task.searchKey
@@ -25,15 +26,26 @@ internal object CategorySeed {
         Triple("random", "Random", CategoryIcon.SPARKLE),
     )
 
+    /** The color of every default category: Plum, as on an upgraded install and in a restored format 1 or 2 file. */
+    val defaultColor: CategoryColor = CategoryColor.DEFAULT
+
     /**
-     * Inserts the defaults at positions 0 to 5 with the current time, on [connection] inside the caller's transaction.
-     * `INSERT OR IGNORE`, so running it again (or over an existing id or name) changes nothing: idempotent.
+     * Inserts the defaults at positions 0 to 5 with [defaultColor] and the current time, on [connection] inside the
+     * caller's transaction. `INSERT OR IGNORE`, so running it again (or over an existing id or name) changes nothing:
+     * idempotent.
+     *
+     * The 11 -> 12 migration ([Migration11To12Spec]) runs this against the version 12 table, which has no `color`
+     * column yet (the 13 -> 14 step adds it with DEFAULT 'plum'), so the column is bound only when the table has it.
      */
     fun insertDefaults(connection: SQLiteConnection) {
+        val withColor = connection.hasColumn("categories", "color")
+        val columns = if (withColor) "id, name, name_key, icon, position, color, created_at, updated_at"
+        else "id, name, name_key, icon, position, created_at, updated_at"
+        val values = if (withColor) "?, ?, ?, ?, ?, ?" else "?, ?, ?, ?, ?"
         connection.prepare(
             """
-            INSERT OR IGNORE INTO categories (id, name, name_key, icon, position, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, strftime('%s','now') * 1000, strftime('%s','now') * 1000)
+            INSERT OR IGNORE INTO categories ($columns)
+            VALUES ($values, strftime('%s','now') * 1000, strftime('%s','now') * 1000)
             """.trimIndent(),
         ).use { statement ->
             defaults.forEachIndexed { position, (id, name, icon) ->
@@ -42,11 +54,20 @@ internal object CategorySeed {
                 statement.bindText(3, categoryNameKey(name))
                 statement.bindText(4, icon.key)
                 statement.bindLong(5, position.toLong())
+                if (withColor) statement.bindText(6, defaultColor.key)
                 statement.step()
                 statement.reset()
             }
         }
     }
+
+    /** `PRAGMA table_info` rows are (cid, name, type, notnull, dflt_value, pk); works on every supported SQLite. */
+    private fun SQLiteConnection.hasColumn(table: String, column: String): Boolean =
+        prepare("PRAGMA table_info(`$table`)").use { statement ->
+            var found = false
+            while (statement.step()) if (statement.getText(1) == column) found = true
+            found
+        }
 }
 
 /**

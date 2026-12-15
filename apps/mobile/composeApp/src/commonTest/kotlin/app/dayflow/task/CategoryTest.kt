@@ -41,5 +41,34 @@ class CategoryTest {
         assertEquals(CategoryIcon.DEFAULT, TestCategories.all.categoryIcon(unknown))
         assertEquals(Int.MAX_VALUE, TestCategories.all.categoryPositions()(unknown))
         assertEquals(2, TestCategories.all.categoryPositions()(TestCategories.FITNESS.id))
+        assertEquals(CategoryColor.DEFAULT, TestCategories.all.categoryColor(unknown))
+    }
+
+    @Test
+    fun theEightColorKeysAreStableAndPlumIsTheDefault() {
+        assertEquals(
+            listOf("plum", "blue", "teal", "green", "amber", "coral", "violet", "slate"),
+            CategoryColor.entries.map { it.key },
+        )
+        assertEquals(CategoryColor.PLUM, CategoryColor.DEFAULT)
+        CategoryColor.entries.forEach {
+            assertEquals(it, CategoryColor.fromKey(it.key))
+            assertEquals(it, CategoryColor.knownOrNull(it.key))
+        }
+        assertEquals(CategoryColor.PLUM.key, Category(CategoryId("x"), "X", CategoryIcon.LABEL, 0).colorKey, "a new category is Plum")
+    }
+
+    /** AC3.10: a stored key that is not one of the eight (exact, case-sensitive) renders as Plum and is kept as is. */
+    @Test
+    fun unknownColorKeysRenderAsPlumAndAreKept() {
+        listOf("", "PLUM", "Blue", "teal ", "magenta").forEach { key ->
+            assertEquals(CategoryColor.DEFAULT, CategoryColor.fromKey(key), "key=\"$key\"")
+            assertEquals(null, CategoryColor.knownOrNull(key), "key=\"$key\"")
+            val category = Category(CategoryId("x"), "X", CategoryIcon.LABEL, 0, colorKey = key)
+            assertEquals(CategoryColor.PLUM, category.color)
+            assertEquals(key, category.colorKey)
+        }
+        val coral = TestCategories.FITNESS.copy(colorKey = "coral")
+        assertEquals(CategoryColor.CORAL, listOf(coral).categoryColor(coral.id))
     }
 }
