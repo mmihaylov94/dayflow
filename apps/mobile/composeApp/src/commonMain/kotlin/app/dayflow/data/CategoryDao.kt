@@ -38,6 +38,15 @@ interface CategoryDao {
     )
     suspend fun updateName(id: String, name: String, nameKey: String, updatedAt: Long): Int
 
+    /** Name, icon and color in one statement; writes only when one of them differs. */
+    @Query(
+        """
+        UPDATE categories SET name = :name, name_key = :nameKey, icon = :icon, color = :color, updated_at = :updatedAt
+        WHERE id = :id AND (name IS NOT :name OR name_key IS NOT :nameKey OR icon IS NOT :icon OR color IS NOT :color)
+        """,
+    )
+    suspend fun updateCategory(id: String, name: String, nameKey: String, icon: String, color: String, updatedAt: Long): Int
+
     @Query("UPDATE categories SET position = :position, updated_at = :updatedAt WHERE id = :id AND position != :position")
     suspend fun updatePosition(id: String, position: Int, updatedAt: Long): Int
 

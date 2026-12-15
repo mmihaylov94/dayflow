@@ -146,7 +146,7 @@ class CategoriesManagementViewModelTest {
 
         assertNull(vm.uiState.dialog)
         assertEquals("FITNESS", categories.categories.single { it.id == TestCategories.FITNESS.id }.name)
-        assertEquals("Renamed to FITNESS", vm.uiState.announcement?.text)
+        assertEquals("Saved FITNESS", vm.uiState.announcement?.text)
     }
 
     @Test

@@ -127,9 +127,7 @@ object PlannerText {
     const val CATEGORIES = "Categories"
     const val ADD_CATEGORY = "Add category"
     const val NEW_CATEGORY = "New category"
-    const val RENAME_CATEGORY = "Rename category"
     const val CATEGORY_NAME = "Name"
-    const val RENAME = "Rename"
     const val CATEGORY_NAME_BLANK = "Enter a name."
     const val CATEGORY_NAME_TOO_LONG = "Use 40 characters or fewer."
     fun categoryNameDuplicate(existing: String): String = "A category named “$existing” already exists."
@@ -149,7 +147,6 @@ object PlannerText {
     const val CATEGORIES_LOAD_FAILED = "Couldn't load categories."
     const val CREATE = "Create"
     fun categoryAdded(name: String, position: Int, count: Int): String = "Added $name, position $position of $count"
-    fun categoryRenamed(name: String): String = "Renamed to $name"
     const val CATEGORY_MOVE_FAILED = "Couldn't move. Try again."
 
     /**
@@ -365,7 +362,6 @@ object PlannerText {
     const val OCCURRENCE_COUNT_LABEL = "Number of occurrences"
     const val CHANGE_END_DATE_LABEL = "Change end date"
     const val CHOOSE_END_DATE = "Choose end date"
-    const val END_COUNT_HELP = "Includes the first occurrence."
     const val END_DATE_HELP = "Includes the end date."
 
     // Scope prompts for repeating tasks
@@ -477,6 +473,13 @@ object PlannerText {
      */
     fun subtaskMoved(title: String, position: Int, count: Int): String =
         "${title.trim().ifEmpty { subtaskLabel(position) }} moved to position $position of $count"
+
+    /**
+     * The polite announcement when a held subtask handle lifts its row (post-v2 smoke fixes AC5.3, prototype flow 5):
+     * "Milk lifted. Drag up or down to move it.", with "Subtask n" (its 1-based [number]) for a blank title.
+     */
+    fun subtaskLifted(title: String, number: Int): String =
+        "${title.trim().ifEmpty { subtaskLabel(number) }} lifted. Drag up or down to move it."
 
     /** The polite announcement after a details-page subtask Delete: "Milk deleted". */
     fun subtaskDeleted(title: String): String = "$title deleted"

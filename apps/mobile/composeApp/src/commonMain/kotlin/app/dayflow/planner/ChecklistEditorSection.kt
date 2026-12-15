@@ -1,5 +1,7 @@
 package app.dayflow.planner
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,7 +43,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -51,6 +52,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
@@ -71,6 +73,7 @@ import androidx.compose.ui.zIndex
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.TaskContentMode
+import app.dayflow.theme.isDayflowDark
 
 private val ItemFieldShape = RoundedCornerShape(8.dp)
 
@@ -146,9 +149,12 @@ internal fun ChecklistLoadFailedRow(saveBlocked: Boolean, enabled: Boolean, targ
  * the default Next (AC-TF60). Each row registers its field and trash focus targets in [focusRegistry], which the screen
  * uses to move focus after a removal or Undo.
  *
- * Reordering (V2 section 2, AC-TA30 to AC-TA36): every subtask row except the trailing one has a drag handle between its
- * field and its trash button, away from the left-edge back gesture. A drag on it starts after the touch slop; the row
- * lifts (elevation and the surface-variant background) and follows the finger, and each time it passes half a
+ * Reordering (V2 section 2, AC-TA30 to AC-TA36; post-v2 smoke fixes AC5): every subtask row except the trailing one has
+ * a drag handle between its field and its trash button, away from the left-edge back gesture. The handle is held
+ * ([heldReorderHandle]): a quick swipe on it scrolls the editor like anywhere else, and only a press held for the platform
+ * long-press timeout within the touch slop lifts the row (haptic feedback, a short scale pulse, the handle turns primary
+ * on a tinted circle, and "{title} lifted. Drag up or down to move it." is announced through [onAnnounce]). The lifted
+ * row (elevation and the surface-variant background) follows the finger, and each time it passes half a
  * neighbour the draft order changes through [onMoveSubtask], so the neighbours move aside. Rows stay keyed by id, so a
  * field being edited keeps its focus, caret and IME. Near the top or bottom of the editor's viewport ([viewportInRoot])
  * the form scrolls ([scrollState]), also with the keyboard open. A second pointer cancels the drag and puts the row back
@@ -211,21 +217,18 @@ internal fun SubtaskRows(
     }
 
     // Auto-scroll while a dragged row is near the viewport's top or bottom edge; the row stays under the finger.
+    // It runs a frame loop only while the finger is in an edge zone (repair DF2), so a still lifted row leaves Compose idle.
     LaunchedEffect(drag) {
         val d = drag ?: return@LaunchedEffect
         val edge = with(density) { ReorderScrollEdge.toPx() }
         val maxStep = with(density) { ReorderScrollStep.toPx() }
-        while (true) {
-            withFrameNanos { }
-            val viewport = currentViewport() ?: continue
-            val y = d.fingerY
-            val step = when {
-                y < viewport.top + edge -> -maxStep * ((viewport.top + edge - y) / edge).coerceIn(0f, 1f)
-                y > viewport.bottom - edge -> maxStep * ((y - viewport.bottom + edge) / edge).coerceIn(0f, 1f)
-                else -> 0f
-            }
-            if (step != 0f) {
-                val scrolled = scrollState.scrollBy(step)
+        runEdgeAutoScroll(
+            step = {
+                val viewport = currentViewport()
+                if (viewport == null) 0f else edgeScrollStep(d.fingerY, viewport.top, viewport.bottom, edge, maxStep)
+            },
+        ) { step ->
+            scrollState.scrollBy(step).also { scrolled ->
                 if (scrolled != 0f) {
                     d.offset += scrolled
                     settle(d)
@@ -326,7 +329,11 @@ internal fun SubtaskRows(
                         onDragStart = { rootY ->
                             val order = currentSubtasks.map { it.id }.toMutableList()
                             val start = order.indexOf(item.id)
-                            if (start >= 0) drag = SubtaskDrag(item.id, start, order, rootY)
+                            if (start >= 0) {
+                                drag = SubtaskDrag(item.id, start, order, rootY)
+                                val title = currentSubtasks[start].title
+                                currentOnAnnounce(PlannerText.subtaskLifted(title, start + 1))
+                            }
                         },
                         onDrag = { rootY ->
                             drag?.takeIf { it.id == item.id }?.let { d ->
@@ -362,6 +369,15 @@ private val ReorderScrollEdge = 56.dp
 /** The fastest auto-scroll step per frame, reached at the viewport's edge. */
 private val ReorderScrollStep = 12.dp
 
+/** The lifted handle's circle in the light theme (prototype flow 5, `#E0CDD8`). */
+private val HandleLiftedCircle = Color(0xFFE0CDD8)
+
+/** The peak scale of the lift pulse. */
+private const val LiftPulseScale = 1.03f
+
+/** The lift pulse's length (prototype flow 5: 180 ms). */
+private const val LiftPulseMillis = 180
+
 /**
  * A subtask drag in progress: row [id], dragged from [startIndex]. [order] is the subtask order as the drag has made it
  * (ahead of the draft, which follows a frame later), [index] the row's place in it, [offset] how far (px) the lifted row
@@ -371,10 +387,13 @@ internal class SubtaskDrag(
     val id: ChecklistItemId,
     val startIndex: Int,
     val order: MutableList<ChecklistItemId>,
-    var fingerY: Float,
+    fingerY: Float,
 ) {
     var index: Int = startIndex
     var offset: Float by mutableFloatStateOf(0f)
+
+    /** Observable, so the edge auto-scroll starts and stops as the finger enters and leaves an edge zone. */
+    var fingerY: Float by mutableFloatStateOf(fingerY)
 }
 
 /**
@@ -436,12 +455,25 @@ private fun SubtaskRow(
             true
         }
     }
+    // The lift's scale pulse (post-v2 smoke fixes AC5.3, prototype flow 5): 1 to 1.03 and back over 180 ms.
+    val pulse = remember { Animatable(1f) }
+    val isLifted = dragged != null
+    LaunchedEffect(isLifted) {
+        if (isLifted) {
+            pulse.animateTo(LiftPulseScale, tween(LiftPulseMillis / 2))
+            pulse.animateTo(1f, tween(LiftPulseMillis / 2))
+        } else {
+            pulse.snapTo(1f)
+        }
+    }
     // The lifted row (AC-TA30): drawn above its neighbours, raised, on the surface-variant colour, following the finger.
     val lift = if (dragged != null) {
         Modifier
             .zIndex(1f)
             .graphicsLayer {
                 translationY = dragged.offset
+                scaleX = pulse.value
+                scaleY = pulse.value
                 shadowElevation = 6.dp.toPx()
                 shape = ItemFieldShape
                 clip = false
@@ -518,13 +550,15 @@ private fun SubtaskRow(
                 },
             )
             if (!isTrailing) {
-                // The reorder handle (AC-TA30, AC-TA35): a dedicated drag target named "Reorder {title}", with Move up
-                // and Move down as its accessibility actions.
+                // The reorder handle (AC-TA30, AC-TA35): a dedicated, held drag target named "Reorder {title}", with
+                // Move up and Move down as its accessibility actions. Lifted, it turns primary on a tinted circle and
+                // carries [ReorderLifted] (post-v2 smoke fixes AC5.3).
+                val liftedCircle = if (isDayflowDark()) colors.primary.copy(alpha = 0.24f) else HandleLiftedCircle
                 Box(
                     modifier = Modifier
                         .size(48.dp)
                         .testTag(PlannerTestTags.subtaskHandle(item.id))
-                        .reorderHandle(
+                        .heldReorderHandle(
                             enabled = reorderEnabled,
                             onStart = onDragStart,
                             onDrag = onDrag,
@@ -533,14 +567,20 @@ private fun SubtaskRow(
                         )
                         .semantics {
                             contentDescription = PlannerText.reorderSubtaskLabel(item.title, number)
+                            reorderLifted = isLifted
                             if (moveActions.isNotEmpty()) customActions = moveActions
                         },
                     contentAlignment = Alignment.Center,
                 ) {
+                    if (isLifted) Box(Modifier.size(36.dp).background(liftedCircle, CircleShape))
                     Icon(
                         imageVector = PlannerIcons.DragIndicator,
                         contentDescription = null,
-                        tint = if (reorderEnabled) colors.onSurfaceVariant else colors.onSurface.copy(alpha = 0.38f),
+                        tint = when {
+                            isLifted -> colors.primary
+                            reorderEnabled -> colors.onSurfaceVariant
+                            else -> colors.onSurface.copy(alpha = 0.38f)
+                        },
                         modifier = Modifier.size(20.dp),
                     )
                 }

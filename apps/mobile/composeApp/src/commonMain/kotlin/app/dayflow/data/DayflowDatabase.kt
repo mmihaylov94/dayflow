@@ -81,6 +81,11 @@ import androidx.sqlite.execSQL
  *   every row, and recreates its indexes. No existing value changes, every task starts with no goal and a stored
  *   version 12 draft reads as no goal. There is no data step, so categories and preferences are not seeded again.
  *   Version 12 was published, so its schema is never changed in place.
+ * - Version 14 (post-v2 smoke fixes, category colors): `categories.color` (TEXT NOT NULL DEFAULT 'plum', a
+ *   `CategoryColor` key). Room generates the 13 -> 14 migration ([AutoMigration], no spec) as one
+ *   `ALTER TABLE categories ADD COLUMN`, so every existing category keeps every value (its icon key included) and reads
+ *   as Plum; no other table or row changes and nothing is seeded again. A new file is seeded by
+ *   [DayflowDatabaseCallback] with Plum. Version 13 was published, so its schema is never changed in place.
  */
 @Database(
     entities = [
@@ -100,7 +105,7 @@ import androidx.sqlite.execSQL
         AppPreferenceEntity::class,
         GoalEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -115,6 +120,7 @@ import androidx.sqlite.execSQL
         AutoMigration(from = 10, to = 11),
         AutoMigration(from = 11, to = 12, spec = Migration11To12Spec::class),
         AutoMigration(from = 12, to = 13),
+        AutoMigration(from = 13, to = 14),
     ],
 )
 @ConstructedBy(DayflowDatabaseConstructor::class)
@@ -133,7 +139,7 @@ abstract class DayflowDatabase : RoomDatabase() {
 
     abstract fun goalDao(): GoalDao
 
-    /** Whole-table statements for backup and restore; a DAO is not part of the schema (still version 13). */
+    /** Whole-table statements for backup and restore; a DAO is not part of the schema. */
     abstract fun backupDao(): BackupDao
 }
 

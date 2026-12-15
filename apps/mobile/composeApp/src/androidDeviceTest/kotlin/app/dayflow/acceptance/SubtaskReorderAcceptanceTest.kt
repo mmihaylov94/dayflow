@@ -10,18 +10,24 @@ import androidx.compose.ui.test.advanceEventTime
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.down
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.up
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
+import app.dayflow.planner.ReorderLifted
 import app.dayflow.task.Category
 import app.dayflow.testing.FakeTaskOperations
 import kotlin.test.assertEquals
@@ -51,13 +57,21 @@ class SubtaskReorderAcceptanceTest {
 
     private fun handle(index: Int): SemanticsNodeInteraction = handles()[index]
 
+    /**
+     * The handle of the row titled [title], by its exact label. A lifted row has zIndex(1f), and semantics children are
+     * ordered by z-index, so while a row is lifted its handle moves to the end of [handles]: index lookups
+     * ([handle], [order]) are only valid while no row is lifted. Use this for everything read during a held drag.
+     */
+    private fun handleOf(title: String): SemanticsNodeInteraction =
+        rule.onNode(hasContentDescription(PlannerText.reorderSubtaskLabel(title, 0)))
+
     private fun actionLabels(node: SemanticsNodeInteraction): List<String> = node.customActionLabels()
 
     private fun isSubtaskField() = SemanticsMatcher("subtask field") {
         it.config.getOrNull(SemanticsProperties.HintText)?.startsWith("Subtask ") == true
     }
 
-    /** The texts of the subtask rows in order, trailing empty row excluded. */
+    /** The texts of the subtask rows in order, trailing empty row excluded. Call only while no row is lifted (z-order). */
     private fun order(): List<String> = rule.onAllNodes(isSubtaskField()).fetchSemanticsNodes()
         .map { it.config[SemanticsProperties.EditableText].text }.filter { it.isNotEmpty() }
 
@@ -75,9 +89,16 @@ class SubtaskReorderAcceptanceTest {
         }
     }
 
+    /**
+     * The held drag (post-v2 smoke fixes AC5.1, AC5.2): the finger goes down on the handle and stays still for the
+     * platform long-press timeout plus a margin, which lifts the row; it then moves [dyPx] and lifts. [hold] pauses
+     * at the end of the move, for the auto-scroll tests.
+     */
     private fun dragHandle(index: Int, dyPx: Float, hold: Boolean = false) {
         handle(index).performTouchInput {
             down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + LIFT_MARGIN_MS)
+            moveBy(Offset(0f, 1f))
             val steps = 12
             repeat(steps) { moveBy(Offset(0f, dyPx / steps)) }
             if (hold) {
@@ -88,6 +109,15 @@ class SubtaskReorderAcceptanceTest {
         }
         rule.waitForIdle()
     }
+
+    private fun isLiftedRow(title: String) = handleOf(title).fetchSemanticsNode().config.getOrNull(ReorderLifted) == true
+
+    private fun isLifted(index: Int) = handle(index).fetchSemanticsNode().config.getOrNull(ReorderLifted) == true
+
+    private fun announced(text: String) = rule.onAllNodes(
+        hasTestTag(PlannerTestTags.ANNOUNCEMENT) and hasContentDescription(text),
+        useUnmergedTree = true,
+    ).fetchSemanticsNodes().isNotEmpty()
 
     private fun rowHeightPx() = (handle(1).windowBounds().center.y - handle(0).windowBounds().center.y)
 
@@ -116,6 +146,8 @@ class SubtaskReorderAcceptanceTest {
 
         handle(0).performTouchInput {
             down(0, center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + LIFT_MARGIN_MS)
+            moveBy(0, Offset(0f, 1f))
             repeat(12) { moveBy(0, Offset(0f, dy / 12)) }
             advanceEventTime(100)
             down(1, center + Offset(0f, 60f))
@@ -224,4 +256,215 @@ class SubtaskReorderAcceptanceTest {
         assertTrue(moved >= 6, "auto-scroll above the keyboard carried the row to index $moved of 14")
         assertTrue(rule.activity.imeVisible(), "the keyboard stayed open")
     }
+
+    // Post-v2 smoke fixes change 5 (AC5.1 to AC5.3): the handle waits for the long-press timeout before it reorders.
+
+    private fun scrollFirstOfManyIntoView() {
+        openWith(*(1..14).map { "Item $it" }.toTypedArray())
+        rule.onNode(SemanticsMatcher("Item 1 field") {
+            it.config.getOrNull(SemanticsProperties.EditableText)?.text == "Item 1"
+        }).performScrollTo()
+    }
+
+    @Test
+    fun aQuickVerticalSwipeStartingOnTheHandleScrollsTheEditorAndKeepsTheOrder() {
+        scrollFirstOfManyIntoView()
+        val before = order()
+        val y = handle(0).windowBounds().center.y
+
+        handle(0).performTouchInput {
+            down(center)
+            repeat(12) { moveBy(Offset(0f, -30f)) }
+            up()
+        }
+        rule.waitForIdle()
+
+        assertEquals(before, order(), "a quick swipe does not reorder")
+        assertTrue(handle(0).windowBounds().center.y < y - 50f, "the editor scrolled under the swipe")
+    }
+
+    @Test
+    fun aTapOnTheHandleBeforeTheTimeoutNeitherLiftsNorReorders() {
+        openWith("Alpha", "Bravo", "Charlie")
+
+        handle(0).performTouchInput {
+            down(center)
+            advanceEventTime(100)
+            moveBy(Offset(0f, 1f))
+        }
+        rule.waitForIdle()
+        assertTrue(!isLifted(0), "not lifted before the timeout")
+        handle(0).performTouchInput { up() }
+        rule.waitForIdle()
+
+        assertEquals(listOf("Alpha", "Bravo", "Charlie"), order())
+    }
+
+    @Test
+    fun aHeldHandleLiftsTheRowAnnouncesItAndAMoveThenReorders() {
+        openWith("Alpha", "Bravo", "Charlie")
+
+        val distance = rowHeightPx() * 2.2f // read before the lift: indexes shift while a row is lifted
+        handleOf("Alpha").performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + LIFT_MARGIN_MS)
+            moveBy(Offset(0f, 1f))
+        }
+        // No waitForIdle in between: the lift is asserted as soon as it shows.
+        rule.waitUntil(5_000) { isLiftedRow("Alpha") }
+
+        assertTrue(isLiftedRow("Alpha"), "ReorderLifted is true while the handle is held")
+        rule.waitUntil(5_000) { announced(PlannerText.subtaskLifted("Alpha", 1)) }
+        captureScreen("subtask-lifted")
+        handleOf("Alpha").performTouchInput {
+            repeat(12) { moveBy(Offset(0f, distance / 12)) }
+        }
+        rule.waitForIdle()
+        handleOf("Alpha").performTouchInput { up() }
+        rule.waitForIdle()
+
+        assertEquals(listOf("Bravo", "Charlie", "Alpha"), order())
+        assertTrue(!handles().fetchSemanticsNodes().any { it.config.getOrNull(ReorderLifted) == true }, "no row stays lifted")
+    }
+
+    @Test
+    fun theTrailingBlankInputStillHasNoHandleAndMoveActionsStillWork() {
+        openWith("Alpha", "Bravo")
+
+        handles().assertCountEquals(2)
+        assertEquals(listOf(PlannerText.MOVE_DOWN), actionLabels(handle(0)))
+        rule.runOnUiThread {
+            handle(0).fetchSemanticsNode("h").config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
+                .single { it.label == PlannerText.MOVE_DOWN }.action()
+        }
+        rule.waitForIdle()
+        assertEquals(listOf("Bravo", "Alpha"), order())
+    }
+
+    // Repair round 1 (R2 test gaps 2 and 3): AC5.1, AC5.2, AC5.4.
+
+    private fun isTrash() = SemanticsMatcher("a subtask trash button") {
+        it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("subtaskRemove:") == true
+    }
+
+    @Test
+    fun aTapThatStopsAFlingOnTheHandleNeitherLiftsNorReorders() {
+        scrollFirstOfManyIntoView()
+        val before = order()
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onRoot().performTouchInput {
+                swipeUp(startY = height * 0.8f, endY = height * 0.2f, durationMillis = 80)
+            }
+            rule.mainClock.advanceTimeBy(48)
+            // The fling is still running: this down stops it and must not start a hold.
+            handle(2).performTouchInput { down(center) }
+            rule.mainClock.advanceTimeBy(ViewConfigurationDefaults.LONG_PRESS_MS + LIFT_MARGIN_MS)
+            handle(2).performTouchInput { moveBy(Offset(0f, 1f)) }
+            rule.mainClock.advanceTimeBy(100)
+            assertTrue(!isLifted(2), "a fling-stopping tap does not lift the row")
+            handle(2).performTouchInput { up() }
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+        rule.waitForIdle()
+
+        assertEquals(before, order(), "no reorder")
+    }
+
+    @Test
+    fun aSecondPointerBeforeTheHoldActivatesNeitherLiftsNorCancelsAnything() {
+        openWith("Alpha", "Bravo", "Charlie")
+
+        handle(0).performTouchInput {
+            down(0, center)
+            advanceEventTime(100)
+            down(1, center + Offset(0f, 150f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + LIFT_MARGIN_MS)
+            moveBy(0, Offset(0f, 1f))
+        }
+        rule.waitForIdle()
+        assertTrue(!isLifted(0), "no lift with a second finger down before the timeout")
+        handle(0).performTouchInput {
+            up(1)
+            up(0)
+        }
+        rule.waitForIdle()
+        assertEquals(listOf("Alpha", "Bravo", "Charlie"), order())
+
+        // Nothing is stuck: a fresh held drag still reorders.
+        dragHandle(0, rowHeightPx() * 2.2f)
+        assertEquals(listOf("Bravo", "Charlie", "Alpha"), order())
+    }
+
+    @Test
+    fun theEditorDoesNotScrollWhileARowIsHeldAndDragged() {
+        scrollFirstOfManyIntoView()
+        val before = order()
+        val density = rule.activity.resources.displayMetrics.density
+        val rowHeight = rowHeightPx()
+        // A row well inside the viewport, away from both 56 dp edge-scroll zones (the first row sits at the top edge).
+        val top = 140f * density // status bar and top bar
+        val bottom = rule.activity.bottomLimitPx().toFloat() - 80f * density // the pinned Cancel and Save row
+        val middle = (top + bottom) / 2f
+        val held = handles().fetchSemanticsNodes()
+            .map { node -> node.config[SemanticsProperties.ContentDescription].first { it.startsWith("Reorder ") }.removePrefix("Reorder ") to node.boundsInWindow.center.y }
+            .filter { (_, y) -> y in top..bottom }
+            .minByOrNull { (_, y) -> kotlin.math.abs(y - middle) }
+        assertTrue(held != null, "a handle is visible between $top and $bottom")
+        val (title, centre) = held!!
+        val edge = 56f * density + rowHeight
+        assertTrue(
+            centre - top > edge && bottom - centre > edge,
+            "$title (y $centre) is more than 56 dp plus a row from the viewport edges ($top, $bottom)",
+        )
+        val neighbour = "Item ${title.removePrefix("Item ").toInt() + 1}"
+        val neighbourY = handleOf(neighbour).windowBounds().center.y
+        val small = rowHeight * 0.3f
+
+        handleOf(title).performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + LIFT_MARGIN_MS)
+            moveBy(Offset(0f, 1f))
+        }
+        rule.waitUntil(5_000) { isLiftedRow(title) }
+        handleOf(title).performTouchInput { repeat(6) { moveBy(Offset(0f, small / 6)) } }
+        rule.waitForIdle()
+
+        assertEquals(neighbourY, handleOf(neighbour).windowBounds().center.y, "the editor did not scroll under the held drag")
+        handleOf(title).performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(before, order(), "a drag shorter than half a row keeps the order")
+    }
+
+    @Test
+    fun focusAndUndoStillWorkAfterAHeldDrag() {
+        openWith("Alpha", "Bravo", "Charlie")
+        val bravo = rule.onNode(SemanticsMatcher("Bravo field") {
+            it.config.getOrNull(SemanticsProperties.EditableText)?.text == "Bravo"
+        })
+        bravo.performClick()
+        rule.waitForIdle()
+        bravo.assertIsFocused()
+
+        dragHandle(0, rowHeightPx() * 2.2f)
+
+        assertEquals(listOf("Bravo", "Charlie", "Alpha"), order())
+        bravo.assertIsFocused()
+        assertEquals("Bravo", bravo.editableText())
+
+        rule.onAllNodes(isTrash())[0].performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("Charlie", "Alpha"), order())
+        rule.onNodeWithText(PlannerText.UNDO).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("Bravo", "Charlie", "Alpha"), order(), "Undo puts the removed row back after a held drag")
+    }
+}
+
+private const val LIFT_MARGIN_MS = 200L
+
+private object ViewConfigurationDefaults {
+    /** Longer than the platform long-press timeout (400 ms), so the clock passes it. */
+    const val LONG_PRESS_MS = 500L
 }

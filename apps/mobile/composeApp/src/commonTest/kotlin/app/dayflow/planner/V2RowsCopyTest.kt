@@ -57,6 +57,16 @@ class V2RowsCopyTest {
     }
 
     @Test
+    fun aSpokenMarkerAlwaysHasAGlyphAndMediumHasNeither() {
+        // Post-v2 smoke fixes AC2.1/AC2.3: the glyph and its one spoken label come and go together, so Medium leaves no
+        // gap and no silent glyph; High and Low are different shapes.
+        TaskPriority.entries.forEach { priority ->
+            assertEquals(PlannerText.priorityLabel(priority) == null, priorityMarkerIcon(priority) == null, "$priority")
+        }
+        kotlin.test.assertNotEquals(priorityMarkerIcon(TaskPriority.HIGH), priorityMarkerIcon(TaskPriority.LOW))
+    }
+
+    @Test
     fun aTimeThatPassedTodayIsNotPastItsPlannedDayUntilMidnight() {
         val passed = testTask("p", weekStart = thisWeek, dueDate = today, plannedTime = LocalTime(0, 1))
         assertEquals(false, compactDetail(passed, today, names)?.isOverdue ?: false, "date only (B6)")

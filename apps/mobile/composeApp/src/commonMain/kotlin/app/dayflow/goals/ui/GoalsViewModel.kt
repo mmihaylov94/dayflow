@@ -184,12 +184,13 @@ class GoalsViewModel(
     fun updateCurrent(text: String) = updateForm { it.copy(currentText = text) }
 
     /**
-     * Cancel, Back or tapping outside the form: an unchanged form (including one changed and then put back) closes at
-     * once; a changed one asks "Discard changes?" instead. Nothing happens while it saves or while the question shows.
+     * Cancel or Back on the goal editor: an unchanged form (including one changed and then put back) closes at once; a
+     * changed one asks "Discard changes?" instead. Nothing happens while it saves, while the question shows, or while the
+     * delete confirmation shows or its delete runs, so a discard question never stacks on a delete (post-v2 AC6.7).
      */
     fun requestCloseForm() {
         val form = uiState.form ?: return
-        if (form.isSaving || form.confirmingDiscard) return
+        if (form.isSaving || form.confirmingDiscard || deleteInProgress()) return
         if (form.isChanged) {
             uiState = uiState.copy(form = form.copy(confirmingDiscard = true, focus = null))
         } else {
@@ -218,14 +219,18 @@ class GoalsViewModel(
         uiState = uiState.copy(form = null, focusFormOpener = true)
     }
 
+    /** The delete confirmation shows or a delete runs: the editor's Save, Cancel and Back wait (AC6.7). */
+    private fun deleteInProgress(): Boolean = uiState.deleteConfirmation != null || uiState.isDeleting
+
     /**
      * Save (or Create): shows the errors when the input is invalid; otherwise writes. A new goal opens its details after
-     * it is stored; an edit closes the form. A storage failure keeps the form open with its values and
-     * [GoalFormState.failed], and moves focus to Save; closing it afterwards still asks while the values differ.
+     * it is stored; an edit returns to the details. Either way focus goes to the details' Edit goal (AC6.8). A storage
+     * failure keeps the form open with its values and [GoalFormState.failed], and moves focus to Save; closing it
+     * afterwards still asks while the values differ. Ignored while the delete confirmation shows or a delete runs.
      */
     fun saveForm() {
         val form = uiState.form ?: return
-        if (form.isSaving || form.confirmingDiscard) return
+        if (form.isSaving || form.confirmingDiscard || deleteInProgress()) return
         if (validateGoalDraft(form.toDraft()) is GoalValidation.Invalid) {
             uiState = uiState.copy(form = form.copy(showValidation = true, failed = false))
             return
@@ -248,6 +253,7 @@ class GoalsViewModel(
                 is GoalSaved, is GoalUnchanged -> {
                     uiState = uiState.copy(form = null)
                     if (form.goalId == null && result is GoalSaved) openGoal(result.goal.id)
+                    uiState = uiState.copy(focusFormOpener = uiState.openGoalId != null)
                 }
                 is GoalNotFound -> uiState = uiState.copy(form = null)
             }
@@ -256,10 +262,27 @@ class GoalsViewModel(
 
     // Delete
 
-    /** The details' "Delete goal": asks first. */
+    /**
+     * "Delete goal" at the top right of Edit goal (post-v2 smoke fixes AC6.6): asks first, naming the **saved** goal,
+     * never the name being edited: the open details' stored name when they show this goal, else the name the form opened
+     * with. The question is about the form's saved [GoalFormState.goalId]. Ignored for Create goal, while the form saves
+     * or asks "Discard changes?", while a delete runs, and while the question already shows (AC6.7). Without a form it
+     * asks about the open details' goal.
+     */
     fun requestDelete() {
-        val goal = (uiState.detail as? GoalDetailState.Loaded)?.detail?.summary?.goal ?: return
-        uiState = uiState.copy(deleteConfirmation = GoalDeleteConfirmation(goal.id, goal.name))
+        val state = uiState
+        if (state.isDeleting || state.deleteConfirmation != null) return
+        val loaded = (state.detail as? GoalDetailState.Loaded)?.detail?.summary?.goal
+        val form = state.form
+        val confirmation = if (form != null) {
+            val goalId = form.goalId ?: return
+            if (form.isSaving || form.confirmingDiscard) return
+            GoalDeleteConfirmation(goalId, loaded?.takeIf { it.id == goalId }?.name ?: form.initial.name)
+        } else {
+            val goal = loaded ?: return
+            GoalDeleteConfirmation(goal.id, goal.name)
+        }
+        uiState = state.copy(deleteConfirmation = confirmation)
     }
 
     fun dismissDelete() {
@@ -267,7 +290,11 @@ class GoalsViewModel(
         uiState = uiState.copy(deleteConfirmation = null)
     }
 
-    /** Deletes the confirmed goal; its tasks stay, only the links go. The list shows with "Goal deleted." */
+    /**
+     * Deletes the confirmed goal by its saved id; its tasks stay, only the links go. On success the editor of that goal,
+     * the question and its details close, the list shows with "Goal deleted." and focus goes to New goal. A failure
+     * closes only the question: the editor keeps every edit and the snackbar offers Retry.
+     */
     fun confirmDelete() {
         val confirmation = uiState.deleteConfirmation ?: return
         if (uiState.isDeleting) return
@@ -289,9 +316,17 @@ class GoalsViewModel(
                 )
                 return@launchWrite
             }
-            uiState = uiState.copy(isDeleting = false, deleteConfirmation = null)
+            // The same for a confirmed delete and for the snackbar's Retry (AC6.6, AC6.7).
+            uiState = uiState.copy(
+                isDeleting = false,
+                deleteConfirmation = null,
+                form = uiState.form?.takeUnless { it.goalId == goalId },
+            )
             if (uiState.openGoalId == goalId) closeGoal()
-            uiState = uiState.copy(message = GoalsMessage.GoalDeleted(nextMessageId()))
+            uiState = uiState.copy(
+                message = GoalsMessage.GoalDeleted(nextMessageId()),
+                focusFormOpener = uiState.form == null && uiState.openGoalId == null,
+            )
         }
     }
 
@@ -448,13 +483,19 @@ class GoalsViewModel(
     /**
      * The snackbar's action: Retry repeats a failed delete, or a failed unlink while the open goal's details still list
      * the task (re-checked, so a task linked elsewhere since is never unlinked). A failed link offers no snackbar Retry
-     * ([GoalsText.messageAction]): only the sheet can re-check it.
+     * ([GoalsText.messageAction]): only the sheet can re-check it. A delete's Retry waits while the editor saves or a
+     * delete runs (the snackbar stays tappable while the editor's own controls are off, R2 M2): nothing is written, and
+     * the failure is shown again with its Retry, so it can be retried once the save is done.
      */
     fun onMessageAction(message: GoalsMessage) {
         onMessageShown(message)
         if (message !is GoalsMessage.WriteFailed || !message.retryable) return
         when (val write = message.write) {
-            is GoalWrite.Delete -> if (!uiState.isDeleting) delete(write.goalId, write.name)
+            is GoalWrite.Delete -> if (uiState.isDeleting || uiState.form?.isSaving == true) {
+                uiState = uiState.copy(message = message.copy(id = nextMessageId()))
+            } else {
+                delete(write.goalId, write.name)
+            }
             is GoalWrite.Unlink -> {
                 val linked = (uiState.detail as? GoalDetailState.Loaded)?.detail
                     ?.takeIf { it.summary.goal.id == write.goalId }?.linkedTasks.orEmpty()
@@ -501,7 +542,7 @@ class GoalsViewModel(
 
     private inline fun updateForm(allowWhileSaving: Boolean = false, change: (GoalFormState) -> GoalFormState) {
         val form = uiState.form ?: return
-        if (form.isSaving && !allowWhileSaving) return
+        if ((form.isSaving || uiState.isDeleting) && !allowWhileSaving) return
         uiState = uiState.copy(form = change(form))
     }
 

@@ -79,6 +79,18 @@ object PlannerTestTags {
     /** A Categories row. */
     fun categoryRow(id: app.dayflow.task.CategoryId) = "categoryRow:${id.value}"
 
+    /**
+     * A Categories row's icon, tinted in the category's color; it carries [CategoryIconKey] and [CategoryColorKey]
+     * (post-v2 smoke fixes AC3.4).
+     */
+    fun categoryRowIcon(id: app.dayflow.task.CategoryId) = "categoryRowIcon:${id.value}"
+
+    /**
+     * The landing slot a dragged category will drop into (post-v2 smoke fixes AC4.1): the dashed slot with the
+     * insertion line along its top edge, shown only while a category is dragged, at the dragged row's preview position.
+     */
+    const val CATEGORY_DROP_SLOT = "categoryDropSlot"
+
     /** The Delete dialog's "The items using this category changed" notice (F001). */
     const val CATEGORY_IMPACT_CHANGED = "categoryImpactChanged"
 
@@ -105,7 +117,34 @@ object PlannerTestTags {
 
     /** A date calendar day button. */
     fun dateDay(date: LocalDate) = "dateDay:$date"
+
+    /**
+     * A row's priority glyph (post-v2 smoke fixes): the amber triangle (High) or the blue double chevron (Low), spoken
+     * "High priority" or "Low priority"; Medium has no node. It carries [PriorityGlyphKey].
+     */
+    const val PRIORITY_MARKER = "priorityMarker"
+
+    /** An editor's top-bar trash ([TopBarDeleteAction]): "Delete task" in the task editor (post-v2 smoke fixes). */
+    const val EDITOR_DELETE = "editorDelete"
 }
+
+/**
+ * The priority glyph a node draws ("high" or "low", [app.dayflow.task.TaskPriority.id]), for tests only, like
+ * [CategoryIconKey].
+ */
+val PriorityGlyphKey = SemanticsPropertyKey<String>("PriorityGlyphKey")
+
+/** Sets [PriorityGlyphKey]. */
+var SemanticsPropertyReceiver.priorityGlyphKey by PriorityGlyphKey
+
+/**
+ * The category color a category icon is tinted with ([app.dayflow.task.CategoryColor.key], Plum for an unknown key),
+ * for tests only (post-v2 smoke fixes, AC3.4).
+ */
+val CategoryColorKey = SemanticsPropertyKey<String>("CategoryColorKey")
+
+/** Sets [CategoryColorKey]. */
+var SemanticsPropertyReceiver.categoryColorKey by CategoryColorKey
 
 /**
  * The key of the category icon a node draws ([app.dayflow.task.CategoryIcon.key]), for tests only: accessibility

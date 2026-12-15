@@ -58,9 +58,31 @@ class PlannerIconsTest {
             PlannerIcons.ContentCopy,
             PlannerIcons.NorthEast,
             PlannerIcons.DragIndicator,
+            PlannerIcons.PriorityHigh,
+            PlannerIcons.PriorityLow,
         ).forEach {
             assertEquals(24.dp, it.defaultWidth, "${it.name} width")
             assertEquals(24.dp, it.defaultHeight, "${it.name} height")
         }
+    }
+
+    /** AC2.1, AC2.2 (post-v2 smoke fixes): the two priority glyphs are the prototype's shapes and differ from each other. */
+    @Test
+    fun priorityGlyphsAreThePrototypeShapes() {
+        fun shape(icon: androidx.compose.ui.graphics.vector.ImageVector) =
+            icon.root.filterIsInstance<VectorPath>().map { it.pathData }
+        assertEquals(
+            androidx.compose.ui.graphics.vector.addPathNodes(
+                "M12,5.99L19.53,19H4.47L12,5.99M12,2L1,21h22L12,2zM13,16h-2v2h2v-2zM13,10h-2v4h2v-4z",
+            ),
+            shape(PlannerIcons.PriorityHigh).single(),
+        )
+        assertEquals(
+            androidx.compose.ui.graphics.vector.addPathNodes(
+                "M18,6.41L16.59,5L12,9.58L7.41,5L6,6.41l6,6L18,6.41zM18,13l-1.41,-1.41L12,16.17l-4.59,-4.58L6,13l6,6L18,13z",
+            ),
+            shape(PlannerIcons.PriorityLow).single(),
+        )
+        assertTrue(shape(PlannerIcons.PriorityHigh) != shape(PlannerIcons.PriorityLow))
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -29,17 +30,23 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.sign
+import kotlinx.coroutines.flow.collectLatest
 
 // Planner gestures (AC-TF45 to AC-TF55, D-70 to D-72). Every gesture is decided once at release, one period at most;
 // there is no fling or velocity behaviour. A drag is horizontal once it crosses the platform touch slop with
@@ -364,7 +371,8 @@ internal fun Modifier.longPressArbiter(latch: LongPressLatch): Modifier = compos
 }
 
 /**
- * An editor subtask's reorder handle gesture (AC-TA30, AC-TA36): a drag on the handle starts once it crosses the touch
+ * A Categories row's reorder handle gesture (AC-CS5, post-v2 smoke fixes AC4, AC5.6; editor subtasks use
+ * [heldReorderHandle] instead): a drag on the handle starts once it crosses the touch
  * slop, in any direction, with no extra delay; [onStart] then gets the down's y in the root and every later move's
  * pointer y in the root goes to [onDrag], consuming it. Root positions are the finger's real ones, unaffected by the row
  * moving or lifting under it. Lifting calls [onDrop]. A second pointer (on the handle or
@@ -438,6 +446,224 @@ internal fun Modifier.reorderHandle(
             }
         }
     }
+}
+
+/** What a held-reorder handle does with the gesture so far ([heldReorderStep]). */
+internal enum class HeldReorderStep {
+    /** Still within the slop and before the timeout: keep waiting, consuming nothing. */
+    Wait,
+
+    /** The finger crossed the touch slop before the timeout: the gesture belongs to scrolling; nothing was consumed. */
+    YieldToScroll,
+
+    /** The long-press timeout passed within the slop: the row lifts and the drag reorders. */
+    Activate,
+
+    /** A down another node already consumed (a tap that stops a fling), a release before the timeout, or a change
+     * another node consumed: no hold for this gesture. */
+    Ignore,
+}
+
+/**
+ * The held-reorder decision (post-v2 smoke fixes AC5.1, AC5.2) for a gesture that went down [elapsedMs] ago and has
+ * travelled [travel] from the down. A consumed down or change and a release before activation are [HeldReorderStep.Ignore];
+ * travel of at least [slop] on either axis is [HeldReorderStep.YieldToScroll] (a move past the slop is handled as it
+ * arrives, before the timer, so it wins over an elapsed timeout); otherwise [timeoutMs] elapsed is
+ * [HeldReorderStep.Activate] and anything less is [HeldReorderStep.Wait].
+ */
+internal fun heldReorderStep(
+    elapsedMs: Long,
+    timeoutMs: Long,
+    travel: Offset,
+    slop: Float,
+    downConsumed: Boolean,
+    released: Boolean,
+): HeldReorderStep = when {
+    downConsumed || released -> HeldReorderStep.Ignore
+    max(abs(travel.x), abs(travel.y)) >= slop -> HeldReorderStep.YieldToScroll
+    elapsedMs >= timeoutMs -> HeldReorderStep.Activate
+    else -> HeldReorderStep.Wait
+}
+
+/**
+ * Whether a reorder row is lifted (held and activated, or being dragged), set on its handle. Read by tests only; it is
+ * not exposed to accessibility services (the lift is announced instead).
+ */
+val ReorderLifted: SemanticsPropertyKey<Boolean> = SemanticsPropertyKey("ReorderLifted")
+
+/** Sets [ReorderLifted]. */
+var SemanticsPropertyReceiver.reorderLifted by ReorderLifted
+
+/**
+ * An editor subtask's held reorder handle (post-v2 smoke fixes AC5.1 to AC5.3; AC-TA30, AC-TA36):
+ * - the down is read in the Final pass, so a down another node consumed (a tap that stops a fling) starts nothing;
+ * - until the platform long-press timeout (`viewConfiguration.longPressTimeoutMillis`) nothing is consumed: crossing
+ *   the touch slop first, a release, a consumed change or a second pointer ends this gesture's hold, and a drag is left
+ *   to the editor's scrolling;
+ * - on the timeout within the slop the hold activates: only now does the gesture take its [ShortcutGestureGuard] entry
+ *   ([beginShortcut]); it gives haptic feedback, [onStart] gets the finger's y in the root, and from then on every
+ *   change is consumed in the Main pass (so the editor does not scroll with it) and each move's root y goes to [onDrag];
+ * - lifting calls [onDrop]. After activation, a second pointer, a cancelled pointer or leaving the composition calls
+ *   [onCancel], and the rest of the gesture is inert until every pointer lifts.
+ * While [enabled] is false nothing is detected.
+ */
+internal fun Modifier.heldReorderHandle(
+    enabled: Boolean,
+    onStart: (rootY: Float) -> Unit,
+    onDrag: (rootY: Float) -> Unit,
+    onDrop: () -> Unit,
+    onCancel: () -> Unit,
+): Modifier = composed {
+    val currentOnStart by rememberUpdatedState(onStart)
+    val currentOnDrag by rememberUpdatedState(onDrag)
+    val currentOnDrop by rememberUpdatedState(onDrop)
+    val currentOnCancel by rememberUpdatedState(onCancel)
+    val placement = remember { Placement() }
+    val guard = LocalShortcutGestureGuard.current
+    val haptic = LocalHapticFeedback.current
+    onPlaced { placement.coordinates = it }.pointerInput(enabled, guard) {
+        if (!enabled) return@pointerInput
+        awaitEachGesture {
+            // The Final pass: every other node has seen the down, so a fling-stopping consumption shows here.
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+            val timeout = viewConfiguration.longPressTimeoutMillis
+            val slop = viewConfiguration.touchSlop
+            if (heldReorderStep(0, timeout, Offset.Zero, slop, down.isConsumed, released = false) == HeldReorderStep.Ignore) {
+                return@awaitEachGesture
+            }
+            if (currentEvent.changes.any { it.id != down.id && it.pressed } || guard?.cancelled == true) {
+                return@awaitEachGesture
+            }
+            var position = down.position
+            // True: activate now; false: no hold for this gesture. Null: the timeout passed while waiting.
+            val waited: Boolean? = withTimeoutOrNull(timeout) {
+                var decided: Boolean? = null
+                while (decided == null) {
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    val change = event.changes.firstOrNull { it.id == down.id }
+                    decided = if (change == null || interrupted(event, down.id, guard)) {
+                        false
+                    } else {
+                        val step = heldReorderStep(
+                            elapsedMs = change.uptimeMillis - down.uptimeMillis,
+                            timeoutMs = timeout,
+                            travel = change.position - down.position,
+                            slop = slop,
+                            downConsumed = change.isConsumed,
+                            released = !change.pressed,
+                        )
+                        when (step) {
+                            HeldReorderStep.Wait -> {
+                                position = change.position
+                                null
+                            }
+                            HeldReorderStep.Activate -> {
+                                position = change.position
+                                true
+                            }
+                            HeldReorderStep.YieldToScroll, HeldReorderStep.Ignore -> false
+                        }
+                    }
+                }
+                decided
+            }
+            if (waited == false) return@awaitEachGesture
+            val shortcut = beginShortcut(down.id, guard) { currentOnCancel() } ?: return@awaitEachGesture
+            var dragging = true
+            try {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                currentOnStart(placement.rootY(position))
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    if (interrupted(event, down.id, guard)) {
+                        dragging = false
+                        currentOnCancel()
+                        absorbRest(event)
+                        return@awaitEachGesture
+                    }
+                    val change = event.changes.firstOrNull { it.id == down.id }
+                    if (change == null || (!change.pressed && change.isConsumed)) {
+                        dragging = false
+                        currentOnCancel()
+                        return@awaitEachGesture
+                    }
+                    if (!change.pressed) {
+                        change.consume()
+                        dragging = false
+                        currentOnDrop()
+                        return@awaitEachGesture
+                    }
+                    // Read before consuming: a consumed change reports no position change (repair DF2).
+                    val moved = change.positionChanged()
+                    change.consume()
+                    if (moved) currentOnDrag(placement.rootY(change.position))
+                }
+            } finally {
+                if (dragging) currentOnCancel()
+                shortcut.end()
+            }
+        }
+    }
+}
+
+/**
+ * The auto-scroll step (px per frame) for a dragged row whose finger is at [y] in a viewport from [top] to [bottom]
+ * (all in the root): within [edge] of either end it scrolls that way, faster the closer to the end, up to [maxStep];
+ * elsewhere 0 (post-v2 smoke fixes AC4.3, AC4.7; AC-TA34).
+ */
+internal fun edgeScrollStep(y: Float, top: Float, bottom: Float, edge: Float, maxStep: Float): Float = when {
+    bottom <= top -> 0f
+    y < top + edge -> -maxStep * ((top + edge - y) / edge).coerceIn(0f, 1f)
+    y > bottom - edge -> maxStep * ((y - bottom + edge) / edge).coerceIn(0f, 1f)
+    else -> 0f
+}
+
+/**
+ * Runs a dragged row's edge auto-scroll for as long as the drag lasts (the caller's effect), without keeping Compose
+ * busy (repair DF1, DF2): it watches [step] (read from snapshot state: the finger and the viewport) and runs a frame
+ * loop only while the step is not 0. Each frame it calls [scrollBy] with the step; the loop ends once the finger leaves
+ * the edge zone or the content cannot scroll further that way (until the step changes direction or the finger
+ * re-enters). [ready] false skips a frame without scrolling (a layout that has not caught up yet). With no frame loop
+ * running nothing awaits a frame, so a still finger leaves Compose idle.
+ */
+internal suspend fun runEdgeAutoScroll(step: () -> Float, ready: () -> Boolean = { true }, scrollBy: suspend (Float) -> Float) {
+    snapshotFlow { step().sign }.collectLatest { direction ->
+        if (direction == 0f) return@collectLatest
+        while (true) {
+            withFrameNanos { }
+            val delta = step()
+            if (delta == 0f) break
+            if (!ready()) continue
+            if (scrollBy(delta) == 0f) break
+        }
+    }
+}
+
+/**
+ * One visible slot of a reorderable list as measured: list [index], [top] (px, in the list's measured offset space,
+ * such as `LazyListItemInfo.offset`) and [size] (px).
+ */
+internal data class SlotBounds(val index: Int, val top: Int, val size: Int)
+
+/**
+ * Where a dragged row at [draggedIndex] belongs while its centre is at [draggedCenterY] (post-v2 smoke fixes AC4.1,
+ * AC4.3): it passes a neighbour once its centre reaches that neighbour's midpoint, one neighbour after another, but
+ * only across slots in [visible] (the measured, visible slots, contiguous by index). It never passes a slot that is
+ * not measured, so a row is never moved past unseen rows; with no move it stays at [draggedIndex].
+ */
+internal fun previewTargetIndex(draggedIndex: Int, draggedCenterY: Float, visible: List<SlotBounds>): Int {
+    val byIndex = visible.associateBy { it.index }
+    var target = draggedIndex
+    while (true) {
+        val next = byIndex[target + 1] ?: break
+        if (draggedCenterY >= next.top + next.size / 2f) target += 1 else break
+    }
+    if (target != draggedIndex) return target
+    while (true) {
+        val previous = byIndex[target - 1] ?: break
+        if (draggedCenterY <= previous.top + previous.size / 2f) target -= 1 else break
+    }
+    return target
 }
 
 /**

@@ -14,15 +14,28 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 
 /**
- * Format versions (D-146, AC-BR7, AC-BR9): version 1 files decode with their frozen classes and upgrade explicitly;
- * version 2 files must carry every section and key; versions 0 and 3 are unsupported.
+ * Format versions (D-146, AC-BR7, AC-BR9; post-v2 smoke fixes AC3.6, AC3.7): version 1 and 2 files decode with their
+ * own frozen classes, are checked for their own digest and counts, and upgrade explicitly (every category Plum);
+ * version 3 files must carry every section and key; versions 0 and 4 are unsupported.
  */
 class BackupVersionTest {
     private fun decode(bytes: ByteArray) = BackupCodec.decode(bytes, FakeDigest)
 
     private fun problemOf(bytes: ByteArray) = assertIs<BackupDecodeResult.Failed>(decode(bytes)).problem
 
-    private val v2File = BackupCodec.encode(populatedSnapshot(), testMetadata, FakeDigest)
+    private val v3File = BackupCodec.encode(populatedSnapshot(), testMetadata, FakeDigest)
+
+    /** A version 2 file with [snapshot]'s version 2 content: every category without its color, schema 13. */
+    private fun v2FileOf(snapshot: BackupSnapshot): ByteArray {
+        val envelope = envelopeOf(BackupCodec.encode(snapshot, testMetadata, FakeDigest))
+        val sections = payloadOf(envelope).getValue("sections").jsonObject
+        val categories = JsonArray(sections.getValue("categories").jsonArray.map { JsonObject(it.jsonObject - "color") })
+        return fileOf(
+            withPayload(envelope, JsonObject(mapOf("sections" to sections.with("categories", categories))))
+                .with("formatVersion", JsonPrimitive(2))
+                .with("roomSchemaVersion", JsonPrimitive(13)),
+        )
+    }
 
     /** A version 1 file with [snapshot]'s version 1 content (no new sections, no goal ids). */
     private fun v1FileOf(snapshot: BackupSnapshot): ByteArray {
@@ -83,9 +96,64 @@ class BackupVersionTest {
         assertEquals(BackupProblem.InvalidContent("goals", "sections.goals: unknown key"), problem)
     }
 
+    /** AC3.6: a version 2 file decodes with its frozen classes and every category gets Plum; nothing else changes. */
+    @Test
+    fun aVersion2FileUpgradesWithPlumOnEveryCategory() {
+        val decoded = assertIs<BackupDecodeResult.Decoded>(decode(v2FileOf(populatedSnapshot())))
+        assertEquals(2, decoded.metadata.formatVersion)
+        assertEquals(13, decoded.metadata.roomSchemaVersion)
+        val expected = populatedSnapshot()
+        assertEquals(expected.copy(categories = expected.categories.map { it.copy(color = "plum") }), decoded.snapshot)
+        assertTrue(decoded.snapshot.categories.all { it.color == "plum" }, "the teal of the source is not in a version 2 file")
+        assertIs<BackupValidation.Valid>(validateBackup(decoded.snapshot))
+    }
+
+    /** AC3.7: version 2 is strict: a version 3 key (a category color) in it is an unknown key. */
+    @Test
+    fun aVersion2FileWithAColorKeyIsRejected() {
+        val envelope = envelopeOf(v2FileOf(populatedSnapshot()))
+        val payload = payloadOf(envelope)
+        val sections = payload.getValue("sections").jsonObject
+        val categories = sections.getValue("categories").jsonArray
+        val colored = JsonArray(listOf(categories[0].jsonObject.with("color", JsonPrimitive("plum"))) + categories.drop(1))
+        val problem = problemOf(fileOf(withPayload(envelope, payload.with("sections", sections.with("categories", colored)))))
+        assertEquals(BackupProblem.InvalidContent("categories", "sections.categories.[0].color: unknown key"), problem)
+    }
+
+    /** AC3.7: a version 3 file without colors (a version 2 payload relabelled) is refused, not upgraded. */
+    @Test
+    fun aVersion3FileWithoutColorsIsRejected() {
+        val relabelled = envelopeOf(v2FileOf(populatedSnapshot())).with("formatVersion", JsonPrimitive(3))
+        assertEquals(
+            BackupProblem.InvalidContent("categories", "sections.categories.[0].color: missing key"),
+            problemOf(fileOf(relabelled)),
+        )
+    }
+
+    /** AC3.6: a version 2 file's digest and counts are checked on its own sections, before the upgrade. */
+    @Test
+    fun aVersion2FilesDigestAndCountsAreCheckedBeforeTheUpgrade() {
+        val envelope = envelopeOf(v2FileOf(populatedSnapshot()))
+        val counts = envelope.getValue("counts").jsonObject
+        assertEquals(BackupFileCountsKeys, counts.keys.toList(), "the version 2 counts are the frozen ones")
+        assertEquals(
+            BackupProblem.IntegrityMismatch,
+            problemOf(fileOf(envelope.with("counts", counts.with("categories", JsonPrimitive(6))))),
+        )
+        val payload = (envelope.getValue("payload") as JsonPrimitive).content
+        assertEquals(
+            BackupProblem.IntegrityMismatch,
+            problemOf(fileOf(envelope.with("payload", JsonPrimitive(payload.replace("Работа", "Работи"))))),
+        )
+        assertEquals(
+            BackupProblem.InvalidContent("envelope", "counts.extra: unknown key"),
+            problemOf(fileOf(envelope.with("counts", counts.with("extra", JsonPrimitive(0))))),
+        )
+    }
+
     @Test
     fun aVersion2FileMissingANewSectionOrKeyIsRejected() {
-        val envelope = envelopeOf(v2File)
+        val envelope = envelopeOf(v2FileOf(populatedSnapshot()))
         val payload = payloadOf(envelope)
         val sections = payload.getValue("sections").jsonObject
         listOf("categories", "collapsedCategories", "appPreferences", "goals").forEach { section ->
@@ -100,28 +168,39 @@ class BackupVersionTest {
 
     @Test
     fun derivedKeysAreNotWritten() {
-        val sections = payloadOf(envelopeOf(v2File)).getValue("sections").jsonObject
+        val sections = payloadOf(envelopeOf(v3File)).getValue("sections").jsonObject
         assertTrue(sections.getValue("tasks").jsonArray.none { "titleKey" in it.jsonObject || "notesKey" in it.jsonObject })
         assertTrue(sections.getValue("categories").jsonArray.none { "nameKey" in it.jsonObject })
         assertTrue(sections.getValue("taskChecklistItems").jsonArray.none { "titleKey" in it.jsonObject })
     }
 
     @Test
-    fun versions0And3AreUnsupported() {
-        val envelope = envelopeOf(v2File)
+    fun versions0And4AreUnsupported() {
+        val envelope = envelopeOf(v3File)
+        assertEquals(3, BackupFormat.VERSION)
+        assertEquals(1, BackupFormat.MIN_READ_VERSION)
         assertEquals(
             BackupProblem.UnsupportedVersion(0, newer = false),
             problemOf(fileOf(envelope.with("formatVersion", JsonPrimitive(0)))),
         )
         assertEquals(
-            BackupProblem.UnsupportedVersion(3, newer = true),
-            problemOf(fileOf(envelope.with("formatVersion", JsonPrimitive(3)))),
+            BackupProblem.UnsupportedVersion(4, newer = true),
+            problemOf(fileOf(envelope.with("formatVersion", JsonPrimitive(4)))),
+        )
+    }
+
+    private companion object {
+        /** The version 2 envelope count keys, in order (as written on schema 13). */
+        val BackupFileCountsKeys = listOf(
+            "tasks", "taskSeries", "taskChecklistItems", "seriesChecklistItems", "lists", "listItems",
+            "legacyChecklistTrips", "legacyChecklistTripItems", "editorDraft", "editorDraftItems",
+            "editorDraftRemovedItems", "reminderDelivery", "categories", "collapsedCategories", "appPreferences", "goals",
         )
     }
 
     @Test
     fun goalAmountsAreWholeHundredthsInTheFile() {
-        val goals = payloadOf(envelopeOf(v2File)).getValue("sections").jsonObject.getValue("goals").jsonArray
+        val goals = payloadOf(envelopeOf(v3File)).getValue("sections").jsonObject.getValue("goals").jsonArray
         val numeric = goals.first { it.jsonObject["kind"] == JsonPrimitive("numeric") }.jsonObject
         assertEquals(JsonPrimitive(450), numeric["currentHundredths"])
         assertEquals(JsonPrimitive(5_000), numeric["targetHundredths"])

@@ -2,6 +2,8 @@ package app.dayflow.backup
 
 import app.dayflow.backup.v1.BackupFileCountsV1
 import app.dayflow.backup.v1.BackupSnapshotV1
+import app.dayflow.backup.v2.BackupFileCountsV2
+import app.dayflow.backup.v2.BackupSnapshotV2
 import kotlin.time.Instant
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -31,8 +33,10 @@ sealed interface BackupDecodeResult {
  * ([BackupProblem.UnsupportedVersion]); the envelope's exact keys and types; the payload SHA-256
  * ([BackupProblem.IntegrityMismatch]); the payload's exact sections, keys and JSON types ([BackupProblem.InvalidContent]);
  * and the envelope counts ([BackupProblem.IntegrityMismatch]). Each version has its own strict classes: a version 1 file
- * is decoded with the frozen `backup/v1` classes and upgraded ([upgradeV1]); a version 2 file with the current ones.
- * It does not check relationships: [validateBackup] does.
+ * is decoded with the frozen `backup/v1` classes and upgraded ([upgradeV1]); a version 2 file with the frozen
+ * `backup/v2` classes and upgraded ([upgradeV2], every category Plum); a version 3 file with the current ones. The
+ * digest and counts are always checked on the file's own sections, before any upgrade. It does not check
+ * relationships: [validateBackup] does.
  */
 object BackupCodec {
     /** Strict (M2): unknown keys, unquoted strings and special values are rejected; nulls and defaults are written. */
@@ -55,7 +59,7 @@ object BackupCodec {
 
     /** The file bytes (UTF-8, no BOM) for [snapshot] with [metadata], whose version and flag are written as given. */
     fun encode(snapshot: BackupSnapshot, metadata: BackupMetadata, digest: BackupDigest): ByteArray {
-        val payload = json.encodeToString(V2_PAYLOAD, BackupPayload(snapshot))
+        val payload = json.encodeToString(CURRENT_PAYLOAD, BackupPayload(snapshot))
         val envelope = BackupEnvelope(
             format = BackupFormat.ID,
             formatVersion = metadata.formatVersion,
@@ -67,7 +71,7 @@ object BackupCodec {
             payloadSha256 = digest.sha256Hex(payload.encodeToByteArray()),
             payload = payload,
         )
-        return envelopeJson.encodeToString(V2_ENVELOPE, envelope).encodeToByteArray()
+        return envelopeJson.encodeToString(CURRENT_ENVELOPE, envelope).encodeToByteArray()
     }
 
     /** Decodes [bytes]; see the class for the checks and their order. */
@@ -94,12 +98,17 @@ object BackupCodec {
             return failed(BackupProblem.UnsupportedVersion(version, newer = false))
         }
 
-        return if (version == 1) {
-            decodeVersion(root, digest, V1_ENVELOPE, V1_PAYLOAD, BackupFileCountsV1::of) { snapshot, createdAt ->
+        // Each older version is decoded, digest- and count-checked with its own frozen classes, then upgraded.
+        return when (version) {
+            1 -> decodeVersion(root, digest, V1_ENVELOPE, V1_PAYLOAD, BackupFileCountsV1::of) { snapshot, createdAt ->
                 upgradeV1(snapshot, createdAt)
             }
-        } else {
-            decodeVersion(root, digest, V2_ENVELOPE, V2_PAYLOAD, BackupFileCounts::of) { snapshot, _ -> snapshot }
+            2 -> decodeVersion(root, digest, V2_ENVELOPE, V2_PAYLOAD, BackupFileCountsV2::of) { snapshot, _ ->
+                upgradeV2(snapshot)
+            }
+            else -> decodeVersion(root, digest, CURRENT_ENVELOPE, CURRENT_PAYLOAD, BackupFileCounts::of) { snapshot, _ ->
+                snapshot
+            }
         }
     }
 
@@ -170,8 +179,11 @@ object BackupCodec {
     private const val PAYLOAD = "payload"
     private const val SECTIONS = "sections"
 
-    private val V2_ENVELOPE = BackupEnvelope.serializer(BackupFileCounts.serializer())
-    private val V2_PAYLOAD = BackupPayload.serializer(BackupSnapshot.serializer())
+    /** The format [BackupFormat.VERSION] (3) classes: the only ones [encode] writes. */
+    private val CURRENT_ENVELOPE = BackupEnvelope.serializer(BackupFileCounts.serializer())
+    private val CURRENT_PAYLOAD = BackupPayload.serializer(BackupSnapshot.serializer())
+    private val V2_ENVELOPE = BackupEnvelope.serializer(BackupFileCountsV2.serializer())
+    private val V2_PAYLOAD = BackupPayload.serializer(BackupSnapshotV2.serializer())
     private val V1_ENVELOPE = BackupEnvelope.serializer(BackupFileCountsV1.serializer())
     private val V1_PAYLOAD = BackupPayload.serializer(BackupSnapshotV1.serializer())
 }
@@ -196,7 +208,10 @@ internal data class BackupEnvelope<C>(
 @Serializable
 internal data class EnvelopeApp(val versionName: String, val versionCode: Long)
 
-/** Row counts per section (format version 2), cross-checked against the decoded payload. */
+/**
+ * Row counts per section (format version 3), cross-checked against the decoded payload. The same shape as the frozen
+ * `BackupFileCountsV2`, deliberately not shared, so a later change here never alters how a version 2 file is checked.
+ */
 @Serializable
 internal data class BackupFileCounts(
     val tasks: Int,

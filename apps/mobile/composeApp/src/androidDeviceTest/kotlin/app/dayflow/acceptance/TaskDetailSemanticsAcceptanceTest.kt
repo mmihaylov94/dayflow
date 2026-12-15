@@ -13,6 +13,8 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -25,15 +27,21 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.dayflow.planner.CategoryColorKey
 import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
+import app.dayflow.planner.PriorityGlyphKey
+import app.dayflow.task.CategoryColor
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskPriority
+import app.dayflow.testing.FakeCategoryOperations
 import app.dayflow.testing.FakeTaskOperations
+import app.dayflow.testing.TestCategories
 import app.dayflow.testing.testChecklistItem
 import app.dayflow.testing.testTask
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -187,5 +195,54 @@ class TaskDetailSemanticsAcceptanceTest {
                 rule.onNodeWithContentDescription(PlannerText.BACK).performClick()
                 rule.waitForIdle()
             }
+    }
+
+    /** Post-v2 smoke fixes AC2.6: the details line keeps its text and High and Low are led by the rows' glyph. */
+    @Test
+    fun theHighAndLowPriorityLinesCarryTheGlyphAndMediumDoesNot() {
+        val fake = FakeTaskOperations().apply {
+            seed(
+                testTask("hi", title = "High task", weekStart = week, priority = TaskPriority.HIGH),
+                testTask("mid", title = "Medium task", weekStart = week),
+                testTask("lo", title = "Low task", weekStart = week, priority = TaskPriority.LOW),
+            )
+        }
+        rule.startApp(fake)
+        rule.waitForIdle()
+        listOf("High task" to TaskPriority.HIGH, "Medium task" to TaskPriority.MEDIUM, "Low task" to TaskPriority.LOW)
+            .forEach { (title, priority) ->
+                openDetails(title)
+                rule.onNodeWithTag(PlannerTestTags.DETAIL_PRIORITY).assertTextEquals(PlannerText.priorityDetail(priority))
+                val glyphs = rule.onAllNodes(
+                    SemanticsMatcher.keyIsDefined(PriorityGlyphKey) and hasAnyAncestor(hasTestTag(PlannerTestTags.DETAIL_PRIORITY)),
+                    useUnmergedTree = true,
+                ).fetchSemanticsNodes().map { it.config[PriorityGlyphKey] }
+                assertEquals(if (priority == TaskPriority.MEDIUM) emptyList() else listOf(priority.id), glyphs, "$title's glyph")
+                rule.onNodeWithContentDescription(PlannerText.BACK).performClick()
+                rule.waitForIdle()
+            }
+    }
+
+    /** Post-v2 smoke fixes AC3.4: the details page draws the task's category icon in the category's color. */
+    @Test
+    fun theDetailsCategoryIconCarriesTheCategoryColor() {
+        val fake = FakeTaskOperations().apply {
+            seed(testTask("pack", title = "Pack bag", category = TestCategories.WORK_TASKS, weekStart = week))
+        }
+        val categories = FakeCategoryOperations(
+            listOf(
+                TestCategories.WORK_TASKS.copy(colorKey = CategoryColor.BLUE.key),
+                *TestCategories.all.drop(1).toTypedArray(),
+            ),
+            tasks = fake,
+        )
+        rule.startApp(fake, categories)
+        rule.waitForIdle()
+
+        openDetails("Pack bag")
+
+        val keys = rule.onAllNodes(SemanticsMatcher.keyIsDefined(CategoryColorKey), useUnmergedTree = true)
+            .fetchSemanticsNodes().map { it.config[CategoryColorKey] }
+        assertTrue(CategoryColor.BLUE.key in keys, "the details icon is blue: $keys")
     }
 }

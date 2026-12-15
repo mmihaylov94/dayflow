@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
@@ -25,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.dayflow.task.Category
 import app.dayflow.task.CategoryId
+import app.dayflow.theme.CategoryGlyph
 
 /**
  * The Add task button's category chooser: one button per catalog category in [categories] (position order), each with
@@ -75,10 +75,11 @@ internal fun CategoryChooserSheet(
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = PlannerIcons.forCategory(category.icon),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // The category icon in its colour (AC3.4); decorative, the name is read.
+                    CategoryGlyph(
+                        icon = category.icon,
+                        color = category.color,
+                        modifier = Modifier.semantics { categoryColorKey = category.color.key },
                     )
                     Text(
                         text = category.name,

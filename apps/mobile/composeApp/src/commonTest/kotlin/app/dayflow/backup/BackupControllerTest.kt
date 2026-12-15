@@ -112,7 +112,7 @@ class BackupControllerTest {
         assertEquals(BackupAppVersion("2.0", 20), decoded.metadata.appVersion)
         assertEquals(11, decoded.metadata.roomSchemaVersion)
         assertFalse(decoded.metadata.provisional)
-        assertEquals(2, decoded.metadata.formatVersion)
+        assertEquals(BackupFormat.VERSION, decoded.metadata.formatVersion)
         assertEquals(3, outcome.summary.counts.tasks)
         assertEquals(io.files.getValue(target.value).size, outcome.bytes)
     }

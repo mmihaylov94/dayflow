@@ -41,7 +41,7 @@ class BackupCodecTest {
             envelope.keys.toList(),
         )
         assertEquals(JsonPrimitive(BackupFormat.ID), envelope["format"])
-        assertEquals(JsonPrimitive(2), envelope["formatVersion"])
+        assertEquals(JsonPrimitive(3), envelope["formatVersion"])
         assertEquals(JsonPrimitive(false), envelope["provisional"])
         assertEquals(JsonPrimitive("2026-12-13T10:15:00Z"), envelope["createdAt"])
         val payload = (envelope.getValue("payload") as JsonPrimitive).content
@@ -78,7 +78,7 @@ class BackupCodecTest {
     @Test
     fun brokenJsonThatLooksCompleteIsCorrupt() {
         val text = file.decodeToString()
-        val broken = text.replaceFirst("\"formatVersion\": 2", "\"formatVersion\": 2,,")
+        val broken = text.replaceFirst("\"formatVersion\": 3", "\"formatVersion\": 3,,")
         assertEquals(BackupProblem.Corrupt, problemOf(broken.encodeToByteArray()))
     }
 
@@ -100,8 +100,8 @@ class BackupCodecTest {
 
     @Test
     fun aNewerVersionIsUnsupportedEvenWithUnknownKeys() {
-        val newer = envelopeOf(file).with("formatVersion", JsonPrimitive(3)).with("tags", JsonArray(emptyList()))
-        assertEquals(BackupProblem.UnsupportedVersion(3, newer = true), problemOf(fileOf(newer)))
+        val newer = envelopeOf(file).with("formatVersion", JsonPrimitive(4)).with("tags", JsonArray(emptyList()))
+        assertEquals(BackupProblem.UnsupportedVersion(4, newer = true), problemOf(fileOf(newer)))
     }
 
     @Test
@@ -272,6 +272,51 @@ class BackupCodecTest {
         val edited = sections.with("lists", JsonArray(listOf(lists[0].jsonObject.with("color", JsonPrimitive("red")))))
         val problem = problemOf(fileOf(withPayload(envelope, payload.with("sections", edited))))
         assertEquals(BackupProblem.InvalidContent("lists", "sections.lists.[0].color: unknown key"), problem)
+    }
+
+    /** AC3.6: version 3 writes `color` on every category and reads it back exactly. */
+    @Test
+    fun everyCategoryCarriesItsColorKey() {
+        val categories = payloadOf(envelopeOf(file)).getValue("sections").jsonObject.getValue("categories").jsonArray
+        assertEquals(
+            populatedSnapshot().categories.map { JsonPrimitive(it.color) },
+            categories.map { it.jsonObject.getValue("color") },
+        )
+        assertEquals(JsonPrimitive("teal"), categories.last().jsonObject["color"])
+        val decoded = assertIs<BackupDecodeResult.Decoded>(decode(file)).snapshot
+        assertEquals(listOf("plum", "plum", "plum", "plum", "plum", "plum", "teal"), decoded.categories.map { it.color })
+    }
+
+    /** AC3.7: a missing, null or non-string `color` in version 3 is invalid content in the categories section. */
+    @Test
+    fun aMissingOrNonStringColorIsInvalidContent() {
+        val envelope = envelopeOf(file)
+        val payload = payloadOf(envelope)
+        val sections = payload.getValue("sections").jsonObject
+        val categories = sections.getValue("categories").jsonArray
+        val row = categories[0].jsonObject
+        listOf(
+            row.without("color") to "sections.categories.[0].color: missing key",
+            row.with("color", JsonNull) to "sections.categories.[0].color: a value other than null is required",
+            row.with("color", JsonPrimitive(3)) to "sections.categories.[0].color: a string is required",
+            row.with("color", JsonArray(emptyList())) to "sections.categories.[0].color: a string is required",
+        ).forEach { (edited, detail) ->
+            val withRow = sections.with("categories", JsonArray(listOf(edited) + categories.drop(1)))
+            val problem = problemOf(fileOf(withPayload(envelope, payload.with("sections", withRow))))
+            assertEquals(BackupProblem.InvalidContent("categories", detail), problem)
+        }
+    }
+
+    /** Q1, AC3.7, AC3.10: a well-typed color key that is not one of the eight decodes, validates and is kept as is. */
+    @Test
+    fun aWellTypedUnknownColorKeyIsKept() {
+        val snapshot = populatedSnapshot().let { s ->
+            s.copy(categories = s.categories.map { if (it.id == "user-1") it.copy(color = "Magenta ✨") else it })
+        }
+        val decoded = assertIs<BackupDecodeResult.Decoded>(decode(BackupCodec.encode(snapshot, testMetadata, FakeDigest)))
+        assertEquals(snapshot, decoded.snapshot)
+        assertEquals("Magenta ✨", decoded.snapshot.categories.single { it.id == "user-1" }.color)
+        assertIs<BackupValidation.Valid>(validateBackup(decoded.snapshot))
     }
 
     @Test

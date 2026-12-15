@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.dayflow.task.Category
 import app.dayflow.task.CategoryId
+import app.dayflow.task.categoryColor
 import app.dayflow.task.categoryIcon
 import app.dayflow.task.categoryName
 import app.dayflow.task.OpenSubtaskChoice
@@ -87,6 +88,8 @@ import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskPriority
 import app.dayflow.task.WeekStart
+import app.dayflow.theme.CategoryGlyph
+import app.dayflow.theme.DayflowColors
 import app.dayflow.theme.DayflowTextStyles
 import app.dayflow.theme.LocalDayflowColors
 import kotlinx.datetime.LocalDate
@@ -107,20 +110,17 @@ private val MaxContentWidth = 640.dp
 /** Below this window height the header drops most of its decorative padding before the list loses space. */
 private val ShortWindowHeight = 480.dp
 
-/** The header chevron's drag-direction tint: the header text colour at about 19% (prototype `#ffffff30`). */
-private const val HEADER_TURN_ALPHA = 0.19f
-
 /** The list panel's rounded upper corners, showing against the header colour behind it. */
 private val PanelShape = ListPanelShape
 
 /**
- * The header range's fully rounded touch target and ripple, matching the round chevron buttons beside it (AC-TF1,
- * prototype `.weekhead button{border-radius:999px}`).
+ * The header range's fully rounded touch target and ripple, matching the round Search and Show completed buttons beside
+ * it (AC-TF1, prototype `.weekhead button{border-radius:999px}`).
  */
 private val RangeShape = CircleShape
 
 /**
- * The Weekly tab: the plum one-row week header (Previous, the range button with its relative label, Next), then one
+ * The Weekly tab: the plum one-row week header (Search, the range button with its relative label, Show completed), then one
  * rounded list panel with, on the current week, the due overview, then the six collapsible category groups whose task
  * rows swipe to delete (with confirmation) or toggle completion, the plus-only Add task button and its category
  * chooser, the week picker the range opens, and the bottom bar (Backlog, Weekly, Profile). Stateless.
@@ -138,8 +138,6 @@ fun WeeklyPlannerScreen(
     state: WeeklyPlannerUiState,
     listState: LazyListState,
     snackbarHostState: SnackbarHostState,
-    onPreviousWeek: () -> Unit,
-    onNextWeek: () -> Unit,
     onOpenWeekPicker: () -> Unit,
     onPickerPreviousMonth: () -> Unit,
     onPickerNextMonth: () -> Unit,
@@ -177,9 +175,6 @@ fun WeeklyPlannerScreen(
     // The Scaffold stacks a visible snackbar right above the floating button, so the list keeps that much more room
     // at its end and the reveal treats it as covered too.
     var snackbarHeightPx by remember { mutableIntStateOf(0) }
-    // The claimed week drag's direction on the header or the panel (+1 next, -1 previous, 0 none): the header tints the
-    // chevron it points to, as the prototype's `.weekhead[data-turn]`.
-    var swipeTurn by remember { mutableIntStateOf(0) }
     val snackbarClearancePx = if (snackbarHostState.currentSnackbarData != null) snackbarHeightPx else 0
     BoxWithConstraints {
         val isShortWindow = maxHeight < ShortWindowHeight
@@ -190,11 +185,7 @@ fun WeeklyPlannerScreen(
                 WeekHeader(
                     state = state,
                     isShortWindow = isShortWindow,
-                    turn = swipeTurn,
-                    onPreviousWeek = onPreviousWeek,
                     onOpenWeekPicker = onOpenWeekPicker,
-                    onNextWeek = onNextWeek,
-                    onTurn = { swipeTurn = it },
                     onSwipeWeek = onSwipeWeek,
                     onOpenSearch = onOpenSearch,
                     onToggleShowCompleted = onToggleShowCompleted,
@@ -239,7 +230,7 @@ fun WeeklyPlannerScreen(
                         .padding(bottom = innerPadding.calculateBottomPadding())
                         .windowInsetsPadding(sides)
                         .testTag(PlannerTestTags.PLANNER_PANEL)
-                        .periodSwipe(onTurn = { swipeTurn = it }) { step -> onSwipeWeek(step > 0) },
+                        .periodSwipe { step -> onSwipeWeek(step > 0) },
                 ) {
                     when (state.content) {
                         is WeekContent.Loading -> LoadingBody()
@@ -328,22 +319,19 @@ fun WeeklyPlannerScreen(
 internal const val HIDDEN_COMPLETION_ANNOUNCEMENT_MS = 1500L
 
 /**
- * The full-width plum header, one row within the content width (AC-18, AC-TF1): Previous week, the centred range
- * button with its relative label beneath it, and Next week. The header grows with the text (not a fixed-height top
- * bar); at large text the range wraps only around the dash. In a short window its decorative padding shrinks first.
- * The whole header is a week swipe surface ([onSwipeWeek]); a drag that crosses the slop in any direction cancels the
- * range button's and chevrons' taps (AC-TF47). While a week drag on the header or the panel is claimed, the chevron in
- * its direction ([turn]: +1 next, -1 previous) is tinted; [onTurn] reports the header's own drags.
+ * The full-width plum header, one row within the content width (AC-18, AC-TF1): Search, the centred range button with
+ * its relative label beneath it, and Show completed (post-v2 smoke fixes: no week arrows, superseding the V2 section 3
+ * `[search] [‹] [range] [›] [eye]`). The header grows with the text (not a fixed-height top bar); at large text the
+ * range wraps only around the dash. In a short window its decorative padding shrinks first. The whole header is a week
+ * swipe surface ([onSwipeWeek]) with no direction cue; a drag that crosses the slop in any direction cancels the range
+ * button's and the two icon buttons' taps (AC-TF47). The range opens the week picker on every week; the picker keeps
+ * its own month arrows.
  */
 @Composable
 private fun WeekHeader(
     state: WeeklyPlannerUiState,
     isShortWindow: Boolean,
-    turn: Int,
-    onPreviousWeek: () -> Unit,
     onOpenWeekPicker: () -> Unit,
-    onNextWeek: () -> Unit,
-    onTurn: (Int) -> Unit,
     onSwipeWeek: (Boolean) -> Unit,
     onOpenSearch: () -> Unit,
     onToggleShowCompleted: () -> Unit,
@@ -356,7 +344,7 @@ private fun WeekHeader(
         contentColor = colors.onHeader,
         modifier = Modifier
             .testTag(PlannerTestTags.WEEK_HEADER)
-            .periodSwipe(consumeAnyDirection = true, onTurn = onTurn) { step -> onSwipeWeek(step > 0) },
+            .periodSwipe(consumeAnyDirection = true) { step -> onSwipeWeek(step > 0) },
     ) {
         Column(
             modifier = Modifier
@@ -369,29 +357,15 @@ private fun WeekHeader(
                 modifier = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth().padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val highlight = colors.onHeader.copy(alpha = HEADER_TURN_ALPHA)
-                // V2 section 3 (decisions/003): `[search] [‹] [range] [›] [eye]`. A drag that starts on either
-                // button is still a week swipe and never activates it (AC-CS18, AC-TF47).
+                // Post-v2 smoke fixes: `[search] [range] [eye]`. The two 48 dp buttons balance each other, so the range
+                // is centred. A drag that starts on either button is still a week swipe and never activates it
+                // (AC-CS18, AC-TF47).
                 SearchButton(onOpenSearch)
-                SwipeArrowButton(
-                    icon = PlannerIcons.ChevronLeft,
-                    contentDescription = PlannerText.PREVIOUS_WEEK_LABEL,
-                    highlighted = turn < 0,
-                    highlightColor = highlight,
-                    onClick = onPreviousWeek,
-                )
                 WeekRange(
                     selected = state.selectedWeek,
                     current = state.currentWeek,
                     onOpenWeekPicker = onOpenWeekPicker,
                     modifier = Modifier.weight(1f),
-                )
-                SwipeArrowButton(
-                    icon = PlannerIcons.ChevronRight,
-                    contentDescription = PlannerText.NEXT_WEEK_LABEL,
-                    highlighted = turn > 0,
-                    highlightColor = highlight,
-                    onClick = onNextWeek,
                 )
                 ShowCompletedToggle(state.showCompleted, onToggleShowCompleted)
             }
@@ -405,8 +379,8 @@ private fun WeekHeader(
  * 48 dp high, with no icon, that opens the week picker (AC-TF1). It is a heading and a button spoken as "{spoken range}[,
  * {label}], choose week" ([describeWeekHeader]). The name already says what the button does, so the click action has no
  * label and "choose week" is spoken once (N1). The semantics are set before [clickable] so they replace its own click
- * action rather than adding a second one. It is a polite live region, so every week change (arrow, swipe, tab, picker)
- * is announced (AC-TF50).
+ * action rather than adding a second one. It is a polite live region, so every week change (swipe, tab, picker) is
+ * announced (AC-TF50). It is the header's only week control: TalkBack reaches week selection through it.
  */
 @Composable
 private fun WeekRange(selected: WeekStart, current: WeekStart, onOpenWeekPicker: () -> Unit, modifier: Modifier) {
@@ -761,10 +735,13 @@ private fun CategoryHeader(header: PlannerRow.Header, onToggle: () -> Unit, onAd
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Icon(
-                imageVector = PlannerIcons.forCategory(category.icon),
-                contentDescription = null,
-                modifier = Modifier.padding(start = 8.dp),
+            // The group's icon in the category's colour (post-v2 smoke fixes AC3.4); decorative, the name is read.
+            CategoryGlyph(
+                icon = category.icon,
+                color = category.color,
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .semantics { categoryColorKey = category.color.key },
             )
             Text(
                 text = category.name,
@@ -991,15 +968,19 @@ internal fun TaskRow(
                     modifier = Modifier.testTag(PlannerTestTags.taskRowCategory(task.id)),
                 ) {
                     val icon = categories.categoryIcon(task.categoryId)
-                    Icon(
-                        imageVector = PlannerIcons.forCategory(icon),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        // Decorative (the name is read); the tag and the test-only key let device tests check the icon.
+                    val color = categories.categoryColor(task.categoryId)
+                    // Decorative (the name is read) and in the category's colour (AC3.4); the tag and the test-only
+                    // keys let device tests check the icon and its colour.
+                    CategoryGlyph(
+                        icon = icon,
+                        color = color,
+                        size = 18.dp,
                         modifier = Modifier
-                            .size(18.dp)
                             .testTag(PlannerTestTags.taskRowCategoryIcon(task.id))
-                            .semantics { categoryIconKey = icon.key },
+                            .semantics {
+                                categoryIconKey = icon.key
+                                categoryColorKey = color.key
+                            },
                     )
                     // Search's meta line (decisions/003): the category name ellipsizes on one line before the week
                     // or "Backlog" suffix, which never wraps; elsewhere the name wraps as before.
@@ -1030,9 +1011,11 @@ internal fun TaskRow(
 }
 
 /**
- * A compact row's title line: the wrapping title, the priority marker (V2: an up arrow spoken "High priority", a down
- * arrow spoken "Low priority", nothing for Medium) and the bell on the left, the planned day [due] at the trailing edge.
- * The label is measured first and never wraps or truncates, so a long title at large text wraps beside it.
+ * A compact row's title line: the wrapping title, the priority marker ([PriorityMarker]: the amber warning triangle
+ * spoken "High priority", the blue double chevron spoken "Low priority", nothing for Medium) and the bell on the left,
+ * the planned day [due] at the trailing edge. The label is measured first and never wraps or truncates, so a long title
+ * at large text wraps beside it; the title shrinks before the marker, so the marker stays visible on long and completed
+ * titles.
  */
 @Composable
 internal fun CompactTitleLine(task: Task, due: CompactDueLabel?, showsBell: Boolean) {
@@ -1046,7 +1029,7 @@ internal fun CompactTitleLine(task: Task, due: CompactDueLabel?, showsBell: Bool
                 textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            PriorityMarker(task.priority, secondary)
+            PriorityMarker(task.priority)
             if (showsBell) {
                 Icon(
                     imageVector = PlannerIcons.Notifications,
@@ -1071,23 +1054,46 @@ internal fun CompactTitleLine(task: Task, due: CompactDueLabel?, showsBell: Bool
     }
 }
 
-/** The row marker of [priority]: an arrow up (High) or down (Low) with its spoken label; nothing for Medium. */
+/** The row priority marker's size (AC2.8: 18 to 20 dp). */
+internal val PriorityMarkerSize = 18.dp
+
+/**
+ * The row marker of [priority] (post-v2 smoke fixes, D-151 proposed): [PriorityMarkerSize], 6 dp after the title and
+ * 2 dp down so it sits on the first title line, tinted [priorityTint] in the current theme, with its one spoken label
+ * ("High priority" or "Low priority"); nothing at all for Medium, so no gap is reserved. The rows, the review rows and
+ * the goal link sheet all draw it.
+ */
 @Composable
-internal fun PriorityMarker(priority: TaskPriority, tint: Color) {
+internal fun PriorityMarker(priority: TaskPriority) {
     val icon = priorityMarkerIcon(priority) ?: return
     Icon(
         imageVector = icon,
         contentDescription = PlannerText.priorityLabel(priority),
-        tint = tint,
-        modifier = Modifier.padding(start = 6.dp, top = 2.dp).size(18.dp),
+        tint = priorityTint(priority, LocalDayflowColors.current),
+        modifier = Modifier
+            .padding(start = 6.dp, top = 2.dp)
+            .size(PriorityMarkerSize)
+            .testTag(PlannerTestTags.PRIORITY_MARKER)
+            .semantics { priorityGlyphKey = priority.id },
     )
 }
 
-/** The arrow of [priority]'s marker: up for High, down for Low, none for Medium (rows and the details page). */
+/**
+ * The one glyph mapping for every place a priority symbol appears (rows, review rows, the goal link sheet and the
+ * details line): the outlined warning triangle with "!" for High, the double chevron down for Low, none for Medium.
+ * Selectors (the editor's priority pills and Search's priority filter) stay text only.
+ */
 internal fun priorityMarkerIcon(priority: TaskPriority): ImageVector? = when (priority) {
-    TaskPriority.HIGH -> PlannerIcons.ArrowUpward
-    TaskPriority.LOW -> PlannerIcons.ArrowDownward
+    TaskPriority.HIGH -> PlannerIcons.PriorityHigh
+    TaskPriority.LOW -> PlannerIcons.PriorityLow
     TaskPriority.MEDIUM -> null
+}
+
+/** [priority]'s glyph colour in [colors]' theme: dark amber for High, cool blue for Low; unspecified for Medium. */
+internal fun priorityTint(priority: TaskPriority, colors: DayflowColors): Color = when (priority) {
+    TaskPriority.HIGH -> colors.priorityHigh
+    TaskPriority.LOW -> colors.priorityLow
+    TaskPriority.MEDIUM -> Color.Unspecified
 }
 
 /**

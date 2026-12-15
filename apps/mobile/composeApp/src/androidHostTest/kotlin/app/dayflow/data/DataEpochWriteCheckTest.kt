@@ -5,6 +5,8 @@ import app.dayflow.backup.tableDump
 import app.dayflow.goals.GoalId
 import app.dayflow.lists.ListCreated
 import app.dayflow.lists.ListKind
+import app.dayflow.task.CategoryColor
+import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
@@ -87,6 +89,11 @@ class DataEpochWriteCheckTest {
                 }
                 assertFailsWith<DataSupersededException> { lists.createList("Stale", ListKind.LIST) }
                 assertFailsWith<DataSupersededException> { categories.createCategory(CategoryId("stale"), "Stale") }
+                // AC3.8: the Edit write (name, icon and color) and the name-only rename are epoch-checked as well.
+                assertFailsWith<DataSupersededException> {
+                    categories.updateCategory(TestCategories.FITNESS.id, "Gym", CategoryIcon.LABEL, CategoryColor.CORAL)
+                }
+                assertFailsWith<DataSupersededException> { categories.renameCategory(TestCategories.FITNESS.id, "Gym") }
                 assertFailsWith<DataSupersededException> { goals.deleteGoal(GoalId("none")) }
                 assertFailsWith<DataSupersededException> { preferences.setShowCompleted(false) }
                 assertFailsWith<DataSupersededException> { drafts.clear() }

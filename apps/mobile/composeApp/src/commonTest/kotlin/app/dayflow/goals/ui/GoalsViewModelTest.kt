@@ -737,7 +737,8 @@ class GoalsViewModelTest {
         assertNull(vm.uiState.form)
         assertEquals(1, goals.createCalls, "one write")
         assertEquals("Run", goals.stored.single().name)
-        assertFalse(vm.uiState.focusFormOpener, "a saved goal opens its details instead")
+        assertEquals(goals.stored.single().id, vm.uiState.openGoalId, "a created goal opens its details")
+        assertTrue(vm.uiState.focusFormOpener, "focus goes to the new goal's Edit goal (AC6.8)")
     }
 
     @Test
@@ -765,6 +766,222 @@ class GoalsViewModelTest {
 
         assertNull(vm.uiState.form)
         assertEquals("Run", goals.stored.single().name)
+    }
+
+    // Post-v2 smoke fixes: the full-screen editor's Delete goal (AC6.6 to AC6.9)
+
+    private fun TestScope.editingSavedGoal(): GoalsViewModel {
+        goals.seed(testGoal("g", name = "Finish work tasks", target = "3"))
+        tasks.seed(testTask("a", weekStart = thisWeek, completedAt = done, goalId = GoalId("g")))
+        val vm = newViewModel()
+        vm.openGoal(GoalId("g"))
+        runCurrent()
+        vm.editOpenGoal()
+        vm.updateName("Renamed but not saved")
+        return vm
+    }
+
+    @Test
+    fun deletingFromEditGoalNamesTheSavedGoalAndClosesTheEditorAndTheDetails() = runTest {
+        val vm = editingSavedGoal()
+
+        vm.requestDelete()
+        val confirmation = assertNotNull(vm.uiState.deleteConfirmation)
+        assertEquals(GoalDeleteConfirmation(GoalId("g"), "Finish work tasks"), confirmation, "the saved goal, not the edited name")
+        assertFalse(vm.form.confirmingDiscard, "no discard question with the delete one")
+        vm.confirmDelete()
+        runCurrent()
+
+        assertEquals(1, goals.deleteCalls)
+        assertEquals(emptyList(), goals.stored)
+        assertNull(vm.uiState.form, "the editor closes")
+        assertNull(vm.uiState.deleteConfirmation)
+        assertNull(vm.uiState.openGoalId, "the list shows")
+        assertEquals(GoalDetailState.Loading, vm.uiState.detail, "the details are cleared")
+        assertIs<GoalsMessage.GoalDeleted>(vm.uiState.message)
+        assertEquals("Goal deleted.", GoalsText.messageText(assertNotNull(vm.uiState.message)))
+        assertTrue(vm.uiState.focusFormOpener, "focus goes to New goal")
+        val task = tasks.tasks.single()
+        assertTrue(task.isCompleted, "the linked task stays")
+        assertNull(task.goalId, "only its link goes")
+        assertFalse(vm.back(), "nothing is left open over the list")
+    }
+
+    @Test
+    fun deleteIsOnlyOfferedForASavedGoalAndNotWhileSavingAskingOrDeleting() = runTest {
+        val vm = editingSavedGoal()
+        vm.requestCloseForm()
+        assertTrue(vm.form.confirmingDiscard)
+        vm.requestDelete()
+        assertNull(vm.uiState.deleteConfirmation, "not over the discard question")
+        vm.keepEditing()
+
+        val gate = CompletableDeferred<Unit>()
+        goals.gate = gate
+        vm.saveForm()
+        runCurrent()
+        assertTrue(vm.form.isSaving)
+        vm.requestDelete()
+        assertNull(vm.uiState.deleteConfirmation, "not while saving")
+        gate.complete(Unit)
+        runCurrent()
+        goals.gate = null
+        assertNull(vm.uiState.form)
+
+        // R2 m5: with the saved goal's details still loaded underneath, the open Create goal form decides: no delete,
+        // rather than falling back to the loaded details' goal.
+        assertEquals(GoalId("g"), vm.uiState.openGoalId)
+        assertEquals(GoalId("g"), vm.detail.summary.goal.id, "the details are loaded")
+        vm.startNewGoal()
+        assertNull(vm.form.goalId)
+        vm.requestDelete()
+        assertNull(vm.uiState.deleteConfirmation, "Create goal has no delete")
+        assertEquals(0, goals.deleteCalls)
+    }
+
+    @Test
+    fun aSnackbarRetryOfAFailedDeleteWaitsWhileTheFormSavesAndItsMessageStays() = runTest {
+        // R2 M2: the editor's controls are off while it saves, but the snackbar is not; its Retry must not delete then.
+        val vm = editingSavedGoal()
+        goals.failNext.add(IllegalStateException("disk"))
+        vm.requestDelete()
+        vm.confirmDelete()
+        runCurrent()
+        val failed = assertIs<GoalsMessage.WriteFailed>(vm.uiState.message)
+        assertEquals(1, goals.deleteCalls)
+
+        val gate = CompletableDeferred<Unit>()
+        goals.gate = gate
+        vm.saveForm()
+        runCurrent()
+        assertTrue(vm.form.isSaving)
+
+        vm.onMessageAction(failed)
+        runCurrent()
+
+        assertEquals(1, goals.deleteCalls, "no delete while the form saves")
+        assertFalse(vm.uiState.isDeleting)
+        val kept = assertIs<GoalsMessage.WriteFailed>(vm.uiState.message, "the failure and its Retry stay offered")
+        assertEquals(failed.write, kept.write)
+        assertTrue(kept.retryable)
+        assertEquals(GoalsText.RETRY, GoalsText.messageAction(kept))
+        assertTrue(kept.id != failed.id, "shown again as a new snackbar")
+
+        gate.complete(Unit)
+        runCurrent()
+        goals.gate = null
+        assertNull(vm.uiState.form, "the save finished undisturbed")
+        assertEquals("Renamed but not saved", goals.stored.single().name)
+
+        // Once the save is done, the kept Retry deletes.
+        vm.onMessageAction(kept)
+        runCurrent()
+        assertEquals(2, goals.deleteCalls)
+        assertEquals(emptyList(), goals.stored)
+        assertIs<GoalsMessage.GoalDeleted>(vm.uiState.message)
+    }
+
+    @Test
+    fun whileTheDeleteQuestionShowsOrItsDeleteRunsTheEditorNeitherClosesNorSavesAndDuplicatesAreIgnored() = runTest {
+        val vm = editingSavedGoal()
+        vm.requestDelete()
+
+        vm.requestCloseForm()
+        vm.saveForm()
+        assertFalse(vm.form.confirmingDiscard, "a discard question never stacks on the delete one")
+        assertFalse(vm.form.isSaving)
+        vm.requestDelete()
+        assertEquals("Finish work tasks", assertNotNull(vm.uiState.deleteConfirmation).name)
+
+        val gate = CompletableDeferred<Unit>()
+        goals.gate = gate
+        vm.confirmDelete()
+        runCurrent()
+        assertTrue(vm.uiState.isDeleting)
+        vm.confirmDelete()
+        vm.dismissDelete()
+        vm.requestCloseForm()
+        vm.updateName("Typed while deleting")
+        assertTrue(vm.back(), "Back is used up while the delete runs")
+        assertNotNull(vm.uiState.deleteConfirmation, "the question stays while its delete runs")
+        assertEquals("Renamed but not saved", vm.form.name)
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, goals.deleteCalls, "one write")
+        assertNull(vm.uiState.form)
+        assertNull(vm.uiState.openGoalId)
+    }
+
+    @Test
+    fun cancellingTheDeleteKeepsEveryEditAndBackThenAsksAboutThem() = runTest {
+        val vm = editingSavedGoal()
+        vm.requestDelete()
+
+        assertTrue(vm.back(), "Back closes the delete question first")
+        assertNull(vm.uiState.deleteConfirmation)
+        assertEquals("Renamed but not saved", vm.form.name, "the edits stay")
+        vm.requestDelete()
+        vm.dismissDelete()
+        assertEquals("Renamed but not saved", vm.form.name)
+        assertEquals(0, goals.deleteCalls)
+
+        assertTrue(vm.back())
+        assertTrue(vm.form.confirmingDiscard, "then the discard question")
+        assertTrue(vm.back())
+        assertFalse(vm.form.confirmingDiscard)
+        vm.requestCloseForm()
+        vm.confirmDiscard()
+        assertNull(vm.uiState.form)
+        assertNotNull(vm.uiState.openGoalId, "then the details")
+        assertTrue(vm.uiState.focusFormOpener, "focus goes back to Edit goal")
+    }
+
+    @Test
+    fun aFailedDeleteKeepsTheEditorWithItsEditsAndRetryThenClosesEverything() = runTest {
+        val vm = editingSavedGoal()
+        goals.failNext.add(IllegalStateException("disk"))
+
+        vm.requestDelete()
+        vm.confirmDelete()
+        runCurrent()
+
+        val failed = assertIs<GoalsMessage.WriteFailed>(vm.uiState.message)
+        assertEquals(GoalWrite.Delete(GoalId("g"), "Finish work tasks"), failed.write)
+        assertEquals("Couldn't delete “Finish work tasks”.", GoalsText.messageText(failed))
+        assertEquals(GoalsText.RETRY, GoalsText.messageAction(failed))
+        assertNull(vm.uiState.deleteConfirmation)
+        assertFalse(vm.uiState.isDeleting)
+        assertEquals("Renamed but not saved", vm.form.name, "the edits stay")
+        assertEquals(1, goals.stored.size)
+
+        vm.onMessageAction(failed)
+        runCurrent()
+
+        assertEquals(2, goals.deleteCalls)
+        assertEquals(emptyList(), goals.stored)
+        assertNull(vm.uiState.form, "Retry's success closes the editor too")
+        assertNull(vm.uiState.openGoalId, "and the details")
+        assertIs<GoalsMessage.GoalDeleted>(vm.uiState.message)
+        assertNull(tasks.tasks.single().goalId)
+    }
+
+    @Test
+    fun savingAnEditReturnsToTheDetailsWithFocusOnEditGoal() = runTest {
+        goals.seed(testGoal("g", name = "Run", kind = GoalKind.NUMERIC, target = "50", current = "12.5", unit = "km"))
+        val vm = newViewModel()
+        vm.openGoal(GoalId("g"))
+        runCurrent()
+        vm.editOpenGoal()
+        vm.updateCurrent("20")
+
+        vm.saveForm()
+        runCurrent()
+
+        assertNull(vm.uiState.form)
+        assertEquals(GoalId("g"), vm.uiState.openGoalId, "the details show again")
+        assertTrue(vm.uiState.focusFormOpener, "focus goes back to Edit goal")
+        assertEquals("20", goals.stored.single().current.format())
     }
 
     @Test

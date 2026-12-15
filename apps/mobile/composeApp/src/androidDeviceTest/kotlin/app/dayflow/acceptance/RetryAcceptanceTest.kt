@@ -3,9 +3,11 @@ package app.dayflow.acceptance
 import app.dayflow.testing.TestCategories
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
 import app.dayflow.task.Category
 import app.dayflow.task.Task
@@ -203,8 +206,8 @@ class RetryAcceptanceTest {
         start(fake)
 
         rule.openEditorFromRow("Alpha task")
-        rule.expandMore()
-        rule.onNodeWithText(PlannerText.DELETE_TASK).performScrollTo().performClick()
+        // Post-v2 smoke fixes (AC6.2): Delete is the editor's top-bar trash, not an item inside More.
+        rule.onNodeWithTag(PlannerTestTags.EDITOR_DELETE).assertContentDescriptionEquals(PlannerText.DELETE_TASK).performClick()
         rule.awaitText(PlannerText.DELETE_CONFIRM_MESSAGE)
         rule.onNodeWithText(PlannerText.DELETE).performClick()
         rule.awaitText(PlannerText.DELETE_FAILED)

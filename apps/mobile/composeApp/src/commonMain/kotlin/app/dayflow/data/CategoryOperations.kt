@@ -1,6 +1,8 @@
 package app.dayflow.data
 
 import app.dayflow.task.Category
+import app.dayflow.task.CategoryColor
+import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
 import app.dayflow.task.CategoryUsage
 import app.dayflow.task.CategoryWriteResult
@@ -18,6 +20,8 @@ import kotlinx.coroutines.flow.Flow
  *   case-insensitively (`categoryNameKey`); a refused name writes nothing.
  * - A request that matches the stored state writes nothing and returns [CategoryWriteResult.Unchanged].
  * - Storage failures are thrown, never returned as an outcome.
+ * - [CategoryRepository] checks the data epoch first inside every write transaction (D-147, AC3.8): a write launched
+ *   under a superseded `DataEpoch` throws `DataSupersededException` and writes nothing.
  * - Preconditions throw [IllegalArgumentException] before any write: [moveCategory] with `toIndex` outside
  *   `0 until count`.
  */
@@ -29,16 +33,34 @@ interface CategoryOperations {
     suspend fun getCategory(id: CategoryId): Category?
 
     /**
-     * Appends a category named [name] (trimmed) with the default icon. [id] is generated once by the caller
-     * (`CategoryId.random()`), so a retried create whose first attempt landed returns [CategoryWriteResult.Unchanged].
+     * Appends a category named [name] (trimmed) with [icon] and [color] (Label and Plum by default). [id] is generated
+     * once by the caller (`CategoryId.random()`), so a retried create whose first attempt landed returns
+     * [CategoryWriteResult.Unchanged].
      */
-    suspend fun createCategory(id: CategoryId, name: String): CategoryWriteResult
+    suspend fun createCategory(
+        id: CategoryId,
+        name: String,
+        icon: CategoryIcon = CategoryIcon.DEFAULT,
+        color: CategoryColor = CategoryColor.DEFAULT,
+    ): CategoryWriteResult
 
     /**
-     * Renames [id] to [name] (trimmed). Changing only the case of its own name is allowed; the identical name returns
-     * [CategoryWriteResult.Unchanged]. The id, position, task associations and collapse state stay.
+     * Sets [id]'s name (trimmed), [icon] and [color] atomically, in one write transaction (AC3.2). A null [color] keeps
+     * the stored color key as is, an unknown one included (AC3.10); a null [icon] likewise keeps the stored icon key
+     * (repair R1 M1). Changing only the case of its own name is allowed;
+     * a request equal to the stored name, icon and color returns [CategoryWriteResult.Unchanged] and writes nothing. The
+     * id, position, task associations and collapse state stay.
      */
-    suspend fun renameCategory(id: CategoryId, name: String): CategoryWriteResult
+    suspend fun updateCategory(id: CategoryId, name: String, icon: CategoryIcon?, color: CategoryColor?): CategoryWriteResult
+
+    /**
+     * Renames [id] to [name] (trimmed), keeping its stored icon and color. Changing only the case of its own name is
+     * allowed; the identical name returns [CategoryWriteResult.Unchanged]. The id, position, task associations and
+     * collapse state stay. The default goes through [updateCategory]; [CategoryRepository] overrides it with a
+     * name-only write, so an unknown stored icon key is not normalized either.
+     */
+    suspend fun renameCategory(id: CategoryId, name: String): CategoryWriteResult =
+        getCategory(id)?.let { updateCategory(id, name, null, null) } ?: CategoryWriteResult.NotFound
 
     /** Moves [id] to [toIndex] in the catalog order, shifting the categories in between; one write. */
     suspend fun moveCategory(id: CategoryId, toIndex: Int): CategoryWriteResult

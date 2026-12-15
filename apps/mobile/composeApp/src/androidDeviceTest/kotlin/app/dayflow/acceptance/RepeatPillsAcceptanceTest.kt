@@ -2,12 +2,20 @@ package app.dayflow.acceptance
 
 import app.dayflow.testing.TestCategories
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -16,10 +24,14 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
 import app.dayflow.task.Category
+import app.dayflow.task.RepeatEndKind
 import app.dayflow.task.RepeatRule
 import app.dayflow.testing.FakeTaskOperations
 import java.time.DayOfWeek
@@ -41,7 +53,10 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class RepeatPillsAcceptanceTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val display = ForcedDisplayRule()
+
+    @get:Rule(order = 1)
     val rule = createAndroidComposeRule<AcceptanceHostActivity>()
 
     private val locale get() = rule.activity.resources.configuration.locales[0]
@@ -121,5 +136,80 @@ class RepeatPillsAcceptanceTest {
                 ?.takeIf { it },
             "Once per week is not selected",
         )
+    }
+
+    private fun openAfterCountField(): SemanticsNodeInteraction {
+        rule.startApp(FakeTaskOperations())
+        rule.waitForIdle()
+        rule.openNewTaskEditor(TestCategories.WORK_TASKS)
+        rule.expandMore()
+        choice(PlannerText.repeatName(RepeatRule.DAILY)).performScrollTo().performClick()
+        choice(PlannerText.repeatEndName(RepeatEndKind.COUNT)).performScrollTo().performClick()
+        rule.waitForIdle()
+        return rule.onNodeWithTag(PlannerTestTags.REPEAT_END_COUNT).performScrollTo()
+    }
+
+    /**
+     * The "occurrences" suffix is decorative (its semantics are cleared), so no text matcher can find it. Its node still
+     * exists in the unmerged tree with empty semantics: look for one beside the field (same row, to its right) or under
+     * it (wrapped), laid out and fully inside the window.
+     */
+    private fun assertSuffixLaidOutInsideWindow(field: SemanticsNodeInteraction) {
+        val f = field.fetchSemanticsNode().boundsInWindow
+        val windowWidth = rule.activity.window.decorView.width.toFloat()
+        val density = rule.activity.resources.displayMetrics.density
+        fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap { all(it) }
+        val candidates = all(rule.onRoot(useUnmergedTree = true).fetchSemanticsNode()).filter { n ->
+            val c = n.config
+            val b = n.boundsInWindow
+            c.getOrNull(SemanticsProperties.Text) == null && c.getOrNull(SemanticsProperties.ContentDescription) == null &&
+                c.getOrNull(SemanticsProperties.TestTag) == null && c.getOrNull(SemanticsProperties.EditableText) == null &&
+                b.width > 0f && b.height > 0f && b.width < f.width * 3 &&
+                ((b.left >= f.right - 1f && b.top < f.bottom && b.bottom > f.top) ||
+                    (b.top >= f.bottom - 1f && b.top <= f.bottom + 80f * density))
+        }
+        assertTrue(candidates.isNotEmpty(), "a suffix-sized node sits beside or under the field $f")
+        assertTrue(candidates.any { it.boundsInWindow.right <= windowWidth + 0.5f }, "the suffix is not clipped by the window: ${candidates.map { it.boundsInWindow }}")
+    }
+
+    /** Post-v2 smoke fixes AC1: the After count field, its "occurrences" suffix and no "Includes the first occurrence." help. */
+    @Test
+    fun theAfterCountFieldIsNamedHasTheSuffixAndNoFirstOccurrenceHelp() {
+        val field = openAfterCountField()
+        field.performClick()
+        rule.waitForIdle()
+
+        field.assertIsDisplayed()
+        assertEquals(
+            PlannerText.OCCURRENCE_COUNT_LABEL,
+            field.fetchSemanticsNode().config.getOrNull(SemanticsProperties.HintText),
+            "the field keeps its accessible name",
+        )
+        field.assertWidthIsAtLeast(96.dp)
+        assertSuffixLaidOutInsideWindow(field)
+        rule.onAllNodesWithText("Includes the first occurrence.", substring = true).assertCountEquals(0)
+        captureScreen("repeat-after-count-field")
+    }
+
+    /** AC1.2 (R2 test gap 4): at 200% font on a narrow window "999" and the suffix are whole and inside the screen. */
+    @Test
+    @ForcedDisplay(widthDp = 360, fontScale = 2f)
+    fun at200PercentFontTheCountOf999AndItsSuffixAreWholeAndInsideTheWindow() {
+        val field = openAfterCountField()
+        assertEquals(2f, rule.activity.resources.configuration.fontScale, "the font scale is forced")
+        field.performClick()
+        field.performTextReplacement("999")
+        rule.waitForIdle()
+
+        assertEquals("999", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        val bounds = field.fetchSemanticsNode().boundsInWindow
+        val windowWidth = rule.activity.window.decorView.width.toFloat()
+        assertTrue(bounds.left >= 0f && bounds.right <= windowWidth, "the field is inside the window: $bounds")
+        field.assertWidthIsAtLeast(96.dp)
+        val text = field.layout()
+        assertEquals(1, text.lineCount, "the value stays on one line")
+        assertFalse(text.didOverflowWidth, "the value is not clipped by the field")
+        assertSuffixLaidOutInsideWindow(field)
+        captureScreen("repeat-count-999-200pct")
     }
 }

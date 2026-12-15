@@ -33,6 +33,12 @@ internal data class DayflowColors(
     val controlOutline: Color,
     val divider: Color,
     val error: Color,
+    /** The High priority glyph (post-v2 smoke fixes): dark amber, 3:1 or more on the row surfaces. */
+    val priorityHigh: Color,
+    /** The Low priority glyph: cool blue, 3:1 or more on the row surfaces. */
+    val priorityLow: Color,
+    /** The header's trailing trash (task editor, Edit goal): light red on the plum header. */
+    val headerDelete: Color,
 )
 
 internal val LightDayflowColors = DayflowColors(
@@ -47,6 +53,9 @@ internal val LightDayflowColors = DayflowColors(
     controlOutline = Color(0xFF857781),
     divider = Color(0xFFE5DFE3),
     error = Color(0xFFBA1A1A),
+    priorityHigh = Color(0xFF8F4E00),
+    priorityLow = Color(0xFF2D5FA6),
+    headerDelete = Color(0xFFFFB4AB),
 )
 
 internal val DarkDayflowColors = DayflowColors(
@@ -61,6 +70,9 @@ internal val DarkDayflowColors = DayflowColors(
     controlOutline = Color(0xFFA698A1),
     divider = Color(0xFF443A41),
     error = Color(0xFFFFB4AB),
+    priorityHigh = Color(0xFFFFB95C),
+    priorityLow = Color(0xFF9FC5FF),
+    headerDelete = Color(0xFFFFB4AB),
 )
 
 /**
