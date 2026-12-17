@@ -1,6 +1,6 @@
 # Dayflow
 
-**Next release (planned)** - [v2 requirements](docs/V2_SPEC.md) and [five Claude task prompts](docs/V2_TASKS.md). The implementation baseline is v1.1.
+**Next release (planned)** — [v3](docs/ROADMAP.md) adds a backend, required accounts with Google sign-in, and synchronization while preserving offline planning after sign-in. The current Android app implements the [v2 requirements](docs/V2_SPEC.md) across [five tasks](docs/V2_TASKS.md).
 
 Dayflow is a personal weekly task planner. The first release is a small, offline Android app: choose a week, organize tasks by category, and mark them complete.
 

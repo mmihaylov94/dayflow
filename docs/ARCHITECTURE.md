@@ -257,6 +257,8 @@ AI clients ----------------> MCP tools ----------^
 
 Use a modular NestJS backend rather than microservices. REST and MCP operations must use the same application rules and authorization. PostgreSQL holds server-side data; mobile retains local storage for offline operation.
 
-Before v4 implementation, specify account ownership, initial data migration, change tracking, retries, deletion propagation, idempotency and conflict resolution. Local UUIDs and timestamps help prepare for this work but do not constitute a sync protocol.
+The v3 backend must support Google sign-in for new and returning Dayflow users (D-159). After initial authentication, opening the planner and saving local changes must work without contacting Google or the Dayflow backend.
+
+Before v3 implementation, specify account ownership, initial data migration, change tracking, retries, deletion propagation, idempotency and conflict resolution. Local UUIDs and timestamps help prepare for this work but do not constitute a sync protocol.
 
 Add `apps/backend`, `apps/web`, `apps/mcp` and shared TypeScript API contracts when their releases begin. React remains the web direction. Do not implement speculative APIs or duplicate Kotlin models in TypeScript during v1.
