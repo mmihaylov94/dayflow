@@ -1,0 +1,7 @@
+# Build output, compiled tests and the generated Prisma client (pnpm run generate).
+dist/
+dist-test/
+src/generated/
+
+# Local configuration with real values; .env.example holds the placeholders.
+.env

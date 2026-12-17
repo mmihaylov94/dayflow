@@ -1,0 +1,35 @@
+{
+  "name": "@dayflow/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "node scripts/preflight.ts && prisma generate",
+    "build": "pnpm run generate && tsc -p tsconfig.build.json",
+    "typecheck": "pnpm run generate && tsc -p tsconfig.json --noEmit",
+    "lint": "node scripts/preflight.ts && eslint .",
+    "db:migrate": "node scripts/preflight.ts && node --env-file-if-exists=.env node_modules/prisma/build/index.js migrate deploy",
+    "start": "node --env-file-if-exists=.env dist/main.js",
+    "test:integration": "pnpm run generate && tsc -p tsconfig.test.json && node --test --test-concurrency=1 \"dist-test/test/integration/**/*.test.js\""
+  },
+  "dependencies": {
+    "@nestjs/common": "12.7.2",
+    "@nestjs/core": "12.7.2",
+    "@nestjs/platform-express": "12.7.2",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@testcontainers/postgresql": "12.2.3",
+    "@types/node": "26.6.12",
+    "@typescript/native": "npm:typescript@7.0.2",
+    "eslint": "10.17.0",
+    "prisma": "7.10.1",
+    "testcontainers": "12.2.3",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.76.0"
+  }
+}

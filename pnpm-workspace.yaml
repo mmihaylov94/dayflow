@@ -1,7 +1,7 @@
 # pnpm workspace for the TypeScript side of the monorepo (docs/MONOREPO.md sections 2 and 4).
 # apps/mobile is a Gradle project and never a workspace member (AC-MR1).
 packages:
-  # Created by V3-03. pnpm 11 accepts a pattern that matches no directory yet.
+  # The NestJS backend (V3-03).
   - apps/backend
   - packages/*
 
@@ -12,9 +12,23 @@ savePrefix: ''
 engineStrict: true
 
 # Dependency build scripts stay denied by default. strictDepBuilds (the pnpm 11 default, stated
-# here on purpose) fails an install on any unreviewed build script. No dependency needs one today;
-# an approval goes in allowBuilds as one exact package and version, with a comment saying why.
+# here on purpose) fails an install on any unreviewed build script. Every decision goes in
+# allowBuilds as one exact package and version, with a comment saying why.
 strictDepBuilds: true
+allowBuilds:
+  # Allowed: its postinstall downloads the Prisma schema engine for this platform, which
+  # `prisma migrate deploy` needs (apps/backend db:migrate and the integration tests).
+  '@prisma/engines@7.10.1': true
+  # Denied: its preinstall loads an optional module that the published package does not contain,
+  # so it does nothing.
+  prisma@7.10.1: false
+  # Denied (Testcontainers, test-only): native builds of optional SSH acceleration for dockerode.
+  # Testcontainers talks to the local Docker socket and never uses SSH; ssh2 has a JavaScript
+  # fallback.
+  ssh2@1.17.0: false
+  cpu-features@0.0.10: false
+  # Denied (Testcontainers, test-only): its postinstall only prints a version-scheme warning.
+  protobufjs@7.6.6: false
 
 # Only install versions published at least one day ago (the pnpm 11 default, stated here on
 # purpose), and fail the install when a version is younger instead of falling back to it.

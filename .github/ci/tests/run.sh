@@ -424,7 +424,7 @@ structure() {
 }
 
 structure "$android_wf" 'Android checks' 'Backend checks' android android-lint,android
-structure "$backend_wf" 'Backend checks' 'Android checks' backend backend-lint,workspace,contracts
+structure "$backend_wf" 'Backend checks' 'Android checks' backend backend-lint,workspace,contracts,backend-integration
 
 extract_guard "$android_wf" > "$work/guard-android.sh"
 extract_guard "$backend_wf" > "$work/guard-backend.sh"
