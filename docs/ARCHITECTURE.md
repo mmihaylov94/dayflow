@@ -249,7 +249,7 @@ Add iOS source sets and an iOS host when they can be built and tested. Keep Andr
 
 ## Connected architecture (v3, planned)
 
-Status: planned (V3-01), not implemented, except that V3-02 delivered the monorepo tooling, the contract skeleton in `packages/contracts` and path-aware CI. Nothing else in this section exists in the code yet; the current app is described above. Product scope and acceptance criteria are in [V3_SPEC](V3_SPEC.md); the repository layout, tooling, contract source and CI are in [MONOREPO](MONOREPO.md); accounts are in [AUTHENTICATION](AUTHENTICATION.md); synchronization is in [SYNC_PROTOCOL](SYNC_PROTOCOL.md). The proposals named here (P-57 to P-63, P-91) are pending owner review in the [decision log](DECISIONS.md).
+Status: planned (V3-01), not implemented, except that V3-02 delivered the monorepo tooling, the first OpenAPI contract in `packages/contracts` and path-aware CI, and V3-03 delivered the backend foundation in `apps/backend` (the `config`, `common`, `database` and `health` modules, a minimal `accounts` table and the first migration) and the local stack in `infrastructure/local`. Each backend subsection below says what is delivered and what is planned; nothing else in this section exists in the code yet, and the current app is described above. Product scope and acceptance criteria are in [V3_SPEC](V3_SPEC.md); the repository layout, tooling, contract source and CI are in [MONOREPO](MONOREPO.md); accounts are in [AUTHENTICATION](AUTHENTICATION.md); synchronization is in [SYNC_PROTOCOL](SYNC_PROTOCOL.md). Of the proposals named here, P-57, P-58, P-60, P-61 and P-62 and the PostgreSQL major of P-63 were approved by the owner on 2026-12-17 (V3-03); P-59, the rest of P-63 and P-91 are pending owner review in the [decision log](DECISIONS.md).
 
 The backend is one modular NestJS and TypeScript monolith, not microservices, with PostgreSQL, REST and OpenAPI, and Docker Compose for local development (D-163). PostgreSQL holds the server-side data; the mobile app keeps its Room database as the source the UI reads and writes, so planning works offline (D-165). REST in v3, and MCP tools when v4 adds them, must use the same application rules and authorization. React remains the web direction for v5.
 
@@ -257,7 +257,7 @@ The v3 backend supports Google sign-in for new and returning Dayflow users (D-15
 
 Account ownership, the initial data migration, change tracking, retries, deletion propagation, idempotency and conflict resolution are specified in [SYNC_PROTOCOL](SYNC_PROTOCOL.md). Local UUIDs and timestamps are not a sync protocol by themselves; that document defines one.
 
-V3-02 delivered the pnpm workspace, `packages/contracts` (an OpenAPI 3.1 skeleton with health and problem shapes), the boundary check and path-aware CI. `apps/backend` is created by V3-03. `apps/mcp` (v4) and `apps/web` (v5) are added only when their releases begin, and `packages/api-client` only when a TypeScript consumer exists ([MONOREPO](MONOREPO.md#2-layout)). No speculative APIs: in v3 the sync API is the only planner API. Kotlin models are not duplicated in TypeScript: the OpenAPI document is the contract, and the Kotlin DTOs are checked against its shared examples ([MONOREPO](MONOREPO.md#5-api-contract)).
+V3-02 delivered the pnpm workspace, `packages/contracts` (an OpenAPI 3.1 contract with health, problem and request ID shapes), the boundary check and path-aware CI. `apps/backend` was created by V3-03. `apps/mcp` (v4) and `apps/web` (v5) are added only when their releases begin, and `packages/api-client` only when a TypeScript consumer exists ([MONOREPO](MONOREPO.md#2-layout)). No speculative APIs: in v3 the sync API is the only planner API. Kotlin models are not duplicated in TypeScript: the OpenAPI document is the contract, and the Kotlin DTOs are checked against its shared examples ([MONOREPO](MONOREPO.md#5-api-contract)).
 
 ```mermaid
 flowchart LR
@@ -292,14 +292,14 @@ flowchart LR
 
 ### Backend modules
 
-P-57. One deployable; NestJS modules with explicit imports, no module reaching into another's tables.
+P-57, approved by the owner on 2026-12-17. One deployable; NestJS modules with explicit imports, no module reaching into another's tables. V3-03 implements `config`, `common`, `database` and `health` (marked below); the others are planned. The implementation uses the Express platform and builds with `tsc` only (TypeScript 7, no Nest CLI or SWC); the single application setup is `configureApp`, used by `main.ts` and by every test that starts the app.
 
 | Module | Responsibility |
 | --- | --- |
-| `config` | Loads and validates the environment at startup ([Configuration and secrets](#configuration-and-secrets)) |
-| `common` | Problem details, request IDs, logging, the protocol and data-generation header checks |
-| `database` | The Prisma client, transactions and the account revision lock helper |
-| `health` | `/health/live` and `/health/ready` |
+| `config` | Delivered (V3-03). Loads and validates the environment at startup ([Configuration and secrets](#configuration-and-secrets)) |
+| `common` | Delivered in part (V3-03): problem details, request IDs and logging. Planned: the protocol and data-generation header checks |
+| `database` | Delivered in part (V3-03): the Prisma client through `@prisma/adapter-pg`. Planned: transactions and the account revision lock helper |
+| `health` | Delivered (V3-03). `/health/live` and `/health/ready` |
 | `auth` | Sign-in, registration, email codes, Google ID tokens, sessions, behind Dayflow-owned `/v1/auth/*` routes ([AUTHENTICATION](AUTHENTICATION.md#3-architecture-and-library-containment)) |
 | `accounts` | Profile, devices, sign-out of other devices, account deletion and its grace period |
 | `mail` | A provider port for verification and notice emails (Mailpit locally) |
@@ -311,10 +311,11 @@ The sync API is the only planner API in v3; there is no per-resource CRUD API un
 
 ### Data access and migrations
 
-P-58.
+P-58, approved by the owner on 2026-12-17 subject to the spike.
 
-- **ORM.** Prisma 7 with `@prisma/adapter-pg`, gated by a spike that is the first step of V3-03: NestJS 12 ESM, Prisma 7, the adapter, migrations and Testcontainers must work together (a reported ESM `__internal` error is a **verify** item). If the spike fails, Drizzle or Kysely is used instead.
-- **Migrations.** Forward-only SQL migrations, committed with the code and applied as a separate release step before the new version serves traffic. Schema changes follow expand and contract, so the running version keeps working during a deploy. A fresh database and a migrated one must have the same schema (AC-BE3).
+- **ORM.** Prisma 7 with `@prisma/adapter-pg`, gated by a spike that was the first step of V3-03. **The spike passed** (S1 to S11): NestJS 12.7.2 ESM, Prisma and `@prisma/adapter-pg` 7.10.1, Node 26 and pnpm 11.29.1, `prisma migrate deploy` on PostgreSQL 18.7 (a second deploy changes nothing), a row round trip, `SELECT … FOR UPDATE` in an interactive transaction, and Testcontainers 12.2.3 on GitHub Actions ([run 50153972749](https://github.com/mmihaylov94/dayflow/actions/runs/50153972749)); no ESM `__internal` error occurred. Drizzle and Kysely are not needed. One tooling finding: ESLint needs a side-by-side TypeScript 6 package ([MONOREPO](MONOREPO.md#4-tooling)). The client is created by a factory provider and injected with `@Inject(PRISMA_CLIENT)`; the generated client in `src/generated/prisma` is git-ignored. Prisma reads `DATABASE_URL` from the environment through `prisma.config.ts`.
+- **Delivered schema (V3-03).** One migration, `20261217000000_init`, creates a minimal `accounts` table (`id` uuid with `gen_random_uuid()`, `created_at`, `updated_at`). Every other table named below is planned.
+- **Migrations.** Forward-only SQL migrations, committed with the code and applied as a separate release step before the new version serves traffic. Schema changes follow expand and contract, so the running version keeps working during a deploy. A fresh database and a migrated one must have the same schema (AC-BE3). `prisma/migrations/checksums.txt` records each committed migration's SHA-256 and a unit test fails when one changes; `.gitattributes` keeps migration files on LF so the checksums hold on Windows. `prisma migrate dev` and `prisma migrate reset` are forbidden against any shared database. The integration tests compare a fresh schema with a migrated one and check drift; with a single migration this is a harness that becomes meaningful at the second one, and a merge-base check against edited migrations is deferred to V3-04.
 - **Revision allocation and the change feed** use raw SQL inside interactive transactions (`SELECT … FOR UPDATE` on `account_sync`), because they depend on exact locking ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#4-revisions-and-cursors)).
 - **Tables.** Authentication tables (library-defined; names **verify** in V3-04) and `devices`; `account_sync` (`last_revision`, `data_generation`, `pruned_through`); the eight planner tables, each keyed by (`account_id`, `id`) with `revision`, `updated_at` and `origin_device_id`, the natural keys of [SYNC_PROTOCOL](SYNC_PROTOCOL.md#3-identifiers-and-ownership) and `sort_key COLLATE "C"`; `tombstones`; `sync_processed_ops`; `migration_uploads` and `migration_upload_rows`.
 - **Ownership.** Only `apps/backend` holds PostgreSQL drivers and credentials (D-161).
@@ -331,61 +332,61 @@ P-59. This is the single home for API versioning; [SYNC_PROTOCOL](SYNC_PROTOCOL.
 
 ### Validation and errors
 
-P-60.
+P-60, approved by the owner on 2026-12-17.
 
-- Errors use RFC 9457 `application/problem+json`: `type`, `title`, `status`, `detail`, a stable machine `code`, `requestId` and, for validation, `errors[]` with `field` and `code`.
-- Request and response validation comes from the same OpenAPI document as the types ([MONOREPO](MONOREPO.md#5-api-contract)); there is no second schema in class-validator DTOs. Cross-row rules (referential checks, natural keys, the last-category guard) live in the services.
+- Errors use RFC 9457 `application/problem+json`: `type`, `title`, `status`, `detail`, a stable machine `code`, `requestId` and, for validation, `errors[]` with `field` and `code`. Delivered (V3-03): `type` is `about:blank` and `title` is the status phrase. The catalogue in `src/common/problem-codes.ts` is `invalid` 400, `not_found` 404, `payload_too_large` 413, `unsupported_media_type` 415, `internal` 500 and `not_ready` 503; `ProblemException` takes its status from it. An unexpected error is answered as `internal` with a fixed detail and logged with its request ID; unknown paths, also outside `/v1`, get a `not_found` problem. Field errors are proven at the mechanism level through a test-only module, because no operation takes input yet.
+- Request and response validation comes from the same OpenAPI document as the types ([MONOREPO](MONOREPO.md#5-api-contract)); there is no second schema in class-validator DTOs. Planned: validation from the document and generated types start in V3-04 with the first operation that takes input; V3-03 delivers contract tests (every route documented, responses and headers matching). Cross-row rules (referential checks, natural keys, the last-category guard) live in the services.
 - Codes are part of the contract and never reused for another meaning. Examples: `client_upgrade_required` (426), `session_revoked`, `account_deleted` (401), `resetRequired` (409), `registration_closed`, `invalid`, and the per-operation `invariant_conflict` and abort answers `aborted` and `already_committed` of [SYNC_PROTOCOL](SYNC_PROTOCOL.md).
 - **Invariant catalog (P-95).** The domain rules a merged sync result must satisfy are specified once, in [SYNC_PROTOCOL](SYNC_PROTOCOL.md#invariant-catalog), with a citation of the app code each rule comes from. `packages/contracts` mirrors the catalog as conformance fixtures (valid and invalid row sets, both sync orders of the planned-day example); the server implements it in TypeScript in the `planner` module and the app keeps its Kotlin domain validation, and both pass the same fixtures (AC-BE10). The `sync` module runs it after each merged operation or group inside that operation's savepoint and answers a violation with `invariant_conflict`; migration uploads and the account replace use the backup validation rules instead.
 
 ```json
-{"type":"https://dayflow.app/problems/validation","title":"Invalid request","status":400,
+{"type":"about:blank","title":"Bad Request","status":400,
  "code":"invalid","detail":"One or more fields are invalid.","requestId":"…",
  "errors":[{"field":"changes[2].fields.title.to","code":"too_long"}]}
 ```
 
 ### Configuration and secrets
 
-P-61.
+P-61, approved by the owner on 2026-12-17.
 
-- Configuration comes from environment variables, validated at startup; a missing or invalid value stops the process (fail fast).
-- `.env.example` is committed with placeholders; real values never are. Production values live in the hosting provider's secret store.
+- Configuration comes from environment variables, validated at startup; a missing or invalid value stops the process (fail fast). Delivered (V3-03): zod validates `DATABASE_URL` (required), `HOST` (127.0.0.1), `PORT` (3000), `LOG_LEVEL` (info) and `READINESS_TIMEOUT_MS` (2000, 1 to 60000); an error names only the variables, never their values.
+- `.env.example` is committed with placeholders; real values never are. Production values live in the hosting provider's secret store. The local file holds the non-secret placeholder credentials of the local stack (`dayflow` / `dayflow-local-only`), which are never deployed.
 - Each environment has its own Google OAuth clients and its own secrets ([AUTHENTICATION](AUTHENTICATION.md#oauth-clients-and-signing)).
 - No secret appears in the repository, in logs or in CI output (AC-BE4).
 - Sync retention (how long tombstones and processed-operation records are kept) is configuration: 180 days by default and in production ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#9-deletion-and-tombstones)). The past-retention scenario is tested on a production-like deployment with a shortened retention or aged fixtures, never by changing the production value.
 
 ### Logging, observability and health
 
-P-61.
+P-61, approved by the owner on 2026-12-17.
 
-- Structured JSON logs (pino) with a request ID on every line, returned to the client as `requestId` in errors.
-- Redaction: no tokens, passwords, codes or task content; email addresses are masked.
-- `/health/live` (the process runs) and `/health/ready` (the database is reachable) (AC-BE6).
+- Structured JSON logs (pino and pino-http, without `nestjs-pino`) with a request ID on the access line, returned to the client as `requestId` in errors and in the `X-Request-Id` response header. A client-supplied `X-Request-Id` is kept only when it matches `[A-Za-z0-9._:-]{1,128}`; otherwise a UUID is generated. The readiness warning line has no request ID; the access line for the same request does.
+- Redaction: no tokens, passwords, codes or task content; email addresses are masked. Delivered: the access log writes only allow-listed request headers (`host`, `user-agent`, `content-type`, `content-length`, `accept` and `x-request-id`, `LOGGED_REQUEST_HEADERS` in `http-logger.ts`), so `authorization` and `cookie` are never logged (the logger also redacts them as a second layer); the response `set-cookie` header is redacted; and the keys `password`, `token`, `accessToken`, `refreshToken`, `idToken`, `sessionToken`, `code`, `secret`, `title` and `notes` are replaced at the top level and one level deep; URLs are logged without query strings; no request or response bodies are logged; every line masks e-mail addresses and the credentials of `postgres(ql)://` URLs. Redacting `code` also hides `err.code` values such as `ECONNREFUSED`, which makes troubleshooting harder; a key is added to the list rather than relying on masking.
+- `/health/live` (the process runs) and `/health/ready` (the database is reachable: `SELECT 1` within `READINESS_TIMEOUT_MS`, otherwise 503 `not_ready`) (AC-BE6). Both probes are outside `/v1` because they are infrastructure endpoints, not REST resources, an interpretation of AC-BE1; the contract says so. The backend starts without a database.
 - An error-tracking and metrics provider is an owner choice, deferred to V3-18.
 
 ### Backend testing
 
-P-62.
+P-62, approved by the owner on 2026-12-17.
 
-- Unit tests (runner chosen in V3-03; Jest loads the ESM-only NestJS 12 packages only on Node 24.9 or later, **verify**).
-- Integration tests on a real PostgreSQL at the production major through Testcontainers; no SQLite or in-memory substitute (AC-BE7).
-- Contract tests against the OpenAPI document.
+- Unit tests run with `node:test` on compiled tests (V3-03; no Jest), without a database or Docker: configuration, redaction, request IDs, the problem filter, the route table, the fail-fast startup and the migration checksums.
+- Integration tests on a real PostgreSQL at the production major through Testcontainers (`postgres:18.7`, pinned by digest and kept equal to the Compose image); no SQLite or in-memory substitute (AC-BE7). They need Docker and run in CI as **Backend integration tests**; Docker is not installed on the V3-03 development machine, so they were not run there.
+- Contract tests against the OpenAPI document (delivered by V3-03): every served route is documented and every response, with its headers, matches the document, in both directions.
 - Shared **sync conformance scenarios** (JSON) in `packages/contracts/conformance`, run by both the backend tests and the Android host tests, cover the merge rules and merge units, the create evaluation order, the invariant catalog (AC-BE10), the `COLLATE "C"` ordering fixture and the conflict matrix.
 - Concurrency tests show that no pull misses a committed revision (AC-BE8).
 - Two-device end-to-end scenarios run before activation in V3-19.
 
 ### Local development
 
-P-62.
+P-62, approved by the owner on 2026-12-17.
 
-- `infrastructure/local/compose.yaml` starts PostgreSQL at the production major and Mailpit for email (AC-BE2).
-- The backend runs on the host through pnpm for a fast inner loop; it is not required to run in Compose.
-- The Android emulator reaches it at `10.0.2.2`; the `dev` flavor's backend URL is set per build.
-- Commands are added to the Kordrun configuration by the task that creates them ([MONOREPO](MONOREPO.md#9-kordrun)).
+- `infrastructure/local/compose.yaml` (project `dayflow-local`) starts PostgreSQL 18.7 and Mailpit v1.35.1, both pinned by digest, for email (AC-BE2). Ports are bound to `127.0.0.1`: PostgreSQL 55432 (a non-default host port), Mailpit SMTP 1025 and the Mailpit interface 8025. The database volume is `dayflow-postgres`, mounted at `/var/lib/postgresql`. The commands (`up -d --wait`, copy `.env.example`, `db:migrate`, `build`, `start`) are in [infrastructure/local/README.md](../infrastructure/local/README.md).
+- The backend runs on the host through pnpm for a fast inner loop, on `127.0.0.1:3000`; it is not in Compose. Nothing sends mail yet.
+- The Android emulator reaches the host at `10.0.2.2`; the `dev` flavor's backend URL is set per build (planned; `.env.example` notes that the emulator reaches the host's `127.0.0.1` as `10.0.2.2`, not exercised yet).
+- The Kordrun commands for the backend and `infra-local-validate` are in `kordrun.config.json` ([MONOREPO](MONOREPO.md#9-kordrun)). `pnpm run infra:validate` checks the Compose file statically and, when Docker is available, with `docker compose config`; CI also runs the documented commands in **Local stack smoke**, and that script runs only in CI.
 
 ### Production requirements
 
-P-63. Provider-neutral requirements, fulfilled by V3-18:
+P-63, partly approved by the owner on 2026-12-17: only the PostgreSQL major, **18**, for local development, integration tests, CI and future production. Everything else here, including the host, the domain, the email provider and metrics and error tracking, remains pending. Nothing below is delivered. Provider-neutral requirements, fulfilled by V3-18:
 
 - one container image for the backend;
 - TLS only;
@@ -395,4 +396,4 @@ P-63. Provider-neutral requirements, fulfilled by V3-18:
 - an uptime check that alerts the owner;
 - a single region.
 
-Owner choices: the hosting provider, the domain, the email provider and the PostgreSQL major (recommended: 18, the mature and widely managed line; 19 was released in November 2026). Kubernetes and multi-region setups are out of scope.
+Owner choices still open: the hosting provider, the domain and the email provider. The PostgreSQL major is decided: 18 (approved on 2026-12-17). Kubernetes and multi-region setups are out of scope.

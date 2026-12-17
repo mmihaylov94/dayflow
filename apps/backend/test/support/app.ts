@@ -1,0 +1,64 @@
+// Starts the HTTP application for tests exactly as main.ts does (configureApp), on a free port.
+import 'reflect-metadata';
+
+import path from 'node:path';
+
+import type { DynamicModule, Type } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { Logger } from 'pino';
+
+import { createLogger } from '../../src/common/logger.js';
+import type { AppConfig } from '../../src/config/config.js';
+import { configureApp } from '../../src/configure-app.js';
+
+/** The backend package root (tests run from dist-test/test/<kind>/). */
+export const BACKEND_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
+
+/** Nothing listens on port 1, so the database is unreachable and the app still starts. */
+export const UNREACHABLE_DATABASE_URL = 'postgresql://dayflow:not-a-secret@127.0.0.1:1/dayflow';
+
+export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
+  return {
+    databaseUrl: UNREACHABLE_DATABASE_URL,
+    host: '127.0.0.1',
+    port: 0,
+    logLevel: 'info',
+    readinessTimeoutMs: 1000,
+    ...overrides,
+  };
+}
+
+export interface MemoryLogger {
+  logger: Logger;
+  /** Every line written so far, parsed. */
+  lines(): Record<string, unknown>[];
+  /** Every line written so far, as written. */
+  text(): string;
+}
+
+/** A logger with the production configuration that writes into memory. */
+export function memoryLogger(level: AppConfig['logLevel'] = 'trace'): MemoryLogger {
+  const written: string[] = [];
+  const logger = createLogger(level, { write: (line: string) => void written.push(line) });
+  return {
+    logger,
+    lines: () => written.join('').split('\n').filter((line) => line !== '').map((line) => JSON.parse(line) as Record<string, unknown>),
+    text: () => written.join(''),
+  };
+}
+
+export interface RunningApp {
+  app: NestExpressApplication;
+  baseUrl: string;
+  close(): Promise<void>;
+}
+
+/** Creates, configures and starts `module` on 127.0.0.1 with an ephemeral port. */
+export async function startApp(module: DynamicModule | Type): Promise<RunningApp> {
+  const app = await NestFactory.create<NestExpressApplication>(module, { bufferLogs: true });
+  await configureApp(app);
+  await app.listen(0, '127.0.0.1');
+  const baseUrl = (await app.getUrl()).replace('[::1]', '127.0.0.1');
+  return { app, baseUrl, close: () => app.close() };
+}

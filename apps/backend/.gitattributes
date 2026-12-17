@@ -1,0 +1,2 @@
+# Migrations and their checksums are byte-exact on every platform (checksums.txt pins them).
+prisma/migrations/** text eol=lf

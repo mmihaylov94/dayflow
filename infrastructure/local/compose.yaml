@@ -1,0 +1,50 @@
+# Dayflow local development stack (docs/MONOREPO.md section 8; README.md in this directory).
+# For development only: it is never deployed. The credentials are non-secret placeholders that
+# match apps/backend/.env.example (AC-BE4). Every port is bound to 127.0.0.1.
+# `pnpm run infra:validate` (tools/infra/check-local.ts) checks this file: exactly these two
+# services, digest-pinned images, the postgres image equal to POSTGRES_IMAGE in
+# apps/backend/test/support/postgres.ts, localhost ports, healthchecks, the volume target and the
+# agreement with apps/backend/.env.example.
+name: dayflow-local
+
+services:
+  postgres:
+    # PostgreSQL 18 (P-63). Keep this pin equal to POSTGRES_IMAGE in apps/backend/test/support/postgres.ts.
+    image: postgres:18.7@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+    environment:
+      POSTGRES_USER: dayflow
+      POSTGRES_PASSWORD: dayflow-local-only
+      POSTGRES_DB: dayflow
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      # The PostgreSQL 18 image declares VOLUME /var/lib/postgresql and keeps its data in
+      # /var/lib/postgresql/18/docker (PGDATA), so the volume is mounted one level up.
+      - dayflow-postgres:/var/lib/postgresql
+    healthcheck:
+      # TCP, not the socket: the entrypoint's temporary initialisation server listens on no TCP
+      # address, so the service only reports healthy once the final server accepts connections.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5432", "-U", "dayflow", "-d", "dayflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+      start_interval: 1s
+
+  mailpit:
+    # Mail catcher for development; SMTP on 1025, web UI and API on 8025.
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    healthcheck:
+      # The image's own readiness command (its HEALTHCHECK), declared here so every service has one.
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+      start_interval: 1s
+
+volumes:
+  dayflow-postgres:

@@ -1,0 +1,1 @@
+{ "database": "postgresql://db.example.invalid:5432/app" }

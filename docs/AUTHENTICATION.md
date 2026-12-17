@@ -6,7 +6,7 @@ Status: planned (V3-01). Not implemented.
 
 This document specifies Dayflow accounts for v3: registration and sign-in, Google sign-in, linking, sessions, credential storage on Android, offline access and revocation, sign-out, deletion, the registration restriction, the planned endpoints, threats and the main flows. The user-visible behavior and acceptance criteria are in [V3_SPEC](V3_SPEC.md#4-accounts-and-authentication); the synchronization protocol, including the account binding's role in migration, is in [SYNC_PROTOCOL](SYNC_PROTOCOL.md).
 
-Nothing here is implemented. The Android app currently has no `INTERNET` permission, no network client and no account, and there is no backend. The owner's requirements are confirmed (D-159, D-164, D-165); every mechanism is a proposal pending owner review (P-64 to P-73, with P-69 and P-90 for device storage). Items marked **verify** were not confirmed from an official source during planning and are re-checked by the implementing task.
+Nothing here is implemented. The Android app currently has no `INTERNET` permission, no network client and no account, and no authentication exists. A backend foundation exists since V3-03 (health probes, problem details, logging and a minimal `accounts` table, with no sign-in or sessions); authentication is V3-04. The owner's requirements are confirmed (D-159, D-164, D-165); every mechanism is a proposal pending owner review (P-64 to P-73, with P-69 and P-90 for device storage). Items marked **verify** were not confirmed from an official source during planning and are re-checked by the implementing task.
 
 ## 2. Requirements and defaults
 

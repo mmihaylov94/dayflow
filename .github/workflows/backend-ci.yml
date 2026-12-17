@@ -172,6 +172,52 @@ jobs:
         shell: bash
         run: pnpm --dir packages/contracts run check
 
+  backend-app:
+    name: Backend lint, build and tests
+    needs: changes
+    if: needs.changes.outputs.selected == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the source branch commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Pull requests check the source branch head; pushes and manual runs check github.sha.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up pnpm from packageManager
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
+      - name: Set up Node.js from .node-version
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          # No dependency caching in CI (deferred by the owner in P-54).
+          package-manager-cache: false
+
+      - name: Install the workspace from the lockfile
+        shell: bash
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint the backend (ESLint)
+        shell: bash
+        run: pnpm --dir apps/backend run lint
+
+      - name: Typecheck the backend
+        shell: bash
+        run: pnpm --dir apps/backend run typecheck
+
+      - name: Build the backend
+        shell: bash
+        run: pnpm --dir apps/backend run build
+
+      - name: Run the backend unit and contract tests (no database)
+        shell: bash
+        run: pnpm --dir apps/backend run test
+
   backend-integration:
     name: Backend integration tests
     needs: changes
@@ -206,10 +252,48 @@ jobs:
         shell: bash
         run: pnpm --dir apps/backend run test:integration
 
+  local-stack:
+    name: Local stack smoke
+    needs: changes
+    if: needs.changes.outputs.selected == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out the source branch commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Pull requests check the source branch head; pushes and manual runs check github.sha.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up pnpm from packageManager
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
+      - name: Set up Node.js from .node-version
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          # No dependency caching in CI (deferred by the owner in P-54).
+          package-manager-cache: false
+
+      - name: Install the workspace from the lockfile
+        shell: bash
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate the local stack definition (Docker required)
+        shell: bash
+        run: pnpm run infra:validate --require-docker
+
+      - name: Run the documented local stack commands (infrastructure/local/README.md)
+        shell: bash
+        run: bash .github/ci/local-stack-smoke.sh
+
   gate:
     # Keep this name stable: it is the required status check.
     name: Backend checks
-    needs: [changes, backend-lint, workspace, contracts, backend-integration]
+    needs: [changes, backend-lint, workspace, contracts, backend-app, backend-integration, local-stack]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -232,4 +316,4 @@ jobs:
         shell: bash
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
-        run: bash .github/ci/gate.sh --conditional backend-lint,workspace,contracts,backend-integration
+        run: bash .github/ci/gate.sh --conditional backend-lint,workspace,contracts,backend-app,backend-integration,local-stack

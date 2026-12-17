@@ -6,10 +6,12 @@
     "node": ">=26.0.0 <27"
   },
   "scripts": {
-    "boundaries:check": "node tools/preflight.ts && tsc -p tools/tsconfig.json --noEmit && node --test tools/boundaries/check.test.ts && node tools/boundaries/check.ts"
+    "boundaries:check": "node tools/preflight.ts && tsc -p tools/tsconfig.json --noEmit && node --test tools/boundaries/check.test.ts && node tools/boundaries/check.ts",
+    "infra:validate": "node tools/preflight.ts && node --test tools/infra/check-local.test.ts && node tools/infra/check-local.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "yaml": "2.9.1"
   }
 }

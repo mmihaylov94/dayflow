@@ -1,0 +1,31 @@
+// The problem code catalogue (P-60). Codes are part of the contract: never reuse a code for
+// another meaning, and never change the status of an existing code. Add new codes here.
+
+export const PROBLEM_CODES = {
+  /** The request is malformed or a field is invalid; `errors[]` lists fields when known. */
+  invalid: { status: 400, detail: 'The request is invalid.' },
+  /** No route or resource at this path. */
+  not_found: { status: 404, detail: undefined },
+  /** The request body exceeds the size limit. */
+  payload_too_large: { status: 413, detail: 'The request body is too large.' },
+  /** The request body uses an unsupported charset or content encoding. */
+  unsupported_media_type: { status: 415, detail: 'The request body encoding is not supported.' },
+  /** An unexpected server error; the cause is only logged, with the request ID. */
+  internal: { status: 500, detail: 'An unexpected error occurred.' },
+  /** The service cannot serve requests yet, for example because the database is unreachable. */
+  not_ready: { status: 503, detail: undefined },
+} as const satisfies Record<string, { status: number; detail: string | undefined }>;
+
+export type ProblemCode = keyof typeof PROBLEM_CODES;
+
+/**
+ * Every status that Express, body-parser or Nest answer on their own (unknown route, malformed
+ * or oversized body, unsupported charset or encoding, bad percent-encoding), mapped to its code.
+ * Any other framework error is answered as `internal`.
+ */
+export const FRAMEWORK_STATUS_CODES: Readonly<Record<number, ProblemCode>> = {
+  400: 'invalid',
+  404: 'not_found',
+  413: 'payload_too_large',
+  415: 'unsupported_media_type',
+};

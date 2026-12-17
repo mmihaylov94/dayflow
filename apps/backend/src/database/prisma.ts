@@ -9,17 +9,14 @@ import { PrismaClient } from '../generated/prisma/client.js';
  */
 export const PRISMA_CLIENT = Symbol('PrismaClient');
 
-/** How long a new pool connection may take before the attempt fails. */
-export const CONNECTION_TIMEOUT_MS = 2000;
-
 /**
  * Builds the client through the PostgreSQL driver adapter (P-58). It connects lazily, so the
  * application starts without a database and readiness reports the outage.
  */
-export function createPrismaClient(config: AppConfig): PrismaClient {
+export function createPrismaClient(config: Pick<AppConfig, 'databaseUrl' | 'readinessTimeoutMs'>): PrismaClient {
   const adapter = new PrismaPg({
     connectionString: config.databaseUrl,
-    connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+    connectionTimeoutMillis: config.readinessTimeoutMs,
   });
   return new PrismaClient({ adapter });
 }

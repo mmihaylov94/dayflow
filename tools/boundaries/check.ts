@@ -22,16 +22,27 @@
 //      npm:<name>@1.0.0 are caught).
 // A file in packages/<p> violates it for any application. Packages may be used by everyone.
 //
+// Database access (AC-MR4, docs/MONOREPO.md section 3): only apps/backend talks to PostgreSQL. In
+// every other unit (each other application and every package) it is also a violation when
+//   4. a line contains a PostgreSQL connection token: postgres:// or postgresql:// (any case),
+//      jdbc:postgresql: or org.postgresql (the JDBC driver's Maven group and Java package);
+//   5. a package.json declares a PostgreSQL driver or ORM (DATABASE_DEPENDENCIES) as a key of
+//      dependencies, devDependencies, peerDependencies, optionalDependencies or
+//      peerDependenciesMeta, in bundleDependencies/bundledDependencies, or as the target of an
+//      npm: alias (for example "db": "npm:pg@8").
+//
 // The check is conservative: a harmless string can be reported. It does not see computed
 // specifiers (template strings such as `../${name}`, concatenation), and it does not resolve a
 // variable prefix followed by extra plain segments, such as "$rootDir/x/y/../../../backend"
 // (none of the three readings lands in apps/backend). In Kotlin, Kotlin Gradle
 // scripts, TOML and .properties files a single quote is not a delimiter (Kotlin uses it for
 // characters), so a path inside single quotes there is read as part of a longer token.
-// Only these extensions are scanned: ts, tsx, mts, cts, js, jsx, mjs, cjs, json, jsonc, kt, kts,
-// toml, properties, gradle, xml, yaml and yml. Other files (for example .vue, .svelte, .astro,
-// .html, .css, .scss, .java, .sh and files without an extension) are not checked; extend
-// DELIMITERS_BY_EXTENSION when an application adds such sources.
+// Only these files are scanned: the extensions ts, tsx, mts, cts, js, jsx, mjs, cjs, json, jsonc,
+// kt, kts, toml, properties, gradle, xml, yaml, yml, prisma and sql, and dotenv files (named .env
+// or .env.<anything>, such as .env.example; every rule applies to them). Other files (for example
+// .vue, .svelte, .astro, .html, .css, .scss, .md, .java, .sh and other files without an extension)
+// are not checked; extend DELIMITERS_BY_EXTENSION when an application adds such sources. In the
+// repository scan, git-ignored files (such as apps/backend/.env) are not listed.
 // It fails when it finds no application or no package, or when any application or package has
 // no scanned file (so a dropped extension cannot silently empty a unit).
 import { execFileSync } from 'node:child_process';
@@ -78,9 +89,77 @@ const DELIMITERS_BY_EXTENSION: Record<string, string> = {
   xml: DELIMITERS_WITH_SINGLE_QUOTE,
   yaml: DELIMITERS_WITH_SINGLE_QUOTE,
   yml: DELIMITERS_WITH_SINGLE_QUOTE,
+  prisma: DELIMITERS_WITH_SINGLE_QUOTE, // Prisma schema
+  sql: DELIMITERS_WITH_SINGLE_QUOTE, // SQL string literals use single quotes
 };
 
 export const SCANNED_EXTENSIONS = Object.keys(DELIMITERS_BY_EXTENSION);
+
+/** The one application allowed to access PostgreSQL (AC-MR4). */
+export const DATABASE_APP = 'backend';
+
+/** PostgreSQL drivers and ORMs that only apps/backend may depend on (rule 5). */
+export const DATABASE_DEPENDENCIES = [
+  'pg',
+  'pg-native',
+  'pg-pool',
+  'postgres',
+  'pg-promise',
+  'slonik',
+  'prisma',
+  '@prisma/client',
+  '@prisma/adapter-pg',
+  '@prisma/adapter-neon',
+  '@neondatabase/serverless',
+  '@vercel/postgres',
+];
+
+const DATABASE_TOKEN = /postgres(?:ql)?:\/\/|jdbc:postgresql:|org\.postgresql/i;
+const DEPENDENCY_MAPS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies', 'peerDependenciesMeta'];
+const DEPENDENCY_LISTS = ['bundleDependencies', 'bundledDependencies'];
+
+/** The package an npm: alias points at ("npm:pg@8" and "npm:@scope/x@1" give "pg" and "@scope/x"). */
+function aliasTarget(specifier: string): string | undefined {
+  if (!specifier.startsWith('npm:')) return undefined;
+  const target = specifier.slice('npm:'.length);
+  const at = target.indexOf('@', target.startsWith('@') ? 1 : 0);
+  return at < 0 ? target : target.slice(0, at);
+}
+
+/** Rule 5: PostgreSQL driver or ORM dependencies declared in a package.json (text of `file`). */
+function databaseDependencies(file: string, text: string): Violation[] {
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(text);
+  } catch {
+    return []; // An unparsable manifest is still scanned line by line.
+  }
+  if (typeof manifest !== 'object' || manifest === null) return [];
+  const found: { name: string; section: string }[] = [];
+  for (const [section, value] of Object.entries(manifest)) {
+    if (DEPENDENCY_MAPS.includes(section) && typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      for (const [name, specifier] of Object.entries(value as Record<string, unknown>)) {
+        if (DATABASE_DEPENDENCIES.includes(name)) found.push({ name, section });
+        const target = typeof specifier === 'string' ? aliasTarget(specifier) : undefined;
+        if (target !== undefined && DATABASE_DEPENDENCIES.includes(target)) found.push({ name: target, section });
+      }
+    } else if (DEPENDENCY_LISTS.includes(section) && Array.isArray(value)) {
+      for (const name of value) {
+        if (typeof name === 'string' && DATABASE_DEPENDENCIES.includes(name)) found.push({ name, section });
+      }
+    }
+  }
+  const lines = text.split(/\r?\n/);
+  const unique = [...new Map(found.map((entry) => [`${entry.section}\0${entry.name}`, entry])).values()];
+  return unique.map(({ name, section }) => {
+    const index = lines.findIndex((line) => line.includes(`"${name}"`) || line.includes(`npm:${name}@`));
+    return {
+      file,
+      line: index < 0 ? 1 : index + 1,
+      message: `declares the PostgreSQL dependency "${name}" in ${section}; only apps/${DATABASE_APP} may access the database`,
+    };
+  });
+}
 
 // apps/<segment> not preceded by a name character, so "myapps/x" does not match.
 const APP_SEGMENT = /(?:^|[^A-Za-z0-9_.-])apps[\\/]+([^\\/\s"'\x60(){}\[\],;<>=]+)/g;
@@ -108,6 +187,19 @@ function extensionOf(file: string): string {
   return dot <= 0 ? '' : base.slice(dot + 1).toLowerCase();
 }
 
+/** True for dotenv files: .env and .env.<anything> (for example .env.example or .env.local). */
+export function isDotenv(file: string): boolean {
+  const base = file.slice(file.lastIndexOf('/') + 1);
+  return base === '.env' || base.startsWith('.env.');
+}
+
+/** The token delimiters for a scanned file, or undefined when the file is not scanned. */
+function delimitersOf(file: string): string | undefined {
+  // Dotenv values are unquoted or quoted with either quote character.
+  if (isDotenv(file)) return DELIMITERS_WITH_SINGLE_QUOTE;
+  return DELIMITERS_BY_EXTENSION[extensionOf(file)];
+}
+
 /** Resolves a relative token against a directory; undefined when it leaves the root. */
 function resolveRelative(directory: string, token: string): string | undefined {
   const stack = directory === '' ? [] : directory.split('/');
@@ -133,6 +225,11 @@ function checkLine(
 ): string[] {
   const messages: string[] = [];
   const isForeignApp = (app: string): boolean => unit.kind === 'packages' || app !== unit.name;
+
+  const database = DATABASE_TOKEN.exec(line);
+  if (database !== null && !(unit.kind === 'apps' && unit.name === DATABASE_APP)) {
+    messages.push(`contains the PostgreSQL token "${database[0]}"; only apps/${DATABASE_APP} may access the database`);
+  }
 
   for (const match of line.matchAll(APP_SEGMENT)) {
     const app = match[1] ?? '';
@@ -202,20 +299,21 @@ export function scan(root: string, files: readonly string[]): ScanResult {
   let filesScanned = 0;
   for (const file of [...files].sort()) {
     const unit = unitOf(file);
-    const delimiters = DELIMITERS_BY_EXTENSION[extensionOf(file)];
+    const delimiters = delimitersOf(file);
     if (unit === undefined || delimiters === undefined) continue;
     const absolute = path.join(root, ...file.split('/'));
     if (!existsSync(absolute)) continue; // deleted in the working tree
     const key = `${unit.kind}/${unit.name}`;
     filesPerUnit[key] = (filesPerUnit[key] ?? 0) + 1;
     filesScanned += 1;
-    readFileSync(absolute, 'utf8')
-      .split(/\r?\n/)
-      .forEach((line, index) => {
-        for (const message of new Set(checkLine(file, unit, line, delimiters, appNames))) {
-          violations.push({ file, line: index + 1, message });
-        }
-      });
+    const text = readFileSync(absolute, 'utf8');
+    text.split(/\r?\n/).forEach((line, index) => {
+      for (const message of new Set(checkLine(file, unit, line, delimiters, appNames))) {
+        violations.push({ file, line: index + 1, message });
+      }
+    });
+    const isDatabaseApp = unit.kind === 'apps' && unit.name === DATABASE_APP;
+    if (!isDatabaseApp && file.endsWith('/package.json')) violations.push(...databaseDependencies(file, text));
   }
 
   const errors: string[] = [];
