@@ -118,8 +118,8 @@
       { "id": "shared-ui", "applies_when": "Shared UI or state changes", "commands": ["android-host-tests", "android-assemble-debug"] },
       { "id": "gradle-config", "applies_when": "Gradle, dependency or source-set configuration changes", "commands": ["android-build"] },
       { "id": "prose", "applies_when": "Prose-only changes", "commands": [], "$comment": "Empty list: diff, link and factual review only." },
-      { "id": "contracts", "applies_when": "Changes under packages/contracts: the OpenAPI document, examples or their tooling", "commands": ["contracts-lint", "android-host-tests"] },
       { "id": "workspace", "applies_when": "Workspace tooling changes: root package.json, pnpm-workspace.yaml, pnpm-lock.yaml, .node-version or tools/", "commands": ["pnpm-install", "boundaries-check", "contracts-lint"] },
+      { "id": "contracts", "applies_when": "Changes under packages/contracts: the OpenAPI document, examples or their tooling", "commands": ["contracts-lint", "android-host-tests"] },
       { "id": "ci-workflows", "applies_when": "Changes under .github/ (workflows or CI scripts); add android-build when the Android build job changes", "commands": ["ci-lint"] }
     ]
   },
