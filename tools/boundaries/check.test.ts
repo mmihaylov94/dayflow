@@ -30,6 +30,7 @@ const OWN_CASES = {
   'package-json-link-dependency': 'violation',
   'package-json-workspace-alias': 'violation',
   'root-relative-escape': 'violation',
+  'jest-rootdir-escape': 'violation',
   'package-imports-app': 'violation',
   'package-references-app-path': 'violation',
   'gradle-srcdir': 'violation',
@@ -121,6 +122,34 @@ describe('rules', () => {
       assert.deepEqual(scan(root, listFiles(root)).violations, [
         { file: 'apps/web/src/a.ts', line: 2, message: 'path "apps/web/../backend/x.ts" resolves into apps/backend' },
       ]);
+    });
+  });
+
+  test('a . or .. segment inside a token is resolved from the file directory', () => {
+    const files = { ...BASE, 'apps/web/jest.config.js': "export default { map: '<rootDir>/../backend/src/$1', own: '<rootDir>/./src/$1' };\n" };
+    withTree(files, (root) => {
+      assert.deepEqual(scan(root, listFiles(root)).violations, [
+        { file: 'apps/web/jest.config.js', line: 1, message: 'path "/../backend/src/$1" resolves into apps/backend' },
+      ]);
+    });
+  });
+
+  test('an apps/ segment inside a token is resolved from the repository root', () => {
+    const files = { ...BASE, 'apps/mobile/build.gradle.kts': 'val p = "$rootDir/apps/mobile/../backend"\n' };
+    withTree(files, (root) => {
+      assert.deepEqual(scan(root, listFiles(root)).violations, [
+        { file: 'apps/mobile/build.gradle.kts', line: 1, message: 'path "$rootDir/apps/mobile/../backend" resolves into apps/backend' },
+      ]);
+    });
+  });
+
+  test('tokens that stay inside the own application are clean', () => {
+    const files = {
+      ...BASE,
+      'apps/mobile/composeApp/build.gradle.kts': 'val a = "apps/mobile/../mobile/x"\nval b = "$rootDir/apps/mobile/./src"\nval c = "$projectDir/../shared"\n',
+    };
+    withTree(files, (root) => {
+      assert.deepEqual(scan(root, listFiles(root)).violations, []);
     });
   });
 

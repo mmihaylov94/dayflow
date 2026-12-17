@@ -10,9 +10,10 @@
 // delimiters, comments included). A file in apps/<a> violates the boundary when a line or token:
 //   1. contains the path segment apps/<x> with x != a;
 //   2. is a path (after an optional workspace:, npm:, link:, file: or portal: prefix) that
-//      resolves to apps/<x> with x != a, or to apps itself: a token starting with ./ or ../
-//      resolves from the file's directory, a token starting with apps/ from the repository root
-//      (so apps/a/../<x> is caught);
+//      resolves to apps/<x> with x != a, or to apps itself. As in .github/ci/mobile-boundary.sh, a
+//      token with a . or .. segment is resolved from its first such segment against the file's
+//      directory (so "<rootDir>/../<x>" is caught), and a token with an apps/ segment from its
+//      first apps/ segment against the repository root (so "$rootDir/apps/a/../<x>" is caught);
 //   3. equals the package.json name of another application, or continues it with "/" or "@"
 //      (also after one of those prefixes, so pnpm aliases such as workspace:<name>@* and
 //      npm:<name>@1.0.0 are caught).
@@ -137,10 +138,16 @@ function checkLine(
   for (const raw of line.split(new RegExp(`[${delimiters}]+`))) {
     if (raw === '') continue;
     const token = raw.replace(PATH_PROTOCOL, '');
-    const fromFile = /^\.\.?(?:[\\/]|$)/.test(token);
-    const fromRoot = /^apps[\\/]/.test(token);
-    if (fromFile || fromRoot) {
-      const target = resolveRelative(fromFile ? directory : '', token);
+    // As in .github/ci/mobile-boundary.sh: a token with a . or .. segment is resolved from that
+    // segment against the file's directory ("<rootDir>/../backend"), and a token with an apps/
+    // segment from that segment against the repository root ("$rootDir/apps/mobile/../backend").
+    const segments = token.replaceAll('\\', '/').split('/');
+    const dot = segments.findIndex((part) => part === '.' || part === '..');
+    const apps = segments.findIndex((part, index) => part === 'apps' && index < segments.length - 1);
+    const targets: (string | undefined)[] = [];
+    if (dot >= 0) targets.push(resolveRelative(directory, segments.slice(dot).join('/')));
+    if (apps >= 0) targets.push(resolveRelative('', segments.slice(apps).join('/')));
+    for (const target of targets) {
       if (target !== undefined) {
         const [top, app] = target.split('/');
         if (top === 'apps' && app === undefined) {

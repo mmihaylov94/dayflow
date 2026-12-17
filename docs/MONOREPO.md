@@ -142,12 +142,12 @@ Prefixes match whole path segments (`apps/mobile/` matches `apps/mobile/x`, neve
 | `changes` | Android changes | Android CI | Always; runs the quick CI script self-test, then the selection |
 | `android-lint` | Android workflow lint | Android CI | When selected |
 | `android` | Android build | Android CI | When selected |
-| `gate` | **Android checks** | Android CI | Always |
+| `gate` | **Android checks** | Android CI | Always; runs the quick CI script self-test, then `gate.sh` |
 | `changes` | Backend changes | Backend CI | Always; runs the quick CI script self-test, then the selection |
 | `backend-lint` | Backend workflow lint | Backend CI | When selected |
 | `workspace` | Workspace checks | Backend CI | When selected |
 | `contracts` | Contract checks | Backend CI | When selected |
-| `gate` | **Backend checks** | Backend CI | Always |
+| `gate` | **Backend checks** | Backend CI | Always; runs the quick CI script self-test, then `gate.sh` |
 
 - **Shared contracts.** `packages/contracts` is in both maps, so a contract change runs the backend jobs and the whole Android build with every host test (AC-MR7). No Android test reads the contract examples yet. `.gitattributes` is in the Android map because the backup fixtures depend on its `-text` rule.
 - **Backend jobs.** V3-02 delivers `workspace` (frozen-lockfile install and the boundary check) and `contracts` (`pnpm --dir packages/contracts run check`). Both use `pnpm/action-setup` (reads `packageManager`) and `actions/setup-node` with `.node-version`, and neither caches dependencies. V3-03 adds lint, typecheck, unit, integration (real PostgreSQL) and contract jobs as the backend appears (planned).

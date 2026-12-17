@@ -26,7 +26,7 @@ Delivered by V3-02 as a **skeleton**: the health endpoints (`GET /health/live`, 
 
 - Every Example Object of a media type, a Parameter Object or a Header Object (in paths, webhooks, callbacks or components) uses `externalValue`: a relative `.json` path with no `\`, `?` or `#`, that resolves inside `examples/` and exists. URLs, absolute paths, inline `value` and the `example` field on those objects fail. Examples inside schemas (the `examples` and `example` keywords) are not validated by this script.
 - Every file under `examples/` is referenced at least once; an unreferenced file fails.
-- Every referenced file is parsed as JSON and validated against its media type's schema with Ajv's JSON Schema 2020-12 validator in strict mode, with `ajv-formats`. Only the OpenAPI keywords `discriminator`, `xml`, `externalDocs` and `example` are added; any other unknown schema keyword (including `x-` extensions inside schemas) fails. Schemas may reference only `#/components/schemas/<name>`.
+- Every referenced file is parsed as JSON and validated against the schema next to it (the media type's, parameter's or header's `schema`) with Ajv's JSON Schema 2020-12 validator in strict mode, with `ajv-formats`. Only the OpenAPI keywords `discriminator`, `xml`, `externalDocs` and `example` are added; any other unknown schema keyword (including `x-` extensions inside schemas) fails. Schemas may reference only `#/components/schemas/<name>`.
 - Zero checked examples fails, so an empty or broken walk cannot pass.
 - The key `x-dayflow-external-value-record` is reserved for the validator; a source Example Object that carries it fails.
 

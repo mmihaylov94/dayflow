@@ -21,7 +21,9 @@ strictDepBuilds: true
 # minimumReleaseAgeStrict was added in pnpm 11.0.0; it defaults to true only when
 # minimumReleaseAge is set explicitly, and is set explicitly here as well
 # (https://pnpm.io/settings/dependency-resolution#minimumreleaseagestrict). pnpm also checks the
-# committed lockfile against this policy on every install. Never set minimumReleaseAge to 0; an
-# exception (minimumReleaseAgeExclude) names one exact version, with a comment saying why.
+# committed lockfile against this policy on install. Locally it caches a passing result for a
+# while ("verified … ago"); a fresh CI runner has no cache and always verifies. Never set
+# minimumReleaseAge to 0; an exception (minimumReleaseAgeExclude) names one exact version, with
+# a comment saying why.
 minimumReleaseAge: 1440
 minimumReleaseAgeStrict: true

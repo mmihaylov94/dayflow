@@ -42,11 +42,11 @@ these maps therefore gets a gate success without a build.
 
 | Workflow | Job name | Runs |
 | --- | --- | --- |
-| Android CI | Android changes | Always |
+| Android CI | Android changes | Always (runs the quick self-test, then the selection) |
 | Android CI | Android workflow lint | When selected |
 | Android CI | Android build | When selected |
 | Android CI | **Android checks** (gate) | Always |
-| Backend CI | Backend changes | Always |
+| Backend CI | Backend changes | Always (runs the quick self-test, then the selection) |
 | Backend CI | Backend workflow lint | When selected |
 | Backend CI | Workspace checks | When selected |
 | Backend CI | Contract checks | When selected |
@@ -139,7 +139,7 @@ From the repository root:
   `go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12` and then the CI script tests. It needs
   Go and, on Windows, Git Bash.
 - `bash .github/ci/tests/run.sh` runs the CI script tests alone; add `--quick` for the short
-  self-test that the `changes` jobs run.
+  self-test that the `changes` and gate jobs run.
 
 The original [PR CI task audit](https://github.com/mmihaylov94/dayflow/blob/fa2cb1dfca34626ac69db0d066b44aa349f39076/docs/tasks/2026-12-03-android-pr-ci/verification.md) records what was verified for the first workflow; the V3-02 task audit records the path-aware changes.
 

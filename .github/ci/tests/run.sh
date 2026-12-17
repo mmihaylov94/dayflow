@@ -3,7 +3,7 @@
 #
 # Usage: bash .github/ci/tests/run.sh [--quick]
 #   --quick  No git: classifier map tables, the gate matrix, bash -n on every .github/ci script
-#            and structural checks of both workflow files. Runs in the "changes" jobs.
+#            and structural checks of both workflow files. Runs in the "changes" and gate jobs.
 #   (none)   Everything in --quick, plus the inline dayflow-ci-guard block extracted from each
 #            workflow and run in temporary git repositories (with stub classifiers for the M1
 #            rule), and the shared mobile-* boundary cases run against mobile-boundary.sh.

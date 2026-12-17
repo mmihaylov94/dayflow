@@ -1,4 +1,5 @@
-// Validates every JSON example of the OpenAPI contract against its schema.
+// Validates the JSON examples of the OpenAPI contract: each Example Object on a media type,
+// Parameter Object or Header Object, against the schema next to it.
 //
 // Library: validateExamples({ packageRoot }) returns the number of examples checked and the
 // problems found. CLI: `node scripts/validate-examples.ts [packageRoot]` prints both and exits 1
@@ -6,9 +7,11 @@
 // - Every Example Object of a media type, Parameter Object or Header Object (including those in
 //   components) uses `externalValue`: a relative `.json` path,
 //   resolved against the file that holds the Example Object (openapi/openapi.yaml today), that
-//   stays inside `examples/` and exists. Inline `value` and the media-type `example` field are
-//   rejected. A source Example Object may not carry the validator's internal record key.
+//   stays inside `examples/` and exists. Inline `value` and the `example` field on those
+//   objects are rejected. Examples inside schemas are not checked here. A source Example Object may not carry the validator's internal record key.
 // - Every file under `examples/` is referenced at least once.
+// - Each referenced file is validated against the schema next to its Example Object (the media
+//   type's, parameter's or header's `schema`).
 // - Schemas are compiled with Ajv's JSON Schema 2020-12 implementation in strict mode, with
 //   ajv-formats. The only extra keywords are the OpenAPI vocabulary keywords `discriminator`,
 //   `xml`, `externalDocs` and `example`. A schema may reference only `#/components/schemas/<name>`.
