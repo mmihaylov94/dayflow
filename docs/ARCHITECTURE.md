@@ -76,7 +76,7 @@ The shared package `app.dayflow.goals` holds `Goal`, `GoalId`, `GoalKind`, `Goal
 
 `composeApp/src/androidMain` builds the database in the app-private `databases/` directory (`dayflow.db`) with `AndroidSQLiteDriver`, the platform SQLite. That driver adds no native libraries to the APK, and Robolectric supports it, so host tests run the production database builder unchanged. A future iOS target chooses its own driver. `createDayflowStorage(context)` builds one `DayflowDatabase` and returns a `DayflowStorage(tasks, lists, drafts, backup)`, so `TaskRepository`, `ListRepository`, `RoomEditorDraftStore` and `RoomBackupStore` share one database. `DayflowApplication` in `androidApp` holds one lazily created storage per process and exposes `taskRepository`, `listRepository` and `editorDraftStore`; the planner's first week observation at launch opens the database. `MainActivity` passes both repositories to the shared `App`. No DI framework is used. The database declares `AutoMigration(1, 2)`, `AutoMigration(2, 3)`, `AutoMigration(3, 4)`, `AutoMigration(4, 5)`, `AutoMigration(5, 6, spec = Migration5To6Spec::class)` (the spec relabels the `shopping` list kind) and `AutoMigration(6, 7, spec = Migration6To7Spec::class)` (the spec sets `due_offset_days = 0` on existing series) and `AutoMigration(7, 8)` (adds `editor_draft.checklist_pending`) and `AutoMigration(8, 9)`, `AutoMigration(9, 10)` and `AutoMigration(10, 11)` (adds `editor_draft.convert_item_id` and `convert_task_id`) and `AutoMigration(11, 12, spec = Migration11To12Spec::class)` (categories, preferences, search keys and seeding), `AutoMigration(12, 13)` (goals) and `AutoMigration(13, 14)` (adds `categories.color`), so the builder registers no migration and still has no destructive fallback.
 
-There is no network data source, server, account, sync queue or MCP service in v1. Database operations must be atomic, and schema upgrades must preserve data rather than silently recreate the database.
+There is no network data source, server, account, sync queue or MCP service in v1 and v2 (v3 plans them, see [Connected architecture](#connected-architecture-v3-planned)). Database operations must be atomic, and schema upgrades must preserve data rather than silently recreate the database.
 
 ### Screen state
 
@@ -247,18 +247,152 @@ docs/
 
 Add iOS source sets and an iOS host when they can be built and tested. Keep Android SDK imports out of shared code now. With Android as the only target, the compiler does not reject `android.*` references in `commonMain`. The `checkSharedSources` build task fills that gap: it fails `composeApp` compilation when a non-Android source set references `android.*` or `dalvik.*`. It does not catch other platform-only APIs, such as `java.*` or Android-only `androidx` libraries, so review still applies. A shared architecture alone is not proof of iOS compatibility.
 
-## Later connected architecture
+## Connected architecture (v3, planned)
 
-```text
-Android local store <--> Sync / REST API <--> NestJS services <--> PostgreSQL
-React web client ----------> REST API -----------^
-AI clients ----------------> MCP tools ----------^
+Status: planned (V3-01). Not implemented. Nothing in this section exists in the code yet; the current app is described above. Product scope and acceptance criteria are in [V3_SPEC](V3_SPEC.md); the repository layout, tooling, contract source and CI are in [MONOREPO](MONOREPO.md); accounts are in [AUTHENTICATION](AUTHENTICATION.md); synchronization is in [SYNC_PROTOCOL](SYNC_PROTOCOL.md). The proposals named here (P-57 to P-63, P-91) are pending owner review in the [decision log](DECISIONS.md).
+
+The backend is one modular NestJS and TypeScript monolith, not microservices, with PostgreSQL, REST and OpenAPI, and Docker Compose for local development (D-163). PostgreSQL holds the server-side data; the mobile app keeps its Room database as the source the UI reads and writes, so planning works offline (D-165). REST in v3, and MCP tools when v4 adds them, must use the same application rules and authorization. React remains the web direction for v5.
+
+The v3 backend supports Google sign-in for new and returning Dayflow users (D-159). After the first sign-in, opening the planner and saving local changes never contacts Google or the Dayflow backend.
+
+Account ownership, the initial data migration, change tracking, retries, deletion propagation, idempotency and conflict resolution are specified in [SYNC_PROTOCOL](SYNC_PROTOCOL.md). Local UUIDs and timestamps are not a sync protocol by themselves; that document defines one.
+
+`apps/backend` and `packages/contracts` are created by the v3 tasks that need them (V3-02, V3-03). `apps/mcp` (v4) and `apps/web` (v5) are added only when their releases begin, and `packages/api-client` only when a TypeScript consumer exists ([MONOREPO](MONOREPO.md#2-layout)). No speculative APIs: in v3 the sync API is the only planner API. Kotlin models are not duplicated in TypeScript: the OpenAPI document is the contract, and the Kotlin DTOs are checked against its shared examples ([MONOREPO](MONOREPO.md#5-api-contract)).
+
+```mermaid
+flowchart LR
+    subgraph Android["Android app (apps/mobile)"]
+        UI["Compose UI and ViewModels"] --> Repo["Repositories"]
+        Repo --> Room[("Room / SQLite<br/>planner tables, outbox, sync state")]
+        Engine["Sync engine (commonMain)"] --> Room
+        Worker["WorkManager worker"] --> Engine
+        Engine --> Http["Ktor client"]
+        Auth["Credential Manager and Keystore token"] --> Http
+    end
+    subgraph Backend["Backend (apps/backend, NestJS)"]
+        Api["REST /v1 controllers"] --> Modules["auth, accounts, planner, sync, migration"]
+        Modules --> Db[("PostgreSQL")]
+        Modules --> Mail["mail port"]
+    end
+    Http -- "HTTPS, bearer token" --> Api
+    Auth -. "Google ID token" .-> Google["Google identity"]
+    Mail --> Provider["Email provider"]
+    Web["Web app (v5)"] -.-> Api
+    Mcp["MCP server (v4)"] -.-> Api
 ```
 
-Use a modular NestJS backend rather than microservices. REST and MCP operations must use the same application rules and authorization. PostgreSQL holds server-side data; mobile retains local storage for offline operation.
+### Android sync and accounts
 
-The v3 backend must support Google sign-in for new and returning Dayflow users (D-159). After initial authentication, opening the planner and saving local changes must work without contacting Google or the Dayflow backend.
+- **Client stack (P-91).** Ktor 3.6 client in shared code with its engine in `androidMain`; kotlinx-serialization with `ignoreUnknownKeys` for API DTOs only (backup decoding stays strict); WorkManager 2.12; Credential Manager 1.6 with `googleid` 1.2.x (exact version **verify**); an Android Keystore key for the session token. No DI framework: construction stays in `DayflowApplication`, as today. The protocol, merge, replay and capture rules live in `commonMain`, so `checkSharedSources` still applies; only the HTTP engine, the Keystore, the Google credential flow and the WorkManager worker are Android code.
+- **Pieces.** The sync engine (push, staged pull, bootstrap, replay, status) runs over the same `DayflowDatabase` as the repositories and writes through epoch-checked helpers ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#data-epoch)); the account binding lives in the device-local `sync_state` ([DATA_MODEL](DATA_MODEL.md#schema-16-sync-metadata)); the token and installation ID are stored as in [AUTHENTICATION](AUTHENTICATION.md#8-credential-storage-on-android); the scheduler is an interface whose WorkManager implementation is in `androidApp`.
+- **Flavors and manifest (P-87, summary).** Product flavors exist only in `androidApp`, because `composeApp` is a Kotlin Multiplatform library (AGP 9 variant support **verify**): `everyday` keeps `app.dayflow` with accounts off and no `INTERNET` until the gate; `dev` (`app.dayflow.dev`) has accounts on, adds `INTERNET` in its manifest and sets the backend URL per build. Dependencies that add manifest components (WorkManager, Credential Manager) are declared per flavor, with their workers and launchers in the `dev` source set where possible, and shared code stays behind interfaces. The build checks that the everyday merged manifest has no `INTERNET` and no new runnable component. The requirements are in [V3_SPEC](V3_SPEC.md#8-development-safety-and-activation); the Gradle and CI commands in [MONOREPO](MONOREPO.md#9-kordrun).
+- **Device backup (P-90).** Explicit `dataExtractionRules` (API 31+) and `fullBackupContent` (API 30 and lower) exclude `dayflow.db`, the automatic pre-migration backup, the upload snapshot, the restore payload directory (`noBackupFilesDir/restore/`, outside both by location and listed as defence in depth), the credential files and the sync SharedPreferences from cloud backup and device transfer: in `dev` from V3-14, in `everyday` at V3-19. Currently the manifest declares none, so Android's default Auto Backup applies ([BACKUP_FORMAT](BACKUP_FORMAT.md#known-limitations)). Detection of an OS-restored database is in [SYNC_PROTOCOL](SYNC_PROTOCOL.md#14-existing-data-migration-protocol).
+- **Signed-in restore (P-93).** A restore while signed in runs as a persistent journal (`sync_replace_journal`) owned by the sync engine, not by the v2 `RestoreCoordinator` alone. The journal holds the sync mutex from the confirmation transaction to the end, so no push or pull runs meanwhile, but it never blocks planner writes: during the network phases (`uploading`, `committing`) the planner, editor, generation and reminders work as usual and their writes are captured above the outbox cutoff. Only the local phase uses the v2 restore path: `RestoreCoordinator` enters `Restoring` (blocking the UI for that phase only), the editor flushes its draft, in-flight epoch-tagged writes drain, and one transaction replaces the data, replays the post-cutoff entries, writes the restore marker as `replaceAll` does and removes the replace journal; the epoch then advances. As in `BackupPlatform.replaceData` (D-148), the backup's delivered marks are recorded in the device-local restore journal before that transaction and merged, with a reminder reconcile, after it commits. A write refused by the epoch after that is reported with a notice. Every phase resumes after process death from the journal and the restore payload. The payload lives in `noBackupFilesDir/restore/<restoreId>/` (`payload`, the exact validated backup bytes; `upload`, the synced sections the server receives; `manifest`) and is owned by the sync engine's restore component in shared code, behind a file-storage seam implemented in `androidApp`; `RestoreCoordinator` keeps governing only the UI of the local phase. Nothing after confirmation reads the original file or its URI, and a damaged payload after the server replace runs the local phase in degraded mode ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#account-replace-journal), [Restore payload](SYNC_PROTOCOL.md#restore-payload)).
+- **Row images and batches (P-94).** The capture triggers also write row images, and the push builder reads only outbox entries and images, never the live tables, one batch at a time; a delete's base revision is fixed on its entry when it is captured, and a batch is cut before a delete whose row's create lies earlier in the batch in another coalescing unit ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#row-images), [batches](SYNC_PROTOCOL.md#coalescing-and-batches)).
 
-Before v3 implementation, specify account ownership, initial data migration, change tracking, retries, deletion propagation, idempotency and conflict resolution. Local UUIDs and timestamps help prepare for this work but do not constitute a sync protocol.
+### Backend modules
 
-Add `apps/backend`, `apps/web`, `apps/mcp` and shared TypeScript API contracts when their releases begin. React remains the web direction. Do not implement speculative APIs or duplicate Kotlin models in TypeScript during v1.
+P-57. One deployable; NestJS modules with explicit imports, no module reaching into another's tables.
+
+| Module | Responsibility |
+| --- | --- |
+| `config` | Loads and validates the environment at startup ([Configuration and secrets](#configuration-and-secrets)) |
+| `common` | Problem details, request IDs, logging, the protocol and data-generation header checks |
+| `database` | The Prisma client, transactions and the account revision lock helper |
+| `health` | `/health/live` and `/health/ready` |
+| `auth` | Sign-in, registration, email codes, Google ID tokens, sessions, behind Dayflow-owned `/v1/auth/*` routes ([AUTHENTICATION](AUTHENTICATION.md#3-architecture-and-library-containment)) |
+| `accounts` | Profile, devices, sign-out of other devices, account deletion and its grace period |
+| `mail` | A provider port for verification and notice emails (Mailpit locally) |
+| `planner` | The eight synced tables, their validation, natural keys, referential rules (category replacement chains, deleted goals, link uniqueness, the last-category guard) and the invariant catalog ([Validation and errors](#validation-and-errors)) |
+| `sync` | Push, pull, snapshot, revisions, tombstones, idempotency, groups, merge by unit, post-merge validation and retention ([SYNC_PROTOCOL](SYNC_PROTOCOL.md)) |
+| `migration` | Upload sessions (`initial`, `merge`, `replace`), their commit and abort, and the account replace |
+
+The sync API is the only planner API in v3; there is no per-resource CRUD API until a consumer needs one (v4, v5). The server never generates recurring occurrences; devices do ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#recurring-generation)). Every query is scoped by the session's account.
+
+### Data access and migrations
+
+P-58.
+
+- **ORM.** Prisma 7 with `@prisma/adapter-pg`, gated by a spike that is the first step of V3-03: NestJS 12 ESM, Prisma 7, the adapter, migrations and Testcontainers must work together (a reported ESM `__internal` error is a **verify** item). If the spike fails, Drizzle or Kysely is used instead.
+- **Migrations.** Forward-only SQL migrations, committed with the code and applied as a separate release step before the new version serves traffic. Schema changes follow expand and contract, so the running version keeps working during a deploy. A fresh database and a migrated one must have the same schema (AC-BE3).
+- **Revision allocation and the change feed** use raw SQL inside interactive transactions (`SELECT … FOR UPDATE` on `account_sync`), because they depend on exact locking ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#4-revisions-and-cursors)).
+- **Tables.** Authentication tables (library-defined; names **verify** in V3-04) and `devices`; `account_sync` (`last_revision`, `data_generation`, `pruned_through`); the eight planner tables, each keyed by (`account_id`, `id`) with `revision`, `updated_at` and `origin_device_id`, the natural keys of [SYNC_PROTOCOL](SYNC_PROTOCOL.md#3-identifiers-and-ownership) and `sort_key COLLATE "C"`; `tombstones`; `sync_processed_ops`; `migration_uploads` and `migration_upload_rows`.
+- **Ownership.** Only `apps/backend` holds PostgreSQL drivers and credentials (D-161).
+
+### API versioning and compatibility
+
+P-59. This is the single home for API versioning; [SYNC_PROTOCOL](SYNC_PROTOCOL.md#15-sync-protocol-compatibility) adds only the sync header, `dataGeneration` and unknown-field rules, and [MONOREPO](MONOREPO.md#5-api-contract) covers the contract source.
+
+- **URI version.** Every route is under `/v1`. Within `/v1` only additive changes are allowed: new endpoints, new optional request fields, new response fields. A breaking change needs `/v2`, served alongside `/v1` for the support window.
+- **Sync protocol.** Sync and migration requests carry `Dayflow-Sync-Protocol: <int>`. The server advertises the range it supports in every sync response (the header name is fixed in the contract by V3-07). Below the minimum it answers 426 `client_upgrade_required`; the app keeps working offline and shows "Update Dayflow to sync" (AC-SY7). A new enum value, a new synced entity or a new required column needs a protocol bump.
+- **Partial writes.** Clients send only the merge units they changed, so an older client never overwrites or nulls a column it does not know. A new column joins an existing merge unit, or a unit changes its columns, only with a protocol bump.
+- **Support window.** The server supports the two latest mobile releases, and a superseded release for at least 90 days (proposed).
+- **Order of deployment.** The server is deployed before the clients that need it, and it keeps accepting every protocol in its range.
+
+### Validation and errors
+
+P-60.
+
+- Errors use RFC 9457 `application/problem+json`: `type`, `title`, `status`, `detail`, a stable machine `code`, `requestId` and, for validation, `errors[]` with `field` and `code`.
+- Request and response validation comes from the same OpenAPI document as the types ([MONOREPO](MONOREPO.md#5-api-contract)); there is no second schema in class-validator DTOs. Cross-row rules (referential checks, natural keys, the last-category guard) live in the services.
+- Codes are part of the contract and never reused for another meaning. Examples: `client_upgrade_required` (426), `session_revoked`, `account_deleted` (401), `resetRequired` (409), `registration_closed`, `invalid`, and the per-operation `invariant_conflict` and abort answers `aborted` and `already_committed` of [SYNC_PROTOCOL](SYNC_PROTOCOL.md).
+- **Invariant catalog (P-95).** The domain rules a merged sync result must satisfy are specified once, in [SYNC_PROTOCOL](SYNC_PROTOCOL.md#invariant-catalog), with a citation of the app code each rule comes from. `packages/contracts` mirrors the catalog as conformance fixtures (valid and invalid row sets, both sync orders of the planned-day example); the server implements it in TypeScript in the `planner` module and the app keeps its Kotlin domain validation, and both pass the same fixtures (AC-BE10). The `sync` module runs it after each merged operation or group inside that operation's savepoint and answers a violation with `invariant_conflict`; migration uploads and the account replace use the backup validation rules instead.
+
+```json
+{"type":"https://dayflow.app/problems/validation","title":"Invalid request","status":400,
+ "code":"invalid","detail":"One or more fields are invalid.","requestId":"…",
+ "errors":[{"field":"changes[2].fields.title.to","code":"too_long"}]}
+```
+
+### Configuration and secrets
+
+P-61.
+
+- Configuration comes from environment variables, validated at startup; a missing or invalid value stops the process (fail fast).
+- `.env.example` is committed with placeholders; real values never are. Production values live in the hosting provider's secret store.
+- Each environment has its own Google OAuth clients and its own secrets ([AUTHENTICATION](AUTHENTICATION.md#oauth-clients-and-signing)).
+- No secret appears in the repository, in logs or in CI output (AC-BE4).
+- Sync retention (how long tombstones and processed-operation records are kept) is configuration: 180 days by default and in production ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#9-deletion-and-tombstones)). The past-retention scenario is tested on a production-like deployment with a shortened retention or aged fixtures, never by changing the production value.
+
+### Logging, observability and health
+
+P-61.
+
+- Structured JSON logs (pino) with a request ID on every line, returned to the client as `requestId` in errors.
+- Redaction: no tokens, passwords, codes or task content; email addresses are masked.
+- `/health/live` (the process runs) and `/health/ready` (the database is reachable) (AC-BE6).
+- An error-tracking and metrics provider is an owner choice, deferred to V3-18.
+
+### Backend testing
+
+P-62.
+
+- Unit tests (runner chosen in V3-03; Jest loads the ESM-only NestJS 12 packages only on Node 24.9 or later, **verify**).
+- Integration tests on a real PostgreSQL at the production major through Testcontainers; no SQLite or in-memory substitute (AC-BE7).
+- Contract tests against the OpenAPI document.
+- Shared **sync conformance scenarios** (JSON) in `packages/contracts/conformance`, run by both the backend tests and the Android host tests, cover the merge rules and merge units, the create evaluation order, the invariant catalog (AC-BE10), the `COLLATE "C"` ordering fixture and the conflict matrix.
+- Concurrency tests show that no pull misses a committed revision (AC-BE8).
+- Two-device end-to-end scenarios run before activation in V3-19.
+
+### Local development
+
+P-62.
+
+- `infrastructure/local/compose.yaml` starts PostgreSQL at the production major and Mailpit for email (AC-BE2).
+- The backend runs on the host through pnpm for a fast inner loop; it is not required to run in Compose.
+- The Android emulator reaches it at `10.0.2.2`; the `dev` flavor's backend URL is set per build.
+- Commands are added to the Kordrun configuration by the task that creates them ([MONOREPO](MONOREPO.md#9-kordrun)).
+
+### Production requirements
+
+P-63. Provider-neutral requirements, fulfilled by V3-18:
+
+- one container image for the backend;
+- TLS only;
+- managed PostgreSQL with point-in-time recovery, and a restore drill recorded before activation;
+- migrations applied as a release step;
+- rate limits, at least on the authentication endpoints;
+- an uptime check that alerts the owner;
+- a single region.
+
+Owner choices: the hosting provider, the domain, the email provider and the PostgreSQL major (recommended: 18, the mature and widely managed line; 19 was released in November 2026). Kubernetes and multi-region setups are out of scope.

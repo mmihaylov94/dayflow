@@ -67,6 +67,8 @@ On first use, users must connect to the internet and create a Dayflow account or
 
 After sign-in, users can reopen the planner, read their data and make changes offline, including during a backend outage. Sync pending changes automatically when connectivity returns. See the [roadmap](ROADMAP.md) for later releases.
 
+Existing local data is preserved during the migration to Dayflow accounts, and one account can be used on multiple devices (D-164). The planner keeps reading and writing the local database, so normal planning never depends on the network; synchronization never relies only on device clocks or silent last-write-wins and never loses data silently, and some data (such as Show completed, collapsed categories and editor drafts) stays on the device (D-165). The everyday installation keeps the v2 behavior until the backend and migration are ready (D-166). The requirements, acceptance criteria and pending owner decisions are in the [v3 specification](V3_SPEC.md); the mechanisms are in [AUTHENTICATION](AUTHENTICATION.md) and [SYNC_PROTOCOL](SYNC_PROTOCOL.md). v3 is planned and not implemented.
+
 ## Success criteria
 
 The user can use Dayflow for a real week to capture, categorize, review and complete tasks without needing another weekly task list. Tasks survive closing and reopening the app. Through v2, no account, server or network connection is needed.

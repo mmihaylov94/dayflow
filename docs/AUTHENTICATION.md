@@ -1,0 +1,399 @@
+# Dayflow accounts and authentication
+
+Status: planned (V3-01). Not implemented.
+
+## 1. Status and scope
+
+This document specifies Dayflow accounts for v3: registration and sign-in, Google sign-in, linking, sessions, credential storage on Android, offline access and revocation, sign-out, deletion, the registration restriction, the planned endpoints, threats and the main flows. The user-visible behavior and acceptance criteria are in [V3_SPEC](V3_SPEC.md#4-accounts-and-authentication); the synchronization protocol, including the account binding's role in migration, is in [SYNC_PROTOCOL](SYNC_PROTOCOL.md).
+
+Nothing here is implemented. The Android app currently has no `INTERNET` permission, no network client and no account, and there is no backend. The owner's requirements are confirmed (D-159, D-164, D-165); every mechanism is a proposal pending owner review (P-64 to P-73, with P-69 and P-90 for device storage). Items marked **verify** were not confirmed from an official source during planning and are re-checked by the implementing task.
+
+## 2. Requirements and defaults
+
+**Confirmed requirements [C]**
+
+| Requirement | Decision |
+| --- | --- |
+| A Dayflow account is mandatory; there is no anonymous or guest mode | D-159 |
+| First use requires an internet connection | D-159 |
+| Google sign-in supports registration and returning users | D-159 |
+| A previously authenticated user keeps offline planner functionality | D-159, D-165 |
+| Existing local data is preserved during the migration | D-164 |
+| One account can be used on multiple devices | D-164 |
+| Mandatory authentication is not activated in the everyday installation before the backend and migration are ready | D-166 |
+
+**Proposed defaults (pending owner review)**
+
+| Topic | Proposal | Section |
+| --- | --- | --- |
+| Authentication library and containment | P-64 | [3](#3-architecture-and-library-containment) |
+| Email and password, verification, recovery | P-65 | [4](#4-email-and-password) |
+| Native Google sign-in | P-66 | [5](#5-google-sign-in) |
+| Linking and duplicate prevention | P-67 | [6](#6-account-linking-and-duplicate-prevention) |
+| Sessions | P-68 | [7](#7-sessions) |
+| Credential storage on Android | P-69 | [8](#8-credential-storage-on-android) |
+| Offline access, revocation, switching and isolation | P-70 | [9](#9-offline-access-and-revocation), [10](#10-sign-out-switching-and-isolation) |
+| Logout with pending changes | P-71 | [10](#10-sign-out-switching-and-isolation) |
+| Account deletion and recovery | P-72 | [11](#11-account-deletion-and-recovery) |
+| Registration restriction during private use | P-73 | [12](#12-registration-during-private-use) |
+| Device backup and transfer exclusions | P-90 | [8](#8-credential-storage-on-android) |
+
+## 3. Architecture and library containment
+
+Proposal P-64. Authentication lives in the backend's `auth` and `accounts` modules, with email sent through the `mail` module's provider port ([Backend modules](ARCHITECTURE.md#backend-modules)).
+
+- **Library.** [Better Auth](https://better-auth.com/docs/authentication/google), core features only: email and password, social sign-in with a Google **ID token** (no redirect), the bearer plugin and the email OTP plugin, with its Prisma adapter. The stable line is 1.7.x; 1.8 is in beta.
+- **Minimum version.** At or above the November 2026 security release, 1.7.16, which fixed 12 advisories (**verify** the latest patched release when V3-04 starts) ([Vercel bulletin](https://vercel.com/ja/kb/bulletin/better-auth-november-2026-security-release)).
+- **Containment.** Dayflow-owned controllers under `/v1/auth/*`, described in Dayflow's OpenAPI document, call the library's server API. The library's own routes are not exposed (**verify** that its server API works without mounting its router; otherwise mount it under an internal prefix that only Dayflow's controllers reach). The Android contract therefore never depends on library routes, and the library can be replaced behind the same endpoints.
+- **Forbidden plugins:** `expo`, `organization`, `oidc-provider`, `mcp` and `magic-link`.
+- **No third-party NestJS wrapper.** `@thallesp/nestjs-better-auth` registers a global guard unless disabled and requires `bodyParser: false` ([Better Auth NestJS integration](https://better-auth.com/docs/integrations/nestjs)); Dayflow's own controllers avoid both.
+- **Monitoring.** Dependency advisories for the library are watched (Dependabot or GitHub advisories), and a patched release is adopted as a normal task.
+- **Exit path.** A custom NestJS module (argon2id password hashing, Google ID-token verification with a Google client library, opaque database sessions) behind the same endpoints and contract.
+
+### Spike criteria
+
+The first step of [V3-04](V3_TASKS.md#v3-04--backend-accounts-core) is a spike that records pass or fail for each criterion before any accounts code merges (AC-AU18). Any failure switches to the exit path.
+
+| # | Criterion | Status at planning |
+| --- | --- | --- |
+| 1 | Session tokens are hashed at rest, natively or through a supported hook | **verify**: neither the official [database](https://better-auth.com/docs/concepts/database) nor [session management](https://www.better-auth.com/docs/concepts/session-management) documentation says whether stored session tokens are hashed. This specification does not assume they are. |
+| 2 | Sessions have an absolute lifetime cap | **verify** |
+| 3 | One session per installation ID | **verify** |
+| 4 | A password reset revokes the other sessions | **verify** |
+| 5 | Google ID-token sign-in with a single-use server nonce | **verify** (ID-token sign-in is documented; nonce handling is not confirmed) |
+| 6 | The Prisma adapter works with Prisma 7 in an ESM project | **verify** |
+
+**Alternatives considered.** A custom module first (viable, more code to own); a hosted identity provider such as Firebase Auth, Auth0, Clerk or Supabase Auth (vendor lock-in and cost, and Dayflow sessions are still needed); a self-hosted identity provider such as Keycloak or Ory (heavy operations for one person); the third-party NestJS wrapper (above).
+
+## 4. Email and password
+
+Proposal P-65. Email and password registration is offered alongside Google, so an account does not require a Google identity.
+
+- **Email.** Normalized by trimming and lowercasing (no Gmail dot stripping) and unique across accounts.
+- **Password.** 12 to 128 characters, with no composition rules. Hashed with the library's default algorithm (scrypt or argon2id, **verify**).
+- **Codes, not links.** Verification and password reset use 6-digit email codes, because there is no web application for a link to land on until v5, and magic links have a known abuse class ([section 14](#14-threats-and-mitigations)). A code is single-use and expires after 10 minutes.
+- **Password reset** by code signs out every other device (AC-AU6). A password change while signed in does the same ([section 7](#7-sessions)).
+
+### Verification before binding
+
+A password registration stays **pending** on the server until its email code is verified. A pending account gets no session and holds no data, and the device makes no account binding for it ([section 9](#9-offline-access-and-revocation)). Verification creates the first session. Because a pending account never has a session, data or binding, discarding it ([section 6](#6-account-linking-and-duplicate-prevention)) can never affect a signed-in device (AC-AU5, AC-AU8).
+
+### Code limits
+
+Enforced on the server per normalized email and purpose (verification, password reset, re-authentication), in addition to per-IP limits:
+
+| Limit | Value |
+| --- | --- |
+| Codes sent | At most 5 per hour and 10 per day |
+| Wrong attempts per code | At most 5 |
+| Lock | 15 failed attempts in 24 hours lock the flow for 24 hours and send an email notice |
+| Per IP | Rate limits on every authentication endpoint (AC-OP3) |
+
+Per-code limits alone would allow about 300 guesses an hour across resends; the per-email caps close that gap (AC-AU16). The numbers are proposed values under P-65.
+
+## 5. Google sign-in
+
+Proposal P-66 realizing D-159. One flow registers a new user and signs in a returning one (AC-AU2).
+
+- **Android.** [Credential Manager](https://developer.android.com/training/sign-in/credential-manager) (`androidx.credentials` 1.6.0 with `credentials-play-services-auth`) and `googleid` 1.2.x (**verify** 1.2.0 or 1.2.1). The app first requests `GetGoogleIdOption` with only previously authorized accounts, then with all accounts; the explicit Sign in with Google button uses `GetSignInWithGoogleOption`.
+- **Nonce.** The app gets a single-use nonce from `POST /v1/auth/google/nonce` and passes it to the credential request.
+- **Server verification.** The backend verifies the ID token's signature against Google's keys, `aud` (the web client ID), `iss`, `exp` and the nonce, using a Google or general JWT library ([Verify the Google ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)). The identity key is (`google`, `sub`), never the email. `email_verified` and `hd` are read for linking ([section 6](#6-account-linking-and-duplicate-prevention)).
+- **Account creation** from Google requires `email_verified = true`; otherwise it is refused and the user is pointed to email registration ([section 6](#6-account-linking-and-duplicate-prevention)).
+- **Registration restriction** applies when a Google sign-in would create an account ([section 12](#12-registration-during-private-use)).
+- **Rejected:** a browser OAuth redirect (worse experience, redirect handling, the OAuth-state abuse class in [section 14](#14-threats-and-mitigations)).
+
+### OAuth clients and signing
+
+- One **Android OAuth client per application ID and signing SHA-1**: `app.dayflow` (everyday) and `app.dayflow.dev` (dev). The **web client ID** is the server audience and the value the app passes as its server client ID.
+- Separate clients per environment; client secrets live only in the host's secret store (AC-OP2).
+- The owner creates the clients in Google Cloud during [V3-05](V3_TASKS.md#v3-05--backend-google-sign-in-linking-and-deletion). Google sign-in works on `app.dayflow.dev` first and on `app.dayflow` at the gate (AC-AU17).
+- **Signing key.** The everyday installation is a debug build signed with the owner machine's debug keystore. Both app updates and Google sign-in depend on that keystore, so it must be backed up and its SHA-1 registered (V3-19). Release signing before the gate is worth considering ([risk 8](V3_SPEC.md#11-risks-and-mitigations)).
+
+## 6. Account linking and duplicate prevention
+
+Proposal P-67. There is never more than one account per normalized email (AC-AU7), and a Google identity (`google`, `sub`) belongs to at most one account.
+
+Google is **authoritative** for an email when the address ends in `@gmail.com` or the token carries an `hd` (Google Workspace) claim ([Google OpenID Connect reference](https://developers.google.com/identity/openid-connect/reference)).
+
+| Google sign-in finds | Condition | Result |
+| --- | --- | --- |
+| An account already linked to this (`google`, `sub`) | — | Signs in |
+| No account with this email | `email_verified` true and registration open for the email | Creates the account; its email counts as verified |
+| No account with this email | `email_verified` false | Refused, with a pointer to email registration |
+| A verified account with this email | Google authoritative and `email_verified` true | Links Google to that account and signs in |
+| A verified account with this email | Otherwise | Refused: the user signs in with the password, then links Google |
+| A **pending** (unverified) password account with this email | Google authoritative and `email_verified` true | Discards the pending account and creates the account from Google |
+| A pending password account with this email | Otherwise | Refused until the email is verified |
+
+A Google-created account's email counts as verified only because creation requires `email_verified = true`; no Google sign-in creates an account with an unverified email. Otherwise an attacker's Google identity carrying the victim's unverified address could claim the account that the victim's own authoritative identity would later be linked into.
+
+Discarding the pending account defeats pre-registration takeover, where an attacker registers the victim's email before the victim first uses Google ([section 14](#14-threats-and-mitigations)). A pending account holds nothing ([Verification before binding](#verification-before-binding)), so nothing is lost. Always linking by email (takeover) and never linking (duplicate accounts) were rejected.
+
+## 7. Sessions
+
+Proposal P-68.
+
+- **Opaque bearer tokens**, one per device: random 256-bit values sent as `Authorization: Bearer`. There is no JWT and no separate refresh token.
+- **Stored hashed** on the server (spike criterion 1, **verify**).
+- **Expiry.** 60 days sliding, renewed on use at most once a day, with an absolute cap of 1 year (spike criterion 2, **verify**).
+- **One session per installation.** Each installation has a `devices` row keyed by its installation ID ([section 8](#8-credential-storage-on-android)); signing in again on the same installation replaces its session (spike criterion 3, **verify**).
+- **Checked on every request** against the database, so a revocation takes effect immediately.
+- **Revocation paths:** Sign out (this device); Sign out other devices; a password change or reset (all other devices; spike criterion 4, **verify**); account deletion (all devices).
+- **Responses.** A revoked or expired token gets 401 with code `session_revoked`; a deleted account gets `account_deleted` (AC-AU9).
+- **Rejected:** JWT access tokens with rotating refresh tokens (revocation lag, token-family complexity, and the refresh-token replay class in [section 14](#14-threats-and-mitigations)).
+
+Hashing at rest, the absolute cap, one session per installation and revoke-on-reset are **verify** items for Better Auth. If the library cannot meet one of them, the exit path in [section 3](#3-architecture-and-library-containment) is taken (AC-AU9, AC-AU18).
+
+## 8. Credential storage on Android
+
+Proposal P-69, with the device backup rules of P-90.
+
+- **Token.** Encrypted with a non-exportable Android Keystore AES-GCM key. The ciphertext and a random **installation ID** are stored in app-private `noBackupFilesDir`. The token is never logged (AC-AU10).
+- **Not used:** `EncryptedSharedPreferences`, which is deprecated ([reference](https://developer.android.com/reference/androidx/security/crypto/EncryptedSharedPreferences)), and plain preferences.
+- **Key loss.** If the key is gone or decryption fails, the user signs in again; local data and the account binding are kept, so the same account resumes ([section 9](#9-offline-access-and-revocation)).
+- **Device backup and transfer (P-90).** Android Auto Backup and device transfer currently apply to the whole app, because the manifest sets no backup attributes. Explicit `dataExtractionRules` (API 31 and later) and `fullBackupContent` (API 30 and earlier) exclude `dayflow.db`, the automatic pre-migration backup, the upload snapshot (`files/sync/`), the restore payload directory (`noBackupFilesDir/restore/`, which Android already leaves out of both by location; listed as defence in depth, [Restore payload](SYNC_PROTOCOL.md#restore-payload)), the credential files and the sync preferences from cloud backup and device transfer. They apply to the dev flavor from V3-14 and to everyday at V3-19 (AC-DS4).
+- **OS-restored database.** If a database bound to an account has a missing or different installation ID, the operating system restored it from another device: sync is disabled and the user gets the migration choice ([Failure modes](SYNC_PROTOCOL.md#17-failure-modes)).
+
+## 9. Offline access and revocation
+
+Proposal P-70 realizing D-159 and D-165.
+
+- **Offline use is gated by the local account binding, not by the token.** The binding (`sync_state`: account ID, email, `binding_state`) has the states `none`, `migrating` (an upload or bootstrap in progress) and `bound`. Only `bound` counts as signed in. A verified session alone leaves the binding `none`. Every path to `bound`, the fresh-install bootstrap included, starts with a transaction that sets `migrating` and turns capture on, so writes made meanwhile are captured; `bound` is set only when that upload or bootstrap commits. There is no direct step from `none` to `bound` ([Existing data migration protocol](SYNC_PROTOCOL.md#14-existing-data-migration-protocol)).
+- **Planner gate.** The planner opens when the binding is `bound`. It also opens while the binding is `migrating` on a device that has user data: that device's upload or bootstrap is in progress and its edits are captured (AC-MG13). A fresh install, one with no user data, waits until its bootstrap commits.
+- **Development order.** V3-14 delivers sign-in with a verified session while the binding stays `none`; until V3-15b's bootstrap binds the account, the dev flavor's planner is not gated. The everyday flavor has no accounts until V3-19.
+- **Offline.** A bound installation opens the planner, reads and writes without a connection and across restarts, including during a backend outage (AC-AU3).
+- **Revocation** is learned at the next server contact (401 `session_revoked` or `account_deleted`). The planner stays usable, sync pauses, and a banner asks the user to sign in. Signing in to the **same** account resumes with the outbox intact (AC-AU11). An expired session behaves the same way.
+- **A deleted account** follows [section 11](#11-account-deletion-and-recovery).
+- **Rejected:** locking the planner on revocation (it protects nothing, because the data is already on the device).
+
+The sync status values for these cases are in [Scheduling and status](SYNC_PROTOCOL.md#13-scheduling-and-status).
+
+## 10. Sign-out, switching and isolation
+
+Proposals P-70 and P-71.
+
+**One account per installation.** Signing in to a different account is refused until the user signs out (AC-AU13). Per-account database files were rejected: they would rewrite the single storage in `DayflowApplication`, the reminders and the backup.
+
+**Isolation on the server.**
+
+- Every query is scoped by the session's account; the account never comes from the request body.
+- Every synced table's primary key is (`account_id`, `id`), because IDs are not unique across accounts: the default categories have fixed IDs, and one backup can be restored into two accounts.
+- Idempotency records are kept per (account, device).
+- Every sync response carries the account ID; a mismatch with the local binding stops sync ([Identifiers and ownership](SYNC_PROTOCOL.md#3-identifiers-and-ownership)).
+
+**Logout with pending changes (P-71).**
+
+1. Logout first tries to sync.
+2. If changes are still pending or conflicts are unresolved, the user sees the counts with **Sync now**, **Export backup**, **Log out and delete local data** and **Cancel**.
+3. Logging out revokes this device's session when the server is reachable and wipes the device: the database (synced, device-local, staging and journal tables), drafts, preferences, alarms, notifications, the token, the sync state, the automatic pre-migration backup, the upload snapshot file and the restore payload directory (`noBackupFilesDir/restore/`, `.tmp` directories included). Files the user exported are untouched (AC-AU12). The wipe is a whole-data replace and advances the data epoch ([Data epoch](SYNC_PROTOCOL.md#data-epoch)).
+4. The welcome screen opens.
+
+If the server cannot be reached, the local wipe still happens; that session then stays valid on the server until it expires or the user chooses Sign out other devices elsewhere. Keeping local data after logout was rejected, because it would leak into the next account.
+
+**Logout during a signed-in restore (P-93, pending owner review).** This section is the single home of this rule; the [account replace journal](SYNC_PROTOCOL.md#account-replace-journal) points here. While a journal exists, the logout warning also says that a restore is unfinished, and logout first resolves the restore by its phase, then continues at step 1, so it syncs and warns about anything still pending:
+
+- **`uploading`** (the commit was not sent): the restore is cancelled locally. The journal is removed in its own transaction, then the restore payload directory is deleted; every outbox entry is kept, and the upload session is left to expire.
+- **`committing`, online** (the commit was sent and its outcome is unknown): logout sends the abort. `aborted` ends the restore as a cancel and keeps every outbox entry; `already_committed` means the account was replaced, and the restore finishes as in `server-replaced`.
+- **`server-replaced`, online:** the outcome is known, so no abort is sent; the restore finishes directly, its local phase included.
+- **Offline, in `committing` or `server-replaced`:** the restore cannot be resolved or finished. The logout warning also says that the restore in progress is discarded on this device, and offers only **Export backup**, **Log out and delete local data** and **Cancel**. Logging out deletes the journal with the rest of the database and the restore payload directory with the other files. The account then holds either its previous data or the restored backup, decided by the server alone: in `server-replaced` it holds the backup; in `committing`, a commit that never reached the server cannot happen later, because nothing on the device sends it again, and an upload session that was never committed expires.
+
+Logout never waits for a connection, so a restore cannot keep the user signed in or lock the planner.
+
+## 11. Account deletion and recovery
+
+Proposal P-72.
+
+- **Request.** Profile → Delete account, after re-authentication with the password, Google or an email code.
+- **Effect.** Every session is revoked at once and the data becomes inaccessible. The account and all its data are deleted permanently after a **30-day grace period**. Signing in during the grace period offers **Cancel deletion** (AC-AU14).
+- **Devices.** The deleting device offers an export, then wipes as in [section 10](#10-sign-out-switching-and-isolation). Other devices receive `account_deleted`, offer an export and wipe.
+- **Off-app deletion route.** If the distribution policy requires a way to request deletion outside the app, V3-18 provides one (Google Play policy **verify**; AC-OP5).
+- **Recovery.** Within the grace period, by cancelling. After the purge, only the user's own exported backups remain; one can be restored into a new account through the migration flow ([V3_SPEC section 6](V3_SPEC.md#6-existing-data-migration)). Immediate hard deletion was rejected because it leaves no recovery from a mistake.
+
+## 12. Registration during private use
+
+Proposal P-73.
+
+- A server-side **allow-list of emails** (configuration, not code) applies whenever a new account would be created, on both the password and the Google path. Existing accounts are unaffected.
+- A refused registration gets the error code `registration_closed`, shown as "Dayflow registration is invite-only for now." (AC-AU15).
+- Registration is opened later by changing the configuration. There is no administration UI in v3.
+- **Rejected:** invite codes (more UI) and open registration (not suitable for private use).
+
+## 13. Endpoints
+
+The authoritative definition will be the OpenAPI document in `packages/contracts` ([API contract](MONOREPO.md#5-api-contract)), written by V3-04 and V3-05. The operations below are planned; routes other than the Google nonce are indicative names that those tasks may change. All are under `/v1`, return `application/problem+json` errors with stable codes ([Validation and errors](ARCHITECTURE.md#validation-and-errors)) and are rate-limited. Requests that create a session carry the installation ID.
+
+| Operation | Planned route | Authentication | Task |
+| --- | --- | --- | --- |
+| Register with email and password (creates a pending account, sends a code) | `POST /v1/auth/register` | None | V3-04 |
+| Verify the email code (creates the first session) | `POST /v1/auth/verify-email` | None | V3-04 |
+| Resend a code | `POST /v1/auth/codes/resend` | None | V3-04 |
+| Sign in with email and password | `POST /v1/auth/sign-in` | None | V3-04 |
+| Request a password reset code | `POST /v1/auth/password-reset/request` | None | V3-04 |
+| Reset the password with a code (revokes other sessions) | `POST /v1/auth/password-reset/confirm` | None | V3-04 |
+| Change the password (revokes other sessions) | `POST /v1/auth/password/change` | Bearer | V3-04 |
+| Sign out this device | `POST /v1/auth/sign-out` | Bearer | V3-04 |
+| Sign out other devices | `POST /v1/auth/sign-out-others` | Bearer | V3-04 |
+| Get a Google sign-in nonce | `POST /v1/auth/google/nonce` | None | V3-05 |
+| Sign in or register with a Google ID token | `POST /v1/auth/google` | None | V3-05 |
+| Link Google to the signed-in account | `POST /v1/account/identities/google` | Bearer | V3-05 |
+| Read the signed-in account (email, identities, deletion state) | `GET /v1/account` | Bearer | V3-04 |
+| Request account deletion (with re-authentication) | `POST /v1/account/deletion` | Bearer | V3-05 |
+| Cancel deletion during the grace period | `DELETE /v1/account/deletion` | Bearer | V3-05 |
+
+Error codes named by this specification: `registration_closed` ([section 12](#12-registration-during-private-use)), `session_revoked` and `account_deleted` ([section 7](#7-sessions)). `client_upgrade_required` is defined in [API versioning and compatibility](ARCHITECTURE.md#api-versioning-and-compatibility). The sync and migration endpoints are in [SYNC_PROTOCOL](SYNC_PROTOCOL.md).
+
+## 14. Threats and mitigations
+
+The library-specific rows come from Better Auth's 2026 advisories; they show which classes of defect to design against, whichever library is used.
+
+| Threat | Known instance | Mitigation | Checked by |
+| --- | --- | --- | --- |
+| Account takeover by pre-registering the victim's email, then auto-linking an OAuth sign-in | [CVE-2026-53516](https://www.wiz.io/vulnerability-database/cve/cve-2026-53516) (fixed in 1.6.11) | Pending accounts hold nothing and are discarded when Google proves the email; linking only when Google is authoritative and both emails are verified ([section 6](#6-account-linking-and-duplicate-prevention)) | AC-AU7, AC-AU8 |
+| Refresh-token replay and token-family forking | [CVE-2026-53512](https://advisories.gitlab.com/npm/better-auth/CVE-2026-53512/) and CVE-2026-53517 (`oidc-provider` and `mcp` plugins) | No refresh tokens; opaque sessions checked on every request; those plugins forbidden | AC-AU9 |
+| Persistent access after the user should have lost it | [CVE-2026-67327](https://osv.dev/vulnerability/CVE-2026-67327) (fixed in 1.6.22 and 1.7.0-beta.10) | Database check on every request; revocation tests for every path; pinned patched version | AC-AU9 |
+| OAuth state accepted as a magic-link token | [CVE-2026-114607](https://advisories.gitlab.com/npm/better-auth/CVE-2026-114607/) (fixed in 1.7.7) | No magic-link plugin; no browser OAuth redirect; codes instead of links | Design |
+| Rate-limit bypass through IPv6 addresses | CVE-2026-45364 | Dayflow's own per-email caps in addition to per-IP limits; V3-04 checks how per-IP limits treat IPv6 (**verify**) | AC-AU16, AC-OP3 |
+| Further library advisories (the November 2026 release fixed 12, the most severe, CVSS 9.1, in `@better-auth/expo`) | [November 2026 security release](https://vercel.com/ja/kb/bulletin/better-auth-november-2026-security-release) | Version at or above 1.7.16 (**verify** latest); `expo` and other unneeded plugins forbidden; advisory monitoring; exit path | AC-AU18 |
+| Guessing email codes | — | Single-use codes, 10-minute expiry, per-email caps, lock and notice ([Code limits](#code-limits)) | AC-AU16 |
+| An account claimed through a Google identity that carries someone else's unverified email | — | Account creation from Google requires `email_verified = true`; only such accounts count as verified ([section 6](#6-account-linking-and-duplicate-prevention)) | AC-AU7 |
+| A substituted or replayed Google ID token | — | Signature, `aud`, `iss`, `exp` and single-use nonce checks; identity keyed by `sub` | AC-AU2, AC-AU17 |
+| An unverified registration forcing a signed-in device to wipe | — | Pending accounts never get a session or a binding ([Verification before binding](#verification-before-binding)) | AC-AU5, AC-AU8 |
+| Token theft from cloud backup or device transfer | — | Keystore encryption, `noBackupFilesDir`, extraction rules ([section 8](#8-credential-storage-on-android)) | AC-AU10, AC-DS4 |
+| Credentials or codes in logs | — | Structured logs with redaction of tokens, passwords, codes and task content; masked emails ([Logging, observability and health](ARCHITECTURE.md#logging-observability-and-health)) | AC-BE4, AC-BE6 |
+| One account reading or writing another's data | — | Session-scoped queries, (`account_id`, `id`) keys, idempotency per (account, device), the account ID in every sync response ([section 10](#10-sign-out-switching-and-isolation)) | Backend integration tests (V3-04, V3-07) |
+| The previous account's data left on a device | — | Logout wipe; one account per installation | AC-AU12, AC-AU13 |
+
+Other sources: [Better Auth 1.6](https://better-auth.com/blog/1-6), [Better Auth security update June 2026](https://better-auth.com/blog/security-update-june-2026), [Credential Manager releases](https://developer.android.com/jetpack/androidx/releases/credentials), [googleid release notes](https://developers.google.com/identity/android-credential-manager/releases), [EncryptedSharedPreferences is dead (Include Security, 2026)](https://blog.includesecurity.com/2026/08/encryptedsharedpreferences-is-dead-heres-what-you-should-use-instead/).
+
+## 15. Flows
+
+The participants are the user, the Android app (dev flavor until the gate), the backend and the mail provider (Mailpit locally). Routes and HTTP status codes are indicative, as in [section 13](#13-endpoints).
+
+### Registration with email verification
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant A as App
+    participant B as Backend
+    participant M as Mail
+    U->>A: Email and password
+    A->>B: POST /v1/auth/register
+    alt Email not on the allow-list
+        B-->>A: 403 registration_closed
+        A-->>U: Registration is invite-only for now
+    else Allowed
+        B->>B: Create pending account, no session
+        B->>M: Send 6-digit code
+        B-->>A: 202 pending
+        U->>A: Enter code
+        A->>B: POST /v1/auth/verify-email with code and installation ID
+        alt Wrong or expired code
+            B-->>A: Error, attempt counted against the caps
+        else Code valid
+            B->>B: Mark verified, create device session
+            B-->>A: Session token
+            A->>A: Encrypt token with Keystore key
+            A-->>U: Continue to migration or bootstrap, then bound
+        end
+    end
+```
+
+### Google sign-in flow
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant A as App
+    participant C as Credential Manager
+    participant B as Backend
+    U->>A: Sign in with Google
+    A->>B: POST /v1/auth/google/nonce
+    B-->>A: Single-use nonce
+    A->>C: GetGoogleIdOption, authorized accounts first, with nonce
+    C-->>A: Google ID token
+    A->>B: POST /v1/auth/google with ID token and installation ID
+    B->>B: Verify signature, aud, iss, exp, nonce
+    alt Identity google sub already linked
+        B-->>A: Session for that account
+    else Email matches a verified account
+        alt Google authoritative and email_verified
+            B->>B: Link identity
+            B-->>A: Session for that account
+        else Otherwise
+            B-->>A: Error, sign in with password then link
+        end
+    else Email matches a pending account
+        alt Google authoritative and email_verified
+            B->>B: Check allow-list, discard pending account, create verified account
+            B-->>A: Session for the new account
+        else Otherwise
+            B-->>A: Error, refused until the email is verified
+        end
+    else No account with this email
+        alt email_verified
+            B->>B: Check allow-list, create verified account
+            B-->>A: Session for the new account
+        else Not verified
+            B-->>A: Error, register with email instead
+        end
+    end
+    A->>A: Encrypt token, continue to migration or bootstrap
+```
+
+### Session revocation
+
+```mermaid
+sequenceDiagram
+    participant A1 as Device 1
+    participant B as Backend
+    participant A2 as Device 2
+    A1->>B: POST /v1/auth/sign-out-others
+    B->>B: Revoke every other session of the account
+    B-->>A1: 204
+    Note over A2: Keeps planning offline
+    A2->>B: Next sync request with old token
+    B-->>A2: 401 session_revoked
+    A2->>A2: Pause sync, keep outbox, show sign-in banner
+    A2->>B: Sign in to the same account
+    B-->>A2: New session
+    A2->>B: Resume sync with the pending outbox
+```
+
+### Logout with pending changes
+
+```mermaid
+flowchart TD
+    S["Log out"] --> T["Try to sync"]
+    T --> P{"Pending changes or unresolved conflicts?"}
+    P -- No --> W["Revoke session if online, wipe device data"]
+    P -- Yes --> D["Show counts: Sync now, Export backup, Log out and delete local data, Cancel"]
+    D -- "Sync now" --> T
+    D -- "Export backup" --> E["Save picker, then back to the choice"]
+    E --> D
+    D -- Cancel --> K["Stay signed in"]
+    D -- "Log out and delete local data" --> W
+    W --> H["Welcome screen"]
+```
+
+### Account deletion flow
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant A as Deleting device
+    participant B as Backend
+    participant O as Other device
+    U->>A: Profile, Delete account
+    A->>U: Re-authenticate with password, Google or email code
+    A->>B: POST /v1/account/deletion with proof
+    B->>B: Revoke all sessions, mark deleted, start 30-day grace
+    B-->>A: 202
+    A->>U: Offer export, then wipe and show welcome
+    O->>B: Next request
+    B-->>O: 401 account_deleted
+    O->>O: Offer export, then wipe
+    Note over B: Purge after 30 days unless cancelled
+    U->>B: Sign in during grace
+    B-->>U: Offer Cancel deletion
+```

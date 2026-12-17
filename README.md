@@ -1,6 +1,6 @@
 # Dayflow
 
-**Next release (planned)** — [v3](docs/ROADMAP.md) adds a backend, required accounts with Google sign-in, and synchronization while preserving offline planning after sign-in. The current Android app implements the [v2 requirements](docs/V2_SPEC.md) across [five tasks](docs/V2_TASKS.md).
+**Next release (planned)** — [v3](docs/ROADMAP.md) adds a backend, required accounts with Google sign-in, and synchronization while preserving offline planning after sign-in. It is specified in the [v3 specification](docs/V3_SPEC.md) and split into [nineteen tasks](docs/V3_TASKS.md) (V3-15 in two parts); none of it is implemented yet. The current Android app implements the [v2 requirements](docs/V2_SPEC.md) across [five tasks](docs/V2_TASKS.md).
 
 Dayflow is a personal weekly task planner. The first release is a small, offline Android app: choose a week, organize tasks by category, and mark them complete.
 
@@ -25,8 +25,13 @@ Day-specific tasks can use title prefixes such as `[Mon]`. v1 has no separate da
 | [Android design and UX](docs/DESIGN.md) | Design reference, approved flows, implementation baseline and design acceptance; task-flow status and outstanding checks in the task audit |
 | [Interactive prototype](docs/task-flow-prototype.html) | The design source for Android flows, copy and states; open it in a browser (D-59) |
 | [Roadmap](docs/ROADMAP.md) | Priorities and version allocation |
+| [v3 specification](docs/V3_SPEC.md) | Planned v3 scope, acceptance criteria, owner decisions and risks (not implemented) |
+| [v3 tasks](docs/V3_TASKS.md) | Ordered v3 implementation tasks with copy-ready Kordrun prompts |
+| [Monorepo](docs/MONOREPO.md) | Planned repository layout, boundaries, tooling, API contract, CI and Kordrun strategy |
+| [Authentication](docs/AUTHENTICATION.md) | Planned accounts, sign-in, sessions, sign-out and deletion |
+| [Synchronization protocol](docs/SYNC_PROTOCOL.md) | Planned offline-first sync, conflicts and existing-data migration |
 | [Architecture](docs/ARCHITECTURE.md) | Mobile foundation and later connected architecture |
-| [Data model](docs/DATA_MODEL.md) | Implemented local schema v14 and storage rules |
+| [Data model](docs/DATA_MODEL.md) | Implemented local schema v14 and storage rules; schemas 15 and 16 planned for v3 |
 | [Implementation plan](docs/IMPLEMENTATION_PLAN.md) | Small delivery steps and verification |
 | [Decision log](docs/DECISIONS.md) | Confirmed choices and proposed defaults |
 | [Agent guidance](AGENTS.md) | Scope and development conventions |
@@ -34,7 +39,7 @@ Day-specific tasks can use title prefixes such as `[Mon]`. v1 has no separate da
 
 ## Technology direction
 
-Kotlin Multiplatform and Compose Multiplatform, initially targeting Android. Later releases introduce a TypeScript/NestJS backend, PostgreSQL, MCP integration and a React web client.
+Kotlin Multiplatform and Compose Multiplatform, initially targeting Android. From v3 the repository is a monorepo ([MONOREPO](docs/MONOREPO.md), planned): v3 adds a TypeScript/NestJS backend with PostgreSQL in `apps/backend` and the shared OpenAPI contract in `packages/contracts`; later releases add MCP integration (v4) and a React web client (v5). None of these exist yet; `apps/mobile` is the only application.
 
 iOS support is a future delivery target, not a current compatibility claim.
 
