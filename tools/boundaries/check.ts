@@ -10,8 +10,9 @@
 // delimiters, comments included). A file in apps/<a> violates the boundary when a line or token:
 //   1. contains the path segment apps/<x> with x != a;
 //   2. is a path (after an optional workspace:, npm:, link:, file: or portal: prefix) that
-//      resolves to apps/<x> with x != a, or to apps itself. The same three-way rule as
-//      .github/ci/mobile-boundary.sh: a token with a . or .. segment is resolved (a) whole,
+//      resolves to apps/<x> with x != a, or to apps itself. It uses the three readings of
+//      .github/ci/mobile-boundary.sh (this checker also accepts \ separators and the prefixes
+//      above, so it can only be stricter): a token with a . or .. segment is resolved (a) whole,
 //      against the file's directory ("<rootDir>/src/../../<x>"), and (b) from its first . or ..
 //      segment, against the file's directory ("$rootDir/../<x>"); a token with an apps/ segment
 //      is resolved (c) from its first apps/ segment, against the repository root
