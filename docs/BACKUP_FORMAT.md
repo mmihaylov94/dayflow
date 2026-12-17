@@ -81,6 +81,12 @@ rebuilds them with the app's own key function.
 - In-memory screen state (expansion choices, the collapsed overview, the selected week).
 - Derived state: checklist progress counts, display order, occurrences beyond `generatedThrough`, the reminder plan.
 - Preferences other than the backed-up keys, and the pending-restore marker and journal (device state).
+- Planned for v3 (not implemented): the account and synchronization state. Schema 15 adds no table; the ten
+  device-local tables of schema 16 (`sync_state`, `sync_row_state`, `sync_outbox`, `sync_tx_context`,
+  `sync_tombstones`, `sync_conflicts`, `sync_stage_rows`, `sync_stage_meta`, `sync_replace_journal` and
+  `editor_draft_baseline`) are never written and are listed in the backup inventory exclusions, and neither are the
+  session token, the installation ID or the upload snapshot file. See
+  [Accounts and synchronization](#accounts-and-synchronization-v3-planned).
 
 ## Strictness
 
@@ -258,7 +264,8 @@ All three live in `apps/mobile/composeApp/src/androidHostTest/resources/backup/`
 - Delivered marks for tasks not in the file are pruned by the next reminder check.
 - The source manifest declares neither `allowBackup` nor data-extraction rules, so Android's default Auto Backup
   applies and may copy the database, the reminder records, the journal and the notice file; a journal restored without
-  its marker is discarded on the first check (P-54).
+  its marker is discarded on the first check (P-54). v3 plans explicit exclusion rules (P-90,
+  [V3_SPEC](V3_SPEC.md#8-development-safety-and-activation)).
 - A process that ends while the result waits for Done loses only the in-memory result. The restored draft is in the
   database and opens through the normal start.
 - Device verification passed for what ran (emulator walkthrough on a dedicated API 36 emulator; `BackupRestoreAcceptanceTest` 4 of 4). Not performed: spoken TalkBack, cloud document providers, Bulgarian typing on a device and a provider I/O failure (host-tested); also not performed: any device run on API 26 (all device runs were on API 36) and a large generated backup under "Don't keep activities".
@@ -275,3 +282,37 @@ All three live in `apps/mobile/composeApp/src/androidHostTest/resources/backup/`
    If "Data restored. Reminders will update the next time Dayflow opens." shows, open Dayflow again; the update is
    finished then and "Backup restored" shows once.
 4. If the file is reported damaged or incomplete, copy it again from where you kept it, or use an older backup.
+
+## Accounts and synchronization (v3, planned)
+
+Status: planned (V3-01). Not implemented. The protocol is in [SYNC_PROTOCOL](SYNC_PROTOCOL.md#backup-and-restore);
+the user-visible behavior in [V3_SPEC](V3_SPEC.md#7-backup-and-restore-with-an-account). The proposal is P-85,
+pending owner review in the [decision log](DECISIONS.md).
+
+- **The format stays 3.** No section, field or rule above changes, and the [version rule](#version-rule) is
+  unchanged: a format change would still need a new version and an owner decision. Formats 1 to 3 keep restoring, and
+  the three fixtures do not change (AC-MG7). `roomSchemaVersion` will read 15 or 16; it stays informational.
+- **Positions from sort keys.** From schema 15 the four ordered tables store `sort_key` instead of `position`
+  ([DATA_MODEL](DATA_MODEL.md#schema-15-ordering)). Export still writes `position`: the rank 0..n-1 of each row in
+  (`sort_key`, `id`) order within its parent (the catalog, a list, a task, a series). Restore derives the keys from the
+  file's positions, ordered by (`position`, `id`), with the same rule as the 14 → 15 backfill, so `sort_key` is a
+  rebuilt value like `name_key`. Positions are not validated today, and they stay unvalidated.
+- **No account data in the file.** A backup made while signed in has exactly the same content and shape as one made
+  while signed out: no credentials, token, installation ID, account ID, binding, revisions, outbox, tombstones,
+  conflicts, staging or journal (AC-MG9). See [Not included](#not-included).
+- **Restore while signed out** (no account binding, including the everyday installation before the activation gate)
+  stays the local whole-data replace described in [Restore](#restore), with capture inactive.
+- **Restore while signed in** is the journaled account replace
+  ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#account-replace-journal)): it needs a connection, the confirmation says that all
+  Dayflow data in the account is replaced on every device and offers Export first, and the backup's synced sections
+  replace the account on the server before this device replaces its local data. Every device-local section of the file
+  is applied on this device only, as a restore does today: `legacyChecklistTrips` and `legacyChecklistTripItems` (the
+  trip tables), `editorDraft` (the editor draft with its items and removed items),
+  `collapsedCategories`, `appPreferences` (the Show completed preference) and `reminderDelivery` (the delivered
+  reminder marks, through the restore journal). Each restored series' `generatedThrough` becomes the account's value,
+  so occurrences after it are generated again on every device, and rows that are not in the file are removed on every
+  device (AC-MG8).
+- **The automatic pre-migration backup** written before an existing installation's data is uploaded to an account is
+  an ordinary format 3 file in app-private storage, from the same read as the upload
+  ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#upload-snapshot)). It is excluded from Android Auto Backup and deleted at logout;
+  the copy the user exports is the user's own file. A v2 build restores it, which is the rollback route.

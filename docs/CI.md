@@ -48,6 +48,16 @@ enable Gradle's configuration cache or publish Build Scans. Update the SDK packa
 
 The [Protect main ruleset](https://github.com/mmihaylov94/dayflow/rules/28598367) should require **Android checks** from GitHub Actions on the current commit. Keep the branch up to date with `main`. GitHub manages the ruleset separately from the workflow YAML.
 
+## Monorepo CI (v3, planned)
+
+Planned for [V3-02](V3_TASKS.md#v3-02--monorepo-tooling-contracts-package-and-path-aware-ci) (proposal P-88, pending owner review); nothing in this section is implemented. Until V3-02 merges, the behavior described above applies: Android checks runs on every pull request to `main`, with no path filters.
+
+- **Android checks becomes path-aware.** The workflow keeps triggering on every pull request, runs a `changes` job and builds only for mobile, contracts, workflow or `.gitattributes` changes. An always-running gate job keeps the name **Android checks**, so the required check always reports and never stays Pending. Pushes to `main` and manual runs always build.
+- **Backend checks is added** by V3-02 as a second workflow with its own always-running gate. Like Android checks, it runs all its jobs on pushes to `main` and on manual (`workflow_dispatch`) runs. It joins `ci.required_checks` in `kordrun.config.json` in that PR and the Protect main ruleset only after the PR merges.
+- **Concurrency.** Each workflow's concurrency group will include the workflow name, so the two workflows never cancel each other.
+
+The path maps, the gate pattern and the rejected alternatives are specified in [MONOREPO](MONOREPO.md#7-continuous-integration).
+
 ## Local verification
 
 Use `.\gradlew.bat --no-daemon --stacktrace --continue build` from `apps/mobile` in PowerShell
