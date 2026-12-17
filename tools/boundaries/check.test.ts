@@ -134,6 +134,26 @@ describe('rules', () => {
     });
   });
 
+  test('a token is also resolved whole from the file directory', () => {
+    const files = {
+      ...BASE,
+      'apps/web/src/a.ts': 'export const p = "src/../../backend/x";\n',
+      'apps/web/jest.config.js': "export default { map: '<rootDir>/src/../../backend' };\n",
+    };
+    withTree(files, (root) => {
+      assert.deepEqual(scan(root, listFiles(root)).violations, [
+        { file: 'apps/web/jest.config.js', line: 1, message: 'path "/src/../../backend" resolves into apps/backend' },
+        { file: 'apps/web/src/a.ts', line: 1, message: 'path "src/../../backend/x" resolves into apps/backend' },
+      ]);
+    });
+  });
+
+  test('a variable prefix with extra plain segments is a documented limit', () => {
+    withTree({ ...BASE, 'apps/mobile/settings.gradle.kts': 'includeBuild("$rootDir/x/y/../../../backend")\n' }, (root) => {
+      assert.deepEqual(scan(root, listFiles(root)).violations, []);
+    });
+  });
+
   test('an apps/ segment inside a token is resolved from the repository root', () => {
     const files = { ...BASE, 'apps/mobile/build.gradle.kts': 'val p = "$rootDir/apps/mobile/../backend"\n' };
     withTree(files, (root) => {

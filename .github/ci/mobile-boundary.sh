@@ -7,15 +7,19 @@
 # tracked code and build files under apps/mobile (*.kt, *.kts, *.gradle, *.toml, *.properties,
 # *.xml, *.json) must never reference another application apps/<x>. A line is a violation when
 #   - it contains the path segment apps/<x> with <x> other than "mobile" (comments included), or
-#   - a token containing "../" resolves, relative to the file's directory, into apps/<x> with <x>
-#     other than "mobile", or
-#   - such a token has an apps/ segment and resolves from the repository root, starting at that
-#     segment, into apps/<x> with <x> other than "mobile" (for example "apps/mobile/../backend").
+#   - a token containing "../" lands in apps/<x> with <x> other than "mobile" when resolved in any
+#     of three ways:
+#       (a) the whole token, against the file's directory ("../backend" in apps/mobile/*);
+#       (b) from its first ./ or ../ segment, against the file's directory, so a variable prefix
+#           is skipped ("$rootDir/../backend" in apps/mobile/settings.gradle.kts);
+#       (c) from its first apps/ segment, against the repository root ("apps/mobile/../backend",
+#           "$rootDir/apps/mobile/../backend").
 # packages/** (for example packages/contracts) stays allowed.
 #
-# Limits: computed paths (string templates such as "$rootDir/../backend", concatenation) and
-# Windows backslash paths are not resolved; matching is conservative, so a harmless string such as
-# "apps/backend" in a comment is also reported.
+# Limits: a variable prefix followed by extra plain segments before the ../ segments (such as
+# "$rootDir/x/y/../../../backend") is not resolved; neither are paths built by concatenation or
+# Windows backslash paths. Matching is conservative, so a harmless string such as "apps/backend" in
+# a comment is also reported.
 #
 # Exit 0: clean. Exit 1: violations found. Exit 2: not run at a repository root, git failed, or no
 # tracked files were scanned (the guard never passes on an empty scan).
@@ -113,12 +117,29 @@ while IFS= read -r -d '' file || [[ -n "$file" ]]; do
     [[ -n "$hit" ]] || continue
     line="${hit%%:*}"
     match="${hit#*:}"
+    # (a) The whole token, against the file's directory.
     if target="$(resolve_other_app "$dir" "$match")"; then
       report "$file:$line: '$match' resolves into $target"
       continue
     fi
-    # A token with an apps/ segment ("apps/mobile/../backend", "$rootDir/apps/mobile/../backend")
-    # is also resolved from the repository root, starting at its first apps/ segment.
+    # (b) From its first ./ or ../ segment, against the file's directory, so a variable prefix
+    #     ("$rootDir/../backend", "${projectDir}/../backend") does not hide the escape.
+    IFS=/ read -r -a parts <<< "$match"
+    dot_token=''
+    for ((i = 0; i < ${#parts[@]}; i++)); do
+      if [[ "${parts[i]}" == . || "${parts[i]}" == .. ]]; then
+        if ((i > 0)); then
+          dot_token="$(IFS=/; echo "${parts[*]:i}")"
+        fi
+        break
+      fi
+    done
+    if [[ -n "$dot_token" ]] && target="$(resolve_other_app "$dir" "$dot_token")"; then
+      report "$file:$line: '$match' resolves from '$dot_token' into $target"
+      continue
+    fi
+    # (c) From its first apps/ segment, against the repository root ("apps/mobile/../backend",
+    #     "$rootDir/apps/mobile/../backend").
     root_token=''
     if [[ "$match" == apps/* ]]; then
       root_token="$match"

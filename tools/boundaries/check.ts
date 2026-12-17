@@ -10,17 +10,21 @@
 // delimiters, comments included). A file in apps/<a> violates the boundary when a line or token:
 //   1. contains the path segment apps/<x> with x != a;
 //   2. is a path (after an optional workspace:, npm:, link:, file: or portal: prefix) that
-//      resolves to apps/<x> with x != a, or to apps itself. As in .github/ci/mobile-boundary.sh, a
-//      token with a . or .. segment is resolved from its first such segment against the file's
-//      directory (so "<rootDir>/../<x>" is caught), and a token with an apps/ segment from its
-//      first apps/ segment against the repository root (so "$rootDir/apps/a/../<x>" is caught);
+//      resolves to apps/<x> with x != a, or to apps itself. The same three-way rule as
+//      .github/ci/mobile-boundary.sh: a token with a . or .. segment is resolved (a) whole,
+//      against the file's directory ("<rootDir>/src/../../<x>"), and (b) from its first . or ..
+//      segment, against the file's directory ("$rootDir/../<x>"); a token with an apps/ segment
+//      is resolved (c) from its first apps/ segment, against the repository root
+//      ("$rootDir/apps/a/../<x>"). Any of the three landing in another application is a violation;
 //   3. equals the package.json name of another application, or continues it with "/" or "@"
 //      (also after one of those prefixes, so pnpm aliases such as workspace:<name>@* and
 //      npm:<name>@1.0.0 are caught).
 // A file in packages/<p> violates it for any application. Packages may be used by everyone.
 //
 // The check is conservative: a harmless string can be reported. It does not see computed
-// specifiers (template strings such as `../${name}`, concatenation). In Kotlin, Kotlin Gradle
+// specifiers (template strings such as `../${name}`, concatenation), and it does not resolve a
+// variable prefix followed by extra plain segments, such as "$rootDir/x/y/../../../backend"
+// (none of the three readings lands in apps/backend). In Kotlin, Kotlin Gradle
 // scripts, TOML and .properties files a single quote is not a delimiter (Kotlin uses it for
 // characters), so a path inside single quotes there is read as part of a longer token.
 // Only these extensions are scanned: ts, tsx, mts, cts, js, jsx, mjs, cjs, json, jsonc, kt, kts,
@@ -138,13 +142,14 @@ function checkLine(
   for (const raw of line.split(new RegExp(`[${delimiters}]+`))) {
     if (raw === '') continue;
     const token = raw.replace(PATH_PROTOCOL, '');
-    // As in .github/ci/mobile-boundary.sh: a token with a . or .. segment is resolved from that
-    // segment against the file's directory ("<rootDir>/../backend"), and a token with an apps/
-    // segment from that segment against the repository root ("$rootDir/apps/mobile/../backend").
+    // The three-way rule shared with .github/ci/mobile-boundary.sh (see the header): (a) the whole
+    // token and (b) the token from its first . or .. segment, both against the file's directory;
+    // (c) the token from its first apps/ segment, against the repository root.
     const segments = token.replaceAll('\\', '/').split('/');
     const dot = segments.findIndex((part) => part === '.' || part === '..');
     const apps = segments.findIndex((part, index) => part === 'apps' && index < segments.length - 1);
     const targets: (string | undefined)[] = [];
+    if (dot > 0) targets.push(resolveRelative(directory, segments.join('/')));
     if (dot >= 0) targets.push(resolveRelative(directory, segments.slice(dot).join('/')));
     if (apps >= 0) targets.push(resolveRelative('', segments.slice(apps).join('/')));
     for (const target of targets) {
