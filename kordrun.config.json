@@ -24,7 +24,7 @@
     }
   },
   "commands": {
-    "$comment": "The configuration loader and runtime render these commands; they do not execute them. Gradle commands share one exclusive group because Gradle must not run concurrently in one checkout. The pnpm commands share the pnpm group because pnpm-install rewrites node_modules while the others read it.",
+    "$comment": "The configuration loader and runtime render these commands; they do not execute them. Gradle commands share one exclusive group because Gradle must not run concurrently in one checkout. The pnpm commands share the pnpm group because pnpm-install rewrites node_modules while the others read it. The docker group holds commands that start containers (backend-test-integration); they run in parallel only across checkouts. exclusive_group is a single value, so a docker command also reads node_modules: run pnpm-install first, never concurrently with it. The Kordrun command backend-lint (ESLint) is not the CI job backend-lint (Backend workflow lint, actionlint).",
     "android-build": {
       "description": "Lint, release assemble, shared-code check, host tests and device-test APK compilation (assembleAndroidDeviceTest); does not run device tests.",
       "cwd": "apps/mobile",
@@ -101,6 +101,66 @@
       "exclusive_group": "pnpm",
       "expected_minutes": 2
     },
+    "backend-lint": {
+      "description": "ESLint over the backend source and tests (not the CI job \"Backend workflow lint\"); stops with 'run pnpm-install first' when dependencies are missing.",
+      "cwd": "apps/backend",
+      "platforms": {
+        "windows": { "argv": ["pnpm", "run", "lint"] },
+        "linux": { "argv": ["pnpm", "run", "lint"] }
+      },
+      "exclusive_group": "pnpm",
+      "expected_minutes": 2
+    },
+    "backend-typecheck": {
+      "description": "Prisma client generation, then tsc --noEmit over src and test (TypeScript 7.0.2).",
+      "cwd": "apps/backend",
+      "platforms": {
+        "windows": { "argv": ["pnpm", "run", "typecheck"] },
+        "linux": { "argv": ["pnpm", "run", "typecheck"] }
+      },
+      "exclusive_group": "pnpm",
+      "expected_minutes": 2
+    },
+    "backend-test": {
+      "description": "Unit, contract, route-table and redaction tests without a database (node:test on compiled tests).",
+      "cwd": "apps/backend",
+      "platforms": {
+        "windows": { "argv": ["pnpm", "run", "test"] },
+        "linux": { "argv": ["pnpm", "run", "test"] }
+      },
+      "exclusive_group": "pnpm",
+      "expected_minutes": 3
+    },
+    "backend-test-integration": {
+      "description": "Testcontainers PostgreSQL 18: migrations, fresh-versus-migrated schema, readiness and round trip. Needs Docker; run pnpm-install first.",
+      "cwd": "apps/backend",
+      "platforms": {
+        "windows": { "argv": ["pnpm", "run", "test:integration"] },
+        "linux": { "argv": ["pnpm", "run", "test:integration"] }
+      },
+      "exclusive_group": "docker",
+      "expected_minutes": 6
+    },
+    "backend-build": {
+      "description": "Prisma client generation and the tsc build to dist/.",
+      "cwd": "apps/backend",
+      "platforms": {
+        "windows": { "argv": ["pnpm", "run", "build"] },
+        "linux": { "argv": ["pnpm", "run", "build"] }
+      },
+      "exclusive_group": "pnpm",
+      "expected_minutes": 2
+    },
+    "infra-local-validate": {
+      "description": "Tests of tools/infra/check-local.ts, then static checks of infrastructure/local/compose.yaml (pins, localhost ports, healthchecks, credential and image agreement with the backend), then docker compose config --quiet when Docker exists; otherwise a SKIPPED line (CI requires Docker).",
+      "cwd": ".",
+      "platforms": {
+        "windows": { "argv": ["pnpm", "run", "infra:validate"] },
+        "linux": { "argv": ["pnpm", "run", "infra:validate"] }
+      },
+      "exclusive_group": "pnpm",
+      "expected_minutes": 1
+    },
     "ci-lint": {
       "description": "actionlint v1.7.12 (through go run, with -shellcheck= -pyflakes=) on both workflows, then the CI selection, gate and mobile-guard tests (Git Bash on Windows).",
       "cwd": ".",
@@ -118,8 +178,10 @@
       { "id": "shared-ui", "applies_when": "Shared UI or state changes", "commands": ["android-host-tests", "android-assemble-debug"] },
       { "id": "gradle-config", "applies_when": "Gradle, dependency or source-set configuration changes", "commands": ["android-build"] },
       { "id": "prose", "applies_when": "Prose-only changes", "commands": [], "$comment": "Empty list: diff, link and factual review only." },
-      { "id": "workspace", "applies_when": "Workspace tooling changes: root package.json, pnpm-workspace.yaml, pnpm-lock.yaml, .node-version or tools/", "commands": ["pnpm-install", "boundaries-check", "contracts-lint"] },
+      { "id": "workspace", "applies_when": "Workspace tooling changes: root package.json, pnpm-workspace.yaml, pnpm-lock.yaml, .node-version or tools/ (tools/infra also matches the infrastructure rule)", "commands": ["pnpm-install", "boundaries-check", "contracts-lint"] },
       { "id": "contracts", "applies_when": "Changes under packages/contracts: the OpenAPI document, examples or their tooling", "commands": ["contracts-lint", "android-host-tests"] },
+      { "id": "backend", "applies_when": "Changes under apps/backend: source, Prisma schema or migrations, configuration, tests", "commands": ["pnpm-install", "backend-lint", "backend-typecheck", "backend-build", "backend-test", "backend-test-integration", "boundaries-check"] },
+      { "id": "infrastructure", "applies_when": "Changes under infrastructure/ or tools/infra/", "commands": ["pnpm-install", "infra-local-validate"] },
       { "id": "ci-workflows", "applies_when": "Changes under .github/ (workflows or CI scripts); add android-build when the Android build job changes", "commands": ["ci-lint"] }
     ]
   },
@@ -135,6 +197,12 @@
       "applies_when": "Android UI feature or UI bug",
       "requirement": "Exercise the affected flow on an emulator or authorized device and capture screenshot evidence; builds and unit tests do not establish visible, usable or accessible UI.",
       "procedure": "docs/ANDROID_UI_VERIFICATION.md"
+    },
+    {
+      "id": "local-stack",
+      "applies_when": "Changes to infrastructure/local, Prisma migrations or backend startup and configuration",
+      "requirement": "Start the local stack with the documented commands, apply the migrations, start the backend and probe /health/live and /health/ready; on a machine without Docker, the CI Local stack smoke job is the evidence.",
+      "procedure": "infrastructure/local/README.md"
     }
   ],
   "docs": [
@@ -155,7 +223,9 @@
     { "path": "docs/SYNC_PROTOCOL.md", "when": "When working on v3 or a connected task (accounts, backend, sync, contracts, monorepo tooling or CI)" },
     { "path": "docs/AUTHENTICATION.md", "when": "When working on v3 or a connected task (accounts, backend, sync, contracts, monorepo tooling or CI)" },
     { "path": "apps/mobile/AGENTS.md", "when": "Android app work in apps/mobile: Kotlin, Gradle, UI, storage, reminders or device verification" },
-    { "path": "packages/contracts/AGENTS.md", "when": "API contract or example changes" }
+    { "path": "packages/contracts/AGENTS.md", "when": "API contract or example changes" },
+    { "path": "apps/backend/AGENTS.md", "when": "Backend work in apps/backend: NestJS, Prisma, migrations, configuration, logging, health or backend tests" },
+    { "path": "infrastructure/local/README.md", "when": "Local stack changes" }
   ],
   "audit": { "storage": "central", "summary": false }
 }
