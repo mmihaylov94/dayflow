@@ -1,0 +1,24 @@
+# Dayflow Android app guidance
+
+Applies to all work under `apps/mobile`. Read the root [AGENTS.md](../../AGENTS.md) first for product-wide scope, architecture rules, verification and publication; this file adds the Android-specific rules. The verified build, install and test commands are in the [README](../../README.md#mobile-app-setup). The Android build needs neither Node nor pnpm.
+
+## Design source
+
+For Android UI/UX work, also read the relevant sections of [docs/DESIGN.md](../../docs/DESIGN.md). Its "Current design reference" and the interactive prototype [docs/task-flow-prototype.html](../../docs/task-flow-prototype.html) are the design source for Android (D-59): use the prototype's phone canvas for layout, copy, states and interactions, and design changes there first. The rest of the guide is the earlier baseline and the implementation defaults, identified separately. Check its implementation status: a planned redesign is not delivered behavior. Historical comparison previews are exploratory; the written guide and confirmed decisions govern the selected design.
+
+## Architecture
+
+- Keep shared UI and business logic free of Android-specific imports. The `checkSharedSources` build task rejects `android.*` and `dalvik.*` references in shared source sets. It does not catch `java.*` or Android-only `androidx` APIs, so review those too.
+- Keep persistence behind a repository; screen code must not directly access database tables.
+- Keep reminder scheduling, alarms, notifications and permissions in Android code (`composeApp/src/androidMain/.../reminder` and `androidApp`); shared code holds only the pure planning rules and the access contract.
+- Format week ranges only through `WeekRangeFormat` (an Android ICU implementation supplied once by `App`, with no English fallback in production), and keep the recoverable editor draft behind `EditorDraftStore` (D-62, D-66).
+- Launch ViewModel writes that may carry pre-restore state with the data epoch (`DataEpoch`, D-147); every repository write helper checks it inside its own transaction.
+- The root rules on stable IDs (never persist category enum ordinals), dates versus instants, data preservation through schema changes and minimal abstractions apply here too.
+
+## Verification
+
+- Run the relevant checks from `apps/mobile` and report what actually ran, including limitations. Kordrun command IDs ([kordrun.config.json](../../kordrun.config.json)): `android-build` (`./gradlew build`: lint, release assemble, shared-code check, host tests, device-test APK compile), `android-host-tests` (`:composeApp:testAndroidHostTest`), `android-shared-check` (`:composeApp:checkSharedSources`), `android-assemble-debug` (`:androidApp:assembleDebug`) and `android-install-debug` (`:androidApp:installDebug`). Use [docs/V1_SPEC.md](../../docs/V1_SPEC.md) acceptance criteria and [docs/IMPLEMENTATION_PLAN.md](../../docs/IMPLEMENTATION_PLAN.md) verification guidance.
+- Exercise UI changes on an emulator or authorized device using the [Android UI verification procedure](../../docs/ANDROID_UI_VERIFICATION.md). Builds and unit tests do not establish visible, usable or accessible UI.
+- The Room schema is exported to `composeApp/schemas`, and the build regenerates it. After a build, `git status --porcelain --untracked-files=all -- composeApp/schemas` (run from `apps/mobile`) must be empty; CI fails the build on any difference, so review and commit intended schema exports.
+- A change under `apps/mobile` runs the **Android checks** gate; see the [CI guide](../../docs/CI.md). The build and Room schema check run on draft PRs and every new source commit.
+- Keep the README setup instructions aligned with the real build.

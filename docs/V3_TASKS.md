@@ -1,10 +1,10 @@
 # Dayflow v3 · Kordrun task prompts
 
-Status: planned (V3-01). Not implemented.
+Status: V3-01 and V3-02 are delivered; V3-03 to V3-19 are planned and not implemented.
 
 Run one block at a time with the user-level Kordrun plugin. The workflow starts from `origin/main`. Land the [specification](V3_SPEC.md) and this plan there first (V3-01), then review and merge each task's PR before starting any task that depends on it. Use `/kordrun:follow-up` for corrections to an existing task. Each prompt authorizes only its own V3 slice beyond the v2 baseline.
 
-**Approval before start.** Every task lists the proposals it needs under "Requires owner approval of". A task starts only after the owner has approved those proposals in the [decision log](DECISIONS.md); each prompt's first step checks this and stops to ask the owner if one is still pending. The headline decisions and the batch are in [V3_SPEC section 10](V3_SPEC.md#10-decisions-for-owner-review). P-93 to P-95, added by follow-up F001, are pending owner review like the rest.
+**Approval before start.** Every task lists the proposals it needs under "Requires owner approval of". A task starts only after the owner has approved those proposals in the [decision log](DECISIONS.md); each prompt's first step checks this and stops to ask the owner if one is still pending. The headline decisions and the batch are in [V3_SPEC section 10](V3_SPEC.md#10-decisions-for-owner-review). P-93 to P-95, added by follow-up F001, are pending owner review like the rest. The owner approved P-55, P-56, P-88 and P-89 on 2026-12-17 (V3-02); all other proposals remain pending.
 
 **Task count.** There are 19 tasks, V3-01 to V3-19; V3-15 runs as two parts, V3-15a and V3-15b, each with its own prompt and PR.
 
@@ -66,6 +66,7 @@ Acceptance IDs are defined in [V3_SPEC section 9](V3_SPEC.md#9-acceptance-criter
 
 ## V3-02 · Monorepo tooling, contracts package and path-aware CI
 
+- **Status.** Delivered (task audit `2026-12-17-v3-02-monorepo-tooling-contracts-ci`). Open items after the merge: the owner adds Backend checks to the Protect main ruleset, and live documentation-only evidence for Android checks is collected on the first such pull request. AC-MR5 is a skeleton, the Android fixture tests (AC-MR7) and the backend contract tests come with later tasks, and AC-MR9 is the documented scheme only; see [MONOREPO](MONOREPO.md#7-continuous-integration) and [V3_SPEC](V3_SPEC.md#ac-mr-monorepo-and-ci).
 - **Scope.** A private root `package.json` and `pnpm-workspace.yaml` (Node 26 LTS, pnpm 11 pinned through `packageManager`); `packages/contracts` with an OpenAPI 3.1 skeleton (health and problem schemas), linting and validation of the shared examples; a boundary check against imports between application internals; a path-aware `android-ci.yml` whose gate keeps the name **Android checks**, and a `backend-ci.yml` whose gate is **Backend checks** (contracts and workspace jobs for now); both workflows run all their jobs on pushes to `main` and on manual (`workflow_dispatch`) runs; the mobile guidance moved to `apps/mobile/AGENTS.md`; the Kordrun commands and rules below.
 - **Depends on.** [V3-01](#v3-01--architecture-and-specifications).
 - **Parallel with.** V3-10, V3-11.
@@ -196,7 +197,7 @@ Acceptance IDs are defined in [V3_SPEC section 9](V3_SPEC.md#9-acceptance-criter
 
 ## V3-12 · Android sync metadata and change capture
 
-- **Scope.** Room schema 16: the sync tables, staging, the replace journal and the editor baseline table; capture triggers using only SQLite 3.18 features; the fail-closed transaction context; UUIDv5 IDs for generated occurrences and their items, with generation skipping any occurrence ID that has a pending delete entry in the outbox (P-94); `generated_through` captured with the `max` rule; tests banning REPLACE and UPSERT on synced tables and comparing the trigger set with the synced-table list. Row images (P-94): create triggers store the full captured-column image (NEW) and delete triggers the old image (OLD) in schema 16 image storage, in the writing transaction. Merge units (P-95): triggers capture each unit as one entry with `from` and `to` for every column of the unit. The replace journal holds the restore ID (which names the restore payload directory), the phase, `cutoff_tx_seq`, `payload_sha256`, `payload_size`, `upload_sha256`, `upload_size` and the device-local section fingerprints (P-93, amended in F002). Capture stays dormant until a binding starts (`migrating`).
+- **Scope.** Room schema 16: the sync tables, staging, the replace journal and the editor baseline table; capture triggers using only SQLite 3.18 features; the fail-closed transaction context; UUIDv5 IDs for generated occurrences and their items, with generation skipping any occurrence ID that has a pending delete entry in the outbox (P-94); `generated_through` captured with the `max` rule; tests banning REPLACE and UPSERT on synced tables and comparing the trigger set with the synced-table list. Row images (P-94): create triggers store the full captured-column image (NEW) and delete triggers the old image (OLD) in schema 16 image storage, in the writing transaction. Merge units (P-95): triggers capture each unit as one entry with `from` and `to` for every column of the unit. The replace journal holds the restore ID (which names the restore payload directory), the phase, `cutoff_tx_seq`, `payload_sha256`, `payload_size`, `upload_sha256`, `upload_size`, the nullable INTEGER `local_restore_id` and the device-local section fingerprints (P-93, amended in F002). Capture stays dormant until a binding starts (`migrating`).
 - **Depends on.** [V3-11](#v3-11--android-ordering-by-sort-keys).
 - **Parallel with.** V3-03 to V3-09.
 - **Requires owner approval of.** P-75, P-77, P-87, P-93, P-94, P-95.

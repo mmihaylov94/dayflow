@@ -1,0 +1,13 @@
+# Redocly CLI configuration for the Dayflow API contract (packages/contracts).
+# Exceptions for single locations live in .redocly.lint-ignore.yaml, each with its reason.
+extends:
+  - recommended-strict
+
+rules:
+  # The repository is private and has no license, so the document declares none.
+  info-license: off
+  info-license-strict: off
+
+# Opt out of Redocly CLI usage data. This is the documented redocly.yaml switch; the lint script
+# also sets REDOCLY_TELEMETRY=off and turns off update notifications through redocly.env.
+telemetry: off

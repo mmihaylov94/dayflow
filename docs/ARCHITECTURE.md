@@ -249,7 +249,7 @@ Add iOS source sets and an iOS host when they can be built and tested. Keep Andr
 
 ## Connected architecture (v3, planned)
 
-Status: planned (V3-01). Not implemented. Nothing in this section exists in the code yet; the current app is described above. Product scope and acceptance criteria are in [V3_SPEC](V3_SPEC.md); the repository layout, tooling, contract source and CI are in [MONOREPO](MONOREPO.md); accounts are in [AUTHENTICATION](AUTHENTICATION.md); synchronization is in [SYNC_PROTOCOL](SYNC_PROTOCOL.md). The proposals named here (P-57 to P-63, P-91) are pending owner review in the [decision log](DECISIONS.md).
+Status: planned (V3-01), not implemented, except that V3-02 delivered the monorepo tooling, the contract skeleton in `packages/contracts` and path-aware CI. Nothing else in this section exists in the code yet; the current app is described above. Product scope and acceptance criteria are in [V3_SPEC](V3_SPEC.md); the repository layout, tooling, contract source and CI are in [MONOREPO](MONOREPO.md); accounts are in [AUTHENTICATION](AUTHENTICATION.md); synchronization is in [SYNC_PROTOCOL](SYNC_PROTOCOL.md). The proposals named here (P-57 to P-63, P-91) are pending owner review in the [decision log](DECISIONS.md).
 
 The backend is one modular NestJS and TypeScript monolith, not microservices, with PostgreSQL, REST and OpenAPI, and Docker Compose for local development (D-163). PostgreSQL holds the server-side data; the mobile app keeps its Room database as the source the UI reads and writes, so planning works offline (D-165). REST in v3, and MCP tools when v4 adds them, must use the same application rules and authorization. React remains the web direction for v5.
 
@@ -257,7 +257,7 @@ The v3 backend supports Google sign-in for new and returning Dayflow users (D-15
 
 Account ownership, the initial data migration, change tracking, retries, deletion propagation, idempotency and conflict resolution are specified in [SYNC_PROTOCOL](SYNC_PROTOCOL.md). Local UUIDs and timestamps are not a sync protocol by themselves; that document defines one.
 
-`apps/backend` and `packages/contracts` are created by the v3 tasks that need them (V3-02, V3-03). `apps/mcp` (v4) and `apps/web` (v5) are added only when their releases begin, and `packages/api-client` only when a TypeScript consumer exists ([MONOREPO](MONOREPO.md#2-layout)). No speculative APIs: in v3 the sync API is the only planner API. Kotlin models are not duplicated in TypeScript: the OpenAPI document is the contract, and the Kotlin DTOs are checked against its shared examples ([MONOREPO](MONOREPO.md#5-api-contract)).
+V3-02 delivered the pnpm workspace, `packages/contracts` (an OpenAPI 3.1 skeleton with health and problem shapes), the boundary check and path-aware CI. `apps/backend` is created by V3-03. `apps/mcp` (v4) and `apps/web` (v5) are added only when their releases begin, and `packages/api-client` only when a TypeScript consumer exists ([MONOREPO](MONOREPO.md#2-layout)). No speculative APIs: in v3 the sync API is the only planner API. Kotlin models are not duplicated in TypeScript: the OpenAPI document is the contract, and the Kotlin DTOs are checked against its shared examples ([MONOREPO](MONOREPO.md#5-api-contract)).
 
 ```mermaid
 flowchart LR

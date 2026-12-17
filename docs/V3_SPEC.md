@@ -1,6 +1,6 @@
 # Dayflow v3 · Connected foundation
 
-Status: planned (V3-01). Not implemented.
+Status: V3-01 (specifications) and V3-02 (monorepo tooling, contracts skeleton and path-aware CI) are delivered; everything else is planned and not implemented.
 
 v3 adds a Dayflow account, a NestJS and PostgreSQL backend and offline-first synchronization to the existing Android planner, and turns the repository into a monorepo. This document holds the product requirements, scope, acceptance criteria, owner decisions and risks. Mechanisms live in one place each and are linked, not repeated:
 
@@ -15,7 +15,7 @@ v3 adds a Dayflow account, a NestJS and PostgreSQL backend and offline-first syn
 | Implementation order and task prompts | [V3_TASKS](V3_TASKS.md) |
 | Decision records | [DECISIONS](DECISIONS.md) |
 
-**Tags.** **[C]** marks a confirmed owner requirement (a D-number). **[P-n]** marks a proposed default that is pending owner review. **[C, P-n]** marks a confirmed requirement realized by a proposed mechanism: the requirement is fixed, the mechanism is not.
+**Tags.** **[C]** marks a confirmed owner requirement (a D-number). **[P-n]** marks a proposed default that is pending owner review, except P-55, P-56, P-88 and P-89, which the owner approved on 2026-12-17 (V3-02) and which keep their tags for traceability. **[C, P-n]** marks a confirmed requirement realized by a proposed mechanism: the requirement is fixed, the mechanism is not.
 
 ## 1. Scope and status
 
@@ -147,7 +147,7 @@ The flavor and manifest mechanics for Android are summarized in [Android sync an
 
 ## 9. Acceptance criteria
 
-Each criterion has a stable ID, used by [V3_TASKS](V3_TASKS.md), and a tag (see the top of this document). A criterion tagged only with a P-number applies once that proposal is approved; if the owner changes the proposal, the criterion changes with it.
+Each criterion has a stable ID, used by [V3_TASKS](V3_TASKS.md), and a tag (see the top of this document). A criterion tagged only with a P-number applies once that proposal is approved (P-55, P-56, P-88 and P-89 are approved); if the owner changes the proposal, the criterion changes with it.
 
 ### AC-MR Monorepo and CI
 
@@ -162,6 +162,8 @@ Each criterion has a stable ID, used by [V3_TASKS](V3_TASKS.md), and a tag (see 
 - **AC-MR9 [P-55]** Mobile and backend have independent versions and tags.
 - **AC-MR10 [C, P-88]** Android checks is path-aware. A pull request outside its paths gets a gate success without a build. Mobile, contracts, workflow or `.gitattributes` changes build. Pushes to `main` and manual runs always build.
 - **AC-MR11 [P-88]** Workflows never cancel each other (the concurrency group includes the workflow name). Backend checks enters the ruleset only after V3-02 merges.
+
+V3-02 delivers AC-MR1 to AC-MR3, AC-MR6 and AC-MR8, with these limits: AC-MR5 is a skeleton (the OpenAPI document and its validation; backend contract tests arrive with V3-03); AC-MR7 runs the whole Android build including its host tests on a contracts change, but no Android test reads the contract examples yet (fixture tests come with later tasks); AC-MR9 is the documented tag and version scheme only (there is no backend, and no tag has been created); AC-MR10 is shown by simulated local cases, with live documentation-only evidence planned for the first such pull request after the merge; AC-MR11 delivers the workflow-name concurrency groups, and the ruleset step is an owner action after the merge. AC-MR4 has nothing to check until the backend exists.
 
 ### AC-BE Backend platform
 
@@ -277,7 +279,7 @@ M-numbers refer to the [conflict matrix](SYNC_PROTOCOL.md#conflict-matrix).
 
 ## 10. Decisions for owner review
 
-Every proposal P-55 to P-95 is pending owner review; P-93 to P-95 were added by follow-up F001 to correct the external review findings on account replace, batching and field merge. The [decision log](DECISIONS.md) holds each one-line summary and links to its section. Twelve headline decisions need an explicit answer. The remaining proposals are recommended for acceptance as one batch.
+The owner approved P-55, P-56, P-88 and P-89 on 2026-12-17 without modifications (V3-02); they stay in the tables below, marked approved, and the other proposals (P-57 to P-87 and P-90 to P-95) are pending owner review. P-93 to P-95 were added by follow-up F001 to correct the external review findings on account replace, batching and field merge. The [decision log](DECISIONS.md) holds each one-line summary and links to its section. Twelve headline decisions need an explicit answer. The remaining proposals are recommended for acceptance as one batch.
 
 | # | Decision | Proposals | Recommended answer |
 | --- | --- | --- | --- |
@@ -285,16 +287,16 @@ Every proposal P-55 to P-95 is pending owner review; P-93 to P-95 were added by 
 | 2 | Sign-up and sign-in rules: email and password plus Google, verification before binding, code caps, authoritative-only linking, registration allow-list | [P-65](AUTHENTICATION.md#4-email-and-password), [P-66](AUTHENTICATION.md#5-google-sign-in), [P-67](AUTHENTICATION.md#6-account-linking-and-duplicate-prevention), [P-73](AUTHENTICATION.md#12-registration-during-private-use) | Approve |
 | 3 | Accounts on a device: one account per installation, logout wipes after a warning, deletion with a 30-day grace period | [P-70](AUTHENTICATION.md#9-offline-access-and-revocation), [P-71](AUTHENTICATION.md#10-sign-out-switching-and-isolation), [P-72](AUTHENTICATION.md#11-account-deletion-and-recovery) | Approve |
 | 4 | ORM: Prisma 7, gated by a spike | [P-58](ARCHITECTURE.md#data-access-and-migrations) | Approve |
-| 5 | API contract: OpenAPI 3.1 spec-first, `/v1` additive, no `api-client` until the web application | [P-56](MONOREPO.md#5-api-contract), [P-59](ARCHITECTURE.md#api-versioning-and-compatibility) | Approve |
+| 5 | API contract: OpenAPI 3.1 spec-first, `/v1` additive, no `api-client` until the web application | [P-56](MONOREPO.md#5-api-contract) (approved 2026-12-17), [P-59](ARCHITECTURE.md#api-versioning-and-compatibility) | Approve (P-56 done) |
 | 6 | Conflict model and ordering: trigger capture with immutable row images, group-safe coalescing and one unacknowledged batch at a time; field-level merge by merge unit, post-merge validation against an invariant catalog (`invariant_conflict`) and a conflict list; sort keys | [P-75](SYNC_PROTOCOL.md#5-local-change-capture), [P-76](SYNC_PROTOCOL.md#10-conflict-detection-and-resolution), [P-78](SYNC_PROTOCOL.md#ordering), [P-94](SYNC_PROTOCOL.md#coalescing-and-batches), [P-95](SYNC_PROTOCOL.md#field-merge) | Approve |
 | 7 | Recurrence sync: deterministic IDs, `max`-merged `generated_through`, tombstone reasons, 180-day retention | [P-77](SYNC_PROTOCOL.md#recurring-generation), [P-83](SYNC_PROTOCOL.md#12-bootstrap-and-full-resynchronization) | Approve |
 | 8 | Editor baselines (revises how D-20 writes) | [P-79](SYNC_PROTOCOL.md#preferences-and-drafts) | Approve |
 | 9 | Signed-in restore as a journaled account replace with an outbox cutoff: changes made after the confirmation are replayed, the planner stays usable, an ambiguous commit is resolved by re-send or abort, and a private restore payload (amended in F002) lets the restore finish after process death without the original file; backup format stays 3 | [P-85](SYNC_PROTOCOL.md#account-replace-journal), [P-93](SYNC_PROTOCOL.md#account-replace-journal) | Approve |
 | 10 | Migration flow: export before upload, an explicit choice, merge by ID | [P-86](SYNC_PROTOCOL.md#14-existing-data-migration-protocol) | Approve |
-| 11 | Development safety and CI: flavors, the V3-19 gate, path-aware CI on both workflows, Auto Backup rules | [P-87](#8-development-safety-and-activation), [P-88](MONOREPO.md#7-continuous-integration), [P-90](#8-development-safety-and-activation) | Approve |
+| 11 | Development safety and CI: flavors, the V3-19 gate, path-aware CI on both workflows, Auto Backup rules | [P-87](#8-development-safety-and-activation), [P-88](MONOREPO.md#7-continuous-integration) (approved 2026-12-17), [P-90](#8-development-safety-and-activation) | Approve (P-88 done) |
 | 12 | Hosting choices: provider, domain, email provider, PostgreSQL major | [P-63](ARCHITECTURE.md#production-requirements) | PostgreSQL 18; the provider, domain and email provider are the owner's choice |
 
-**Accept as a batch:** [P-55](MONOREPO.md#4-tooling), [P-57](ARCHITECTURE.md#backend-modules), [P-60](ARCHITECTURE.md#validation-and-errors), [P-61](ARCHITECTURE.md#configuration-and-secrets), [P-62](ARCHITECTURE.md#backend-testing), [P-69](AUTHENTICATION.md#8-credential-storage-on-android), [P-74](SYNC_PROTOCOL.md#2-data-classification), [P-80](SYNC_PROTOCOL.md#series-operations), [P-81](SYNC_PROTOCOL.md#categories), [P-82](SYNC_PROTOCOL.md#reminders-and-time-zones), [P-84](SYNC_PROTOCOL.md#13-scheduling-and-status), [P-89](MONOREPO.md#9-kordrun), [P-91](ARCHITECTURE.md#android-sync-and-accounts), [P-92](#4-accounts-and-authentication).
+**Accept as a batch** (P-55 and P-89 were approved on 2026-12-17): [P-55](MONOREPO.md#4-tooling), [P-57](ARCHITECTURE.md#backend-modules), [P-60](ARCHITECTURE.md#validation-and-errors), [P-61](ARCHITECTURE.md#configuration-and-secrets), [P-62](ARCHITECTURE.md#backend-testing), [P-69](AUTHENTICATION.md#8-credential-storage-on-android), [P-74](SYNC_PROTOCOL.md#2-data-classification), [P-80](SYNC_PROTOCOL.md#series-operations), [P-81](SYNC_PROTOCOL.md#categories), [P-82](SYNC_PROTOCOL.md#reminders-and-time-zones), [P-84](SYNC_PROTOCOL.md#13-scheduling-and-status), [P-89](MONOREPO.md#9-kordrun), [P-91](ARCHITECTURE.md#android-sync-and-accounts), [P-92](#4-accounts-and-authentication).
 
 Each implementation task in [V3_TASKS](V3_TASKS.md) lists the proposals it needs and starts only after they are approved.
 

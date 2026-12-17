@@ -1,2 +1,5 @@
 # Backup fixtures are compared byte for byte (SHA-256 pinned): never convert their line endings.
 apps/mobile/composeApp/src/androidHostTest/resources/backup/*.json -text
+# CI shell scripts and their test fixtures run in bash on Linux runners and in Git Bash: keep LF.
+/.github/ci/**/*.sh text eol=lf
+/.github/ci/tests/fixtures/** text eol=lf

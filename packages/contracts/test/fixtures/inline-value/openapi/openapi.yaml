@@ -1,0 +1,29 @@
+openapi: 3.1.1
+info:
+  title: Fixture inline-value
+  version: v1
+paths:
+  /things:
+    get:
+      operationId: getThing
+      responses:
+        '200':
+          description: A thing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Thing'
+              examples:
+                one:
+                  value:
+                    id: inline
+components:
+  schemas:
+    Thing:
+      type: object
+      required: [id]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1

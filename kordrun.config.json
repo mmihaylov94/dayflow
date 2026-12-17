@@ -24,7 +24,7 @@
     }
   },
   "commands": {
-    "$comment": "The configuration loader and runtime render these commands; they do not execute them. Gradle commands share one exclusive group because Gradle must not run concurrently in one checkout.",
+    "$comment": "The configuration loader and runtime render these commands; they do not execute them. Gradle commands share one exclusive group because Gradle must not run concurrently in one checkout. The pnpm commands share the pnpm group because pnpm-install rewrites node_modules while the others read it.",
     "android-build": {
       "description": "Lint, release assemble, shared-code check, host tests and device-test APK compilation (assembleAndroidDeviceTest); does not run device tests.",
       "cwd": "apps/mobile",
@@ -70,6 +70,45 @@
         "linux": { "argv": ["./gradlew", ":androidApp:installDebug"] }
       },
       "exclusive_group": "gradle"
+    },
+    "pnpm-install": {
+      "description": "Frozen-lockfile install of the pnpm workspace (Node 26; pnpm pinned through packageManager); run it before contracts-lint and boundaries-check.",
+      "cwd": ".",
+      "platforms": {
+        "windows": { "argv": ["pnpm", "install", "--frozen-lockfile"] },
+        "linux": { "argv": ["pnpm", "install", "--frozen-lockfile"] }
+      },
+      "exclusive_group": "pnpm",
+      "expected_minutes": 3
+    },
+    "contracts-lint": {
+      "description": "API contract checks in packages/contracts: typecheck, Redocly lint, example validation and the validator tests; stops with 'run pnpm-install first' when dependencies are missing.",
+      "cwd": "packages/contracts",
+      "platforms": {
+        "windows": { "argv": ["pnpm", "run", "check"] },
+        "linux": { "argv": ["pnpm", "run", "check"] }
+      },
+      "exclusive_group": "pnpm",
+      "expected_minutes": 2
+    },
+    "boundaries-check": {
+      "description": "Application boundary check: typecheck, tests over the shared boundary cases (negative and clean) and the repository scan; stops with 'run pnpm-install first' when dependencies are missing.",
+      "cwd": ".",
+      "platforms": {
+        "windows": { "argv": ["pnpm", "run", "boundaries:check"] },
+        "linux": { "argv": ["pnpm", "run", "boundaries:check"] }
+      },
+      "exclusive_group": "pnpm",
+      "expected_minutes": 2
+    },
+    "ci-lint": {
+      "description": "actionlint v1.7.12 (through go run, with -shellcheck= -pyflakes=) on both workflows, then the CI selection, gate and mobile-guard tests (Git Bash on Windows).",
+      "cwd": ".",
+      "platforms": {
+        "windows": { "argv": ["node", ".github/ci/lint.mjs"] },
+        "linux": { "argv": ["node", ".github/ci/lint.mjs"] }
+      },
+      "expected_minutes": 3
     }
   },
   "verification": {
@@ -78,12 +117,16 @@
       { "id": "storage", "applies_when": "Repository, schema or storage changes, including reopen and migration preservation", "commands": ["android-host-tests"] },
       { "id": "shared-ui", "applies_when": "Shared UI or state changes", "commands": ["android-host-tests", "android-assemble-debug"] },
       { "id": "gradle-config", "applies_when": "Gradle, dependency or source-set configuration changes", "commands": ["android-build"] },
-      { "id": "prose", "applies_when": "Prose-only changes", "commands": [], "$comment": "Empty list: diff, link and factual review only." }
+      { "id": "prose", "applies_when": "Prose-only changes", "commands": [], "$comment": "Empty list: diff, link and factual review only." },
+      { "id": "workspace", "applies_when": "Workspace tooling changes: root package.json, pnpm-workspace.yaml, pnpm-lock.yaml, .node-version or tools/", "commands": ["pnpm-install", "boundaries-check", "contracts-lint"] },
+      { "id": "contracts", "applies_when": "Changes under packages/contracts: the OpenAPI document, examples or their tooling", "commands": ["contracts-lint", "android-host-tests"] },
+      { "id": "ci-workflows", "applies_when": "Changes under .github/ (workflows or CI scripts); add android-build when the Android build job changes", "commands": ["ci-lint"] }
     ]
   },
   "ci": {
     "required_checks": [
-      "Android checks"
+      "Android checks",
+      "Backend checks"
     ]
   },
   "manual_acceptance": [
@@ -100,12 +143,19 @@
     { "path": "docs/PRODUCT_SPEC.md", "when": "always" },
     { "path": "docs/V1_SPEC.md", "when": "always" },
     { "path": "docs/DECISIONS.md", "when": "always" },
-    { "path": "docs/ROADMAP.md", "when": "Scope and milestone questions; defines milestone v1.1 within the active release (AGENTS.md Scope)" },
-    { "path": "docs/IMPLEMENTATION_PLAN.md", "when": "App implementation and verification" },
+    { "path": "docs/ROADMAP.md", "when": "Scope and milestone questions: milestone v1.1 within the active release (AGENTS.md Scope) and the v3 connected release (V3_SPEC)" },
+    { "path": "docs/IMPLEMENTATION_PLAN.md", "when": "Android app implementation and verification" },
     { "path": "docs/DATA_MODEL.md", "when": "Repository, schema or storage changes; update it alongside changes that affect the data model (AGENTS.md)" },
     { "path": "docs/ARCHITECTURE.md", "when": "Architecture or module-boundary changes; update it alongside changes that affect the architecture (AGENTS.md)" },
-    { "path": "docs/DESIGN.md", "when": "Android UI/UX work only; not for tooling or backend-only tasks" },
-    { "path": "docs/CI.md", "when": "CI or required-check changes" }
+    { "path": "docs/DESIGN.md", "when": "Android UI/UX work only; not for tooling or backend-only tasks (see apps/mobile/AGENTS.md)" },
+    { "path": "docs/CI.md", "when": "CI, workflow, change-detection or required-check changes" },
+    { "path": "docs/V3_SPEC.md", "when": "When working on v3 or a connected task (accounts, backend, sync, contracts, monorepo tooling or CI)" },
+    { "path": "docs/V3_TASKS.md", "when": "When working on v3 or a connected task (accounts, backend, sync, contracts, monorepo tooling or CI)" },
+    { "path": "docs/MONOREPO.md", "when": "When working on v3 or a connected task (accounts, backend, sync, contracts, monorepo tooling or CI)" },
+    { "path": "docs/SYNC_PROTOCOL.md", "when": "When working on v3 or a connected task (accounts, backend, sync, contracts, monorepo tooling or CI)" },
+    { "path": "docs/AUTHENTICATION.md", "when": "When working on v3 or a connected task (accounts, backend, sync, contracts, monorepo tooling or CI)" },
+    { "path": "apps/mobile/AGENTS.md", "when": "Android app work in apps/mobile: Kotlin, Gradle, UI, storage, reminders or device verification" },
+    { "path": "packages/contracts/AGENTS.md", "when": "API contract or example changes" }
   ],
   "audit": { "storage": "central", "summary": false }
 }

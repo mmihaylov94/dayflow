@@ -7,3 +7,7 @@
 
 # Local workflow prompts, temporary messages, screenshots and logs.
 .dayflow/
+
+# pnpm workspace dependencies and TypeScript incremental build info.
+node_modules/
+*.tsbuildinfo

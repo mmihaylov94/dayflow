@@ -1,6 +1,6 @@
 # Dayflow
 
-**Next release (planned)** — [v3](docs/ROADMAP.md) adds a backend, required accounts with Google sign-in, and synchronization while preserving offline planning after sign-in. It is specified in the [v3 specification](docs/V3_SPEC.md) and split into [nineteen tasks](docs/V3_TASKS.md) (V3-15 in two parts); none of it is implemented yet. The current Android app implements the [v2 requirements](docs/V2_SPEC.md) across [five tasks](docs/V2_TASKS.md).
+**Next release (planned)** — [v3](docs/ROADMAP.md) adds a backend, required accounts with Google sign-in, and synchronization while preserving offline planning after sign-in. It is specified in the [v3 specification](docs/V3_SPEC.md) and split into [nineteen tasks](docs/V3_TASKS.md) (V3-15 in two parts). V3-01 (the specification) and V3-02 (tooling) are delivered: the pnpm workspace, the [contracts package](packages/contracts/README.md) (an OpenAPI skeleton), a boundary check and path-aware CI. The backend, accounts and sync are not implemented yet. The current Android app implements the [v2 requirements](docs/V2_SPEC.md) across [five tasks](docs/V2_TASKS.md).
 
 Dayflow is a personal weekly task planner. The first release is a small, offline Android app: choose a week, organize tasks by category, and mark them complete.
 
@@ -25,21 +25,23 @@ Day-specific tasks can use title prefixes such as `[Mon]`. v1 has no separate da
 | [Android design and UX](docs/DESIGN.md) | Design reference, approved flows, implementation baseline and design acceptance; task-flow status and outstanding checks in the task audit |
 | [Interactive prototype](docs/task-flow-prototype.html) | The design source for Android flows, copy and states; open it in a browser (D-59) |
 | [Roadmap](docs/ROADMAP.md) | Priorities and version allocation |
-| [v3 specification](docs/V3_SPEC.md) | Planned v3 scope, acceptance criteria, owner decisions and risks (not implemented) |
+| [v3 specification](docs/V3_SPEC.md) | v3 scope, acceptance criteria, owner decisions and risks (V3-01 specified it and V3-02 delivered the tooling; the rest is planned) |
 | [v3 tasks](docs/V3_TASKS.md) | Ordered v3 implementation tasks with copy-ready Kordrun prompts |
-| [Monorepo](docs/MONOREPO.md) | Planned repository layout, boundaries, tooling, API contract, CI and Kordrun strategy |
+| [Monorepo](docs/MONOREPO.md) | Repository layout, boundaries, tooling, API contract, CI and Kordrun strategy (workspace, contracts and CI delivered by V3-02; the rest planned) |
+| [Contracts package](packages/contracts/README.md) | The OpenAPI 3.1 contract skeleton, examples and their checks |
 | [Authentication](docs/AUTHENTICATION.md) | Planned accounts, sign-in, sessions, sign-out and deletion |
 | [Synchronization protocol](docs/SYNC_PROTOCOL.md) | Planned offline-first sync, conflicts and existing-data migration |
 | [Architecture](docs/ARCHITECTURE.md) | Mobile foundation and later connected architecture |
 | [Data model](docs/DATA_MODEL.md) | Implemented local schema v14 and storage rules; schemas 15 and 16 planned for v3 |
 | [Implementation plan](docs/IMPLEMENTATION_PLAN.md) | Small delivery steps and verification |
 | [Decision log](docs/DECISIONS.md) | Confirmed choices and proposed defaults |
-| [Agent guidance](AGENTS.md) | Scope and development conventions |
-| [Pull request CI](docs/CI.md) | Android build, tests and required merge check |
+| [Agent guidance](AGENTS.md) | Product-wide scope and development conventions |
+| [Android agent guidance](apps/mobile/AGENTS.md) | Android architecture rules and verification for `apps/mobile` |
+| [Pull request CI](docs/CI.md) | Path-aware Android and Backend checks and the required merge checks |
 
 ## Technology direction
 
-Kotlin Multiplatform and Compose Multiplatform, initially targeting Android. From v3 the repository is a monorepo ([MONOREPO](docs/MONOREPO.md), planned): v3 adds a TypeScript/NestJS backend with PostgreSQL in `apps/backend` and the shared OpenAPI contract in `packages/contracts`; later releases add MCP integration (v4) and a React web client (v5). None of these exist yet; `apps/mobile` is the only application.
+Kotlin Multiplatform and Compose Multiplatform, initially targeting Android. From v3 the repository is a monorepo ([MONOREPO](docs/MONOREPO.md)): V3-02 added the pnpm workspace and `packages/contracts`, the shared OpenAPI contract (a skeleton for now). v3 will add a TypeScript/NestJS backend with PostgreSQL in `apps/backend` (V3-03, not yet present); later releases add MCP integration (v4) and a React web client (v5). `apps/mobile` is the only application.
 
 iOS support is a future delivery target, not a current compatibility claim.
 
@@ -47,7 +49,23 @@ iOS support is a future delivery target, not a current compatibility claim.
 
 Use the user-level [Kordrun workflows](https://github.com/mmihaylov94/kordrun/blob/main/docs/USER_WORKFLOWS.md) for new tasks. Dayflow supplies its [project configuration](kordrun.config.json) and [Android verification procedure](docs/ANDROID_UI_VERIFICATION.md).
 
-Pull requests targeting `main` run **Android checks** on the proposed commit, including drafts. See the [CI guide](docs/CI.md) for build coverage and report artifacts.
+Pull requests targeting `main` run two path-aware workflows on the proposed commit, including drafts: **Android checks** (the Android build; required) and **Backend checks** (workspace and contract checks). A change that touches only the other side's paths skips the build jobs and the gate still passes; changes under `.github/` run everything. Backend checks becomes a required check when the owner adds it to the Protect main ruleset after V3-02 merges. See the [CI guide](docs/CI.md) for coverage and report artifacts. Agent guidance is split: [AGENTS.md](AGENTS.md) (product-wide), [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md) and [packages/contracts/AGENTS.md](packages/contracts/AGENTS.md).
+
+## Workspace setup (Node and pnpm)
+
+Needed only for `packages/*`, the boundary check and later backend work. The Android build needs neither Node nor pnpm.
+
+- **Node 26 LTS**, pinned in `.node-version` (26.15.0); `package.json` requires `>=26.0.0 <27`.
+- **pnpm 11.29.1**, pinned by `packageManager` in `package.json`. Any pnpm 10 or newer switches to it automatically, or install pnpm 11 directly. Node 25 and later ship without Corepack.
+
+Run these from the repository root:
+
+```sh
+pnpm install --frozen-lockfile                 # install exactly what pnpm-lock.yaml records
+pnpm run boundaries:check                      # no application imports another application's internals; packages import no application
+pnpm --dir packages/contracts run check        # contract preflight, typecheck, lint, example validation and tests
+node .github/ci/lint.mjs                       # workflow lint and CI script tests; needs Go, and Git Bash on Windows
+```
 
 ## Mobile app setup
 
