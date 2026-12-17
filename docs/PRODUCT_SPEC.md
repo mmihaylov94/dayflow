@@ -61,9 +61,15 @@ v1.1 keeps the weekly planner as the home screen. It still has no daily planning
 
 [Version 2](V2_SPEC.md) defines all 17 owner requests and their acceptance scenarios (D-75). It replaces the deadline with a single planned day and optional time, retains Weekly as home and renames Inbox to Backlog. The v1 and v1.1 requirements above describe the baseline. See the [implementation sequence](V2_TASKS.md).
 
+## Planned v3 — Accounts and synchronization
+
+On first use, users must connect to the internet and create a Dayflow account or sign in to an existing one. Sign in with Google must support both paths. There is no guest mode. Preserve existing local data during the upgrade (D-159).
+
+After sign-in, users can reopen the planner, read their data and make changes offline, including during a backend outage. Sync pending changes automatically when connectivity returns. See the [roadmap](ROADMAP.md) for later releases.
+
 ## Success criteria
 
-The user can use Dayflow for a real week to capture, categorize, review and complete tasks without needing another weekly task list. Tasks survive closing and reopening the app. No account, server or network connection is needed.
+The user can use Dayflow for a real week to capture, categorize, review and complete tasks without needing another weekly task list. Tasks survive closing and reopening the app. Through v2, no account, server or network connection is needed.
 
 ## Product principles
 
