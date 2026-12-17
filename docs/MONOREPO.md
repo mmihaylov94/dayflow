@@ -59,7 +59,7 @@ dayflow/
 | --- | --- | --- | --- |
 | `apps/mobile` | The Android app, its Room database, its Gradle build | `packages/contracts` examples and conformance files as test resources read from disk | Depend on Node or pnpm to build (AC-MR1); import backend code |
 | `apps/backend` | The backend, the PostgreSQL schema and its migrations | `packages/contracts` (generated types and validation) | Import another application's internals |
-| `packages/contracts` | The API contract, examples and conformance scenarios | Its own tooling | Import any application |
+| `packages/contracts` | The API contract, examples, conformance scenarios and invariant catalog fixtures | Its own tooling | Import any application |
 | `infrastructure` | Local and production definitions | The backend's container image and configuration names | Hold application code or real secrets |
 | `docs` | Product-wide specifications and decisions | — | Duplicate a specification that has a home elsewhere |
 
@@ -87,7 +87,7 @@ Proposal P-56, pending owner review.
 
 - **Source of truth.** One OpenAPI **3.1** document in `packages/contracts/openapi/`, written spec-first. It may be split into several files that the V3-02 tooling bundles and lints. OpenAPI 3.2 is published, but code generators and type packages lag behind it ([Upgrading OpenAPI 3.1 to 3.2](https://learn.openapis.org/upgrading/v3.1-to-v3.2)), so v3 uses 3.1.
 - **Backend.** TypeScript types are generated from the document, and request and response validation uses the same document. Contract tests fail when the backend diverges from it (AC-MR5).
-- **Android.** Kotlin DTOs are written by hand with kotlinx-serialization and checked against shared JSON examples in `packages/contracts/examples`; CI validates every example against the schema. Sync conformance scenarios in `packages/contracts/conformance` run in both the backend tests and the Android host tests.
+- **Android.** Kotlin DTOs are written by hand with kotlinx-serialization and checked against shared JSON examples in `packages/contracts/examples`; CI validates every example against the schema. Sync conformance scenarios in `packages/contracts/conformance` run in both the backend tests and the Android host tests. The same folder holds the invariant catalog's conformance fixtures (P-95, pending owner review): every domain invariant a merged result must satisfy, checked by the TypeScript implementation in the backend and the Kotlin one on the device (AC-BE10).
 - **Why not code-first.** Generating the document from NestJS decorators would make the backend the source, and a drift would be invisible to the Kotlin client. A Kotlin generator would add a Gradle plugin for a handful of endpoints.
 - **Changes.** A contract change lands with its backend implementation and updated examples. Because `packages/contracts` is in both CI path maps, it runs Backend checks and the Android fixture tests (AC-MR7).
 - **Versioning and compatibility** of the API are specified once, in [API versioning and compatibility](ARCHITECTURE.md#api-versioning-and-compatibility); the sync-specific rules are in [Sync protocol compatibility](SYNC_PROTOCOL.md#15-sync-protocol-compatibility).

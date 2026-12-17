@@ -286,8 +286,8 @@ All three live in `apps/mobile/composeApp/src/androidHostTest/resources/backup/`
 ## Accounts and synchronization (v3, planned)
 
 Status: planned (V3-01). Not implemented. The protocol is in [SYNC_PROTOCOL](SYNC_PROTOCOL.md#backup-and-restore);
-the user-visible behavior in [V3_SPEC](V3_SPEC.md#7-backup-and-restore-with-an-account). The proposal is P-85,
-pending owner review in the [decision log](DECISIONS.md).
+the user-visible behavior in [V3_SPEC](V3_SPEC.md#7-backup-and-restore-with-an-account). The proposals are P-85 and
+P-93, pending owner review in the [decision log](DECISIONS.md).
 
 - **The format stays 3.** No section, field or rule above changes, and the [version rule](#version-rule) is
   unchanged: a format change would still need a new version and an owner decision. Formats 1 to 3 keep restoring, and
@@ -302,16 +302,22 @@ pending owner review in the [decision log](DECISIONS.md).
   conflicts, staging or journal (AC-MG9). See [Not included](#not-included).
 - **Restore while signed out** (no account binding, including the everyday installation before the activation gate)
   stays the local whole-data replace described in [Restore](#restore), with capture inactive.
-- **Restore while signed in** is the journaled account replace
-  ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#account-replace-journal)): it needs a connection, the confirmation says that all
-  Dayflow data in the account is replaced on every device and offers Export first, and the backup's synced sections
-  replace the account on the server before this device replaces its local data. Every device-local section of the file
-  is applied on this device only, as a restore does today: `legacyChecklistTrips` and `legacyChecklistTripItems` (the
-  trip tables), `editorDraft` (the editor draft with its items and removed items),
-  `collapsedCategories`, `appPreferences` (the Show completed preference) and `reminderDelivery` (the delivered
-  reminder marks, through the restore journal). Each restored series' `generatedThrough` becomes the account's value,
-  so occurrences after it are generated again on every device, and rows that are not in the file are removed on every
-  device (AC-MG8).
+- **Restore while signed in** is the journaled account replace with an outbox cutoff
+  ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#account-replace-journal), P-93). The file is validated as in [Restore](#restore)
+  before anything else. It needs a connection to start, and the confirmation says that all Dayflow data in the account
+  is replaced on every device, that this device's changes not yet synced are replaced, and that changes made from now
+  on are kept; it offers Export first. The backup's synced sections are copied to an app-private replace snapshot file
+  and replace the account on the server before this device replaces its local data. The planner stays usable while
+  the backup uploads: changes made after the confirmation are replayed onto the restored data, and only the changes
+  made before it are discarded (AC-MG8, AC-MG14, AC-MG15). Every device-local section of the file is applied on this
+  device only, as a restore does today: `legacyChecklistTrips` and `legacyChecklistTripItems` (the trip tables),
+  `editorDraft` (the editor draft with its items and removed items), `collapsedCategories`, `appPreferences` (the Show
+  completed preference) and `reminderDelivery` (the delivered reminder marks, merged through the restore journal).
+  The exception: a draft, the collapsed categories or Show completed that the user changed after confirming keeps the
+  user's version, and a notice names the section of the file that was not applied (AC-MG16). Each restored series'
+  `generatedThrough` becomes the account's value, so occurrences after it are generated again on every device, and
+  rows that are not in the file are removed on every device. Cancel is possible until the server has replaced the
+  account; a cancel, a refused commit or an interrupted upload keeps every local change.
 - **The automatic pre-migration backup** written before an existing installation's data is uploaded to an account is
   an ordinary format 3 file in app-private storage, from the same read as the upload
   ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#upload-snapshot)). It is excluded from Android Auto Backup and deleted at logout;

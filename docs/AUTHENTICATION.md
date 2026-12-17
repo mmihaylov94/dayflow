@@ -185,10 +185,19 @@ Proposals P-70 and P-71.
 
 1. Logout first tries to sync.
 2. If changes are still pending or conflicts are unresolved, the user sees the counts with **Sync now**, **Export backup**, **Log out and delete local data** and **Cancel**.
-3. Logging out revokes this device's session when the server is reachable and wipes the device: the database (synced, device-local, staging and journal tables), drafts, preferences, alarms, notifications, the token, the sync state, the automatic pre-migration backup and the upload snapshot file. Files the user exported are untouched (AC-AU12). The wipe is a whole-data replace and advances the data epoch ([Data epoch](SYNC_PROTOCOL.md#data-epoch)).
+3. Logging out revokes this device's session when the server is reachable and wipes the device: the database (synced, device-local, staging and journal tables), drafts, preferences, alarms, notifications, the token, the sync state, the automatic pre-migration backup, the upload snapshot file and the replace snapshot file. Files the user exported are untouched (AC-AU12). The wipe is a whole-data replace and advances the data epoch ([Data epoch](SYNC_PROTOCOL.md#data-epoch)).
 4. The welcome screen opens.
 
 If the server cannot be reached, the local wipe still happens; that session then stays valid on the server until it expires or the user chooses Sign out other devices elsewhere. Keeping local data after logout was rejected, because it would leak into the next account.
+
+**Logout during a signed-in restore (P-93, pending owner review).** This section is the single home of this rule; the [account replace journal](SYNC_PROTOCOL.md#account-replace-journal) points here. While a journal exists, the logout warning also says that a restore is unfinished, and logout first resolves the restore by its phase, then continues at step 1, so it syncs and warns about anything still pending:
+
+- **`uploading`** (the commit was not sent): the restore is cancelled locally. The journal and the replace snapshot file are deleted, every outbox entry is kept, and the upload session is left to expire.
+- **`committing`, online** (the commit was sent and its outcome is unknown): logout sends the abort. `aborted` ends the restore as a cancel and keeps every outbox entry; `already_committed` means the account was replaced, and the restore finishes as in `server-replaced`.
+- **`server-replaced`, online:** the outcome is known, so no abort is sent; the restore finishes directly, its local phase included.
+- **Offline, in `committing` or `server-replaced`:** the restore cannot be resolved or finished. The logout warning also says that the restore in progress is discarded on this device, and offers only **Export backup**, **Log out and delete local data** and **Cancel**. Logging out deletes the journal and the replace snapshot file with the rest of the database. The account then holds either its previous data or the restored backup, decided by the server alone: in `server-replaced` it holds the backup; in `committing`, a commit that never reached the server cannot happen later, because nothing on the device sends it again, and an upload session that was never committed expires.
+
+Logout never waits for a connection, so a restore cannot keep the user signed in or lock the planner.
 
 ## 11. Account deletion and recovery
 
