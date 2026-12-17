@@ -1,0 +1,11 @@
+# packages/contracts agent guidance
+
+Read the root [AGENTS.md](../../AGENTS.md) for product-wide rules, and [README.md](README.md) here for the workflow.
+
+- `openapi/openapi.yaml` is the single source of the API contract (P-56). Change it first; never define request or response shapes elsewhere.
+- Every example is a JSON file under `examples/`, referenced by an `externalValue` and validated against its schema. Do not add inline `value` or `example` fields, and delete an example file when nothing references it.
+- Keep the health and problem shapes as a skeleton until V3-03; P-60, P-61 and P-63 are still pending owner review.
+- Do not import any application, add generated clients or create `packages/api-client`.
+- A new lint exception goes in `.redocly.lint-ignore.yaml` for the single location, with a comment saying why; do not turn a rule off in `redocly.yaml` without a reason in a comment.
+- Pin dependencies to exact versions. Do not set `minimumReleaseAge` to 0; an exception names one exact version with its reason.
+- Verify with `pnpm run check` here (Kordrun `contracts-lint`, after `pnpm-install`). The Kordrun `contracts` rule also runs `android-host-tests`.

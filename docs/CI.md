@@ -1,26 +1,64 @@
 # Pull request CI
 
-[Dayflow CI](../.github/workflows/android-ci.yml) checks the source branch of every pull request
-whose **target is `main`**. It checks out the exact `pull_request.head.sha`, so results correspond to
-the proposed branch commit. It does not test GitHub's synthetic merge commit or wait for a merge.
+Two workflows check every pull request whose **target is `main`**: [Android CI](../.github/workflows/android-ci.yml) (required check **Android checks**) and [Backend CI](../.github/workflows/backend-ci.yml) (check **Backend checks**). Both are path-aware (delivered by V3-02, proposal P-88, approved by the owner on 2026-12-17): they always run, a `changes` job selects the other jobs, and an always-running gate job reports the required check. Build jobs check out the exact `pull_request.head.sha`, so results correspond to the proposed branch commit. The design and the rejected alternatives are in [MONOREPO section 7](MONOREPO.md#7-continuous-integration).
 
 ## When it runs
 
-Android CI runs when a PR targeting `main` is opened, receives a new source commit
-(`synchronize`), or is reopened. Draft PRs and documentation-only commits run normally; there are
-no path filters or draft skips. Title/description edits and draft/readiness changes do not start
-runs or cancel checks already running. A new qualifying run cancels an older run for the same PR.
-Closing or merging is not a trigger.
+Both workflows run when a PR targeting `main` is opened, receives a new source commit
+(`synchronize`), or is reopened, on every push to `main` and on manual (`workflow_dispatch`) runs.
+Draft PRs and documentation-only commits run normally; there are no workflow-level path filters or
+draft skips, and no `merge_group` trigger. Title/description edits and draft/readiness changes do not
+start runs or cancel checks already running. Closing or merging is not a trigger.
+
+Concurrency groups include the workflow name: `<workflow>-pr-<number>` for pull requests, so a new
+qualifying run cancels an older run of the **same workflow** for the same PR, and a unique
+`run_id` group for pushes and manual runs, which are never cancelled. Android CI and Backend CI never
+cancel each other.
 
 Retargeting an existing PR to `main` is an edit and does not trigger a run by itself. If current-head
-checks are missing, close and reopen the PR (or push the next source commit) to run Android CI.
-Missing required checks block merging. Existing branches must include this workflow change to use
-these triggers; an older workflow revision can still run on metadata edits.
+checks are missing, close and reopen the PR (or push the next source commit) to run the workflows.
+Missing required checks block merging.
 
-## Checks
+## Change detection and path maps
 
-The stable job name is **Android checks**. One Ubuntu 24.04 job uses Java 21, the repository Gradle
-wrapper and explicitly installed SDK Platform 37.1 / Build Tools 36.0.0. It runs from `apps/mobile`:
+The `changes` job computes the PR's changed files as
+`git diff --name-only -z --no-renames <merge-base of base and head> <head>` and hands them to
+`.github/ci/changes.sh`, which holds the path maps and prints `true` or `false`:
+
+| Workflow | Selects its jobs when any of these change |
+| --- | --- |
+| Android CI | `apps/mobile/**`, `packages/contracts/**`, `.github/ci/**`, `.github/workflows/android-ci.yml`, `.gitattributes` |
+| Backend CI | `apps/backend/**`, `packages/**`, `infrastructure/**`, `tools/**`, `.github/ci/**`, `.github/workflows/backend-ci.yml`, `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.node-version`, `.npmrc`, `.pnpmfile.cjs`, `.pnpmfile.mjs` |
+
+Pushes to `main`, manual runs and an empty diff select every job. An inline guard in both workflows
+also selects every job of both workflows for any change under `.github/`, so a pull request that
+edits the classifier or a workflow always runs the full set. Detection fails closed: any git, event
+or output failure fails the `changes` job, and the gate then fails. A documentation-only PR outside
+these maps therefore gets a gate success without a build.
+
+## Jobs and checks
+
+| Workflow | Job name | Runs |
+| --- | --- | --- |
+| Android CI | Android changes | Always |
+| Android CI | Android workflow lint | When selected |
+| Android CI | Android build | When selected |
+| Android CI | **Android checks** (gate) | Always |
+| Backend CI | Backend changes | Always |
+| Backend CI | Backend workflow lint | When selected |
+| Backend CI | Workspace checks | When selected |
+| Backend CI | Contract checks | When selected |
+| Backend CI | **Backend checks** (gate) | Always |
+
+**Gate.** The gate runs with `if: always()` and `.github/ci/gate.sh` evaluates `toJSON(needs)`
+(and prints it). It fails when `changes` is not a success, when a selected job is not a success
+(failed, cancelled or skipped), when an unselected job is anything but skipped, and when a result is
+missing, unparsable or unclassified. This is stricter than the approved wording "passes when
+skipped"; it is recorded as a V3-02 clarification in the [decision log](DECISIONS.md).
+
+**Android build.** One Ubuntu 24.04 job uses Java 21, the repository Gradle wrapper and explicitly
+installed SDK Platform 37.1 / Build Tools 36.0.0. It first runs `.github/ci/mobile-boundary.sh`
+(`apps/mobile` must not reference another application), then runs from `apps/mobile`:
 
 ~~~bash
 ./gradlew --no-daemon --stacktrace --continue build
@@ -31,40 +69,76 @@ check, Android lint, debug/release assembly and compilation of the device-test A
 (`assembleAndroidDeviceTest`). CI does not run the device tests, which need an emulator and are run
 manually (see the README). Gradle continues independent work after a failure
 to expose more diagnostics, but a failed required task still fails the job. The job also fails if
-Room regenerates changed or new schema files that were not committed with the source change.
+Room regenerates changed or new schema files that were not committed with the source change. It uses
+no Node or pnpm.
+
+**Backend jobs.** Workspace checks installs with `pnpm install --frozen-lockfile` and runs
+`pnpm run boundaries:check`; Contract checks installs the same way and runs
+`pnpm --dir packages/contracts run check` (preflight, typecheck, Redocly lint, example validation,
+tests). Both set up pnpm with `pnpm/action-setup` (version from `packageManager`) and Node with
+`actions/setup-node` (version from `.node-version`) and do not cache dependencies (deferred in P-54).
+Backend jobs check out the PR head SHA, or `github.sha` for pushes and manual runs.
+
+**Lint jobs.** Android workflow lint and Backend workflow lint download actionlint 1.7.12, verifies
+its SHA-256, lints the workflow's own file (shellcheck and pyflakes off, so results do not depend on
+runner-image tools) and runs `bash .github/ci/tests/run.sh`, which simulates 365 cases: the path
+maps, the guard, the gate matrix, structural checks of both workflows and the boundary cases.
+
+**Checkouts.** The `changes`, lint and gate jobs check out `github.sha` (the merge ref for PRs) so
+the scripts match the workflow files that run; the build jobs check out the PR head SHA. CI does not
+test GitHub's synthetic merge commit for builds or wait for a merge.
 
 HTML/XML test and lint reports are uploaded even after failure when available and retained for
-seven days. Find them in the workflow run's artifacts. These checks do not replace device/emulator
-interaction, accessibility or persistence acceptance. There is no release signing, deployment or release upload.
+seven days, as `android-reports-pr-<number>-<attempt>` for PRs and
+`android-reports-<event>-<run_id>-<attempt>` otherwise. Find them in the workflow run's artifacts.
+These checks do not replace device/emulator interaction, accessibility or persistence acceptance.
+There is no release signing, deployment or release upload.
 
 Actions are pinned to verified commit SHAs. The token has read-only repository access, checkout
-credentials are not retained, and no repository secrets are referenced. The workflow uses
+credentials are not retained, and no repository secrets are referenced. The workflows use
 `pull_request`, not a trusted `pull_request_target` execution context. Gradle uses GitHub's basic
 cache provider; same-repository PRs can save PR-scoped caches, and forks restore only. This does not
 enable Gradle's configuration cache or publish Build Scans. Update the SDK package pins alongside
 `libs.versions.toml`/AGP changes, and review action release notes when updating their pins.
 
-## Required merge check
+## Required merge checks
 
-The [Protect main ruleset](https://github.com/mmihaylov94/dayflow/rules/28598367) should require **Android checks** from GitHub Actions on the current commit. Keep the branch up to date with `main`. GitHub manages the ruleset separately from the workflow YAML.
+The [Protect main ruleset](https://github.com/mmihaylov94/dayflow/rules/28598367) requires **Android checks** from GitHub Actions on the current commit today. `ci.required_checks` in `kordrun.config.json` lists **Android checks** and **Backend checks**. After V3-02 merges, the owner adds **Backend checks** to the ruleset (planned; this task changes no GitHub setting). Keep the branch up to date with `main`. GitHub manages the ruleset separately from the workflow YAML.
 
-## Monorepo CI (v3, planned)
+Open PRs after the merge need no rebase: the workflow files and scripts come from the merge ref.
+**Backend checks** appears on an open PR after its next run (a new commit, or close and reopen). A PR
+with merge conflicts gets no run until they are resolved.
 
-Planned for [V3-02](V3_TASKS.md#v3-02--monorepo-tooling-contracts-package-and-path-aware-ci) (proposal P-88, pending owner review); nothing in this section is implemented. Until V3-02 merges, the behavior described above applies: Android checks runs on every pull request to `main`, with no path filters.
+## Residual risks
 
-- **Android checks becomes path-aware.** The workflow keeps triggering on every pull request, runs a `changes` job and builds only for mobile, contracts, workflow or `.gitattributes` changes. An always-running gate job keeps the name **Android checks**, so the required check always reports and never stays Pending. Pushes to `main` and manual runs always build.
-- **Backend checks is added** by V3-02 as a second workflow with its own always-running gate. Like Android checks, it runs all its jobs on pushes to `main` and on manual (`workflow_dispatch`) runs. It joins `ci.required_checks` in `kordrun.config.json` in that PR and the Protect main ruleset only after the PR merges.
-- **Concurrency.** Each workflow's concurrency group will include the workflow name, so the two workflows never cancel each other.
-
-The path maps, the gate pattern and the rejected alternatives are specified in [MONOREPO](MONOREPO.md#7-continuous-integration).
+- A PR can deliberately edit workflow YAML or the CI scripts. The `.github/` guard makes such a PR run
+  every job, but review is the control.
+- Open PRs after the merge (above) and PRs with merge conflicts.
+- Live evidence that a documentation-only PR gets **Android checks** success without a build is only
+  possible after V3-02 merges, because any earlier PR contains this branch's `.github/` changes and
+  selects every job. It is planned for the first documentation-only PR after the merge; until then
+  the evidence is the simulated local cases.
+- Kordrun's CI readiness evaluates every check run on the head commit. On a documentation-only PR the
+  skipped build jobs (for example **Android build**) are separate check runs, so the readiness
+  bundle needs explicit `exclusions` entries for them.
 
 ## Local verification
 
 Use `.\gradlew.bat --no-daemon --stacktrace --continue build` from `apps/mobile` in PowerShell
 (or `./gradlew` on Linux). Review `git status --short --untracked-files=all -- composeApp/schemas`
 from that directory after building. An empty result means committed schemas still match.
-For workflow syntax, run `actionlint .github/workflows/android-ci.yml` from the repository root.
-The [task audit](https://github.com/mmihaylov94/dayflow/blob/fa2cb1dfca34626ac69db0d066b44aa349f39076/docs/tasks/2026-12-03-android-pr-ci/verification.md) records what was actually verified.
+
+From the repository root:
+
+- `pnpm install --frozen-lockfile` (Kordrun `pnpm-install`), then `pnpm run boundaries:check`
+  (`boundaries-check`) and `pnpm --dir packages/contracts run check` (`contracts-lint`).
+- `node .github/ci/lint.mjs` (Kordrun `ci-lint`) runs actionlint on both workflows through
+  `go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12` and then the CI script tests. It needs
+  Go and, on Windows, Git Bash.
+- `bash .github/ci/tests/run.sh` runs the CI script tests alone; add `--quick` for the short
+  self-test that the `changes` jobs run.
+
+The original [PR CI task audit](https://github.com/mmihaylov94/dayflow/blob/fa2cb1dfca34626ac69db0d066b44aa349f39076/docs/tasks/2026-12-03-android-pr-ci/verification.md) records what was verified for the first workflow; the V3-02 task audit records the path-aware changes.
 
 References: [pull request triggers and head SHA](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request),
 [required status checks](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging),

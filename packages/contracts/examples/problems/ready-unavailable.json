@@ -1,0 +1,8 @@
+{
+  "type": "about:blank",
+  "title": "Service Unavailable",
+  "status": 503,
+  "code": "not_ready",
+  "detail": "The database is unreachable.",
+  "requestId": "0f6b1d2e-8c4a-4e57-9b1f-3a2d5c7e9f10"
+}

@@ -1,0 +1,193 @@
+name: Backend CI
+
+# Path-aware CI (docs/MONOREPO.md section 7, docs/CI.md). The workflow always runs; the changes
+# job selects the other jobs, and the gate job "Backend checks" is the required status check.
+on:
+  pull_request:
+    branches: [main]
+    # Drafts and every new source commit are checked; metadata/readiness changes are not.
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # The workflow name keeps Android CI and Backend CI apart (AC-MR11). A new commit cancels the
+  # same pull request's older run; every push to main and every manual run gets its own group.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Backend changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      selected: ${{ steps.select.outputs.selected }}
+    steps:
+      - name: Check out the workflow commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Self-test the selection logic
+        shell: bash
+        run: bash .github/ci/tests/run.sh --quick
+
+      - name: Select jobs
+        id: select
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MAP: backend
+          PATHS_FILE: ${{ runner.temp }}/changed-paths
+        run: |
+          # >>> dayflow-ci-guard (identical in android-ci.yml and backend-ci.yml; tested by .github/ci/tests/run.sh)
+          set -euo pipefail
+          : > "$PATHS_FILE"
+          force=false
+          case "$EVENT" in
+            push|workflow_dispatch) force=true ;;
+            pull_request)
+              if [[ -z "${BASE_SHA:-}" || -z "${HEAD_SHA:-}" ]]; then echo '::error::Missing base or head SHA'; exit 1; fi
+              git cat-file -e "${BASE_SHA}^{commit}"
+              git cat-file -e "${HEAD_SHA}^{commit}"
+              mb="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
+              git diff --name-only -z --no-renames "$mb" "$HEAD_SHA" > "$PATHS_FILE"
+              if [[ ! -s "$PATHS_FILE" ]]; then force=true; fi                  # empty diff: select everything
+              while IFS= read -r -d '' p; do
+                if [[ "$p" == .github/* ]]; then force=true; fi                 # M1: any .github/ change selects every job
+              done < "$PATHS_FILE"
+              ;;
+            *) echo "::error::Unsupported event: $EVENT"; exit 1 ;;
+          esac
+          classified="$(bash .github/ci/changes.sh "$MAP" "$PATHS_FILE")"   # always run, so a broken classifier fails the job
+          if [[ "$classified" != true && "$classified" != false ]]; then echo '::error::Invalid classifier output'; exit 1; fi
+          selected="$classified"; if [[ "$force" == true ]]; then selected=true; fi
+          echo "Selection for $MAP: selected=$selected (force=$force, classified=$classified)"
+          echo "selected=$selected" >> "$GITHUB_OUTPUT"
+          # <<< dayflow-ci-guard
+
+  backend-lint:
+    name: Backend workflow lint
+    needs: changes
+    if: needs.changes.outputs.selected == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the workflow commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download actionlint 1.7.12 and verify its checksum
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o actionlint.tar.gz \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz' | sha256sum -c -
+          tar -xzf actionlint.tar.gz actionlint
+
+      - name: Lint this workflow
+        shell: bash
+        # shellcheck and pyflakes are off so results do not depend on runner-image tool versions.
+        run: '"$RUNNER_TEMP/actionlint" -shellcheck= -pyflakes= .github/workflows/backend-ci.yml'
+
+      - name: Run the CI script tests
+        shell: bash
+        run: bash .github/ci/tests/run.sh
+
+  workspace:
+    name: Workspace checks
+    needs: changes
+    if: needs.changes.outputs.selected == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the source branch commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Pull requests check the source branch head; pushes and manual runs check github.sha.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up pnpm from packageManager
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
+      - name: Set up Node.js from .node-version
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          # No dependency caching in CI (deferred by the owner in P-54).
+          package-manager-cache: false
+
+      - name: Install the workspace from the lockfile
+        shell: bash
+        run: pnpm install --frozen-lockfile
+
+      - name: Check application boundaries
+        shell: bash
+        run: pnpm run boundaries:check
+
+  contracts:
+    name: Contract checks
+    needs: changes
+    if: needs.changes.outputs.selected == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the source branch commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Pull requests check the source branch head; pushes and manual runs check github.sha.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up pnpm from packageManager
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
+      - name: Set up Node.js from .node-version
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          # No dependency caching in CI (deferred by the owner in P-54).
+          package-manager-cache: false
+
+      - name: Install the workspace from the lockfile
+        shell: bash
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint the contracts and validate the examples
+        shell: bash
+        run: pnpm --dir packages/contracts run check
+
+  gate:
+    # Keep this name stable: it is the required status check.
+    name: Backend checks
+    needs: [changes, backend-lint, workspace, contracts]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out the CI scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/ci
+          persist-credentials: false
+
+      - name: Check the required jobs
+        shell: bash
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: bash .github/ci/gate.sh --conditional backend-lint,workspace,contracts

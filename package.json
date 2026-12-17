@@ -1,0 +1,15 @@
+{
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.29.1",
+  "engines": {
+    "node": ">=26.0.0 <27"
+  },
+  "scripts": {
+    "boundaries:check": "node tools/preflight.ts && tsc -p tools/tsconfig.json --noEmit && node --test tools/boundaries/check.test.ts && node tools/boundaries/check.ts"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
+  }
+}

@@ -1,0 +1,9 @@
+# Redocly lint exceptions for single locations; every rule stays on for the rest of the contract.
+# Each entry needs a reason. Do not regenerate this file with --generate-ignore-file without
+# reviewing every new entry.
+openapi/openapi.yaml:
+  # The health probes take no input and need no authentication, so no client error (4XX) can
+  # occur; their failures are 503 and the default problem response.
+  operation-4xx-response:
+    - '#/paths/~1health~1live/get/responses'
+    - '#/paths/~1health~1ready/get/responses'

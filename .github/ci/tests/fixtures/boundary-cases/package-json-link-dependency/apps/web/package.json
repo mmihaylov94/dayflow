@@ -1,0 +1,7 @@
+{
+  "name": "@dayflow/web",
+  "private": true,
+  "dependencies": {
+    "server": "link:../backend"
+  }
+}

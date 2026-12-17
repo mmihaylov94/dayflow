@@ -1,0 +1,23 @@
+# pnpm workspace for the TypeScript side of the monorepo (docs/MONOREPO.md sections 2 and 4).
+# apps/mobile is a Gradle project and never a workspace member (AC-MR1).
+packages:
+  # Created by V3-03. pnpm 11 accepts a pattern that matches no directory yet.
+  - apps/backend
+  - packages/*
+
+# Save exact versions: every dependency is pinned (MONOREPO section 4).
+savePrefix: ''
+
+# Refuse to install a dependency whose engines field excludes the running Node version.
+engineStrict: true
+
+# Dependency build scripts stay denied by default. strictDepBuilds (the pnpm 11 default, stated
+# here on purpose) fails an install on any unreviewed build script. No dependency needs one today;
+# an approval goes in allowBuilds as one exact package and version, with a comment saying why.
+strictDepBuilds: true
+
+# Only install versions published at least one day ago. This is the pnpm 11 default; setting it
+# explicitly also makes it strict (minimumReleaseAgeStrict), so a too-new version fails the
+# install instead of being added to minimumReleaseAgeExclude without review. Never set it to 0;
+# an exception (minimumReleaseAgeExclude) names one exact version, with a comment saying why.
+minimumReleaseAge: 1440

@@ -1,0 +1,1 @@
+{ "name": "@dayflow/web", "private": true, "dependencies": { "@dayflow/contracts": "workspace:*" } }

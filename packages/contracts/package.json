@@ -1,0 +1,20 @@
+{
+  "name": "@dayflow/contracts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "node --env-file=redocly.env node_modules/@redocly/cli/bin/cli.js lint openapi/openapi.yaml",
+    "examples": "node scripts/validate-examples.ts",
+    "test": "node --test test/validate-examples.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check": "node scripts/preflight.ts && pnpm run typecheck && pnpm run lint && pnpm run examples && pnpm run test"
+  },
+  "devDependencies": {
+    "@redocly/cli": "2.94.0",
+    "@redocly/openapi-core": "2.94.0",
+    "@types/node": "26.6.12",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "typescript": "7.0.2"
+  }
+}
