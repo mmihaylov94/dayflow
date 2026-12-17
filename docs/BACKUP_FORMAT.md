@@ -85,7 +85,7 @@ rebuilds them with the app's own key function.
   device-local tables of schema 16 (`sync_state`, `sync_row_state`, `sync_outbox`, `sync_tx_context`,
   `sync_tombstones`, `sync_conflicts`, `sync_stage_rows`, `sync_stage_meta`, `sync_replace_journal` and
   `editor_draft_baseline`) are never written and are listed in the backup inventory exclusions, and neither are the
-  session token, the installation ID or the upload snapshot file. See
+  session token, the installation ID, the upload snapshot file or the restore payload. See
   [Accounts and synchronization](#accounts-and-synchronization-v3-planned).
 
 ## Strictness
@@ -306,15 +306,21 @@ P-93, pending owner review in the [decision log](DECISIONS.md).
   ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#account-replace-journal), P-93). The file is validated as in [Restore](#restore)
   before anything else. It needs a connection to start, and the confirmation says that all Dayflow data in the account
   is replaced on every device, that this device's changes not yet synced are replaced, and that changes made from now
-  on are kept; it offers Export first. The backup's synced sections are copied to an app-private replace snapshot file
-  and replace the account on the server before this device replaces its local data. The planner stays usable while
+  on are kept; it offers Export first. Before confirmation is enabled, the exact bytes of the chosen file are copied to
+  a private restore payload in `noBackupFilesDir`, and the copy (not the original) is validated, so the restore can
+  finish after process death even when the original file or its permission is gone (AC-MG17, AC-MG18,
+  [Restore payload](SYNC_PROTOCOL.md#restore-payload)). The payload is a private byte copy: it is never exported, shared
+  or offered as a backup, and this format is unchanged. Only the synced sections, derived from the payload, are uploaded;
+  they replace the account on the server before this device replaces its local data. The planner stays usable while
   the backup uploads: changes made after the confirmation are replayed onto the restored data, and only the changes
-  made before it are discarded (AC-MG8, AC-MG14, AC-MG15). Every device-local section of the file is applied on this
-  device only, as a restore does today: `legacyChecklistTrips` and `legacyChecklistTripItems` (the trip tables),
+  made before it are discarded (AC-MG8, AC-MG14, AC-MG15). Every device-local section of the file, decoded from the
+  payload, is applied on this device only, as a restore does today: `legacyChecklistTrips` and `legacyChecklistTripItems` (the trip tables),
   `editorDraft` (the editor draft with its items and removed items), `collapsedCategories`, `appPreferences` (the Show
   completed preference) and `reminderDelivery` (the delivered reminder marks, merged through the restore journal).
   The exception: a draft, the collapsed categories or Show completed that the user changed after confirming keeps the
-  user's version, and a notice names the section of the file that was not applied (AC-MG16). Each restored series'
+  user's version, and a notice names the section of the file that was not applied (AC-MG16). If the payload is damaged
+  after the server replace, the device-local sections keep this device's values and one notice names them (degraded
+  mode, AC-MG18). Each restored series'
   `generatedThrough` becomes the account's value, so occurrences after it are generated again on every device, and
   rows that are not in the file are removed on every device. Cancel is possible until the server has replaced the
   account; a cancel, a refused commit or an interrupted upload keeps every local change.
