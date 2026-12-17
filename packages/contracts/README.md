@@ -24,10 +24,11 @@ Delivered by V3-02 as a **skeleton**: the health endpoints (`GET /health/live`, 
 
 `scripts/validate-examples.ts` enforces them:
 
-- Every Example Object of a media type uses `externalValue`: a relative `.json` path with no `\`, `?` or `#`, that resolves inside `examples/` and exists. URLs, absolute paths, inline `value` and the media-type `example` field fail.
+- Every Example Object of a media type, a Parameter Object or a Header Object (in paths, webhooks, callbacks or components) uses `externalValue`: a relative `.json` path with no `\`, `?` or `#`, that resolves inside `examples/` and exists. URLs, absolute paths, inline `value` and the `example` field on those objects fail. Examples inside schemas (the `examples` and `example` keywords) are not validated by this script.
 - Every file under `examples/` is referenced at least once; an unreferenced file fails.
 - Every referenced file is parsed as JSON and validated against its media type's schema with Ajv's JSON Schema 2020-12 validator in strict mode, with `ajv-formats`. Only the OpenAPI keywords `discriminator`, `xml`, `externalDocs` and `example` are added; any other unknown schema keyword (including `x-` extensions inside schemas) fails. Schemas may reference only `#/components/schemas/<name>`.
 - Zero checked examples fails, so an empty or broken walk cannot pass.
+- The key `x-dayflow-external-value-record` is reserved for the validator; a source Example Object that carries it fails.
 
 How it works: the document is bundled in memory with `@redocly/openapi-core` (nothing is written). Redocly's bundler inlines each `externalValue` file as `value`, so a small preprocessor records every `externalValue` and its source file first; an Example Object without that record is an inline `value` and is rejected.
 
@@ -60,3 +61,4 @@ Exact versions are in `package.json` and `pnpm-lock.yaml`: `@redocly/cli` and `@
 - Backend type generation, request and response validation and contract tests (V3-03).
 - Sync conformance scenarios and the invariant catalog fixtures in `conformance/` (V3-07 and later).
 - Any endpoint other than health.
+- Problem extension members. The `Problem` schema is closed (`additionalProperties: false`) for the skeleton; V3-03 revisits RFC 9457 extension members (section 3.2) and the `/v1` additive-change rule under P-60.

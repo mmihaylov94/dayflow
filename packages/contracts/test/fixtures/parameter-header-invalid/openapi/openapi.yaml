@@ -1,0 +1,35 @@
+openapi: 3.1.1
+info:
+  title: Fixture parameter-header-invalid
+  version: v1
+paths:
+  /things:
+    get:
+      operationId: listThings
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+          examples:
+            ten:
+              externalValue: ../examples/params/limit.json
+        - name: cursor
+          in: query
+          schema:
+            type: string
+          examples:
+            inline:
+              value: abc
+      responses:
+        '200':
+          description: Things.
+          headers:
+            Request-Id:
+              schema:
+                type: string
+              example: abc
+          content:
+            application/json:
+              schema:
+                type: array

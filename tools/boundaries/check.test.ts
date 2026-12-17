@@ -28,6 +28,8 @@ const OWN_CASES = {
   're-export': 'violation',
   'package-json-dependency': 'violation',
   'package-json-link-dependency': 'violation',
+  'package-json-workspace-alias': 'violation',
+  'root-relative-escape': 'violation',
   'package-imports-app': 'violation',
   'package-references-app-path': 'violation',
   'gradle-srcdir': 'violation',
@@ -93,6 +95,35 @@ describe('rules', () => {
     });
   });
 
+  for (const alias of ['workspace:@dayflow/backend@*', 'npm:@dayflow/backend@1.0.0']) {
+    test(`a pnpm alias dependency (${alias}) is flagged`, () => {
+      const manifest = `{ "name": "@dayflow/web", "dependencies": { "server": "${alias}" } }\n`;
+      withTree({ ...BASE, 'apps/web/package.json': manifest }, (root) => {
+        assert.deepEqual(scan(root, listFiles(root)).violations, [
+          { file: 'apps/web/package.json', line: 1, message: `uses "${alias}", the package of apps/backend` },
+        ]);
+      });
+    });
+  }
+
+  test('a name that only shares a prefix with an app package is not flagged', () => {
+    withTree({ ...BASE, 'apps/web/package.json': '{ "dependencies": { "x": "npm:@dayflow/backend-sdk@1.0.0" } }\n' }, (root) => {
+      assert.deepEqual(scan(root, listFiles(root)).violations, []);
+    });
+  });
+
+  test('a root-relative path is normalised from the repository root', () => {
+    const files = {
+      ...BASE,
+      'apps/web/src/a.ts': 'export const own = "apps/web/src/../lib/b.ts";\nexport const other = "apps/web/../backend/x.ts";\n',
+    };
+    withTree(files, (root) => {
+      assert.deepEqual(scan(root, listFiles(root)).violations, [
+        { file: 'apps/web/src/a.ts', line: 2, message: 'path "apps/web/../backend/x.ts" resolves into apps/backend' },
+      ]);
+    });
+  });
+
   test('a single quote is not a delimiter in Kotlin, but double quotes are', () => {
     const kotlin = "val c = 'x'\nval p = \"../../backend/x\"\n";
     withTree({ ...BASE, 'apps/mobile/src/A.kt': kotlin }, (root) => {
@@ -137,6 +168,13 @@ describe('an invalid scan fails', () => {
     });
   });
 
+  test('an application with no scanned file, while others have some', () => {
+    withTree({ ...BASE, 'apps/web/README.md': 'x\n', 'apps/web/src/App.vue': '<template />\n' }, (root) => {
+      const result = scan(root, listFiles(root));
+      assert.deepEqual(result.errors, ['apps/web has no scanned file']);
+    });
+  });
+
   test('no scanned file', () => {
     withTree({ 'apps/web/README.md': 'x\n', 'packages/contracts/README.md': 'x\n' }, (root) => {
       assert.ok(scan(root, listFiles(root)).errors.includes('no file was scanned'));
@@ -150,7 +188,7 @@ describe('command line', () => {
   test('exits 1 and prints the violation for a violating case', () => {
     const result = run(path.join(casesRoot, 'relative-escape'));
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /apps\/web\/src\/main\.ts:1: relative path "\.\.\/\.\.\/backend\/src\/database\/client\.ts" resolves into apps\/backend/);
+    assert.match(result.stderr, /apps\/web\/src\/main\.ts:1: path "\.\.\/\.\.\/backend\/src\/database\/client\.ts" resolves into apps\/backend/);
   });
 
   test('exits 0 for a clean case', () => {

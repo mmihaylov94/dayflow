@@ -27,13 +27,15 @@ The `changes` job computes the PR's changed files as
 
 | Workflow | Selects its jobs when any of these change |
 | --- | --- |
-| Android CI | `apps/mobile/**`, `packages/contracts/**`, `.github/ci/**`, `.github/workflows/android-ci.yml`, `.gitattributes` |
-| Backend CI | `apps/backend/**`, `packages/**`, `infrastructure/**`, `tools/**`, `.github/ci/**`, `.github/workflows/backend-ci.yml`, `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.node-version`, `.npmrc`, `.pnpmfile.cjs`, `.pnpmfile.mjs` |
+| Android CI | `apps/mobile/**`, `packages/contracts/**`, `.github/ci/**`, `.github/workflows/android-ci.yml`, `.gitattributes`, `.gitignore` |
+| Backend CI | `apps/backend/**`, `packages/**`, `infrastructure/**`, `tools/**`, `.github/ci/**`, `.github/workflows/backend-ci.yml`, `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.node-version`, `.npmrc`, `.pnpmfile.cjs`, `.pnpmfile.mjs`, `.gitignore` |
 
 Pushes to `main`, manual runs and an empty diff select every job. An inline guard in both workflows
 also selects every job of both workflows for any change under `.github/`, so a pull request that
 edits the classifier or a workflow always runs the full set. Detection fails closed: any git, event
-or output failure fails the `changes` job, and the gate then fails. A documentation-only PR outside
+or output failure fails the `changes` job, and the gate then fails. The root `.gitignore` is in both
+maps as a widening-only clarification (like `.gitattributes`): it affects the Room schema check and
+which workspace files are tracked. A documentation-only PR outside
 these maps therefore gets a gate success without a build.
 
 ## Jobs and checks
@@ -51,7 +53,8 @@ these maps therefore gets a gate success without a build.
 | Backend CI | **Backend checks** (gate) | Always |
 
 **Gate.** The gate runs with `if: always()` and `.github/ci/gate.sh` evaluates `toJSON(needs)`
-(and prints it). It fails when `changes` is not a success, when a selected job is not a success
+(and prints it). Before it runs `gate.sh`, it runs the quick self-test (`bash .github/ci/tests/run.sh --quick`),
+so a broken gate script fails its own check. It fails when `changes` is not a success, when a selected job is not a success
 (failed, cancelled or skipped), when an unselected job is anything but skipped, and when a result is
 missing, unparsable or unclassified. This is stricter than the approved wording "passes when
 skipped"; it is recorded as a V3-02 clarification in the [decision log](DECISIONS.md).
@@ -79,9 +82,9 @@ tests). Both set up pnpm with `pnpm/action-setup` (version from `packageManager`
 `actions/setup-node` (version from `.node-version`) and do not cache dependencies (deferred in P-54).
 Backend jobs check out the PR head SHA, or `github.sha` for pushes and manual runs.
 
-**Lint jobs.** Android workflow lint and Backend workflow lint download actionlint 1.7.12, verifies
-its SHA-256, lints the workflow's own file (shellcheck and pyflakes off, so results do not depend on
-runner-image tools) and runs `bash .github/ci/tests/run.sh`, which simulates 365 cases: the path
+**Lint jobs.** Android workflow lint and Backend workflow lint download actionlint 1.7.12, verify
+its SHA-256, lint the workflow's own file (shellcheck and pyflakes off, so results do not depend on
+runner-image tools) and run `bash .github/ci/tests/run.sh`, which simulates cases covering the path
 maps, the guard, the gate matrix, structural checks of both workflows and the boundary cases.
 
 **Checkouts.** The `changes`, lint and gate jobs check out `github.sha` (the merge ref for PRs) so
@@ -97,7 +100,7 @@ There is no release signing, deployment or release upload.
 Actions are pinned to verified commit SHAs. The token has read-only repository access, checkout
 credentials are not retained, and no repository secrets are referenced. The workflows use
 `pull_request`, not a trusted `pull_request_target` execution context. Gradle uses GitHub's basic
-cache provider; same-repository PRs can save PR-scoped caches, and forks restore only. This does not
+cache provider; same-repository PRs save PR-scoped caches; forks, pushes to main and manual runs only restore. This does not
 enable Gradle's configuration cache or publish Build Scans. Update the SDK package pins alongside
 `libs.versions.toml`/AGP changes, and review action release notes when updating their pins.
 

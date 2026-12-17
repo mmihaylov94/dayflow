@@ -76,6 +76,31 @@ describe('fixtures', () => {
     assertProblem(problems, /inline "value" is not allowed/);
   });
 
+  test('parameter-header-valid: examples on Parameter and Header Objects are validated', async () => {
+    const result = await validateExamples({ packageRoot: fixture('parameter-header-valid') });
+    assert.deepEqual(result.problems, []);
+    assert.equal(result.checked, 3);
+    assert.equal(result.files, 3);
+  });
+
+  test('parameter-header-invalid: invalid, inline and example fields on parameters and headers fail', async () => {
+    const problems = await problemsOf('parameter-header-invalid');
+    assert.deepEqual(problems, [
+      'examples/params/limit.json (#/paths/~1things/get/parameters/0/examples/ten): (root) must be integer',
+      '#/paths/~1things/get/parameters/1/examples/inline: inline "value" is not allowed; put the JSON in examples/ and use externalValue',
+      '#/paths/~1things/get/responses/200/headers/Request-Id: use "examples" with an externalValue instead of "example"',
+      'no examples passed validation',
+    ]);
+  });
+
+  test('forged-record-key: a hand-written record key is rejected and cannot borrow a record', async () => {
+    const problems = await problemsOf('forged-record-key');
+    assert.deepEqual(problems, [
+      'openapi/openapi.yaml#/paths/~1things/get/responses/200/content/application~1json/examples/forged: the key x-dayflow-external-value-record is reserved for the validator',
+      '#/paths/~1things/get/responses/200/content/application~1json/examples/forged: inline "value" is not allowed; put the JSON in examples/ and use externalValue',
+    ]);
+  });
+
   test('a missing document fails', async () => {
     const problems = await problemsOf('does-not-exist');
     assertProblem(problems, /openapi\/openapi\.yaml does not exist/);

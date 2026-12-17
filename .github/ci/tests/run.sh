@@ -114,6 +114,11 @@ row false true 'S4 another package' packages/other/index.ts
 row false true 'S4 packages/contractsx is a package but not contracts' packages/contractsx/a.ts
 row false true 'S5 infrastructure' infrastructure/compose.yaml
 row true false 'S5 .gitattributes' .gitattributes
+row true true 'S5 root .gitignore' .gitignore
+row false false 'S5 nested apps/x/.gitignore follows its prefix' apps/x/.gitignore
+row true false 'S5 nested apps/mobile/.gitignore follows its prefix' apps/mobile/.gitignore
+row false true 'S5 nested apps/backend/.gitignore follows its prefix' apps/backend/.gitignore
+row false false 'S5 nested docs/.gitignore is not the root file' docs/.gitignore
 row true true 'S5 .github/ci/' .github/ci/changes.sh
 row true false 'S5 android-ci.yml (classifier only)' .github/workflows/android-ci.yml
 row false true 'S5 backend-ci.yml (classifier only)' .github/workflows/backend-ci.yml
@@ -297,6 +302,16 @@ extract_guard() {
   ' "$1"
 }
 
+# Prints the lines of one job (from "  <job>:" up to the next job or top-level key), CR removed.
+job_block() {
+  awk -v want="$2" '
+    { sub(/\r$/, "") }
+    /^[^[:space:]#]/ { inside = 0 }
+    /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { name = $0; sub(/^  /, "", name); sub(/:.*/, "", name); inside = (name == want) }
+    inside { print }
+  ' "$1"
+}
+
 # structure <workflow> <required name> <other required name> <map> <gate --conditional list>
 structure() {
   local wf="$1" required="$2" other="$3" map="$4" conditional="$5" label
@@ -353,6 +368,23 @@ structure() {
   check "$label: gate reads toJSON(needs)" 1 \
     "$(grep -c -F -x '          NEEDS_JSON: ${{ toJSON(needs) }}' <<< "$text" || true)"
 
+  # CI-1: the gate self-tests the CI scripts (from the same commit) before it runs gate.sh, so a
+  # gate script weakened by the pull request fails its own gate.
+  local gate_text gate_order
+  gate_text="$(job_block "$wf" gate)"
+  gate_order="$(grep -n -F -x -e '        run: bash .github/ci/tests/run.sh --quick' \
+    -e "        run: bash .github/ci/gate.sh --conditional $conditional" <<< "$gate_text" | cut -d: -f2- | tr -d ' ' | tr '\n' ';')"
+  check "$label: gate runs the quick self-test before gate.sh" \
+    "run:bash.github/ci/tests/run.sh--quick;run:bash.github/ci/gate.sh--conditional$conditional;" "$gate_order"
+  check "$label: gate sparse checkout holds .github/ci and .github/workflows" true \
+    "$(grep -A2 -x '          sparse-checkout: |' <<< "$gate_text" | tr '\n' ';' | grep -q -x -F '          sparse-checkout: |;            .github/ci;            .github/workflows;' && echo true || echo false)"
+  check "$label: gate steps have no if" 0 "$(grep -c -E '^        if:' <<< "$gate_text" || true)"
+  check "$label: changes job runs the quick self-test" 1 \
+    "$(job_block "$wf" changes | grep -c -F -x '        run: bash .github/ci/tests/run.sh --quick' || true)"
+
+  # CI-2: continue-on-error would report a failed job or step to the gate as success.
+  check "$label: no continue-on-error" 0 "$(grep -c 'continue-on-error' <<< "$text" || true)"
+
   check "$label: the required name appears only on the gate" 1 \
     "$(grep -c -E "^[[:space:]]*(- )?name: ['\"]?$required['\"]?[[:space:]]*$" <<< "$text" || true)"
   check "$label: the other workflow's required name is absent" 0 \
@@ -401,31 +433,56 @@ check 'guard blocks are identical in both workflows' true \
 check 'guard block is not empty' true "$([[ -s "$work/guard-android.sh" ]] && echo true || echo false)"
 check_true 'guard block passes bash -n' bash -n "$work/guard-android.sh"
 
-# AC-MR1: Android CI has no Node or pnpm step; the Android build keeps its settings.
+# The gate jobs differ only in their display name, needs list and --conditional list.
+normalise_gate() {
+  job_block "$1" gate | sed -E -e 's/^    name: .*/    name: <required>/' -e 's/^    needs: .*/    needs: <jobs>/' \
+    -e 's/gate\.sh --conditional .*/gate.sh --conditional <jobs>/'
+}
+normalise_gate "$android_wf" > "$work/gate-android.yml"
+normalise_gate "$backend_wf" > "$work/gate-backend.yml"
+check 'gate jobs are structurally identical in both workflows' true \
+  "$(cmp -s "$work/gate-android.yml" "$work/gate-backend.yml" && echo true || echo false)"
+check 'gate job is not empty' true "$([[ -s "$work/gate-android.yml" ]] && echo true || echo false)"
+
+# AC-MR1: Android CI has no Node or pnpm step; the Android build job keeps its steps and settings.
 android_text="$(tr -d '\r' < "$android_wf")"
+android_job="$(job_block "$android_wf" android)"
 check 'android-ci.yml: no Node or pnpm (AC-MR1)' 0 \
   "$(grep -c -i -E 'pnpm|setup-node|node-version' <<< "$android_text" || true)"
 for line in \
   "    timeout-minutes: 40" \
-  "        working-directory: apps/mobile" \
+  "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1" \
   "          ref: \${{ github.event.pull_request.head.sha || github.sha }}" \
   "        run: bash .github/ci/mobile-boundary.sh" \
+  "        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0" \
   "          distribution: temurin" \
   "          java-version: '21'" \
+  "        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4" \
   "          packages: 'platforms;android-37.1 build-tools;36.0.0'" \
   "          log-accepted-android-sdk-licenses: false" \
+  "        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1" \
   "          cache-provider: basic" \
   "          cache-read-only: \${{ github.event.pull_request.head.repo.full_name != github.repository }}" \
   "          validate-wrappers: true" \
   "        run: ./gradlew --no-daemon --stacktrace --continue build" \
   "          schema_changes=\"\$(git status --porcelain --untracked-files=all -- composeApp/schemas)\"" \
+  "            echo '::error::Room schemas changed during the build. Review and commit the exported schemas.'" \
   "        if: \${{ always() }}" \
+  "        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2" \
   "          name: android-reports-\${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('{0}-{1}', github.event_name, github.run_id) }}-\${{ github.run_attempt }}" \
+  "          path: |" \
+  "            apps/mobile/**/build/reports/" \
+  "            apps/mobile/**/build/test-results/" \
+  "          if-no-files-found: warn" \
   "          retention-days: 7"; do
-  check "android-ci.yml keeps: ${line#"${line%%[! ]*}"}" 1 "$(grep -c -F -x -- "$line" <<< "$android_text" || true)"
+  check "android build keeps: ${line#"${line%%[! ]*}"}" 1 "$(grep -c -F -x -- "$line" <<< "$android_job" || true)"
 done
+check 'android build keeps defaults.run (shell: bash, working-directory: apps/mobile)' true \
+  "$(grep -A3 -x '    defaults:' <<< "$android_job" | tr '\n' ';' | grep -q -x -F '    defaults:;      run:;        shell: bash;        working-directory: apps/mobile;' && echo true || echo false)"
+check 'android build: upload paths follow path: |' true \
+  "$(grep -A2 -x '          path: |' <<< "$android_job" | tr '\n' ';' | grep -q -x -F '          path: |;            apps/mobile/**/build/reports/;            apps/mobile/**/build/test-results/;' && echo true || echo false)"
 check 'android-ci.yml: mobile guard runs at the repository root' true \
-  "$(grep -B1 -x '        run: bash .github/ci/mobile-boundary.sh' <<< "$android_text" | grep -q -x '        working-directory: .' && echo true || echo false)"
+  "$(grep -B1 -x '        run: bash .github/ci/mobile-boundary.sh' <<< "$android_job" | grep -q -x '        working-directory: .' && echo true || echo false)"
 
 backend_text="$(tr -d '\r' < "$backend_wf")"
 for line in \
@@ -518,6 +575,10 @@ if [[ "$quick" == false ]]; then
   scenario 'S5 infrastructure' false true "$h"
   h="$(change attributes write .gitattributes)"
   scenario 'S5 .gitattributes' true false "$h"
+  write_gitignore() { echo 'build/' > .gitignore; }
+  h="$(change gitignore write_gitignore)"
+  check 'S5 root .gitignore branch has a non-empty diff' .gitignore "$(g diff --name-only "$base" "$h")"
+  scenario 'S5 root .gitignore' true true "$h"
   h="$(change android-workflow write .github/workflows/android-ci.yml)"
   scenario 'S5 android-ci.yml selects both through the guard' true true "$h"
   h="$(change backend-workflow write .github/workflows/backend-ci.yml)"

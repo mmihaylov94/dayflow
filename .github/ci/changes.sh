@@ -11,8 +11,9 @@
 # block of each workflow, so an edit to this file can never narrow the run of the PR that edits it.
 #
 # Prefixes match whole path segments; root files match exactly. The maps are the approved
-# P-88 maps plus the recorded clarifications (.github/ci/, tools/, .node-version, .npmrc,
-# .pnpmfile.cjs, .pnpmfile.mjs).
+# P-88 maps plus the recorded widening-only clarifications (.github/ci/ and the root .gitignore in
+# both maps; tools/, .node-version, .npmrc, .pnpmfile.cjs and .pnpmfile.mjs in the Backend map).
+# The root .gitignore decides which files are tracked: the Room schema check and the workspace.
 set -euo pipefail
 
 usage() {
@@ -27,12 +28,12 @@ paths_file="$2"
 case "$map" in
   android)
     prefixes=(apps/mobile/ packages/contracts/ .github/ci/)
-    exact=(.github/workflows/android-ci.yml .gitattributes)
+    exact=(.github/workflows/android-ci.yml .gitattributes .gitignore)
     ;;
   backend)
     prefixes=(apps/backend/ packages/ infrastructure/ tools/ .github/ci/)
     exact=(.github/workflows/backend-ci.yml package.json pnpm-workspace.yaml pnpm-lock.yaml
-      .node-version .npmrc .pnpmfile.cjs .pnpmfile.mjs)
+      .node-version .npmrc .pnpmfile.cjs .pnpmfile.mjs .gitignore)
     ;;
   *) usage ;;
 esac

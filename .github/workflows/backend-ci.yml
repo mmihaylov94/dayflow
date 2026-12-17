@@ -183,8 +183,16 @@ jobs:
       - name: Check out the CI scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/ci
+          # The self-test below reads both workflow files.
+          sparse-checkout: |
+            .github/ci
+            .github/workflows
           persist-credentials: false
+
+      - name: Self-test the CI scripts
+        # A gate script broken by the pull request fails its own gate here.
+        shell: bash
+        run: bash .github/ci/tests/run.sh --quick
 
       - name: Check the required jobs
         shell: bash

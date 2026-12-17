@@ -9,16 +9,25 @@
 // them with a scanned extension are split into tokens (text between whitespace, quotes and code
 // delimiters, comments included). A file in apps/<a> violates the boundary when a line or token:
 //   1. contains the path segment apps/<x> with x != a;
-//   2. is a relative path (after an optional workspace:, link:, file: or portal: prefix) that
-//      resolves, from the file's directory, to apps/<x> with x != a, or to apps itself;
-//   3. equals the package.json name of another application, or continues it with "/".
+//   2. is a path (after an optional workspace:, npm:, link:, file: or portal: prefix) that
+//      resolves to apps/<x> with x != a, or to apps itself: a token starting with ./ or ../
+//      resolves from the file's directory, a token starting with apps/ from the repository root
+//      (so apps/a/../<x> is caught);
+//   3. equals the package.json name of another application, or continues it with "/" or "@"
+//      (also after one of those prefixes, so pnpm aliases such as workspace:<name>@* and
+//      npm:<name>@1.0.0 are caught).
 // A file in packages/<p> violates it for any application. Packages may be used by everyone.
 //
 // The check is conservative: a harmless string can be reported. It does not see computed
 // specifiers (template strings such as `../${name}`, concatenation). In Kotlin, Kotlin Gradle
 // scripts, TOML and .properties files a single quote is not a delimiter (Kotlin uses it for
 // characters), so a path inside single quotes there is read as part of a longer token.
-// It fails when it finds no application, no package or no file to scan.
+// Only these extensions are scanned: ts, tsx, mts, cts, js, jsx, mjs, cjs, json, jsonc, kt, kts,
+// toml, properties, gradle, xml, yaml and yml. Other files (for example .vue, .svelte, .astro,
+// .html, .css, .scss, .java, .sh and files without an extension) are not checked; extend
+// DELIMITERS_BY_EXTENSION when an application adds such sources.
+// It fails when it finds no application or no package, or when any application or package has
+// no scanned file (so a dropped extension cannot silently empty a unit).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -69,7 +78,7 @@ export const SCANNED_EXTENSIONS = Object.keys(DELIMITERS_BY_EXTENSION);
 
 // apps/<segment> not preceded by a name character, so "myapps/x" does not match.
 const APP_SEGMENT = /(?:^|[^A-Za-z0-9_.-])apps[\\/]+([^\\/\s"'\x60(){}\[\],;<>=]+)/g;
-const PATH_PROTOCOL = /^(?:workspace|link|file|portal):/;
+const PATH_PROTOCOL = /^(?:workspace|npm|link|file|portal):/;
 
 interface Unit {
   kind: 'apps' | 'packages';
@@ -128,20 +137,24 @@ function checkLine(
   for (const raw of line.split(new RegExp(`[${delimiters}]+`))) {
     if (raw === '') continue;
     const token = raw.replace(PATH_PROTOCOL, '');
-    if (/^\.\.?(?:[\\/]|$)/.test(token)) {
-      const target = resolveRelative(directory, token);
+    const fromFile = /^\.\.?(?:[\\/]|$)/.test(token);
+    const fromRoot = /^apps[\\/]/.test(token);
+    if (fromFile || fromRoot) {
+      const target = resolveRelative(fromFile ? directory : '', token);
       if (target !== undefined) {
         const [top, app] = target.split('/');
         if (top === 'apps' && app === undefined) {
-          messages.push(`relative path "${raw}" resolves to apps`);
+          messages.push(`path "${raw}" resolves to apps`);
         } else if (top === 'apps' && app !== undefined && isForeignApp(app)) {
-          messages.push(`relative path "${raw}" resolves into apps/${app}`);
+          messages.push(`path "${raw}" resolves into apps/${app}`);
         }
       }
     }
     for (const [app, packageName] of appNames) {
       if (!isForeignApp(app)) continue;
-      if (raw === packageName || raw.startsWith(`${packageName}/`)) {
+      const usesName = (text: string): boolean =>
+        text === packageName || text.startsWith(`${packageName}/`) || text.startsWith(`${packageName}@`);
+      if (usesName(raw) || usesName(token)) {
         messages.push(`uses "${raw}", the package of apps/${app}`);
       }
     }
@@ -196,6 +209,11 @@ export function scan(root: string, files: readonly string[]): ScanResult {
   if (apps.size === 0) errors.push('no application found under apps/');
   if (packages.size === 0) errors.push('no package found under packages/');
   if (filesScanned === 0) errors.push('no file was scanned');
+  for (const [kind, names] of [['apps', apps], ['packages', packages]] as const) {
+    for (const name of [...names].sort()) {
+      if ((filesPerUnit[`${kind}/${name}`] ?? 0) === 0) errors.push(`${kind}/${name} has no scanned file`);
+    }
+  }
   return { apps: [...apps].sort(), packages: [...packages].sort(), filesPerUnit, filesScanned, violations, errors };
 }
 

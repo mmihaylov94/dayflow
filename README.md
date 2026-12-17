@@ -1,6 +1,6 @@
 # Dayflow
 
-**Next release (planned)** — [v3](docs/ROADMAP.md) adds a backend, required accounts with Google sign-in, and synchronization while preserving offline planning after sign-in. It is specified in the [v3 specification](docs/V3_SPEC.md) and split into [nineteen tasks](docs/V3_TASKS.md) (V3-15 in two parts). Only V3-02 is delivered: the pnpm workspace, the [contracts package](packages/contracts/README.md) (an OpenAPI skeleton), a boundary check and path-aware CI. The backend, accounts and sync are not implemented yet. The current Android app implements the [v2 requirements](docs/V2_SPEC.md) across [five tasks](docs/V2_TASKS.md).
+**Next release (planned)** — [v3](docs/ROADMAP.md) adds a backend, required accounts with Google sign-in, and synchronization while preserving offline planning after sign-in. It is specified in the [v3 specification](docs/V3_SPEC.md) and split into [nineteen tasks](docs/V3_TASKS.md) (V3-15 in two parts). V3-01 (the specification) and V3-02 (tooling) are delivered: the pnpm workspace, the [contracts package](packages/contracts/README.md) (an OpenAPI skeleton), a boundary check and path-aware CI. The backend, accounts and sync are not implemented yet. The current Android app implements the [v2 requirements](docs/V2_SPEC.md) across [five tasks](docs/V2_TASKS.md).
 
 Dayflow is a personal weekly task planner. The first release is a small, offline Android app: choose a week, organize tasks by category, and mark them complete.
 
@@ -25,7 +25,7 @@ Day-specific tasks can use title prefixes such as `[Mon]`. v1 has no separate da
 | [Android design and UX](docs/DESIGN.md) | Design reference, approved flows, implementation baseline and design acceptance; task-flow status and outstanding checks in the task audit |
 | [Interactive prototype](docs/task-flow-prototype.html) | The design source for Android flows, copy and states; open it in a browser (D-59) |
 | [Roadmap](docs/ROADMAP.md) | Priorities and version allocation |
-| [v3 specification](docs/V3_SPEC.md) | Planned v3 scope, acceptance criteria, owner decisions and risks (not implemented) |
+| [v3 specification](docs/V3_SPEC.md) | v3 scope, acceptance criteria, owner decisions and risks (V3-01 specified it and V3-02 delivered the tooling; the rest is planned) |
 | [v3 tasks](docs/V3_TASKS.md) | Ordered v3 implementation tasks with copy-ready Kordrun prompts |
 | [Monorepo](docs/MONOREPO.md) | Repository layout, boundaries, tooling, API contract, CI and Kordrun strategy (workspace, contracts and CI delivered by V3-02; the rest planned) |
 | [Contracts package](packages/contracts/README.md) | The OpenAPI 3.1 contract skeleton, examples and their checks |

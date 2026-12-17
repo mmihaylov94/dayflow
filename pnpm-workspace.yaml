@@ -16,8 +16,12 @@ engineStrict: true
 # an approval goes in allowBuilds as one exact package and version, with a comment saying why.
 strictDepBuilds: true
 
-# Only install versions published at least one day ago. This is the pnpm 11 default; setting it
-# explicitly also makes it strict (minimumReleaseAgeStrict), so a too-new version fails the
-# install instead of being added to minimumReleaseAgeExclude without review. Never set it to 0;
-# an exception (minimumReleaseAgeExclude) names one exact version, with a comment saying why.
+# Only install versions published at least one day ago (the pnpm 11 default, stated here on
+# purpose), and fail the install when a version is younger instead of falling back to it.
+# minimumReleaseAgeStrict was added in pnpm 11.0.0; it defaults to true only when
+# minimumReleaseAge is set explicitly, and is set explicitly here as well
+# (https://pnpm.io/settings/dependency-resolution#minimumreleaseagestrict). pnpm also checks the
+# committed lockfile against this policy on every install. Never set minimumReleaseAge to 0; an
+# exception (minimumReleaseAgeExclude) names one exact version, with a comment saying why.
 minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true

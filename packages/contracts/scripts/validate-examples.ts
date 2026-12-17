@@ -3,10 +3,11 @@
 // Library: validateExamples({ packageRoot }) returns the number of examples checked and the
 // problems found. CLI: `node scripts/validate-examples.ts [packageRoot]` prints both and exits 1
 // on any problem. Rules (packages/contracts/README.md):
-// - Every Example Object of a media type uses `externalValue`: a relative `.json` path,
+// - Every Example Object of a media type, Parameter Object or Header Object (including those in
+//   components) uses `externalValue`: a relative `.json` path,
 //   resolved against the file that holds the Example Object (openapi/openapi.yaml today), that
 //   stays inside `examples/` and exists. Inline `value` and the media-type `example` field are
-//   rejected.
+//   rejected. A source Example Object may not carry the validator's internal record key.
 // - Every file under `examples/` is referenced at least once.
 // - Schemas are compiled with Ajv's JSON Schema 2020-12 implementation in strict mode, with
 //   ajv-formats. The only extra keywords are the OpenAPI vocabulary keywords `discriminator`,
@@ -51,6 +52,8 @@ interface ExternalValueRecord {
   externalValue: string;
   /** Absolute path of the file that holds the Example Object. */
   sourceFile: string;
+  /** The tagged node; a record only applies to this exact object. */
+  node: object;
 }
 
 const SCHEMA_ID = 'urn:dayflow:contracts';
@@ -92,7 +95,12 @@ function resolveComponent(doc: JsonObject, section: string, ref: string): JsonOb
 function collectMediaTypes(doc: JsonObject, problems: string[]): MediaTypeUse[] {
   const uses: MediaTypeUse[] = [];
 
+  // Parameter and Header Objects can carry `example`/`examples` directly, next to their `schema`;
+  // they follow the same rules as a media type.
   const fromContent = (holder: JsonObject, location: string): void => {
+    if (holder['examples'] !== undefined || holder['example'] !== undefined) {
+      uses.push({ location, mediaType: holder });
+    }
     const content = holder['content'];
     if (content === undefined) return;
     if (!isObject(content)) {
@@ -234,8 +242,13 @@ function sourcePath(absoluteRef: string): string {
   return absoluteRef.startsWith('file:') ? fileURLToPath(absoluteRef) : path.resolve(absoluteRef);
 }
 
-/** A Redocly plugin whose preprocessor records every externalValue with its source file. */
-function recordingPlugin(records: ExternalValueRecord[]): Plugin {
+/**
+ * A Redocly plugin whose preprocessor records every externalValue with its source file.
+ * A source Example Object that already carries the record key is reported in `forged` and the
+ * key is removed, so no hand-written key can borrow another example's record.
+ */
+function recordingPlugin(records: ExternalValueRecord[], forged: { file: string; pointer: string }[]): Plugin {
+  const tagged = new WeakSet<object>();
   return {
     id: 'dayflow-examples',
     preprocessors: {
@@ -246,11 +259,18 @@ function recordingPlugin(records: ExternalValueRecord[]): Plugin {
           Example: {
             enter(example: object, ctx: UserContext) {
               const node = example as Record<string, unknown>;
-              if (typeof node['externalValue'] !== 'string' || node[RECORD_KEY] !== undefined) return;
+              if (tagged.has(example)) return; // the same node reached twice
+              if (RECORD_KEY in node) {
+                forged.push({ file: sourcePath(ctx.location.source.absoluteRef), pointer: ctx.location.pointer });
+                delete node[RECORD_KEY];
+              }
+              if (typeof node['externalValue'] !== 'string') return;
+              tagged.add(example);
               node[RECORD_KEY] = records.length;
               records.push({
                 externalValue: node['externalValue'],
                 sourceFile: sourcePath(ctx.location.source.absoluteRef),
+                node: example,
               });
             },
           },
@@ -326,9 +346,10 @@ export async function validateExamples(options: ValidateExamplesOptions): Promis
 
   // Bundle (without dereferencing) so a split document is checked as one; nothing is written.
   const records: ExternalValueRecord[] = [];
+  const forged: { file: string; pointer: string }[] = [];
   const config = await createConfig(
     { preprocessors: { 'dayflow-examples/record-external-values': 'on' } },
-    { plugins: [recordingPlugin(records)] },
+    { plugins: [recordingPlugin(records, forged)] },
   );
   const bundled = await bundle({ ref: documentPath, config, dereference: false });
   for (const problem of bundled.problems) {
@@ -336,6 +357,9 @@ export async function validateExamples(options: ValidateExamplesOptions): Promis
     if (problem.severity === 'error' && !problem.message.startsWith("Can't resolve $ref")) {
       problems.push(`bundle: ${problem.message}`);
     }
+  }
+  for (const { file, pointer } of forged) {
+    problems.push(`${display(file)}${pointer}: the key ${RECORD_KEY} is reserved for the validator`);
   }
   const doc = bundled.bundle.parsed as Json;
   if (!isObject(doc)) {
@@ -406,7 +430,9 @@ export async function validateExamples(options: ValidateExamplesOptions): Promis
         continue;
       }
       const recordIndex = example[RECORD_KEY];
-      const record = typeof recordIndex === 'number' ? records[recordIndex] : undefined;
+      const candidate = typeof recordIndex === 'number' ? records[recordIndex] : undefined;
+      // The bundler updates the parsed nodes in place, so a genuine record points at this object.
+      const record = candidate?.node === example ? candidate : undefined;
       if (record === undefined) {
         problems.push(
           example['value'] !== undefined

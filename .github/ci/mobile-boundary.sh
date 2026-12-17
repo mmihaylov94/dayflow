@@ -8,7 +8,9 @@
 # *.xml, *.json) must never reference another application apps/<x>. A line is a violation when
 #   - it contains the path segment apps/<x> with <x> other than "mobile" (comments included), or
 #   - a token containing "../" resolves, relative to the file's directory, into apps/<x> with <x>
-#     other than "mobile".
+#     other than "mobile", or
+#   - such a token has an apps/ segment and resolves from the repository root, starting at that
+#     segment, into apps/<x> with <x> other than "mobile" (for example "apps/mobile/../backend").
 # packages/** (for example packages/contracts) stays allowed.
 #
 # Limits: computed paths (string templates such as "$rootDir/../backend", concatenation) and
@@ -113,6 +115,18 @@ while IFS= read -r -d '' file || [[ -n "$file" ]]; do
     match="${hit#*:}"
     if target="$(resolve_other_app "$dir" "$match")"; then
       report "$file:$line: '$match' resolves into $target"
+      continue
+    fi
+    # A token with an apps/ segment ("apps/mobile/../backend", "$rootDir/apps/mobile/../backend")
+    # is also resolved from the repository root, starting at its first apps/ segment.
+    root_token=''
+    if [[ "$match" == apps/* ]]; then
+      root_token="$match"
+    elif [[ "$match" == */apps/* ]]; then
+      root_token="apps/${match#*/apps/}"
+    fi
+    if [[ -n "$root_token" ]] && target="$(resolve_other_app '' "$root_token")"; then
+      report "$file:$line: '$match' resolves from the repository root into $target"
     fi
   done < "$tmp/hits"
 done < "$tmp/candidates"
