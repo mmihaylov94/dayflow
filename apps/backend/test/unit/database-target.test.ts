@@ -12,6 +12,8 @@ import {
   assertPublicEmpty,
   assertSeparateFromDevelopment,
   createRedactor,
+  DependencyError,
+  dropTestSchemas,
   type DatabaseTarget,
   DEFAULT_LOCK_TIMEOUT_MS,
   dropTestSchema,
@@ -26,8 +28,10 @@ import {
   recoverStaleSchemas,
   requireMode,
   resolveExternalTarget,
+  RUN_SCHEMA_PATTERN,
   runSchema,
   SafetyError,
+  SCHEMA_DEPENDENTS_SQL,
   schemaUrl,
   validateTestUrl,
   verifyIdentity,
@@ -425,16 +429,141 @@ describe('cross-checkout lock (C2)', () => {
 });
 
 describe('dropTestSchema: the only destructive operation', () => {
-  test('drops a run schema owned by dayflow_test with one server-formatted statement, after the lock and owner checks', async () => {
+  test('drops a run schema in one transaction: lock, owner, statement and dependency checks, then DROP and COMMIT', async () => {
     const { connection, session } = await lockedSession();
     const name = runSchema(newRunId(), 'm');
     const before = connection.statements.length;
     assert.equal(await dropTestSchema(session, name, EXTERNAL), true);
     const steps = connection.statements.slice(before);
-    assert.match(steps[0] ?? '', /FROM pg_locks/);
-    assert.match(steps[1] ?? '', /pg_get_userbyid\(nspowner\)/);
-    assert.match(steps[2] ?? '', /format\('DROP SCHEMA %I CASCADE'/);
-    assert.deepEqual(connection.drops(), [`DROP SCHEMA ${name} CASCADE`]);
+    assert.equal(steps.length, 7);
+    assert.equal(steps[0], 'BEGIN');
+    assert.match(steps[1] ?? '', /FROM pg_locks/);
+    assert.match(steps[2] ?? '', /pg_get_userbyid\(nspowner\)/);
+    assert.match(steps[3] ?? '', /format\('DROP SCHEMA %I CASCADE'/);
+    assert.match(steps[4] ?? '', /pg_identify_object/);
+    assert.equal(steps[5], `DROP SCHEMA ${name} CASCADE`);
+    assert.equal(steps[6], 'COMMIT');
+  });
+
+  test('the naming convention: only generated run schema names may be dropped', async () => {
+    const id = newRunId();
+    for (const suffix of ['m', 'f', 'x0', 'x7', 'x12']) {
+      const { connection, session } = await lockedSession();
+      assert.equal(await dropTestSchema(session, `dft_${id}_${suffix}`, EXTERNAL), true, suffix);
+      assert.deepEqual(connection.drops(), [`DROP SCHEMA dft_${id}_${suffix} CASCADE`]);
+    }
+    const { connection, session } = await lockedSession();
+    const before = connection.statements.length;
+    for (const name of [
+      'dft_backup',
+      'dft_manual',
+      'dft_experiment',
+      'dft_archive',
+      'dft_stale0abc',
+      `dft_${id.slice(1)}_m`,
+      `dft_${id}a_m`,
+      `dft_${'ABCDEFGHIJKL'}_f`,
+      `dft_${id}_x`,
+      `dft_${id}_x123`,
+      `dft_${id}_y`,
+      `dft_${id}_mm`,
+      ` dft_${id}_m`,
+      `dft_${id}_m `,
+      `dft_${id}_m\n`,
+      `dft_${id.slice(1)}"_m`,
+      `dft_${id}_m;`,
+      `dft_${id.slice(1)}а_m`,
+      'public',
+      'information_schema',
+      'pg_catalog',
+      'pg_toast',
+      'pg_temp_1',
+    ]) {
+      assert.equal(RUN_SCHEMA_PATTERN.test(name), false, name);
+      await assert.rejects(dropTestSchema(session, name, EXTERNAL), SafetyError, name);
+    }
+    assert.equal(connection.statements.length, before, 'a refused name reached the database');
+  });
+
+  test('a dependency outside the schema rolls back, drops nothing and lists the objects', async () => {
+    const { connection, session } = await lockedSession(
+      new FakeConnection((sql) =>
+        sql.includes('pg_identify_object')
+          ? [
+              { catalog: 'pg_class', type: 'table', schema: 'dft_x', identity: 'dft_x.notes', in_target: true, toast_of_target: false },
+              { catalog: 'pg_rewrite', type: 'rule', schema: null, identity: '"_RETURN" on reporting.v', in_target: false, toast_of_target: false },
+              { catalog: 'pg_cast', type: 'cast', schema: null, identity: '(integer AS text)', in_target: false, toast_of_target: false },
+            ]
+          : undefined,
+      ),
+    );
+    const name = runSchema(newRunId(), 'x3');
+    await assert.rejects(dropTestSchema(session, name, EXTERNAL), (error: unknown) => {
+      assert.ok(error instanceof DependencyError);
+      assert.deepEqual(error.objects, ['rule "_RETURN" on reporting.v', 'cast (integer AS text)']);
+      assert.match(error.message, new RegExp(`Refusing to drop schema "${name}": 2 object\\(s\\) outside it`));
+      assert.match(error.message, /The run stops and drops nothing\. Remove or move these objects by hand, then rerun\./);
+      return true;
+    });
+    assert.deepEqual(connection.drops(), []);
+    assert.equal(connection.statements.at(-1), 'ROLLBACK');
+  });
+
+  test('the dependency query also follows internal and extension owners, and runs as sent', async () => {
+    // Real catalog behaviour is proven by the external and container suites; this pins the shape:
+    // the recursive step adds the i/e owners of collected objects (not P/S) in one LATERAL union.
+    const recursive = SCHEMA_DEPENDENTS_SQL.replace(/\s+/g, ' ');
+    assert.match(recursive, /FROM deps p CROSS JOIN LATERAL \(/);
+    assert.match(recursive, /WHERE d\.refclassid = p\.classid AND d\.refobjid = p\.objid UNION ALL SELECT d\.refclassid, d\.refobjid, 0 FROM pg_depend d/);
+    assert.match(recursive, /WHERE d\.classid = p\.classid AND d\.objid = p\.objid AND d\.deptype IN \('i', 'e'\)/);
+    assert.doesNotMatch(recursive, /'P'|'S'/);
+    assert.equal((recursive.match(/JOIN deps\b|deps p\b/g) ?? []).length, 1, 'the recursive term references deps once');
+    const { connection, session } = await lockedSession();
+    await dropTestSchema(session, runSchema(newRunId(), 'x4'), EXTERNAL);
+    assert.ok(connection.statements.includes(SCHEMA_DEPENDENTS_SQL), 'dropTestSchema did not send SCHEMA_DEPENDENTS_SQL');
+  });
+
+  test('the diagnostic says the objects depend on the schema or own one of its objects', () => {
+    const error = new DependencyError(runSchema(newRunId(), 'x22'), ['type other.r']);
+    assert.match(error.message, /1 object\(s\) outside it depend on it \(or on its objects\) or own one of its objects, so DROP SCHEMA … CASCADE could reach them: type other\.r\./);
+  });
+
+  test('the diagnostic shows at most 20 objects and counts the rest', () => {
+    const objects = Array.from({ length: 23 }, (_, index) => `view other.v${index}`);
+    const error = new DependencyError(runSchema(newRunId(), 'm'), objects);
+    assert.match(error.message, /23 object\(s\)/);
+    assert.match(error.message, /view other\.v19; and 3 more\./);
+    assert.ok(!error.message.includes('other.v20'));
+  });
+
+  test('in-schema dependents and the TOAST exception are safe: the schema is dropped', async () => {
+    const { connection, session } = await lockedSession(
+      new FakeConnection((sql) =>
+        sql.includes('pg_identify_object')
+          ? [
+              { catalog: 'pg_class', type: 'table', schema: 'dft_x', identity: 'dft_x.notes', in_target: true, toast_of_target: false },
+              { catalog: 'pg_attrdef', type: 'default value', schema: null, identity: 'for dft_x.notes.id', in_target: true, toast_of_target: false },
+              { catalog: 'pg_class', type: 'toast table', schema: 'pg_toast', identity: 'pg_toast.pg_toast_1', in_target: false, toast_of_target: true },
+              { catalog: 'pg_class', type: 'index', schema: 'pg_toast', identity: 'pg_toast.pg_toast_1_index', in_target: false, toast_of_target: true },
+            ]
+          : undefined,
+      ),
+    );
+    const name = runSchema(newRunId(), 'f');
+    assert.equal(await dropTestSchema(session, name, EXTERNAL), true);
+    assert.deepEqual(connection.statements.slice(-2), [`DROP SCHEMA ${name} CASCADE`, 'COMMIT']);
+  });
+
+  test('a failing query inside the transaction rolls back and drops nothing', async () => {
+    const { connection, session } = await lockedSession(
+      new FakeConnection((sql) => {
+        if (sql.includes('pg_identify_object')) throw new Error('canceling statement due to statement timeout');
+        return undefined;
+      }),
+    );
+    await assert.rejects(dropTestSchema(session, runSchema(newRunId(), 'm'), EXTERNAL), /statement timeout/);
+    assert.deepEqual(connection.drops(), []);
+    assert.equal(connection.statements.at(-1), 'ROLLBACK');
   });
 
   test('attempts to clean up unauthorized schemas are refused without any statement', async () => {
@@ -498,34 +627,123 @@ describe('dropTestSchema: the only destructive operation', () => {
     assert.deepEqual(connection.drops(), []);
   });
 
-  test('stale recovery drops leftover dft_ schemas, keeps the listed ones and skips non-matching names', async () => {
+});
+
+describe('interrupted-run recovery', () => {
+  const listing = (names: string[]) => (sql: string) => (sql.includes("LIKE 'dft") ? names.map((name) => ({ name })) : undefined);
+
+  test('drops valid leftovers, keeps `keep` and skips arbitrary dft_ names without any statement for them', async () => {
     const keep = runSchema(newRunId(), 'm');
     const leftover = runSchema(newRunId(), 'f');
-    const { connection, session } = await lockedSession(
-      new FakeConnection((sql) => (sql.includes("LIKE 'dft") ? [{ name: keep }, { name: leftover }, { name: 'dft_stale0abc' }, { name: 'dft_Odd' }] : undefined)),
-    );
+    const arbitrary = ['dft_backup', 'dft_manual', 'dft_experiment', 'dft_archive', 'dft_stale0abc', 'dft_Odd'];
+    const { connection, session } = await lockedSession(new FakeConnection(listing([keep, leftover, ...arbitrary])));
     const result = await recoverStaleSchemas(session, new Set([keep]), EXTERNAL);
-    assert.deepEqual(result, { dropped: [leftover, 'dft_stale0abc'], skipped: ['dft_Odd'] });
-    assert.deepEqual(connection.drops(), [`DROP SCHEMA ${leftover} CASCADE`, 'DROP SCHEMA dft_stale0abc CASCADE']);
+    assert.deepEqual(result, { dropped: [leftover], skipped: arbitrary });
+    assert.deepEqual(connection.drops(), [`DROP SCHEMA ${leftover} CASCADE`]);
+    // Only the one eligible leftover reached the owner check; the others got no statement at all.
+    assert.equal(connection.statements.filter((sql) => sql.includes('AS owner')).length, 1);
+  });
+
+  test('refuses a listed leftover that another role owns', async () => {
+    const leftover = runSchema(newRunId(), 'x1');
+    const { connection, session } = await lockedSession(
+      new FakeConnection((sql, params) => listing([leftover])(sql) ?? (sql.includes('AS owner') && params[0] === leftover ? [{ owner: 'other_owner' }] : undefined)),
+    );
+    await assert.rejects(recoverStaleSchemas(session, new Set(), EXTERNAL), /not owned by dayflow_test/);
+    assert.deepEqual(connection.drops(), []);
+  });
+
+  test('a leftover blocked by another leftover that depends on it is dropped in a later pass', async () => {
+    const dependedOn = runSchema(newRunId(), 'x1');
+    const dependent = runSchema(newRunId(), 'x2');
+    let dependentDropped = false;
+    const { connection, session } = await lockedSession(
+      new FakeConnection((sql, params) => {
+        if (sql === `DROP SCHEMA ${dependent} CASCADE`) dependentDropped = true;
+        if (sql.includes('pg_identify_object') && params[0] === dependedOn && !dependentDropped) {
+          return [{ catalog: 'pg_class', type: 'view', schema: dependent, identity: `${dependent}.v`, in_target: false, toast_of_target: false }];
+        }
+        return listing([dependedOn, dependent])(sql);
+      }),
+    );
+    const result = await recoverStaleSchemas(session, new Set(), EXTERNAL);
+    assert.deepEqual(result.dropped, [dependent, dependedOn]);
+    assert.deepEqual(connection.drops(), [`DROP SCHEMA ${dependent} CASCADE`, `DROP SCHEMA ${dependedOn} CASCADE`]);
+  });
+
+  test('a permanently blocked leftover fails closed with the diagnostic', async () => {
+    const blocked = runSchema(newRunId(), 'x1');
+    const other = runSchema(newRunId(), 'x2');
+    const { connection, session } = await lockedSession(
+      new FakeConnection((sql, params) =>
+        sql.includes('pg_identify_object') && params[0] === blocked
+          ? [{ catalog: 'pg_class', type: 'view', schema: 'reporting', identity: 'reporting.v', in_target: false, toast_of_target: false }]
+          : listing([blocked, other])(sql),
+      ),
+    );
+    await assert.rejects(recoverStaleSchemas(session, new Set(), EXTERNAL), (error: unknown) => {
+      assert.ok(error instanceof DependencyError);
+      assert.deepEqual(error.objects, ['view reporting.v']);
+      return true;
+    });
+    assert.deepEqual(connection.drops(), [`DROP SCHEMA ${other} CASCADE`]);
+  });
+
+  test('dropTestSchemas stops on any other error', async () => {
+    const { session } = await lockedSession();
+    await assert.rejects(dropTestSchemas(session, [runSchema(newRunId(), 'm'), 'dft_backup'], EXTERNAL), /only run schemas/);
   });
 });
 
 describe('Prisma CLI guard (F1-n2, F1-n3)', () => {
   const external: DatabaseTarget = { mode: 'external', url: TEST_URL, redact: createRedactor([TEST_URL]), close: async () => undefined };
 
-  test('in external mode the Prisma CLI URL must carry a validated run schema', () => {
-    for (const url of [TEST_URL, `${TEST_URL}?schema=public`, `${TEST_URL}?schema=dft_short_m`, `${TEST_URL}?schema=dft_${newRunId()}_y`, 'not a url']) {
-      rejectsSafely(() => assertPrismaTarget('external', url), /run schema|not a valid URL/);
+  const valid = runSchema(newRunId(), 'm');
+  const other = runSchema(newRunId(), 'f');
+  const encodedValid = [...valid].map((char) => `%${char.charCodeAt(0).toString(16)}`).join('');
+  const rejected: [string, string][] = [
+    ['missing', TEST_URL],
+    ['empty', `${TEST_URL}?schema=`],
+    ['no value', `${TEST_URL}?schema`],
+    ['malformed', `${TEST_URL}?schema=dft_short_m`],
+    ['wrong suffix', `${TEST_URL}?schema=dft_${newRunId()}_y`],
+    ['identical duplicates', `${TEST_URL}?schema=${valid}&schema=${valid}`],
+    ['valid then public', `${TEST_URL}?schema=${valid}&schema=public`],
+    ['public then valid', `${TEST_URL}?schema=public&schema=${valid}`],
+    ['two run schemas', `${TEST_URL}?schema=${valid}&schema=${other}`],
+    ['encoded name duplicate (sch%65ma)', `${TEST_URL}?schema=${valid}&sch%65ma=${valid}`],
+    ['encoded name duplicate (%73chema)', `${TEST_URL}?%73chema=public&schema=${valid}`],
+    ['Schema alongside', `${TEST_URL}?schema=${valid}&Schema=public`],
+    ['SCHEMA alongside', `${TEST_URL}?SCHEMA=${valid}&schema=${valid}`],
+    ['only a differently cased name', `${TEST_URL}?Schema=${valid}`],
+    ['encoded value decoding to public', `${TEST_URL}?schema=%70ublic`],
+    ['extra parameter outside the allow-list', `${TEST_URL}?schema=${valid}&options=-c%20search_path%3Dpublic`],
+    ['unparsable', 'not a url'],
+  ];
+
+  test('in external mode the Prisma CLI URL needs exactly one schema parameter naming a run schema', () => {
+    for (const [name, url] of rejected) {
+      assert.throws(
+        () => assertPrismaTarget('external', url),
+        (error: unknown) => error instanceof SafetyError && !error.message.includes(valid) && !error.message.includes('public'),
+        name,
+      );
     }
+    assertPrismaTarget('external', `${TEST_URL}?schema=${valid}`);
+    assertPrismaTarget('external', `${TEST_URL}?sslmode=require&schema=${valid}&uselibpqcompat=true`);
+    assertPrismaTarget('external', `${TEST_URL}?schema=${encodedValid}`);
     assertPrismaTarget('external', schemaUrl(TEST_URL, runSchema(newRunId(), 'x12')));
     assertPrismaTarget('container', TEST_URL);
+    assertPrismaTarget('container', `${TEST_URL}?schema=public&schema=public`);
   });
 
-  test('prismaCommand refuses such a URL before the lock check and before starting the CLI', async () => {
+  test('prismaCommand refuses every such URL before the lock check and before starting the CLI', async () => {
     const { session } = await lockedSession();
     let checks = 0;
     const counting = { ...session, assertHeld: async () => void checks++ };
-    await assert.rejects(prismaCommand(counting, external, TEST_URL, ['--version']), SafetyError);
+    for (const [name, url] of rejected) {
+      await assert.rejects(prismaCommand(counting, external, url, ['--version']), SafetyError, name);
+    }
     assert.equal(checks, 0);
   });
 

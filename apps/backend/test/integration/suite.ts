@@ -9,7 +9,7 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
-import { after, before, describe, test } from 'node:test';
+import { after, before, describe, test, type TestContext } from 'node:test';
 
 import { Client } from 'pg';
 
@@ -22,11 +22,14 @@ import { createRunClient, type OpenSession, openSession, prismaCommand, startTcp
 import {
   assertPublicEmpty,
   type DatabaseTarget,
+  DependencyError,
   dropTestSchema,
+  dropTestSchemas,
   INTEGRATION_LOCK_KEY,
   newRunId,
   recoverStaleSchemas,
   runSchema,
+  schemaDependents,
   schemaIdentifier,
   schemaUrl,
   withRedaction,
@@ -98,13 +101,21 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
     const runId = newRunId();
     const migrated = runSchema(runId, 'm');
     const fresh = runSchema(runId, 'f');
-    const stale = `dft_stale${runId}`;
-    const created = new Set<string>([migrated, fresh, stale]);
+    // A legitimate leftover: a generated run schema of another (interrupted) run.
+    const leftover = runSchema(newRunId(), 'x99');
+    // This run's own schemas that recovery must keep, and the two schemas of the dependency test.
+    const kept = runSchema(runId, 'x98');
+    const dependedOn = runSchema(runId, 'x20');
+    const dependent = runSchema(runId, 'x21');
+    const ownedInside = runSchema(runId, 'x22');
+    const ownerOutside = runSchema(runId, 'x23');
+    const created = new Set<string>([migrated, fresh, leftover, kept, dependedOn, dependent, ownedInside, ownerOutside]);
     let migratedCatalog: Catalog | undefined;
 
     const redact = (text: string): string => (target ? target.redact(text) : text);
     /** C1: every hook and test body runs through the redacting wrapper. */
     const guarded = (body: () => Promise<void>) => () => withRedaction(redact, body);
+    const guardedTest = (body: (context: TestContext) => Promise<void>) => (context: TestContext) => withRedaction(redact, () => body(context));
     const ready = (): { target: DatabaseTarget; open: OpenSession } => {
       assert.ok(target && open, 'the suite did not start');
       return { target, open };
@@ -120,8 +131,8 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
         open = await openSession(target);
         await assertPublicEmpty(open.client);
         const { dropped, skipped } = await recoverStaleSchemas(open.session);
-        if (dropped.length > 0) process.stderr.write(`Dropped ${dropped.length} leftover dft_ schema(s) of an interrupted run.\n`);
-        if (skipped.length > 0) process.stderr.write(`Left ${skipped.length} dft_ schema(s) that do not match the test pattern: ${skipped.join(', ')}.\n`);
+        if (dropped.length > 0) process.stderr.write(`Dropped ${dropped.length} leftover run schema(s) of an interrupted run.\n`);
+        if (skipped.length > 0) process.stderr.write(`Preserved dft_ schema(s) that are not run schemas: ${skipped.join(', ')}.\n`);
       }),
     );
 
@@ -147,9 +158,8 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
             await assertPublicEmpty(session.connection);
             publicEmpty = true;
           });
-          if (publicEmpty) {
-            for (const schema of created) await attempt(`drop ${schema}`, () => dropTestSchema(session, schema));
-          }
+          // Repeated passes, so a schema that another one depends on is dropped after it.
+          if (publicEmpty) await attempt('drop the run schemas', () => dropTestSchemas(session, [...created]));
           await attempt('release the lock', () => opened.close());
         }
         if (started) await attempt('stop the target', () => started.close());
@@ -175,16 +185,160 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
     );
 
     test(
-      'a leftover dft_ schema of an interrupted run is dropped under the lock',
+      'a leftover run schema of an interrupted run is dropped under the lock, and this run keeps its own',
       guarded(async () => {
         const { open: o } = ready();
         await o.session.assertHeld();
-        await o.client.query(`CREATE SCHEMA ${stale}`);
-        await o.client.query(`CREATE TABLE ${stale}.leftover (id integer)`);
-        const { dropped } = await recoverStaleSchemas(o.session, new Set([migrated, fresh]));
-        assert.ok(dropped.includes(stale), 'the leftover schema was not dropped');
-        const { rows } = await o.client.query('SELECT 1 FROM pg_namespace WHERE nspname = $1', [stale]);
-        assert.equal(rows.length, 0);
+        for (const schema of [leftover, kept]) {
+          await o.client.query(`CREATE SCHEMA ${schemaIdentifier(schema)}`);
+          await o.client.query(`CREATE TABLE ${schemaIdentifier(schema)}.leftover (id integer, body text)`);
+        }
+        const ownSchemas = new Set([...created].filter((schema) => schema !== leftover));
+        const { dropped } = await recoverStaleSchemas(o.session, ownSchemas);
+        assert.ok(dropped.includes(leftover), 'the leftover schema was not dropped');
+        assert.ok(!dropped.includes(kept), "this run's schema was dropped");
+        const exists = async (schema: string): Promise<boolean> =>
+          (await o.client.query('SELECT 1 FROM pg_namespace WHERE nspname = $1', [schema])).rows.length === 1;
+        assert.equal(await exists(leftover), false);
+        assert.equal(await exists(kept), true);
+      }),
+    );
+
+    // The CASCADE guard against real PostgreSQL, with run schemas only: B depends on A through a
+    // view (a rewrite rule), a column of A's domain type and a default that uses A's sequence.
+    test(
+      'a run schema that objects in another schema depend on is not dropped; normal cleanup still drops both, TOAST included',
+      guardedTest(async (context) => {
+        const { open: o } = ready();
+        const a = schemaIdentifier(dependedOn);
+        const b = schemaIdentifier(dependent);
+        await o.session.assertHeld();
+        for (const sql of [
+          `CREATE SCHEMA ${a}`,
+          `CREATE SCHEMA ${b}`,
+          `CREATE SEQUENCE ${a}.counter`,
+          `CREATE DOMAIN ${a}.positive AS integer CHECK (VALUE > 0)`,
+          `CREATE TABLE ${a}.notes (id integer PRIMARY KEY DEFAULT nextval('${dependedOn}.counter'), body text NOT NULL CHECK (body <> ''))`,
+          `CREATE FUNCTION ${a}.touch() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END'`,
+          `CREATE TRIGGER notes_touch BEFORE UPDATE ON ${a}.notes FOR EACH ROW EXECUTE FUNCTION ${a}.touch()`,
+          `CREATE POLICY notes_all ON ${a}.notes USING (true)`,
+          `CREATE RULE notes_no_delete AS ON DELETE TO ${a}.notes WHERE false DO INSTEAD NOTHING`,
+          `COMMENT ON COLUMN ${a}.notes.body IS 'probe'`,
+          `CREATE VIEW ${b}.recent_notes AS SELECT id, body FROM ${a}.notes`,
+          `CREATE TABLE ${b}.tallies (amount ${a}.positive, ticket integer DEFAULT nextval('${dependedOn}.counter'))`,
+        ]) {
+          await o.client.query(sql);
+        }
+
+        // What pg_identify_object reports, kept in the test output (schema names are not secret).
+        const dependents = await schemaDependents(o.client, dependedOn);
+        for (const row of dependents) {
+          context.diagnostic(
+            `${row.catalog} | ${row.type} | schema=${row.schema ?? 'NULL'} | in_target=${row.inTarget} | toast=${row.toastOfTarget} | ${row.identity}`,
+          );
+        }
+        assert.ok(dependents.some((row) => row.toastOfTarget), "A's TOAST table was not found by OID");
+        assert.ok(dependents.every((row) => row.toastOfTarget === (row.schema === 'pg_toast')), 'TOAST handling disagrees with the catalog');
+
+        await assert.rejects(dropTestSchema(o.session, dependedOn), (error: unknown) => {
+          assert.ok(error instanceof DependencyError, String(error));
+          assert.match(error.message, /The run stops and drops nothing/);
+          for (const object of ['recent_notes', 'tallies']) {
+            assert.ok(error.objects.some((line) => line.includes(`${dependent}.${object}`)), `${object} is not named:\n${error.message}`);
+          }
+          assert.ok(!error.objects.some((line) => line.includes(`${dependedOn}.`) && !line.includes(dependent)), `an object of A is listed:\n${error.message}`);
+          return true;
+        });
+        const survivors = await o.client.query<{ name: string }>(
+          `SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE n.nspname = ANY($1::text[]) AND c.relkind IN ('r', 'v', 'S') ORDER BY 1`,
+          [[dependedOn, dependent]],
+        );
+        assert.deepEqual(
+          survivors.rows.map((row) => row.name),
+          ['counter', 'notes', 'recent_notes', 'tallies'],
+        );
+
+        const toast = await o.client.query<{ toast: string }>(
+          `SELECT c.reltoastrelid AS toast FROM pg_class c WHERE c.relnamespace = $1::regnamespace AND c.relname = 'notes'`,
+          [dependedOn],
+        );
+        const toastOid = toast.rows[0]?.toast;
+        assert.ok(toastOid !== undefined && toastOid !== '0', 'notes has no TOAST table');
+
+        assert.deepEqual(await dropTestSchemas(o.session, [dependedOn, dependent]), [dependent, dependedOn]);
+        const gone = await o.client.query('SELECT 1 FROM pg_class WHERE oid = $1::oid', [toastOid]);
+        assert.equal(gone.rows.length, 0, "A's TOAST table survived");
+      }),
+    );
+
+    // F2-M1: an object inside A that is internally owned by something outside it. The multirange
+    // A.mr belongs to the range B.r, so DROP SCHEMA A CASCADE would drop B.r and B's column of it.
+    test(
+      'a run schema holding an object owned by something outside it is not dropped (multirange owned by a range in another schema)',
+      guardedTest(async (context) => {
+        const { open: o } = ready();
+        const a = schemaIdentifier(ownedInside);
+        const b = schemaIdentifier(ownerOutside);
+        const unlinkErrors: string[] = [];
+        try {
+          await o.session.assertHeld();
+          for (const sql of [
+            `CREATE SCHEMA ${a}`,
+            `CREATE SCHEMA ${b}`,
+            `CREATE TYPE ${b}.r AS RANGE (subtype = int4, multirange_type_name = ${a}.mr)`,
+            `CREATE TABLE ${b}.spans (span ${b}.r)`,
+          ]) {
+            await o.client.query(sql);
+          }
+          for (const row of await schemaDependents(o.client, ownedInside)) {
+            context.diagnostic(
+              `${row.catalog} | ${row.type} | schema=${row.schema ?? 'NULL'} | in_target=${row.inTarget} | toast=${row.toastOfTarget} | ${row.identity}`,
+            );
+          }
+
+          let outcome: unknown = 'dropped';
+          try {
+            await dropTestSchema(o.session, ownedInside);
+          } catch (error) {
+            outcome = error;
+          }
+          const state = (
+            await o.client.query<Record<string, boolean>>(
+              `SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1) AS a,
+                      EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $2) AS b,
+                      to_regtype($3) IS NOT NULL AS range,
+                      to_regtype($4) IS NOT NULL AS multirange,
+                      EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass($5) AND attname = 'span' AND NOT attisdropped) AS span_column`,
+              [ownedInside, ownerOutside, `${ownerOutside}.r`, `${ownedInside}.mr`, `${ownerOutside}.spans`],
+            )
+          ).rows[0];
+          context.diagnostic(`outcome: ${outcome instanceof Error ? `${outcome.name}: ${outcome.message}` : String(outcome)}`);
+          context.diagnostic(`after the attempt: ${JSON.stringify(state)}`);
+
+          assert.ok(outcome instanceof DependencyError, `dropTestSchema(A) was not refused: ${String(outcome)}`);
+          // B.r must be reached as an object of its own (the internal owner of A.mr), not only
+          // as part of the signature of a constructor function or a cast that PostgreSQL adds.
+          assert.ok(outcome.objects.includes(`type ${ownerOutside}.r`), `B.r is not listed as an object:\n${outcome.message}`);
+          assert.deepEqual(state, { a: true, b: true, range: true, multirange: true, span_column: true });
+        } finally {
+          // The link runs both ways (B.r owns A.mr, so dropping B would also reach into A), so the
+          // guard refuses either schema, and two linked leftovers would block each other. The
+          // unlink therefore always runs, also after a failed lock check or a failed CREATE:
+          // each step on its own, without CASCADE, and IF EXISTS for objects (or the schema B)
+          // that were never created. It only touches this run's own schema B.
+          for (const sql of [`DROP TABLE IF EXISTS ${b}.spans`, `DROP TYPE IF EXISTS ${b}.r`]) {
+            try {
+              await o.client.query(sql);
+            } catch (error) {
+              unlinkErrors.push(`${sql}: ${redact(error instanceof Error ? error.message : String(error))}`);
+            }
+          }
+          for (const line of unlinkErrors) context.diagnostic(`unlink failed: ${line}`);
+        }
+        // Reached only when the body passed; a failed unlink is then a failure of its own.
+        assert.deepEqual(unlinkErrors, [], 'the multirange fixture could not be unlinked');
+        assert.deepEqual(await dropTestSchemas(o.session, [ownerOutside, ownedInside]), [ownerOutside, ownedInside]);
       }),
     );
 

@@ -13,7 +13,7 @@ import path from 'node:path';
 const packageRoot = path.resolve(import.meta.dirname, '..');
 const ENTRIES = {
   external: ['external.test.js'],
-  container: ['container.test.js', 'container-public.test.js'],
+  container: ['container.test.js', 'container-public.test.js', 'container-safety.test.js'],
 } as const;
 type Mode = keyof typeof ENTRIES;
 

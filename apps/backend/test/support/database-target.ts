@@ -9,7 +9,9 @@
 //   else the main worktree's apps/backend/.env. Never DATABASE_URL.
 // - URL rules before connecting, then SQL identity checks and a cross-checkout advisory lock on a
 //   dedicated connection before anything is created or dropped.
-// - Only dropTestSchema drops, and only dft_ schemas owned by dayflow_test, under the lock.
+// - Only dropTestSchema drops, and only run schemas (RUN_SCHEMA_PATTERN, the one naming convention)
+//   owned by dayflow_test, under the lock, after a dependency check that refuses to let CASCADE
+//   reach any object outside the schema.
 // - Every error that can carry connection details passes through a redactor first.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -32,10 +34,11 @@ export const INTEGRATION_LOCK_KEY = '7311046538271117';
 export const PRISMA_MIGRATE_LOCK_KEY = '72707369';
 export const DEFAULT_LOCK_TIMEOUT_MS = 15 * 60_000;
 const LOCK_POLL_MS = 2000;
-/** Schemas a run creates: dft_<12 [a-z0-9]>_m (migrated), _f (fresh), _x<n> (drift scratch). */
+/**
+ * The only schema naming convention, for creation, validation, the drop guard and recovery:
+ * dft_<12 [a-z0-9]>_m (migrated), _f (fresh), _x<n> (scratch). Other dft_ names are never dropped.
+ */
 export const RUN_SCHEMA_PATTERN = /^dft_[a-z0-9]{12}_(m|f|x[0-9]{1,2})$/;
-/** Leftovers of an interrupted run (and the stale-cleanup check's own schema). */
-export const STALE_SCHEMA_PATTERN = /^dft_[a-z0-9_]+$/;
 const ALLOWED_URL_PARAMETERS = new Set(['sslmode', 'sslrootcert', 'uselibpqcompat', 'connect_timeout', 'application_name']);
 /** Shorter values are not redacted (they would shred the text), so URLs must not contain them. */
 export const MIN_REDACTABLE_LENGTH = 3;
@@ -49,6 +52,24 @@ export class SafetyError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'IntegrationSafetyError';
+  }
+}
+
+/** DROP SCHEMA … CASCADE could reach objects outside the schema; nothing was dropped. */
+export class DependencyError extends SafetyError {
+  readonly schema: string;
+  readonly objects: readonly string[];
+
+  constructor(schema: string, objects: readonly string[]) {
+    const shown = objects.slice(0, 20);
+    const more = objects.length > shown.length ? `; and ${objects.length - shown.length} more` : '';
+    super(
+      `Refusing to drop schema "${schema}": ${objects.length} object(s) outside it depend on it (or on its objects) or own one of its objects, so DROP SCHEMA … CASCADE could reach them: ` +
+        `${shown.join('; ')}${more}. The run stops and drops nothing. Remove or move these objects by hand, then rerun. See apps/backend/AGENTS.md.`,
+    );
+    this.name = 'IntegrationDependencyError';
+    this.schema = schema;
+    this.objects = objects;
   }
 }
 
@@ -553,27 +574,106 @@ export function schemaUrl(baseUrl: string, name: string): string {
  */
 export function assertPrismaTarget(mode: IntegrationMode, url: string): void {
   if (mode !== 'external') return;
-  let schema: string | null;
+  let parsed: URL;
   try {
-    schema = new URL(url).searchParams.get('schema');
+    parsed = new URL(url);
   } catch {
     throw new SafetyError('The Prisma CLI URL is not a valid URL.');
   }
-  if (schema === null || !RUN_SCHEMA_PATTERN.test(schema)) {
+  // URLSearchParams decodes names and values, as Prisma reads them, so sch%65ma counts as schema.
+  let schemaLike = 0;
+  for (const name of parsed.searchParams.keys()) {
+    if (name.toLowerCase() === 'schema') schemaLike++;
+    else if (!ALLOWED_URL_PARAMETERS.has(name)) {
+      throw new SafetyError('The Prisma CLI URL has a query parameter outside the TEST_DATABASE_URL allow-list.');
+    }
+  }
+  const schemas = parsed.searchParams.getAll('schema');
+  if (schemaLike !== 1 || schemas.length !== 1) {
+    throw new SafetyError('In external mode the Prisma CLI URL needs exactly one schema parameter, named exactly "schema".');
+  }
+  if (!RUN_SCHEMA_PATTERN.test(schemas[0] ?? '')) {
     throw new SafetyError('In external mode the Prisma CLI runs only against a run schema (schema=dft_<12 characters>_m, _f or _x<n>).');
   }
 }
 
 function assertDroppableName(name: string): void {
   const reserved = name === 'public' || name === 'information_schema' || name.startsWith('pg_');
-  if (reserved || !(RUN_SCHEMA_PATTERN.test(name) || STALE_SCHEMA_PATTERN.test(name))) {
-    throw new SafetyError(`Refusing to drop schema ${JSON.stringify(name)}: only dft_ test schemas may be dropped.`);
+  if (reserved || !RUN_SCHEMA_PATTERN.test(name)) {
+    throw new SafetyError(`Refusing to drop schema ${JSON.stringify(name)}: only run schemas (dft_<12 characters>_m, _f or _x<n>) may be dropped.`);
   }
 }
 
 /**
- * The only destructive operation: `DROP SCHEMA <name> CASCADE` for a dft_ schema owned by
- * dayflow_test, on the lock session, after the mode, identity, name, lock and owner checks.
+ * What DROP SCHEMA … CASCADE could reach, resolved with pg_identify_object: the closure over
+ * pg_depend of (a) everything that depends on the schema or on a collected object, over every
+ * deptype, and (b) the internal or extension owner (deptype 'i' or 'e') of every collected
+ * object, because CASCADE drops such an owner too (a multirange owned by a range in another
+ * schema). Partition dependencies ('P', 'S') are not followed upwards. The closure
+ * over-approximates (whole objects, every deptype), so the guard fails closed; it reads the
+ * catalog at one moment and has the concurrency window documented at dropTestSchema.
+ * The recursive term may reference `deps` only once, hence both steps in one LATERAL union;
+ * the outer UNION removes duplicates, so the recursion ends.
+ * - `in_target`: pg_identify_object names the schema. For objects it reports without a schema that
+ *   belong to a relation or type (defaults, triggers, policies, rules, constraints), the owning
+ *   relation's or type's namespace decides, by OID. Anything else without a schema is outside.
+ * - `toast_of_target`: a TOAST table, its index or its type that belongs to a relation of the
+ *   schema (pg_class.reltoastrelid), by OID, never by name.
+ */
+export const SCHEMA_DEPENDENTS_SQL = `
+WITH RECURSIVE target AS (SELECT oid FROM pg_namespace WHERE nspname = $1),
+toast AS (SELECT c.reltoastrelid AS oid FROM pg_class c JOIN target t ON c.relnamespace = t.oid WHERE c.reltoastrelid <> 0),
+deps(classid, objid, objsubid) AS (
+  SELECT d.classid, d.objid, d.objsubid FROM pg_depend d JOIN target t ON d.refclassid = 'pg_namespace'::regclass AND d.refobjid = t.oid
+  UNION
+  SELECT e.classid, e.objid, e.objsubid FROM deps p CROSS JOIN LATERAL (
+    SELECT d.classid, d.objid, d.objsubid FROM pg_depend d WHERE d.refclassid = p.classid AND d.refobjid = p.objid
+    UNION ALL
+    SELECT d.refclassid, d.refobjid, 0 FROM pg_depend d
+     WHERE d.classid = p.classid AND d.objid = p.objid AND d.deptype IN ('i', 'e')
+  ) e
+)
+SELECT DISTINCT deps.classid::regclass::text AS catalog, i.type, i.schema, i.identity,
+  COALESCE(i.schema = $1, (CASE deps.classid
+    WHEN 'pg_attrdef'::regclass THEN (SELECT c.relnamespace FROM pg_attrdef a JOIN pg_class c ON c.oid = a.adrelid WHERE a.oid = deps.objid)
+    WHEN 'pg_trigger'::regclass THEN (SELECT c.relnamespace FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid WHERE g.oid = deps.objid)
+    WHEN 'pg_policy'::regclass THEN (SELECT c.relnamespace FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid WHERE p.oid = deps.objid)
+    WHEN 'pg_rewrite'::regclass THEN (SELECT c.relnamespace FROM pg_rewrite r JOIN pg_class c ON c.oid = r.ev_class WHERE r.oid = deps.objid)
+    WHEN 'pg_constraint'::regclass THEN (SELECT COALESCE(c.relnamespace, y.typnamespace) FROM pg_constraint k
+      LEFT JOIN pg_class c ON c.oid = k.conrelid LEFT JOIN pg_type y ON y.oid = k.contypid WHERE k.oid = deps.objid)
+  END) = (SELECT oid FROM target), false) AS in_target,
+  (deps.classid = 'pg_class'::regclass AND (deps.objid IN (SELECT oid FROM toast)
+      OR EXISTS (SELECT 1 FROM pg_index x WHERE x.indexrelid = deps.objid AND x.indrelid IN (SELECT oid FROM toast))))
+    OR (deps.classid = 'pg_type'::regclass AND EXISTS (SELECT 1 FROM pg_type y WHERE y.oid = deps.objid AND y.typrelid IN (SELECT oid FROM toast)))
+    AS toast_of_target
+FROM deps CROSS JOIN LATERAL pg_identify_object(deps.classid, deps.objid, deps.objsubid) i
+ORDER BY i.identity`;
+
+export interface SchemaDependent {
+  catalog: string;
+  type: string;
+  schema: string | null;
+  identity: string;
+  inTarget: boolean;
+  toastOfTarget: boolean;
+}
+
+/** The objects a CASCADE drop of `name` could reach, an over-approximation (read-only). */
+export async function schemaDependents(querier: Querier, name: string): Promise<SchemaDependent[]> {
+  return (await querier.query(SCHEMA_DEPENDENTS_SQL, [name])).rows.map((row) => ({
+    catalog: String(row['catalog']),
+    type: String(row['type']),
+    schema: row['schema'] === null || row['schema'] === undefined ? null : String(row['schema']),
+    identity: String(row['identity']),
+    inTarget: row['in_target'] === true,
+    toastOfTarget: row['toast_of_target'] === true,
+  }));
+}
+
+/**
+ * The only destructive operation: `DROP SCHEMA <name> CASCADE` for a run schema owned by
+ * dayflow_test, on the lock session, after the mode, identity, name, lock and owner checks and
+ * the dependency check (a DependencyError when CASCADE could reach anything outside the schema).
  * Returns false when the schema does not exist.
  */
 export async function dropTestSchema(session: LockSession, name: string, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
@@ -581,17 +681,63 @@ export async function dropTestSchema(session: LockSession, name: string, env: No
   requireMode(session.mode, env);
   if (!verifiedTokens.has(session.token)) throw new SafetyError('dropTestSchema needs a verified dayflow_test identity.');
   assertDroppableName(name);
-  await session.assertHeld();
-  const owner = (await session.connection.query('SELECT pg_get_userbyid(nspowner) AS owner FROM pg_namespace WHERE nspname = $1', [name])).rows[0];
-  if (owner === undefined) return false;
-  if (owner['owner'] !== TEST_ROLE) throw new SafetyError(`Refusing to drop schema "${name}": it is not owned by dayflow_test.`);
-  const sql = (await session.connection.query("SELECT format('DROP SCHEMA %I CASCADE', $1::text) AS sql", [name])).rows[0]?.['sql'];
-  if (sql !== `DROP SCHEMA ${name} CASCADE`) throw new SafetyError(`Refusing to drop schema "${name}": unexpected statement.`);
-  await session.connection.query(sql);
-  return true;
+  const connection = session.connection;
+  // One transaction for all-or-nothing rollback: any failed check or error rolls everything back.
+  // It is not a single catalog snapshot (READ COMMITTED: each statement sees the latest committed
+  // catalog). Residual window: a dependency that a concurrent superuser (or dayflow_test itself) adds
+  // between the dependency check and the DROP inside this transaction is not seen.
+  await connection.query('BEGIN');
+  try {
+    await session.assertHeld();
+    const owner = (await connection.query('SELECT pg_get_userbyid(nspowner) AS owner FROM pg_namespace WHERE nspname = $1', [name])).rows[0];
+    if (owner === undefined) {
+      await connection.query('ROLLBACK');
+      return false;
+    }
+    if (owner['owner'] !== TEST_ROLE) throw new SafetyError(`Refusing to drop schema "${name}": it is not owned by dayflow_test.`);
+    const sql = (await connection.query("SELECT format('DROP SCHEMA %I CASCADE', $1::text) AS sql", [name])).rows[0]?.['sql'];
+    if (sql !== `DROP SCHEMA ${name} CASCADE`) throw new SafetyError(`Refusing to drop schema "${name}": unexpected statement.`);
+    const outside = (await schemaDependents(connection, name)).filter((dependent) => !dependent.inTarget && !dependent.toastOfTarget);
+    if (outside.length > 0) throw new DependencyError(name, outside.map((dependent) => `${dependent.type} ${dependent.identity}`));
+    await connection.query(sql);
+    await connection.query('COMMIT');
+    return true;
+  } catch (error) {
+    await connection.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  }
 }
 
-/** Drops every leftover dft_ schema owned by dayflow_test except `keep`; runs under the lock. */
+/**
+ * Drops `names` in repeated passes, so that a schema blocked by another one that depends on it is
+ * dropped once that one is gone. Stops when a pass drops nothing; if a schema is then still
+ * blocked by a dependency, it fails closed with that diagnostic and drops nothing more.
+ */
+export async function dropTestSchemas(session: LockSession, names: readonly string[], env: NodeJS.ProcessEnv = process.env): Promise<string[]> {
+  const dropped: string[] = [];
+  let remaining = [...names];
+  for (;;) {
+    const blocked: DependencyError[] = [];
+    const next: string[] = [];
+    for (const name of remaining) {
+      try {
+        if (await dropTestSchema(session, name, env)) dropped.push(name);
+      } catch (error) {
+        if (!(error instanceof DependencyError)) throw error;
+        blocked.push(error);
+        next.push(name);
+      }
+    }
+    if (blocked.length === 0) return dropped;
+    if (next.length === remaining.length) throw blocked[0];
+    remaining = next;
+  }
+}
+
+/**
+ * Drops every leftover run schema (RUN_SCHEMA_PATTERN) owned by dayflow_test except `keep`, under
+ * the lock. Other dft_ names (dft_backup, …) are never dropped; they are returned in `skipped`.
+ */
 export async function recoverStaleSchemas(
   session: LockSession,
   keep: ReadonlySet<string> = new Set(),
@@ -604,18 +750,15 @@ export async function recoverStaleSchemas(
       [TEST_ROLE],
     )
   ).rows;
-  const dropped: string[] = [];
+  const eligible: string[] = [];
   const skipped: string[] = [];
   for (const row of rows) {
     const name = String(row['name']);
     if (keep.has(name)) continue;
-    if (!STALE_SCHEMA_PATTERN.test(name)) {
-      skipped.push(name);
-      continue;
-    }
-    if (await dropTestSchema(session, name, env)) dropped.push(name);
+    if (RUN_SCHEMA_PATTERN.test(name)) eligible.push(name);
+    else skipped.push(name);
   }
-  return { dropped, skipped };
+  return { dropped: await dropTestSchemas(session, eligible, env), skipped };
 }
 
 export const PUBLIC_OBJECTS_SQL = `

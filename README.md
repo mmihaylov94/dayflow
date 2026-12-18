@@ -127,7 +127,7 @@ It runs the same suite that CI runs, against `dayflow_test` only (migrations, id
 
 - The mode is explicit (this command), `TEST_DATABASE_URL` is required, and `DATABASE_URL` is never a fallback.
 - The URL names the database `dayflow_test` and the role `dayflow_test`, and SQL confirms the connected database and role and PostgreSQL 18 before anything is created. A target equal to, or on the same host, port and database as, the development one is refused.
-- Each run works only in its own `dft_` schemas inside `dayflow_test`, and the only destructive statement drops a verified `dft_` schema owned by `dayflow_test`. The development database is never touched, and no third database is created.
+- Each run works only in its own generated run schemas (`dft_<12 characters>_m`, `_f` or `_x<n>`) inside `dayflow_test`, and tests change only those schemas. The only schema drop, and the only cleanup, drops such a schema owned by `dayflow_test`, after checking that nothing outside it depends on it or owns one of its objects; other `dft_` schemas, such as `dft_backup`, are never dropped. The development database is never touched, and no third database is created.
 - A PostgreSQL advisory lock stops two runs, also from different worktrees, from interfering; a second run waits for it.
 - Readiness failure is simulated with a local TCP proxy; the server is never stopped.
 - Errors and Prisma output are redacted: no URL, host, port, password or foreign user name is printed.
