@@ -250,7 +250,7 @@ jobs:
 
       - name: Run the integration tests (Testcontainers, PostgreSQL 18)
         shell: bash
-        run: pnpm --dir apps/backend run test:integration
+        run: pnpm --dir apps/backend run test:integration:container
 
   local-stack:
     name: Local stack smoke

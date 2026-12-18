@@ -5,16 +5,18 @@
 # Usage: bash .github/ci/local-stack-smoke.sh   (from any directory; needs Docker with Compose v2,
 #        curl, and an installed workspace: pnpm install --frozen-lockfile)
 #
-# 1. docker compose up -d --wait; copy apps/backend/.env.example to .env; db:migrate; build;
-#    start the backend in the background.
-# 2. Expect /health/live 200 and /health/ready 200, and Mailpit /readyz 200.
+# 1. docker compose up -d --wait; DATABASE_URL comes from
+#    `node tools/infra/check-local.ts --compose-database-url` (built from compose.yaml, captured
+#    without echoing it) and is exported, so db:migrate, build and start use it. No .env is
+#    created or read: the script refuses to run when apps/backend/.env exists.
+# 2. Start the backend in the background; expect /health/live 200 and /health/ready 200, and
+#    Mailpit /readyz 200.
 # 3. Stop postgres; expect /health/ready 503 with application/problem+json.
-# 4. Canary: the backend log must not contain the DATABASE_URL password, read from
-#    apps/backend/.env.example (no literal here). The redaction unit tests are the evidence.
+# 4. Canary: the backend log must not contain the password from that URL (no literal here). The
+#    redaction unit tests are the evidence.
 # The exit trap stops the backend, prints the last 100 lines of the backend log (on failure only),
-# prints `docker compose logs`, runs `down -v` and removes the apps/backend/.env it created. It
-# deletes the stack's volume, so it refuses to run unless CI=true, and it never overwrites an
-# existing apps/backend/.env.
+# prints `docker compose logs` and runs `down -v`. It deletes the stack's volume, so the script
+# refuses to run unless CI=true.
 set -euo pipefail
 
 if [[ "${CI:-}" != true ]]; then
@@ -26,29 +28,28 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
 
 compose=(docker compose -f infrastructure/local/compose.yaml)
-env_example=apps/backend/.env.example
 backend_url=http://127.0.0.1:3000
 mailpit_url=http://127.0.0.1:8025
 
 if [[ -e apps/backend/.env ]]; then
-  echo 'local-stack-smoke: apps/backend/.env already exists; refusing to overwrite it.' >&2
+  # db:migrate and start would also read it; the smoke must use only the Compose database.
+  echo 'local-stack-smoke: apps/backend/.env exists; refusing to run (it must not be read).' >&2
   exit 2
 fi
 
-# The password is taken from the documented example, never written here.
-database_url="$(sed -n 's/^DATABASE_URL=//p' "$env_example" | tr -d '\r')"
-userinfo="${database_url#*://}"
-userinfo="${userinfo%%@*}"
-password="${userinfo#*:}"
-if [[ -z "$database_url" || "$userinfo" == "$database_url" || "$password" == "$userinfo" || -z "$password" ]]; then
-  echo "local-stack-smoke: could not read the DATABASE_URL password from $env_example." >&2
+# The Compose database URL, built from compose.yaml; never echoed. Exported, so db:migrate, build
+# and start use it; the backend's defaults (127.0.0.1:3000) apply to HOST and PORT.
+database_url="$(node tools/infra/check-local.ts --compose-database-url)"
+export DATABASE_URL="$database_url"
+password="$(node -e 'process.stdout.write(decodeURIComponent(new URL(process.env.DATABASE_URL).password))')"
+if [[ -z "$password" ]]; then
+  echo 'local-stack-smoke: the Compose database URL has no password.' >&2
   exit 1
 fi
 
 work="$(mktemp -d)"
 backend_log="$work/backend.log"
 backend_pid=''
-created_env=false
 
 cleanup() {
   local status=$?
@@ -67,8 +68,6 @@ cleanup() {
   "${compose[@]}" logs --no-color --timestamps
   echo '== docker compose down -v'
   "${compose[@]}" down -v --remove-orphans
-  # Only the .env this script copied; a pre-existing file makes the script stop before copying.
-  if [[ "$created_env" == true ]]; then rm -f apps/backend/.env; fi
   rm -rf "$work"
   exit "$status"
 }
@@ -106,10 +105,6 @@ expect_status() {
 echo '== docker compose up -d --wait'
 "${compose[@]}" up -d --wait
 
-echo "== cp $env_example apps/backend/.env"
-cp "$env_example" apps/backend/.env
-created_env=true
-
 echo '== pnpm --dir apps/backend run db:migrate'
 pnpm --dir apps/backend run db:migrate
 
@@ -132,7 +127,7 @@ grep -q -E '"code"[[:space:]]*:[[:space:]]*"not_ready"' "$work/body" || fail 'th
 
 # Canary only: redaction is proven by the backend's unit tests.
 if grep -q -F -- "$password" "$backend_log"; then
-  fail 'the backend log contains the DATABASE_URL password from .env.example'
+  fail 'the backend log contains the DATABASE_URL password'
 fi
 echo 'ok: the backend log does not contain the DATABASE_URL password (canary)'
 

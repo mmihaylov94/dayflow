@@ -33,7 +33,7 @@ dayflow/
 │   ├── boundaries/          boundary check between applications (V3-02)
 │   └── infra/               static checks of the local stack definition (V3-03)
 ├── infrastructure/
-│   ├── local/               Docker Compose: PostgreSQL 18 and Mailpit (V3-03)
+│   ├── local/               optional Docker Compose stack: PostgreSQL 18 and Mailpit, used by CI (V3-03)
 │   └── production/          production definitions for the chosen host (V3-18, planned)
 ├── docs/                    authoritative product-wide documentation
 ├── .github/
@@ -58,7 +58,7 @@ dayflow/
 | `.github/ci` | Exists (V3-02). CI helper scripts and their tests ([section 7](#7-continuous-integration)). |
 | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.node-version` | Exist (V3-02). The private workspace root and the Node pin. |
 | `tools/infra` | Exists (V3-03). The checker for `infrastructure/local/compose.yaml` and its tests; workspace tooling like `tools/boundaries`. |
-| `infrastructure/local` | Exists (V3-03). Compose file and README for PostgreSQL 18 and Mailpit; development only. |
+| `infrastructure/local` | Exists (V3-03). An optional Compose stack (PostgreSQL 18 and Mailpit) and its README. CI's Local stack smoke runs it, and a machine with Docker can use it for isolated development; the primary local database is an external PostgreSQL 18 server ([ARCHITECTURE](ARCHITECTURE.md#local-development)). Never deployed. |
 | `infrastructure/production` | Created by V3-18. |
 | `apps/web` | Planned for v5. Not created in v3. |
 | `apps/mcp` | Planned for v4. Not created in v3. |
@@ -79,7 +79,7 @@ dayflow/
 Rules:
 
 - **No imports between application internals** (D-161). Applications share only through `packages/*`. A boundary check enforces this in CI (P-55, AC-MR3).
-- **Only the backend accesses PostgreSQL** (D-161). Only `apps/backend` holds PostgreSQL drivers or credentials (AC-MR4); other applications reach data through the API. The boundary check enforces it (section 4). `infrastructure/local` defines the local database and repeats its credentials: the user `dayflow`, the password `dayflow-local-only` and the database `dayflow` are non-secret placeholders that are never deployed, so this is the interpretation of AC-MR4 and AC-BE4 for the local stack.
+- **Only the backend accesses PostgreSQL** (D-161). Only `apps/backend` holds PostgreSQL drivers or credentials (AC-MR4); other applications reach data through the API. The boundary check enforces it (section 4). `infrastructure/local` defines the optional Compose database for CI and isolated work: its user `dayflow`, password `dayflow-local-only` and database `dayflow` are non-secret placeholders that are never deployed, so this is the interpretation of AC-MR4 and AC-BE4 for that stack. The primary local database is the owner's external PostgreSQL 18 server (D-169), reached only through the git-ignored `apps/backend/.env`; `apps/backend/.env.example` holds placeholders only.
 - **Independent applications** (D-161). Each application has its own dependencies, tests, configuration, deployment and release version. Nothing at the root contains application logic.
 - **Guidance per application** (D-162). Each application has its own `AGENTS.md` (with a `CLAUDE.md` pointer) for its commands and conventions; the root `AGENTS.md` keeps product-wide scope and rules.
 
@@ -153,14 +153,14 @@ Prefixes match whole path segments (`apps/mobile/` matches `apps/mobile/x`, neve
 | `workspace` | Workspace checks | Backend CI | When selected |
 | `contracts` | Contract checks | Backend CI | When selected |
 | `backend-app` | Backend lint, build and tests | Backend CI | When selected (V3-03) |
-| `backend-integration` | Backend integration tests | Backend CI | When selected (V3-03; Docker) |
-| `local-stack` | Local stack smoke | Backend CI | When selected (V3-03; Docker) |
+| `backend-integration` | Backend integration tests | Backend CI | When selected (V3-03; Testcontainers, so Docker on the runner) |
+| `local-stack` | Local stack smoke | Backend CI | When selected (V3-03; Compose, so Docker on the runner) |
 | `gate` | **Backend checks** | Backend CI | Always; runs the quick CI script self-test, then `gate.sh` |
 
 Naming note: the CI job `backend-lint` (**Backend workflow lint**, actionlint) is not the Kordrun command `backend-lint` (ESLint over `apps/backend`).
 
 - **Shared contracts.** `packages/contracts` is in both maps, so a contract change runs the backend jobs and the whole Android build with every host test (AC-MR7). No Android test reads the contract examples yet. `.gitattributes` is in the Android map because the backup fixtures depend on its `-text` rule.
-- **Backend jobs.** V3-02 delivered `workspace` (frozen-lockfile install and the boundary check) and `contracts` (`pnpm --dir packages/contracts run check`). V3-03 added `backend-app` (backend lint, typecheck, build, and the unit and contract tests, which need no database), `backend-integration` (the Testcontainers tests on PostgreSQL 18.7, using the runner's Docker) and `local-stack` (`infra:validate --require-docker`, then `.github/ci/local-stack-smoke.sh` with Compose, migrations, both probes and Mailpit). All use `pnpm/action-setup` (reads `packageManager`) and `actions/setup-node` with `.node-version`, none caches dependencies and none uses secrets. The gate's `needs` and `--conditional` list include every job. The [CI guide](CI.md) describes each job and the smoke script's limits.
+- **Backend jobs.** V3-02 delivered `workspace` (frozen-lockfile install and the boundary check) and `contracts` (`pnpm --dir packages/contracts run check`). V3-03 added `backend-app` (backend lint, typecheck, build, and the unit and contract tests, which need no database), `backend-integration` (`test:integration:container`: the shared integration suite plus the production-layout tests on a Testcontainers PostgreSQL 18.7, using the runner's Docker; locally the same suite runs with `test:integration:external` against the owner's `dayflow_test` database, with no Docker) and `local-stack` (`infra:validate --require-docker`, then `.github/ci/local-stack-smoke.sh`, which takes its database URL from `check-local.ts --compose-database-url` and runs Compose, migrations, both probes and Mailpit). All use `pnpm/action-setup` (reads `packageManager`) and `actions/setup-node` with `.node-version`, none caches dependencies and none uses secrets. The gate's `needs` and `--conditional` list include every job. The [CI guide](CI.md) describes each job and the smoke script's limits.
 - **Android job.** Its build steps are unchanged (Java 21, the Gradle wrapper build, the Room schema check, reports); V3-02 adds a `mobile-boundary.sh` step. It uses no Node or pnpm (AC-MR1).
 - **Lint jobs.** Each workflow has a conditional workflow-lint job. It downloads actionlint 1.7.12, verifies its SHA-256 and lints the workflow's own file (with shellcheck and pyflakes off, so results do not depend on runner-image tools), then runs `.github/ci/tests/run.sh`: simulated cases covering the selection maps, the guard, the gate matrix, structural checks of both workflows and the boundary cases. The gate job also runs the quick self-test (`run.sh --quick`) before `gate.sh`, so a broken gate script fails its own check.
 - **Checkouts.** The `changes`, lint and gate jobs check out `github.sha` (the merge ref for pull requests) so the scripts match the workflow files that run. Build jobs (`android`, `workspace`, `contracts`, `backend-app`, `backend-integration`, `local-stack`) check out the pull request head SHA, or `github.sha` for pushes and manual runs, so results correspond to the proposed commit.
@@ -174,7 +174,7 @@ Naming note: the CI job `backend-lint` (**Backend workflow lint**, actionlint) i
 
 ## 8. Deployment
 
-The backend's production requirements (one container image, TLS, managed PostgreSQL with point-in-time recovery, migrations as a release step, secrets, health checks, monitoring) are specified in [Production requirements](ARCHITECTURE.md#production-requirements) and delivered by [V3-18](V3_TASKS.md#v3-18--production-infrastructure) into `infrastructure/production`. `infrastructure/local` is for development only and is never deployed. The mobile app has no deployment pipeline in v3 ([section 6](#6-versioning-and-releases)).
+The backend's production requirements (one container image, TLS, managed PostgreSQL with point-in-time recovery, migrations as a release step, secrets, health checks, monitoring) are specified in [Production requirements](ARCHITECTURE.md#production-requirements) and delivered by [V3-18](V3_TASKS.md#v3-18--production-infrastructure) into `infrastructure/production`. `infrastructure/local` is an optional development and CI stack and is never deployed. The mobile app has no deployment pipeline in v3 ([section 6](#6-versioning-and-releases)).
 
 ## 9. Kordrun
 
@@ -182,12 +182,12 @@ Proposal P-89, approved by the owner on 2026-12-17 without modifications; the V3
 
 - **One project** (D-162). One `kordrun.config.json` at the root and the central audit (`audit.storage` `central`). There is no per-application configuration.
 - **The creating task adds the wiring.** The task that creates an application adds its commands, verification rules, `docs` entries, exclusive groups and `apps/<app>/AGENTS.md` with a `CLAUDE.md` pointer, in the same PR. The root `AGENTS.md` keeps product-wide scope.
-- **Exclusive groups.** `gradle` exists today; V3-02 added `pnpm`, shared by `pnpm-install`, `contracts-lint` and `boundaries-check`; V3-03 added `docker` for commands that start containers (`backend-test-integration`).
+- **Exclusive groups.** `gradle` exists today; V3-02 added `pnpm`, shared by `pnpm-install`, `contracts-lint` and `boundaries-check`. V3-03 first added a `docker` group for the container integration command; follow-up F001 removed it, because no Kordrun command starts containers locally (CI runs Testcontainers and Compose), and `backend-test` and `backend-test-integration` now share `pnpm` because both write `dist-test`. A later task that adds a command starting containers adds the group again.
 
 | Task | Kordrun changes |
 | --- | --- |
 | V3-02 (delivered) | Exclusive group `pnpm` shared by `pnpm-install`, `contracts-lint` and `boundaries-check`. Commands `pnpm-install` (`pnpm install --frozen-lockfile`), `contracts-lint` (`pnpm run check` in `packages/contracts`), `boundaries-check` (`pnpm run boundaries:check`) and `ci-lint` (`node .github/ci/lint.mjs`: actionlint through `go run` at v1.7.12 plus the CI script tests; needs Go and, on Windows, Git Bash). Rules `contracts` = `contracts-lint` + `android-host-tests`, `workspace` and `ci-workflows`. `ci.required_checks` = Android checks and Backend checks. `docs` entries for V3_SPEC, V3_TASKS, MONOREPO, SYNC_PROTOCOL and AUTHENTICATION; ROADMAP entry reworded beyond milestone v1.1. Mobile guidance moved to `apps/mobile/AGENTS.md` (with a `CLAUDE.md` pointer); the root `AGENTS.md` keeps the product-wide rules. |
-| V3-03 (delivered) | Commands `backend-lint` (ESLint), `backend-typecheck`, `backend-test`, `backend-test-integration` (exclusive group `docker`), `backend-build`, `infra-local-validate`. Rules `backend` and `infrastructure` (covers `infrastructure/` and `tools/infra/`); the `workspace` rule mentions `tools/infra`; manual acceptance `local-stack`. `docs` entries and `apps/backend/AGENTS.md` with a `CLAUDE.md` pointer. |
+| V3-03 (delivered) | Commands `backend-lint` (ESLint), `backend-typecheck`, `backend-test`, `backend-test-integration` (`pnpm run test:integration:external` in `apps/backend`, group `pnpm`; it fails, never skips, away from the owner's network), `backend-build`, `infra-local-validate` (the Docker step is skipped locally). Rules `backend` and `infrastructure` (covers `infrastructure/` and `tools/infra/`); the `workspace` rule mentions `tools/infra`; manual acceptances `local-stack` (the evidence is the CI Local stack smoke job; running the Compose stack locally is optional) and, from F001, `dev-database-after-merge` (after a merge, from `main`, migrate the `dayflow` development database and probe the backend; procedure in `apps/backend/AGENTS.md`). `docs` entries and `apps/backend/AGENTS.md` with a `CLAUDE.md` pointer. |
 | V3-10 | The Gradle command names updated for the `everyday` and `dev` flavors. |
 | V3-18 | Command `infra-validate`. |
 

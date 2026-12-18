@@ -1,6 +1,6 @@
 # apps/backend agent guidance
 
-Read the root [AGENTS.md](../../AGENTS.md) for product-wide rules, [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) (backend sections, P-57 to P-63) for the design, and [packages/contracts](../../packages/contracts/README.md) for the API contract. The local database stack and its commands are in [infrastructure/local/README.md](../../infrastructure/local/README.md).
+Read the root [AGENTS.md](../../AGENTS.md) for product-wide rules, [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) (backend sections, P-57 to P-63) for the design, and [packages/contracts](../../packages/contracts/README.md) for the API contract. Local development uses the owner's external PostgreSQL 18 server, without Docker (P-62 as revised in V3-03 F001): see [Databases](#databases) below, which is the only home of the development-database procedure. The optional Compose stack, used by CI, is in [infrastructure/local/README.md](../../infrastructure/local/README.md).
 
 ## What is here
 
@@ -24,14 +24,17 @@ Run `pnpm install --frozen-lockfile` at the repository root first (Kordrun `pnpm
 | `typecheck` | `generate`, then `tsc --noEmit` over source, tests, scripts and `prisma.config.ts`. |
 | `build` | `generate`, then `tsc -p tsconfig.build.json` into `dist/`. |
 | `test` | `build`, then compiles the tests into `dist-test/` and runs the unit and contract tests with `node --test`. No database or Docker. |
-| `test:integration` | Testcontainers PostgreSQL 18 (`test/support/postgres.ts`): migrations, fresh-versus-migrated schema, drift, row locks, readiness. **Needs Docker**; CI runs it in "Backend integration tests". |
+| `test:integration:external` | `node scripts/integration.ts external`: the integration suite against the `dayflow_test` database on the external server (`TEST_DATABASE_URL`). No Docker. Kordrun `backend-test-integration`. |
+| `test:integration:container` | `node scripts/integration.ts container`: the same suite plus the production-layout tests (`container-public.test.ts`) against a Testcontainers PostgreSQL 18 (`test/support/postgres.ts`). **Needs Docker**; CI runs it in "Backend integration tests". |
 | `db:migrate` | `prisma migrate deploy` with `node --env-file-if-exists=.env`: `DATABASE_URL` comes from the environment, else from `.env`. |
+| `db:status` | `prisma migrate status`, with `DATABASE_URL` as for `db:migrate`. |
+| `db:check` | `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`: exit 0 when the database matches `schema.prisma`, 2 on drift. No shadow database. |
 | `start` | `node --env-file-if-exists=.env dist/main.js` (run `build` first). |
 
 ## Conventions
 
 - **ESM.** Relative imports end in `.js` (`./health.service.js`); `"type": "module"` and `module: nodenext`. Decorators use `experimentalDecorators` and `emitDecoratorMetadata`, so a class-typed constructor parameter is injected without `@Inject`; tokens (config, logger, Prisma client) need `@Inject(TOKEN)`, and a type-only import (`import type`) is enough for their parameter types.
-- **Exact pins.** Every dependency has an exact version at least one day old (`minimumReleaseAge` in `pnpm-workspace.yaml`); a build script needs an `allowBuilds` decision there with a reason.
+- **Exact pins.** Every dependency has an exact version at least one day old (`minimumReleaseAge` in `pnpm-workspace.yaml`); a build script needs an `allowBuilds` decision there with a reason. `pg` and `@types/pg` (8.23.1) are devDependencies for the integration harness's dedicated lock and catalog connections; they are the versions `@prisma/adapter-pg` already resolves, so the dependency graph did not grow. Keep them equal to what the adapter resolves.
 - **TypeScript side by side.** `@typescript/native` is TypeScript 7.0.2 and provides `tsc`; the name `typescript` is aliased to `@typescript/typescript6` (the TypeScript 6 API) because typescript-eslint 8 cannot load TypeScript 7, which ships no compiler API. The alias follows "Running Side-by-Side with TypeScript 6.0" in the TypeScript 7.0 announcement (https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0). Do not add another tool that needs the compiler API without saying so; replace the alias when typescript-eslint supports TypeScript 7.
 - **Routes.** Every API route is under `/v1`. Only the two probes are excluded (`UNPREFIXED_ROUTES`), because they are infrastructure endpoints. Every route must be documented in `packages/contracts/openapi/openapi.yaml`; the contract tests fail otherwise. Change the contract first.
 - **Generated types (P-56).** Deferred to V3-04: generators such as openapi-typescript need the TypeScript 6 compiler API and another `@redocly/openapi-core` major. Until then the contract tests are the guard against divergence, and request validation from the document starts with the first operation that takes input.
@@ -39,4 +42,64 @@ Run `pnpm install --frozen-lockfile` at the repository root first (Kordrun `pnpm
 - **Logging and redaction (AC-BE4).** Log through pino (the `LOGGER` token or `req.log`). Never log request or response bodies, the configuration or `DATABASE_URL`. The access log writes only the request headers in `LOGGED_REQUEST_HEADERS` (an allow-list: `host`, `user-agent`, `content-type`, `content-length`, `accept`, `x-request-id`), redacts the response `set-cookie` header, and strips query strings. The logger redacts the keys in `REDACTED_KEYS` at the top level and one level deep, and masks e-mail addresses and PostgreSQL URL credentials in every line. Add a key to `REDACTED_KEYS` rather than relying on masking. Redacting `code` (e-mail verification and OAuth codes) also hides `err.code` of logged errors, such as `ECONNREFUSED` or a Prisma `P1001`; this is deliberate, because a secret code must never be logged, so log the error `name` or a mapped reason instead when the code matters for diagnosis.
 - **Forward-only migrations.** Never edit, rename or delete a committed migration; never run `prisma migrate dev` or `prisma migrate reset` against a shared database. To add a migration: change `schema.prisma`; create `prisma/migrations/<UTC yyyymmddhhmmss>_<name>/migration.sql`, for example from `prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --script` (needs a shadow database) or by hand; follow expand and contract; then append `<sha256>  <directory>` to `prisma/migrations/checksums.txt` (the unit test prints the line to add). Migration files keep LF line endings (`.gitattributes`). A clone checked out with CRLF before `apps/backend/.gitattributes` existed fails the checksum test; with no uncommitted migration, re-check out the migrations from the repository root: `rm -rf apps/backend/prisma/migrations && git checkout -- apps/backend/prisma/migrations`.
 - **Boundaries.** This application holds the PostgreSQL drivers and credentials (D-161). Never write another application's path or package name in this directory; `pnpm run boundaries:check` at the root enforces it.
-- **Tests.** `node:test` on compiled tests. Start the app with `test/support/app.ts` (`startApp`, which calls `configureApp`). Test-only controllers live in `test/support/test-only.module.ts`, never in `AppModule`. Route discovery (`test/support/routes.ts`, used by the route-table and contract tests) reads only each controller's own prototype methods and the global prefix rules; it ignores inherited handler methods and `RouterModule` path prefixes, so V3-04 must extend it before using either. Integration tests need Docker and run commands such as `pg_dump` inside the container, never on the host.
+- **Tests.** `node:test` on compiled tests. Start the app with `test/support/app.ts` (`startApp`, which calls `configureApp`). Test-only controllers live in `test/support/test-only.module.ts`, never in `AppModule`. Route discovery (`test/support/routes.ts`, used by the route-table and contract tests) reads only each controller's own prototype methods and the global prefix rules; it ignores inherited handler methods and `RouterModule` path prefixes, so V3-04 must extend it before using either. Integration tests go into the shared suite (`test/integration/suite.ts`), so both modes run them; see [Integration tests](#integration-tests).
+
+## Integration tests
+
+Two explicit modes run one suite, `defineDatabaseSuite` in `test/integration/suite.ts`. The mode is chosen by the command, never detected:
+
+- **External** (`pnpm run test:integration:external`, entry `external.test.ts`): the owner's PostgreSQL 18 server, database and role `dayflow_test`. This is the local command and the Kordrun `backend-test-integration` command.
+- **Container** (`pnpm run test:integration:container`, entries `container.test.ts` and `container-public.test.ts`): a throw-away Testcontainers PostgreSQL 18 with the same database and role names. CI only; it needs Docker. `container-public.test.ts` deploys into `public` and keeps the database-level `pg_dump` comparison (a separate `CREATE DATABASE`, `pg_dump` inside the container); it refuses any target that is not a container.
+
+`scripts/integration.ts` generates the client, compiles the tests and runs exactly that mode's entry files with `node --test --test-concurrency=1` and `DAYFLOW_INTEGRATION_MODE=<mode>`. Every entry point, and `dropTestSchema`, refuses to run when that variable does not match. **Test-only:** the runner's `--skip-build` flag (reuse `dist-test`) and the variable `DAYFLOW_INTEGRATION_CHECKOUT` (read the `.env` files of another checkout) exist for the runner's own unit test, which points them at a temporary directory; do not use them in normal runs.
+
+**Configuration.** `TEST_DATABASE_URL` is read from, in order: the environment; this checkout's `apps/backend/.env`; the main worktree's `apps/backend/.env` (`<parent of git rev-parse --git-common-dir>/apps/backend/.env`). From the main worktree only `TEST_DATABASE_URL` is used, plus the host, port, database and user of `DATABASE_URL` for the separation checks (its password is discarded), so a Kordrun worktree created with `git worktree add` needs no setup and never gets a usable `DATABASE_URL`. `DATABASE_URL` is never a fallback. Nothing is ever skipped: a missing or unsafe configuration, or an unreachable server, fails the run with a non-zero exit, so `backend-test-integration` fails when the machine is away from the owner's network.
+
+**Safety guards** (`test/support/database-target.ts`, unit-tested in `test/unit/database-target.test.ts` without a database):
+
+- URL rules before connecting: `postgres:`/`postgresql:`, database exactly `dayflow_test`, user exactly `dayflow_test`, never `dayflow`; query parameters only `sslmode`, `sslrootcert`, `uselibpqcompat`, `connect_timeout`, `application_name` (`schema`, `options`, `host`, `dbname` and anything else are refused); a host and a password (when there is one) of at least 3 characters, because the redactor does not replace shorter values.
+- Rejected when any `DATABASE_URL` seen is identical, names the same host, port and database, or uses the test database or role.
+- SQL identity before anything is created: `current_database()`, `current_user` and `session_user` are `dayflow_test`, and `server_version_num` is 18.x.
+- A cross-checkout session advisory lock (key `7311046538271117`, never Prisma's `72707369`) on a dedicated `pg.Client`. A busy lock is waited for up to 15 minutes (`DAYFLOW_INTEGRATION_LOCK_TIMEOUT_MS` changes it); the message names the lock, never the server. Before every DROP and before and after every Prisma CLI step the harness checks in `pg_locks` that its own backend still holds the lock, and fails closed when it does not; an `error` or `end` event on the held lock connection aborts the run (a lock-wait timeout is not reported as a lost lock). Residual window: if the lock is lost while a Prisma CLI child process runs, that one command still finishes against this run's schema in dayflow_test (which another run may meanwhile drop as a leftover) before the loss is noticed; the run then fails and drops nothing more. In external mode the Prisma CLI runs only against a URL whose `schema=` is a run schema.
+- Each run works in `dft_<12 characters>_m` (migrated, `prisma migrate deploy` with `?schema=`), `_f` (fresh, `prisma db push`, which neither runs `generate` nor touches `src/generated`) and one `_x<n>` scratch schema per drift mutation. `dropTestSchema` is the only destructive call: it needs the verified identity, the lock and a `dft_` name owned by `dayflow_test`, and runs `DROP SCHEMA … CASCADE` built by `format('%I')`. Leftovers of an interrupted run are dropped by the next run under the lock. `public` must stay empty before and after every step; otherwise the run stops and drops nothing.
+- Errors pass through a redactor first (no URL, host, IP, port, password or non-Dayflow user name), and Prisma CLI output is redacted before it reaches an assertion message. Child processes get only `DATABASE_URL` set to the run URL.
+
+**Comparison.** `test/support/catalog.ts` reads each schema on one connection in one read-only transaction with `SET LOCAL search_path`, so PostgreSQL prints names inside the schema unqualified; nothing is string-rewritten. Compared: relations (kind, persistence, replica identity, row security, `reloptions`, `relacl`, partitioning with `relispartition`, the partition bound and key, and `pg_inherits` parents); columns (order, type, not-null, identity, generated, storage, compression, `attacl`, collation, default); constraints; indexes (method, columns, operator classes, options, expressions, predicate, `reloptions`); sequences; enums; functions (with `proacl`); triggers; views; policies; rules; extensions; the schema's own `nspacl` and comment; comments (`pg_description`) on relations, columns, constraints, indexes, functions and types; and a catch-all list of every object by name and kind. ACLs name roles, not schemas, so nothing is rewritten; the schema itself is identified through the catalog. `_prisma_migrations` is left out only through dependency on its OID (comments included) and is checked separately. Column order is compared, as `pg_dump` did. The drift self-test proves that a dropped default, an added column, a dropped primary key, a changed timestamp precision, a column comment and a table storage parameter (`fillfactor`) are each reported by object name, and that `migrate diff --exit-code` returns 2 for the first four; Prisma's drift check ignores comments and storage parameters. The container-only `public` comparison leaves out the schema row, because the ACL and comment of `public` come with every database. With one migration the fresh-versus-migrated comparison is a harness; it becomes meaningful from the second migration.
+
+**Readiness.** The app reaches the database through a local TCP proxy (`startTcpProxy`); the test cuts it (503 `not_ready`, checked against the contract) and restores it (200 again). The server is never stopped. A URL with `sslmode=verify-full` would not pass the proxy's host-name check.
+
+**TLS.** node-postgres, used by the app and the harness, encrypts only when the URL asks for it; a URL without `sslmode` connects unencrypted even when the server offers TLS (`psql` defaults to `sslmode=prefer` and does encrypt). Add `?sslmode=require&uselibpqcompat=true` to both URLs. This is tested: a full external integration run with these parameters passed (Prisma CLI, the Prisma adapter and the readiness proxy) and node-postgres negotiated TLS 1.3.
+
+**`public` in `dayflow_test` is not empty.** The run stops and lists the objects. Inspect them, then, if they are test artifacts, drop them as `dayflow_test` in `dayflow_test` only, never in `dayflow`:
+
+```bat
+"C:\Program Files\PostgreSQL\18\bin\psql.exe" -h <host> -p 5432 -U dayflow_test -d dayflow_test -c "\dt+ public.*"
+"C:\Program Files\PostgreSQL\18\bin\psql.exe" -h <host> -p 5432 -U dayflow_test -d dayflow_test -c "DROP TABLE IF EXISTS public.accounts, public._prisma_migrations CASCADE"
+```
+
+## Databases
+
+The external server holds exactly two databases, each owned by a role of the same name with no SUPERUSER, CREATEDB or CREATEROLE: `dayflow` (persistent development) and `dayflow_test` (integration tests only). `DATABASE_URL` names `dayflow`, `TEST_DATABASE_URL` names `dayflow_test`; both live only in the git-ignored `apps/backend/.env` of the main checkout (placeholders in `.env.example`). There is no local mail capture until the authentication task; Mailpit runs only with the optional Compose stack and in CI.
+
+**Development database after a migration merges** (Kordrun manual acceptance `dev-database-after-merge`). Never apply a migration from a task branch: before the merge, the evidence is the `dayflow_test` integration runs. After the merge, from the main checkout in Command Prompt:
+
+```bat
+git switch main
+git pull --ff-only
+pnpm install --frozen-lockfile
+pnpm --dir apps\backend run db:migrate
+pnpm --dir apps\backend run db:migrate
+pnpm --dir apps\backend run db:status
+pnpm --dir apps\backend run db:check
+pnpm --dir apps\backend run build
+start "dayflow-backend" /b pnpm --dir apps\backend run start
+curl -s -i http://127.0.0.1:3000/health/live
+curl -s -i http://127.0.0.1:3000/health/ready
+```
+
+The second `db:migrate` must report "No pending migrations to apply"; `db:status` must report the schema up to date and `db:check` must exit 0; both probes must answer 200. These steps insert no data. When saving evidence, replace the host and port in Prisma's output with `<host>` and `<port>`. To stop the backend started with `start /b`, find the process that listens on the port and end its tree:
+
+```bat
+netstat -ano | findstr :3000
+taskkill /PID <pid> /T /F
+```

@@ -38,12 +38,12 @@ Day-specific tasks can use title prefixes such as `[Mon]`. v1 has no separate da
 | [Agent guidance](AGENTS.md) | Product-wide scope and development conventions |
 | [Android agent guidance](apps/mobile/AGENTS.md) | Android architecture rules and verification for `apps/mobile` |
 | [Backend agent guidance](apps/backend/AGENTS.md) | Backend structure, commands, conventions, migrations and logging rules for `apps/backend` |
-| [Local stack](infrastructure/local/README.md) | Docker Compose with PostgreSQL 18 and Mailpit: start, migrate, run the backend, ports and checks |
+| [Optional Compose stack](infrastructure/local/README.md) | Docker Compose with PostgreSQL 18 and Mailpit for CI and optional isolated development; the primary local database workflow is in this README |
 | [Pull request CI](docs/CI.md) | Path-aware Android and Backend checks and the required merge checks |
 
 ## Technology direction
 
-Kotlin Multiplatform and Compose Multiplatform, initially targeting Android. From v3 the repository is a monorepo ([MONOREPO](docs/MONOREPO.md)): V3-02 added the pnpm workspace and `packages/contracts`, the shared OpenAPI contract (health endpoints, problem details and the request ID header so far). V3-03 added the TypeScript/NestJS backend with PostgreSQL 18 and Prisma in `apps/backend` (foundation only: no accounts or sync yet) and the local stack in `infrastructure/local`; later releases add MCP integration (v4) and a React web client (v5). `apps/mobile` is the only client application.
+Kotlin Multiplatform and Compose Multiplatform, initially targeting Android. From v3 the repository is a monorepo ([MONOREPO](docs/MONOREPO.md)): V3-02 added the pnpm workspace and `packages/contracts`, the shared OpenAPI contract (health endpoints, problem details and the request ID header so far). V3-03 added the TypeScript/NestJS backend with PostgreSQL 18 and Prisma in `apps/backend` (foundation only: no accounts or sync yet) and an optional Compose stack in `infrastructure/local` (local development uses an external PostgreSQL 18 server); later releases add MCP integration (v4) and a React web client (v5). `apps/mobile` is the only client application.
 
 iOS support is a future delivery target, not a current compatibility claim.
 
@@ -71,30 +71,88 @@ node .github/ci/lint.mjs                       # workflow lint and CI script tes
 
 ### Backend (`apps/backend`)
 
-After the install above, run the backend checks (none needs Docker except the integration tests):
+After the install above, run the backend checks. None needs Docker locally; the integration tests run against the external PostgreSQL 18 server described in [Local development database](#local-development-database-external-postgresql-18) below. These are Windows Command Prompt commands from the repository root:
 
-```sh
-pnpm --dir apps/backend run lint
-pnpm --dir apps/backend run typecheck
-pnpm --dir apps/backend run test               # unit and contract tests, no database
-pnpm --dir apps/backend run build
-pnpm --dir apps/backend run test:integration   # Testcontainers PostgreSQL 18; needs Docker
-pnpm run infra:validate                        # static checks of the local stack; docker compose config needs Docker
+```bat
+pnpm --dir apps\backend run lint
+pnpm --dir apps\backend run typecheck
+pnpm --dir apps\backend run test
+pnpm --dir apps\backend run build
+pnpm --dir apps\backend run test:integration:external
+pnpm run infra:validate
 ```
 
-### Local stack
+`test` runs the unit and contract tests and needs no database. `test:integration:external` needs the configuration below. `infra:validate` checks the optional Compose stack statically and, without Docker, prints `SKIPPED: docker compose config` and passes.
 
-Needs Docker with Docker Compose v2. From the repository root, start PostgreSQL 18 and Mailpit, copy the settings, migrate, build and start the backend on `127.0.0.1:3000`; then `curl http://127.0.0.1:3000/health/ready` answers 200:
+### Local development database (external PostgreSQL 18)
 
-```sh
-docker compose -f infrastructure/local/compose.yaml up -d --wait
-cp apps/backend/.env.example apps/backend/.env
-pnpm --dir apps/backend run db:migrate
-pnpm --dir apps/backend run build
-pnpm --dir apps/backend run start
+The primary local workflow uses an owner-hosted PostgreSQL server and no container runtime (P-62 as revised on 2026-12-18, [D-169](docs/DECISIONS.md)). CI uses Testcontainers and Docker Compose instead and needs none of this.
+
+**Server.** PostgreSQL **18** (the integration tests refuse any other major) with exactly two databases and two roles. The role `dayflow` owns the database `dayflow` (persistent development data) and the role `dayflow_test` owns the database `dayflow_test` (integration tests only, disposable). Neither role has SUPERUSER, CREATEDB or CREATEROLE, and the repository never asks for administrative credentials.
+
+**Minimum permissions.** Each role owns its database, which is all the backend and the tests need: the app and `prisma migrate deploy` use `dayflow`, and the tests create and drop their own `dft_` schemas in `dayflow_test`. A server administrator should also revoke CONNECT from PUBLIC on both databases, so that each role reaches only its own database (`dayflow_test` cannot open `dayflow`, and the reverse):
+
+```sql
+REVOKE CONNECT ON DATABASE dayflow FROM PUBLIC;
+REVOKE CONNECT ON DATABASE dayflow_test FROM PUBLIC;
 ```
 
-Ports, credentials, stopping and the checks are in [infrastructure/local/README.md](infrastructure/local/README.md). CI runs these commands in **Local stack smoke**; they were not run on the machine that built V3-03, which has no Docker.
+**Environment variables** (validated at startup; placeholders in `apps/backend/.env.example`, the real values only in the git-ignored `apps/backend/.env`):
+
+| Variable | Use |
+| --- | --- |
+| `DATABASE_URL` | Required. The `dayflow` development database: `db:migrate`, `db:status`, `db:check` and `start`. |
+| `TEST_DATABASE_URL` | Required for the integration tests. The `dayflow_test` database. Query parameters allowed: `sslmode`, `sslrootcert`, `uselibpqcompat`, `connect_timeout`, `application_name`. |
+| `HOST`, `PORT` | Optional. Default `127.0.0.1` and `3000`. |
+| `LOG_LEVEL` | Optional. Default `info`. |
+| `READINESS_TIMEOUT_MS` | Optional. Default `2000` (1 to 60000). |
+
+**Set up** (Command Prompt, repository root):
+
+```bat
+copy apps\backend\.env.example apps\backend\.env
+```
+
+Edit `apps\backend\.env`: replace `<host>` and `<password>` in both URLs. A copy left unedited fails fast. Never commit this file. A Kordrun task worktree needs no `.env` of its own: when `TEST_DATABASE_URL` is set neither in the environment nor in the worktree's `.env`, the tests read it from the main checkout's `apps\backend\.env`. Only the test URL is taken from there; `DATABASE_URL` is never inherited, so a worktree cannot start or migrate against the development database by accident.
+
+**First migration and start.** Apply migrations to the development database only from `main`, after a change that adds them has merged; never from a task branch (before the merge the evidence is the `dayflow_test` runs). The exact procedure, with the checks and how to stop the backend, is in [apps/backend/AGENTS.md](apps/backend/AGENTS.md#databases). Once migrated, `/health/live` and `/health/ready` on `127.0.0.1:3000` answer 200 while the database is reachable (`/health/ready` answers 503 `not_ready` otherwise).
+
+**Integration tests.**
+
+```bat
+pnpm --dir apps\backend run test:integration:external
+```
+
+It runs the same suite that CI runs, against `dayflow_test` only (migrations, idempotency, fresh versus migrated schema, drift detection, accounts, row locks, readiness and the contract checks). Safety guarantees, all checked before anything destructive happens and all failing closed:
+
+- The mode is explicit (this command), `TEST_DATABASE_URL` is required, and `DATABASE_URL` is never a fallback.
+- The URL names the database `dayflow_test` and the role `dayflow_test`, and SQL confirms the connected database and role and PostgreSQL 18 before anything is created. A target equal to, or on the same host, port and database as, the development one is refused.
+- Each run works only in its own `dft_` schemas inside `dayflow_test`, and the only destructive statement drops a verified `dft_` schema owned by `dayflow_test`. The development database is never touched, and no third database is created.
+- A PostgreSQL advisory lock stops two runs, also from different worktrees, from interfering; a second run waits for it.
+- Readiness failure is simulated with a local TCP proxy; the server is never stopped.
+- Errors and Prisma output are redacted: no URL, host, port, password or foreign user name is printed.
+
+**Troubleshooting.**
+
+- *Connectivity.* The PostgreSQL 18 client tools are at `"C:\Program Files\PostgreSQL\18\bin\psql.exe"`. Check a URL's host, port and role without printing the password, for example `"C:\Program Files\PostgreSQL\18\bin\psql.exe" -h <host> -p 5432 -U dayflow_test -d dayflow_test -c "select current_database(), current_user"`.
+- *SSL.* node-postgres, used by the app and the tests, connects without TLS unless the URL asks for it, even when the server offers TLS. Add `?sslmode=require&uselibpqcompat=true` to both URLs (`psql` defaults to `sslmode=prefer` and does encrypt). This is tested: a full external integration run passed 9 of 9 with that suffix, and node-postgres negotiated TLS 1.3. Without it the connection works but the session is not encrypted.
+- *A run waiting.* A run that pauses before it starts is waiting for the advisory lock, held by another integration run. It waits up to 15 minutes (`DAYFLOW_INTEGRATION_LOCK_TIMEOUT_MS` changes the limit). Wait for the other run, or end it.
+- *Away from the network.* The integration tests fail, they never skip, when the server is unreachable or the configuration is missing or unsafe, so `backend-test-integration` fails off the owner's network.
+- *A non-empty `public` schema in `dayflow_test`.* The run stops and lists the objects; the inspection and clean-up commands are in [apps/backend/AGENTS.md](apps/backend/AGENTS.md#integration-tests).
+
+**Local versus CI.**
+
+| | Local | CI (Backend checks) |
+| --- | --- | --- |
+| Database | The external server's `dayflow` and `dayflow_test` | A throw-away Testcontainers PostgreSQL 18 (`test:integration:container`) and the Compose stack |
+| Docker | Not needed | Used |
+| Fresh-versus-migrated comparison | `dft_` schemas in `dayflow_test` | The same suite, plus a database-level `pg_dump` comparison in `public` |
+| Mail capture | None until the authentication task | Mailpit in the Compose smoke |
+| Missing database | The run fails | Not applicable |
+
+### Optional Compose stack
+
+`infrastructure/local` holds a Docker Compose stack with PostgreSQL 18 and Mailpit. It is optional: CI runs it in **Local stack smoke**, and a machine that has Docker (Docker Compose v2) can use it for isolated development. It is not the local workflow above, and the V3-03 development machine has no Docker, so its commands ran only in CI. Mailpit runs only with this stack and in CI; the external workflow has no mail capture until the authentication task. The commands, ports and checks are in [infrastructure/local/README.md](infrastructure/local/README.md).
 
 ## Mobile app setup
 

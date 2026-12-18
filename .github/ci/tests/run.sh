@@ -499,7 +499,7 @@ for line in \
   "        run: pnpm --dir apps/backend run typecheck" \
   "        run: pnpm --dir apps/backend run build" \
   "        run: pnpm --dir apps/backend run test" \
-  "        run: pnpm --dir apps/backend run test:integration" \
+  "        run: pnpm --dir apps/backend run test:integration:container" \
   "        run: pnpm run infra:validate --require-docker" \
   "        run: bash .github/ci/local-stack-smoke.sh" \
   "          node-version-file: .node-version" \
@@ -512,20 +512,25 @@ check 'backend-ci.yml: no pnpm version input (reads packageManager)' 0 \
   "$(grep -c -E '^[[:space:]]+version:' <<< "$backend_text" || true)"
 
 # The local stack smoke (AC-BE2, AC-BE4): no tracing, compose config only with --quiet, and the
-# placeholder password is read from apps/backend/.env.example, never written in the script.
+# database URL comes from check-local.ts --compose-database-url (captured, never echoed or
+# written in the script); no apps/backend/.env is created, copied or removed.
 smoke_text="$(tr -d '\r' < "$ci_dir/local-stack-smoke.sh")"
 check 'local-stack-smoke.sh: no set -x or xtrace' 0 \
   "$(grep -c -E '^[^#]*(set[[:space:]]+-[A-Za-z]*x|xtrace)' <<< "$smoke_text" || true)"
 check 'local-stack-smoke.sh: compose config only with --quiet' 0 \
   "$(grep -E '^[^#]*[[:space:]]config([[:space:]]|$)' <<< "$smoke_text" | grep -c -v -e '--quiet' || true)"
-check 'local-stack-smoke.sh: reads the password from apps/backend/.env.example' 1 \
-  "$(grep -c -F -x 'env_example=apps/backend/.env.example' <<< "$smoke_text" || true)"
+check 'local-stack-smoke.sh: captures DATABASE_URL from check-local.ts --compose-database-url' 1 \
+  "$(grep -c -F -x 'database_url="$(node tools/infra/check-local.ts --compose-database-url)"' <<< "$smoke_text" || true)"
+check 'local-stack-smoke.sh: exports that DATABASE_URL' 1 \
+  "$(grep -c -F -x 'export DATABASE_URL="$database_url"' <<< "$smoke_text" || true)"
+check 'local-stack-smoke.sh: never echoes the database URL or password' 0 \
+  "$(grep -c -E '^[^#]*(echo|printf)[^#]*\$\{?(database_url|DATABASE_URL|password)' <<< "$smoke_text" || true)"
 check 'local-stack-smoke.sh: no database URL literal' 0 \
   "$(grep -c -i -E 'postgres(ql)?://' <<< "$smoke_text" || true)"
 check 'local-stack-smoke.sh: prints the backend log tail only on failure' true \
   "$(grep -A1 -F -x '  if [[ "$status" -ne 0 && -s "$backend_log" ]]; then' <<< "$smoke_text" | tail -n 1 | grep -q -F "echo '::group::Backend log" && grep -c -F 'tail -n 100 "$backend_log"' <<< "$smoke_text" | grep -q -x 1 && echo true || echo false)"
-check 'local-stack-smoke.sh: removes only the .env it created' true \
-  "$(grep -q -F -x '  if [[ "$created_env" == true ]]; then rm -f apps/backend/.env; fi' <<< "$smoke_text" && [[ "$(grep -c -F 'rm -f apps/backend/.env' <<< "$smoke_text")" == 1 ]] && echo true || echo false)"
+check 'local-stack-smoke.sh: creates no apps/backend/.env and reads no .env.example' 0 \
+  "$(grep -c -E '^[^#]*(\.env\.example|(cp|mv|>|tee)[^#]*apps/backend/\.env)' <<< "$smoke_text" || true)"
 
 # ---------------------------------------------------------------------------------------------
 if [[ "$quick" == false ]]; then

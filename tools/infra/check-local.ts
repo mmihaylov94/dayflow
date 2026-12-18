@@ -1,6 +1,11 @@
 // Local stack check (Kordrun command "infra-local-validate", `pnpm run infra:validate`).
 //
 // Usage: node tools/infra/check-local.ts [--require-docker]
+//        node tools/infra/check-local.ts --compose-database-url
+//
+// The Compose stack is optional for local development (which uses an external PostgreSQL 18,
+// apps/backend/AGENTS.md) and is what CI's Local stack smoke runs. Nothing here reads
+// apps/backend/.env or .env.example.
 //
 // 1. Static checks of infrastructure/local/compose.yaml (no Docker needed):
 //    - the file parses (duplicate keys are errors); top-level keys are only name, services and
@@ -15,12 +20,17 @@
 //      image layout), and the volume is declared;
 //    - no service uses env_file, build, privileged, network_mode, pid, ipc, cap_add, devices,
 //      userns_mode or extends;
-//    - user, password, database and host port agree with DATABASE_URL in apps/backend/.env.example;
+//    - postgres sets POSTGRES_USER, POSTGRES_PASSWORD and POSTGRES_DB (non-empty);
 //    - the postgres image equals POSTGRES_IMAGE in apps/backend/test/support/postgres.ts, read with
 //      an anchored regular expression that must match exactly one line.
 //    Messages name the setting, never a credential value.
 // 2. `docker compose -f infrastructure/local/compose.yaml config --quiet` when Docker is installed.
 //    Without Docker it prints a SKIPPED line and exits 0; --require-docker (CI) makes that a failure.
+//
+// --compose-database-url runs the static checks and then prints only the connection URL of the
+// Compose postgres service (postgresql://<user>:<password>@127.0.0.1:<published port>/<db>) on
+// stdout, for .github/ci/local-stack-smoke.sh. It runs no Docker step. Its placeholder
+// credentials are non-secret and never deployed (AC-BE4).
 //
 // tools/ is not scanned by the boundary check, so this tool may read apps/backend files.
 import { spawnSync } from 'node:child_process';
@@ -29,7 +39,6 @@ import path from 'node:path';
 import { parseDocument } from 'yaml';
 
 export const COMPOSE_FILE = 'infrastructure/local/compose.yaml';
-export const ENV_EXAMPLE_FILE = 'apps/backend/.env.example';
 export const POSTGRES_PIN_FILE = 'apps/backend/test/support/postgres.ts';
 
 export const SKIPPED_LINE = 'SKIPPED: docker compose config (Docker not installed; CI runs it)';
@@ -61,30 +70,15 @@ const POSTGRES_PIN_LINE = /^export const POSTGRES_IMAGE = '([^'\s]+)';\r?$/gm;
 
 export interface Inputs {
   compose: string;
-  envExample: string;
   postgresPin: string;
 }
+
+const POSTGRES_CREDENTIALS = ['POSTGRES_USER', 'POSTGRES_PASSWORD', 'POSTGRES_DB'] as const;
 
 type Mapping = Record<string, unknown>;
 
 function isMapping(value: unknown): value is Mapping {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** Reads KEY=VALUE lines (comments and blank lines ignored; one pair of quotes removed). */
-export function parseEnvFile(text: string): Map<string, string> {
-  const values = new Map<string, string>();
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (line === '' || line.startsWith('#')) continue;
-    const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
-    if (match === null) continue;
-    let value = match[2] ?? '';
-    const quoted = /^(['"])(.*)\1$/.exec(value);
-    if (quoted !== null) value = quoted[2] ?? '';
-    values.set(match[1] ?? '', value);
-  }
-  return values;
 }
 
 /** Returns the POSTGRES_IMAGE value, or an error when the pin line matches zero or several times. */
@@ -204,36 +198,14 @@ export function checkStatic(inputs: Inputs): string[] {
     }
   }
 
-  // Agreement with the backend's documented local settings.
-  const databaseUrl = parseEnvFile(inputs.envExample).get('DATABASE_URL');
-  let url: URL | undefined;
-  try {
-    url = databaseUrl === undefined ? undefined : new URL(databaseUrl);
-  } catch {
-    url = undefined;
-  }
-  if (url === undefined || (url.protocol !== 'postgresql:' && url.protocol !== 'postgres:')) {
-    errors.push(`${ENV_EXAMPLE_FILE} must set DATABASE_URL to a postgresql:// URL`);
-  } else if (postgres !== undefined) {
+  // The settings --compose-database-url builds the connection URL from.
+  if (postgres !== undefined) {
     const environment = environmentOf(postgres);
-    const expected: [string, string, string][] = [
-      ['POSTGRES_USER', decodeURIComponent(url.username), 'user'],
-      ['POSTGRES_PASSWORD', decodeURIComponent(url.password), 'password'],
-      ['POSTGRES_DB', decodeURIComponent(url.pathname.replace(/^\//, '')), 'database'],
-    ];
-    for (const [variable, value, part] of expected) {
-      if (value === '' || environment.get(variable) !== value) {
-        errors.push(`service postgres: ${variable} must equal the DATABASE_URL ${part} in ${ENV_EXAMPLE_FILE}`);
-      }
+    for (const variable of POSTGRES_CREDENTIALS) {
+      if ((environment.get(variable) ?? '') === '') errors.push(`service postgres must set ${variable}`);
     }
-    if (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') {
-      errors.push(`${ENV_EXAMPLE_FILE}: DATABASE_URL must point at 127.0.0.1`);
-    }
-    const hostPort = hostPorts.get('postgres')?.get('5432');
-    if (hostPort === undefined) {
+    if (hostPorts.get('postgres')?.get('5432') === undefined) {
       errors.push('service postgres must publish container port 5432 on 127.0.0.1');
-    } else if (url.port !== hostPort) {
-      errors.push(`service postgres: host port ${hostPort} must equal the DATABASE_URL port in ${ENV_EXAMPLE_FILE}`);
     }
   }
 
@@ -245,6 +217,30 @@ export function checkStatic(inputs: Inputs): string[] {
     errors.push(`service postgres: image must equal POSTGRES_IMAGE in ${POSTGRES_PIN_FILE}`);
   }
   return errors;
+}
+
+/**
+ * The URL of the Compose postgres service as the host sees it:
+ * postgresql://<user>:<password>@127.0.0.1:<published port>/<database>, each part URL-encoded.
+ * Undefined when the file does not parse or a part is missing; run checkStatic first for reasons.
+ */
+export function composeDatabaseUrl(compose: string): string | undefined {
+  const document = parseDocument(compose, { uniqueKeys: true, prettyErrors: false });
+  if (document.errors.length > 0) return undefined;
+  const root: unknown = document.toJS();
+  const services = isMapping(root) && isMapping(root.services) ? root.services : {};
+  const postgres = services.postgres;
+  if (!isMapping(postgres)) return undefined;
+  const environment = environmentOf(postgres);
+  const [user, password, database] = POSTGRES_CREDENTIALS.map((variable) => environment.get(variable) ?? '');
+  let hostPort: string | undefined;
+  for (const port of Array.isArray(postgres.ports) ? postgres.ports : []) {
+    const match = typeof port === 'string' ? LOCAL_PORT.exec(port) : null;
+    if (match?.[2] === '5432') hostPort = match[1];
+  }
+  if (!user || !password || !database || hostPort === undefined) return undefined;
+  const encode = encodeURIComponent;
+  return `postgresql://${encode(user)}:${encode(password)}@127.0.0.1:${hostPort}/${encode(database)}`;
 }
 
 export type DockerOutcome =
@@ -268,22 +264,22 @@ export function composeConfig(root: string, docker = 'docker'): DockerOutcome {
   return { kind: 'ok' };
 }
 
+const USAGE = 'usage: node tools/infra/check-local.ts [--require-docker] | --compose-database-url';
+
 export function main(argv: readonly string[], root: string, docker = 'docker'): number {
-  const requireDocker = argv.includes('--require-docker');
-  const unknown = argv.filter((argument) => argument !== '--require-docker');
-  if (unknown.length > 0) {
-    console.error(`usage: node tools/infra/check-local.ts [--require-docker] (unknown: ${unknown.join(' ')})`);
+  const printUrl = argv.length === 1 && argv[0] === '--compose-database-url';
+  const requireDocker = argv.length === 1 && argv[0] === '--require-docker';
+  if (!(argv.length === 0 || printUrl || requireDocker)) {
+    console.error(`${USAGE} (got: ${argv.join(' ')})`);
     return 2;
   }
 
   let errors: string[];
+  let compose = '';
   try {
     const read = (file: string): string => readFileSync(path.join(root, ...file.split('/')), 'utf8');
-    errors = checkStatic({
-      compose: read(COMPOSE_FILE),
-      envExample: read(ENV_EXAMPLE_FILE),
-      postgresPin: read(POSTGRES_PIN_FILE),
-    });
+    compose = read(COMPOSE_FILE);
+    errors = checkStatic({ compose, postgresPin: read(POSTGRES_PIN_FILE) });
   } catch (error) {
     errors = [(error as Error).message];
   }
@@ -291,6 +287,17 @@ export function main(argv: readonly string[], root: string, docker = 'docker'): 
     for (const error of errors) console.error(`error: ${error}`);
     console.error(`${COMPOSE_FILE}: ${errors.length} problem(s).`);
     return 1;
+  }
+
+  if (printUrl) {
+    // Only the URL goes to stdout, so a caller can capture it without echoing it.
+    const url = composeDatabaseUrl(compose);
+    if (url === undefined) {
+      console.error(`error: ${COMPOSE_FILE}: could not build the postgres connection URL.`);
+      return 1;
+    }
+    process.stdout.write(`${url}\n`);
+    return 0;
   }
   console.log(`${COMPOSE_FILE}: static checks passed.`);
 

@@ -89,17 +89,21 @@ jobs, set up the same way (pnpm, Node, frozen install, no caching):
 - **Backend lint, build and tests** (`backend-app`, 20 minutes) runs, from the root, `pnpm --dir apps/backend run lint`,
   `typecheck`, `build` and `test` (ESLint, `tsc --noEmit`, the build, and the `node:test` unit and contract tests; no
   database or Docker).
-- **Backend integration tests** (`backend-integration`, 20 minutes) runs `pnpm --dir apps/backend run test:integration`.
-  The tests start PostgreSQL 18.7 (pinned by digest) through Testcontainers on the runner's Docker and check the
-  migrations, the fresh-versus-migrated schema, drift, row locks and readiness.
+- **Backend integration tests** (`backend-integration`, 20 minutes) runs `pnpm --dir apps/backend run test:integration:container`.
+  The tests start PostgreSQL 18.7 (pinned by digest) through Testcontainers on the runner's Docker and run the shared
+  integration suite (migrations, the fresh-versus-migrated schema, drift, row locks and readiness) plus the
+  production-layout tests in `public` with a database-level `pg_dump` comparison. CI never uses the owner's external
+  server.
 - **Local stack smoke** (`local-stack`, 25 minutes) runs `pnpm run infra:validate --require-docker` (the static checks and
-  `docker compose config`), then `.github/ci/local-stack-smoke.sh`, which follows the documented commands in
+  `docker compose config`), then `.github/ci/local-stack-smoke.sh`. The script takes its database URL from
+  `node tools/infra/check-local.ts --compose-database-url`, exports it without printing it and creates no `.env` file
+  (it refuses to run if `apps/backend/.env` exists). It then follows the Compose commands in
   [infrastructure/local/README.md](../infrastructure/local/README.md): Compose up, migrate, build, start, both probes,
   Mailpit, PostgreSQL stopped and a `503` `not_ready` problem, a grep of the backend log for the database password, and
   `down -v`.
 
 The two Docker jobs use the Docker and Compose v2 installed on the `ubuntu-24.04` runner. No job uses secrets; the
-database credentials are the non-secret local placeholders. The gate's `needs` and `--conditional` list include every job.
+database credentials are the Compose stack's non-secret placeholders. The gate's `needs` and `--conditional` list include every job.
 The CI job **Backend workflow lint** (`backend-lint`, actionlint) is not the Kordrun command `backend-lint` (ESLint).
 
 **Lint jobs.** Android workflow lint and Backend workflow lint download actionlint 1.7.12, verify
@@ -141,13 +145,14 @@ with merge conflicts gets no run until they are resolved.
   touches no `.github/` path, because any such change selects every job. It is not recorded yet and is
   planned for the first documentation-only PR; until then the evidence is the simulated local cases.
 - `.github/ci/local-stack-smoke.sh` runs only in CI: it refuses to run unless `CI=true` (its cleanup is
-  `down -v`, which deletes the database volume) and refuses to overwrite an existing `apps/backend/.env`. It uses
+  `down -v`, which deletes the database volume) and refuses to run if `apps/backend/.env` exists, because `db:migrate` and
+  `start` would read it; it creates no `.env` itself and takes its database URL from the environment. It uses
   `setsid`, so it works on Linux only. On a failure it prints the last 100 lines of the backend log (the masked
-  JSON output of the redacting logger), then the Compose logs, and it removes `apps/backend/.env` only if it
-  created the file. Its
+  JSON output of the redacting logger), then the Compose logs. Its
   grep of the backend log for the database password is a canary; the redaction unit tests are the evidence.
-- The Docker-dependent jobs (Backend integration tests and Local stack smoke) run only in CI, because the
-  V3-03 development machine has no Docker.
+- The Docker-dependent jobs (Backend integration tests in container mode and Local stack smoke) run only in CI,
+  because the V3-03 development machine has no Docker; locally the external mode covers the shared integration
+  suite but not the production-layout (`public`) tests, `docker compose config` or the smoke.
 - A mobile-only PR does not run Workspace checks, so a PostgreSQL string added to `apps/mobile` is caught by the
   database boundary rule only on the next push to `main`.
 - Kordrun's CI readiness evaluates every check run on the head commit. On a documentation-only PR the
@@ -165,10 +170,17 @@ From the repository root:
 - `pnpm install --frozen-lockfile` (Kordrun `pnpm-install`), then `pnpm run boundaries:check`
   (`boundaries-check`) and `pnpm --dir packages/contracts run check` (`contracts-lint`).
 - Backend (Kordrun `backend-lint`, `backend-typecheck`, `backend-test`, `backend-build`): `pnpm --dir apps/backend run lint`,
-  `typecheck`, `test` and `build`. `backend-test-integration` (`pnpm --dir apps/backend run test:integration`) needs
-  Docker, as does `infra-local-validate` (`pnpm run infra:validate`) for its last step: without Docker it prints
-  `SKIPPED: docker compose config` and passes, while `--require-docker` (used in CI) fails. The local stack
+  `typecheck`, `test` and `build`. `backend-test-integration` (`pnpm --dir apps/backend run test:integration:external`)
+  needs no Docker: it runs the integration suite against the owner's external PostgreSQL 18 `dayflow_test` database
+  (`TEST_DATABASE_URL`, see the [README](../README.md#local-development-database-external-postgresql-18)) and fails,
+  never skips, when the server is unreachable or the configuration is missing. `infra-local-validate`
+  (`pnpm run infra:validate`) needs Docker only for its last step: without Docker it prints
+  `SKIPPED: docker compose config` and passes, while `--require-docker` (used in CI) fails. The Compose stack
   commands are in [infrastructure/local/README.md](../infrastructure/local/README.md).
+- **Local versus CI.** Locally the integration suite runs in external mode (`dft_` schemas inside `dayflow_test`, no
+  Docker, a PostgreSQL advisory lock between runs) and mail capture is absent; in CI it runs in container mode on a
+  throw-away Testcontainers database, with the Compose smoke and Mailpit. The development database is migrated only
+  from `main` after a merge (Kordrun `dev-database-after-merge`), never by CI.
 - `node .github/ci/lint.mjs` (Kordrun `ci-lint`) runs actionlint on both workflows through
   `go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12` and then the CI script tests. It needs
   Go and, on Windows, Git Bash.

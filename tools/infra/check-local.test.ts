@@ -8,10 +8,9 @@ import {
   checkStatic,
   COMPOSE_FILE,
   composeConfig,
-  ENV_EXAMPLE_FILE,
+  composeDatabaseUrl,
   type Inputs,
   main,
-  parseEnvFile,
   POSTGRES_PIN_FILE,
   readPostgresPin,
   SKIPPED_LINE,
@@ -50,7 +49,6 @@ volumes:
 
 const VALID: Inputs = {
   compose: COMPOSE,
-  envExample: '# comment\nDATABASE_URL=postgresql://dayflow:placeholder@127.0.0.1:55432/dayflow\nPORT=3000\n',
   postgresPin: `export const POSTGRES_IMAGE = '${POSTGRES_IMAGE}';\n`,
 };
 
@@ -67,12 +65,16 @@ function assertError(errors: string[], pattern: RegExp): void {
 
 describe('the repository stack', () => {
   test('infrastructure/local/compose.yaml passes the static checks', () => {
-    const errors = checkStatic({
-      compose: read(COMPOSE_FILE),
-      envExample: read(ENV_EXAMPLE_FILE),
-      postgresPin: read(POSTGRES_PIN_FILE),
-    });
+    const errors = checkStatic({ compose: read(COMPOSE_FILE), postgresPin: read(POSTGRES_PIN_FILE) });
     assert.deepEqual(errors, []);
+  });
+
+  test('the repository stack yields a local postgresql:// URL', () => {
+    const url = new URL(composeDatabaseUrl(read(COMPOSE_FILE)) ?? 'invalid:');
+    assert.equal(url.protocol, 'postgresql:');
+    assert.equal(url.hostname, '127.0.0.1');
+    assert.notEqual(url.username, '');
+    assert.notEqual(url.password, '');
   });
 });
 
@@ -176,26 +178,18 @@ describe('static checks', () => {
     });
   }
 
-  for (const [variable, value] of [['POSTGRES_USER', 'other'], ['POSTGRES_PASSWORD', 'other'], ['POSTGRES_DB', 'other']] as const) {
-    test(`${variable} that disagrees with .env.example fails without printing a value`, () => {
-      const errors = withCompose(new RegExp(`${variable}: \\S+`), `${variable}: ${value}`);
-      assertError(errors, new RegExp(`${variable} must equal the DATABASE_URL`));
-      assert.ok(!errors.join('\n').includes('placeholder'), 'a credential value was printed');
+  for (const variable of ['POSTGRES_USER', 'POSTGRES_PASSWORD', 'POSTGRES_DB']) {
+    test(`a missing or empty ${variable} fails without printing a value`, () => {
+      for (const replacement of ['', `${variable}: ""`]) {
+        const errors = withCompose(new RegExp(`      ${variable}: \\S+\n`), replacement === '' ? '' : `      ${replacement}\n`);
+        assertError(errors, new RegExp(`service postgres must set ${variable}`));
+        assert.ok(!errors.join('\n').includes('placeholder'), 'a credential value was printed');
+      }
     });
   }
 
-  test('a host port that disagrees with .env.example fails', () => {
-    assertError(withCompose('"127.0.0.1:55432:5432"', '"127.0.0.1:5432:5432"'), /host port 5432 must equal the DATABASE_URL port/);
-  });
-
-  test('a missing or non-PostgreSQL DATABASE_URL fails', () => {
-    assertError(checkStatic({ ...VALID, envExample: 'PORT=3000\n' }), /must set DATABASE_URL/);
-    assertError(checkStatic({ ...VALID, envExample: 'DATABASE_URL=mysql://a:b@127.0.0.1:55432/dayflow\n' }), /must set DATABASE_URL/);
-  });
-
-  test('a DATABASE_URL on another host fails', () => {
-    const envExample = 'DATABASE_URL=postgresql://dayflow:placeholder@db.example.com:55432/dayflow\n';
-    assertError(checkStatic({ ...VALID, envExample }), /must point at 127\.0\.0\.1/);
+  test('postgres without a published 5432 fails', () => {
+    assertError(withCompose('"127.0.0.1:55432:5432"', '"127.0.0.1:55432:5433"'), /must publish container port 5432/);
   });
 
   test('a postgres image that differs from POSTGRES_IMAGE fails', () => {
@@ -221,10 +215,48 @@ describe('the POSTGRES_IMAGE pin', () => {
   });
 });
 
-describe('the .env reader', () => {
-  test('reads pairs and skips comments and blank lines', () => {
-    const values = parseEnvFile('# A=1\n\nB=2\nexport C="3"\nD = \'4\'\n');
-    assert.deepEqual([...values], [['B', '2'], ['C', '3'], ['D', '4']]);
+describe('the compose database URL', () => {
+  test('is built from the postgres environment and the published port', () => {
+    assert.equal(composeDatabaseUrl(COMPOSE), 'postgresql://dayflow:placeholder@127.0.0.1:55432/dayflow');
+  });
+
+  test('URL-encodes every part', () => {
+    const compose = COMPOSE.replace('POSTGRES_PASSWORD: placeholder', 'POSTGRES_PASSWORD: "p@ss:w/rd"');
+    assert.equal(composeDatabaseUrl(compose), 'postgresql://dayflow:p%40ss%3Aw%2Frd@127.0.0.1:55432/dayflow');
+  });
+
+  test('accepts the environment list form', () => {
+    const compose = COMPOSE.replace(
+      /    environment:\n(?: {6}.*\n){3}/,
+      '    environment:\n      - POSTGRES_USER=u\n      - POSTGRES_PASSWORD=p\n      - POSTGRES_DB=d\n',
+    );
+    assert.equal(composeDatabaseUrl(compose), 'postgresql://u:p@127.0.0.1:55432/d');
+  });
+
+  test('is undefined without a credential, without 5432 or for an unparsable file', () => {
+    assert.equal(composeDatabaseUrl(COMPOSE.replace('      POSTGRES_DB: dayflow\n', '')), undefined);
+    assert.equal(composeDatabaseUrl(COMPOSE.replace('"127.0.0.1:55432:5432"', '"127.0.0.1:55432:5433"')), undefined);
+    assert.equal(composeDatabaseUrl('services: [\n'), undefined);
+  });
+
+  test('--compose-database-url prints only the URL and runs no Docker step', (t) => {
+    const written: string[] = [];
+    t.mock.method(process.stdout, 'write', (chunk: string) => {
+      written.push(chunk);
+      return true;
+    });
+    const logged: string[] = [];
+    t.mock.method(console, 'log', (line: string) => logged.push(line));
+    // A docker command that would fail if it ran: the URL mode must not call it.
+    assert.equal(main(['--compose-database-url'], repositoryRoot, process.execPath), 0);
+    assert.deepEqual(logged, []);
+    assert.equal(written.length, 1);
+    assert.match(written[0] ?? '', /^postgresql:\/\/[^\s]+@127\.0\.0\.1:[0-9]+\/[^\s]+\n$/);
+  });
+
+  test('--compose-database-url cannot be combined with --require-docker', (t) => {
+    t.mock.method(console, 'error', () => undefined);
+    assert.equal(main(['--compose-database-url', '--require-docker'], repositoryRoot, 'unused'), 2);
   });
 });
 

@@ -1,10 +1,11 @@
-# Dayflow local development stack (docs/MONOREPO.md section 8; README.md in this directory).
-# For development only: it is never deployed. The credentials are non-secret placeholders that
-# match apps/backend/.env.example (AC-BE4). Every port is bound to 127.0.0.1.
-# `pnpm run infra:validate` (tools/infra/check-local.ts) checks this file: exactly these two
-# services, digest-pinned images, the postgres image equal to POSTGRES_IMAGE in
-# apps/backend/test/support/postgres.ts, localhost ports, healthchecks, the volume target and the
-# agreement with apps/backend/.env.example.
+# Optional Dayflow Compose stack (README.md in this directory): CI's Local stack smoke runs it, and
+# a developer with Docker may use it for isolated work. The primary local workflow uses an
+# external PostgreSQL 18 server instead (apps/backend/AGENTS.md). Never deployed.
+# The credentials are non-secret placeholders used only with this stack (AC-BE4); the smoke test
+# builds its DATABASE_URL from them (check-local.ts --compose-database-url). Every port is bound
+# to 127.0.0.1. `pnpm run infra:validate` (tools/infra/check-local.ts) checks this file: exactly
+# these two services, digest-pinned images, the postgres image equal to POSTGRES_IMAGE in
+# apps/backend/test/support/postgres.ts, localhost ports, healthchecks and the volume target.
 name: dayflow-local
 
 services:
