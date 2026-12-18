@@ -1,5 +1,6 @@
-// First step of `pnpm run boundaries:check`: fail fast, with the fix, when the workspace root is
-// not installed. Uses no dependencies, so it runs before `pnpm install`.
+// First step of `pnpm run boundaries:check` and `pnpm run infra:validate`: fail fast, with the
+// fix, when any workspace root devDependency (for example `yaml`, which tools/infra/check-local.ts
+// reads) is not installed. Uses no dependencies, so it runs before `pnpm install`.
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 

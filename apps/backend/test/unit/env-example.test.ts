@@ -1,0 +1,42 @@
+// .env.example holds placeholders only (AC-BE4, F001): both database URLs exist, name the right
+// database and role, and fail fast if copied unedited.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+
+import { BACKEND_ROOT } from '../support/app.js';
+
+const lines = readFileSync(path.join(BACKEND_ROOT, '.env.example'), 'utf8').split(/\r?\n/);
+
+function value(key: string): string {
+  const matches = lines.filter((line) => line.startsWith(`${key}=`));
+  assert.equal(matches.length, 1, `${key} must appear exactly once`);
+  return (matches[0] ?? '').slice(key.length + 1);
+}
+
+const PLACEHOLDER_URL = /^postgresql:\/\/([a-z_]+):<password>@<host>:5432\/([a-z_]+)$/;
+
+for (const [key, database] of [
+  ['DATABASE_URL', 'dayflow'],
+  ['TEST_DATABASE_URL', 'dayflow_test'],
+] as const) {
+  test(`${key} is a placeholder URL for the ${database} database and role`, () => {
+    const url = value(key);
+    const match = PLACEHOLDER_URL.exec(url);
+    assert.ok(match, `${key} must use the <password> and <host> placeholders`);
+    assert.equal(match[1], database, 'role');
+    assert.equal(match[2], database, 'database');
+    assert.throws(() => new URL(url), 'an unedited copy must not be a valid URL');
+  });
+}
+
+test('no other line holds a connection URL or a server address', () => {
+  for (const line of lines) {
+    if (line.startsWith('DATABASE_URL=') || line.startsWith('TEST_DATABASE_URL=') || line.startsWith('#')) continue;
+    assert.doesNotMatch(line, /postgres(ql)?:\/\//, line);
+  }
+  const addresses = lines.join('\n').match(/\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b/g) ?? [];
+  // The loopback default and the Android emulator's alias for it; never a server address.
+  assert.deepEqual([...new Set(addresses)].sort(), ['10.0.2.2', '127.0.0.1']);
+});

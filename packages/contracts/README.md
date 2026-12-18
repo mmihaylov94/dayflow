@@ -2,7 +2,7 @@
 
 The Dayflow HTTP API contract: one OpenAPI 3.1 document, its JSON examples and the tooling that lints and validates them. The package is private to the pnpm workspace and is never published ([MONOREPO section 6](../../docs/MONOREPO.md#6-versioning-and-releases)).
 
-Delivered by V3-02 as a **skeleton**: the health endpoints (`GET /health/live`, `GET /health/ready`) and the shared RFC 9457 problem details response. Their shapes follow [ARCHITECTURE](../../docs/ARCHITECTURE.md#validation-and-errors) under P-60 and P-61, which are still pending owner review, so V3-03 may revise them. The server URL is relative because no deployment domain is chosen yet (P-63), and the example problems use `about:blank` as their `type` for the same reason.
+It holds the health endpoints (`GET /health/live`, `GET /health/ready`, implemented by the backend since V3-03), the shared RFC 9457 problem details response and the `X-Request-Id` response header. Their shapes follow [ARCHITECTURE](../../docs/ARCHITECTURE.md#validation-and-errors) under P-60 and P-61, approved by the owner. The server URL is relative because no deployment domain is chosen yet (P-63), and problems use `about:blank` as their `type` for the same reason. The request ID is server behavior, not a validated input: the server keeps a well-formed incoming `X-Request-Id` and otherwise generates one.
 
 ## Ownership
 
@@ -16,7 +16,7 @@ Delivered by V3-02 as a **skeleton**: the health endpoints (`GET /health/live`, 
 2. Add or update an example for every response or request shape you touch: a JSON file under `examples/`, referenced from the media type's `examples` map by an Example Object with `externalValue`, relative to the file that holds it (for `openapi/openapi.yaml`: `../examples/<area>/<name>.json`).
 3. Run `pnpm run check` here and fix every problem.
 4. Implement the change in its consumers:
-   - **Backend (from V3-03).** TypeScript types are generated from this document, and request and response validation uses the same document; contract tests fail when the backend diverges (AC-MR5). Nothing is generated yet.
+   - **Backend.** Contract tests in the backend load this package (`workspace:*`) and fail when the backend diverges in either direction (AC-MR5): every documented operation must answer with documented statuses, media types, bodies and headers, and every backend route must be documented. TypeScript type generation is deferred to V3-04, and request validation from this document starts with the first operation that takes input (V3-04).
    - **Android.** Kotlin DTOs are written by hand with kotlinx-serialization and checked against the JSON examples in `examples/`, read from disk as test resources. Android never builds with Node or pnpm (AC-MR1).
    - There is no generated client and no `packages/api-client` in v3 ([MONOREPO section 2](../../docs/MONOREPO.md#2-layout)).
 
@@ -58,7 +58,7 @@ Exact versions are in `package.json` and `pnpm-lock.yaml`: `@redocly/cli` and `@
 
 ## Not here yet
 
-- Backend type generation, request and response validation and contract tests (V3-03).
+- Backend type generation and request validation from this document (V3-04).
 - Sync conformance scenarios and the invariant catalog fixtures in `conformance/` (V3-07 and later).
 - Any endpoint other than health.
-- Problem extension members. The `Problem` schema is closed (`additionalProperties: false`) for the skeleton; V3-03 revisits RFC 9457 extension members (section 3.2) and the `/v1` additive-change rule under P-60.
+- Problem extension members beyond `code`, `requestId` and `errors`. The `Problem` schema stays closed (`additionalProperties: false`), and clients ignore members they do not know, so a new member is an additive change under the `/v1` rule (P-59, P-60).

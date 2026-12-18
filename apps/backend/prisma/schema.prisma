@@ -1,0 +1,23 @@
+// Prisma 7 schema (P-58). The connection URL lives in prisma.config.ts, never here.
+// Migrations are forward-only: add a new migration directory, never edit an applied one.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+  runtime             = "nodejs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Minimal account row; V3-04 adds the authentication tables and columns.
+model Account {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("accounts")
+}

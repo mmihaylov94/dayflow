@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
-import { listFiles, scan } from './check.ts';
+import { DATABASE_DEPENDENCIES, isDotenv, listFiles, scan } from './check.ts';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '..', '..');
 const casesRoot = path.join(repositoryRoot, '.github', 'ci', 'tests', 'fixtures', 'boundary-cases');
@@ -38,6 +38,12 @@ const OWN_CASES = {
   'comment-apostrophe': 'violation',
   'contracts-import-clean': 'clean',
   'own-internals-clean': 'clean',
+  'postgres-driver-dependency': 'violation',
+  'postgres-url-in-package': 'violation',
+  'postgres-jdbc-in-mobile': 'violation',
+  'backend-postgres-clean': 'clean',
+  'postgres-dotenv-in-app': 'violation',
+  'postgres-bundled-dependency': 'violation',
 } as const;
 
 const cases = readdirSync(casesRoot, { withFileTypes: true })
@@ -196,9 +202,170 @@ describe('rules', () => {
     );
   });
 
+  test('a .sql file is scanned', () => {
+    withTree({ ...BASE, 'apps/web/db/seed.sql': "-- copied from '../../backend/prisma/seed.sql'\n" }, (root) => {
+      assert.deepEqual(scan(root, listFiles(root)).violations, [
+        { file: 'apps/web/db/seed.sql', line: 1, message: 'path "../../backend/prisma/seed.sql" resolves into apps/backend' },
+      ]);
+    });
+  });
+
+  test('a .prisma file is scanned', () => {
+    withTree({ ...BASE, 'apps/web/prisma/schema.prisma': 'generator client {\n  output = "../../backend/src/generated"\n}\n' }, (root) => {
+      assert.deepEqual(scan(root, listFiles(root)).violations, [
+        { file: 'apps/web/prisma/schema.prisma', line: 2, message: 'path "../../backend/src/generated" resolves into apps/backend' },
+      ]);
+    });
+  });
+
   test('a node_modules directory is not walked', () => {
     withTree({ ...BASE, 'apps/web/node_modules/x/index.js': 'require("@dayflow/backend");\n' }, (root) => {
       assert.ok(!listFiles(root).some((file) => file.includes('node_modules')));
+    });
+  });
+});
+
+describe('database access (AC-MR4)', () => {
+  const only = 'only apps/backend may access the database';
+
+  for (const token of ['postgres://', 'postgresql://', 'POSTGRESQL://', 'jdbc:postgresql:', 'org.postgresql']) {
+    test(`the token ${token} is flagged outside apps/backend`, () => {
+      const files = { ...BASE, 'packages/contracts/x.yaml': `url: ${token}db.example.invalid/app\n` };
+      withTree(files, (root) => {
+        assert.deepEqual(scan(root, listFiles(root)).violations, [
+          { file: 'packages/contracts/x.yaml', line: 1, message: `contains the PostgreSQL token "${token}"; ${only}` },
+        ]);
+      });
+    });
+  }
+
+  test('a PostgreSQL URL in another application is flagged', () => {
+    withTree({ ...BASE, 'apps/web/src/db.ts': 'export const u = "postgres://db.example.invalid/app";\n' }, (root) => {
+      assert.equal(scan(root, listFiles(root)).violations.length, 1);
+    });
+  });
+
+  test('a .prisma or .sql file outside apps/backend is checked for the tokens', () => {
+    const files = {
+      ...BASE,
+      'apps/web/prisma/schema.prisma': 'datasource db {\n  url = "postgresql://db.example.invalid/app"\n}\n',
+      'packages/contracts/db.sql': "-- jdbc:postgresql://db.example.invalid/app\n",
+    };
+    withTree(files, (root) => {
+      assert.deepEqual(
+        scan(root, listFiles(root)).violations.map((v) => `${v.file}:${v.line}`),
+        ['apps/web/prisma/schema.prisma:2', 'packages/contracts/db.sql:1'],
+      );
+    });
+  });
+
+  test('words such as postgres or postgresql without a URL are clean', () => {
+    withTree({ ...BASE, 'packages/contracts/x.yaml': 'description: The backend stores data in PostgreSQL (postgresql provider).\n' }, (root) => {
+      assert.deepEqual(scan(root, listFiles(root)).violations, []);
+    });
+  });
+
+  test('apps/backend may use PostgreSQL tokens and dependencies', () => {
+    const files = {
+      'apps/backend/package.json': '{ "name": "@dayflow/backend", "dependencies": { "pg": "8.16.3", "@prisma/client": "7.10.1" } }\n',
+      'apps/backend/.env.ts': 'export const u = "postgresql://127.0.0.1:55432/dayflow";\n',
+      'apps/backend/prisma/migrations/1_init/migration.sql': 'CREATE TABLE "accounts" ("id" UUID);\n',
+      'packages/contracts/package.json': '{ "name": "@dayflow/contracts" }\n',
+    };
+    withTree(files, (root) => {
+      assert.deepEqual(scan(root, listFiles(root)).violations, []);
+    });
+  });
+
+  for (const section of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
+    test(`a PostgreSQL dependency in ${section} is flagged`, () => {
+      const manifest = `{\n  "name": "@dayflow/web",\n  "${section}": {\n    "@prisma/client": "7.10.1"\n  }\n}\n`;
+      withTree({ ...BASE, 'apps/web/package.json': manifest }, (root) => {
+        assert.deepEqual(scan(root, listFiles(root)).violations, [
+          { file: 'apps/web/package.json', line: 4, message: `declares the PostgreSQL dependency "@prisma/client" in ${section}; ${only}` },
+        ]);
+      });
+    });
+  }
+
+  test('a package dependency, a bundled dependency and an npm: alias are flagged', () => {
+    const manifest =
+      '{\n  "name": "@dayflow/contracts",\n  "dependencies": { "db": "npm:postgres@3.4.7" },\n  "bundleDependencies": ["slonik"]\n}\n';
+    withTree({ 'apps/backend/package.json': '{}\n', 'packages/contracts/package.json': manifest }, (root) => {
+      assert.deepEqual(
+        scan(root, listFiles(root)).violations.map((v) => `${v.line}: ${v.message}`),
+        [
+          `3: declares the PostgreSQL dependency "postgres" in dependencies; ${only}`,
+          `4: declares the PostgreSQL dependency "slonik" in bundleDependencies; ${only}`,
+        ],
+      );
+    });
+  });
+
+  test('every listed driver or ORM is flagged', () => {
+    for (const name of DATABASE_DEPENDENCIES) {
+      const manifest = `{ "name": "@dayflow/web", "dependencies": { "${name}": "1.0.0" } }\n`;
+      withTree({ ...BASE, 'apps/web/package.json': manifest }, (root) => {
+        assert.equal(scan(root, listFiles(root)).violations.length, 1, name);
+      });
+    }
+  });
+
+  for (const name of ['.env', '.env.example', '.env.local', '.env.production.local']) {
+    test(`a dotenv file (${name}) outside apps/backend is scanned for the tokens`, () => {
+      const files = { ...BASE, [`apps/web/${name}`]: '# local\nDATABASE_URL="postgres://db.example.invalid/app"\n' };
+      withTree(files, (root) => {
+        assert.deepEqual(scan(root, listFiles(root)).violations, [
+          { file: `apps/web/${name}`, line: 2, message: `contains the PostgreSQL token "postgres://"; ${only}` },
+        ]);
+      });
+    });
+  }
+
+  test('a dotenv file in a package is scanned, and one in apps/backend is clean', () => {
+    const files = {
+      ...BASE,
+      'apps/backend/.env.example': 'DATABASE_URL=postgresql://127.0.0.1:55432/dayflow\n',
+      'packages/contracts/.env': "JDBC='jdbc:postgresql://db.example.invalid/app'\n",
+    };
+    withTree(files, (root) => {
+      assert.deepEqual(scan(root, listFiles(root)).violations, [
+        { file: 'packages/contracts/.env', line: 1, message: `contains the PostgreSQL token "jdbc:postgresql:"; ${only}` },
+      ]);
+    });
+  });
+
+  test('isDotenv matches .env and .env.<suffix> only', () => {
+    for (const file of ['.env', 'apps/web/.env', 'apps/web/.env.example', 'packages/x/config/.env.test']) {
+      assert.ok(isDotenv(file), file);
+    }
+    for (const file of ['apps/web/env', 'apps/web/.envrc', 'apps/web/x.env', 'apps/web/.environment', 'apps/web/sample.env.example']) {
+      assert.ok(!isDotenv(file), file);
+    }
+  });
+
+  test('a driver in bundledDependencies is flagged', () => {
+    const manifest = '{\n  "name": "@dayflow/contracts",\n  "bundledDependencies": [\n    "pg"\n  ]\n}\n';
+    withTree({ 'apps/backend/package.json': '{}\n', 'packages/contracts/package.json': manifest }, (root) => {
+      assert.deepEqual(scan(root, listFiles(root)).violations, [
+        { file: 'packages/contracts/package.json', line: 4, message: `declares the PostgreSQL dependency "pg" in bundledDependencies; ${only}` },
+      ]);
+    });
+  });
+
+  test('a driver in peerDependenciesMeta is flagged', () => {
+    const manifest = '{\n  "name": "@dayflow/web",\n  "peerDependenciesMeta": {\n    "pg-native": { "optional": true }\n  }\n}\n';
+    withTree({ ...BASE, 'apps/web/package.json': manifest }, (root) => {
+      assert.deepEqual(scan(root, listFiles(root)).violations, [
+        { file: 'apps/web/package.json', line: 4, message: `declares the PostgreSQL dependency "pg-native" in peerDependenciesMeta; ${only}` },
+      ]);
+    });
+  });
+
+  test('a lookalike dependency name is clean', () => {
+    const manifest = '{ "name": "@dayflow/web", "dependencies": { "pg-format-docs": "1.0.0", "@prisma/internals-docs": "1.0.0" } }\n';
+    withTree({ ...BASE, 'apps/web/package.json': manifest }, (root) => {
+      assert.deepEqual(scan(root, listFiles(root)).violations, []);
     });
   });
 });

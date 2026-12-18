@@ -1,0 +1,7 @@
+{
+  "name": "@dayflow/contracts",
+  "private": true,
+  "bundledDependencies": [
+    "pg"
+  ]
+}

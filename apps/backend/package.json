@@ -1,0 +1,48 @@
+{
+  "name": "@dayflow/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "node scripts/preflight.ts && prisma generate",
+    "build": "pnpm run generate && node scripts/clean.ts dist && tsc -p tsconfig.build.json",
+    "typecheck": "pnpm run generate && tsc -p tsconfig.json --noEmit",
+    "lint": "node scripts/preflight.ts && eslint .",
+    "test": "pnpm run build && node scripts/clean.ts dist-test && tsc -p tsconfig.test.json && node --test \"dist-test/test/unit/**/*.test.js\" \"dist-test/test/contract/**/*.test.js\"",
+    "test:integration:external": "node scripts/integration.ts external",
+    "test:integration:container": "node scripts/integration.ts container",
+    "db:migrate": "node scripts/preflight.ts && node --env-file-if-exists=.env node_modules/prisma/build/index.js migrate deploy",
+    "db:status": "node scripts/preflight.ts && node --env-file-if-exists=.env node_modules/prisma/build/index.js migrate status",
+    "db:check": "node scripts/preflight.ts && node --env-file-if-exists=.env node_modules/prisma/build/index.js migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
+    "start": "node --env-file-if-exists=.env dist/main.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "12.7.2",
+    "@nestjs/core": "12.7.2",
+    "@nestjs/platform-express": "12.7.2",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "pino": "10.4.0",
+    "pino-http": "11.0.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@dayflow/contracts": "workspace:*",
+    "@eslint/js": "10.0.1",
+    "@redocly/openapi-core": "2.94.0",
+    "@testcontainers/postgresql": "12.2.3",
+    "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
+    "@typescript/native": "npm:typescript@7.0.2",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "eslint": "10.17.0",
+    "pg": "8.23.1",
+    "prisma": "7.10.1",
+    "testcontainers": "12.2.3",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.76.0"
+  }
+}

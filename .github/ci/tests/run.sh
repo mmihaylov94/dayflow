@@ -180,7 +180,7 @@ gate_status() {
 }
 
 A=android-lint,android
-B=backend-lint,workspace,contracts
+B=backend-lint,workspace,contracts,backend-app,backend-integration,local-stack
 
 for form in needs_pretty needs_compact; do
   check "S8 gate passes: selected, all succeeded ($form)" 0 \
@@ -188,16 +188,22 @@ for form in needs_pretty needs_compact; do
   check "S1 gate passes: not selected, all skipped ($form)" 0 \
     "$(gate_status $A "$($form success false android-lint=skipped android=skipped)")"
   check "S8 gate passes: backend selected, all succeeded ($form)" 0 \
-    "$(gate_status $B "$($form success true backend-lint=success workspace=success contracts=success)")"
+    "$(gate_status $B "$($form success true backend-lint=success workspace=success contracts=success backend-app=success backend-integration=success local-stack=success)")"
   check "S1 gate passes: backend not selected, all skipped ($form)" 0 \
-    "$(gate_status $B "$($form success false backend-lint=skipped workspace=skipped contracts=skipped)")"
+    "$(gate_status $B "$($form success false backend-lint=skipped workspace=skipped contracts=skipped backend-app=skipped backend-integration=skipped local-stack=skipped)")"
   for bad in failure cancelled skipped; do
     check "S8 gate fails: selected job $bad ($form)" 1 \
       "$(gate_status $A "$($form success true android-lint=success android=$bad)")"
     check "S8 gate fails: selected lint job $bad ($form)" 1 \
       "$(gate_status $A "$($form success true android-lint=$bad android=success)")"
-    check "S8 gate fails: selected backend job $bad ($form)" 1 \
-      "$(gate_status $B "$($form success true backend-lint=success workspace=success contracts=$bad)")"
+    for failing_job in ${B//,/ }; do
+      backend_results=()
+      for job in ${B//,/ }; do
+        if [[ "$job" == "$failing_job" ]]; then backend_results+=("$job=$bad"); else backend_results+=("$job=success"); fi
+      done
+      check "S8 gate fails: selected backend job $failing_job $bad ($form)" 1 \
+        "$(gate_status $B "$($form success true "${backend_results[@]}")")"
+    done
   done
   for bad in success failure cancelled; do
     check "S8 gate fails: unselected job $bad ($form)" 1 \
@@ -424,7 +430,7 @@ structure() {
 }
 
 structure "$android_wf" 'Android checks' 'Backend checks' android android-lint,android
-structure "$backend_wf" 'Backend checks' 'Android checks' backend backend-lint,workspace,contracts
+structure "$backend_wf" 'Backend checks' 'Android checks' backend backend-lint,workspace,contracts,backend-app,backend-integration,local-stack
 
 extract_guard "$android_wf" > "$work/guard-android.sh"
 extract_guard "$backend_wf" > "$work/guard-backend.sh"
@@ -489,6 +495,13 @@ for line in \
   "        run: pnpm install --frozen-lockfile" \
   "        run: pnpm run boundaries:check" \
   "        run: pnpm --dir packages/contracts run check" \
+  "        run: pnpm --dir apps/backend run lint" \
+  "        run: pnpm --dir apps/backend run typecheck" \
+  "        run: pnpm --dir apps/backend run build" \
+  "        run: pnpm --dir apps/backend run test" \
+  "        run: pnpm --dir apps/backend run test:integration:container" \
+  "        run: pnpm run infra:validate --require-docker" \
+  "        run: bash .github/ci/local-stack-smoke.sh" \
   "          node-version-file: .node-version" \
   "          package-manager-cache: false" \
   "          run_install: false"; do
@@ -497,6 +510,27 @@ for line in \
 done
 check 'backend-ci.yml: no pnpm version input (reads packageManager)' 0 \
   "$(grep -c -E '^[[:space:]]+version:' <<< "$backend_text" || true)"
+
+# The local stack smoke (AC-BE2, AC-BE4): no tracing, compose config only with --quiet, and the
+# database URL comes from check-local.ts --compose-database-url (captured, never echoed or
+# written in the script); no apps/backend/.env is created, copied or removed.
+smoke_text="$(tr -d '\r' < "$ci_dir/local-stack-smoke.sh")"
+check 'local-stack-smoke.sh: no set -x or xtrace' 0 \
+  "$(grep -c -E '^[^#]*(set[[:space:]]+-[A-Za-z]*x|xtrace)' <<< "$smoke_text" || true)"
+check 'local-stack-smoke.sh: compose config only with --quiet' 0 \
+  "$(grep -E '^[^#]*[[:space:]]config([[:space:]]|$)' <<< "$smoke_text" | grep -c -v -e '--quiet' || true)"
+check 'local-stack-smoke.sh: captures DATABASE_URL from check-local.ts --compose-database-url' 1 \
+  "$(grep -c -F -x 'database_url="$(node tools/infra/check-local.ts --compose-database-url)"' <<< "$smoke_text" || true)"
+check 'local-stack-smoke.sh: exports that DATABASE_URL' 1 \
+  "$(grep -c -F -x 'export DATABASE_URL="$database_url"' <<< "$smoke_text" || true)"
+check 'local-stack-smoke.sh: never echoes the database URL or password' 0 \
+  "$(grep -c -E '^[^#]*(echo|printf)[^#]*\$\{?(database_url|DATABASE_URL|password)' <<< "$smoke_text" || true)"
+check 'local-stack-smoke.sh: no database URL literal' 0 \
+  "$(grep -c -i -E 'postgres(ql)?://' <<< "$smoke_text" || true)"
+check 'local-stack-smoke.sh: prints the backend log tail only on failure' true \
+  "$(grep -A1 -F -x '  if [[ "$status" -ne 0 && -s "$backend_log" ]]; then' <<< "$smoke_text" | tail -n 1 | grep -q -F "echo '::group::Backend log" && grep -c -F 'tail -n 100 "$backend_log"' <<< "$smoke_text" | grep -q -x 1 && echo true || echo false)"
+check 'local-stack-smoke.sh: creates no apps/backend/.env and reads no .env.example' 0 \
+  "$(grep -c -E '^[^#]*(\.env\.example|(cp|mv|>|tee)[^#]*apps/backend/\.env)' <<< "$smoke_text" || true)"
 
 # ---------------------------------------------------------------------------------------------
 if [[ "$quick" == false ]]; then

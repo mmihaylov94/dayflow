@@ -1,6 +1,6 @@
 # Pull request CI
 
-Two workflows check every pull request whose **target is `main`**: [Android CI](../.github/workflows/android-ci.yml) (required check **Android checks**) and [Backend CI](../.github/workflows/backend-ci.yml) (check **Backend checks**). Both are path-aware (delivered by V3-02, proposal P-88, approved by the owner on 2026-12-17): they always run, a `changes` job selects the other jobs, and an always-running gate job reports the required check. Build jobs check out the exact `pull_request.head.sha`, so results correspond to the proposed branch commit. The design and the rejected alternatives are in [MONOREPO section 7](MONOREPO.md#7-continuous-integration).
+Two workflows check every pull request whose **target is `main`**: [Android CI](../.github/workflows/android-ci.yml) (required check **Android checks**) and [Backend CI](../.github/workflows/backend-ci.yml) (check **Backend checks**). Both checks are required by the Protect main ruleset (the owner completed and verified that on 2026-12-17). Both are path-aware (delivered by V3-02, proposal P-88, approved by the owner on 2026-12-17): they always run, a `changes` job selects the other jobs, and an always-running gate job reports the required check. Build jobs check out the exact `pull_request.head.sha`, so results correspond to the proposed branch commit. The design and the rejected alternatives are in [MONOREPO section 7](MONOREPO.md#7-continuous-integration).
 
 ## When it runs
 
@@ -50,6 +50,9 @@ these maps therefore gets a gate success without a build.
 | Backend CI | Backend workflow lint | When selected |
 | Backend CI | Workspace checks | When selected |
 | Backend CI | Contract checks | When selected |
+| Backend CI | Backend lint, build and tests | When selected (V3-03) |
+| Backend CI | Backend integration tests | When selected (V3-03; uses Docker) |
+| Backend CI | Local stack smoke | When selected (V3-03; uses Docker) |
 | Backend CI | **Backend checks** (gate) | Always |
 
 **Gate.** The gate runs with `if: always()` and `.github/ci/gate.sh` evaluates `toJSON(needs)`
@@ -80,7 +83,28 @@ no Node or pnpm.
 `pnpm --dir packages/contracts run check` (preflight, typecheck, Redocly lint, example validation,
 tests). Both set up pnpm with `pnpm/action-setup` (version from `packageManager`) and Node with
 `actions/setup-node` (version from `.node-version`) and do not cache dependencies (deferred in P-54).
-Backend jobs check out the PR head SHA, or `github.sha` for pushes and manual runs.
+Backend jobs check out the PR head SHA, or `github.sha` for pushes and manual runs. V3-03 added three more
+jobs, set up the same way (pnpm, Node, frozen install, no caching):
+
+- **Backend lint, build and tests** (`backend-app`, 20 minutes) runs, from the root, `pnpm --dir apps/backend run lint`,
+  `typecheck`, `build` and `test` (ESLint, `tsc --noEmit`, the build, and the `node:test` unit and contract tests; no
+  database or Docker).
+- **Backend integration tests** (`backend-integration`, 20 minutes) runs `pnpm --dir apps/backend run test:integration:container`.
+  The tests start PostgreSQL 18.7 (pinned by digest) through Testcontainers on the runner's Docker and run the shared
+  integration suite (migrations, the fresh-versus-migrated schema, drift, row locks and readiness) plus the
+  production-layout tests in `public` with a database-level `pg_dump` comparison. CI never uses the owner's external
+  server.
+- **Local stack smoke** (`local-stack`, 25 minutes) runs `pnpm run infra:validate --require-docker` (the static checks and
+  `docker compose config`), then `.github/ci/local-stack-smoke.sh`. The script takes its database URL from
+  `node tools/infra/check-local.ts --compose-database-url`, exports it without printing it and creates no `.env` file
+  (it refuses to run if `apps/backend/.env` exists). It then follows the Compose commands in
+  [infrastructure/local/README.md](../infrastructure/local/README.md): Compose up, migrate, build, start, both probes,
+  Mailpit, PostgreSQL stopped and a `503` `not_ready` problem, a grep of the backend log for the database password, and
+  `down -v`.
+
+The two Docker jobs use the Docker and Compose v2 installed on the `ubuntu-24.04` runner. No job uses secrets; the
+database credentials are the Compose stack's non-secret placeholders. The gate's `needs` and `--conditional` list include every job.
+The CI job **Backend workflow lint** (`backend-lint`, actionlint) is not the Kordrun command `backend-lint` (ESLint).
 
 **Lint jobs.** Android workflow lint and Backend workflow lint download actionlint 1.7.12, verify
 its SHA-256, lint the workflow's own file (shellcheck and pyflakes off, so results do not depend on
@@ -106,9 +130,9 @@ enable Gradle's configuration cache or publish Build Scans. Update the SDK packa
 
 ## Required merge checks
 
-The [Protect main ruleset](https://github.com/mmihaylov94/dayflow/rules/28598367) requires **Android checks** from GitHub Actions on the current commit today. `ci.required_checks` in `kordrun.config.json` lists **Android checks** and **Backend checks**. After V3-02 merges, the owner adds **Backend checks** to the ruleset (planned; this task changes no GitHub setting). Keep the branch up to date with `main`. GitHub manages the ruleset separately from the workflow YAML.
+The [Protect main ruleset](https://github.com/mmihaylov94/dayflow/rules/28598367) requires both **Android checks** and **Backend checks** from GitHub Actions on the current commit; the owner completed and verified this on 2026-12-17 and reported it in the V3-03 request (this repository's tasks change no GitHub setting). `ci.required_checks` in `kordrun.config.json` lists both. Keep the branch up to date with `main`. GitHub manages the ruleset separately from the workflow YAML.
 
-Open PRs after the merge need no rebase: the workflow files and scripts come from the merge ref.
+Open PRs need no rebase: the workflow files and scripts come from the merge ref.
 **Backend checks** appears on an open PR after its next run (a new commit, or close and reopen). A PR
 with merge conflicts gets no run until they are resolved.
 
@@ -116,11 +140,21 @@ with merge conflicts gets no run until they are resolved.
 
 - A PR can deliberately edit workflow YAML or the CI scripts. The `.github/` guard makes such a PR run
   every job, but review is the control.
-- Open PRs after the merge (above) and PRs with merge conflicts.
-- Live evidence that a documentation-only PR gets **Android checks** success without a build is only
-  possible after V3-02 merges, because any earlier PR contains this branch's `.github/` changes and
-  selects every job. It is planned for the first documentation-only PR after the merge; until then
-  the evidence is the simulated local cases.
+- PRs with merge conflicts get no run.
+- Live evidence that a documentation-only PR gets a gate success without a build needs a PR that
+  touches no `.github/` path, because any such change selects every job. It is not recorded yet and is
+  planned for the first documentation-only PR; until then the evidence is the simulated local cases.
+- `.github/ci/local-stack-smoke.sh` runs only in CI: it refuses to run unless `CI=true` (its cleanup is
+  `down -v`, which deletes the database volume) and refuses to run if `apps/backend/.env` exists, because `db:migrate` and
+  `start` would read it; it creates no `.env` itself and takes its database URL from the environment. It uses
+  `setsid`, so it works on Linux only. On a failure it prints the last 100 lines of the backend log (the masked
+  JSON output of the redacting logger), then the Compose logs. Its
+  grep of the backend log for the database password is a canary; the redaction unit tests are the evidence.
+- The Docker-dependent jobs (Backend integration tests in container mode and Local stack smoke) run only in CI,
+  because the V3-03 development machine has no Docker; locally the external mode covers the shared integration
+  suite but not the production-layout (`public`) tests, `docker compose config` or the smoke.
+- A mobile-only PR does not run Workspace checks, so a PostgreSQL string added to `apps/mobile` is caught by the
+  database boundary rule only on the next push to `main`.
 - Kordrun's CI readiness evaluates every check run on the head commit. On a documentation-only PR the
   skipped build jobs (for example **Android build**) are separate check runs, so the readiness
   bundle needs explicit `exclusions` entries for them.
@@ -135,6 +169,18 @@ From the repository root:
 
 - `pnpm install --frozen-lockfile` (Kordrun `pnpm-install`), then `pnpm run boundaries:check`
   (`boundaries-check`) and `pnpm --dir packages/contracts run check` (`contracts-lint`).
+- Backend (Kordrun `backend-lint`, `backend-typecheck`, `backend-test`, `backend-build`): `pnpm --dir apps/backend run lint`,
+  `typecheck`, `test` and `build`. `backend-test-integration` (`pnpm --dir apps/backend run test:integration:external`)
+  needs no Docker: it runs the integration suite against the owner's external PostgreSQL 18 `dayflow_test` database
+  (`TEST_DATABASE_URL`, see the [README](../README.md#local-development-database-external-postgresql-18)) and fails,
+  never skips, when the server is unreachable or the configuration is missing. `infra-local-validate`
+  (`pnpm run infra:validate`) needs Docker only for its last step: without Docker it prints
+  `SKIPPED: docker compose config` and passes, while `--require-docker` (used in CI) fails. The Compose stack
+  commands are in [infrastructure/local/README.md](../infrastructure/local/README.md).
+- **Local versus CI.** Locally the integration suite runs in external mode (`dft_` schemas inside `dayflow_test`, no
+  Docker, a PostgreSQL advisory lock between runs) and mail capture is absent; in CI it runs in container mode on a
+  throw-away Testcontainers database, with the Compose smoke and Mailpit. The development database is migrated only
+  from `main` after a merge (Kordrun `dev-database-after-merge`), never by CI.
 - `node .github/ci/lint.mjs` (Kordrun `ci-lint`) runs actionlint on both workflows through
   `go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12` and then the CI script tests. It needs
   Go and, on Windows, Git Bash.

@@ -2,13 +2,20 @@ openapi: 3.1.1
 info:
   title: Dayflow API
   version: v1
-  summary: Contract for the Dayflow backend (skeleton).
+  summary: Contract for the Dayflow backend.
   description: |
     The single source of the Dayflow HTTP API contract (P-56, docs/MONOREPO.md section 5).
-    V3-02 delivers a skeleton: the health endpoints and the shared problem details response.
-    Their shapes follow docs/ARCHITECTURE.md (P-60, P-61, both pending owner review), so V3-03
-    may revise them. Compatibility follows the `/v1` rules in docs/ARCHITECTURE.md
-    ("API versioning and compatibility"); `info.version` names that rule set, not a release.
+    It holds the health probes, implemented by the backend, and the shared RFC 9457 problem
+    details response. Their shapes follow docs/ARCHITECTURE.md (P-60 and P-61, approved).
+    Compatibility follows the `/v1` rules in docs/ARCHITECTURE.md ("API versioning and
+    compatibility"); `info.version` names that rule set, not a release. The health probes are
+    infrastructure endpoints and stay outside `/v1`.
+
+    Request IDs are server behavior, not a validated input: the server keeps a well-formed
+    incoming `X-Request-Id` header (the `RequestId` pattern) and otherwise generates one, and
+    every response returns it in `X-Request-Id`. Problems repeat it as `requestId`.
+
+    Clients ignore response members they do not know.
 
     Every example is a JSON file under `packages/contracts/examples/`, referenced by an
     `externalValue` relative to this document and validated against its schema.
@@ -29,6 +36,9 @@ paths:
       responses:
         '200':
           description: The process is running.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
           content:
             application/json:
               schema:
@@ -49,6 +59,9 @@ paths:
       responses:
         '200':
           description: The service is ready.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
           content:
             application/json:
               schema:
@@ -59,6 +72,9 @@ paths:
                   externalValue: ../examples/health/ready-ok.json
         '503':
           description: The service is not ready, for example because the database is unreachable.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
           content:
             application/problem+json:
               schema:
@@ -73,6 +89,9 @@ components:
   responses:
     UnexpectedError:
       description: An unexpected error, reported as RFC 9457 problem details.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
       content:
         application/problem+json:
           schema:
@@ -81,7 +100,25 @@ components:
             internal:
               summary: An unexpected server error
               externalValue: ../examples/problems/internal-error.json
+  headers:
+    RequestId:
+      description: The request ID of this response, also written to the server logs.
+      required: true
+      schema:
+        $ref: '#/components/schemas/RequestId'
+      examples:
+        requestId:
+          summary: A generated request ID
+          externalValue: ../examples/headers/request-id.json
   schemas:
+    RequestId:
+      type: string
+      minLength: 1
+      maxLength: 128
+      pattern: '^[A-Za-z0-9._:-]{1,128}$'
+      description: |
+        A request ID: a well-formed incoming `X-Request-Id` kept by the server, or a UUID the
+        server generated.
     Health:
       type: object
       description: The result of a health probe.
@@ -96,7 +133,11 @@ components:
       type: object
       description: |
         RFC 9457 problem details with Dayflow's members `code` and `requestId`, plus `errors`
-        for validation problems. Served as `application/problem+json`.
+        for validation problems. Served as `application/problem+json`. `type` is `about:blank`
+        and `title` the HTTP status phrase until a problem-type base URI exists. Codes so far:
+        `invalid` (400, with `errors` when the invalid fields are known), `not_found` (404),
+        `payload_too_large` (413), `unsupported_media_type` (415), `internal` (500) and
+        `not_ready` (503). Codes are never reused. Clients ignore members they do not know.
       required: [type, title, status, code, requestId]
       additionalProperties: false
       properties:
@@ -125,9 +166,7 @@ components:
           pattern: '^[A-Za-z][A-Za-z0-9_]*$'
           description: A stable machine-readable code. Codes are part of the contract and never reused for another meaning.
         requestId:
-          type: string
-          minLength: 1
-          description: The request ID, also written to the server logs.
+          $ref: '#/components/schemas/RequestId'
         errors:
           type: array
           minItems: 1

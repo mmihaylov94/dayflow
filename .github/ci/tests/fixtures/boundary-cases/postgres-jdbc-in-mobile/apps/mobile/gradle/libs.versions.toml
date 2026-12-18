@@ -1,0 +1,2 @@
+[libraries]
+postgresql = { module = "org.postgresql:postgresql", version = "42.7.8" }
