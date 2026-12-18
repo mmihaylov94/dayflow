@@ -24,7 +24,7 @@
     }
   },
   "commands": {
-    "$comment": "The configuration loader and runtime render these commands; they do not execute them. Gradle commands share one exclusive group because Gradle must not run concurrently in one checkout. The pnpm commands share the pnpm group because pnpm-install rewrites node_modules while the others read it. The docker group holds commands that start containers (backend-test-integration); they run in parallel only across checkouts. exclusive_group is a single value, so a docker command also reads node_modules: run pnpm-install first, never concurrently with it. The Kordrun command backend-lint (ESLint) is not the CI job backend-lint (Backend workflow lint, actionlint).",
+    "$comment": "The configuration loader and runtime render these commands; they do not execute them. Gradle commands share one exclusive group because Gradle must not run concurrently in one checkout. The pnpm commands share the pnpm group because pnpm-install rewrites node_modules while the others read it. backend-test and backend-test-integration also share it because both recompile into apps/backend/dist-test. No local command uses Docker: integration tests run against the external PostgreSQL test database, and CI runs them with Testcontainers. The Kordrun command backend-lint (ESLint) is not the CI job backend-lint (Backend workflow lint, actionlint).",
     "android-build": {
       "description": "Lint, release assemble, shared-code check, host tests and device-test APK compilation (assembleAndroidDeviceTest); does not run device tests.",
       "cwd": "apps/mobile",
@@ -132,14 +132,14 @@
       "expected_minutes": 3
     },
     "backend-test-integration": {
-      "description": "Testcontainers PostgreSQL 18: migrations, fresh-versus-migrated schema, readiness and round trip. Needs Docker; run pnpm-install first.",
+      "description": "Integration tests against the external PostgreSQL 18 test database (TEST_DATABASE_URL; database and role dayflow_test; from the environment, apps/backend/.env or the main worktree's apps/backend/.env): migrations, fresh-versus-migrated schema, drift, readiness and round trip in isolated dft_ schemas under a cross-checkout advisory lock; no Docker. Fails, never skips, when the test database is missing, unreachable or misconfigured (for example away from the owner's network). CI runs the same suite in container mode (Testcontainers). Run pnpm-install first.",
       "cwd": "apps/backend",
       "platforms": {
-        "windows": { "argv": ["pnpm", "run", "test:integration"] },
-        "linux": { "argv": ["pnpm", "run", "test:integration"] }
+        "windows": { "argv": ["pnpm", "run", "test:integration:external"] },
+        "linux": { "argv": ["pnpm", "run", "test:integration:external"] }
       },
-      "exclusive_group": "docker",
-      "expected_minutes": 6
+      "exclusive_group": "pnpm",
+      "expected_minutes": 4
     },
     "backend-build": {
       "description": "Prisma client generation and the tsc build to dist/.",
@@ -152,7 +152,7 @@
       "expected_minutes": 2
     },
     "infra-local-validate": {
-      "description": "Tests of tools/infra/check-local.ts, then static checks of infrastructure/local/compose.yaml (pins, localhost ports, healthchecks, credential and image agreement with the backend), then docker compose config --quiet when Docker exists; otherwise a SKIPPED line (CI requires Docker).",
+      "description": "Tests of tools/infra/check-local.ts, then static checks of the optional Compose stack infrastructure/local/compose.yaml (digest pins, localhost ports, healthchecks, volume target, PostgreSQL credentials set, postgres image equal to the integration tests' POSTGRES_IMAGE), then docker compose config --quiet when Docker exists; otherwise a SKIPPED line (CI requires Docker).",
       "cwd": ".",
       "platforms": {
         "windows": { "argv": ["pnpm", "run", "infra:validate"] },
@@ -201,8 +201,14 @@
     {
       "id": "local-stack",
       "applies_when": "Changes to infrastructure/local, Prisma migrations or backend startup and configuration",
-      "requirement": "Start the local stack with the documented commands, apply the migrations, start the backend and probe /health/live and /health/ready; on a machine without Docker, the CI Local stack smoke job is the evidence.",
+      "requirement": "The evidence is the CI Local stack smoke job (Compose stack up, migrations, backend start, both health probes, readiness 503 with PostgreSQL stopped, Mailpit ready). Running the optional Compose stack locally is not required and needs Docker.",
       "procedure": "infrastructure/local/README.md"
+    },
+    {
+      "id": "dev-database-after-merge",
+      "applies_when": "A merged change adds Prisma migrations or changes backend startup or configuration",
+      "requirement": "After the merge, from main, apply the migrations to the dayflow development database (db:migrate, db:status, db:check), then start the backend and probe /health/live and /health/ready; insert no test data. Never apply migrations from a task branch; before the merge, the dayflow_test integration runs are the evidence.",
+      "procedure": "apps/backend/AGENTS.md"
     }
   ],
   "docs": [
