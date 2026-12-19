@@ -1,7 +1,7 @@
 // Runs the PostgreSQL integration tests in one explicit mode (F001, C5):
 //   node scripts/integration.ts external   the owner's server, dayflow_test (TEST_DATABASE_URL); no Docker
 //   node scripts/integration.ts container  a Testcontainers PostgreSQL 18 (CI); needs Docker
-// It generates the Prisma client, compiles the tests into dist-test and runs exactly that mode's
+// It generates API types, validation schemas and the Prisma client, compiles the tests into dist-test and runs exactly that mode's
 // entry files with `node --test --test-concurrency=1` and DAYFLOW_INTEGRATION_MODE=<mode>, the
 // opt-in every entry point checks. `--skip-build` reuses dist-test (the runner's own unit test).
 // The exit code is the test run's; nothing is ever skipped.
@@ -32,6 +32,7 @@ function step(args: string[]): void {
 
 if (!options.includes('--skip-build')) {
   step(['scripts/preflight.ts']);
+  step(['scripts/generate-contract.ts']);
   const require = createRequire(path.join(packageRoot, 'package.json'));
   step([require.resolve('prisma/build/index.js'), 'generate']);
   step(['scripts/clean.ts', 'dist-test']);

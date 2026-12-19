@@ -5,7 +5,7 @@ info:
   summary: Contract for the Dayflow backend.
   description: |
     The single source of the Dayflow HTTP API contract (P-56, docs/MONOREPO.md section 5).
-    It holds the health probes, implemented by the backend, and the shared RFC 9457 problem
+    It holds account operations, health probes and the shared RFC 9457 problem
     details response. Their shapes follow docs/ARCHITECTURE.md (P-60 and P-61, approved).
     Compatibility follows the `/v1` rules in docs/ARCHITECTURE.md ("API versioning and
     compatibility"); `info.version` names that rule set, not a release. The health probes are
@@ -25,6 +25,16 @@ servers:
 tags:
   - name: health
     description: Liveness and readiness probes for the hosting platform and monitoring.
+  - name: auth
+    description: |
+      Dayflow accounts and opaque bearer sessions. Each route allows 120 requests per minute
+      per socket address (IPv6 /64). Sign-in and password change also allow 10 attempts per
+      15 minutes per normalized email. Never send credentials in URLs.
+      Only the latest code per address and purpose works, once, within ten minutes.
+      Up to five codes per hour and ten per day can be sent per address and purpose.
+      Five wrong attempts exhaust one code. Fifteen failures within 24 hours lock that
+      flow for 24 hours and trigger an email notice.
+      Sessions last 60 days, renewed on use at most daily and capped at one year.
 paths:
   /health/live:
     get:
@@ -85,8 +95,437 @@ paths:
                   externalValue: ../examples/problems/ready-unavailable.json
         default:
           $ref: '#/components/responses/UnexpectedError'
+  /v1/auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: Register by email
+      description: Request a verification code. Registration stays pending until verified. A new accepted request replaces the pending password and code together. Verified accounts are unchanged. The invitation check applies before account lookup.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Register'
+            examples:
+              request:
+                externalValue: ../examples/auth/Register.json
+      responses:
+        '202':
+          $ref: '#/components/responses/Accepted'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '403':
+          $ref: '#/components/responses/RegistrationClosed'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/auth/verify-email:
+    post:
+      operationId: verifyEmail
+      tags: [auth]
+      summary: Verify a registration
+      description: Prove the pending password and latest verification code together to activate the account and receive its first session.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmail'
+            examples:
+              request:
+                externalValue: ../examples/auth/VerifyEmail.json
+      responses:
+        '200':
+          $ref: '#/components/responses/Session'
+        '400':
+          $ref: '#/components/responses/InvalidProof'
+        '403':
+          $ref: '#/components/responses/RegistrationClosed'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/auth/codes/resend:
+    post:
+      operationId: resend
+      tags: [auth]
+      summary: Resend a verification code
+      description: Replace a pending verification code without changing the pending password.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Email'
+            examples:
+              request:
+                externalValue: ../examples/auth/Email.json
+      responses:
+        '202':
+          $ref: '#/components/responses/Accepted'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/auth/sign-in:
+    post:
+      operationId: signIn
+      tags: [auth]
+      summary: Sign in with a password
+      description: Only verified accounts may sign in. A new session replaces any previous session for this installation.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignIn'
+            examples:
+              request:
+                externalValue: ../examples/auth/SignIn.json
+      responses:
+        '200':
+          $ref: '#/components/responses/Session'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/InvalidCredentials'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/auth/password-reset/request:
+    post:
+      operationId: requestReset
+      tags: [auth]
+      summary: Request a password reset
+      description: Request a single-use code for a verified password account.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Email'
+            examples:
+              request:
+                externalValue: ../examples/auth/Email.json
+      responses:
+        '202':
+          $ref: '#/components/responses/Accepted'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/auth/password-reset/confirm:
+    post:
+      operationId: confirmReset
+      tags: [auth]
+      summary: Reset a password
+      description: Use the latest reset code once. Reset revokes every session and requires a fresh sign-in.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmReset'
+            examples:
+              request:
+                externalValue: ../examples/auth/ConfirmReset.json
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '400':
+          $ref: '#/components/responses/InvalidProof'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/auth/password/change:
+    post:
+      operationId: changePassword
+      tags: [auth]
+      summary: Change the signed-in password
+      description: Prove the current password and revoke sessions on other devices.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePassword'
+            examples:
+              request:
+                externalValue: ../examples/auth/ChangePassword.json
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/auth/sign-out:
+    post:
+      operationId: signOut
+      tags: [auth]
+      summary: Sign out this device
+      description: Revoke the current bearer session immediately.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/SessionRevoked'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/auth/sign-out-others:
+    post:
+      operationId: signOutOthers
+      tags: [auth]
+      summary: Sign out other devices
+      description: Revoke every session on this account except the current one.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/SessionRevoked'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/auth/account:
+    get:
+      operationId: account
+      tags: [auth]
+      summary: Read the signed-in account
+      description: Read the verified email and stable account ID for this session.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          $ref: '#/components/responses/Account'
+        '401':
+          $ref: '#/components/responses/SessionRevoked'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/auth/devices:
+    get:
+      operationId: devices
+      tags: [auth]
+      summary: List authenticated devices
+      description: List installations with a live session on the signed-in account.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          $ref: '#/components/responses/Devices'
+        '401':
+          $ref: '#/components/responses/SessionRevoked'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Use the token returned by verification or sign-in.
   responses:
+    Accepted:
+      description: >-
+        Request accepted for processing. The empty response is the same when no email is due, including a locked or capped flow.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+    NoContent:
+      description: >-
+        Operation completed. The response has no body.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+    Account:
+      description: >-
+        The authenticated account.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Account'
+          examples:
+            response:
+              externalValue: ../examples/auth/Account.json
+    Session:
+      description: >-
+        A new session. Keep this bearer credential private.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Session'
+          examples:
+            response:
+              externalValue: ../examples/auth/Session.json
+    Devices:
+      description: >-
+        Active devices.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Devices'
+          examples:
+            response:
+              externalValue: ../examples/auth/Devices.json
+    Invalid:
+      description: >-
+        `invalid` for malformed or invalid input.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InvalidProof:
+      description: >-
+        `invalid` for malformed input or `invalid_code` for an invalid, expired, exhausted, consumed or superseded proof.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: >-
+        `session_revoked` for a rejected session or `invalid_credentials` for a wrong current password.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    SessionRevoked:
+      description: >-
+        `session_revoked` for a missing, invalid, expired or revoked bearer credential.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InvalidCredentials:
+      description: >-
+        `invalid_credentials` for an unknown account, unverified registration or incorrect password.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    RegistrationClosed:
+      description: >-
+        `registration_closed` when the address is outside the registration allow-list. Dayflow registration is invite-only for now.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            response:
+              externalValue: ../examples/auth/RegistrationClosed.json
+    RateLimited:
+      description: >-
+        `rate_limited` when too many attempts are made. Wait before retrying.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    PayloadTooLarge:
+      description: >-
+        `payload_too_large` when the request exceeds the body limit.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnsupportedMediaType:
+      description: >-
+        `unsupported_media_type` for unsupported request encoding.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     UnexpectedError:
       description: An unexpected error, reported as RFC 9457 problem details.
       headers:
@@ -111,6 +550,131 @@ components:
           summary: A generated request ID
           externalValue: ../examples/headers/request-id.json
   schemas:
+    Address:
+      type: string
+      format: email
+      maxLength: 254
+      description: Email address. Trim surrounding whitespace and lowercase before validation. Dots are significant.
+    Password:
+      type: string
+      minLength: 12
+      maxLength: 128
+      pattern: '^[^\uD800-\uDFFF]*$'
+      description: Count Unicode code points. Preserve case and whitespace. No composition rules.
+    EmailCode:
+      type: string
+      minLength: 6
+      maxLength: 6
+      pattern: '^[0-9]{6}$'
+      description: Six digits, including any leading zero.
+    InstallationId:
+      type: string
+      format: uuid
+      minLength: 36
+      maxLength: 36
+      description: Random UUID generated once by the installation. It is not a credential.
+    Register:
+      type: object
+      required: [email, password]
+      additionalProperties: false
+      properties:
+        email:
+          $ref: '#/components/schemas/Address'
+        password:
+          $ref: '#/components/schemas/Password'
+    VerifyEmail:
+      type: object
+      required: [email, password, code, installationId]
+      additionalProperties: false
+      properties:
+        email:
+          $ref: '#/components/schemas/Address'
+        password:
+          $ref: '#/components/schemas/Password'
+        code:
+          $ref: '#/components/schemas/EmailCode'
+        installationId:
+          $ref: '#/components/schemas/InstallationId'
+    SignIn:
+      type: object
+      required: [email, password, installationId]
+      additionalProperties: false
+      properties:
+        email:
+          $ref: '#/components/schemas/Address'
+        password:
+          $ref: '#/components/schemas/Password'
+        installationId:
+          $ref: '#/components/schemas/InstallationId'
+    Email:
+      type: object
+      required: [email]
+      additionalProperties: false
+      properties:
+        email:
+          $ref: '#/components/schemas/Address'
+    ConfirmReset:
+      type: object
+      required: [email, code, newPassword]
+      additionalProperties: false
+      properties:
+        email:
+          $ref: '#/components/schemas/Address'
+        code:
+          $ref: '#/components/schemas/EmailCode'
+        newPassword:
+          $ref: '#/components/schemas/Password'
+    ChangePassword:
+      type: object
+      required: [currentPassword, newPassword]
+      additionalProperties: false
+      properties:
+        currentPassword:
+          $ref: '#/components/schemas/Password'
+        newPassword:
+          $ref: '#/components/schemas/Password'
+    Session:
+      type: object
+      required: [token, accountId]
+      additionalProperties: false
+      properties:
+        token:
+          type: string
+          minLength: 43
+          maxLength: 43
+          pattern: '^[A-Za-z0-9_-]{43}$'
+          description: A 256-bit opaque bearer token, base64url without padding.
+        accountId:
+          type: string
+          format: uuid
+    Account:
+      type: object
+      required: [accountId, email]
+      additionalProperties: false
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        email:
+          $ref: '#/components/schemas/Address'
+    Device:
+      type: object
+      required: [installationId, current]
+      additionalProperties: false
+      properties:
+        installationId:
+          $ref: '#/components/schemas/InstallationId'
+        current:
+          type: boolean
+    Devices:
+      type: object
+      required: [devices]
+      additionalProperties: false
+      properties:
+        devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/Device'
     RequestId:
       type: string
       minLength: 1
@@ -137,7 +701,9 @@ components:
         and `title` the HTTP status phrase until a problem-type base URI exists. Codes so far:
         `invalid` (400, with `errors` when the invalid fields are known), `not_found` (404),
         `payload_too_large` (413), `unsupported_media_type` (415), `internal` (500) and
-        `not_ready` (503). Codes are never reused. Clients ignore members they do not know.
+        `not_ready` (503). Auth adds `invalid_code` (400), `invalid_credentials` and
+        `session_revoked` (401), `registration_closed` (403) and `rate_limited` (429).
+        Codes are never reused. Clients ignore members they do not know.
       required: [type, title, status, code, requestId]
       additionalProperties: false
       properties:

@@ -1,0 +1,45 @@
+// Generate both the compile-time types and the JSON Schemas used at runtime from
+// the same workspace dependency. The build output needs no YAML or compiler API.
+import { mkdir, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { bundle, createConfig } from '@redocly/openapi-core';
+import openapiTS, { astToString } from 'openapi-typescript';
+
+const manifest = createRequire(import.meta.url).resolve('@dayflow/contracts/package.json');
+const ref = path.join(path.dirname(manifest), 'openapi', 'openapi.yaml');
+const output = path.join(import.meta.dirname, '..', 'src', 'generated');
+const types = astToString(await openapiTS(pathToFileURL(ref)));
+const config = await createConfig({});
+const result = await bundle({ ref, config, dereference: true });
+if (result.problems.some((problem) => problem.severity === 'error')) throw new Error('Invalid API contract.');
+
+interface Operation {
+  operationId: string;
+  requestBody?: { content: { 'application/json': { schema: object } } };
+  responses: Record<string, { content?: { 'application/json'?: { schema: object } } }>;
+}
+
+const { paths } = result.bundle.parsed as { paths: Record<string, Record<string, Operation>> };
+const requests: Record<string, object> = {};
+const responses: Record<string, object> = {};
+for (const [route, methods] of Object.entries(paths)) {
+  if (!route.startsWith('/v1/auth/')) continue;
+  for (const operation of Object.values(methods)) {
+    const { operationId, requestBody } = operation;
+    if (requestBody) requests[operationId] = requestBody.content['application/json'].schema;
+    const response = operation.responses['200'];
+    if (response) {
+      const schema = response.content?.['application/json']?.schema;
+      if (!schema) throw new Error(`Missing response schema for ${operationId}`);
+      responses[operationId] = schema;
+    }
+  }
+}
+
+await mkdir(output, { recursive: true });
+await writeFile(path.join(output, 'api.ts'), types);
+await writeFile(path.join(output, 'schemas.ts'),
+  `export const requests = ${JSON.stringify(requests)};\nexport const responses = ${JSON.stringify(responses)};\n`);

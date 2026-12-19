@@ -1,6 +1,6 @@
 # Dayflow v3 · Kordrun task prompts
 
-Status: V3-01, V3-02 and V3-03 are delivered; V3-04 to V3-19 are planned and not implemented.
+Status: V3-01 through V3-04 are implemented. V3-05 to V3-19 are planned and not implemented.
 
 Run one block at a time with the user-level Kordrun plugin. The workflow starts from `origin/main`. Land the [specification](V3_SPEC.md) and this plan there first (V3-01), then review and merge each task's PR before starting any task that depends on it. Use `/kordrun:follow-up` for corrections to an existing task. Each prompt authorizes only its own V3 slice beyond the v2 baseline.
 
@@ -94,6 +94,8 @@ Acceptance IDs are defined in [V3_SPEC section 9](V3_SPEC.md#9-acceptance-criter
 ```
 
 ## V3-04 · Backend accounts core
+
+- **Status.** Implemented under P-64, P-65, P-68 and P-73 (approved 2026-12-18). [Spike results](AUTHENTICATION.md#spike-criteria) select the custom module. [Mailpit](MAILPIT.md) runs in Docker on the Lenovo (D-170). Local verification of that installation is separate from CI.
 
 - **Scope.** A first-step authentication spike with six pass/fail criteria, then: email and password registration that stays pending until the email code is verified, code caps, sessions, devices, revocation, the registration allow-list, a mail port (Mailpit locally) and rate limits, all under Dayflow-owned `/v1/auth/*` endpoints described in `packages/contracts`.
 - **Depends on.** [V3-03](#v3-03--backend-foundation-and-local-stack).

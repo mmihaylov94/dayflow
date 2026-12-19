@@ -1,3 +1,4 @@
 # Forward-only migrations (apps/backend/AGENTS.md): the SHA-256 of every applied migration.sql.
 # Append one line per new migration directory; never change or remove a line.
 b16d9d906ee7d70514a89aeb9337a911760890c574b85e94efacae036f0a0f34  20261217000000_init
+6a88330da3fd25c9205ac978b56780bd4bb848f54f3c8178c0055d34c5ae6758  20261219113000_authentication
