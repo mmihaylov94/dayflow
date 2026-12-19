@@ -88,7 +88,7 @@ export class Challenges {
     return lockedUntil ? 'locked' : 'invalid';
   }
 
-  async invalidateReset(tx: Tx, email: string): Promise<void> {
-    await tx.emailChallenge.updateMany({ where: this.key(email, 'reset'), data: { codeHash: null } });
+  async invalidateRecoveryCodes(tx: Tx, email: string): Promise<void> {
+    await tx.emailChallenge.updateMany({ where: { emailKey: this.key(email, 'reset').emailKey, purpose: { in: ['reset', 'deletion'] } }, data: { codeHash: null } });
   }
 }

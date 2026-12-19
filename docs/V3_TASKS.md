@@ -1,10 +1,10 @@
 # Dayflow v3 · Kordrun task prompts
 
-Status: V3-01 through V3-04 are implemented. V3-05 to V3-19 are planned and not implemented.
+Status: V3-01 through V3-05 are implemented. V3-06 to V3-19 are planned and not implemented.
 
 Run one block at a time with the user-level Kordrun plugin. The workflow starts from `origin/main`. Land the [specification](V3_SPEC.md) and this plan there first (V3-01), then review and merge each task's PR before starting any task that depends on it. Use `/kordrun:follow-up` for corrections to an existing task. Each prompt authorizes only its own V3 slice beyond the v2 baseline.
 
-**Approval before start.** Every task lists the proposals it needs under "Requires owner approval of". A task starts only after the owner has approved those proposals in the [decision log](DECISIONS.md); each prompt's first step checks this and stops to ask the owner if one is still pending. The headline decisions and the batch are in [V3_SPEC section 10](V3_SPEC.md#10-decisions-for-owner-review). P-93 to P-95, added by follow-up F001, are pending owner review like the rest. The owner approved P-55, P-56, P-88 and P-89 on 2026-12-17 (V3-02), and P-57, P-58 (subject to its spike, which passed), P-60, P-61, P-62 and the PostgreSQL major of P-63 on 2026-12-17 (V3-03); all other proposals and the rest of P-63 remain pending.
+**Approval before start.** Every task lists the proposals it needs under "Requires owner approval of". A task starts only after the owner has approved those proposals in the [decision log](DECISIONS.md); each prompt's first step checks this and stops to ask the owner if one is still pending. The headline decisions and the batch are in [V3_SPEC section 10](V3_SPEC.md#10-decisions-for-owner-review). P-93 to P-95, added by follow-up F001, are pending owner review like the rest. The owner approved P-55, P-56, P-88 and P-89 on 2026-12-17 (V3-02), and P-57, P-58 (subject to its spike, which passed), P-60, P-61, P-62 and the PostgreSQL major of P-63 on 2026-12-17 (V3-03). The owner approved P-64, P-65, P-68 and P-73 on 2026-12-18. The owner approved P-66, P-67 and P-72 on 2026-12-19 (V3-05). All other proposals and the rest of P-63 remain pending.
 
 **Task count.** There are 19 tasks, V3-01 to V3-19; V3-15 runs as two parts, V3-15a and V3-15b, each with its own prompt and PR.
 
@@ -110,6 +110,7 @@ Acceptance IDs are defined in [V3_SPEC section 9](V3_SPEC.md#9-acceptance-criter
 
 ## V3-05 · Backend Google sign-in, linking and deletion
 
+- **Status.** Implemented on the backend under P-66, P-67 and P-72 (approved 2026-12-19). [OAuth setup and live checks](GOOGLE_SETUP.md) remain with the owner and future Android tasks.
 - **Scope.** Google ID-token sign-in with a single-use server nonce, account linking under the authoritative-and-verified rule, discarding a pending account that a Google identity proves, and account deletion with re-authentication, immediate revocation and a 30-day grace period.
 - **Depends on.** [V3-04](#v3-04--backend-accounts-core).
 - **Parallel with.** V3-06, V3-10, V3-11, V3-12, V3-13.

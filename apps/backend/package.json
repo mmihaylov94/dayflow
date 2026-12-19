@@ -15,6 +15,7 @@
     "db:status": "node scripts/preflight.ts && node --env-file-if-exists=.env node_modules/prisma/build/index.js migrate status",
     "db:check": "node scripts/preflight.ts && node --env-file-if-exists=.env node_modules/prisma/build/index.js migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
     "mail:probe": "node scripts/mail-probe.mjs",
+    "purge": "node --env-file-if-exists=.env dist/purge.js",
     "start": "node --env-file-if-exists=.env dist/main.js"
   },
   "dependencies": {
@@ -26,6 +27,7 @@
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "ipaddr.js": "2.5.0",
+    "jose": "6.3.1",
     "nodemailer": "10.6.7",
     "pino": "10.4.0",
     "pino-http": "11.0.0",

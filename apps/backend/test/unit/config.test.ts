@@ -14,6 +14,7 @@ const settings = {
 
 const expected = {
   authSecret: settings.AUTH_SECRET,
+  googleWebClientId: undefined,
   registrationEmails: ['test@example.invalid'],
   smtp: { host: 'localhost', port: 1025, security: 'starttls', from: settings.SMTP_FROM, auth: undefined },
 };
@@ -46,6 +47,7 @@ describe('loadConfig', () => {
       DATABASE_URL: 'postgres://u:p@db.example:5432/x',
       HOST: '0.0.0.0',
       PORT: '8080',
+      GOOGLE_WEB_CLIENT_ID: '123456789-test.apps.googleusercontent.com',
       LOG_LEVEL: 'debug',
       READINESS_TIMEOUT_MS: '500',
     });
@@ -54,6 +56,7 @@ describe('loadConfig', () => {
       databaseUrl: 'postgres://u:p@db.example:5432/x',
       host: '0.0.0.0',
       port: 8080,
+      googleWebClientId: '123456789-test.apps.googleusercontent.com',
       logLevel: 'debug',
       readinessTimeoutMs: 500,
     });
@@ -102,6 +105,9 @@ describe('loadConfig', () => {
     ['REGISTRATION_EMAILS', ''],
     ['REGISTRATION_EMAILS', 'test@example.invalid,'],
     ['REGISTRATION_EMAILS', '*'],
+    ['GOOGLE_WEB_CLIENT_ID', ''],
+    ['GOOGLE_WEB_CLIENT_ID', '123-test.apps.googleusercontent.com.invalid'],
+    ['GOOGLE_WEB_CLIENT_ID', '123.apps.googleusercontent.com,456.apps.googleusercontent.com'],
     ['DATABASE_URL', 'not a url'],
     ['DATABASE_URL', 'postgresql:///no-host'],
     ['PORT', ''],

@@ -7,7 +7,7 @@ import { Clock } from '../common/clock.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { PRISMA_CLIENT } from '../database/prisma.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
-import { AuthController } from './auth.controller.js';
+import { AccountController, AuthController } from './auth.controller.js';
 import { keyedDigest, MINUTE, takeAttempt } from './storage.js';
 
 /** IPv4, including mapped addresses, or an IPv6 /64 irrespective of text representation. */
@@ -24,7 +24,7 @@ export class AuthRateGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    if (context.getClass() !== AuthController) return true;
+    if (context.getClass() !== AuthController && context.getClass() !== AccountController) return true;
     const { socket } = context.switchToHttp().getRequest<IncomingMessage>();
     // Never use forwarding headers. The operation key is independent of URL spelling.
     const network = socket.remoteAddress ? networkKey(socket.remoteAddress) : 'unknown';

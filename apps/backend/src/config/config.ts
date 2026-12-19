@@ -9,6 +9,8 @@ export interface AppConfig {
   /** PostgreSQL connection URL for the Prisma adapter. Never logged. */
   readonly databaseUrl: string;
   readonly authSecret: string;
+  /** Only the Web OAuth audience. Omit to keep Google authentication disabled. */
+  readonly googleWebClientId?: string;
   readonly registrationEmails: readonly string[];
   readonly smtp: {
     host: string;
@@ -73,6 +75,7 @@ const schema = z.object({
   READINESS_TIMEOUT_MS: integer(1, 60000),
   AUTH_SECRET: z.string().regex(/^[a-f0-9]{64}$/i),
   REGISTRATION_EMAILS: addresses,
+  GOOGLE_WEB_CLIENT_ID: z.string().max(255).regex(/^\d+(?:-[a-zA-Z0-9_-]+)?\.apps\.googleusercontent\.com$/).optional(),
   SMTP_HOST: z.union([z.hostname(), z.ipv4(), z.ipv6()]),
   SMTP_PORT: integer(1, 65535),
   SMTP_SECURITY: z.enum(['plain', 'starttls', 'tls']),
@@ -96,6 +99,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
     DATABASE_URL: env['DATABASE_URL'],
     AUTH_SECRET: env['AUTH_SECRET'],
     REGISTRATION_EMAILS: env['REGISTRATION_EMAILS'],
+    GOOGLE_WEB_CLIENT_ID: env['GOOGLE_WEB_CLIENT_ID'],
     SMTP_HOST: env['SMTP_HOST'],
     SMTP_PORT: env['SMTP_PORT'] ?? '1025',
     SMTP_SECURITY: env['SMTP_SECURITY'] ?? 'starttls',
@@ -117,6 +121,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
   return {
     databaseUrl: value.DATABASE_URL,
     authSecret: value.AUTH_SECRET,
+    googleWebClientId: value.GOOGLE_WEB_CLIENT_ID,
     registrationEmails: value.REGISTRATION_EMAILS,
     smtp: {
       host: value.SMTP_HOST,

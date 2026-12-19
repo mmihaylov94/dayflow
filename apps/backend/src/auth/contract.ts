@@ -6,9 +6,16 @@ import addFormats from 'ajv-formats';
 
 import { ProblemException } from '../common/problem.js';
 import type { components, operations } from '../generated/api.js';
-import { requests, responses } from '../generated/schemas.js';
+import { accepted, requests, responses } from '../generated/schemas.js';
 
 type Schemas = components['schemas'];
+export type NonceRequest = Schemas['NonceRequest'];
+export type GoogleNonce = Schemas['GoogleNonce'];
+export type GoogleSignIn = Schemas['GoogleSignIn'];
+export type GoogleLink = Schemas['GoogleLink'];
+export type DeletionProof = Schemas['DeletionProof'];
+export type Recovery = Schemas['Recovery'];
+export type Login = Session | Recovery;
 export type Register = Schemas['Register'];
 export type Email = Schemas['Email'];
 export type VerifyEmail = Schemas['VerifyEmail'];
@@ -60,6 +67,15 @@ export function responseBody<K extends keyof typeof responses>(operation: K) {
   const valid = ajv.compile<Output<K>>(responses[operation]);
   return (value: Output<K>): Output<K> => {
     if (!valid(value)) throw new Error('Invalid authentication response.');
+    return value;
+  };
+}
+
+export function recoveryBody<K extends keyof typeof accepted>(operation: K) {
+  type Result = operations[K]['responses'][202]['content']['application/json'];
+  const valid = ajv.compile<Result>(accepted[operation]);
+  return (value: Result): Result => {
+    if (!valid(value)) throw new Error('Invalid recovery response.');
     return value;
   };
 }

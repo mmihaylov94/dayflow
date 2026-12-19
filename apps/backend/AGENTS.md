@@ -6,7 +6,7 @@ Read the root [AGENTS.md](../../AGENTS.md) for product-wide rules, [docs/ARCHITE
 
 The single NestJS 12 deployable (P-57), ESM only, built with TypeScript 7 `tsc` (no Nest CLI, no SWC):
 
-- `src/auth` owns registration, account reads, device sessions, password recovery and limits. Read [AUTHENTICATION](../../docs/AUTHENTICATION.md). Inject the scoped Prisma client for HTTP integration tests. Never use public for an external test.
+- `src/auth` owns registration, Google verification, linking, account reads, device sessions, password recovery, deletion and limits. See [OAuth configuration and purge](../../docs/GOOGLE_SETUP.md). Keep Google proofs purpose-bound and use the same canonical email lock across providers. Read [AUTHENTICATION](../../docs/AUTHENTICATION.md). Inject the scoped Prisma client for HTTP integration tests. Never use public for an external test.
 - `src/mail` dispatches after commit. Never log SMTP errors, recipients, bodies or credentials. Override MailService and Clock in tests.
 - `src/config`: environment variables validated with zod at startup; an invalid or missing value stops the process and names only the variable (`DATABASE_URL`, `HOST`, `PORT`, `LOG_LEVEL`, `READINESS_TIMEOUT_MS`; placeholders in `.env.example`).
 - `src/common`: the RFC 9457 problem filter and code catalogue, request IDs (`X-Request-Id`), JSON logging (pino, pino-http) with redaction.
@@ -31,6 +31,7 @@ Run `pnpm install --frozen-lockfile` at the repository root first (Kordrun `pnpm
 | `db:migrate` | `prisma migrate deploy` with `node --env-file-if-exists=.env`: `DATABASE_URL` comes from the environment, else from `.env`. |
 | `db:status` | `prisma migrate status`, with `DATABASE_URL` as for `db:migrate`. |
 | `db:check` | `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`: exit 0 when the database matches `schema.prisma`, 2 on drift. No shadow database. |
+| `purge` | After building, permanently delete accounts past grace. Use only as authorized maintenance. Never run for development migration acceptance. |
 | `mail:probe` | Send a synthetic lock notice only to the loopback Mailpit listener on port 1025 after building. |
 | `start` | `node --env-file-if-exists=.env dist/main.js` (run `build` first). |
 
@@ -87,6 +88,8 @@ Two explicit modes run one suite, `defineDatabaseSuite` in `test/integration/sui
 
 The external server holds exactly two databases, each owned by a role of the same name with no SUPERUSER, CREATEDB or CREATEROLE: `dayflow` (persistent development) and `dayflow_test` (integration tests only). `DATABASE_URL` names `dayflow`, `TEST_DATABASE_URL` names `dayflow_test`; both live only in the git-ignored `apps/backend/.env` of the main checkout (placeholders in `.env.example`). See [Mailpit](../../docs/MAILPIT.md) for the required authentication and SMTP settings. Run `pnpm run mail:probe` only with the capture tunnel active after building. Test mail stays isolated.
 
+**V3-05 cutover requires downtime.** Before applying `20261219180000_google_deletion`, stop incoming traffic, drain in-flight requests and stop all backend processes and other database writers. Disable automatic restarts of old builds. Keep them stopped throughout migration and validation. The migration copies password addresses into `accounts.email` once. A V3-04 writer can create accounts without a canonical email or issue sessions during deletion. Never run mixed versions or roll back to the old executable after migration. If any step fails, keep traffic closed and resolve the failure with a forward fix.
+
 **Development database after a migration merges** (Kordrun manual acceptance `dev-database-after-merge`). Never apply a migration from a task branch: before the merge, the evidence is the `dayflow_test` integration runs. After the merge, from the main checkout in Command Prompt:
 
 ```bat
@@ -97,6 +100,26 @@ pnpm --dir apps\backend run db:migrate
 pnpm --dir apps\backend run db:migrate
 pnpm --dir apps\backend run db:status
 pnpm --dir apps\backend run db:check
+```
+
+After the V3-05 migration and before starting any backend, run this read-only check on the migrated database in a trusted SQL client. The result must be zero. Legacy V3-03 accounts without credentials may have a null email. If the count is nonzero, leave writers stopped and investigate ownership before repairing the data. Never automatically merge or delete conflicting accounts.
+
+```sql
+SELECT count(*) AS inconsistent_accounts
+FROM accounts a
+LEFT JOIN password_identities p ON p.account_id = a.id
+LEFT JOIN google_identities g ON g.account_id = a.id
+WHERE (p.account_id IS NOT NULL AND a.email IS DISTINCT FROM p.email)
+   OR (g.account_id IS NOT NULL AND a.email IS NULL)
+   OR (a.purge_at IS NOT NULL AND EXISTS (
+       SELECT 1 FROM devices d JOIN sessions s USING (installation_id)
+       WHERE d.account_id = a.id
+   ));
+```
+
+Build and start only the migrated version. Reopen traffic after both probes pass.
+
+```bat
 pnpm --dir apps\backend run build
 start "dayflow-backend" /b pnpm --dir apps\backend run start
 curl -s -i http://127.0.0.1:3000/health/live

@@ -40,3 +40,8 @@ test('no other line holds a connection URL or a server address', () => {
   // The loopback default and the Android emulator's alias for it; never a server address.
   assert.deepEqual([...new Set(addresses)].sort(), ['10.0.2.2', '127.0.0.1']);
 });
+
+test('Google sign-in is opt-in and needs only the public Web client ID', () => {
+  assert.ok(lines.includes('# GOOGLE_WEB_CLIENT_ID=<web-client-id>.apps.googleusercontent.com'));
+  assert.ok(!lines.some((line) => line.startsWith('GOOGLE_') || line.includes('CLIENT_SECRET')));
+});

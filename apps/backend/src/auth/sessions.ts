@@ -4,16 +4,20 @@ import { Injectable } from '@nestjs/common';
 
 import { Clock } from '../common/clock.js';
 import { ProblemException } from '../common/problem.js';
-import type { PasswordIdentity } from '../generated/prisma/client.js';
-import type { Devices, Session } from './contract.js';
-import { DAY, lockEmail, lockInstallation, type Tx } from './storage.js';
+import type { Devices, Login, Session } from './contract.js';
+import { DAY, lockEmail, lockInstallation, MINUTE, type Tx } from './storage.js';
 
 interface Principal {
-  identity: PasswordIdentity;
+  identity: { accountId: string; email: string; passwordHash?: string };
   installationId: string;
 }
 
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
+
+function bearerDigest(authorization?: string): string | undefined {
+  const token = /^Bearer +([A-Za-z0-9_-]{43})$/i.exec(authorization ?? '')?.[1];
+  return token && digest(token);
+}
 
 @Injectable()
 export class Sessions {
@@ -37,27 +41,68 @@ export class Sessions {
     return { token, accountId };
   }
 
+  /** A proven sign-in during grace cannot claim an installation or create a session. */
+  async login(tx: Tx, installationId: string, account: { id: string; purgeAt: Date | null }): Promise<Login> {
+    const { id: accountId, purgeAt } = account;
+    if (!purgeAt) return this.create(tx, installationId, accountId);
+    const now = this.clock.now();
+    if (purgeAt <= now) throw new ProblemException('account_deleted');
+    const cancellationToken = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Math.min(now.getTime() + 5 * MINUTE, purgeAt.getTime()));
+    await tx.cancellation.deleteMany({ where: { accountId, expiresAt: { lte: now } } });
+    await tx.cancellation.create({ data: { accountId, tokenHash: digest(cancellationToken), expiresAt } });
+    return { cancellationToken, purgeAt: purgeAt.toISOString(), expiresAt: expiresAt.toISOString() };
+  }
+
+  async cancelDeletion(tx: Tx, authorization?: string): Promise<void> {
+    const tokenHash = bearerDigest(authorization);
+    if (!tokenHash) throw new ProblemException('invalid_credentials');
+    // One snapshot for the hint, even if a purge commits during lookup.
+    const [hint] = await tx.$queryRaw<{ email: string | null }[]>`
+      SELECT a.email FROM cancellations c JOIN accounts a ON a.id = c.account_id WHERE c.token_hash = ${tokenHash}`;
+    if (!hint?.email) throw new ProblemException('invalid_credentials');
+    await lockEmail(tx, hint.email);
+    const proof = await tx.cancellation.findUnique({ where: { tokenHash }, include: { account: true } });
+    const now = this.clock.now();
+    if (!proof || proof.expiresAt <= now || !proof.account.purgeAt || proof.account.purgeAt <= now) {
+      throw new ProblemException('invalid_credentials');
+    }
+    const { accountId } = proof;
+    await tx.account.update({ where: { id: accountId }, data: { purgeAt: null, updatedAt: now } });
+    await tx.cancellation.deleteMany({ where: { accountId } });
+    await tx.deletedSession.deleteMany({ where: { accountId } });
+  }
+
+  private async rejected(tx: Tx, tokenHash: string): Promise<never> {
+    const deleted = await tx.deletedSession.findUnique({ where: { tokenHash } });
+    throw new ProblemException(deleted ? 'account_deleted' : 'session_revoked');
+  }
+
   /** Keep both locks through the protected action. Only the second read grants access. */
   async authenticate(tx: Tx, authorization: string | undefined): Promise<Principal> {
-    const token = /^Bearer +([A-Za-z0-9_-]{43})$/i.exec(authorization ?? '')?.[1];
-    if (!token) throw new ProblemException('session_revoked');
-    const tokenHash = digest(token);
-    const [hint] = await tx.$queryRaw<{ email: string; installationId: string }[]>`
-      SELECT p.email, s.installation_id AS "installationId"
-      FROM sessions s JOIN devices d USING (installation_id) JOIN password_identities p USING (account_id)
+    const tokenHash = bearerDigest(authorization);
+    if (!tokenHash) throw new ProblemException('session_revoked');
+    const [hint] = await tx.$queryRaw<{ email: string | null; installationId: string }[]>`
+      SELECT a.email, s.installation_id AS "installationId"
+      FROM sessions s JOIN devices d USING (installation_id) JOIN accounts a ON a.id = d.account_id
       WHERE s.token_hash = ${tokenHash}`;
-    if (!hint) throw new ProblemException('session_revoked');
+    if (!hint?.email) return this.rejected(tx, tokenHash);
     await lockEmail(tx, hint.email);
     await lockInstallation(tx, hint.installationId);
-    const row = await tx.session.findUnique({ where: { tokenHash } });
+    const row = await tx.session.findUnique({
+      where: { tokenHash },
+      include: { device: { include: { account: { include: { password: true } } } } },
+    });
+    if (!row) return this.rejected(tx, tokenHash);
+    const { id: accountId, email, password, purgeAt } = row.device.account;
+    if (purgeAt) throw new ProblemException('account_deleted');
     const now = this.clock.now();
-    if (!row || row.expiresAt <= now || row.absoluteExpiresAt <= now) throw new ProblemException('session_revoked');
-    const identity = await tx.passwordIdentity.findUniqueOrThrow({ where: { email: hint.email } });
+    if (email !== hint.email || row.expiresAt <= now || row.absoluteExpiresAt <= now) throw new ProblemException('session_revoked');
     if (now.getTime() - row.renewedAt.getTime() >= DAY) {
       const expiresAt = new Date(Math.min(now.getTime() + 60 * DAY, row.absoluteExpiresAt.getTime()));
       await tx.session.update({ where: { tokenHash }, data: { expiresAt, renewedAt: now } });
     }
-    return { identity, installationId: row.installationId };
+    return { identity: { accountId, email, passwordHash: password?.passwordHash }, installationId: row.installationId };
   }
 
   async list(tx: Tx, { identity, installationId }: Principal): Promise<Devices> {
@@ -78,5 +123,17 @@ export class Sessions {
       select: { tokenHash: true },
     });
     await tx.session.deleteMany({ where: { tokenHash: { in: sessions.map((row) => row.tokenHash) } } });
+  }
+
+  async beginDeletion(tx: Tx, accountId: string): Promise<void> {
+    const now = this.clock.now();
+    const purgeAt = new Date(now.getTime() + 30 * DAY);
+    await tx.account.update({ where: { id: accountId }, data: { purgeAt, updatedAt: now } });
+    const active = await tx.session.findMany({
+      where: { device: { accountId }, expiresAt: { gt: now }, absoluteExpiresAt: { gt: now } },
+      select: { tokenHash: true },
+    });
+    if (active.length) await tx.deletedSession.createMany({ data: active.map(({ tokenHash }) => ({ tokenHash, accountId })) });
+    await this.revoke(tx, accountId);
   }
 }

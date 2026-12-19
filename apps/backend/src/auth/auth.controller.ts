@@ -1,8 +1,14 @@
-import { Controller, Get, Header, Headers, HttpCode, Post } from '@nestjs/common';
+import type { ServerResponse } from 'node:http';
+
+import { Controller, Delete, Get, Header, Headers, HttpCode, Post, Res } from '@nestjs/common';
 
 import { AuthService } from './auth.service.js';
-import { JsonBody, requestBody, responseBody, type ChangePassword, type ConfirmReset, type Email, type Register, type SignIn, type VerifyEmail } from './contract.js';
+import { JsonBody, recoveryBody, requestBody, responseBody, type ChangePassword, type ConfirmReset, type Email, type GoogleLink, type GoogleSignIn, type NonceRequest, type DeletionProof, type Register, type SignIn, type VerifyEmail } from './contract.js';
 
+const passwordRecovery = recoveryBody('signIn');
+const googleRecovery = recoveryBody('googleSignIn');
+const googleNonce = responseBody('googleNonce');
+const googleSignIn = responseBody('googleSignIn');
 const verified = responseBody('verifyEmail');
 const signedIn = responseBody('signIn');
 const account = responseBody('account');
@@ -34,8 +40,13 @@ export class AuthController {
   @Post('sign-in')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  async signIn(@JsonBody(requestBody('signIn')) body: SignIn) {
-    return signedIn(await this.auth.signIn(body));
+  async signIn(@JsonBody(requestBody('signIn')) body: SignIn, @Res({ passthrough: true }) res: ServerResponse) {
+    const result = await this.auth.signIn(body);
+    if ('cancellationToken' in result) {
+      res.statusCode = 202;
+      return passwordRecovery(result);
+    }
+    return signedIn(result);
   }
 
   @Post('password-reset/request')
@@ -78,5 +89,53 @@ export class AuthController {
   @Header('Cache-Control', 'no-store')
   async devices(@Headers('authorization') authorization: string | undefined) {
     return devices(await this.auth.devices(authorization));
+  }
+
+  @Post('google/nonce')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async googleNonce(@JsonBody(requestBody('googleNonce')) body: NonceRequest, @Headers('authorization') authorization?: string) {
+    return googleNonce(await this.auth.googleNonce(body, authorization));
+  }
+
+  @Post('google')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async googleSignIn(@JsonBody(requestBody('googleSignIn')) body: GoogleSignIn, @Res({ passthrough: true }) res: ServerResponse) {
+    const result = await this.auth.googleSignIn(body);
+    if ('cancellationToken' in result) {
+      res.statusCode = 202;
+      return googleRecovery(result);
+    }
+    return googleSignIn(result);
+  }
+}
+
+@Controller('account')
+export class AccountController {
+  constructor(private readonly auth: AuthService) {}
+
+  @Post('identities/google')
+  @HttpCode(204)
+  async linkGoogle(@JsonBody(requestBody('linkGoogle')) body: GoogleLink, @Headers('authorization') authorization?: string) {
+    await this.auth.linkGoogle(body, authorization);
+  }
+
+  @Post('deletion/code')
+  @HttpCode(202)
+  async deletionCode(@Headers('authorization') authorization?: string) {
+    await this.auth.deletionCode(authorization);
+  }
+
+  @Post('deletion')
+  @HttpCode(202)
+  async requestDeletion(@JsonBody(requestBody('requestDeletion')) body: DeletionProof, @Headers('authorization') authorization?: string) {
+    await this.auth.requestDeletion(body, authorization);
+  }
+
+  @Delete('deletion')
+  @HttpCode(204)
+  async cancelDeletion(@Headers('authorization') authorization?: string) {
+    await this.auth.cancelDeletion(authorization);
   }
 }

@@ -5,9 +5,9 @@ import { after, before, test } from 'node:test';
 
 import { Module } from '@nestjs/common';
 
-import { AuthController } from '../../src/auth/auth.controller.js';
+import { AccountController, AuthController } from '../../src/auth/auth.controller.js';
 import { AuthService } from '../../src/auth/auth.service.js';
-import { requestBody, responseBody } from '../../src/auth/contract.js';
+import { recoveryBody, requestBody, responseBody } from '../../src/auth/contract.js';
 import { LoggingModule } from '../../src/common/logging.module.js';
 import { ProblemException } from '../../src/common/problem.js';
 import { PROBLEM_CODES } from '../../src/common/problem-codes.js';
@@ -32,7 +32,7 @@ function example(holder: unknown): JsonObject {
 before(async () => {
   contract = await loadContract();
   for (const { path, spec } of contract.operations()) {
-    if (!path.startsWith('/v1/auth/')) continue;
+    if (!/^\/v1\/(auth|account)\//.test(path)) continue;
     const id = String(spec['operationId']);
     const success = object(spec['responses'], 'responses')['200'];
     service[id] = (...args) => {
@@ -43,7 +43,7 @@ before(async () => {
   }
   @Module({
     imports: [LoggingModule.forRoot(memory.logger)],
-    controllers: [AuthController],
+    controllers: [AccountController, AuthController],
     providers: [{ provide: AuthService, useValue: service }],
   })
   class ControllerFixture {}
@@ -56,7 +56,7 @@ after(async () => {
 
 test('each operation forwards its documented input and bearer requirement and serves the documented success', async () => {
   for (const { method, path, spec } of contract.operations()) {
-    if (!path.startsWith('/v1/auth/')) continue;
+    if (!/^\/v1\/(auth|account)\//.test(path)) continue;
     const input = spec['requestBody'] ? example(spec['requestBody']) : undefined;
     const authenticated = Array.isArray(spec['security']) && spec['security'].length > 0;
     called = undefined;
@@ -84,14 +84,14 @@ test('each operation forwards its documented input and bearer requirement and se
       assert.ok(!JSON.stringify(body).includes('invalid-extra-member'));
     }
   }
-  for (const marker of [authorization, 'invalid-extra-member', 'example phrase only', '"code":"012345"', 'A'.repeat(43)]) {
+  for (const marker of [authorization, 'synthetic.google.example', 'N'.repeat(43), 'invalid-extra-member', 'example phrase only', '"code":"012345"', 'A'.repeat(43)]) {
     assert.ok(!memory.text().includes(marker), 'sensitive data in log');
   }
 });
 
 test('body-bearing operations reject form submissions before invoking the service', async () => {
   for (const { method, path, spec } of contract.operations()) {
-    if (!path.startsWith('/v1/auth/') || !spec['requestBody']) continue;
+    if (!/^\/v1\/(auth|account)\//.test(path) || !spec['requestBody']) continue;
     const input = example(spec['requestBody']);
     const form = new URLSearchParams();
     for (const [field, value] of Object.entries(input)) form.set(field, String(value));
@@ -140,4 +140,29 @@ test('response validation refuses extra members without disclosing their values'
 test('the contract records every stable problem code', () => {
   const catalog = String(contract.schema('Problem')['description']);
   for (const code of Object.keys(PROBLEM_CODES)) assert.ok(catalog.includes('`' + code + '`'), code);
+});
+
+test('deletion requires exactly one proof and recovery is distinct from a session', () => {
+  const deletion = requestBody('requestDeletion');
+  const password = 'example phrase only';
+  const code = '000000';
+  const nonce = 'N'.repeat(43);
+  const idToken = 'synthetic.google.example';
+  for (const input of [{ password }, { code }, { nonce, idToken }]) deletion.transform(input);
+  for (const input of [{}, { password, code }, { nonce }, { idToken }, { idToken, nonce, code }]) {
+    assert.throws(() => deletion.transform(input), ProblemException);
+  }
+  const recovery = { cancellationToken: 'R'.repeat(43), expiresAt: '2026-12-19T13:05:00Z', purgeAt: '2027-01-18T13:00:00Z' };
+  for (const id of ['signIn', 'googleSignIn'] as const) {
+    recoveryBody(id)(recovery);
+    const mixed = { ...recovery, token: nonce };
+    assert.throws(() => recoveryBody(id)(mixed));
+    const operation = contract.operations().find(({ spec }) => spec['operationId'] === id);
+    assert.ok(operation);
+    const success = object(operation.spec['responses'], 'responses')['200'];
+    const session = example(success);
+    assert.ok('token' in session && 'accountId' in session);
+    const media = object(object(object(success, 'success')['content'], 'content')['application/json'], 'media');
+    assert.throws(() => contract.validate(media['schema'], recovery, 'session'));
+  }
 });
