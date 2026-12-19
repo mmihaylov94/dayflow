@@ -74,6 +74,14 @@ jobs:
           echo "selected=$selected" >> "$GITHUB_OUTPUT"
           # <<< dayflow-ci-guard
 
+      - name: Protect migration history against the merge base
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash .github/ci/check-migrations.sh "$BASE" "$HEAD_COMMIT"
+
   backend-lint:
     name: Backend workflow lint
     needs: changes

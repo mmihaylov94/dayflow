@@ -7,7 +7,7 @@ PostgreSQL 18 and Mailpit in containers, defined in [compose.yaml](compose.yaml)
 - in CI: the **Local stack smoke** job in Backend CI runs it on every selected run (see [Checks](#checks)); and
 - for isolated development on a machine that has Docker, when you do not want to touch the external databases.
 
-Mailpit runs only with this stack and in CI. The external workflow has no mail capture until the authentication task adds mail.
+For the external database workflow use [Mailpit on the Lenovo](../../docs/MAILPIT.md). Run only one catcher or tunnel on a given pair of local ports.
 
 ## Prerequisites
 
@@ -22,6 +22,12 @@ Run every command from the repository root in one Command Prompt window. The sta
 ```bat
 docker compose -f infrastructure\local\compose.yaml up -d --wait
 for /f "delims=" %u in ('node tools\infra\check-local.ts --compose-database-url') do @set "DATABASE_URL=%u"
+for /f %s in ('node -p "require('node:crypto').randomBytes(32).toString('hex')"') do @set "AUTH_SECRET=%s"
+set "REGISTRATION_EMAILS=invitee@example.invalid"
+set "SMTP_HOST=127.0.0.1"
+set "SMTP_PORT=1025"
+set "SMTP_SECURITY=plain"
+set "SMTP_FROM=dayflow@example.invalid"
 pnpm --dir apps\backend run db:migrate
 pnpm --dir apps\backend run build
 pnpm --dir apps\backend run start
@@ -31,7 +37,7 @@ pnpm --dir apps\backend run start
 - `db:migrate` applies the migrations in `apps/backend/prisma/migrations` (`prisma migrate deploy`).
 - A variable set in the window wins over `apps/backend/.env`. So while `DATABASE_URL` is set, `db:migrate` and `start` use this stack and never the external development database, even if your `.env` names it.
 - `start` runs the built backend on `127.0.0.1:3000` in the foreground; stop it with Ctrl+C.
-- In a batch file, write `%%u` instead of `%u`.
+- In a batch file, double the percent signs in both loop variables.
 
 In a second Command Prompt window:
 
@@ -42,7 +48,7 @@ curl -i http://127.0.0.1:3000/health/ready
 
 Both answer `200`. While PostgreSQL is stopped (`docker compose -f infrastructure\local\compose.yaml stop postgres`), `/health/ready` answers `503` with an `application/problem+json` body (`"code": "not_ready"`); `/health/live` stays `200`.
 
-Mailpit's web interface is at <http://127.0.0.1:8025>. Nothing sends mail yet; the backend has no mail module in V3-03.
+Mailpit's web interface is at <http://127.0.0.1:8025>. CI submits a registration and verifies the code retrieved from this catcher's API.
 
 ## Stop
 
@@ -54,7 +60,7 @@ docker compose -f infrastructure\local\compose.yaml down -v
 - `down` keeps the `dayflow-postgres` volume, so data and applied migrations survive a restart.
 - `down -v` deletes the volume. The next start creates an empty database, and `db:migrate` must run again.
 
-Close the Command Prompt window, or run `set DATABASE_URL=`, before you go back to the external workflow.
+Close this Command Prompt window before returning to external development. Clearing only `DATABASE_URL` leaves the temporary authentication secret, invitations and SMTP overrides active.
 
 ## Ports
 
@@ -100,7 +106,7 @@ Every port is bound to `127.0.0.1` only.
 - **`node tools/infra/check-local.ts --compose-database-url`** runs the same static checks and prints only the stack's `postgresql://` URL. The smoke script and the commands above use it.
 - **The CI job Local stack smoke** in Backend CI runs `pnpm run infra:validate --require-docker`, then `.github/ci/local-stack-smoke.sh`. The script:
   - runs the commands above with the URL exported, creating no `.env` (it refuses to run if `apps/backend/.env` exists);
-  - expects both probes to answer `200` and Mailpit to be ready;
+  - expects both probes to answer `200` and Mailpit to capture a working registration code;
   - stops PostgreSQL and expects the `503` problem;
   - checks that the backend log does not contain the stack's database password (a canary; the redaction unit tests are the evidence);
   - ends with `down -v`, and on failure first prints the last 100 lines of the backend log.

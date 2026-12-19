@@ -2,7 +2,7 @@
 
 The Dayflow HTTP API contract: one OpenAPI 3.1 document, its JSON examples and the tooling that lints and validates them. The package is private to the pnpm workspace and is never published ([MONOREPO section 6](../../docs/MONOREPO.md#6-versioning-and-releases)).
 
-It holds the health endpoints (`GET /health/live`, `GET /health/ready`, implemented by the backend since V3-03), the shared RFC 9457 problem details response and the `X-Request-Id` response header. Their shapes follow [ARCHITECTURE](../../docs/ARCHITECTURE.md#validation-and-errors) under P-60 and P-61, approved by the owner. The server URL is relative because no deployment domain is chosen yet (P-63), and problems use `about:blank` as their `type` for the same reason. The request ID is server behavior, not a validated input: the server keeps a well-formed incoming `X-Request-Id` and otherwise generates one.
+It holds the [account operations](../../docs/AUTHENTICATION.md#13-endpoints) under `/v1/auth/*`, the health endpoints (`GET /health/live`, `GET /health/ready`, implemented by the backend since V3-03), the shared RFC 9457 problem details response and the `X-Request-Id` response header. Their shapes follow [ARCHITECTURE](../../docs/ARCHITECTURE.md#validation-and-errors) under P-60 and P-61, approved by the owner. The server URL is relative because no deployment domain is chosen yet (P-63), and problems use `about:blank` as their `type` for the same reason. The request ID is server behavior, not a validated input: the server keeps a well-formed incoming `X-Request-Id` and otherwise generates one.
 
 ## Ownership
 
@@ -16,7 +16,7 @@ It holds the health endpoints (`GET /health/live`, `GET /health/ready`, implemen
 2. Add or update an example for every response or request shape you touch: a JSON file under `examples/`, referenced from the media type's `examples` map by an Example Object with `externalValue`, relative to the file that holds it (for `openapi/openapi.yaml`: `../examples/<area>/<name>.json`).
 3. Run `pnpm run check` here and fix every problem.
 4. Implement the change in its consumers:
-   - **Backend.** Contract tests in the backend load this package (`workspace:*`) and fail when the backend diverges in either direction (AC-MR5): every documented operation must answer with documented statuses, media types, bodies and headers, and every backend route must be documented. TypeScript type generation is deferred to V3-04, and request validation from this document starts with the first operation that takes input (V3-04).
+   - **Backend.** Contract tests in the backend load this package (`workspace:*`) and fail when the backend diverges in either direction (AC-MR5): every documented operation must answer with documented statuses, media types, bodies and headers, and every backend route must be documented. The backend generates TypeScript types and bundles the JSON Schemas for auth requests and successful JSON responses from this document before compilation. Its controllers use those schemas with Ajv. Use synthetic examples only. Never copy real email addresses, passwords, codes or session credentials.
    - **Android.** Kotlin DTOs are written by hand with kotlinx-serialization and checked against the JSON examples in `examples/`, read from disk as test resources. Android never builds with Node or pnpm (AC-MR1).
    - There is no generated client and no `packages/api-client` in v3 ([MONOREPO section 2](../../docs/MONOREPO.md#2-layout)).
 

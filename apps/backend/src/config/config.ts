@@ -8,6 +8,15 @@ export type LogLevel = (typeof LOG_LEVELS)[number];
 export interface AppConfig {
   /** PostgreSQL connection URL for the Prisma adapter. Never logged. */
   readonly databaseUrl: string;
+  readonly authSecret: string;
+  readonly registrationEmails: readonly string[];
+  readonly smtp: {
+    host: string;
+    port: number;
+    security: 'plain' | 'starttls' | 'tls';
+    from: string;
+    auth?: { user: string; pass: string };
+  };
   readonly host: string;
   readonly port: number;
   readonly logLevel: LogLevel;
@@ -52,18 +61,47 @@ const integer = (min: number, max: number) =>
     .transform(Number)
     .pipe(z.number().int().min(min).max(max));
 
+const addresses = z.string().transform((list) =>
+  [...new Set(list.split(',').map((email) => email.trim().toLowerCase()))],
+).pipe(z.array(z.email().max(254)).min(1));
+
 const schema = z.object({
   DATABASE_URL: z.string().refine(isPostgresUrl),
   HOST: z.string().regex(/^\S+$/),
   PORT: integer(0, 65535),
   LOG_LEVEL: z.enum(LOG_LEVELS),
   READINESS_TIMEOUT_MS: integer(1, 60000),
+  AUTH_SECRET: z.string().regex(/^[a-f0-9]{64}$/i),
+  REGISTRATION_EMAILS: addresses,
+  SMTP_HOST: z.union([z.hostname(), z.ipv4(), z.ipv6()]),
+  SMTP_PORT: integer(1, 65535),
+  SMTP_SECURITY: z.enum(['plain', 'starttls', 'tls']),
+  SMTP_FROM: z.email().max(254),
+  SMTP_USER: z.string().trim().min(1).optional(),
+  SMTP_PASSWORD: z.string().min(1).optional(),
+}).superRefine((value, context) => {
+  for (const name of ['SMTP_USER', 'SMTP_PASSWORD'] as const) {
+    if ((value.SMTP_USER !== undefined || value.SMTP_PASSWORD !== undefined) && value[name] === undefined) {
+      context.addIssue({ code: 'custom', path: [name], message: 'Required for SMTP authentication' });
+    }
+  }
+  if (value.SMTP_USER && value.SMTP_SECURITY === 'plain') {
+    context.addIssue({ code: 'custom', path: ['SMTP_SECURITY'], message: 'SMTP authentication requires TLS' });
+  }
 });
 
 /** Validates `env`; throws a {@link ConfigError} listing every invalid variable name. */
 export function loadConfig(env: Readonly<Record<string, string | undefined>>): AppConfig {
   const input = {
     DATABASE_URL: env['DATABASE_URL'],
+    AUTH_SECRET: env['AUTH_SECRET'],
+    REGISTRATION_EMAILS: env['REGISTRATION_EMAILS'],
+    SMTP_HOST: env['SMTP_HOST'],
+    SMTP_PORT: env['SMTP_PORT'] ?? '1025',
+    SMTP_SECURITY: env['SMTP_SECURITY'] ?? 'starttls',
+    SMTP_FROM: env['SMTP_FROM'],
+    SMTP_USER: env['SMTP_USER'],
+    SMTP_PASSWORD: env['SMTP_PASSWORD'],
     HOST: env['HOST'] ?? CONFIG_DEFAULTS.HOST,
     PORT: env['PORT'] ?? CONFIG_DEFAULTS.PORT,
     LOG_LEVEL: env['LOG_LEVEL'] ?? CONFIG_DEFAULTS.LOG_LEVEL,
@@ -78,6 +116,15 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
   const value = result.data;
   return {
     databaseUrl: value.DATABASE_URL,
+    authSecret: value.AUTH_SECRET,
+    registrationEmails: value.REGISTRATION_EMAILS,
+    smtp: {
+      host: value.SMTP_HOST,
+      port: value.SMTP_PORT,
+      from: value.SMTP_FROM,
+      security: value.SMTP_SECURITY,
+      auth: value.SMTP_USER && value.SMTP_PASSWORD ? { user: value.SMTP_USER, pass: value.SMTP_PASSWORD } : undefined,
+    },
     host: value.HOST,
     port: value.PORT,
     logLevel: value.LOG_LEVEL,

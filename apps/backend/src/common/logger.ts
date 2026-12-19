@@ -11,6 +11,13 @@ export const LOGGER = Symbol('Logger');
 /** Keys whose values are replaced, at the top level of a log line and one level deep. */
 export const REDACTED_KEYS = [
   'password',
+  'currentPassword',
+  'newPassword',
+  'pass',
+  'authSecret',
+  'authorization',
+  'verificationCode',
+  'resetCode',
   'token',
   'accessToken',
   'refreshToken',

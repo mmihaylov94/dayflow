@@ -13,11 +13,79 @@ datasource db {
   provider = "postgresql"
 }
 
-// Minimal account row; V3-04 adds the authentication tables and columns.
+// Only a verified registration creates an identity and an account. V3-03
+// account rows keep their IDs and need no placeholder credential.
 model Account {
-  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  id        String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime          @default(now()) @map("updated_at") @db.Timestamptz(6)
+  password  PasswordIdentity?
+  devices   Device[]
 
   @@map("accounts")
+}
+
+model PasswordIdentity {
+  accountId    String  @id @map("account_id") @db.Uuid
+  email        String  @unique
+  passwordHash String  @map("password_hash")
+  account      Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("password_identities")
+}
+
+model PendingRegistration {
+  email        String @id
+  passwordHash String @map("password_hash")
+
+  @@map("pending_registrations")
+}
+
+// Keep rolling send and failure windows across code replacement and consumption.
+model EmailChallenge {
+  emailKey    String     @map("email_key")
+  purpose     String
+  codeHash    String?    @map("code_hash")
+  expiresAt   DateTime   @map("expires_at") @db.Timestamptz(3)
+  attempts    Int
+  lockedUntil DateTime?  @map("locked_until") @db.Timestamptz(3)
+  codeHistory String[]   @map("code_history")
+  sentAt      DateTime[] @map("sent_at") @db.Timestamptz(3)
+  failedAt    DateTime[] @map("failed_at") @db.Timestamptz(3)
+
+  @@id([emailKey, purpose])
+  @@index([expiresAt])
+  @@map("email_challenges")
+}
+
+model Device {
+  installationId String   @id @map("installation_id") @db.Uuid
+  accountId      String   @map("account_id") @db.Uuid
+  account        Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  session        Session?
+
+  @@index([accountId])
+  @@map("devices")
+}
+
+model Session {
+  installationId    String   @id @map("installation_id") @db.Uuid
+  device            Device   @relation(fields: [installationId], references: [installationId], onDelete: Cascade)
+  tokenHash         String   @unique @map("token_hash")
+  createdAt         DateTime @map("created_at") @db.Timestamptz(3)
+  renewedAt         DateTime @map("renewed_at") @db.Timestamptz(3)
+  expiresAt         DateTime @map("expires_at") @db.Timestamptz(3)
+  absoluteExpiresAt DateTime @map("absolute_expires_at") @db.Timestamptz(3)
+
+  @@map("sessions")
+}
+
+// Bounded, exact sliding windows keyed by a digest of route and network or email.
+model AuthLimit {
+  key       String     @id
+  hits      DateTime[] @db.Timestamptz(3)
+  expiresAt DateTime   @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("auth_limits")
 }

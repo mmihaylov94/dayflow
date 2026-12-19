@@ -80,7 +80,7 @@ Every store of the current app (Room schema 14 has 15 tables; five SharedPrefere
 | Server `tombstones` | `entity`, `id`, `revision`, `reason` (`deleted` or `replaced`), `replaced_by`; kept for the configured retention (180 days) | (`account_id`, `entity`, `id`) | Server only | [§9](#9-deletion-and-tombstones) |
 | Server `sync_processed_ops` | Per (account, device, batch): stored results, kept for the configured retention (180 days) | Batch ID | Server only | [§8](#8-idempotency-and-retries) |
 | Server `migration_uploads`, `migration_upload_rows` | Upload sessions (mode `initial`, `merge` or `replace`, restore ID) and staged chunks; expire after 7 days | Upload ID | Server only | [§14](#14-existing-data-migration-protocol) |
-| Server authentication tables | Library-defined (names **verify** in V3-04), `devices` | — | Server only | [AUTHENTICATION](AUTHENTICATION.md#3-architecture-and-library-containment) |
+| Server authentication tables | `accounts`, `password_identities`, `pending_registrations`, `email_challenges`, `auth_limits`, `devices`, `sessions` | — | Server only | [AUTHENTICATION](AUTHENTICATION.md#3-architecture-and-library-containment) |
 
 The schema 16 tables are listed in the backup inventory exclusions (`BackupInventoryTest`) and never appear in a backup file ([BACKUP_FORMAT](BACKUP_FORMAT.md#accounts-and-synchronization-v3-planned)).
 

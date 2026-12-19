@@ -17,7 +17,10 @@ interface Exit {
 
 /** Runs dist/main.js with only `env` (plus what Windows needs to start a process). */
 function runMain(env: Record<string, string>, onStdout?: (text: string, kill: () => void) => void): Promise<Exit> {
-  const base: Record<string, string> = {};
+  const base: Record<string, string> = {
+    AUTH_SECRET: 'b'.repeat(64), REGISTRATION_EMAILS: 'invitee@example.invalid',
+    SMTP_HOST: 'localhost', SMTP_FROM: 'test@example.invalid',
+  };
   for (const name of ['SystemRoot', 'SYSTEMROOT', 'PATH']) {
     const value = process.env[name];
     if (value !== undefined) base[name] = value;

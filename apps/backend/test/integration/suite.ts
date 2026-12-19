@@ -7,7 +7,7 @@
 import 'reflect-metadata';
 
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, test, type TestContext } from 'node:test';
 
@@ -34,6 +34,7 @@ import {
   schemaUrl,
   withRedaction,
 } from '../support/database-target.js';
+import { runAuthScenarios } from './auth-scenarios.js';
 
 const SCHEMA_FILE = 'prisma/schema.prisma';
 const DRIFT_CHECK = ['migrate', 'diff', '--from-config-datasource', '--to-schema', SCHEMA_FILE, '--exit-code'];
@@ -49,7 +50,7 @@ function committedMigrations(): string[] {
 /** One drift self-test mutation: SQL on the scratch schema and the object the comparison must name. */
 interface Mutation {
   name: string;
-  sql: (table: string) => string;
+  sql: (table: string, schema: string) => string;
   object: RegExp;
   /** Prisma's drift check covers structure only; it is asserted (exit 2) only where Prisma models the property. */
   prismaDetects: boolean;
@@ -65,7 +66,10 @@ const MUTATIONS: Mutation[] = [
   { name: 'an added column', sql: (t) => `ALTER TABLE ${t} ADD COLUMN drift_probe integer`, object: /column accounts\.drift_probe /, prismaDetects: true },
   {
     name: 'a dropped primary key',
-    sql: (t) => `ALTER TABLE ${t} DROP CONSTRAINT accounts_pkey`,
+    // Remove only these dependencies in this scratch schema. Never use CASCADE to mutate a fixture.
+    sql: (t, schema) => `ALTER TABLE ${schema}.password_identities DROP CONSTRAINT password_identities_account_id_fkey;
+      ALTER TABLE ${schema}.devices DROP CONSTRAINT devices_account_id_fkey;
+      ALTER TABLE ${t} DROP CONSTRAINT accounts_pkey`,
     object: /constraint accounts_pkey |index accounts_pkey /,
     prismaDetects: true,
   },
@@ -159,7 +163,15 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
             publicEmpty = true;
           });
           // Repeated passes, so a schema that another one depends on is dropped after it.
-          if (publicEmpty) await attempt('drop the run schemas', () => dropTestSchemas(session, [...created]));
+          if (publicEmpty) {
+            await attempt('drop the run schemas', () => dropTestSchemas(session, [...created]));
+            await attempt('verify cleanup', async () => {
+              await session.assertHeld();
+              await assertPublicEmpty(session.connection);
+              const remaining = await opened.client.query('SELECT 1 FROM pg_namespace WHERE nspname = ANY($1::text[])', [[...created]]);
+              assert.equal(remaining.rows.length, 0, 'a schema from this run remains');
+            });
+          }
           await attempt('release the lock', () => opened.close());
         }
         if (started) await attempt('stop the target', () => started.close());
@@ -362,7 +374,7 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
       }),
     );
 
-    // AC-BE3. With one migration this is a harness: it becomes meaningful from the second migration.
+    // AC-BE3. Compare the full forward history with the current model.
     test(
       'a fresh schema built from schema.prisma alone equals the migrated schema',
       guarded(async () => {
@@ -376,6 +388,43 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
         assert.ok((migratedCatalog['relations'] ?? []).some((line) => line.startsWith('relation accounts ')), 'accounts is missing');
         assert.ok(!JSON.stringify(migratedCatalog).includes('_prisma_migrations'), '_prisma_migrations must not be compared');
         assert.deepEqual(diffCatalogs(migratedCatalog, freshCatalog, 'migrated', 'fresh'), []);
+      }),
+    );
+
+    test(
+      'a populated V3-03 schema upgrades without changing existing accounts and matches a full deployment',
+      guarded(async () => {
+        const { target: t, open: o } = ready();
+        assert.ok(migratedCatalog, 'the migrated catalog was not read');
+        const upgrade = runSchema(runId, 'x30');
+        created.add(upgrade);
+        const name = schemaIdentifier(upgrade);
+        const baseline = '20261217000000_init';
+        const sql = readFileSync(path.join(BACKEND_ROOT, 'prisma', 'migrations', baseline, 'migration.sql'), 'utf8');
+        await o.session.assertHeld();
+        await o.client.query('BEGIN');
+        try {
+          await o.client.query(`CREATE SCHEMA ${name}`);
+          await o.client.query(`SET LOCAL search_path = ${name}`);
+          await o.client.query(sql);
+          await o.client.query(`INSERT INTO ${name}.accounts DEFAULT VALUES`);
+          await o.client.query('COMMIT');
+        } catch (error) {
+          await o.client.query('ROLLBACK');
+          throw error;
+        }
+        // Baseline just this scratch schema with the actual V3-03 SQL. The upgrade itself
+        // uses migrate deploy, the same Prisma command as an existing installation.
+        const select = `SELECT id, created_at::text, updated_at::text FROM ${name}.accounts`;
+        const original = await o.client.query(select);
+        assert.equal(original.rows.length, 1);
+        const resolve = await prismaAt(upgrade, ['migrate', 'resolve', '--applied', baseline]);
+        assert.equal(resolve.exitCode, 0, resolve.output);
+        const deploy = await prismaAt(upgrade, ['migrate', 'deploy']);
+        assert.equal(deploy.exitCode, 0, deploy.output);
+        assert.deepEqual((await o.client.query(select)).rows, original.rows);
+        assert.deepEqual(await migrationTable(t.url, upgrade), await migrationTable(t.url, migrated));
+        assert.deepEqual(diffCatalogs(migratedCatalog, await readCatalog(t.url, upgrade), 'migrated', 'upgraded'), []);
       }),
     );
 
@@ -400,7 +449,7 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
           const push = await prismaAt(scratch, ['db', 'push']);
           assert.equal(push.exitCode, 0, push.output);
           await o.session.assertHeld();
-          await o.client.query(mutation.sql(`${schemaIdentifier(scratch)}.accounts`));
+          await o.client.query(mutation.sql(`${schemaIdentifier(scratch)}.accounts`, schemaIdentifier(scratch)));
 
           const differences = diffCatalogs(migratedCatalog, await readCatalog(t.url, scratch), 'migrated', 'mutated');
           assert.ok(
@@ -457,6 +506,17 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
         // The lock is released at commit.
         const afterCommit = await client.$queryRaw<{ id: string }[]>`SELECT id::text FROM accounts WHERE id = ${id}::uuid FOR UPDATE NOWAIT`;
         assert.deepEqual(afterCommit, [{ id }]);
+      }),
+    );
+
+    test(
+      'account operations through the Dayflow HTTP contract',
+      guardedTest(async (context) => {
+        const { target: t, open: o } = ready();
+        await o.session.assertHeld();
+        await runAuthScenarios(t.url, migrated, context, redact);
+        await o.session.assertHeld();
+        await assertPublicEmpty(o.client);
       }),
     );
 

@@ -1,0 +1,8 @@
+{
+  "type": "about:blank",
+  "status": 403,
+  "title": "Forbidden",
+  "code": "registration_closed",
+  "detail": "Dayflow registration is invite-only for now.",
+  "requestId": "example-1"
+}
