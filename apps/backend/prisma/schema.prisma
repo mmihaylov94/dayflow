@@ -16,12 +16,18 @@ datasource db {
 // Only a verified registration creates an identity and an account. V3-03
 // account rows keep their IDs and need no placeholder credential.
 model Account {
-  id        String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime          @default(now()) @map("updated_at") @db.Timestamptz(6)
-  password  PasswordIdentity?
-  devices   Device[]
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime          @default(now()) @map("updated_at") @db.Timestamptz(6)
+  email           String?           @unique
+  purgeAt         DateTime?         @map("purge_at") @db.Timestamptz(3)
+  password        PasswordIdentity?
+  google          GoogleIdentity?
+  deletedSessions DeletedSession[]
+  cancellations   Cancellation[]
+  devices         Device[]
 
+  @@index([purgeAt])
   @@map("accounts")
 }
 
@@ -52,6 +58,12 @@ model EmailChallenge {
   codeHistory String[]   @map("code_history")
   sentAt      DateTime[] @map("sent_at") @db.Timestamptz(3)
   failedAt    DateTime[] @map("failed_at") @db.Timestamptz(3)
+
+  // Present only while awaiting proof of a third-party Google mailbox.
+  googleAttemptHash    String? @unique @map("google_attempt_hash")
+  googleEmail          String? @map("google_email")
+  googleSub            String? @map("google_sub")
+  googleInstallationId String? @map("google_installation_id") @db.Uuid
 
   @@id([emailKey, purpose])
   @@index([expiresAt])
@@ -88,4 +100,43 @@ model AuthLimit {
 
   @@index([expiresAt])
   @@map("auth_limits")
+}
+
+// The table fixes the provider. A changed Google email never reassigns this subject.
+model GoogleIdentity {
+  sub       String  @id
+  accountId String  @unique @map("account_id") @db.Uuid
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("google_identities")
+}
+
+model GoogleNonce {
+  tokenHash   String   @id @map("token_hash")
+  purpose     String
+  sessionHash String?  @map("session_hash")
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("google_nonces")
+}
+
+// These digests can only explain a revocation. They never authorize access.
+model DeletedSession {
+  tokenHash String  @id @map("token_hash")
+  accountId String  @map("account_id") @db.Uuid
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@map("deleted_sessions")
+}
+
+model Cancellation {
+  tokenHash String   @id @map("token_hash")
+  accountId String   @map("account_id") @db.Uuid
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([accountId])
+  @@map("cancellations")
 }

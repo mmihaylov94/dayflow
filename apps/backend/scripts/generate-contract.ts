@@ -25,11 +25,14 @@ interface Operation {
 const { paths } = result.bundle.parsed as { paths: Record<string, Record<string, Operation>> };
 const requests: Record<string, object> = {};
 const responses: Record<string, object> = {};
+const accepted: Record<string, object> = {};
 for (const [route, methods] of Object.entries(paths)) {
-  if (!route.startsWith('/v1/auth/')) continue;
+  if (!route.startsWith('/v1/auth/') && !route.startsWith('/v1/account/')) continue;
   for (const operation of Object.values(methods)) {
     const { operationId, requestBody } = operation;
     if (requestBody) requests[operationId] = requestBody.content['application/json'].schema;
+    const alternate = operation.responses['202']?.content?.['application/json']?.schema;
+    if (alternate) accepted[operationId] = alternate;
     const response = operation.responses['200'];
     if (response) {
       const schema = response.content?.['application/json']?.schema;
@@ -42,4 +45,4 @@ for (const [route, methods] of Object.entries(paths)) {
 await mkdir(output, { recursive: true });
 await writeFile(path.join(output, 'api.ts'), types);
 await writeFile(path.join(output, 'schemas.ts'),
-  `export const requests = ${JSON.stringify(requests)};\nexport const responses = ${JSON.stringify(responses)};\n`);
+  `export const requests = ${JSON.stringify(requests)};\nexport const accepted = ${JSON.stringify(accepted)};\nexport const responses = ${JSON.stringify(responses)};\n`);

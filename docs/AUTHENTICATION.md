@@ -1,12 +1,12 @@
 # Dayflow accounts and authentication
 
-V3-04 implements backend email accounts and sessions. Google, deletion, Android and synchronization are planned.
+V3-04 implements backend email accounts and sessions. V3-05 adds server-side Google sign-in, linking, deletion and recovery. Android accounts and synchronization remain planned.
 
 ## 1. Status and scope
 
 This document specifies Dayflow accounts for v3: registration and sign-in, Google sign-in, linking, sessions, credential storage on Android, offline access and revocation, sign-out, deletion, the registration restriction, the planned endpoints, threats and the main flows. The user-visible behavior and acceptance criteria are in [V3_SPEC](V3_SPEC.md#4-accounts-and-authentication); the synchronization protocol, including the account binding's role in migration, is in [SYNC_PROTOCOL](SYNC_PROTOCOL.md).
 
-The everyday Android application stays offline. The owner approved P-64, P-65, P-68 and P-73 on 2026-12-18. Other authentication proposals remain pending.
+The everyday Android application stays offline. The owner approved P-64, P-65, P-68 and P-73 on 2026-12-18. P-66, P-67 and P-72 were approved on 2026-12-19. Other authentication proposals remain pending.
 
 ## 2. Requirements and defaults
 
@@ -40,7 +40,7 @@ The everyday Android application stays offline. The owner approved P-64, P-65, P
 
 ## 3. Architecture and library containment
 
-P-64, approved on 2026-12-18. V3-04 uses the custom NestJS fallback. The public surface consists solely of Dayflow controllers under `/v1/auth`. No Better Auth dependency, router, wrapper or plugin is installed in Dayflow. Keep `expo`, `organization`, `oidc-provider`, `mcp` and `magic-link` out. V3-05 must independently verify a Google token and consume a server-issued nonce exactly once.
+P-64, approved on 2026-12-18. V3-04 uses the custom NestJS fallback. The public surface consists solely of Dayflow controllers under `/v1/auth` and `/v1/account`. No Better Auth dependency, router, wrapper or plugin is installed in Dayflow. Keep `expo`, `organization`, `oidc-provider`, `mcp` and `magic-link` out. V3-05 verifies a Google token and consumes a server-issued nonce exactly once.
 
 ### Spike criteria
 
@@ -61,7 +61,7 @@ The custom module uses Node's asynchronous Argon2id with independent salts and [
 
 ## 4. Email and password
 
-P-65, approved. Google sign-in is a separate task.
+P-65, approved.
 
 - **Email.** Normalized by trimming and lowercasing (no Gmail dot stripping) and unique across accounts.
 - **Password.** 12 to 128 characters, with no composition rules. The backend hashes the exact password with Argon2id.
@@ -70,7 +70,7 @@ P-65, approved. Google sign-in is a separate task.
 
 ### Verification before binding
 
-An invited registration returns 202. A repeated request for an already verified account changes nothing. A repeated pending registration replaces its password hash only when a new code is issued. Resend keeps the hash. Both supersede the old code and preserve rolling limits. Verification requires the matching password and latest code. Either mismatch costs one attempt. Recheck the invitation before activation. Concurrent submissions serialize on normalized email, and only the transaction that consumes the code creates an account, password identity and first session.
+An invited password registration returns 202. A repeated request for an already verified account changes nothing. A repeated pending registration replaces its password hash only when a new code is issued. Resend keeps the hash. Both supersede the old code and preserve rolling limits. Verification requires the matching password and latest code. Either mismatch costs one attempt. Recheck the invitation before activation. Concurrent submissions serialize on normalized email, and only the transaction that consumes the code creates an account, password identity and first session.
 
 Unknown and pending identities receive the same sign-in error as a wrong password. Reset requests and verification resends answer 202 even when ineligible, locked or capped. Reset confirmation accepts a new password and code in one transaction. It revokes all sessions because there is no authenticated caller to retain. A signed-in change requires the current password and preserves only that session. No endpoint returns the code.
 
@@ -91,39 +91,55 @@ Per-code limits alone would allow about 300 guesses an hour across resends; the 
 
 ## 5. Google sign-in
 
-Proposal P-66 realizing D-159. One flow registers a new user and signs in a returning one (AC-AU2).
+Approved P-66 realizing D-159. One flow registers a new user and signs in a returning one (AC-AU2).
 
-- **Android.** [Credential Manager](https://developer.android.com/training/sign-in/credential-manager) (`androidx.credentials` 1.6.0 with `credentials-play-services-auth`) and `googleid` 1.2.x (**verify** 1.2.0 or 1.2.1). The app first requests `GetGoogleIdOption` with only previously authorized accounts, then with all accounts; the explicit Sign in with Google button uses `GetSignInWithGoogleOption`.
-- **Nonce.** The app gets a single-use nonce from `POST /v1/auth/google/nonce` and passes it to the credential request.
-- **Server verification.** The backend verifies the ID token's signature against Google's keys, `aud` (the web client ID), `iss`, `exp` and the nonce, using a Google or general JWT library ([Verify the Google ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)). The identity key is (`google`, `sub`), never the email. `email_verified` and `hd` are read for linking ([section 6](#6-account-linking-and-duplicate-prevention)).
-- **Account creation** from Google requires `email_verified = true`; otherwise it is refused and the user is pointed to email registration ([section 6](#6-account-linking-and-duplicate-prevention)).
+- **Android (planned).** [Credential Manager](https://developer.android.com/training/sign-in/credential-manager) (`androidx.credentials` 1.6.0 with `credentials-play-services-auth`) and `googleid` 1.2.x (**verify** 1.2.0 or 1.2.1). The app first requests `GetGoogleIdOption` with only previously authorized accounts, then with all accounts; the explicit Sign in with Google button uses `GetSignInWithGoogleOption`.
+- **Nonce.** The app gets a single-use nonce from `POST /v1/auth/google/nonce` and passes it unchanged to the credential request. Specify `purpose` as `sign_in`, `link` or `deletion`. The latter two require a valid session and bind the proof to its token digest. Each 256-bit random challenge expires in five minutes. Present both `idToken` and `nonce`. After signature and nonce comparison, one conditional database delete consumes the digest for this purpose and session. A later account or password failure cannot roll that consumption back. Always fetch a fresh challenge for a retry.
+- **Server verification.** The backend verifies the ID token's signature against Google's keys, `aud` (the web client ID), `iss`, `exp` and the nonce, using [jose](https://github.com/panva/jose) with RS256 and Google’s rotating public keys from a fixed JWKS endpoint ([Verify the Google ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)). Require a non-future issue time, a single matching audience, a valid subject and a verified email on every proof. Invalid proofs return `invalid_credentials` without payload details. The identity key is (`google`, `sub`), never the email. `email_verified` and `hd` are read for linking ([section 6](#6-account-linking-and-duplicate-prevention)).
+- **New accounts.** Require a verified Google email and a current invitation. Verified Gmail and Workspace addresses can register directly. For other verified addresses, require [fresh mailbox proof](#third-party-mailbox-proof). Reject unverified claims. A returning linked subject skips mailbox proof.
 - **Registration restriction** applies when a Google sign-in would create an account ([section 12](#12-registration-during-private-use)).
 - **Rejected:** a browser OAuth redirect (worse experience, redirect handling, the OAuth-state abuse class in [section 14](#14-threats-and-mitigations)).
 
 ### OAuth clients and signing
 
 - One **Android OAuth client per application ID and signing SHA-1**: `app.dayflow` (everyday) and `app.dayflow.dev` (dev). The **web client ID** is the server audience and the value the app passes as its server client ID.
-- Separate clients per environment; client secrets live only in the host's secret store (AC-OP2).
-- The owner creates the clients in Google Cloud during [V3-05](V3_TASKS.md#v3-05--backend-google-sign-in-linking-and-deletion). Google sign-in works on `app.dayflow.dev` first and on `app.dayflow` at the gate (AC-AU17).
+- Use separate clients per environment. The ID-token flow needs only `GOOGLE_WEB_CLIENT_ID`. Omit it to disable Google access. See the [Google Cloud and Windows setup guide](GOOGLE_SETUP.md).
+- The owner creates the clients in Google Cloud during [V3-05](V3_TASKS.md#v3-05--backend-google-sign-in-linking-and-deletion). Live Google sign-in will be verified on `app.dayflow.dev` first and on `app.dayflow` at the gate (AC-AU17).
 - **Signing key.** The everyday installation is a debug build signed with the owner machine's debug keystore. Both app updates and Google sign-in depend on that keystore, so it must be backed up and its SHA-1 registered (V3-19). Release signing before the gate is worth considering ([risk 8](V3_SPEC.md#11-risks-and-mitigations)).
+
+### Third-party mailbox proof
+
+[Google's verification guidance](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) warns that a third-party mailbox can change owners after Google verifies it. P-67 as revised in V3-05 F001 requires a new proof of control.
+
+1. For a new, eligible third-party address, `POST /v1/auth/google` consumes the Google nonce and returns HTTP 202 with `status: "mailbox_verification_required"` and a private, random 256-bit `challengeToken`. This response never includes a session or cancellation credential. The server sends a six-digit code after commit. A pending attempt creates no account, permanent identity, device, session or recovery rights.
+2. Keep the handle private and transient. Submit only `challengeToken`, the original `installationId` and `code` to `POST /v1/auth/google/verify` within ten minutes. The server stores a keyed digest of the handle with the verified subject, normalized address and installation in the verification row. It stores neither raw tokens nor plaintext codes. Under subject then email locks, it rechecks the entire binding and consumes the proof once. It rechecks invitation, subject ownership, account (including deletion grace) and pending password state before creating the account, Google identity and first session together. Only HTTP 200 grants a session.
+3. Invalid, stale, spent, exhausted or mismatched attempts return `invalid_code` (400). A valid proof with a withdrawn invitation or conflicting owner is consumed and returns `registration_closed` (403) or `identity_conflict` (409). No completion can link, restore or replace an account. A 202 with `cancellationToken` is exclusively [deletion recovery](#11-account-deletion-and-recovery).
+4. To resend, repeat Google sign-in with a new nonce and token. Password and Google registration share the [verification limits](#code-limits), including recent code history, failed attempts, lock and notification. Reset and deletion remain separate. A successful new issue replaces the code and binding together. A password issue can supersede an unfinished Google attempt, but cannot spend its code. A pending password blocks third-party Google registration. Suppressed Google sends give the same response shape with an unusable handle and leave any live attempt intact. Keep the earlier attempt available for its original code. Network throttling returns 429.
+5. Success, replacement, exhaustion or lock removes the old binding. Expiry is enforced on access even without cleanup. An expired submission clears its binding. Registration issue requests clear up to 32 expired Google bindings at a time, oldest first, skipping locked rows. Challenge cleanup reclaims rows a day after code expiry to preserve rolling limits. Cleanup is opportunistic, so idle periods can delay physical removal.
 
 ## 6. Account linking and duplicate prevention
 
-Proposal P-67. There is never more than one account per normalized email (AC-AU7), and a Google identity (`google`, `sub`) belongs to at most one account.
+Approved P-67. There is never more than one account per normalized email (AC-AU7), and a Google identity (`google`, `sub`) belongs to at most one account.
 
 Google is **authoritative** for an email when the address ends in `@gmail.com` or the token carries an `hd` (Google Workspace) claim ([Google OpenID Connect reference](https://developers.google.com/identity/openid-connect/reference)).
 
+The matrix assumes active accounts. During deletion grace, only a linked identity can obtain a cancellation credential. New links are rejected. Replacing a pending registration requires a current invitation.
+
 | Google sign-in finds | Condition | Result |
 | --- | --- | --- |
-| An account already linked to this (`google`, `sub`) | — | Signs in |
-| No account with this email | `email_verified` true and registration open for the email | Creates the account; its email counts as verified |
+| An account already linked to this (`google`, `sub`) | Verified Google proof | Signs into the original account even if the claimed email changed. No rename or merge. |
+| No account or pending password | Invited, verified Gmail or Workspace with a signed hosted-domain claim | Creates account and session directly |
+| No account or pending password | Invited, verified third-party mailbox without Google authority | Requires a new mailbox code before creating the account or session |
+| No account | Outside the invitation list | Registration closed |
 | No account with this email | `email_verified` false | Refused, with a pointer to email registration |
 | A verified account with this email | Google authoritative and `email_verified` true | Links Google to that account and signs in |
 | A verified account with this email | Otherwise | Refused: the user signs in with the password, then links Google |
 | A **pending** (unverified) password account with this email | Google authoritative and `email_verified` true | Discards the pending account and creates the account from Google |
 | A pending password account with this email | Otherwise | Refused until the email is verified |
 
-A Google-created account's email counts as verified only because creation requires `email_verified = true`; no Google sign-in creates an account with an unverified email. Otherwise an attacker's Google identity carrying the victim's unverified address could claim the account that the victim's own authoritative identity would later be linked into.
+A different Google subject can never replace an existing link. A conflict returns `identity_conflict`. For explicit linking, authenticate the password account and submit the current password and a fresh session-bound Google proof with the same normalized verified address. A repeat with the same subject and valid proofs is safe. Unverified Google proofs always fail before account selection. Clients can offer email registration without disclosing whether the address exists.
+
+A third-party mailbox code authorizes new registration only. It never substitutes for the existing password when linking.
 
 Discarding the pending account defeats pre-registration takeover, where an attacker registers the victim's email before the victim first uses Google ([section 14](#14-threats-and-mitigations)). A pending account holds nothing ([Verification before binding](#verification-before-binding)), so nothing is lost. Always linking by email (takeover) and never linking (duplicate accounts) were rejected.
 
@@ -137,10 +153,10 @@ P-68, approved.
 - **One session per installation.** Each installation has a `devices` row keyed by its installation ID ([section 8](#8-credential-storage-on-android)); signing in again on the same installation replaces its session.
 - **Checked on every request** against the database, so a revocation takes effect immediately.
 - **Revocation paths:** Sign out (this device); Sign out other devices; a password change or reset (see section 4); account deletion (all devices).
-- **Responses.** A revoked or expired token gets 401 with code `session_revoked`; a deleted account gets `account_deleted` (AC-AU9).
+- **Responses.** A revoked or expired token normally gets 401 `session_revoked`. Active tokens marked at deletion get 401 `account_deleted` while their markers exist ([limits](#offline-devices-after-purge)).
 - **Rejected:** JWT access tokens with rotating refresh tokens (revocation lag, token-family complexity, and the refresh-token replay class in [section 14](#14-threats-and-mitigations)).
 
-The server validates the stored session for each protected operation. Revocation deletes it. A renewal can only update a live session. Device listings show active installations and identify the caller.
+Password, Google and linked accounts share the same session table and canonical account email. When operations need multiple locks, acquire Google subject, then account email, then installation. Only the read under lock authorizes access. Password attempts for linking and deletion each use a separate 10 per 15 minute window per address. The server validates the stored session for each protected operation. Revocation deletes it. A renewal can only update a live session. Device listings show active installations and identify the caller.
 
 ## 8. Credential storage on Android
 
@@ -160,7 +176,7 @@ Proposal P-70 realizing D-159 and D-165.
 - **Planner gate.** The planner opens when the binding is `bound`. It also opens while the binding is `migrating` on a device that has user data: that device's upload or bootstrap is in progress and its edits are captured (AC-MG13). A fresh install, one with no user data, waits until its bootstrap commits.
 - **Development order.** V3-14 delivers sign-in with a verified session while the binding stays `none`; until V3-15b's bootstrap binds the account, the dev flavor's planner is not gated. The everyday flavor has no accounts until V3-19.
 - **Offline.** A bound installation opens the planner, reads and writes without a connection and across restarts, including during a backend outage (AC-AU3).
-- **Revocation** is learned at the next server contact (401 `session_revoked` or `account_deleted`). The planner stays usable, sync pauses, and a banner asks the user to sign in. Signing in to the **same** account resumes with the outbox intact (AC-AU11). An expired session behaves the same way.
+- **Revocation** is learned at the next server contact (401 `session_revoked`). A positive `account_deleted` signal follows section 11. The planner stays usable, sync pauses, and a banner asks the user to sign in. Signing in to the **same** account resumes with the outbox intact (AC-AU11). An expired session behaves the same way.
 - **A deleted account** follows [section 11](#11-account-deletion-and-recovery).
 - **Rejected:** locking the planner on revocation (it protects nothing, because the data is already on the device).
 
@@ -199,11 +215,23 @@ Logout never waits for a connection, so a restore cannot keep the user signed in
 
 ## 11. Account deletion and recovery
 
-Proposal P-72.
+Approved P-72. The following server operations ship in V3-05. Device behavior and any off-app route remain future work.
+
+Send the current bearer with exactly one fresh proof to `POST /v1/account/deletion`. Supply the password, a code from `POST /v1/account/deletion/code`, or a deletion nonce and ID token for the already linked subject. Codes use the dedicated deletion purpose and section 4 limits. The transaction invalidates reset and deletion codes, sets the purge deadline and removes every session. Digests of active revoked sessions identify `401 account_deleted` until cancellation or purge. Registration, reset and linking cannot restore access.
+
+A valid password or linked Google sign-in before the deadline returns HTTP 202 with `cancellationToken`, `expiresAt` and `purgeAt` in place of a session. Only `DELETE /v1/account/deletion` accepts this bearer. It expires after five minutes or at the deadline, whichever comes first. Cancellation invalidates all such proofs, clears the markers and requires a fresh sign-in. Old sessions stay revoked. At or after 30 × 24 hours, recovery closes even before the [purge command](GOOGLE_SETUP.md#run-and-monitor-the-purge) runs. After purge the identifier may register a new account under the normal invitation rules.
 
 - **Request.** Profile → Delete account, after re-authentication with the password, Google or an email code.
 - **Effect.** Every session is revoked at once and the data becomes inaccessible. The account and all its data are deleted permanently after a **30-day grace period**. Signing in during the grace period offers **Cancel deletion** (AC-AU14).
-- **Devices.** The deleting device offers an export, then wipes as in [section 10](#10-sign-out-switching-and-isolation). Other devices receive `account_deleted`, offer an export and wipe.
+- **Devices.** The deleting device offers an export, then wipes as in [section 10](#10-sign-out-switching-and-isolation). Other devices that receive `account_deleted` offer an export and wipe. This signal is time-limited.
+
+### Offline devices after purge
+
+**Current server behavior.** Only session digests active at the deletion request get markers. A marked bearer gets 401 `account_deleted` until explicit cancellation or physical purge, including any delay after the 30-day deadline. Cancellation removes the markers without reviving sessions. Purge cascades the markers with the account. Either way the old token then gets 401 `session_revoked`, as do tokens revoked or expired before deletion. A device offline throughout that interval may never learn that deletion occurred. Purging server data cannot erase an unreachable local copy.
+
+**P-96, pending owner review before V3-16.** Keep P-72's 30-day policy and distinct response while the marker exists. On an ambiguous 401 stop sync, retain the isolated local planner and outbox, explain the uncertainty and offer sign-in, export and explicit logout with wipe. Resume only after authentication proves the same immutable account ID. A new account with the same email or Google subject must never receive the old outbox, local data or conflicts. Follow the normal warning and wipe before switching. Test contact during grace, after cancellation, after purge and after re-registration.
+
+This keeps ordinary expiry and revocation recoverable (AC-AU9 and AC-AU11) and preserves explicit logout isolation (AC-AU12). It limits remote deletion notification to reachable devices with markers (P-72 and AC-AU14). Automatically wiping on every 401 could destroy unsynced work after ordinary expiry. Longer-lived deletion receipts would extend retention, still miss devices offline beyond that window and require separate privacy approval. No new marker retention or Android behavior is implemented.
 - **Off-app deletion route.** If the distribution policy requires a way to request deletion outside the app, V3-18 provides one (Google Play policy **verify**; AC-OP5).
 - **Recovery.** Within the grace period, by cancelling. After the purge, only the user's own exported backups remain; one can be restored into a new account through the migration flow ([V3_SPEC section 6](V3_SPEC.md#6-existing-data-migration)). Immediate hard deletion was rejected because it leaves no recovery from a mistake.
 
@@ -218,9 +246,9 @@ P-73, approved. Configure REGISTRATION_EMAILS as a nonempty comma-separated list
 
 ## 13. Endpoints
 
-The [OpenAPI document](../packages/contracts/openapi/openapi.yaml) defines the implemented V3-04 operations. V3-05 routes remain indicative. All are under `/v1`, return `application/problem+json` errors with stable codes ([Validation and errors](ARCHITECTURE.md#validation-and-errors)) and are rate-limited. Requests that create a session carry the installation ID.
+The [OpenAPI document](../packages/contracts/openapi/openapi.yaml) defines the implemented operations for V3-04 and V3-05. All are under `/v1`, return `application/problem+json` errors with stable codes ([Validation and errors](ARCHITECTURE.md#validation-and-errors)) and are rate-limited. Requests that create a session carry the installation ID.
 
-| Operation | Planned route | Authentication | Task |
+| Operation | Route | Authentication | Task |
 | --- | --- | --- | --- |
 | Register with email and password (creates a pending account, sends a code) | `POST /v1/auth/register` | None | V3-04 |
 | Verify the email code (creates the first session) | `POST /v1/auth/verify-email` | None | V3-04 |
@@ -231,13 +259,15 @@ The [OpenAPI document](../packages/contracts/openapi/openapi.yaml) defines the i
 | Change the password (revokes other sessions) | `POST /v1/auth/password/change` | Bearer | V3-04 |
 | Sign out this device | `POST /v1/auth/sign-out` | Bearer | V3-04 |
 | Sign out other devices | `POST /v1/auth/sign-out-others` | Bearer | V3-04 |
-| Get a Google sign-in nonce | `POST /v1/auth/google/nonce` | None | V3-05 |
-| Sign in or register with a Google ID token | `POST /v1/auth/google` | None | V3-05 |
+| Get a Google sign-in nonce | `POST /v1/auth/google/nonce` | Bearer for link and deletion | V3-05 |
+| Sign in or register with a Google ID token, or request a new registration code | `POST /v1/auth/google` | None | V3-05 |
+| Complete third-party mailbox verification | `POST /v1/auth/google/verify` | Attempt handle, installation and code | V3-05 |
 | Link Google to the signed-in account | `POST /v1/account/identities/google` | Bearer | V3-05 |
 | Read the signed-in account (account ID and email) | `GET /v1/auth/account` | Bearer | V3-04 |
 | List active installations | `GET /v1/auth/devices` | Bearer | V3-04 |
+| Request a deletion code | `POST /v1/account/deletion/code` | Bearer | V3-05 |
 | Request account deletion (with re-authentication) | `POST /v1/account/deletion` | Bearer | V3-05 |
-| Cancel deletion during the grace period | `DELETE /v1/account/deletion` | Bearer | V3-05 |
+| Cancel deletion during the grace period | `DELETE /v1/account/deletion` | Cancellation bearer only | V3-05 |
 
 Error codes named by this specification: `registration_closed` ([section 12](#12-registration-during-private-use)), `session_revoked` and `account_deleted` ([section 7](#7-sessions)). `client_upgrade_required` is defined in [API versioning and compatibility](ARCHITECTURE.md#api-versioning-and-compatibility). The sync and migration endpoints are in [SYNC_PROTOCOL](SYNC_PROTOCOL.md).
 
@@ -266,7 +296,7 @@ Other sources: [Better Auth 1.6](https://better-auth.com/blog/1-6), [Better Auth
 
 ## 15. Flows
 
-The participants are the user, the Android app (dev flavor until the gate), the backend and the mail provider (Mailpit locally). Routes and HTTP status codes are indicative, as in [section 13](#13-endpoints).
+The participants are the user, the Android app (dev flavor until the gate), the backend and the mail provider (Mailpit locally). The Android interactions are planned. See [section 13](#13-endpoints) for the backend contract.
 
 ### Registration with email verification
 
@@ -311,7 +341,7 @@ sequenceDiagram
     B-->>A: Single-use nonce
     A->>C: GetGoogleIdOption, authorized accounts first, with nonce
     C-->>A: Google ID token
-    A->>B: POST /v1/auth/google with ID token and installation ID
+    A->>B: POST /v1/auth/google with ID token, nonce and installation ID
     B->>B: Verify signature, aud, iss, exp, nonce
     alt Identity google sub already linked
         B-->>A: Session for that account
@@ -330,14 +360,22 @@ sequenceDiagram
             B-->>A: Error, refused until the email is verified
         end
     else No account with this email
-        alt email_verified
+        alt Verified and authoritative
             B->>B: Check allow-list, create verified account
             B-->>A: Session for the new account
+        else Verified third-party address
+            B->>B: Check invitation and send limits
+            B-->>A: 202 mailbox_verification_required and attempt handle
+            A->>B: Handle, original installation and emailed code
+            B->>B: Consume and recheck invitation and ownership
+            B-->>A: Session only on successful creation
         else Not verified
             B-->>A: Error, register with email instead
         end
     end
-    A->>A: Encrypt token, continue to migration or bootstrap
+    opt Session received
+        A->>A: Encrypt token, continue to migration or bootstrap
+    end
 ```
 
 ### Session revocation
@@ -390,9 +428,16 @@ sequenceDiagram
     B-->>A: 202
     A->>U: Offer export, then wipe and show welcome
     O->>B: Next request
-    B-->>O: 401 account_deleted
-    O->>O: Offer export, then wipe
+    alt Deletion marker present
+        B-->>O: 401 account_deleted
+        O->>O: Offer export, then wipe
+    else After purge or cancellation
+        B-->>O: 401 session_revoked
+        Note over O: See pending P-96 before implementing this branch
+    end
     Note over B: Purge after 30 days unless cancelled
     U->>B: Sign in during grace
-    B-->>U: Offer Cancel deletion
+    B-->>U: 202, offer Cancel deletion with cancellation bearer
+    U->>B: DELETE /v1/account/deletion with cancellation bearer
+    B-->>U: 204, sign in again
 ```

@@ -2,7 +2,7 @@
 
 The Dayflow HTTP API contract: one OpenAPI 3.1 document, its JSON examples and the tooling that lints and validates them. The package is private to the pnpm workspace and is never published ([MONOREPO section 6](../../docs/MONOREPO.md#6-versioning-and-releases)).
 
-It holds the [account operations](../../docs/AUTHENTICATION.md#13-endpoints) under `/v1/auth/*`, the health endpoints (`GET /health/live`, `GET /health/ready`, implemented by the backend since V3-03), the shared RFC 9457 problem details response and the `X-Request-Id` response header. Their shapes follow [ARCHITECTURE](../../docs/ARCHITECTURE.md#validation-and-errors) under P-60 and P-61, approved by the owner. The server URL is relative because no deployment domain is chosen yet (P-63), and problems use `about:blank` as their `type` for the same reason. The request ID is server behavior, not a validated input: the server keeps a well-formed incoming `X-Request-Id` and otherwise generates one.
+It holds the [account operations](../../docs/AUTHENTICATION.md#13-endpoints) under `/v1/auth/*` and `/v1/account/*`, the health endpoints (`GET /health/live`, `GET /health/ready`, implemented by the backend since V3-03), the shared RFC 9457 problem details response and the `X-Request-Id` response header. Their shapes follow [ARCHITECTURE](../../docs/ARCHITECTURE.md#validation-and-errors) under P-60 and P-61, approved by the owner. The server URL is relative because no deployment domain is chosen yet (P-63), and problems use `about:blank` as their `type` for the same reason. The request ID is server behavior, not a validated input: the server keeps a well-formed incoming `X-Request-Id` and otherwise generates one.
 
 ## Ownership
 
@@ -58,7 +58,5 @@ Exact versions are in `package.json` and `pnpm-lock.yaml`: `@redocly/cli` and `@
 
 ## Not here yet
 
-- Backend type generation and request validation from this document (V3-04).
 - Sync conformance scenarios and the invariant catalog fixtures in `conformance/` (V3-07 and later).
-- Any endpoint other than health.
 - Problem extension members beyond `code`, `requestId` and `errors`. The `Problem` schema stays closed (`additionalProperties: false`), and clients ignore members they do not know, so a new member is an additive change under the `/v1` rule (P-59, P-60).

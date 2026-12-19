@@ -34,6 +34,7 @@ tags:
       Up to five codes per hour and ten per day can be sent per address and purpose.
       Five wrong attempts exhaust one code. Fifteen failures within 24 hours lock that
       flow for 24 hours and trigger an email notice.
+      Password checks for linking and deletion are also limited per email.
       Sessions last 60 days, renewed on use at most daily and capped at one year.
 paths:
   /health/live:
@@ -162,7 +163,7 @@ paths:
       operationId: resend
       tags: [auth]
       summary: Resend a verification code
-      description: Replace a pending verification code without changing the pending password.
+      description: Replace a pending password registration code without changing the pending password. For Google, repeat Google sign-in with a fresh nonce and token.
       security: []
       requestBody:
         required: true
@@ -191,7 +192,7 @@ paths:
       operationId: signIn
       tags: [auth]
       summary: Sign in with a password
-      description: Only verified accounts may sign in. A new session replaces any previous session for this installation.
+      description: Only verified accounts may sign in. A new session replaces the previous session for this installation. During deletion grace only a cancellation credential is issued.
       security: []
       requestBody:
         required: true
@@ -205,6 +206,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Session'
+        '202':
+          $ref: '#/components/responses/Recovery'
         '400':
           $ref: '#/components/responses/Invalid'
         '401':
@@ -375,13 +378,304 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/UnexpectedError'
+  /v1/auth/google/nonce:
+    post:
+      operationId: googleNonce
+      tags: [auth]
+      summary: Request a Google nonce
+      description: >-
+        Use sign_in without a session. The link and deletion purposes require the current session and bind the nonce to that session and action.
+      security: [{}, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NonceRequest'
+            examples:
+              request:
+                externalValue: ../examples/auth/NonceRequest.json
+      responses:
+        '200':
+          $ref: '#/components/responses/GoogleNonce'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/SessionRevoked'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/GoogleUnavailable'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/auth/google:
+    post:
+      operationId: googleSignIn
+      tags: [auth]
+      summary: Sign in or register with Google
+      description: >-
+        Present the Google ID token and matching single-use sign_in nonce. Unverified email is rejected.
+        Returning subjects keep their account. New registrations require an invitation. Verified Gmail and
+        Google-hosted Workspace addresses can register directly or automatically link to a verified account.
+        Other addresses require fresh mailbox proof for registration and password-first linking for an existing account.
+        To resend, repeat this operation with a fresh nonce and ID token. Only a newly issued code replaces the prior attempt.
+        Password and Google registration share the limits of five sends per hour, ten per day, five mistakes per code
+        and a 24-hour lock after fifteen mistakes in 24 hours. Suppressed sends return the same response shape,
+        without confirming delivery. Network throttling returns 429.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleSignIn'
+            examples:
+              request:
+                externalValue: ../examples/auth/GoogleSignIn.json
+      responses:
+        '200':
+          $ref: '#/components/responses/Session'
+        '202':
+          $ref: '#/components/responses/GooglePending'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/RegistrationClosed'
+        '409':
+          $ref: '#/components/responses/IdentityConflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/GoogleUnavailable'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/auth/google/verify:
+    post:
+      operationId: verifyGoogle
+      tags: [auth]
+      summary: Complete a new Google registration
+      description: >-
+        Present the challenge token, original installation and six-digit code within ten minutes.
+        One success consumes the attempt and creates the account, Google identity and session together.
+        Wrong installation, invalid, expired, replaced, exhausted and consumed attempts fail with invalid_code.
+        Eligibility and ownership are checked again. This operation never links to an existing account.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyGoogle'
+            examples:
+              request:
+                externalValue: ../examples/auth/VerifyGoogle.json
+      responses:
+        '200':
+          $ref: '#/components/responses/Session'
+        '400':
+          $ref: '#/components/responses/InvalidProof'
+        '403':
+          $ref: '#/components/responses/RegistrationClosed'
+        '409':
+          $ref: '#/components/responses/IdentityConflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/account/identities/google:
+    post:
+      operationId: linkGoogle
+      tags: [auth]
+      summary: Link Google after password sign-in
+      description: >-
+        Prove the current password and present a link nonce and Google ID token with the same verified email. Cannot replace or transfer an identity.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleLink'
+            examples:
+              request:
+                externalValue: ../examples/auth/GoogleLink.json
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/IdentityConflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/GoogleUnavailable'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/account/deletion/code:
+    post:
+      operationId: deletionCode
+      tags: [auth]
+      summary: Send a deletion code
+      description: >-
+        Request a single-use code for this account. The same send and attempt limits apply as for verification.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '202':
+          $ref: '#/components/responses/Accepted'
+        '401':
+          $ref: '#/components/responses/SessionRevoked'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/account/deletion:
+    post:
+      operationId: requestDeletion
+      tags: [auth]
+      summary: Schedule permanent deletion
+      description: >-
+        Prove the password, deletion code or linked Google identity with a deletion nonce. Immediately revokes all sessions. Sign in before 30 days elapse to obtain a cancellation credential.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeletionProof'
+            examples:
+              request:
+                externalValue: ../examples/auth/DeletionProof.json
+      responses:
+        '202':
+          $ref: '#/components/responses/Accepted'
+        '400':
+          $ref: '#/components/responses/InvalidProof'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/GoogleUnavailable'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+    delete:
+      operationId: cancelDeletion
+      tags: [auth]
+      summary: Cancel pending deletion
+      description: >-
+        Use only the cancellation bearer from a successful sign-in during grace. All cancellation credentials expire on success. Sign in again for a new session.
+      security: [{ cancellationAuth: [] }]
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
 components:
   securitySchemes:
+    cancellationAuth:
+      type: http
+      scheme: bearer
+      description: Five-minute cancellation credential, valid only before the purge deadline.
     bearerAuth:
       type: http
       scheme: bearer
       description: Use the token returned by verification or sign-in.
   responses:
+    GoogleNonce:
+      description: >-
+        Single-use challenge valid for five minutes. Pass the exact value to Credential Manager.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/GoogleNonce'
+          examples:
+            GoogleNonce:
+              externalValue: ../examples/auth/GoogleNonce.json
+    Recovery:
+      description: >-
+        Account pending deletion. The cancellation token authorizes only DELETE /v1/account/deletion.
+        No session is created. Keep this credential private.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Recovery'
+          examples:
+            recovery:
+              externalValue: ../examples/auth/Recovery.json
+    GooglePending:
+      description: >-
+        No session. A cancellationToken allows only cancellation of pending deletion.
+        A status of mailbox_verification_required instead requires POST /v1/auth/google/verify.
+        Keep both credentials private. Neither grants ordinary account access.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/Recovery'
+              - $ref: '#/components/schemas/MailboxVerificationRequired'
+          examples:
+            recovery:
+              externalValue: ../examples/auth/Recovery.json
+            verifyMailbox:
+              externalValue: ../examples/auth/MailboxVerificationRequired.json
+    GoogleUnavailable:
+      description: >-
+        `google_unavailable` when Google verification is unavailable.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    IdentityConflict:
+      description: >-
+        `identity_conflict` when automatic linking is unsafe or the identity conflicts. Verify the email or sign in with a password before linking.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     Accepted:
       description: >-
         Request accepted for processing. The empty response is the same when no email is due, including a locked or capped flow.
@@ -455,7 +749,7 @@ components:
             $ref: '#/components/schemas/Problem'
     Unauthorized:
       description: >-
-        `session_revoked` for a rejected session or `invalid_credentials` for a wrong current password.
+        `account_deleted` during deletion, `session_revoked` for an invalid session or `invalid_credentials` for an invalid proof or cancellation credential.
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -465,7 +759,7 @@ components:
             $ref: '#/components/schemas/Problem'
     SessionRevoked:
       description: >-
-        `session_revoked` for a missing, invalid, expired or revoked bearer credential.
+        `account_deleted` during deletion or `session_revoked` for a missing, invalid, expired or revoked bearer credential.
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -475,7 +769,7 @@ components:
             $ref: '#/components/schemas/Problem'
     InvalidCredentials:
       description: >-
-        `invalid_credentials` for an unknown account, unverified registration or incorrect password.
+        `invalid_credentials` for an unknown account, unverified registration or incorrect password, or `account_deleted` after the recovery deadline.
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -550,6 +844,113 @@ components:
           summary: A generated request ID
           externalValue: ../examples/headers/request-id.json
   schemas:
+    Nonce:
+      type: string
+      minLength: 43
+      maxLength: 43
+      pattern: '^[A-Za-z0-9_-]{43}$'
+    NonceRequest:
+      type: object
+      additionalProperties: false
+      required: [purpose]
+      properties:
+        purpose:
+          type: string
+          enum: [sign_in, link, deletion]
+    GoogleNonce:
+      type: object
+      additionalProperties: false
+      required: [nonce, expiresAt]
+      properties:
+        nonce:
+          $ref: '#/components/schemas/Nonce'
+        expiresAt:
+          type: string
+          format: date-time
+    GoogleSignIn:
+      type: object
+      additionalProperties: false
+      required: [idToken, nonce, installationId]
+      properties:
+        idToken:
+          type: string
+          minLength: 1
+          maxLength: 8192
+        nonce:
+          $ref: '#/components/schemas/Nonce'
+        installationId:
+          $ref: '#/components/schemas/InstallationId'
+    MailboxVerificationRequired:
+      type: object
+      additionalProperties: false
+      required: [status, challengeToken]
+      properties:
+        status:
+          type: string
+          enum: [mailbox_verification_required]
+        challengeToken:
+          $ref: '#/components/schemas/Nonce'
+    VerifyGoogle:
+      type: object
+      additionalProperties: false
+      required: [challengeToken, installationId, code]
+      properties:
+        challengeToken:
+          $ref: '#/components/schemas/Nonce'
+        installationId:
+          $ref: '#/components/schemas/InstallationId'
+        code:
+          $ref: '#/components/schemas/EmailCode'
+    GoogleLink:
+      type: object
+      additionalProperties: false
+      required: [idToken, nonce, password]
+      properties:
+        idToken:
+          type: string
+          minLength: 1
+          maxLength: 8192
+        nonce:
+          $ref: '#/components/schemas/Nonce'
+        password:
+          $ref: '#/components/schemas/Password'
+    DeletionProof:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [password]
+          properties:
+            password:
+              $ref: '#/components/schemas/Password'
+        - type: object
+          additionalProperties: false
+          required: [code]
+          properties:
+            code:
+              $ref: '#/components/schemas/EmailCode'
+        - type: object
+          additionalProperties: false
+          required: [idToken, nonce]
+          properties:
+            idToken:
+              type: string
+              minLength: 1
+              maxLength: 8192
+            nonce:
+              $ref: '#/components/schemas/Nonce'
+    Recovery:
+      type: object
+      additionalProperties: false
+      required: [cancellationToken, purgeAt, expiresAt]
+      properties:
+        cancellationToken:
+          $ref: '#/components/schemas/Nonce'
+        purgeAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
     Address:
       type: string
       format: email
@@ -703,7 +1104,8 @@ components:
         `payload_too_large` (413), `unsupported_media_type` (415), `internal` (500) and
         `not_ready` (503). Auth adds `invalid_code` (400), `invalid_credentials` and
         `session_revoked` (401), `registration_closed` (403) and `rate_limited` (429).
-        Codes are never reused. Clients ignore members they do not know.
+        `account_deleted` (401) means access is suspended. `identity_conflict` (409) blocks unsafe linking.
+        `google_unavailable` (503) means verification is unavailable. Codes are never reused. Clients ignore members they do not know.
       required: [type, title, status, code, requestId]
       additionalProperties: false
       properties:

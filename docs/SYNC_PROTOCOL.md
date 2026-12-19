@@ -80,7 +80,7 @@ Every store of the current app (Room schema 14 has 15 tables; five SharedPrefere
 | Server `tombstones` | `entity`, `id`, `revision`, `reason` (`deleted` or `replaced`), `replaced_by`; kept for the configured retention (180 days) | (`account_id`, `entity`, `id`) | Server only | [§9](#9-deletion-and-tombstones) |
 | Server `sync_processed_ops` | Per (account, device, batch): stored results, kept for the configured retention (180 days) | Batch ID | Server only | [§8](#8-idempotency-and-retries) |
 | Server `migration_uploads`, `migration_upload_rows` | Upload sessions (mode `initial`, `merge` or `replace`, restore ID) and staged chunks; expire after 7 days | Upload ID | Server only | [§14](#14-existing-data-migration-protocol) |
-| Server authentication tables | `accounts`, `password_identities`, `pending_registrations`, `email_challenges`, `auth_limits`, `devices`, `sessions` | — | Server only | [AUTHENTICATION](AUTHENTICATION.md#3-architecture-and-library-containment) |
+| Server authentication tables | `accounts`, `password_identities`, `pending_registrations`, `email_challenges`, `auth_limits`, `devices`, `sessions`, `google_identities`, `google_nonces`, `deleted_sessions`, `cancellations` | — | Server only | [AUTHENTICATION](AUTHENTICATION.md#3-architecture-and-library-containment) |
 
 The schema 16 tables are listed in the backup inventory exclusions (`BackupInventoryTest`) and never appear in a backup file ([BACKUP_FORMAT](BACKUP_FORMAT.md#accounts-and-synchronization-v3-planned)).
 
@@ -347,7 +347,8 @@ Retry policy (P-84, 001 DD-31):
 | Network error, timeout, 5xx | Retry the same frozen batch with exponential backoff from 30 s to a 1 h cap, with jitter | `Offline(n)` or `Error` |
 | 429 | Wait at least `Retry-After`, then as above | `Offline(n)` |
 | 409 `resetRequired` | Full resynchronization with outbox replay ([§12](#12-bootstrap-and-full-resynchronization)), then continue | `ResetRequired`, then `Syncing` |
-| 401 `session_revoked` or `account_deleted` | Stop the loop; keep the outbox ([AUTHENTICATION](AUTHENTICATION.md#9-offline-access-and-revocation)) | `AuthRequired` |
+| 401 `session_revoked` | Stop sync and isolate the outbox. Resume only for the same account ID. After purge this can also be the only signal. See [P-96, pending](AUTHENTICATION.md#offline-devices-after-purge). | `AuthRequired` |
+| 401 `account_deleted` | Stop sync. Follow the [export and wipe flow](AUTHENTICATION.md#11-account-deletion-and-recovery). Never replay old changes into a newly registered account. | `AuthRequired` |
 | 426 `client_upgrade_required` | Stop the loop; keep the outbox | `UpgradeRequired` |
 | Per-operation `invalid` | Store a conflict entry with Discard; the queue continues | Conflict count |
 | A malformed request (400 for the whole batch) | Keep the batch, report, retry with backoff | `Error` |

@@ -13,9 +13,13 @@ export function keyedDigest(secret: string, ...parts: string[]): string {
 }
 
 // Transaction locks serialize even the first request for a key (no row to lock yet).
-// Keep email before installation, in separate namespaces, and IP in its own transaction.
+// Lock Google subject, then email, then installation, in separate namespaces, and IP in its own transaction.
 // A hash collision only serializes unrelated requests. Two-int keys cannot clash with
 // the single-bigint advisory locks used by Prisma and the test harness.
+export function lockSubject(tx: Tx, sub: string) {
+  return tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(30404, hashtext(${sub}))`;
+}
+
 export function lockEmail(tx: Tx, email: string) {
   return tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(30401, hashtext(${email}))`;
 }

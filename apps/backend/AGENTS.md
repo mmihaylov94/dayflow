@@ -6,7 +6,7 @@ Read the root [AGENTS.md](../../AGENTS.md) for product-wide rules, [docs/ARCHITE
 
 The single NestJS 12 deployable (P-57), ESM only, built with TypeScript 7 `tsc` (no Nest CLI, no SWC):
 
-- `src/auth` owns registration, account reads, device sessions, password recovery and limits. Read [AUTHENTICATION](../../docs/AUTHENTICATION.md). Inject the scoped Prisma client for HTTP integration tests. Never use public for an external test.
+- `src/auth` owns registration, Google verification, linking, account reads, device sessions, password recovery, deletion and limits. See [OAuth configuration and purge](../../docs/GOOGLE_SETUP.md). Keep Google proofs purpose-bound and use the same canonical email lock across providers. Preserve the shared verification budget and [Google attempt binding](../../docs/AUTHENTICATION.md#third-party-mailbox-proof). Never log handles or claims. Read [AUTHENTICATION](../../docs/AUTHENTICATION.md). Inject the scoped Prisma client for HTTP integration tests. Never use public for an external test.
 - `src/mail` dispatches after commit. Never log SMTP errors, recipients, bodies or credentials. Override MailService and Clock in tests.
 - `src/config`: environment variables validated with zod at startup; an invalid or missing value stops the process and names only the variable (`DATABASE_URL`, `HOST`, `PORT`, `LOG_LEVEL`, `READINESS_TIMEOUT_MS`; placeholders in `.env.example`).
 - `src/common`: the RFC 9457 problem filter and code catalogue, request IDs (`X-Request-Id`), JSON logging (pino, pino-http) with redaction.
@@ -31,6 +31,7 @@ Run `pnpm install --frozen-lockfile` at the repository root first (Kordrun `pnpm
 | `db:migrate` | `prisma migrate deploy` with `node --env-file-if-exists=.env`: `DATABASE_URL` comes from the environment, else from `.env`. |
 | `db:status` | `prisma migrate status`, with `DATABASE_URL` as for `db:migrate`. |
 | `db:check` | `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`: exit 0 when the database matches `schema.prisma`, 2 on drift. No shadow database. |
+| `purge` | After building, permanently delete accounts past grace. Use only as authorized maintenance. Never run for development migration acceptance. |
 | `mail:probe` | Send a synthetic lock notice only to the loopback Mailpit listener on port 1025 after building. |
 | `start` | `node --env-file-if-exists=.env dist/main.js` (run `build` first). |
 
@@ -70,7 +71,7 @@ Two explicit modes run one suite, `defineDatabaseSuite` in `test/integration/sui
 - Negative cleanup scenarios that need foreign objects (an arbitrary `dft_` schema, a schema owned by another role, an unrelated schema that depends on a run schema) run only in container mode (`container-safety.test.ts`), never against the owner's server. The shared suite proves the dependency check with two run schemas of the same run.
 - Errors pass through a redactor first (no URL, host, IP, port, password or non-Dayflow user name), and Prisma CLI output is redacted before it reaches an assertion message. Child processes get only `DATABASE_URL` set to the run URL.
 
-**Comparison.** `test/support/catalog.ts` reads each schema on one connection in one read-only transaction with `SET LOCAL search_path`, so PostgreSQL prints names inside the schema unqualified; nothing is string-rewritten. Compared: relations (kind, persistence, replica identity, row security, `reloptions`, `relacl`, partitioning with `relispartition`, the partition bound and key, and `pg_inherits` parents); columns (order, type, not-null, identity, generated, storage, compression, `attacl`, collation, default); constraints; indexes (method, columns, operator classes, options, expressions, predicate, `reloptions`); sequences; enums; functions (with `proacl`); triggers; views; policies; rules; extensions; the schema's own `nspacl` and comment; comments (`pg_description`) on relations, columns, constraints, indexes, functions and types; and a catch-all list of every object by name and kind. ACLs name roles, not schemas, so nothing is rewritten; the schema itself is identified through the catalog. `_prisma_migrations` is left out only through dependency on its OID (comments included) and is checked separately. Column order is compared, as `pg_dump` did. The drift self-test proves that a dropped default, an added column, a dropped primary key, a changed timestamp precision, a column comment and a table storage parameter (`fillfactor`) are each reported by object name, and that `migrate diff --exit-code` returns 2 for the first four; Prisma's drift check ignores comments and storage parameters. The container-only `public` comparison leaves out the schema row, because the ACL and comment of `public` come with every database. The populated V3-03 upgrade fixture supplements the fresh comparison. CI compares migration history against the merge base.
+**Comparison.** `test/support/catalog.ts` reads each schema on one connection in one read-only transaction with `SET LOCAL search_path`, so PostgreSQL prints names inside the schema unqualified; nothing is string-rewritten. Compared: relations (kind, persistence, replica identity, row security, `reloptions`, `relacl`, partitioning with `relispartition`, the partition bound and key, and `pg_inherits` parents); columns (order, type, not-null, identity, generated, storage, compression, `attacl`, collation, default); constraints; indexes (method, columns, operator classes, options, expressions, predicate, `reloptions`); sequences; enums; functions (with `proacl`); triggers; views; policies; rules; extensions; the schema's own `nspacl` and comment; comments (`pg_description`) on relations, columns, constraints, indexes, functions and types; and a catch-all list of every object by name and kind. ACLs name roles, not schemas, so nothing is rewritten; the schema itself is identified through the catalog. `_prisma_migrations` is left out only through dependency on its OID (comments included) and is checked separately. Column order is compared, as `pg_dump` did. The drift self-test proves that a dropped default, an added column, a dropped primary key, a changed timestamp precision, a column comment and a table storage parameter (`fillfactor`) are each reported by object name, and that `migrate diff --exit-code` returns 2 for the first four; Prisma's drift check ignores comments and storage parameters. The container-only `public` comparison leaves out the schema row, because the ACL and comment of `public` come with every database. Populated V3-03, V3-04 and pre-F001 V3-05 upgrades supplement the fresh comparison. CI compares migration history against the merge base.
 
 **Readiness.** The app reaches the database through a local TCP proxy (`startTcpProxy`); the test cuts it (503 `not_ready`, checked against the contract) and restores it (200 again). The server is never stopped. A URL with `sslmode=verify-full` would not pass the proxy's host-name check.
 
@@ -87,6 +88,8 @@ Two explicit modes run one suite, `defineDatabaseSuite` in `test/integration/sui
 
 The external server holds exactly two databases, each owned by a role of the same name with no SUPERUSER, CREATEDB or CREATEROLE: `dayflow` (persistent development) and `dayflow_test` (integration tests only). `DATABASE_URL` names `dayflow`, `TEST_DATABASE_URL` names `dayflow_test`; both live only in the git-ignored `apps/backend/.env` of the main checkout (placeholders in `.env.example`). See [Mailpit](../../docs/MAILPIT.md) for the required authentication and SMTP settings. Run `pnpm run mail:probe` only with the capture tunnel active after building. Test mail stays isolated.
 
+**V3-05 cutover requires downtime.** Before applying `20261219180000_google_deletion` or `20261219210000_google_mailbox`, stop incoming traffic, drain in-flight requests and stop all backend processes and other database writers. Disable automatic restarts of old builds. Keep them stopped throughout migration and validation. The migration copies password addresses into `accounts.email` once. A V3-04 writer can create accounts without a canonical email or issue sessions during deletion. The mailbox migration adds nullable attempt fields to `email_challenges`. An older writer can bypass mailbox proof or replace a code without clearing the binding. Never run mixed versions or roll back to the old executable after migration. If any step fails, keep traffic closed and resolve the failure with a forward fix.
+
 **Development database after a migration merges** (Kordrun manual acceptance `dev-database-after-merge`). Never apply a migration from a task branch: before the merge, the evidence is the `dayflow_test` integration runs. After the merge, from the main checkout in Command Prompt:
 
 ```bat
@@ -97,6 +100,26 @@ pnpm --dir apps\backend run db:migrate
 pnpm --dir apps\backend run db:migrate
 pnpm --dir apps\backend run db:status
 pnpm --dir apps\backend run db:check
+```
+
+After the V3-05 migration and before starting any backend, run this read-only check on the migrated database in a trusted SQL client. The result must be zero. Legacy V3-03 accounts without credentials may have a null email. If the count is nonzero, leave writers stopped and investigate ownership before repairing the data. Never automatically merge or delete conflicting accounts.
+
+```sql
+SELECT count(*) AS inconsistent_accounts
+FROM accounts a
+LEFT JOIN password_identities p ON p.account_id = a.id
+LEFT JOIN google_identities g ON g.account_id = a.id
+WHERE (p.account_id IS NOT NULL AND a.email IS DISTINCT FROM p.email)
+   OR (g.account_id IS NOT NULL AND a.email IS NULL)
+   OR (a.purge_at IS NOT NULL AND EXISTS (
+       SELECT 1 FROM devices d JOIN sessions s USING (installation_id)
+       WHERE d.account_id = a.id
+   ));
+```
+
+Build and start only the migrated version. Reopen traffic after both probes pass.
+
+```bat
 pnpm --dir apps\backend run build
 start "dayflow-backend" /b pnpm --dir apps\backend run start
 curl -s -i http://127.0.0.1:3000/health/live

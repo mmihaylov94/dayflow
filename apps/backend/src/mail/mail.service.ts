@@ -5,7 +5,7 @@ import type { Logger } from 'pino';
 import { LOGGER } from '../common/logger.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 
-export type Purpose = 'verification' | 'reset';
+export type Purpose = 'verification' | 'reset' | 'deletion';
 
 export abstract class MailService {
   /** A null code is a lock notice. Never put a code in the subject. */
@@ -34,7 +34,7 @@ export class SmtpMailService extends MailService implements OnModuleDestroy {
   }
 
   send(email: string, purpose: Purpose, code: string | null): void {
-    const action = purpose === 'reset' ? 'password reset' : 'email verification';
+    const action = { verification: 'email verification', reset: 'password reset', deletion: 'account deletion' }[purpose];
     const text = code === null
       ? `Dayflow paused ${action} for 24 hours after too many failed attempts.`
       : `Your Dayflow ${action} code is ${code}. It expires in 10 minutes. Never share this code.`;
