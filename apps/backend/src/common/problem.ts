@@ -92,7 +92,7 @@ export class ProblemFilter implements ExceptionFilter {
     const requestId = requestIdOf(request);
     const problem = problemFor(exception, requestId);
     if (problem.code === 'internal') {
-      this.logger.error({ requestId, err: exception }, 'Unhandled error');
+      this.logger.error({ requestId }, 'Unhandled error');
     }
     sendProblem(response, problem);
   }

@@ -21,6 +21,9 @@ export const UNREACHABLE_DATABASE_URL = 'postgresql://dayflow:not-a-secret@127.0
 export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
     databaseUrl: UNREACHABLE_DATABASE_URL,
+    authSecret: 'b'.repeat(64),
+    registrationEmails: ['invitee@example.invalid'],
+    smtp: { host: '127.0.0.1', port: 1, security: 'plain', from: 'test@example.invalid' },
     host: '127.0.0.1',
     port: 0,
     logLevel: 'info',

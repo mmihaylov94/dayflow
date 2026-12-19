@@ -5,9 +5,22 @@ import { ConfigError, loadConfig } from '../../src/config/config.js';
 
 const URL = 'postgresql://dayflow:dayflow-local-only@127.0.0.1:55432/dayflow';
 
+const settings = {
+  AUTH_SECRET: 'b'.repeat(64),
+  REGISTRATION_EMAILS: ' Test@Example.invalid ,test@example.invalid',
+  SMTP_HOST: 'localhost',
+  SMTP_FROM: 'from@example.invalid',
+};
+
+const expected = {
+  authSecret: settings.AUTH_SECRET,
+  registrationEmails: ['test@example.invalid'],
+  smtp: { host: 'localhost', port: 1025, security: 'starttls', from: settings.SMTP_FROM, auth: undefined },
+};
+
 function failure(env: Record<string, string | undefined>): ConfigError {
   try {
-    loadConfig(env);
+    loadConfig({ ...settings, ...env });
   } catch (error) {
     assert.ok(error instanceof ConfigError);
     return error;
@@ -16,8 +29,9 @@ function failure(env: Record<string, string | undefined>): ConfigError {
 }
 
 describe('loadConfig', () => {
-  test('applies the defaults when only DATABASE_URL is set', () => {
-    assert.deepEqual(loadConfig({ DATABASE_URL: URL }), {
+  test('normalizes and deduplicates invitations and defaults to required STARTTLS', () => {
+    assert.deepEqual(loadConfig({ ...settings, DATABASE_URL: URL }), {
+      ...expected,
       databaseUrl: URL,
       host: '127.0.0.1',
       port: 3000,
@@ -28,6 +42,7 @@ describe('loadConfig', () => {
 
   test('reads every variable', () => {
     const config = loadConfig({
+      ...settings,
       DATABASE_URL: 'postgres://u:p@db.example:5432/x',
       HOST: '0.0.0.0',
       PORT: '8080',
@@ -35,6 +50,7 @@ describe('loadConfig', () => {
       READINESS_TIMEOUT_MS: '500',
     });
     assert.deepEqual(config, {
+      ...expected,
       databaseUrl: 'postgres://u:p@db.example:5432/x',
       host: '0.0.0.0',
       port: 8080,
@@ -61,7 +77,31 @@ describe('loadConfig', () => {
     }
   });
 
+  test('validates SMTP authentication as a pair, exclusively with TLS', () => {
+    const input = { ...settings, DATABASE_URL: URL, SMTP_PORT: '465', SMTP_SECURITY: 'tls', SMTP_USER: 'demo' };
+    assert.deepEqual(failure(input).variables, ['SMTP_PASSWORD']);
+    const authenticated = { ...input, SMTP_PASSWORD: 'fixture' };
+    assert.deepEqual(failure({ ...authenticated, SMTP_SECURITY: 'plain' }).variables, ['SMTP_SECURITY']);
+    const smtp = loadConfig(authenticated).smtp;
+    assert.equal(smtp.auth?.user, 'demo');
+    assert.equal(smtp.port, 465);
+  });
+
+  test('required settings fail closed without quoting rejected values', () => {
+    assert.throws(() => loadConfig({ DATABASE_URL: URL }), (error) =>
+      error instanceof ConfigError && Object.keys(settings).every((key) => error.variables.includes(key)));
+    const error = failure({ DATABASE_URL: URL, AUTH_SECRET: 'short fixture', REGISTRATION_EMAILS: 'private' });
+    assert.ok(!error.message.includes('short fixture') && !error.message.includes('private'));
+  });
+
   for (const [name, value] of [
+    ['SMTP_FROM', 'bad'],
+    ['SMTP_HOST', 'https://example.invalid'],
+    ['SMTP_PORT', '0'],
+    ['SMTP_SECURITY', 'optional'],
+    ['REGISTRATION_EMAILS', ''],
+    ['REGISTRATION_EMAILS', 'test@example.invalid,'],
+    ['REGISTRATION_EMAILS', '*'],
     ['DATABASE_URL', 'not a url'],
     ['DATABASE_URL', 'postgresql:///no-host'],
     ['PORT', ''],

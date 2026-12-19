@@ -41,6 +41,10 @@ fi
 # and start use it; the backend's defaults (127.0.0.1:3000) apply to HOST and PORT.
 database_url="$(node tools/infra/check-local.ts --compose-database-url)"
 export DATABASE_URL="$database_url"
+AUTH_SECRET="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")"
+export AUTH_SECRET
+export REGISTRATION_EMAILS=smoke@example.invalid SMTP_HOST=127.0.0.1 SMTP_PORT=1025
+export SMTP_SECURITY=plain SMTP_FROM=dayflow@example.invalid
 password="$(node -e 'process.stdout.write(decodeURIComponent(new URL(process.env.DATABASE_URL).password))')"
 if [[ -z "$password" ]]; then
   echo 'local-stack-smoke: the Compose database URL has no password.' >&2
@@ -119,6 +123,8 @@ backend_pid=$!
 expect_status 'GET /health/live' "$backend_url/health/live" 200 application/json
 expect_status 'GET /health/ready (database up)' "$backend_url/health/ready" 200 application/json
 expect_status 'Mailpit GET /readyz' "$mailpit_url/readyz" 200
+
+node .github/ci/mailpit-smoke.mjs
 
 echo '== docker compose stop postgres'
 "${compose[@]}" stop postgres

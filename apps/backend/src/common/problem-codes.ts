@@ -4,6 +4,11 @@
 export const PROBLEM_CODES = {
   /** The request is malformed or a field is invalid; `errors[]` lists fields when known. */
   invalid: { status: 400, detail: 'The request is invalid.' },
+  invalid_code: { status: 400, detail: 'The verification code or proof is invalid or expired.' },
+  invalid_credentials: { status: 401, detail: 'Invalid credentials.' },
+  session_revoked: { status: 401, detail: 'Sign in again to continue.' },
+  registration_closed: { status: 403, detail: 'Dayflow registration is invite-only for now.' },
+  rate_limited: { status: 429, detail: 'Too many requests. Try again later.' },
   /** No route or resource at this path. */
   not_found: { status: 404, detail: undefined },
   /** The request body exceeds the size limit. */
