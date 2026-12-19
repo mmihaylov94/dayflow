@@ -59,6 +59,12 @@ model EmailChallenge {
   sentAt      DateTime[] @map("sent_at") @db.Timestamptz(3)
   failedAt    DateTime[] @map("failed_at") @db.Timestamptz(3)
 
+  // Present only while awaiting proof of a third-party Google mailbox.
+  googleAttemptHash    String? @unique @map("google_attempt_hash")
+  googleEmail          String? @map("google_email")
+  googleSub            String? @map("google_sub")
+  googleInstallationId String? @map("google_installation_id") @db.Uuid
+
   @@id([emailKey, purpose])
   @@index([expiresAt])
   @@map("email_challenges")

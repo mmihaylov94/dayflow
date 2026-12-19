@@ -253,7 +253,7 @@ Status: planned (V3-01), not implemented, except that V3-02 delivered the monore
 
 The backend is one modular NestJS and TypeScript monolith, not microservices, with PostgreSQL, REST and OpenAPI, and Docker Compose for local development (D-163; the primary local workflow now uses an external PostgreSQL 18 server and Compose serves CI and optional isolated development, see [Local development](#local-development)). PostgreSQL holds the server-side data; the mobile app keeps its Room database as the source the UI reads and writes, so planning works offline (D-165). REST in v3, and MCP tools when v4 adds them, must use the same application rules and authorization. React remains the web direction for v5.
 
-The v3 backend supports Google sign-in for new and returning Dayflow users (D-159). After the first sign-in, opening the planner and saving local changes never contacts Google or the Dayflow backend.
+The v3 backend supports Google sign-in for new and returning Dayflow users (D-159). V3-05 F001 adds an optional, short-lived Google binding to `email_challenges` for [fresh third-party mailbox proof](AUTHENTICATION.md#third-party-mailbox-proof). Both registration methods use the same per-email verification limits. Only successful activation binds an installation. After the first sign-in, opening the planner and saving local changes never contacts Google or the Dayflow backend.
 
 Account ownership, the initial data migration, change tracking, retries, deletion propagation, idempotency and conflict resolution are specified in [SYNC_PROTOCOL](SYNC_PROTOCOL.md). Local UUIDs and timestamps are not a sync protocol by themselves; that document defines one.
 

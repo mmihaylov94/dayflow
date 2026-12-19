@@ -47,6 +47,10 @@ test('dummy and eligible reset requests both read, upsert and clean up', async (
 const existing: EmailChallenge = {
   emailKey: 'key',
   purpose: 'reset',
+  googleAttemptHash: null,
+  googleSub: null,
+  googleEmail: null,
+  googleInstallationId: null,
   codeHash: 'pending-proof',
   expiresAt: new Date(now.getTime() + MINUTE),
   attempts: 2,

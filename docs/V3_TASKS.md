@@ -111,7 +111,7 @@ Acceptance IDs are defined in [V3_SPEC section 9](V3_SPEC.md#9-acceptance-criter
 ## V3-05 · Backend Google sign-in, linking and deletion
 
 - **Status.** Implemented on the backend under P-66, P-67 and P-72 (approved 2026-12-19). [OAuth setup and live checks](GOOGLE_SETUP.md) remain with the owner and future Android tasks.
-- **Scope.** Google ID-token sign-in with a single-use server nonce, account linking under the authoritative-and-verified rule, discarding a pending account that a Google identity proves, and account deletion with re-authentication, immediate revocation and a 30-day grace period.
+- **Scope.** Google ID-token sign-in with a single-use server nonce, [fresh mailbox proof](AUTHENTICATION.md#third-party-mailbox-proof) for new third-party registrations (F001, D-171), authoritative-only automatic linking and pending password replacement, and account deletion with re-authentication, immediate revocation and a 30-day grace period.
 - **Depends on.** [V3-04](#v3-04--backend-accounts-core).
 - **Parallel with.** V3-06, V3-10, V3-11, V3-12, V3-13.
 - **Requires owner approval of.** P-66, P-67, P-72.
@@ -228,7 +228,7 @@ Acceptance IDs are defined in [V3_SPEC section 9](V3_SPEC.md#9-acceptance-criter
 
 ## V3-14 · Android accounts and sign-in
 
-- **Scope.** Dev flavor only: the Ktor client, the authentication screens, Credential Manager for Google, the Keystore-encrypted token, the installation ID, and the backup and transfer exclusions for dev, the restore payload directory (`noBackupFilesDir/restore/`) included. Sign-in yields a verified session; the binding stays `none`, and the dev planner stays ungated until V3-15b's bootstrap binds the account. Designed in the prototype first.
+- **Scope.** Dev flavor only: the Ktor client, the authentication screens, Credential Manager for Google, the Keystore-encrypted token, the installation ID, and the backup and transfer exclusions for dev, the restore payload directory (`noBackupFilesDir/restore/`) included. Handle Google 202 mailbox verification separately from cancellation. Retain the original installation and transient challenge, accept the six digits and request a new Google proof to resend. Only HTTP 200 yields a verified session, the binding stays `none`, and the dev planner stays ungated until V3-15b's bootstrap binds the account. Designed in the prototype first.
 - **Depends on.** [V3-05](#v3-05--backend-google-sign-in-linking-and-deletion), [V3-10](#v3-10--android-build-channels), [V3-12](#v3-12--android-sync-metadata-and-change-capture).
 - **Parallel with.** V3-08, V3-09, V3-13.
 - **Requires owner approval of.** P-69, P-70, P-90 (dev part), P-91, P-92.
@@ -274,7 +274,7 @@ The sync engine runs as two parts under this heading, each with its own prompt a
 - **Scope.** The Profile account card with status and Sync now, the Sync conflicts screen (including `invariant_conflict` entries, P-95), logout with pending changes, revocation and upgrade handling, and the account deletion UI. Designed in the prototype first.
 - **Depends on.** [V3-15b](#v3-15b--android-bootstrap-resynchronization-and-binding).
 - **Parallel with.** V3-09, V3-18.
-- **Requires owner approval of.** P-71, P-72, P-84, P-92, P-95.
+- **Requires owner approval of.** P-71, P-72, P-84, P-92, P-95, [P-96](AUTHENTICATION.md#offline-devices-after-purge). Resolve the offline device policy before implementing the account lifecycle. Test a device returning during grace, after cancellation and after purge, including a new account with the same address.
 - **Acceptance.** [AC-SY](V3_SPEC.md#ac-sy-synchronization): AC-SY6, AC-SY7 (UI), AC-SY8 (UI), AC-SY34 (UI). [AC-AU](V3_SPEC.md#ac-au-accounts-and-authentication): AC-AU11, AC-AU12, AC-AU14.
 - **Verification.** Rule `shared-ui`; manual acceptance `android-ui` on the dev flavor. Required check: Android checks.
 

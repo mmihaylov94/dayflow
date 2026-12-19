@@ -432,67 +432,83 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
       }),
     );
 
-    test(
-      'a populated V3-04 upgrade preserves credentials, verification and reset state, devices and active sessions',
-      guarded(async () => {
-        const { target: t, open: o } = ready();
-        assert.ok(migratedCatalog);
-        const upgrade = runSchema(runId, 'x31');
-        created.add(upgrade);
-        const name = schemaIdentifier(upgrade);
-        const baselines = ['20261217000000_init', '20261219113000_authentication'];
-        await o.session.assertHeld();
-        await o.client.query(`CREATE SCHEMA ${name}`);
-        // V3-04 includes its own BEGIN/COMMIT. Limit the search path for both
-        // historical scripts and restore it before running any further tests.
-        try {
-          await o.client.query(`SET search_path = ${name}`);
+    for (const withGoogle of [false, true]) {
+      test(
+        `a populated ${withGoogle ? 'V3-05' : 'V3-04'} upgrade preserves credentials, challenges, devices and sessions`,
+        guarded(async () => {
+          const { target: t, open: o } = ready();
+          assert.ok(migratedCatalog);
+          const upgrade = runSchema(runId, withGoogle ? 'x32' : 'x31');
+          created.add(upgrade);
+          const name = schemaIdentifier(upgrade);
+          const baselines = ['20261217000000_init', '20261219113000_authentication'];
+          await o.session.assertHeld();
+          await o.client.query(`CREATE SCHEMA ${name}`);
+          // The historical migrations manage their own transactions. Scope the search path to this scratch schema.
+          try {
+            await o.client.query(`SET search_path = ${name}`);
+            for (const baseline of baselines) {
+              const sql = readFileSync(path.join(BACKEND_ROOT, 'prisma', 'migrations', baseline, 'migration.sql'), 'utf8');
+              await o.client.query(sql);
+            }
+            await o.client.query(`
+              INSERT INTO accounts DEFAULT VALUES;
+              INSERT INTO password_identities SELECT id, 'verified@example.invalid', 'existing-hash' FROM accounts;
+              INSERT INTO pending_registrations VALUES ('pending@example.invalid', 'pending-hash');
+              INSERT INTO email_challenges
+                SELECT purpose, purpose, 'digest', now() + interval '10 minutes', 2, NULL,
+                       ARRAY['digest'], ARRAY[now()], ARRAY[now()]
+                FROM (VALUES ('verification'), ('reset')) AS purposes(purpose);
+              INSERT INTO devices SELECT gen_random_uuid(), id FROM accounts;
+              INSERT INTO sessions SELECT installation_id, 'session-digest', now(), now(),
+                now() + interval '60 days', now() + interval '365 days' FROM devices;
+            `);
+            if (withGoogle) {
+              const google = '20261219180000_google_deletion';
+              await o.client.query(readFileSync(path.join(BACKEND_ROOT, 'prisma', 'migrations', google, 'migration.sql'), 'utf8'));
+              baselines.push(google);
+              await o.client.query("INSERT INTO google_identities SELECT 'synthetic-subject', id FROM accounts");
+            }
+          } catch (error) {
+            await o.client.query('ROLLBACK');
+            throw error;
+          } finally {
+            await o.client.query('RESET search_path');
+          }
+          const snapshot = async () => {
+            const values = [];
+            const tables = ['password_identities', 'pending_registrations', 'email_challenges', 'devices', 'sessions'];
+            if (withGoogle) tables.push('google_identities', 'accounts');
+            for (const table of tables) {
+              // Compare all original fields. Check the four new nullable columns separately.
+              const fields = table === 'email_challenges'
+                ? 'email_key, purpose, code_hash, expires_at, attempts, locked_until, code_history, sent_at, failed_at'
+                : '*';
+              const { rows } = await o.client.query(`SELECT row_to_json(r)::text FROM (SELECT ${fields} FROM ${name}.${table}) r ORDER BY 1`);
+              assert.equal(rows.length, table === 'email_challenges' ? 2 : 1);
+              values.push(rows);
+            }
+            return JSON.stringify(values);
+          };
+          const beforeUpgrade = await snapshot();
           for (const baseline of baselines) {
-            const sql = readFileSync(path.join(BACKEND_ROOT, 'prisma', 'migrations', baseline, 'migration.sql'), 'utf8');
-            await o.client.query(sql);
+            const resolve = await prismaAt(upgrade, ['migrate', 'resolve', '--applied', baseline]);
+            assert.equal(resolve.exitCode, 0, resolve.output);
           }
-          await o.client.query(`
-            INSERT INTO accounts DEFAULT VALUES;
-            INSERT INTO password_identities SELECT id, 'verified@example.invalid', 'existing-hash' FROM accounts;
-            INSERT INTO pending_registrations VALUES ('pending@example.invalid', 'pending-hash');
-            INSERT INTO email_challenges
-              SELECT purpose, purpose, 'digest', now() + interval '10 minutes', 2, NULL,
-                     ARRAY['digest'], ARRAY[now()], ARRAY[now()]
-              FROM (VALUES ('verification'), ('reset')) AS purposes(purpose);
-            INSERT INTO devices SELECT gen_random_uuid(), id FROM accounts;
-            INSERT INTO sessions SELECT installation_id, 'session-digest', now(), now(),
-              now() + interval '60 days', now() + interval '365 days' FROM devices;
-          `);
-        } catch (error) {
-          await o.client.query('ROLLBACK');
-          throw error;
-        } finally {
-          await o.client.query('RESET search_path');
-        }
-        const snapshot = async () => {
-          const values = [];
-          for (const table of ['password_identities', 'pending_registrations', 'email_challenges', 'devices', 'sessions']) {
-            const { rows } = await o.client.query(`SELECT row_to_json(r)::text FROM ${name}.${table} r ORDER BY 1`);
-            assert.equal(rows.length, table === 'email_challenges' ? 2 : 1);
-            values.push(rows);
-          }
-          return JSON.stringify(values);
-        };
-        const beforeUpgrade = await snapshot();
-        for (const baseline of baselines) {
-          const resolve = await prismaAt(upgrade, ['migrate', 'resolve', '--applied', baseline]);
-          assert.equal(resolve.exitCode, 0, resolve.output);
-        }
-        const deploy = await prismaAt(upgrade, ['migrate', 'deploy']);
-        assert.equal(deploy.exitCode, 0, deploy.output);
-        assert.ok(await snapshot() === beforeUpgrade, 'pre-existing auth state changed');
-        const verified = await o.client.query(`SELECT 1 FROM ${name}.accounts a JOIN ${name}.password_identities p
-          ON a.id = p.account_id AND a.email = p.email WHERE a.purge_at IS NULL`);
-        assert.equal(verified.rowCount, 1);
-        assert.deepEqual(await migrationTable(t.url, upgrade), await migrationTable(t.url, migrated));
-        assert.deepEqual(diffCatalogs(migratedCatalog, await readCatalog(t.url, upgrade), 'migrated', 'upgraded'), []);
-      }),
-    );
+          const deploy = await prismaAt(upgrade, ['migrate', 'deploy']);
+          assert.equal(deploy.exitCode, 0, deploy.output);
+          assert.ok(await snapshot() === beforeUpgrade, 'pre-existing auth state changed');
+          const bound = await o.client.query(`SELECT 1 FROM ${name}.email_challenges
+            WHERE num_nonnulls(google_attempt_hash, google_email, google_sub, google_installation_id) <> 0`);
+          assert.equal(bound.rowCount, 0);
+          const verified = await o.client.query(`SELECT 1 FROM ${name}.accounts a JOIN ${name}.password_identities p
+            ON a.id = p.account_id AND a.email = p.email WHERE a.purge_at IS NULL`);
+          assert.equal(verified.rowCount, 1);
+          assert.deepEqual(await migrationTable(t.url, upgrade), await migrationTable(t.url, migrated));
+          assert.deepEqual(diffCatalogs(migratedCatalog, await readCatalog(t.url, upgrade), 'migrated', 'upgraded'), []);
+        }),
+      );
+    }
 
     test(
       'the migrated and fresh schemas have no drift from schema.prisma',

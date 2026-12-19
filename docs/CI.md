@@ -83,7 +83,7 @@ no Node or pnpm.
 `pnpm --dir packages/contracts run check` (preflight, typecheck, Redocly lint, example validation,
 tests). Both set up pnpm with `pnpm/action-setup` (version from `packageManager`) and Node with
 `actions/setup-node` (version from `.node-version`) and do not cache dependencies (deferred in P-54).
-The shared integration suite covers populated upgrades from V3-03 and V3-04. Google authentication uses local signing fixtures without live OAuth settings.
+The shared integration suite covers populated upgrades from V3-03, V3-04 and the original V3-05 Google schema. Google authentication uses local signing fixtures and captured mail to check third-party mailbox proof without live OAuth settings.
 
 The Backend changes job compares committed migration files with the merge base on pull requests and pushes. The checksum list can grow. Existing migration files cannot change even if checksums are rewritten. Backend tests verify the resulting checksums. The shared integration suite includes a populated V3-03 upgrade and concurrent authentication flows with isolated mail capture. Local stack smoke registers a disposable identity and verifies its code through the Mailpit API without printing it.
 

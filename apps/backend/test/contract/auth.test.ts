@@ -84,7 +84,7 @@ test('each operation forwards its documented input and bearer requirement and se
       assert.ok(!JSON.stringify(body).includes('invalid-extra-member'));
     }
   }
-  for (const marker of [authorization, 'synthetic.google.example', 'N'.repeat(43), 'invalid-extra-member', 'example phrase only', '"code":"012345"', 'A'.repeat(43)]) {
+  for (const marker of [authorization, 'synthetic.google.example', 'N'.repeat(43), 'M'.repeat(43), 'invalid-extra-member', 'example phrase only', '"code":"012345"', 'A'.repeat(43)]) {
     assert.ok(!memory.text().includes(marker), 'sensitive data in log');
   }
 });
@@ -164,5 +164,35 @@ test('deletion requires exactly one proof and recovery is distinct from a sessio
     assert.ok('token' in session && 'accountId' in session);
     const media = object(object(object(success, 'success')['content'], 'content')['application/json'], 'media');
     assert.throws(() => contract.validate(media['schema'], recovery, 'session'));
+  }
+});
+
+test('Google mailbox verification accepts only the original attempt, installation and six digits', () => {
+  const operation = contract.operations().find(({ spec }) => spec['operationId'] === 'verifyGoogle');
+  assert.ok(operation);
+  const input = example(operation.spec['requestBody']);
+  const pipe = requestBody('verifyGoogle');
+  assert.deepEqual(pipe.transform(input), input);
+  for (const extra of [
+    { code: 123456 }, { code: '12345' }, { challengeToken: 'short' }, { challengeToken: '='.repeat(43) },
+    { installationId: 'invalid' }, { email: 'other@example.invalid' }, { sub: 'other' }, { idToken: 'other' },
+  ]) assert.throws(() => pipe.transform({ ...input, ...extra }), ProblemException);
+});
+
+test('Google 202 requires exactly one of recovery and mailbox verification', () => {
+  const google = recoveryBody('googleSignIn');
+  const required = { status: 'mailbox_verification_required' as const, challengeToken: 'M'.repeat(43) };
+  assert.deepEqual(google(required), required);
+  const recovery = { cancellationToken: 'R'.repeat(43), expiresAt: '2026-12-19T13:05:00Z', purgeAt: '2027-01-18T13:00:00Z' };
+  const invalid: unknown[] = [
+    { ...recovery, ...required }, { ...required, email: 'other@example.invalid' }, { ...required, token: required.challengeToken },
+    { ...required, status: 'other' }, { challengeToken: required.challengeToken }, { ...required, challengeToken: 'short' },
+  ];
+  for (const value of invalid) assert.throws(() => google(value as typeof required));
+  // Exercise invalid wire values through the generated validators even when TypeScript would reject them.
+  assert.throws(() => recoveryBody('signIn')(required as unknown as typeof recovery));
+  for (const id of ['verifyGoogle', 'googleSignIn'] as const) {
+    const validate = responseBody(id);
+    assert.throws(() => validate(required as unknown as Parameters<typeof validate>[0]));
   }
 });

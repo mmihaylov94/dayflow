@@ -163,7 +163,7 @@ paths:
       operationId: resend
       tags: [auth]
       summary: Resend a verification code
-      description: Replace a pending verification code without changing the pending password.
+      description: Replace a pending password registration code without changing the pending password. For Google, repeat Google sign-in with a fresh nonce and token.
       security: []
       requestBody:
         required: true
@@ -418,7 +418,14 @@ paths:
       tags: [auth]
       summary: Sign in or register with Google
       description: >-
-        Present the Google ID token and matching sign_in nonce. New accounts require a verified email and an invitation. For an unverified email use email registration. Existing subjects retain their account. Only verified Gmail or Workspace addresses can automatically link to a verified account.
+        Present the Google ID token and matching single-use sign_in nonce. Unverified email is rejected.
+        Returning subjects keep their account. New registrations require an invitation. Verified Gmail and
+        Google-hosted Workspace addresses can register directly or automatically link to a verified account.
+        Other addresses require fresh mailbox proof for registration and password-first linking for an existing account.
+        To resend, repeat this operation with a fresh nonce and ID token. Only a newly issued code replaces the prior attempt.
+        Password and Google registration share the limits of five sends per hour, ten per day, five mistakes per code
+        and a 24-hour lock after fifteen mistakes in 24 hours. Suppressed sends return the same response shape,
+        without confirming delivery. Network throttling returns 429.
       security: []
       requestBody:
         required: true
@@ -433,7 +440,7 @@ paths:
         '200':
           $ref: '#/components/responses/Session'
         '202':
-          $ref: '#/components/responses/Recovery'
+          $ref: '#/components/responses/GooglePending'
         '400':
           $ref: '#/components/responses/Invalid'
         '401':
@@ -450,6 +457,43 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/GoogleUnavailable'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+  /v1/auth/google/verify:
+    post:
+      operationId: verifyGoogle
+      tags: [auth]
+      summary: Complete a new Google registration
+      description: >-
+        Present the challenge token, original installation and six-digit code within ten minutes.
+        One success consumes the attempt and creates the account, Google identity and session together.
+        Wrong installation, invalid, expired, replaced, exhausted and consumed attempts fail with invalid_code.
+        Eligibility and ownership are checked again. This operation never links to an existing account.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyGoogle'
+            examples:
+              request:
+                externalValue: ../examples/auth/VerifyGoogle.json
+      responses:
+        '200':
+          $ref: '#/components/responses/Session'
+        '400':
+          $ref: '#/components/responses/InvalidProof'
+        '403':
+          $ref: '#/components/responses/RegistrationClosed'
+        '409':
+          $ref: '#/components/responses/IdentityConflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/UnexpectedError'
   /v1/account/identities/google:
@@ -593,6 +637,25 @@ components:
           examples:
             recovery:
               externalValue: ../examples/auth/Recovery.json
+    GooglePending:
+      description: >-
+        No session. A cancellationToken allows only cancellation of pending deletion.
+        A status of mailbox_verification_required instead requires POST /v1/auth/google/verify.
+        Keep both credentials private. Neither grants ordinary account access.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/Recovery'
+              - $ref: '#/components/schemas/MailboxVerificationRequired'
+          examples:
+            recovery:
+              externalValue: ../examples/auth/Recovery.json
+            verifyMailbox:
+              externalValue: ../examples/auth/MailboxVerificationRequired.json
     GoogleUnavailable:
       description: >-
         `google_unavailable` when Google verification is unavailable.
@@ -817,6 +880,27 @@ components:
           $ref: '#/components/schemas/Nonce'
         installationId:
           $ref: '#/components/schemas/InstallationId'
+    MailboxVerificationRequired:
+      type: object
+      additionalProperties: false
+      required: [status, challengeToken]
+      properties:
+        status:
+          type: string
+          enum: [mailbox_verification_required]
+        challengeToken:
+          $ref: '#/components/schemas/Nonce'
+    VerifyGoogle:
+      type: object
+      additionalProperties: false
+      required: [challengeToken, installationId, code]
+      properties:
+        challengeToken:
+          $ref: '#/components/schemas/Nonce'
+        installationId:
+          $ref: '#/components/schemas/InstallationId'
+        code:
+          $ref: '#/components/schemas/EmailCode'
     GoogleLink:
       type: object
       additionalProperties: false

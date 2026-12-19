@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import { Inject, Injectable } from '@nestjs/common';
 
 import { Clock } from '../common/clock.js';
@@ -7,7 +9,7 @@ import { PRISMA_CLIENT } from '../database/prisma.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { MailService, type Purpose } from '../mail/mail.service.js';
 import { Challenges } from './challenges.js';
-import type { Account, ChangePassword, ConfirmReset, DeletionProof, Devices, Email, GoogleLink, GoogleNonce, GoogleSignIn, Login, NonceRequest, Register, Session, SignIn, VerifyEmail } from './contract.js';
+import type { Account, ChangePassword, ConfirmReset, DeletionProof, Devices, Email, GoogleLink, GoogleNonce, GoogleSignIn, Login, MailboxVerificationRequired, NonceRequest, Register, Session, SignIn, VerifyEmail, VerifyGoogle } from './contract.js';
 import { hashPassword, matchesPassword } from './credentials.js';
 import { GoogleService } from './google.js';
 import { RegistrationPolicy } from './registration-policy.js';
@@ -121,9 +123,9 @@ export class AuthService {
     return this.google.issue(purpose, authorization);
   }
 
-  async googleSignIn(input: GoogleSignIn): Promise<Login> {
+  async googleSignIn(input: GoogleSignIn): Promise<Login | MailboxVerificationRequired> {
     const { sub, email, authoritative } = await this.google.verify(input, 'sign_in');
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       await lockSubject(tx, sub);
       // A purge may remove the subject and account together before we hold the email lock.
       const [known] = await tx.$queryRaw<{ id: string; email: string | null }[]>`
@@ -147,8 +149,18 @@ export class AuthService {
 
       this.policy.requireInvitation(email);
       const pending = await tx.pendingRegistration.findUnique({ where: { email } });
+      if (!authoritative) {
+        if (pending) throw new ProblemException('identity_conflict');
+        // Always return a fresh opaque handle. If issuance is suppressed, no
+        // binding is stored for this handle and the previous proof still works.
+        const challengeToken = randomBytes(32).toString('base64url');
+        const attemptHash = keyedDigest(this.config.authSecret, 'google-attempt', challengeToken);
+        const code = await this.challenges.issue(tx, email, 'verification', true, {
+          attemptHash, sub, installationId: input.installationId,
+        });
+        return { challengeToken, code };
+      }
       if (pending) {
-        if (!authoritative) throw new ProblemException('identity_conflict');
         await tx.pendingRegistration.delete({ where: { email } });
         await tx.emailChallenge.deleteMany({
           where: { emailKey: keyedDigest(this.config.authSecret, 'email', email), purpose: 'verification' },
@@ -157,6 +169,39 @@ export class AuthService {
       const account = await tx.account.create({ data: { email, google: { create: { sub } } } });
       return this.sessions.create(tx, input.installationId, account.id);
     });
+    if (!('challengeToken' in result)) return result;
+    if (result.code) this.mail.send(email, 'verification', result.code);
+    return { status: 'mailbox_verification_required', challengeToken: result.challengeToken };
+  }
+
+  async verifyGoogle({ challengeToken, installationId, code }: VerifyGoogle): Promise<Session> {
+    const attemptHash = keyedDigest(this.config.authSecret, 'google-attempt', challengeToken);
+    const hint = await this.prisma.emailChallenge.findUnique({
+      where: { googleAttemptHash: attemptHash },
+      select: { googleEmail: true, googleSub: true },
+    });
+    if (!hint?.googleEmail || !hint.googleSub) throw new ProblemException('invalid_code');
+    const { googleEmail: email, googleSub: sub } = hint;
+    const result = await this.prisma.$transaction(async (tx) => {
+      await lockSubject(tx, sub);
+      await lockEmail(tx, email);
+      const proof = await this.challenges.consume(tx, email, 'verification', code, true, { attemptHash, sub, installationId });
+      if (proof !== 'verified') return proof;
+
+      // A mailbox code proves a new registration only. It can never attach to
+      // an account or subject that became bound while the code was in flight.
+      if (!this.policy.allows(email)) return 'registration_closed';
+      if (await tx.googleIdentity.findUnique({ where: { sub } }) ||
+          await tx.account.findUnique({ where: { email } }) ||
+          await tx.pendingRegistration.findUnique({ where: { email } })) return 'identity_conflict';
+      const account = await tx.account.create({ data: { email, google: { create: { sub } } } });
+      return this.sessions.create(tx, installationId, account.id);
+    });
+    // Commit failed attempts, locks and consumption before reporting refusal.
+    if (result === 'locked') this.mail.send(email, 'verification', null);
+    if (result === 'registration_closed' || result === 'identity_conflict') throw new ProblemException(result);
+    if (typeof result === 'string') throw new ProblemException('invalid_code');
+    return result;
   }
 
   async linkGoogle(input: GoogleLink, authorization?: string): Promise<void> {

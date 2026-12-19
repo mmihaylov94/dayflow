@@ -347,7 +347,8 @@ Retry policy (P-84, 001 DD-31):
 | Network error, timeout, 5xx | Retry the same frozen batch with exponential backoff from 30 s to a 1 h cap, with jitter | `Offline(n)` or `Error` |
 | 429 | Wait at least `Retry-After`, then as above | `Offline(n)` |
 | 409 `resetRequired` | Full resynchronization with outbox replay ([§12](#12-bootstrap-and-full-resynchronization)), then continue | `ResetRequired`, then `Syncing` |
-| 401 `session_revoked` or `account_deleted` | Stop the loop; keep the outbox ([AUTHENTICATION](AUTHENTICATION.md#9-offline-access-and-revocation)) | `AuthRequired` |
+| 401 `session_revoked` | Stop sync and isolate the outbox. Resume only for the same account ID. After purge this can also be the only signal. See [P-96, pending](AUTHENTICATION.md#offline-devices-after-purge). | `AuthRequired` |
+| 401 `account_deleted` | Stop sync. Follow the [export and wipe flow](AUTHENTICATION.md#11-account-deletion-and-recovery). Never replay old changes into a newly registered account. | `AuthRequired` |
 | 426 `client_upgrade_required` | Stop the loop; keep the outbox | `UpgradeRequired` |
 | Per-operation `invalid` | Store a conflict entry with Discard; the queue continues | Conflict count |
 | A malformed request (400 for the whole batch) | Keep the batch, report, retry with backoff | `Error` |

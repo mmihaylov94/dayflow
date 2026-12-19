@@ -3,10 +3,11 @@ import type { ServerResponse } from 'node:http';
 import { Controller, Delete, Get, Header, Headers, HttpCode, Post, Res } from '@nestjs/common';
 
 import { AuthService } from './auth.service.js';
-import { JsonBody, recoveryBody, requestBody, responseBody, type ChangePassword, type ConfirmReset, type Email, type GoogleLink, type GoogleSignIn, type NonceRequest, type DeletionProof, type Register, type SignIn, type VerifyEmail } from './contract.js';
+import { JsonBody, recoveryBody, requestBody, responseBody, type ChangePassword, type ConfirmReset, type Email, type GoogleLink, type GoogleSignIn, type NonceRequest, type DeletionProof, type Register, type SignIn, type VerifyGoogle, type VerifyEmail } from './contract.js';
 
 const passwordRecovery = recoveryBody('signIn');
-const googleRecovery = recoveryBody('googleSignIn');
+const googleAccepted = recoveryBody('googleSignIn');
+const googleVerified = responseBody('verifyGoogle');
 const googleNonce = responseBody('googleNonce');
 const googleSignIn = responseBody('googleSignIn');
 const verified = responseBody('verifyEmail');
@@ -103,11 +104,16 @@ export class AuthController {
   @Header('Cache-Control', 'no-store')
   async googleSignIn(@JsonBody(requestBody('googleSignIn')) body: GoogleSignIn, @Res({ passthrough: true }) res: ServerResponse) {
     const result = await this.auth.googleSignIn(body);
-    if ('cancellationToken' in result) {
-      res.statusCode = 202;
-      return googleRecovery(result);
-    }
-    return googleSignIn(result);
+    if ('token' in result) return googleSignIn(result);
+    res.statusCode = 202;
+    return googleAccepted(result);
+  }
+
+  @Post('google/verify')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async verifyGoogle(@JsonBody(requestBody('verifyGoogle')) body: VerifyGoogle) {
+    return googleVerified(await this.auth.verifyGoogle(body));
   }
 }
 

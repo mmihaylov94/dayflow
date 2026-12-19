@@ -9,7 +9,7 @@ import { Test } from '@nestjs/testing';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 
 import { AppModule } from '../../src/app.module.js';
-import type { Account, Devices, GoogleNonce, Recovery, Session } from '../../src/auth/contract.js';
+import type { Account, Devices, GoogleNonce, MailboxVerificationRequired, Recovery, Session, VerifyGoogle } from '../../src/auth/contract.js';
 import { GoogleService } from '../../src/auth/google.js';
 import { purgeDue } from '../../src/auth/purge.js';
 import { DAY, keyedDigest, MINUTE } from '../../src/auth/storage.js';
@@ -88,7 +88,7 @@ export async function runGoogleScenarios(url: string, schema: string, context: T
       return { email, sub };
     }
     function latest(email: string, purpose: Purpose): string {
-      const code = messages.findLast((m) => m.email === email && m.purpose === purpose)?.code;
+      const code = messages.findLast((m) => m.email === email && m.purpose === purpose && m.code !== null)?.code;
       assert.ok(code && /^[0-9]{6}$/.test(code), 'expected a captured code');
       return code;
     }
@@ -102,7 +102,7 @@ export async function runGoogleScenarios(url: string, schema: string, context: T
       if (response.status === 200 || (response.status === 202 && (path === google || path === signIn))) {
         assert.equal(response.headers.get('cache-control'), 'no-store');
       }
-      for (const field of ['token', 'nonce', 'cancellationToken']) {
+      for (const field of ['token', 'nonce', 'cancellationToken', 'challengeToken']) {
         const value = (data as Record<string, unknown> | undefined)?.[field];
         if (typeof value === 'string') sensitive.add(value);
       }
@@ -143,7 +143,7 @@ export async function runGoogleScenarios(url: string, schema: string, context: T
     };
     const recover = async (id: Identity) => {
       const value = await expect(202, google, await login(id)) as Recovery;
-      assert.ok(value.cancellationToken && !('token' in value));
+      assert.ok(value.cancellationToken && !('token' in value) && !('challengeToken' in value));
       assert.equal(Date.parse(value.expiresAt), Math.min(now + 5 * MINUTE, Date.parse(value.purgeAt)));
       return value.cancellationToken;
     };
@@ -152,8 +152,250 @@ export async function runGoogleScenarios(url: string, schema: string, context: T
     const refuseCancel = (token: string) => expect(401, deletion, undefined, token, 'invalid_credentials');
     const purge = () => purgeDue(prisma, clock, config);
 
-    await scenario('invitation, verified email and one winning redemption per live nonce', async () => {
+    const complete = google + '/verify';
+    const delivered = (email: string) => messages.filter((m) =>
+      m.email === email && m.purpose === 'verification' && m.code !== null).length;
+    const pending = (email: string) => prisma.emailChallenge.findUnique({
+      where: { emailKey_purpose: { emailKey: keyedDigest(config.authSecret, 'email', email), purpose: 'verification' } },
+    });
+    const invalidCode = (body: VerifyGoogle) => expect(400, complete, body, undefined, 'invalid_code');
+    const incorrect = (code: string) => String((Number(code) + 1) % 1_000_000).padStart(6, '0');
+    // A suppressed request returns an indistinguishable handle without replacing
+    // either the previous attempt or the message in the captured mailbox.
+    async function begin(id: Identity, issue = true, signed?: Awaited<ReturnType<typeof login>>): Promise<VerifyGoogle> {
+      const email = id.email.toLowerCase();
+      const before = delivered(email);
+      const body = signed ?? await login(id);
+      const result = await expect(202, google, body) as MailboxVerificationRequired;
+      assert.ok(result.status === 'mailbox_verification_required' && !('cancellationToken' in result));
+      assert.ok(!('token' in result) && !('accountId' in result) && !('email' in result) && !('sub' in result));
+      assert.equal(delivered(email), before + Number(issue));
+      return { challengeToken: result.challengeToken, installationId: body.installationId, code: latest(email, 'verification') };
+    }
+
+    await scenario('verified Gmail and Workspace accounts register directly, third-party addresses must prove current ownership', async () => {
+      const gmail = invite('gmail.com');
+      const workspace = { ...invite(), hd: 'example.invalid' };
+      const sent = messages.length;
+      await session(gmail);
+      await session(workspace);
       const id = invite();
+      registrationEmails.pop();
+      await expect(403, google, await login(id), undefined, 'registration_closed');
+      registrationEmails.push(id.email);
+      await expect(401, google, await login({ ...id, email_verified: false }), undefined, 'invalid_credentials');
+      assert.equal(messages.length, sent);
+      const signed = await login({ ...id, email: id.email.toUpperCase() });
+      const attempt = await begin(id, true, signed);
+      const { installationId, challengeToken } = attempt;
+      await expect(401, google, signed, undefined, 'invalid_credentials');
+      const state = await pending(id.email);
+      assert.ok(state?.googleAttemptHash && state.googleAttemptHash !== challengeToken);
+      assert.ok(state.googleEmail === id.email && state.googleSub === id.sub && state.googleInstallationId === installationId);
+      assert.ok(state.codeHash && state.codeHash !== attempt.code && !JSON.stringify(state).includes(signed.idToken));
+      assert.equal(state.expiresAt.getTime(), now + 10 * MINUTE);
+      assert.equal(await prisma.account.count({ where: { email: id.email } }), 0);
+      assert.equal(await prisma.googleIdentity.count({ where: { sub: id.sub } }), 0);
+      assert.equal(await prisma.pendingRegistration.count({ where: { email: id.email } }), 0);
+      assert.equal(await prisma.device.count({ where: { installationId } }), 0);
+      assert.equal(await prisma.session.count({ where: { installationId } }), 0);
+      await revoked(challengeToken);
+      await refuseCancel(challengeToken);
+      await expect(401, deletion, { code: attempt.code }, challengeToken, 'session_revoked');
+      await expect(202, reset, { email: id.email });
+      await expect(202, '/v1/auth/codes/resend', { email: id.email });
+      assert.equal(messages.length, sent + 1);
+      await expect(400, '/v1/auth/password-reset/confirm', { email: id.email, code: attempt.code, newPassword: wrong }, undefined, 'invalid_code');
+      await expect(400, complete, { ...attempt, email: id.email }, undefined, 'invalid');
+      await expect(400, complete, { ...attempt, sub: randomUUID() }, undefined, 'invalid');
+      await invalidCode({ ...attempt, installationId: randomUUID() });
+      await invalidCode({ ...attempt, code: incorrect(attempt.code) });
+      const results = await Promise.all([request(complete, attempt), request(complete, attempt)]);
+      assert.deepEqual(results.map((r) => r.status).sort(), [200, 400]);
+      const first = results.find((r) => r.status === 200)?.data as Session;
+      await invalidCode(attempt);
+      assert.equal(await prisma.account.count({ where: { email: id.email } }), 1);
+      assert.equal(await prisma.googleIdentity.count({ where: { accountId: first.accountId, sub: id.sub } }), 1);
+      assert.equal(await prisma.device.count({ where: { accountId: first.accountId, installationId } }), 1);
+      assert.equal(await prisma.session.count({ where: { device: { accountId: first.accountId } } }), 1);
+      await expect(200, account, undefined, first.token);
+      registrationEmails.pop();
+      assert.ok((await session(id)).accountId === first.accountId);
+      assert.equal(messages.length, sent + 1);
+    });
+
+    await scenario('a new attempt replaces its handle, subject, installation and code together', async () => {
+      const id = invite();
+      const first = await begin(id);
+      const replacement = { ...id, sub: randomUUID() };
+      const next = await begin(replacement);
+      assert.ok(next.challengeToken !== first.challengeToken && next.code !== first.code);
+      await invalidCode(first);
+      await invalidCode({ ...next, challengeToken: first.challengeToken });
+      await invalidCode({ ...next, code: first.code });
+      await invalidCode({ ...next, installationId: first.installationId });
+      const result = await expect(200, complete, next) as Session;
+      const owner = await prisma.googleIdentity.findUniqueOrThrow({ where: { accountId: result.accountId } });
+      assert.ok(owner.sub === replacement.sub);
+      assert.equal(await prisma.device.count({ where: { installationId: first.installationId } }), 0);
+      await expect(409, google, await login(id), undefined, 'identity_conflict');
+    });
+
+    await scenario('completion rechecks invitations and expires attempts and identity details independently of rate counters', async () => {
+      const id = invite();
+      const attempt = await begin(id);
+      registrationEmails.pop();
+      await expect(403, complete, attempt, undefined, 'registration_closed');
+      assert.equal(await prisma.account.count({ where: { email: id.email } }), 0);
+      assert.equal(await prisma.device.count({ where: { installationId: attempt.installationId } }), 0);
+      registrationEmails.push(id.email);
+      const expiring = await begin(id);
+      const abandoned = invite();
+      await begin(abandoned);
+      now += 10 * MINUTE;
+      await invalidCode(expiring);
+      await begin(invite()); // Trigger opportunistic cleanup without modifying this address.
+      const state = await pending(abandoned.email);
+      assert.ok(state && !state.googleSub && !state.googleEmail && !state.googleInstallationId && !state.googleAttemptHash && !state.codeHash);
+      assert.equal(state.sentAt.length, 1);
+      await invalidCode(attempt);
+    });
+
+    await scenario('resend requires a fresh proof and shares the five-per-hour and ten-per-day budget with password registration', async () => {
+      const id = invite();
+      const signup = () => expect(202, register, { email: id.email.toUpperCase(), password });
+      for (let i = 0; i < 5; i++) await begin(id);
+      await signup();
+      assert.equal(delivered(id.email), 5);
+      assert.equal(await prisma.pendingRegistration.count({ where: { email: id.email } }), 0);
+      now += 60 * MINUTE - 1;
+      await begin(id, false);
+      now++;
+      for (let i = 0; i < 4; i++) await begin(id);
+      const valid = await begin(id);
+      const suppressed = await begin(id, false);
+      assert.ok(valid.challengeToken !== suppressed.challengeToken);
+      await invalidCode({ ...valid, challengeToken: suppressed.challengeToken });
+      await expect(200, complete, valid);
+      const daily = invite();
+      for (let hour = 0; hour < 2; hour++) {
+        for (let i = 0; i < 5; i++) await begin(daily);
+        now += 60 * MINUTE;
+      }
+      await begin(daily, false);
+      await expect(202, register, { email: daily.email, password });
+      assert.equal(delivered(daily.email), 10);
+      now += DAY - 120 * MINUTE;
+      await expect(202, register, { email: daily.email, password });
+      assert.equal(delivered(daily.email), 11);
+    });
+
+    await scenario('five failures exhaust each code and fifteen failures lock both registration methods for 24 hours', async () => {
+      const id = invite();
+      for (let i = 0; i < 3; i++) {
+        const attempt = await begin(id);
+        const bad = { ...attempt, code: incorrect(attempt.code) };
+        await Promise.all(Array.from({ length: 5 }, () => invalidCode(bad)));
+        await invalidCode(attempt);
+        const notices = messages.filter((m) => m.email === id.email && m.purpose === 'verification' && m.code === null);
+        assert.equal(notices.length, i === 2 ? 1 : 0);
+      }
+      now += DAY - 1;
+      await expect(202, register, { email: id.email, password });
+      await begin(id, false);
+      assert.equal(delivered(id.email), 3);
+      now++;
+      await expect(200, complete, await begin(id));
+    });
+
+    await scenario('password and Google attempts never consume one another\'s code and share their failure window', async () => {
+      const id = invite();
+      const email = id.email;
+      for (let i = 0; i < 2; i++) {
+        const attempt = await begin(id);
+        const wrongCode = { ...attempt, code: incorrect(attempt.code) };
+        for (let n = 0; n < 5; n++) await invalidCode(wrongCode);
+      }
+      const abandoned = await begin(id);
+      await expect(202, register, { email, password });
+      const current = verify(email);
+      assert.ok(current.code !== abandoned.code);
+      await invalidCode(abandoned);
+      await invalidCode({ ...abandoned, code: current.code });
+      for (let i = 0; i < 5; i++) {
+        await expect(400, '/v1/auth/verify-email', { ...current, code: abandoned.code }, undefined, 'invalid_code');
+      }
+      const notices = messages.filter((m) => m.email === email && m.purpose === 'verification' && !m.code);
+      assert.equal(notices.length, 1);
+      await expect(202, '/v1/auth/codes/resend', { email });
+      assert.equal(delivered(email), 4);
+    });
+
+    await scenario('concurrent password registration cannot transfer a mailbox proof to a password identity', async () => {
+      const id = invite();
+      const email = id.email;
+      const attempt = await begin(id);
+      const [registered, completion] = await Promise.all([
+        request(register, { email, password }),
+        request(complete, attempt),
+      ]);
+      assert.equal(registered.status, 202);
+      if (completion.status === 200) {
+        assert.equal(await prisma.pendingRegistration.count({ where: { email } }), 0);
+        await expect(401, signIn, credentials(email), undefined, 'invalid_credentials');
+        assert.equal(delivered(email), 1);
+      } else {
+        assert.equal(completion.status, 400);
+        assert.equal(delivered(email), 2);
+        await expect(200, '/v1/auth/verify-email', verify(email));
+        await expect(409, google, await login(id), undefined, 'identity_conflict');
+      }
+      await invalidCode(attempt);
+      assert.equal(await prisma.account.count({ where: { email } }), 1);
+      assert.equal(await prisma.googleIdentity.count({ where: { sub: id.sub } }), Number(completion.status === 200));
+      assert.equal(await prisma.passwordIdentity.count({ where: { email } }), Number(completion.status !== 200));
+    });
+
+    await scenario('a newer account or a pending deletion cannot be overwritten by an outstanding Google proof', async () => {
+      for (const deleting of [false, true]) {
+        const id = invite();
+        const attempt = await begin(id);
+        const owner = { ...id, sub: randomUUID(), hd: 'example.invalid' };
+        const first = await session(owner);
+        if (deleting) await expect(202, deletion, await proof(owner, 'deletion', first.token), first.token);
+        await expect(409, complete, attempt, undefined, 'identity_conflict');
+        assert.equal(await prisma.account.count({ where: { email: id.email } }), 1);
+        assert.equal(await prisma.device.count({ where: { installationId: attempt.installationId } }), 0);
+        assert.equal(await prisma.googleIdentity.count({ where: { sub: id.sub } }), 0);
+        if (deleting) {
+          await deleted(first.token);
+          await expect(204, deletion, undefined, await recover(owner));
+        }
+        assert.ok((await session(owner)).accountId === first.accountId);
+      }
+    });
+
+    await scenario('explicit linking and registration for the same subject at different addresses have one winner', async () => {
+      const id = invite();
+      const attempt = await begin(id);
+      const other = invite();
+      const existing = await activate(other.email);
+      const changed = await proof({ ...other, sub: id.sub }, 'link', existing.token);
+      const [linked, verified] = await Promise.all([
+        request(link, { ...changed, password }, existing.token),
+        request(complete, attempt),
+      ]);
+      assert.ok((linked.status === 204 && verified.status === 409) || (linked.status === 409 && verified.status === 200));
+      const winner = verified.status === 200 ? (verified.data as Session).accountId : existing.accountId;
+      assert.equal(await prisma.googleIdentity.count({ where: { sub: id.sub, accountId: winner } }), 1);
+      assert.equal(await prisma.account.count({ where: { email: id.email } }), Number(verified.status === 200));
+      assert.equal(await prisma.device.count({ where: { installationId: attempt.installationId } }), Number(verified.status === 200));
+      await expect(200, account, undefined, existing.token);
+      assert.ok((await session(id)).accountId === winner);
+    });
+
+    await scenario('invitation, verified email and one winning redemption per live nonce', async () => {
+      const id = invite('gmail.com');
       registrationEmails.pop();
       const { email } = id;
       await expect(403, google, await login(id), undefined, 'registration_closed');
@@ -179,7 +421,7 @@ export async function runGoogleScenarios(url: string, schema: string, context: T
     await scenario('Google-only sessions replace, renew, expire and revoke independently of account email changes', async () => {
       const id = invite();
       const installation = randomUUID();
-      const first = await session(id, installation);
+      const first = await expect(200, complete, await begin(id, true, await login(id, installation))) as Session;
       registrationEmails.pop();
       const other = invite();
       const outsider = await activate(other.email);
@@ -194,7 +436,7 @@ export async function runGoogleScenarios(url: string, schema: string, context: T
       assert.ok(devices.devices.some((device) => device.current && device.installationId === installation));
       await expect(401, '/v1/auth/password/change', { currentPassword: password, newPassword: wrong }, second.token, 'invalid_credentials');
       await expect(202, reset, { email: id.email });
-      assert.ok(!messages.some(({ email }) => email === id.email));
+      assert.equal(messages.filter(({ email }) => email === id.email).length, 1);
       now += DAY;
       const read = () => expect(200, account, undefined, second.token);
       await Promise.all([read(), read()]);
@@ -301,7 +543,7 @@ export async function runGoogleScenarios(url: string, schema: string, context: T
     });
 
     await scenario('deletion code has its own challenge, attempt cap, expiry and single use', async () => {
-      const id = invite();
+      const id = invite('gmail.com');
       const { token } = await session(id);
       const send = () => expect(202, deletion + '/code', undefined, token);
       const readCode = () => latest(id.email, 'deletion');
@@ -326,7 +568,7 @@ export async function runGoogleScenarios(url: string, schema: string, context: T
 
     await scenario('Google deletion requires the linked subject, current session and correct nonce purpose', async () => {
       const id = invite();
-      const first = await session(id);
+      const first = await expect(200, complete, await begin(id)) as Session;
       const second = await session(id);
       const reject = (body: object) => expect(401, deletion, body, first.token, 'invalid_credentials');
       await reject(await proof(id));
@@ -411,7 +653,7 @@ export async function runGoogleScenarios(url: string, schema: string, context: T
       const original = await activate(id.email);
       const installation = randomUUID();
       const { token, accountId } = await session(id, installation);
-      const outsider = invite();
+      const outsider = invite('gmail.com');
       await expect(202, deletion, { password }, original.token);
       const replacement = await session(outsider, installation);
       await deleted(token);
@@ -471,4 +713,3 @@ export async function runGoogleScenarios(url: string, schema: string, context: T
     await app.close();
   }
 }
-
