@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 
 import { Clock } from '../common/clock.js';
 import { ProblemException } from '../common/problem.js';
+import { limitLockWait, lockAccount, type AccountSyncState } from '../database/account-lock.js';
 import type { Devices, Login, Session } from './contract.js';
 import { DAY, lockEmail, lockInstallation, MINUTE, type Tx } from './storage.js';
 
@@ -58,10 +59,14 @@ export class Sessions {
     const tokenHash = bearerDigest(authorization);
     if (!tokenHash) throw new ProblemException('invalid_credentials');
     // One snapshot for the hint, even if a purge commits during lookup.
-    const [hint] = await tx.$queryRaw<{ email: string | null }[]>`
-      SELECT a.email FROM cancellations c JOIN accounts a ON a.id = c.account_id WHERE c.token_hash = ${tokenHash}`;
+    const [hint] = await tx.$queryRaw<{ email: string | null; accountId: string }[]>`
+      SELECT a.email, a.id::text AS "accountId"
+      FROM cancellations c JOIN accounts a ON a.id = c.account_id WHERE c.token_hash = ${tokenHash}`;
     if (!hint?.email) throw new ProblemException('invalid_credentials');
     await lockEmail(tx, hint.email);
+    // Wait for a running sync push before changing the account (plan §2.2).
+    await limitLockWait(tx);
+    await lockAccount(tx, hint.accountId);
     const proof = await tx.cancellation.findUnique({ where: { tokenHash }, include: { account: true } });
     const now = this.clock.now();
     if (!proof || proof.expiresAt <= now || !proof.account.purgeAt || proof.account.purgeAt <= now) {
@@ -76,6 +81,54 @@ export class Sessions {
   private async rejected(tx: Tx, tokenHash: string): Promise<never> {
     const deleted = await tx.deletedSession.findUnique({ where: { tokenHash } });
     throw new ProblemException(deleted ? 'account_deleted' : 'session_revoked');
+  }
+
+  /**
+   * Sync's authentication (V3-07 plan §2.2). No advisory locks: reads the bearer hint, calls
+   * lockAccount, then re-reads session and device FOR KEY SHARE, checks expiry, device account
+   * and purge_at, renews at most daily
+   * and only when the session row is free (never waits on it). Throws session_revoked or account_deleted.
+   */
+  async authenticateForSync(tx: Tx, authorization: string | undefined):
+    Promise<{ accountId: string; installationId: string; account: AccountSyncState }> {
+    const tokenHash = bearerDigest(authorization);
+    if (!tokenHash) throw new ProblemException('session_revoked');
+    const [hint] = await tx.$queryRaw<{ accountId: string }[]>`
+      SELECT d.account_id::text AS "accountId"
+      FROM sessions s JOIN devices d USING (installation_id) WHERE s.token_hash = ${tokenHash}`;
+    if (!hint) return this.rejected(tx, tokenHash);
+    // The last lock of this transaction. After a purge the account is gone.
+    const account = await lockAccount(tx, hint.accountId);
+    if (!account) return this.rejected(tx, tokenHash);
+    // Blocks only a session delete or a device reassignment, whose writers never wait on account_sync.
+    const [row] = await tx.$queryRaw<{
+      installationId: string; accountId: string; renewedAt: Date; expiresAt: Date; absoluteExpiresAt: Date;
+    }[]>`
+      SELECT s.installation_id::text AS "installationId", d.account_id::text AS "accountId",
+        s.renewed_at AS "renewedAt", s.expires_at AS "expiresAt", s.absolute_expires_at AS "absoluteExpiresAt"
+      FROM sessions s JOIN devices d USING (installation_id) WHERE s.token_hash = ${tokenHash}
+      FOR KEY SHARE OF s, d`;
+    if (!row) return this.rejected(tx, tokenHash);
+    if (account.purgeAt) throw new ProblemException('account_deleted');
+    const now = this.clock.now();
+    if (row.accountId !== account.accountId || row.expiresAt <= now || row.absoluteExpiresAt <= now) {
+      throw new ProblemException('session_revoked');
+    }
+    if (now.getTime() - row.renewedAt.getTime() >= DAY) await this.renewIfFree(tx, tokenHash, now, row.absoluteExpiresAt);
+    return { accountId: account.accountId, installationId: row.installationId, account };
+  }
+
+  /**
+   * Best-effort renewal under account_sync (review M4). Another transaction may hold the session
+   * row, e.g. a deletion request that renewed it and now waits for account_sync. Waiting here
+   * would deadlock, so a locked row skips this renewal; the next push renews it.
+   */
+  private async renewIfFree(tx: Tx, tokenHash: string, now: Date, absoluteExpiresAt: Date): Promise<void> {
+    const free = await tx.$queryRaw<{ found: number }[]>`
+      SELECT 1 AS found FROM sessions WHERE token_hash = ${tokenHash} FOR NO KEY UPDATE SKIP LOCKED`;
+    if (!free.length) return;
+    const expiresAt = new Date(Math.min(now.getTime() + 60 * DAY, absoluteExpiresAt.getTime()));
+    await tx.session.update({ where: { tokenHash }, data: { expiresAt, renewedAt: now } });
   }
 
   /** Keep both locks through the protected action. Only the second read grants access. */
@@ -125,7 +178,11 @@ export class Sessions {
     await tx.session.deleteMany({ where: { tokenHash: { in: sessions.map((row) => row.tokenHash) } } });
   }
 
+  /** Call with the email and installation locks held; takes the account lock last. */
   async beginDeletion(tx: Tx, accountId: string): Promise<void> {
+    // A running sync push finishes, or this request answers sync_busy (plan §2.2).
+    await limitLockWait(tx);
+    await lockAccount(tx, accountId);
     const now = this.clock.now();
     const purgeAt = new Date(now.getTime() + 30 * DAY);
     await tx.account.update({ where: { id: accountId }, data: { purgeAt, updatedAt: now } });

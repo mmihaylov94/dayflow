@@ -20,7 +20,17 @@ export type Group =
   | { kind: 'convert'; sourceTaskId: string; changes: Change[] }
   | { kind: 'edit' | 'content' | 'schedule' | 'completion' | 'series' | 'delete'; changes: Change[] };
 
-export type Adjustment = { entity: Entity; id: string; code: 'category_replaced' | 'goal_deleted' | 'name_taken' | 'link_taken' };
+/**
+ * Sync's batch-level view of the state (V3-07). `generationCutoff(seriesId)` returns the
+ * `generated_through` that an untouched generated create is compared against: a date for a
+ * series that existed before the batch, `null` for one created inside the batch (no cutoff),
+ * `undefined` to use the series in the evaluated state (the V3-06 behavior).
+ */
+export interface EvaluateOptions {
+  generationCutoff?: (seriesId: string) => string | null | undefined;
+}
+
+export type Adjustment ={ entity: Entity; id: string; code: 'category_replaced' | 'goal_deleted' | 'name_taken' | 'link_taken' };
 export type Result =
   | { ok: true; after: State; adjustments: Adjustment[] }
   | { ok: false; code: string; rule?: Rule; intent: Group; current: State };

@@ -641,7 +641,7 @@ export async function runGoogleScenarios(url: string, schema: string, context: T
       assert.ok(fresh.accountId === accountId);
       await seedPlanner(prisma, accountId);
       await expect(202, deletion, { password }, fresh.token);
-      const blocked = await app.get(Planner).apply({ accountId, deviceId: randomUUID(), revision: 2n }, {
+      const blocked = await app.get(Planner).apply({ accountId, deviceId: randomUUID() }, {
         kind: 'edit', changes: [{ entity: 'categories', id: 'work_tasks', action: 'update', values: { name: 'Blocked' } }],
       });
       assert.deepEqual(blocked, { ok: false, code: 'account_unavailable' });

@@ -102,6 +102,39 @@ for (const { area, name, before, group, expected } of cases) {
   });
 }
 
+// V3-07 (F7): sync compares untouched generated creates with generated_through from before its
+// whole batch: a date for a series that existed then, null for one created in the batch.
+test('V3-07 · a batch-level generation cutoff replaces the group-level one', () => {
+  const example = cases.find((c) => c.name === 'Watermark precedes tombstone for untouched generated rows');
+  assert.ok(example);
+  const { group } = example;
+  const create = group.changes[0];
+  assert.ok(create?.generatedUntouched);
+  const seriesId = String(create.values?.['series_id']);
+  const occurrence = String(create.values?.['occurrence_date']);
+  const state = initialState({});
+  const series = state.task_series.find((r) => r.id === seriesId);
+  assert.ok(series && typeof series.generated_through === 'string' && occurrence <= series.generated_through);
+  const code = (result: ReturnType<typeof evaluate>) => (result.ok ? 'ok' : result.code);
+  const asked: string[] = [];
+
+  assert.equal(code(evaluate(state, group)), 'already_generated');
+  assert.equal(code(evaluate(state, group, { generationCutoff: (id) => { asked.push(id); return undefined; } })), 'already_generated');
+  assert.deepEqual(asked, [seriesId]);
+  assert.notEqual(code(evaluate(state, group, { generationCutoff: () => null })), 'already_generated');
+  const before = '2026-12-31';
+  assert.ok(before < occurrence);
+  assert.notEqual(code(evaluate(state, group, { generationCutoff: () => before })), 'already_generated');
+
+  // A later batch-start value wins over an earlier value in the evaluated state.
+  const earlier = structuredClone(state);
+  const piece = earlier.task_series.find((r) => r.id === seriesId);
+  assert.ok(piece);
+  piece.generated_through = before;
+  assert.notEqual(code(evaluate(earlier, group)), 'already_generated');
+  assert.equal(code(evaluate(earlier, group, { generationCutoff: () => occurrence })), 'already_generated');
+});
+
 type Bounds = { left: string | null; right: string | null };
 const order = fixture<{
   rows: { id: string; sort_key: string }[];

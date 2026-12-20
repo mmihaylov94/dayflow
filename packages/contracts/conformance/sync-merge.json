@@ -1,0 +1,1158 @@
+[
+ {
+  "name": "title: stored equals from is applied",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "title",
+  "stored": {
+   "title": "Gym"
+  },
+  "from": {
+   "title": "Gym"
+  },
+  "to": {
+   "title": "Gym 45m"
+  },
+  "expect": {
+   "outcome": "applied",
+   "value": {
+    "title": "Gym 45m"
+   }
+  }
+ },
+ {
+  "name": "title: stored equals to is a noop (same change elsewhere, M2)",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "title",
+  "stored": {
+   "title": "Gym 45m"
+  },
+  "from": {
+   "title": "Gym"
+  },
+  "to": {
+   "title": "Gym 45m"
+  },
+  "expect": {
+   "outcome": "noop",
+   "value": {
+    "title": "Gym 45m"
+   }
+  }
+ },
+ {
+  "name": "title: a third value is a conflict and keeps the server value (M3)",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "title",
+  "stored": {
+   "title": "Gym 1h"
+  },
+  "from": {
+   "title": "Gym"
+  },
+  "to": {
+   "title": "Gym 45m"
+  },
+  "expect": {
+   "outcome": "conflict",
+   "value": {
+    "title": "Gym 1h"
+   }
+  }
+ },
+ {
+  "name": "title: a null value merges like any other",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "title",
+  "stored": {
+   "title": null
+  },
+  "from": {
+   "title": null
+  },
+  "to": {
+   "title": "x"
+  },
+  "expect": {
+   "outcome": "applied",
+   "value": {
+    "title": "x"
+   }
+  }
+ },
+ {
+  "name": "reminder_at: an independent column merges alone",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "reminder_at",
+  "stored": {
+   "reminder_at": "2027-01-04T09:00"
+  },
+  "from": {
+   "reminder_at": "2027-01-04T09:00"
+  },
+  "to": {
+   "reminder_at": null
+  },
+  "expect": {
+   "outcome": "applied",
+   "value": {
+    "reminder_at": null
+   }
+  }
+ },
+ {
+  "name": "category name: a rename is independent of a color change",
+  "fn": "mergeUnit",
+  "entity": "categories",
+  "unit": "name",
+  "stored": {
+   "name": "Work"
+  },
+  "from": {
+   "name": "Work"
+  },
+  "to": {
+   "name": "Job"
+  },
+  "expect": {
+   "outcome": "applied",
+   "value": {
+    "name": "Job"
+   }
+  }
+ },
+ {
+  "name": "category color: a conflict is per column",
+  "fn": "mergeUnit",
+  "entity": "categories",
+  "unit": "color",
+  "stored": {
+   "color": "blue"
+  },
+  "from": {
+   "color": "plum"
+  },
+  "to": {
+   "color": "teal"
+  },
+  "expect": {
+   "outcome": "conflict",
+   "value": {
+    "color": "blue"
+   }
+  }
+ },
+ {
+  "name": "goal current_hundredths is its own unit",
+  "fn": "mergeUnit",
+  "entity": "goals",
+  "unit": "current_hundredths",
+  "stored": {
+   "current_hundredths": 40
+  },
+  "from": {
+   "current_hundredths": 15
+  },
+  "to": {
+   "current_hundredths": 25
+  },
+  "expect": {
+   "outcome": "conflict",
+   "value": {
+    "current_hundredths": 40
+   }
+  }
+ },
+ {
+  "name": "goal current_hundredths: same progress is a noop",
+  "fn": "mergeUnit",
+  "entity": "goals",
+  "unit": "current_hundredths",
+  "stored": {
+   "current_hundredths": 25
+  },
+  "from": {
+   "current_hundredths": 15
+  },
+  "to": {
+   "current_hundredths": 25
+  },
+  "expect": {
+   "outcome": "noop",
+   "value": {
+    "current_hundredths": 25
+   }
+  }
+ },
+ {
+  "name": "schedule: every column equals from is applied whole",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "schedule",
+  "stored": {
+   "week_start": "2027-01-04",
+   "due_date": "2027-01-04",
+   "planned_time": "10:00"
+  },
+  "from": {
+   "week_start": "2027-01-04",
+   "due_date": "2027-01-04",
+   "planned_time": "10:00"
+  },
+  "to": {
+   "week_start": "2027-01-04",
+   "due_date": null,
+   "planned_time": null
+  },
+  "expect": {
+   "outcome": "applied",
+   "value": {
+    "week_start": "2027-01-04",
+    "due_date": null,
+    "planned_time": null
+   }
+  }
+ },
+ {
+  "name": "schedule: every column equals to is a noop",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "schedule",
+  "stored": {
+   "week_start": "2027-01-04",
+   "due_date": null,
+   "planned_time": null
+  },
+  "from": {
+   "week_start": "2027-01-04",
+   "due_date": "2027-01-04",
+   "planned_time": "10:00"
+  },
+  "to": {
+   "week_start": "2027-01-04",
+   "due_date": null,
+   "planned_time": null
+  },
+  "expect": {
+   "outcome": "noop",
+   "value": {
+    "week_start": "2027-01-04",
+    "due_date": null,
+    "planned_time": null
+   }
+  }
+ },
+ {
+  "name": "schedule, Monday 10:00, device A first: B moves the time of a day A cleared (conflict, no partial unit, AC-SY33)",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "schedule",
+  "stored": {
+   "week_start": "2027-01-04",
+   "due_date": null,
+   "planned_time": null
+  },
+  "from": {
+   "week_start": "2027-01-04",
+   "due_date": "2027-01-04",
+   "planned_time": "10:00"
+  },
+  "to": {
+   "week_start": "2027-01-04",
+   "due_date": "2027-01-04",
+   "planned_time": "11:00"
+  },
+  "expect": {
+   "outcome": "conflict",
+   "value": {
+    "week_start": "2027-01-04",
+    "due_date": null,
+    "planned_time": null
+   }
+  }
+ },
+ {
+  "name": "schedule, Monday 10:00, device B first: A clears the day of a time B moved",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "schedule",
+  "stored": {
+   "week_start": "2027-01-04",
+   "due_date": "2027-01-04",
+   "planned_time": "11:00"
+  },
+  "from": {
+   "week_start": "2027-01-04",
+   "due_date": "2027-01-04",
+   "planned_time": "10:00"
+  },
+  "to": {
+   "week_start": "2027-01-04",
+   "due_date": null,
+   "planned_time": null
+  },
+  "expect": {
+   "outcome": "conflict",
+   "value": {
+    "week_start": "2027-01-04",
+    "due_date": "2027-01-04",
+    "planned_time": "11:00"
+   }
+  }
+ },
+ {
+  "name": "schedule: one column matching from is not enough",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "schedule",
+  "stored": {
+   "week_start": "2027-01-04",
+   "due_date": "2027-01-05",
+   "planned_time": "10:00"
+  },
+  "from": {
+   "week_start": "2027-01-04",
+   "due_date": "2027-01-04",
+   "planned_time": "10:00"
+  },
+  "to": {
+   "week_start": "2027-01-04",
+   "due_date": null,
+   "planned_time": null
+  },
+  "expect": {
+   "outcome": "conflict",
+   "value": {
+    "week_start": "2027-01-04",
+    "due_date": "2027-01-05",
+    "planned_time": "10:00"
+   }
+  }
+ },
+ {
+  "name": "schedule: a partial match of to and from is a conflict",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "schedule",
+  "stored": {
+   "week_start": "2027-01-04",
+   "due_date": null,
+   "planned_time": "10:00"
+  },
+  "from": {
+   "week_start": "2027-01-04",
+   "due_date": "2027-01-04",
+   "planned_time": "10:00"
+  },
+  "to": {
+   "week_start": "2027-01-04",
+   "due_date": null,
+   "planned_time": null
+  },
+  "expect": {
+   "outcome": "conflict",
+   "value": {
+    "week_start": "2027-01-04",
+    "due_date": null,
+    "planned_time": "10:00"
+   }
+  }
+ },
+ {
+  "name": "content: notes to checklist applies both columns",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "content",
+  "stored": {
+   "content_mode": "notes",
+   "notes": "a"
+  },
+  "from": {
+   "content_mode": "notes",
+   "notes": "a"
+  },
+  "to": {
+   "content_mode": "checklist",
+   "notes": null
+  },
+  "expect": {
+   "outcome": "applied",
+   "value": {
+    "content_mode": "checklist",
+    "notes": null
+   }
+  }
+ },
+ {
+  "name": "series_link: a move to another series conflicts when the stored link differs",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "series_link",
+  "stored": {
+   "series_id": "S1",
+   "occurrence_date": "2027-01-05"
+  },
+  "from": {
+   "series_id": null,
+   "occurrence_date": null
+  },
+  "to": {
+   "series_id": "S2",
+   "occurrence_date": "2027-01-05"
+  },
+  "expect": {
+   "outcome": "conflict",
+   "value": {
+    "series_id": "S1",
+    "occurrence_date": "2027-01-05"
+   }
+  }
+ },
+ {
+  "name": "recurrence: a stop applies the until date and clears the count together",
+  "fn": "mergeUnit",
+  "entity": "task_series",
+  "unit": "recurrence",
+  "stored": {
+   "repeat_rule": "daily",
+   "weekdays": null,
+   "anchor_date": "2027-01-04",
+   "start_date": "2027-01-04",
+   "until_date": null,
+   "end_count": null,
+   "due_offset_days": null,
+   "planned_time": null
+  },
+  "from": {
+   "repeat_rule": "daily",
+   "weekdays": null,
+   "anchor_date": "2027-01-04",
+   "start_date": "2027-01-04",
+   "until_date": null,
+   "end_count": null,
+   "due_offset_days": null,
+   "planned_time": null
+  },
+  "to": {
+   "repeat_rule": "daily",
+   "weekdays": null,
+   "anchor_date": "2027-01-04",
+   "start_date": "2027-01-04",
+   "until_date": "2027-01-10",
+   "end_count": null,
+   "due_offset_days": null,
+   "planned_time": null
+  },
+  "expect": {
+   "outcome": "applied",
+   "value": {
+    "repeat_rule": "daily",
+    "weekdays": null,
+    "anchor_date": "2027-01-04",
+    "start_date": "2027-01-04",
+    "until_date": "2027-01-10",
+    "end_count": null,
+    "due_offset_days": null,
+    "planned_time": null
+   }
+  }
+ },
+ {
+  "name": "measure: a changed target conflicts with a changed unit of measure",
+  "fn": "mergeUnit",
+  "entity": "goals",
+  "unit": "measure",
+  "stored": {
+   "kind": "numeric",
+   "target_hundredths": 200,
+   "unit": "km"
+  },
+  "from": {
+   "kind": "numeric",
+   "target_hundredths": 100,
+   "unit": "km"
+  },
+  "to": {
+   "kind": "numeric",
+   "target_hundredths": 100,
+   "unit": "mi"
+  },
+  "expect": {
+   "outcome": "conflict",
+   "value": {
+    "kind": "numeric",
+    "target_hundredths": 200,
+    "unit": "km"
+   }
+  }
+ },
+ {
+  "name": "link: a list item link to another task conflicts",
+  "fn": "mergeUnit",
+  "entity": "list_items",
+  "unit": "link",
+  "stored": {
+   "linked_task_id": "T9",
+   "checked_at": null
+  },
+  "from": {
+   "linked_task_id": null,
+   "checked_at": null
+  },
+  "to": {
+   "linked_task_id": "T1",
+   "checked_at": null
+  },
+  "expect": {
+   "outcome": "conflict",
+   "value": {
+    "linked_task_id": "T9",
+    "checked_at": null
+   }
+  }
+ },
+ {
+  "name": "provenance: equal to from applies both columns",
+  "fn": "mergeUnit",
+  "entity": "task_checklist_items",
+  "unit": "provenance",
+  "stored": {
+   "source_list_id": null,
+   "source_item_id": null
+  },
+  "from": {
+   "source_list_id": null,
+   "source_item_id": null
+  },
+  "to": {
+   "source_list_id": "L",
+   "source_item_id": "I"
+  },
+  "expect": {
+   "outcome": "applied",
+   "value": {
+    "source_list_id": "L",
+    "source_item_id": "I"
+   }
+  }
+ },
+ {
+  "name": "completion: both completed at different instants is a noop and keeps the server instant (M18)",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "completion",
+  "stored": {
+   "completed_at": "2027-01-04T10:00:00.000Z",
+   "reopened_at": null
+  },
+  "from": {
+   "completed_at": null,
+   "reopened_at": null
+  },
+  "to": {
+   "completed_at": "2027-01-04T10:05:09.123Z",
+   "reopened_at": null
+  },
+  "expect": {
+   "outcome": "noop",
+   "value": {
+    "completed_at": "2027-01-04T10:00:00.000Z",
+    "reopened_at": null
+   }
+  }
+ },
+ {
+  "name": "completion: the same vector with swapped instants gives the same noop (no clocks)",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "completion",
+  "stored": {
+   "completed_at": "2027-01-04T10:05:09.123Z",
+   "reopened_at": null
+  },
+  "from": {
+   "completed_at": null,
+   "reopened_at": null
+  },
+  "to": {
+   "completed_at": "2027-01-04T10:00:00.000Z",
+   "reopened_at": null
+  },
+  "expect": {
+   "outcome": "noop",
+   "value": {
+    "completed_at": "2027-01-04T10:05:09.123Z",
+    "reopened_at": null
+   }
+  }
+ },
+ {
+  "name": "completion: complete then reopen on another device is a conflict (null patterns differ)",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "completion",
+  "stored": {
+   "completed_at": "2027-01-04T10:00:00.000Z",
+   "reopened_at": null
+  },
+  "from": {
+   "completed_at": null,
+   "reopened_at": null
+  },
+  "to": {
+   "completed_at": null,
+   "reopened_at": "2027-01-04T10:06:00.000Z"
+  },
+  "expect": {
+   "outcome": "conflict",
+   "value": {
+    "completed_at": "2027-01-04T10:00:00.000Z",
+    "reopened_at": null
+   }
+  }
+ },
+ {
+  "name": "completion: both reopened at different instants is a noop",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "completion",
+  "stored": {
+   "completed_at": null,
+   "reopened_at": "2027-01-04T11:00:00.000Z"
+  },
+  "from": {
+   "completed_at": "2027-01-04T10:00:00.000Z",
+   "reopened_at": null
+  },
+  "to": {
+   "completed_at": null,
+   "reopened_at": "2027-01-04T11:30:00.000Z"
+  },
+  "expect": {
+   "outcome": "noop",
+   "value": {
+    "completed_at": null,
+    "reopened_at": "2027-01-04T11:00:00.000Z"
+   }
+  }
+ },
+ {
+  "name": "completion: stored equals from still applies",
+  "fn": "mergeUnit",
+  "entity": "tasks",
+  "unit": "completion",
+  "stored": {
+   "completed_at": null,
+   "reopened_at": null
+  },
+  "from": {
+   "completed_at": null,
+   "reopened_at": null
+  },
+  "to": {
+   "completed_at": "2027-01-04T10:05:09.123Z",
+   "reopened_at": null
+  },
+  "expect": {
+   "outcome": "applied",
+   "value": {
+    "completed_at": "2027-01-04T10:05:09.123Z",
+    "reopened_at": null
+   }
+  }
+ },
+ {
+  "name": "checked: both ticked at different instants with the same flag is a noop (M19)",
+  "fn": "mergeUnit",
+  "entity": "task_checklist_items",
+  "unit": "checked",
+  "stored": {
+   "checked_at": "2027-01-04T10:00:00.000Z",
+   "checked_by_completion": true
+  },
+  "from": {
+   "checked_at": null,
+   "checked_by_completion": false
+  },
+  "to": {
+   "checked_at": "2027-01-04T10:01:00.000Z",
+   "checked_by_completion": true
+  },
+  "expect": {
+   "outcome": "noop",
+   "value": {
+    "checked_at": "2027-01-04T10:00:00.000Z",
+    "checked_by_completion": true
+   }
+  }
+ },
+ {
+  "name": "checked: ticked by hand on one device and by completion on another is a conflict (flag differs)",
+  "fn": "mergeUnit",
+  "entity": "task_checklist_items",
+  "unit": "checked",
+  "stored": {
+   "checked_at": "2027-01-04T10:00:00.000Z",
+   "checked_by_completion": false
+  },
+  "from": {
+   "checked_at": null,
+   "checked_by_completion": false
+  },
+  "to": {
+   "checked_at": "2027-01-04T10:01:00.000Z",
+   "checked_by_completion": true
+  },
+  "expect": {
+   "outcome": "conflict",
+   "value": {
+    "checked_at": "2027-01-04T10:00:00.000Z",
+    "checked_by_completion": false
+   }
+  }
+ },
+ {
+  "name": "the set-timestamp rule does not apply to the link unit",
+  "fn": "mergeUnit",
+  "entity": "list_items",
+  "unit": "link",
+  "stored": {
+   "linked_task_id": null,
+   "checked_at": "2027-01-04T10:00:00.000Z"
+  },
+  "from": {
+   "linked_task_id": null,
+   "checked_at": null
+  },
+  "to": {
+   "linked_task_id": null,
+   "checked_at": "2027-01-04T10:01:00.000Z"
+  },
+  "expect": {
+   "outcome": "conflict",
+   "value": {
+    "linked_task_id": null,
+    "checked_at": "2027-01-04T10:00:00.000Z"
+   }
+  }
+ },
+ {
+  "name": "generated_through: stored equals from advances to the new value",
+  "fn": "mergeUnit",
+  "entity": "task_series",
+  "unit": "generated_through",
+  "stored": {
+   "generated_through": "2027-01-10"
+  },
+  "from": {
+   "generated_through": "2027-01-10"
+  },
+  "to": {
+   "generated_through": "2027-01-24"
+  },
+  "expect": {
+   "outcome": "applied",
+   "value": {
+    "generated_through": "2027-01-24"
+   }
+  }
+ },
+ {
+  "name": "generated_through: a concurrent advance still applies when the new value is higher (max, no conflict)",
+  "fn": "mergeUnit",
+  "entity": "task_series",
+  "unit": "generated_through",
+  "stored": {
+   "generated_through": "2027-01-17"
+  },
+  "from": {
+   "generated_through": "2027-01-10"
+  },
+  "to": {
+   "generated_through": "2027-01-24"
+  },
+  "expect": {
+   "outcome": "applied",
+   "value": {
+    "generated_through": "2027-01-24"
+   }
+  }
+ },
+ {
+  "name": "generated_through: a lower new value than stored is a noop, never a conflict",
+  "fn": "mergeUnit",
+  "entity": "task_series",
+  "unit": "generated_through",
+  "stored": {
+   "generated_through": "2027-01-31"
+  },
+  "from": {
+   "generated_through": "2027-01-10"
+  },
+  "to": {
+   "generated_through": "2027-01-24"
+  },
+  "expect": {
+   "outcome": "noop",
+   "value": {
+    "generated_through": "2027-01-31"
+   }
+  }
+ },
+ {
+  "name": "generated_through: an equal new value is a noop",
+  "fn": "mergeUnit",
+  "entity": "task_series",
+  "unit": "generated_through",
+  "stored": {
+   "generated_through": "2027-01-24"
+  },
+  "from": {
+   "generated_through": "2027-01-10"
+  },
+  "to": {
+   "generated_through": "2027-01-24"
+  },
+  "expect": {
+   "outcome": "noop",
+   "value": {
+    "generated_through": "2027-01-24"
+   }
+  }
+ },
+ {
+  "name": "dependent reminder: schedule applied and stored equals from is applied",
+  "fn": "mergeDependent",
+  "scheduleOutcome": "applied",
+  "stored": "2027-01-04T09:00",
+  "from": "2027-01-04T09:00",
+  "to": "2027-01-05T09:00",
+  "expect": "applied"
+ },
+ {
+  "name": "dependent reminder: schedule noop and stored equals to is a noop",
+  "fn": "mergeDependent",
+  "scheduleOutcome": "noop",
+  "stored": "2027-01-05T09:00",
+  "from": "2027-01-04T09:00",
+  "to": "2027-01-05T09:00",
+  "expect": "noop"
+ },
+ {
+  "name": "dependent reminder: schedule applied but a third stored reminder is a conflict on reminder_at (M3)",
+  "fn": "mergeDependent",
+  "scheduleOutcome": "applied",
+  "stored": "2027-01-04T18:00",
+  "from": "2027-01-04T09:00",
+  "to": "2027-01-05T09:00",
+  "expect": "conflict"
+ },
+ {
+  "name": "dependent reminder: a conflicting schedule skips the shift",
+  "fn": "mergeDependent",
+  "scheduleOutcome": "conflict",
+  "stored": "2027-01-04T09:00",
+  "from": "2027-01-04T09:00",
+  "to": "2027-01-05T09:00",
+  "expect": "skipped"
+ },
+ {
+  "name": "dependent reminder: a skipped shift stays skipped even when stored equals to",
+  "fn": "mergeDependent",
+  "scheduleOutcome": "conflict",
+  "stored": "2027-01-05T09:00",
+  "from": "2027-01-04T09:00",
+  "to": "2027-01-05T09:00",
+  "expect": "skipped"
+ },
+ {
+  "name": "createAsUpdate: only the differing units, from the base to the values",
+  "fn": "createAsUpdate",
+  "entity": "categories",
+  "base": {
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "name": "Work",
+   "icon": "work",
+   "color": "plum",
+   "sort_key": "A"
+  },
+  "values": {
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "name": "Job",
+   "icon": "work",
+   "color": "blue",
+   "sort_key": "A"
+  },
+  "expect": {
+   "name": {
+    "from": {
+     "name": "Work"
+    },
+    "to": {
+     "name": "Job"
+    }
+   },
+   "color": {
+    "from": {
+     "color": "plum"
+    },
+    "to": {
+     "color": "blue"
+    }
+   }
+  }
+ },
+ {
+  "name": "createAsUpdate: create-only columns are ignored (F15)",
+  "fn": "createAsUpdate",
+  "entity": "categories",
+  "base": {
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "name": "Work",
+   "icon": "work",
+   "color": "plum",
+   "sort_key": "A"
+  },
+  "values": {
+   "created_at": "2027-02-01T00:00:00.000Z",
+   "name": "Work",
+   "icon": "work",
+   "color": "plum",
+   "sort_key": "A"
+  },
+  "expect": {}
+ },
+ {
+  "name": "createAsUpdate: a defaulted column omitted on both sides is equal",
+  "fn": "createAsUpdate",
+  "entity": "categories",
+  "base": {
+   "name": "Work",
+   "icon": "work",
+   "sort_key": "A"
+  },
+  "values": {
+   "name": "Work",
+   "icon": "work",
+   "sort_key": "A",
+   "color": "plum"
+  },
+  "expect": {}
+ },
+ {
+  "name": "createAsUpdate: a changed multi-column unit is reported whole",
+  "fn": "createAsUpdate",
+  "entity": "tasks",
+  "base": {
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "title": "Prepare",
+   "category_id": "work_tasks",
+   "priority": "medium",
+   "reminder_at": null,
+   "goal_id": null,
+   "week_start": "2027-01-04",
+   "due_date": "2027-01-04",
+   "planned_time": "10:00",
+   "series_id": null,
+   "occurrence_date": null,
+   "content_mode": "notes",
+   "notes": null,
+   "completed_at": null,
+   "reopened_at": null
+  },
+  "values": {
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "title": "Prepare 2",
+   "category_id": "work_tasks",
+   "priority": "medium",
+   "reminder_at": null,
+   "goal_id": null,
+   "week_start": "2027-01-04",
+   "due_date": "2027-01-04",
+   "planned_time": "11:00",
+   "series_id": null,
+   "occurrence_date": null,
+   "content_mode": "notes",
+   "notes": null,
+   "completed_at": null,
+   "reopened_at": null
+  },
+  "expect": {
+   "title": {
+    "from": {
+     "title": "Prepare"
+    },
+    "to": {
+     "title": "Prepare 2"
+    }
+   },
+   "schedule": {
+    "from": {
+     "week_start": "2027-01-04",
+     "due_date": "2027-01-04",
+     "planned_time": "10:00"
+    },
+    "to": {
+     "week_start": "2027-01-04",
+     "due_date": "2027-01-04",
+     "planned_time": "11:00"
+    }
+   }
+  }
+ },
+ {
+  "name": "createAsUpdate: identical images give no update",
+  "fn": "createAsUpdate",
+  "entity": "tasks",
+  "base": {
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "title": "Prepare",
+   "category_id": "work_tasks",
+   "priority": "medium",
+   "reminder_at": null,
+   "goal_id": null,
+   "week_start": "2027-01-04",
+   "due_date": "2027-01-04",
+   "planned_time": "10:00",
+   "series_id": null,
+   "occurrence_date": null,
+   "content_mode": "notes",
+   "notes": null,
+   "completed_at": null,
+   "reopened_at": null
+  },
+  "values": {
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "title": "Prepare",
+   "category_id": "work_tasks",
+   "priority": "medium",
+   "reminder_at": null,
+   "goal_id": null,
+   "week_start": "2027-01-04",
+   "due_date": "2027-01-04",
+   "planned_time": "10:00",
+   "series_id": null,
+   "occurrence_date": null,
+   "content_mode": "notes",
+   "notes": null,
+   "completed_at": null,
+   "reopened_at": null
+  },
+  "expect": {}
+ },
+ {
+  "name": "sameCaptured: equal captured columns, a different created_at and derived columns",
+  "fn": "sameCaptured",
+  "entity": "categories",
+  "stored": {
+   "id": "10000000-0000-4000-8000-000000000001",
+   "name_key": "work",
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "name": "Work",
+   "icon": "work",
+   "color": "plum",
+   "sort_key": "A"
+  },
+  "base": {
+   "created_at": "2027-03-03T00:00:00.000Z",
+   "name": "Work",
+   "icon": "work",
+   "color": "plum",
+   "sort_key": "A"
+  },
+  "expect": true
+ },
+ {
+  "name": "sameCaptured: a differing captured column is false",
+  "fn": "sameCaptured",
+  "entity": "categories",
+  "stored": {
+   "id": "10000000-0000-4000-8000-000000000001",
+   "name_key": "work",
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "name": "Other",
+   "icon": "work",
+   "color": "plum",
+   "sort_key": "A"
+  },
+  "base": {
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "name": "Work",
+   "icon": "work",
+   "color": "plum",
+   "sort_key": "A"
+  },
+  "expect": false
+ },
+ {
+  "name": "sameCaptured: a defaulted column omitted from the base uses the default",
+  "fn": "sameCaptured",
+  "entity": "categories",
+  "stored": {
+   "id": "10000000-0000-4000-8000-000000000001",
+   "name_key": "work",
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "name": "Work",
+   "icon": "work",
+   "color": "plum",
+   "sort_key": "A"
+  },
+  "base": {
+   "name": "Work",
+   "icon": "work",
+   "sort_key": "A"
+  },
+  "expect": true
+ },
+ {
+  "name": "sameCaptured: series chain_id and created_at are create-only (F15)",
+  "fn": "sameCaptured",
+  "entity": "task_series",
+  "stored": {
+   "id": "S",
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "chain_id": "S",
+   "title": "Repeat",
+   "category_id": "work_tasks",
+   "priority": "medium",
+   "repeat_rule": "daily",
+   "weekdays": null,
+   "anchor_date": "2027-01-04",
+   "start_date": "2027-01-04",
+   "until_date": null,
+   "end_count": null,
+   "due_offset_days": 0,
+   "planned_time": "09:00",
+   "reminder_offset_days": null,
+   "reminder_time": null,
+   "content_mode": "checklist",
+   "notes": null,
+   "generated_through": "2027-01-04"
+  },
+  "base": {
+   "created_at": "2030-01-01T00:00:00.000Z",
+   "chain_id": "OTHER",
+   "title": "Repeat",
+   "category_id": "work_tasks",
+   "priority": "medium",
+   "repeat_rule": "daily",
+   "weekdays": null,
+   "anchor_date": "2027-01-04",
+   "start_date": "2027-01-04",
+   "until_date": null,
+   "end_count": null,
+   "due_offset_days": 0,
+   "planned_time": "09:00",
+   "reminder_offset_days": null,
+   "reminder_time": null,
+   "content_mode": "checklist",
+   "notes": null,
+   "generated_through": "2027-01-04"
+  },
+  "expect": true
+ }
+]

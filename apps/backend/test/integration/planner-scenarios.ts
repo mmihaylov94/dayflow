@@ -62,12 +62,14 @@ export async function runPlannerScenarios(db: PrismaClient) {
   const { id: account_id } = await db.account.create({ data: {} });
   const { id: other } = await db.account.create({ data: {} });
   await seedPlanner(db, account_id);
-  const context = { accountId: account_id, revision: 2n, deviceId };
+  const context = { accountId: account_id, deviceId };
   const apply = (kind: Exclude<Group['kind'], 'convert'>, ...changes: Change[]) => planner.apply(context, { kind, changes });
   const create = (entity: Change['entity'], id: string, values: Change['values']): Change =>
     ({ entity, id, action: 'create', values: { ...values, created_at: created_at.toISOString() } });
   const own = (id: string) => ({ account_id_id: { account_id, id } });
   const task = () => db.task.findUniqueOrThrow({ where: own(task_id) });
+  const lastRevision = async (id = account_id) =>
+    (await db.accountSync.findUniqueOrThrow({ where: { account_id: id } })).last_revision;
 
   // Exercise physical constraints without the service, including every FK edge.
   const key = { code: 'P2003' };
@@ -111,10 +113,22 @@ export async function runPlannerScenarios(db: PrismaClient) {
     create('task_checklist_items', randomUUID(), { title: 'No', sort_key: 'X', task_id }),
   ] });
   assert.equal(missing.ok, false);
+  // V3-07: apply allocates its own revision under lockAccount. The counter row is created
+  // on demand from the highest stored revision, and a rejection allocates none.
+  assert.ok(!('revision' in missing));
+  assert.equal(await lastRevision(other), 1n);
   const add = (id: string, name: string) => apply('edit', create('categories', id, { name, icon: 'work', sort_key: 'Z' }));
   const names = await Promise.all([add('random', 'РАБОТА'), add('shopping', 'работа')]);
   assert.ok(names.every(r => r.ok));
   assert.equal(names.filter(r => r.ok && r.adjustments.some(a => a.code === 'name_taken')).length, 1);
+  // Concurrent writers serialize on account_sync: distinct, contiguous revisions.
+  const allocated = names.map(r => (r.ok ? r.revision : undefined));
+  assert.deepEqual(allocated.toSorted((a, b) => Number((a ?? 0n) - (b ?? 0n))), [2n, 3n]);
+  assert.equal(await lastRevision(), 3n);
+  // An accepted group that changes nothing writes nothing and allocates no revision.
+  const unchanged = await apply('edit', { entity: 'categories', id: 'random', action: 'update', values: { icon: 'work' } });
+  assert.ok(unchanged.ok && unchanged.revision === undefined);
+  assert.equal(await lastRevision(), 3n);
   // A single replacement can affect many invisible tasks. Preserve their
   // unrelated values, including an out-of-week legacy day (T2).
   const bulk = Array.from({ length: 16 }, () => randomUUID());
@@ -131,6 +145,7 @@ export async function runPlannerScenarios(db: PrismaClient) {
   }), /injected history failure/);
   assert.equal(await db.task.count({ where: { account_id, category_id } }), bulk.length + 1);
   assert.equal((await task()).revision, 1n);
+  assert.equal(await lastRevision(), 3n);
   assert.equal(await db.category.count({ where: { account_id } }), 3);
 
   const remove = (id: string, replaced_by: string) => apply('delete', { entity: 'categories', action: 'delete', id, replaced_by });
@@ -143,12 +158,17 @@ export async function runPlannerScenarios(db: PrismaClient) {
   assert.equal(race.filter(r => r.ok).length, 1);
   assert.equal(await db.category.count({ where: { account_id } }), 1);
   const survivor = (await task()).category_id;
-  assert.ok((await apply('delete', { entity: 'goals', id: goal_id, action: 'delete' })).ok);
+  const goalDeleted = await apply('delete', { entity: 'goals', id: goal_id, action: 'delete' });
+  assert.ok(goalDeleted.ok);
+  const { revision } = goalDeleted;
+  assert.ok(revision !== undefined);
+  assert.equal(await lastRevision(), revision);
   const remaining = await task();
   assert.equal(remaining.goal_id, null);
-  assert.equal(remaining.revision, context.revision);
+  assert.equal(remaining.revision, revision);
+  assert.equal(await db.tombstone.count({ where: { account_id, entity: 'goals', id: goal_id, revision } }), 1);
   assert.equal(await db.task.count({ where: {
-    account_id, id: { in: bulk }, category_id: survivor, goal_id: null, revision: context.revision,
+    account_id, id: { in: bulk }, category_id: survivor, goal_id: null, revision,
     due_date: new Date('2027-01-19'), planned_time: '10:00',
   } }), bulk.length);
   assert.equal(remaining.week_start?.toISOString(), day.toISOString());

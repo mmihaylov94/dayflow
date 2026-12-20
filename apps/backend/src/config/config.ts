@@ -24,6 +24,8 @@ export interface AppConfig {
   readonly logLevel: LogLevel;
   /** The longest a readiness probe (and a new pool connection) waits for the database. */
   readonly readinessTimeoutMs: number;
+  /** Retention of tombstones and processed sync batches, in days (P-83; 180 in production). */
+  readonly syncRetentionDays: number;
 }
 
 /** Injection token for the validated {@link AppConfig}. */
@@ -35,6 +37,7 @@ export const CONFIG_DEFAULTS = {
   PORT: '3000',
   LOG_LEVEL: 'info',
   READINESS_TIMEOUT_MS: '2000',
+  SYNC_RETENTION_DAYS: '180',
 } as const;
 
 export class ConfigError extends Error {
@@ -73,6 +76,7 @@ const schema = z.object({
   PORT: integer(0, 65535),
   LOG_LEVEL: z.enum(LOG_LEVELS),
   READINESS_TIMEOUT_MS: integer(1, 60000),
+  SYNC_RETENTION_DAYS: integer(1, 3650),
   AUTH_SECRET: z.string().regex(/^[a-f0-9]{64}$/i),
   REGISTRATION_EMAILS: addresses,
   GOOGLE_WEB_CLIENT_ID: z.string().max(255).regex(/^\d+(?:-[a-zA-Z0-9_-]+)?\.apps\.googleusercontent\.com$/).optional(),
@@ -110,6 +114,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
     PORT: env['PORT'] ?? CONFIG_DEFAULTS.PORT,
     LOG_LEVEL: env['LOG_LEVEL'] ?? CONFIG_DEFAULTS.LOG_LEVEL,
     READINESS_TIMEOUT_MS: env['READINESS_TIMEOUT_MS'] ?? CONFIG_DEFAULTS.READINESS_TIMEOUT_MS,
+    SYNC_RETENTION_DAYS: env['SYNC_RETENTION_DAYS'] ?? CONFIG_DEFAULTS.SYNC_RETENTION_DAYS,
   };
   const result = schema.safeParse(input);
   if (!result.success) {
@@ -134,5 +139,6 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
     port: value.PORT,
     logLevel: value.LOG_LEVEL,
     readinessTimeoutMs: value.READINESS_TIMEOUT_MS,
+    syncRetentionDays: value.SYNC_RETENTION_DAYS,
   };
 }

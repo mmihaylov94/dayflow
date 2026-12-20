@@ -1,0 +1,5792 @@
+[
+ {
+  "name": "Different fields of one task from two devices both apply",
+  "area": "AC-SY33",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Prepare",
+         "to": "Prepare 2"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied",
+       "revision": "+1",
+       "previousRevision": "+0"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "priority": {
+         "from": "medium",
+         "to": "high"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied",
+       "revision": "+2",
+       "previousRevision": "+1"
+      }
+     ],
+     "revision": "+2"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "title": "Prepare 2",
+      "priority": "high"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "The same unit changed differently conflicts and shows both values",
+  "area": "AC-SY8",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Prepare",
+         "to": "Prepare A"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Prepare",
+         "to": "Prepare B"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "conflict",
+       "code": "field_conflict",
+       "field": "title",
+       "server": "Prepare A",
+       "conflicts": [
+        {
+         "field": "title",
+         "server": "Prepare A"
+        }
+       ],
+       "$absent": [
+        "revision"
+       ]
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "title": "Prepare A"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "The same change on two devices is a noop",
+  "area": "M2",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Prepare",
+         "to": "Same"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Prepare",
+         "to": "Same"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "noop",
+       "$absent": [
+        "revision"
+       ]
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Monday 10:00: a cleared day then a moved time conflicts and applies no part of the unit",
+  "area": "AC-SY33",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "schedule": {
+         "from": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-04",
+          "planned_time": "10:00"
+         },
+         "to": {
+          "week_start": "2027-01-04",
+          "due_date": null,
+          "planned_time": null
+         }
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "schedule": {
+         "from": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-04",
+          "planned_time": "10:00"
+         },
+         "to": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-04",
+          "planned_time": "14:00"
+         }
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "conflict",
+       "code": "field_conflict",
+       "field": "schedule",
+       "units": {
+        "schedule": "conflict"
+       },
+       "$absent": [
+        "revision"
+       ]
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "week_start": "2027-01-04",
+      "due_date": null,
+      "planned_time": null
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "Monday 10:00: a moved time then a cleared day conflicts in the other order",
+  "area": "AC-SY33",
+  "steps": [
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "schedule": {
+         "from": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-04",
+          "planned_time": "10:00"
+         },
+         "to": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-04",
+          "planned_time": "14:00"
+         }
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "schedule": {
+         "from": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-04",
+          "planned_time": "10:00"
+         },
+         "to": {
+          "week_start": "2027-01-04",
+          "due_date": null,
+          "planned_time": null
+         }
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "conflict",
+       "field": "schedule",
+       "units": {
+        "schedule": "conflict"
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "due_date": "2027-01-04",
+      "planned_time": "14:00"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "One op with a conflicting unit and a free unit applies the free one",
+  "area": "AC-SY33",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "schedule": {
+         "from": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-04",
+          "planned_time": "10:00"
+         },
+         "to": {
+          "week_start": "2027-01-04",
+          "due_date": null,
+          "planned_time": null
+         }
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Prepare",
+         "to": "Prepare B"
+        },
+        "schedule": {
+         "from": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-04",
+          "planned_time": "10:00"
+         },
+         "to": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-04",
+          "planned_time": "12:00"
+         }
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "conflict",
+       "field": "schedule",
+       "units": {
+        "title": "applied",
+        "schedule": "conflict"
+       },
+       "revision": "+2",
+       "previousRevision": "+1"
+      }
+     ],
+     "revision": "+2"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "title": "Prepare B",
+      "due_date": null,
+      "planned_time": null
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A derived reminder shift applies together with its schedule unit",
+  "area": "M3",
+  "before": {
+   "tasks": [
+    {
+     "id": "10000000-0000-4000-8000-000000000001",
+     "reminder_at": "2027-01-04T09:00"
+    }
+   ]
+  },
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "schedule": {
+         "from": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-04",
+          "planned_time": "10:00"
+         },
+         "to": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-05",
+          "planned_time": "10:00"
+         },
+         "dependent": {
+          "reminder_at": {
+           "from": "2027-01-04T09:00",
+           "to": "2027-01-05T09:00"
+          }
+         }
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied",
+       "revision": "+1"
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "due_date": "2027-01-05",
+      "reminder_at": "2027-01-05T09:00"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A derived reminder shift is not applied when its schedule unit conflicts",
+  "area": "M3",
+  "before": {
+   "tasks": [
+    {
+     "id": "10000000-0000-4000-8000-000000000001",
+     "reminder_at": "2027-01-04T09:00"
+    }
+   ]
+  },
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "schedule": {
+         "from": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-04",
+          "planned_time": "10:00"
+         },
+         "to": {
+          "week_start": "2027-01-04",
+          "due_date": null,
+          "planned_time": null
+         }
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "schedule": {
+         "from": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-04",
+          "planned_time": "10:00"
+         },
+         "to": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-05",
+          "planned_time": "10:00"
+         },
+         "dependent": {
+          "reminder_at": {
+           "from": "2027-01-04T09:00",
+           "to": "2027-01-05T09:00"
+          }
+         }
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "conflict",
+       "field": "schedule",
+       "$absent": [
+        "revision"
+       ]
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "due_date": null,
+      "reminder_at": "2027-01-04T09:00"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A dependent anywhere but schedule, with another column, or beside a reminder unit is invalid per op",
+  "area": "M3",
+  "before": {
+   "tasks": [
+    {
+     "id": "10000000-0000-4000-8000-000000000001",
+     "reminder_at": "2027-01-04T09:00"
+    }
+   ]
+  },
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Prepare",
+         "to": "X",
+         "dependent": {
+          "reminder_at": {
+           "from": "2027-01-04T09:00",
+           "to": "2027-01-05T09:00"
+          }
+         }
+        }
+       }
+      },
+      {
+       "opId": "o2",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "schedule": {
+         "from": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-04",
+          "planned_time": "10:00"
+         },
+         "to": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-05",
+          "planned_time": "10:00"
+         },
+         "dependent": {
+          "priority": {
+           "from": "medium",
+           "to": "high"
+          }
+         }
+        }
+       }
+      },
+      {
+       "opId": "o3",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "schedule": {
+         "from": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-04",
+          "planned_time": "10:00"
+         },
+         "to": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-05",
+          "planned_time": "10:00"
+         },
+         "dependent": {
+          "reminder_at": {
+           "from": "2027-01-04T09:00",
+           "to": "2027-01-05T09:00"
+          }
+         }
+        },
+        "reminder_at": {
+         "from": "2027-01-04T09:00",
+         "to": "2027-01-05T09:00"
+        }
+       }
+      },
+      {
+       "opId": "o4",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Prepare",
+         "to": "Fine"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "rejected",
+       "code": "invalid"
+      },
+      {
+       "opId": "o2",
+       "status": "rejected",
+       "code": "invalid"
+      },
+      {
+       "opId": "o3",
+       "status": "rejected",
+       "code": "invalid"
+      },
+      {
+       "opId": "o4",
+       "status": "applied",
+       "revision": "+1"
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "title": "Fine",
+      "due_date": "2027-01-04",
+      "reminder_at": "2027-01-04T09:00"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "An unknown kind, restore, an unknown entity or a bad column is invalid per op and the rest applies",
+  "area": "F9",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "restore",
+       "baseRevision": null
+      },
+      {
+       "opId": "o2",
+       "entity": "widget",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "a",
+         "to": "b"
+        }
+       }
+      },
+      {
+       "opId": "o3",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "bogus": {
+         "from": "a",
+         "to": "b"
+        }
+       }
+      },
+      {
+       "opId": "o4",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "frobnicate"
+      },
+      {
+       "opId": "o5",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "priority": {
+         "from": "medium",
+         "to": "urgent"
+        }
+       }
+      },
+      {
+       "opId": "o6",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Prepare",
+         "to": "Kept"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "rejected",
+       "code": "invalid"
+      },
+      {
+       "opId": "o2",
+       "status": "rejected",
+       "code": "invalid"
+      },
+      {
+       "opId": "o3",
+       "status": "rejected",
+       "code": "invalid",
+       "errors": {
+        "$contains": [
+         {
+          "code": "unknown_field"
+         }
+        ]
+       }
+      },
+      {
+       "opId": "o4",
+       "status": "rejected",
+       "code": "invalid"
+      },
+      {
+       "opId": "o5",
+       "status": "rejected",
+       "code": "invalid"
+      },
+      {
+       "opId": "o6",
+       "status": "applied",
+       "revision": "+1"
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "title": "Kept",
+      "priority": "medium"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A group with one invalid member is rejected whole and the next op still applies",
+  "area": "AC-SY34",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "edit",
+        "type": "edit_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000001",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "title": {
+           "from": "Prepare",
+           "to": "Group"
+          }
+         }
+        },
+        {
+         "opId": "m2",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000002",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "priority": {
+           "from": "medium",
+           "to": "urgent"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "opId": "o2",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "notes": {
+         "from": null,
+         "to": "later"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "rejected",
+       "code": "invalid",
+       "current": {
+        "$contains": [
+         {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000001"
+         }
+        ]
+       }
+      },
+      {
+       "opId": "o2",
+       "status": "applied",
+       "revision": "+1"
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "title": "Prepare",
+      "notes": "later"
+     },
+     {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "priority": "medium"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "An edit group with one conflicting member is rejected group_conflict and applies nothing",
+  "area": "M13",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "edit",
+        "type": "edit_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000001",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "title": {
+           "from": "Prepare",
+           "to": "Group"
+          }
+         }
+        },
+        {
+         "opId": "m2",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000002",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "title": {
+           "from": "Stale",
+           "to": "x"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "rejected",
+       "code": "group_conflict"
+      }
+     ],
+     "revision": "+0"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "title": "Prepare"
+     },
+     {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "title": "Confirm"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A series group on a chain that moved is rejected chain_changed and returns the chain",
+  "area": "AC-SY14",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task_series",
+       "id": "10000000-0000-4000-8000-000000000004",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Repeat",
+         "to": "Repeat A"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "series",
+        "type": "series_test",
+        "chainRevision": "+0"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task_series",
+         "id": "10000000-0000-4000-8000-000000000004",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "title": {
+           "from": "Repeat",
+           "to": "Repeat B"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "rejected",
+       "code": "chain_changed",
+       "chain": {
+        "$contains": [
+         {
+          "entity": "task_series",
+          "id": "10000000-0000-4000-8000-000000000004"
+         }
+        ]
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "task_series": [
+     {
+      "id": "10000000-0000-4000-8000-000000000004",
+      "title": "Repeat A"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A series group with a conflicting member is rejected group_conflict and returns the chain",
+  "area": "AC-SY14",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "series",
+        "type": "series_test",
+        "chainRevision": "+0"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task_series",
+         "id": "10000000-0000-4000-8000-000000000004",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "title": {
+           "from": "Not the title",
+           "to": "x"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "rejected",
+       "code": "group_conflict",
+       "chain": {
+        "$contains": [
+         {
+          "entity": "task_series",
+          "id": "10000000-0000-4000-8000-000000000004"
+         }
+        ]
+       }
+      }
+     ],
+     "revision": "+0"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Two series groups on one chain in one batch both apply",
+  "area": "F3",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "series",
+        "type": "series_test",
+        "chainRevision": "+0"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task_series",
+         "id": "10000000-0000-4000-8000-000000000004",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "title": {
+           "from": "Repeat",
+           "to": "Piece 1"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "groupId": "g2",
+       "intent": {
+        "kind": "series",
+        "type": "series_test",
+        "chainRevision": "+0"
+       },
+       "changes": [
+        {
+         "opId": "m2",
+         "entity": "task_series",
+         "id": "10000000-0000-4000-8000-000000000004",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "title": {
+           "from": "Piece 1",
+           "to": "Piece 2"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "applied",
+       "revision": "+1",
+       "rows": {
+        "$contains": [
+         {
+          "entity": "task_series",
+          "id": "10000000-0000-4000-8000-000000000004",
+          "revision": "+1",
+          "previousRevision": "+0"
+         }
+        ]
+       }
+      },
+      {
+       "groupId": "g2",
+       "status": "applied",
+       "revision": "+1",
+       "rows": {
+        "$contains": [
+         {
+          "entity": "task_series",
+          "id": "10000000-0000-4000-8000-000000000004",
+          "revision": "+1",
+          "previousRevision": "+0"
+         }
+        ]
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "task_series": [
+     {
+      "id": "10000000-0000-4000-8000-000000000004",
+      "title": "Piece 2"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "Concurrent generated_through advances merge by max and a lower value is a noop",
+  "area": "AC-SY29",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task_series",
+       "id": "10000000-0000-4000-8000-000000000004",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "generated_through": {
+         "from": "2027-01-04",
+         "to": "2027-01-10"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task_series",
+       "id": "10000000-0000-4000-8000-000000000004",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "generated_through": {
+         "from": "2027-01-04",
+         "to": "2027-01-14"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied",
+       "revision": "+2"
+      }
+     ],
+     "revision": "+2"
+    }
+   },
+   {
+    "device": "C",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task_series",
+       "id": "10000000-0000-4000-8000-000000000004",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "generated_through": {
+         "from": "2027-01-04",
+         "to": "2027-01-08"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "noop",
+       "$absent": [
+        "revision"
+       ]
+      }
+     ],
+     "revision": "+2"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "task_series": [
+     {
+      "id": "10000000-0000-4000-8000-000000000004",
+      "generated_through": "2027-01-14"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A delete group that leaves a live child is rejected changed with the parent and its children",
+  "area": "M5",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "delete",
+        "type": "delete_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000002",
+         "kind": "delete",
+         "baseRevision": "+0"
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "rejected",
+       "code": "changed",
+       "current": {
+        "$contains": [
+         {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000002"
+         },
+         {
+          "entity": "task_checklist_item",
+          "id": "10000000-0000-4000-8000-000000000006"
+         }
+        ]
+       }
+      }
+     ],
+     "revision": "+0"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000002"
+     }
+    ],
+    "task_checklist_items": [
+     {
+      "id": "10000000-0000-4000-8000-000000000006"
+     }
+    ]
+   },
+   "tombstones": []
+  }
+ },
+ {
+  "name": "A delete group of a parent and its children writes tombstones and a later sort_key edit is a noop",
+  "area": "M10",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "delete",
+        "type": "delete_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task_checklist_item",
+         "id": "10000000-0000-4000-8000-000000000006",
+         "kind": "delete",
+         "baseRevision": "+0"
+        },
+        {
+         "opId": "m2",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000002",
+         "kind": "delete",
+         "baseRevision": "+0"
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "applied",
+       "revision": "+1",
+       "rows": {
+        "$contains": [
+         {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000002",
+          "previousRevision": "+0"
+         },
+         {
+          "entity": "task_checklist_item",
+          "id": "10000000-0000-4000-8000-000000000006",
+          "previousRevision": "+0"
+         }
+        ]
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task_checklist_item",
+       "id": "10000000-0000-4000-8000-000000000006",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "sort_key": {
+         "from": "v",
+         "to": "w"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "noop"
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "absent": {
+    "tasks": [
+     "10000000-0000-4000-8000-000000000002"
+    ],
+    "task_checklist_items": [
+     "10000000-0000-4000-8000-000000000006"
+    ]
+   },
+   "tombstones": [
+    {
+     "entity": "tasks",
+     "id": "10000000-0000-4000-8000-000000000002",
+     "reason": "deleted"
+    },
+    {
+     "entity": "task_checklist_items",
+     "id": "10000000-0000-4000-8000-000000000006",
+     "reason": "deleted"
+    }
+   ]
+  }
+ },
+ {
+  "name": "Create, then delete in a later batch with the acknowledged revision",
+  "area": "AC-SY31",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000020",
+       "kind": "create",
+       "origin": "user",
+       "values": {
+        "title": "Fresh",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": null,
+        "due_date": null,
+        "planned_time": null,
+        "series_id": null,
+        "occurrence_date": null,
+        "content_mode": "notes",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied",
+       "revision": "+1"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000020",
+       "kind": "delete",
+       "baseRevision": "+1"
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied",
+       "revision": "+2",
+       "previousRevision": "+1"
+      }
+     ],
+     "revision": "+2"
+    }
+   }
+  ],
+  "after": {
+   "absent": {
+    "tasks": [
+     "10000000-0000-4000-8000-000000000020"
+    ]
+   },
+   "tombstones": [
+    {
+     "entity": "tasks",
+     "id": "10000000-0000-4000-8000-000000000020",
+     "reason": "deleted"
+    }
+   ]
+  }
+ },
+ {
+  "name": "A delete after another device edited the row is rejected changed and returns the row",
+  "area": "M5",
+  "steps": [
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Prepare",
+         "to": "Edited elsewhere"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "delete",
+       "baseRevision": "+0"
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "rejected",
+       "code": "changed",
+       "row": {
+        "entity": "task",
+        "id": "10000000-0000-4000-8000-000000000001",
+        "revision": "+1",
+        "values": {
+         "title": "Edited elsewhere"
+        }
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "title": "Edited elsewhere"
+     }
+    ]
+   },
+   "tombstones": []
+  }
+ },
+ {
+  "name": "A delete after the device own earlier update in the same batch compares with the pre-batch revision",
+  "area": "AC-SY31",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Prepare",
+         "to": "Mine"
+        }
+       }
+      },
+      {
+       "opId": "o2",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "delete",
+       "baseRevision": "+0"
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied",
+       "revision": "+1"
+      },
+      {
+       "opId": "o2",
+       "status": "applied",
+       "revision": "+1"
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "absent": {
+    "tasks": [
+     "10000000-0000-4000-8000-000000000001"
+    ]
+   },
+   "tombstones": [
+    {
+     "entity": "tasks",
+     "id": "10000000-0000-4000-8000-000000000001",
+     "reason": "deleted"
+    }
+   ]
+  }
+ },
+ {
+  "name": "Deleting twice is a noop, an update of a deleted row is rejected deleted with the tombstone",
+  "area": "M6",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "delete",
+       "baseRevision": "+0"
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "delete",
+       "baseRevision": "+0"
+      },
+      {
+       "opId": "o2",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Prepare",
+         "to": "x"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "noop"
+      },
+      {
+       "opId": "o2",
+       "status": "rejected",
+       "code": "deleted",
+       "tombstone": {
+        "reason": "deleted",
+        "revision": "+1"
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "An update or delete of an unknown row is rejected not_found",
+  "area": "M4",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000099",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "a",
+         "to": "b"
+        }
+       }
+      },
+      {
+       "opId": "o2",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000098",
+       "kind": "delete",
+       "baseRevision": "+0"
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "rejected",
+       "code": "not_found"
+      },
+      {
+       "opId": "o2",
+       "status": "rejected",
+       "code": "not_found"
+      }
+     ],
+     "revision": "+0"
+    }
+   }
+  ]
+ },
+ {
+  "name": "A null-base delete of an unknown ID writes a tombstone and a later create of that ID is rejected deleted",
+  "area": "AC-SY32",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000030",
+       "kind": "delete",
+       "baseRevision": null,
+       "base": {
+        "title": "Prepare",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-01-04",
+        "due_date": "2027-01-04",
+        "planned_time": "10:00",
+        "series_id": null,
+        "occurrence_date": null,
+        "content_mode": "notes",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-01T22:15:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000030",
+       "kind": "create",
+       "origin": "user",
+       "values": {
+        "title": "Back",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": null,
+        "due_date": null,
+        "planned_time": null,
+        "series_id": null,
+        "occurrence_date": null,
+        "content_mode": "notes",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "rejected",
+       "code": "deleted",
+       "tombstone": {
+        "reason": "deleted"
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "absent": {
+    "tasks": [
+     "10000000-0000-4000-8000-000000000030"
+    ]
+   },
+   "tombstones": [
+    {
+     "entity": "tasks",
+     "id": "10000000-0000-4000-8000-000000000030",
+     "reason": "deleted"
+    }
+   ]
+  }
+ },
+ {
+  "name": "A null-base delete ignores the create-only columns of the image (F15)",
+  "area": "AC-SY32",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "delete",
+       "baseRevision": null,
+       "base": {
+        "title": "Prepare",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-01-04",
+        "due_date": "2027-01-04",
+        "planned_time": "10:00",
+        "series_id": null,
+        "occurrence_date": null,
+        "content_mode": "notes",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2030-05-05T05:05:05.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "absent": {
+    "tasks": [
+     "10000000-0000-4000-8000-000000000001"
+    ]
+   }
+  }
+ },
+ {
+  "name": "A null-base delete whose image differs is rejected changed with the row; an incomplete image is invalid",
+  "area": "M5",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "delete",
+       "baseRevision": null,
+       "base": {
+        "title": "Other",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-01-04",
+        "due_date": "2027-01-04",
+        "planned_time": "10:00",
+        "series_id": null,
+        "occurrence_date": null,
+        "content_mode": "notes",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-01T22:15:00.000Z"
+       }
+      },
+      {
+       "opId": "o2",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "delete",
+       "baseRevision": null,
+       "base": {
+        "title": "Prepare"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "rejected",
+       "code": "changed",
+       "row": {
+        "entity": "task",
+        "id": "10000000-0000-4000-8000-000000000001"
+       }
+      },
+      {
+       "opId": "o2",
+       "status": "rejected",
+       "code": "invalid"
+      }
+     ],
+     "revision": "+0"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A create replayed after a reset with a base merges the folded edit (M7); without a base it is a noop with the row",
+  "area": "M7",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "create",
+       "origin": "user",
+       "values": {
+        "title": "Prepare 2",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-01-04",
+        "due_date": "2027-01-04",
+        "planned_time": "10:00",
+        "series_id": null,
+        "occurrence_date": null,
+        "content_mode": "notes",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-01T22:15:00.000Z"
+       },
+       "base": {
+        "title": "Prepare",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-01-04",
+        "due_date": "2027-01-04",
+        "planned_time": "10:00",
+        "series_id": null,
+        "occurrence_date": null,
+        "content_mode": "notes",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-01T22:15:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied",
+       "revision": "+1",
+       "row": {
+        "entity": "task",
+        "id": "10000000-0000-4000-8000-000000000001",
+        "values": {
+         "title": "Prepare 2"
+        }
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "create",
+       "origin": "user",
+       "values": {
+        "title": "Prepare 2",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-01-04",
+        "due_date": "2027-01-04",
+        "planned_time": "10:00",
+        "series_id": null,
+        "occurrence_date": null,
+        "content_mode": "notes",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-01T22:15:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "noop",
+       "row": {
+        "entity": "task",
+        "id": "10000000-0000-4000-8000-000000000001"
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "title": "Prepare 2"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "The same generated occurrence from two devices is created once and its items are a noop",
+  "area": "AC-SY9",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000040",
+       "kind": "create",
+       "origin": "generated",
+       "untouched": true,
+       "values": {
+        "title": "Repeat",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-01-04",
+        "due_date": "2027-01-05",
+        "planned_time": "09:00",
+        "series_id": "10000000-0000-4000-8000-000000000004",
+        "occurrence_date": "2027-01-05",
+        "content_mode": "checklist",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      },
+      {
+       "opId": "o2",
+       "entity": "task_checklist_item",
+       "id": "10000000-0000-4000-8000-000000000041",
+       "kind": "create",
+       "origin": "generated",
+       "untouched": true,
+       "values": {
+        "title": "Step",
+        "sort_key": "v",
+        "task_id": "10000000-0000-4000-8000-000000000040",
+        "checked_at": null,
+        "checked_by_completion": false,
+        "source_list_id": null,
+        "source_item_id": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied",
+       "revision": "+1"
+      },
+      {
+       "opId": "o2",
+       "status": "applied",
+       "revision": "+1"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000040",
+       "kind": "create",
+       "origin": "generated",
+       "untouched": true,
+       "values": {
+        "title": "Repeat",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-01-04",
+        "due_date": "2027-01-05",
+        "planned_time": "09:00",
+        "series_id": "10000000-0000-4000-8000-000000000004",
+        "occurrence_date": "2027-01-05",
+        "content_mode": "checklist",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      },
+      {
+       "opId": "o2",
+       "entity": "task_checklist_item",
+       "id": "10000000-0000-4000-8000-000000000041",
+       "kind": "create",
+       "origin": "generated",
+       "untouched": true,
+       "values": {
+        "title": "Step",
+        "sort_key": "v",
+        "task_id": "10000000-0000-4000-8000-000000000040",
+        "checked_at": null,
+        "checked_by_completion": false,
+        "source_list_id": null,
+        "source_item_id": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "noop",
+       "row": {
+        "entity": "task",
+        "id": "10000000-0000-4000-8000-000000000040"
+       }
+      },
+      {
+       "opId": "o2",
+       "status": "noop"
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000040",
+      "occurrence_date": "2027-01-05"
+     }
+    ],
+    "task_checklist_items": [
+     {
+      "id": "10000000-0000-4000-8000-000000000041",
+      "task_id": "10000000-0000-4000-8000-000000000040"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A generated occurrence at or before the series cutoff is rejected already_generated",
+  "area": "AC-SY10",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000042",
+       "kind": "create",
+       "origin": "generated",
+       "untouched": true,
+       "values": {
+        "title": "Repeat",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-01-04",
+        "due_date": "2027-01-04",
+        "planned_time": "09:00",
+        "series_id": "10000000-0000-4000-8000-000000000004",
+        "occurrence_date": "2027-01-04",
+        "content_mode": "checklist",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "rejected",
+       "code": "already_generated"
+      }
+     ],
+     "revision": "+0"
+    }
+   }
+  ],
+  "after": {
+   "absent": {
+    "tasks": [
+     "10000000-0000-4000-8000-000000000042"
+    ]
+   }
+  }
+ },
+ {
+  "name": "A deleted generated occurrence does not reappear",
+  "area": "AC-SY10",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000043",
+       "kind": "create",
+       "origin": "generated",
+       "untouched": true,
+       "values": {
+        "title": "Repeat",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-01-04",
+        "due_date": "2027-01-05",
+        "planned_time": "09:00",
+        "series_id": "10000000-0000-4000-8000-000000000004",
+        "occurrence_date": "2027-01-05",
+        "content_mode": "checklist",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000043",
+       "kind": "delete",
+       "baseRevision": "+1"
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+2"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000043",
+       "kind": "create",
+       "origin": "generated",
+       "untouched": true,
+       "values": {
+        "title": "Repeat",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-01-04",
+        "due_date": "2027-01-05",
+        "planned_time": "09:00",
+        "series_id": "10000000-0000-4000-8000-000000000004",
+        "occurrence_date": "2027-01-05",
+        "content_mode": "checklist",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "rejected",
+       "code": "deleted",
+       "tombstone": {
+        "reason": "deleted"
+       }
+      }
+     ],
+     "revision": "+2"
+    }
+   }
+  ]
+ },
+ {
+  "name": "A new series and its generated occurrences in one batch all apply (F7)",
+  "area": "F7",
+  "before": {
+   "task_series": [
+    {
+     "id": "10000000-0000-4000-8000-000000000004",
+     "until_date": "2027-01-10"
+    }
+   ]
+  },
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task_series",
+       "id": "10000000-0000-4000-8000-000000000050",
+       "kind": "create",
+       "origin": "user",
+       "values": {
+        "title": "New repeat",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "chain_id": "10000000-0000-4000-8000-000000000050",
+        "repeat_rule": "daily",
+        "weekdays": null,
+        "anchor_date": "2027-02-01",
+        "start_date": "2027-02-01",
+        "until_date": null,
+        "end_count": null,
+        "due_offset_days": 0,
+        "planned_time": null,
+        "reminder_offset_days": null,
+        "reminder_time": null,
+        "content_mode": "notes",
+        "notes": null,
+        "generated_through": "2027-02-03",
+        "created_at": "2027-01-30T08:00:00.000Z"
+       }
+      },
+      {
+       "opId": "o2",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000051",
+       "kind": "create",
+       "origin": "generated",
+       "untouched": true,
+       "values": {
+        "title": "New repeat",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-02-01",
+        "due_date": "2027-02-01",
+        "planned_time": null,
+        "series_id": "10000000-0000-4000-8000-000000000050",
+        "occurrence_date": "2027-02-01",
+        "content_mode": "notes",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      },
+      {
+       "opId": "o3",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000052",
+       "kind": "create",
+       "origin": "generated",
+       "untouched": true,
+       "values": {
+        "title": "New repeat",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-02-01",
+        "due_date": "2027-02-02",
+        "planned_time": null,
+        "series_id": "10000000-0000-4000-8000-000000000050",
+        "occurrence_date": "2027-02-02",
+        "content_mode": "notes",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      },
+      {
+       "opId": "o2",
+       "status": "applied"
+      },
+      {
+       "opId": "o3",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "task_series": [
+     {
+      "id": "10000000-0000-4000-8000-000000000050"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000051",
+      "occurrence_date": "2027-02-01"
+     },
+     {
+      "id": "10000000-0000-4000-8000-000000000052",
+      "occurrence_date": "2027-02-02"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A task whose series does not exist is an invariant_conflict (T7)",
+  "area": "T7",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000060",
+       "kind": "create",
+       "origin": "user",
+       "values": {
+        "title": "New",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-01-04",
+        "due_date": null,
+        "planned_time": null,
+        "series_id": "10000000-0000-4000-8000-000000000097",
+        "occurrence_date": "2027-01-05",
+        "content_mode": "notes",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "rejected",
+       "code": "invariant_conflict",
+       "rule": "T7"
+      }
+     ],
+     "revision": "+0"
+    }
+   }
+  ],
+  "after": {
+   "absent": {
+    "tasks": [
+     "10000000-0000-4000-8000-000000000060"
+    ]
+   }
+  }
+ },
+ {
+  "name": "Two recurring occurrences with one natural key: the second is natural_key_conflict with the existing row and no remap",
+  "area": "AC-SY28",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000061",
+       "kind": "create",
+       "origin": "user",
+       "values": {
+        "title": "New",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-01-04",
+        "due_date": null,
+        "planned_time": null,
+        "series_id": "10000000-0000-4000-8000-000000000004",
+        "occurrence_date": "2027-01-05",
+        "content_mode": "notes",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      },
+      {
+       "opId": "o2",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000062",
+       "kind": "create",
+       "origin": "user",
+       "values": {
+        "title": "New",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-01-04",
+        "due_date": null,
+        "planned_time": null,
+        "series_id": "10000000-0000-4000-8000-000000000004",
+        "occurrence_date": "2027-01-05",
+        "content_mode": "notes",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      },
+      {
+       "opId": "o2",
+       "status": "rejected",
+       "code": "natural_key_conflict",
+       "existingId": "10000000-0000-4000-8000-000000000061",
+       "row": {
+        "entity": "task",
+        "id": "10000000-0000-4000-8000-000000000061"
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000061"
+     }
+    ]
+   },
+   "absent": {
+    "tasks": [
+     "10000000-0000-4000-8000-000000000062"
+    ]
+   }
+  }
+ },
+ {
+  "name": "A category with a taken name is adjusted name_taken",
+  "area": "AC-SY28",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "category",
+       "id": "events",
+       "kind": "create",
+       "origin": "user",
+       "values": {
+        "name": "РАБОТА",
+        "icon": "event",
+        "color": "blue",
+        "sort_key": "B",
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "adjusted",
+       "adjustments": {
+        "$contains": [
+         {
+          "code": "name_taken"
+         }
+        ]
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Complete all is one group; a second device completing at another instant is a noop that keeps the server instant; a reopen is rejected",
+  "area": "AC-SY18",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "completion",
+        "type": "completion_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000002",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "completion": {
+           "from": {
+            "completed_at": null,
+            "reopened_at": null
+           },
+           "to": {
+            "completed_at": "2027-01-04T10:00:00.000Z",
+            "reopened_at": null
+           }
+          }
+         }
+        },
+        {
+         "opId": "m2",
+         "entity": "task_checklist_item",
+         "id": "10000000-0000-4000-8000-000000000006",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "checked": {
+           "from": {
+            "checked_at": null,
+            "checked_by_completion": false
+           },
+           "to": {
+            "checked_at": "2027-01-04T10:00:00.000Z",
+            "checked_by_completion": true
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "applied",
+       "revision": "+1"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "completion",
+        "type": "completion_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000002",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "completion": {
+           "from": {
+            "completed_at": null,
+            "reopened_at": null
+           },
+           "to": {
+            "completed_at": "2027-01-04T10:05:09.123Z",
+            "reopened_at": null
+           }
+          }
+         }
+        },
+        {
+         "opId": "m2",
+         "entity": "task_checklist_item",
+         "id": "10000000-0000-4000-8000-000000000006",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "checked": {
+           "from": {
+            "checked_at": null,
+            "checked_by_completion": false
+           },
+           "to": {
+            "checked_at": "2027-01-04T10:05:09.123Z",
+            "checked_by_completion": true
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "applied",
+       "$absent": [
+        "revision"
+       ]
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "C",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "completion",
+        "type": "completion_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000002",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "completion": {
+           "from": {
+            "completed_at": null,
+            "reopened_at": null
+           },
+           "to": {
+            "completed_at": null,
+            "reopened_at": "2027-01-04T10:06:00.000Z"
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "rejected",
+       "code": "group_conflict"
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "completed_at": "2027-01-04T10:00:00.000Z",
+      "reopened_at": null
+     }
+    ],
+    "task_checklist_items": [
+     {
+      "id": "10000000-0000-4000-8000-000000000006",
+      "checked_at": "2027-01-04T10:00:00.000Z",
+      "checked_by_completion": true
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A planned day outside the week is an invariant_conflict and applies nothing",
+  "area": "AC-SY34",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "schedule": {
+         "from": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-04",
+          "planned_time": "10:00"
+         },
+         "to": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-02-20",
+          "planned_time": "10:00"
+         }
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "rejected",
+       "code": "invariant_conflict"
+      }
+     ],
+     "revision": "+0"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "due_date": "2027-01-04"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "An unrelated edit beside an untouched legacy planned day applies",
+  "area": "AC-SY34",
+  "before": {
+   "tasks": [
+    {
+     "id": "10000000-0000-4000-8000-000000000001",
+     "due_date": "2027-01-19"
+    }
+   ]
+  },
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Prepare",
+         "to": "Legacy ok"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied",
+       "revision": "+1"
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "title": "Legacy ok",
+      "due_date": "2027-01-19"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A lost acknowledgement: the same batch replays the original response and changes nothing",
+  "area": "AC-SY3",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Prepare",
+         "to": "Once"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied",
+       "revision": "+1"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "A",
+    "replay": 0,
+    "expect": {
+     "http": 200,
+     "identical": true,
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "title": "Once"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A batch with nothing written takes no revision and is still recorded for replay",
+  "area": "F5",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Other",
+         "to": "x"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "conflict",
+       "$absent": [
+        "revision"
+       ]
+      }
+     ],
+     "revision": "+0"
+    }
+   },
+   {
+    "device": "A",
+    "replay": 0,
+    "expect": {
+     "http": 200,
+     "identical": true,
+     "revision": "+0"
+    }
+   }
+  ]
+ },
+ {
+  "name": "A protocol below the supported range is 426 and nothing is written",
+  "area": "AC-SY7",
+  "steps": [
+   {
+    "device": "A",
+    "headers": {
+     "Dayflow-Sync-Protocol": "0"
+    },
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Prepare",
+         "to": "x"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 426,
+     "problem": {
+      "code": "client_upgrade_required"
+     },
+     "revision": "+0"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "title": "Prepare"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A protocol above the supported range is 400 unsupported_protocol and nothing is written",
+  "area": "AC-SY7",
+  "steps": [
+   {
+    "device": "A",
+    "headers": {
+     "Dayflow-Sync-Protocol": "2"
+    },
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Prepare",
+         "to": "x"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 400,
+     "problem": {
+      "code": "unsupported_protocol"
+     },
+     "revision": "+0"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "title": "Prepare"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A data generation other than the stored one is 409 resetRequired with the generation and account",
+  "area": "AC-SY25",
+  "steps": [
+   {
+    "device": "A",
+    "headers": {
+     "Dayflow-Data-Generation": "7"
+    },
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Prepare",
+         "to": "x"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 409,
+     "problem": {
+      "code": "resetRequired",
+      "dataGeneration": 1
+     },
+     "revision": "+0"
+    }
+   }
+  ]
+ },
+ {
+  "name": "A replaced-only tombstone: a delete with its replacement is applied and writes a deleted tombstone",
+  "area": "AC-SY10",
+  "before": {
+   "tombstones": [
+    {
+     "entity": "categories",
+     "id": "fitness",
+     "reason": "replaced",
+     "replaced_by": null
+    }
+   ]
+  },
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "delete",
+        "type": "delete_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "category",
+         "id": "fitness",
+         "kind": "delete",
+         "baseRevision": "+0",
+         "values": {
+          "replaced_by": "work_tasks"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "absent": {
+    "categories": [
+     "fitness"
+    ]
+   },
+   "tombstones": [
+    {
+     "entity": "categories",
+     "id": "fitness",
+     "reason": "deleted"
+    }
+   ]
+  }
+ },
+ {
+  "name": "Creating a category that only has a replaced tombstone applies and clears the tombstone",
+  "area": "AC-SY10",
+  "before": {
+   "tombstones": [
+    {
+     "entity": "categories",
+     "id": "fitness",
+     "reason": "replaced",
+     "replaced_by": null
+    }
+   ]
+  },
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "category",
+       "id": "fitness",
+       "kind": "create",
+       "origin": "user",
+       "values": {
+        "name": "Sport",
+        "icon": "fitness_center",
+        "color": "blue",
+        "sort_key": "B",
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied",
+       "revision": "+1"
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "categories": [
+     {
+      "id": "fitness",
+      "name": "Sport"
+     }
+    ]
+   },
+   "tombstones": []
+  }
+ },
+ {
+  "name": "A category replacement chain that ends at nothing falls back to the first category and is adjusted category_replaced",
+  "area": "AC-SY15",
+  "before": {
+   "tombstones": [
+    {
+     "entity": "categories",
+     "id": "events",
+     "reason": "replaced",
+     "replaced_by": "shopping"
+    },
+    {
+     "entity": "categories",
+     "id": "shopping",
+     "reason": "replaced",
+     "replaced_by": null
+    }
+   ]
+  },
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000070",
+       "kind": "create",
+       "origin": "user",
+       "values": {
+        "title": "Fallback",
+        "category_id": "events",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": null,
+        "due_date": null,
+        "planned_time": null,
+        "series_id": null,
+        "occurrence_date": null,
+        "content_mode": "notes",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "adjusted",
+       "adjustments": {
+        "$contains": [
+         {
+          "code": "category_replaced"
+         }
+        ]
+       },
+       "row": {
+        "entity": "task",
+        "id": "10000000-0000-4000-8000-000000000070",
+        "values": {
+         "category_id": "work_tasks"
+        }
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000070",
+      "category_id": "work_tasks"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A category delete with a replacement leaves no task or series pointing at the deleted category",
+  "area": "AC-SY15",
+  "before": {
+   "categories": [
+    {
+     "id": "fitness",
+     "created_at": "2027-01-01T22:15:00.000Z",
+     "name": "Sport",
+     "name_key": "sport",
+     "icon": "fitness_center",
+     "color": "blue",
+     "sort_key": "B"
+    }
+   ],
+   "tasks": [
+    {
+     "id": "10000000-0000-4000-8000-000000000001",
+     "category_id": "fitness"
+    },
+    {
+     "id": "10000000-0000-4000-8000-000000000071",
+     "title": "Third",
+     "category_id": "fitness"
+    }
+   ],
+   "task_series": [
+    {
+     "id": "10000000-0000-4000-8000-000000000004",
+     "category_id": "fitness"
+    }
+   ]
+  },
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "delete",
+        "type": "delete_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "category",
+         "id": "fitness",
+         "kind": "delete",
+         "baseRevision": "+0",
+         "values": {
+          "replaced_by": "work_tasks"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "adjusted",
+       "code": "category_replaced",
+       "revision": "+1",
+       "adjustments": {
+        "$contains": [
+         {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000001",
+          "code": "category_replaced"
+         },
+         {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000071",
+          "code": "category_replaced"
+         },
+         {
+          "entity": "task_series",
+          "id": "10000000-0000-4000-8000-000000000004",
+          "code": "category_replaced"
+         }
+        ]
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "category_id": "work_tasks"
+     },
+     {
+      "id": "10000000-0000-4000-8000-000000000071",
+      "category_id": "work_tasks"
+     }
+    ],
+    "task_series": [
+     {
+      "id": "10000000-0000-4000-8000-000000000004",
+      "category_id": "work_tasks"
+     }
+    ]
+   },
+   "absent": {
+    "categories": [
+     "fitness"
+    ]
+   },
+   "tombstones": [
+    {
+     "entity": "categories",
+     "id": "fitness",
+     "reason": "deleted",
+     "replaced_by": "work_tasks"
+    }
+   ]
+  }
+ },
+ {
+  "name": "A later write that references a deleted category is rewritten and adjusted",
+  "area": "AC-SY15",
+  "before": {
+   "categories": [
+    {
+     "id": "fitness",
+     "created_at": "2027-01-01T22:15:00.000Z",
+     "name": "Sport",
+     "name_key": "sport",
+     "icon": "fitness_center",
+     "color": "blue",
+     "sort_key": "B"
+    }
+   ]
+  },
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "delete",
+        "type": "delete_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "category",
+         "id": "fitness",
+         "kind": "delete",
+         "baseRevision": "+0",
+         "values": {
+          "replaced_by": "work_tasks"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000072",
+       "kind": "create",
+       "origin": "user",
+       "values": {
+        "title": "Late",
+        "category_id": "fitness",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": null,
+        "due_date": null,
+        "planned_time": null,
+        "series_id": null,
+        "occurrence_date": null,
+        "content_mode": "notes",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "adjusted",
+       "adjustments": {
+        "$contains": [
+         {
+          "code": "category_replaced"
+         }
+        ]
+       }
+      }
+     ],
+     "revision": "+2"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000072",
+      "category_id": "work_tasks"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A content group changes the mode and deletes the items, and asserts previousRevision of every written row",
+  "area": "AC-SY31",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "content",
+        "type": "content_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000002",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "content": {
+           "from": {
+            "content_mode": "checklist",
+            "notes": null
+           },
+           "to": {
+            "content_mode": "notes",
+            "notes": "Now notes"
+           }
+          }
+         }
+        },
+        {
+         "opId": "m2",
+         "entity": "task_checklist_item",
+         "id": "10000000-0000-4000-8000-000000000006",
+         "kind": "delete",
+         "baseRevision": "+0"
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "applied",
+       "revision": "+1",
+       "rows": {
+        "$contains": [
+         {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000002",
+          "revision": "+1",
+          "previousRevision": "+0"
+         },
+         {
+          "entity": "task_checklist_item",
+          "id": "10000000-0000-4000-8000-000000000006",
+          "previousRevision": "+0",
+          "deleted": true
+         }
+        ]
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "content_mode": "notes",
+      "notes": "Now notes"
+     }
+    ]
+   },
+   "absent": {
+    "task_checklist_items": [
+     "10000000-0000-4000-8000-000000000006"
+    ]
+   },
+   "tombstones": [
+    {
+     "entity": "task_checklist_items",
+     "id": "10000000-0000-4000-8000-000000000006",
+     "reason": "deleted"
+    }
+   ]
+  }
+ },
+ {
+  "name": "A content group with a stale mode is rejected group_conflict",
+  "area": "M13",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "content",
+        "type": "content_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000002",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "content": {
+           "from": {
+            "content_mode": "notes",
+            "notes": null
+           },
+           "to": {
+            "content_mode": "checklist",
+            "notes": null
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "rejected",
+       "code": "group_conflict"
+      }
+     ],
+     "revision": "+0"
+    }
+   }
+  ]
+ },
+ {
+  "name": "A schedule group creates the task and links the list item",
+  "area": "AC-SY31",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "schedule",
+        "type": "schedule_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000082",
+         "kind": "create",
+         "origin": "user",
+         "values": {
+          "title": "From list",
+          "category_id": "work_tasks",
+          "priority": "medium",
+          "reminder_at": null,
+          "goal_id": null,
+          "week_start": null,
+          "due_date": null,
+          "planned_time": null,
+          "series_id": null,
+          "occurrence_date": null,
+          "content_mode": "notes",
+          "notes": null,
+          "completed_at": null,
+          "reopened_at": null,
+          "created_at": "2027-01-05T08:00:00.000Z"
+         }
+        },
+        {
+         "opId": "m2",
+         "entity": "list_item",
+         "id": "10000000-0000-4000-8000-000000000011",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "link": {
+           "from": {
+            "linked_task_id": null,
+            "checked_at": null
+           },
+           "to": {
+            "linked_task_id": "10000000-0000-4000-8000-000000000082",
+            "checked_at": null
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "applied",
+       "revision": "+1",
+       "rows": {
+        "$contains": [
+         {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000082",
+          "previousRevision": null
+         },
+         {
+          "entity": "list_item",
+          "id": "10000000-0000-4000-8000-000000000011",
+          "previousRevision": "+0"
+         }
+        ]
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000082"
+     }
+    ],
+    "list_items": [
+     {
+      "id": "10000000-0000-4000-8000-000000000011",
+      "linked_task_id": "10000000-0000-4000-8000-000000000082"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "M17: a schedule group whose list item is linked to another live task saves the task and answers link_taken",
+  "area": "M17",
+  "before": {
+   "list_items": [
+    {
+     "id": "10000000-0000-4000-8000-000000000011",
+     "linked_task_id": "10000000-0000-4000-8000-000000000001"
+    }
+   ]
+  },
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "schedule",
+        "type": "schedule_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000083",
+         "kind": "create",
+         "origin": "user",
+         "values": {
+          "title": "Second",
+          "category_id": "work_tasks",
+          "priority": "medium",
+          "reminder_at": null,
+          "goal_id": null,
+          "week_start": null,
+          "due_date": null,
+          "planned_time": null,
+          "series_id": null,
+          "occurrence_date": null,
+          "content_mode": "notes",
+          "notes": null,
+          "completed_at": null,
+          "reopened_at": null,
+          "created_at": "2027-01-05T08:00:00.000Z"
+         }
+        },
+        {
+         "opId": "m2",
+         "entity": "list_item",
+         "id": "10000000-0000-4000-8000-000000000011",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "link": {
+           "from": {
+            "linked_task_id": null,
+            "checked_at": null
+           },
+           "to": {
+            "linked_task_id": "10000000-0000-4000-8000-000000000083",
+            "checked_at": null
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "adjusted",
+       "adjustments": {
+        "$contains": [
+         {
+          "code": "link_taken"
+         }
+        ]
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000083"
+     }
+    ],
+    "list_items": [
+     {
+      "id": "10000000-0000-4000-8000-000000000011",
+      "linked_task_id": "10000000-0000-4000-8000-000000000001"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "M16: a goal delete group clears the links of tasks the device never saw",
+  "area": "M16",
+  "before": {
+   "tasks": [
+    {
+     "id": "10000000-0000-4000-8000-000000000001",
+     "goal_id": "10000000-0000-4000-8000-000000000013"
+    },
+    {
+     "id": "10000000-0000-4000-8000-000000000002",
+     "goal_id": "10000000-0000-4000-8000-000000000013"
+    }
+   ]
+  },
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "delete",
+        "type": "delete_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "goal",
+         "id": "10000000-0000-4000-8000-000000000013",
+         "kind": "delete",
+         "baseRevision": "+0"
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "adjusted",
+       "code": "goal_deleted",
+       "revision": "+1",
+       "adjustments": {
+        "$contains": [
+         {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000001",
+          "code": "goal_deleted"
+         },
+         {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000002",
+          "code": "goal_deleted"
+         }
+        ]
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "goal_id": null
+     },
+     {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "goal_id": null
+     }
+    ]
+   },
+   "absent": {
+    "goals": [
+     "10000000-0000-4000-8000-000000000013"
+    ]
+   },
+   "tombstones": [
+    {
+     "entity": "goals",
+     "id": "10000000-0000-4000-8000-000000000013",
+     "reason": "deleted"
+    }
+   ]
+  }
+ },
+ {
+  "name": "A delete group skips an update of a row that is already gone and still deletes the parent",
+  "area": "M5",
+  "before": {
+   "list_items": [
+    {
+     "id": "10000000-0000-4000-8000-000000000011",
+     "linked_task_id": "10000000-0000-4000-8000-000000000001"
+    }
+   ]
+  },
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "list_item",
+       "id": "10000000-0000-4000-8000-000000000011",
+       "kind": "delete",
+       "baseRevision": "+0"
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "delete",
+        "type": "delete_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "list_item",
+         "id": "10000000-0000-4000-8000-000000000011",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "link": {
+           "from": {
+            "linked_task_id": "10000000-0000-4000-8000-000000000001",
+            "checked_at": null
+           },
+           "to": {
+            "linked_task_id": null,
+            "checked_at": null
+           }
+          }
+         }
+        },
+        {
+         "opId": "m2",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000001",
+         "kind": "delete",
+         "baseRevision": "+0"
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+2"
+    }
+   }
+  ],
+  "after": {
+   "absent": {
+    "tasks": [
+     "10000000-0000-4000-8000-000000000001"
+    ],
+    "list_items": [
+     "10000000-0000-4000-8000-000000000011"
+    ]
+   },
+   "tombstones": [
+    {
+     "entity": "tasks",
+     "id": "10000000-0000-4000-8000-000000000001",
+     "reason": "deleted"
+    },
+    {
+     "entity": "list_items",
+     "id": "10000000-0000-4000-8000-000000000011",
+     "reason": "deleted"
+    }
+   ]
+  }
+ },
+ {
+  "name": "M3: a convert group with a live source saves the new task and deletes the source item",
+  "area": "M3",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "convert",
+        "type": "convert_test",
+        "sourceTaskId": "10000000-0000-4000-8000-000000000002"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000080",
+         "kind": "create",
+         "origin": "user",
+         "values": {
+          "title": "Trip",
+          "category_id": "work_tasks",
+          "priority": "medium",
+          "reminder_at": null,
+          "goal_id": null,
+          "week_start": null,
+          "due_date": null,
+          "planned_time": null,
+          "series_id": null,
+          "occurrence_date": null,
+          "content_mode": "notes",
+          "notes": null,
+          "completed_at": null,
+          "reopened_at": null,
+          "created_at": "2027-01-05T08:00:00.000Z"
+         }
+        },
+        {
+         "opId": "m2",
+         "entity": "task_checklist_item",
+         "id": "10000000-0000-4000-8000-000000000006",
+         "kind": "delete",
+         "baseRevision": "+0"
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "applied",
+       "revision": "+1",
+       "rows": {
+        "$contains": [
+         {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000080",
+          "previousRevision": null
+         },
+         {
+          "entity": "task_checklist_item",
+          "id": "10000000-0000-4000-8000-000000000006",
+          "deleted": true
+         }
+        ]
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000080",
+      "title": "Trip"
+     }
+    ]
+   },
+   "absent": {
+    "task_checklist_items": [
+     "10000000-0000-4000-8000-000000000006"
+    ]
+   },
+   "tombstones": [
+    {
+     "entity": "task_checklist_items",
+     "id": "10000000-0000-4000-8000-000000000006",
+     "reason": "deleted"
+    }
+   ]
+  }
+ },
+ {
+  "name": "M3: a convert group whose source item another device already deleted still saves the new task",
+  "area": "M3",
+  "steps": [
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task_checklist_item",
+       "id": "10000000-0000-4000-8000-000000000006",
+       "kind": "delete",
+       "baseRevision": "+0"
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "convert",
+        "type": "convert_test",
+        "sourceTaskId": "10000000-0000-4000-8000-000000000002"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000081",
+         "kind": "create",
+         "origin": "user",
+         "values": {
+          "title": "Trip",
+          "category_id": "work_tasks",
+          "priority": "medium",
+          "reminder_at": null,
+          "goal_id": null,
+          "week_start": null,
+          "due_date": null,
+          "planned_time": null,
+          "series_id": null,
+          "occurrence_date": null,
+          "content_mode": "notes",
+          "notes": null,
+          "completed_at": null,
+          "reopened_at": null,
+          "created_at": "2027-01-05T08:00:00.000Z"
+         }
+        },
+        {
+         "opId": "m2",
+         "entity": "task_checklist_item",
+         "id": "10000000-0000-4000-8000-000000000006",
+         "kind": "delete",
+         "baseRevision": "+0"
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+2"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000081",
+      "title": "Trip"
+     }
+    ]
+   },
+   "absent": {
+    "task_checklist_items": [
+     "10000000-0000-4000-8000-000000000006"
+    ]
+   },
+   "tombstones": [
+    {
+     "entity": "task_checklist_items",
+     "id": "10000000-0000-4000-8000-000000000006",
+     "reason": "deleted"
+    }
+   ]
+  }
+ },
+ {
+  "name": "M3: a convert group whose source item moved to another task saves the new task and leaves the item alone",
+  "area": "M3",
+  "before": {
+   "tasks": [
+    {
+     "id": "10000000-0000-4000-8000-000000000001",
+     "content_mode": "checklist"
+    }
+   ],
+   "task_checklist_items": [
+    {
+     "id": "10000000-0000-4000-8000-000000000006",
+     "task_id": "10000000-0000-4000-8000-000000000001"
+    }
+   ]
+  },
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "convert",
+        "type": "convert_test",
+        "sourceTaskId": "10000000-0000-4000-8000-000000000002"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000084",
+         "kind": "create",
+         "origin": "user",
+         "values": {
+          "title": "Trip",
+          "category_id": "work_tasks",
+          "priority": "medium",
+          "reminder_at": null,
+          "goal_id": null,
+          "week_start": null,
+          "due_date": null,
+          "planned_time": null,
+          "series_id": null,
+          "occurrence_date": null,
+          "content_mode": "notes",
+          "notes": null,
+          "completed_at": null,
+          "reopened_at": null,
+          "created_at": "2027-01-05T08:00:00.000Z"
+         }
+        },
+        {
+         "opId": "m2",
+         "entity": "task_checklist_item",
+         "id": "10000000-0000-4000-8000-000000000006",
+         "kind": "delete",
+         "baseRevision": "+0"
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000084",
+      "title": "Trip"
+     }
+    ],
+    "task_checklist_items": [
+     {
+      "id": "10000000-0000-4000-8000-000000000006",
+      "task_id": "10000000-0000-4000-8000-000000000001"
+     }
+    ]
+   },
+   "tombstones": []
+  }
+ },
+ {
+  "name": "A checklist item under a rejected generated parent takes the parent rejection with its tombstone",
+  "area": "AC-SY10",
+  "before": {
+   "tombstones": [
+    {
+     "entity": "tasks",
+     "id": "10000000-0000-4000-8000-000000000090",
+     "reason": "deleted",
+     "replaced_by": null
+    }
+   ]
+  },
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000090",
+       "kind": "create",
+       "origin": "generated",
+       "untouched": true,
+       "values": {
+        "title": "Repeat",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-01-04",
+        "due_date": "2027-01-05",
+        "planned_time": "09:00",
+        "series_id": "10000000-0000-4000-8000-000000000004",
+        "occurrence_date": "2027-01-05",
+        "content_mode": "checklist",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      },
+      {
+       "opId": "o2",
+       "entity": "task_checklist_item",
+       "id": "10000000-0000-4000-8000-000000000091",
+       "kind": "create",
+       "origin": "generated",
+       "untouched": true,
+       "values": {
+        "title": "Step",
+        "sort_key": "v",
+        "task_id": "10000000-0000-4000-8000-000000000090",
+        "checked_at": null,
+        "checked_by_completion": false,
+        "source_list_id": null,
+        "source_item_id": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "rejected",
+       "code": "deleted",
+       "tombstone": {
+        "reason": "deleted"
+       }
+      },
+      {
+       "opId": "o2",
+       "status": "rejected",
+       "code": "deleted",
+       "tombstone": {
+        "reason": "deleted"
+       }
+      }
+     ],
+     "revision": "+0"
+    }
+   }
+  ],
+  "after": {
+   "absent": {
+    "tasks": [
+     "10000000-0000-4000-8000-000000000090"
+    ],
+    "task_checklist_items": [
+     "10000000-0000-4000-8000-000000000091"
+    ]
+   }
+  }
+ },
+ {
+  "name": "A checklist item under an already_generated parent is rejected already_generated",
+  "area": "AC-SY10",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000092",
+       "kind": "create",
+       "origin": "generated",
+       "untouched": true,
+       "values": {
+        "title": "Repeat",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-01-04",
+        "due_date": "2027-01-04",
+        "planned_time": "09:00",
+        "series_id": "10000000-0000-4000-8000-000000000004",
+        "occurrence_date": "2027-01-04",
+        "content_mode": "checklist",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      },
+      {
+       "opId": "o2",
+       "entity": "task_checklist_item",
+       "id": "10000000-0000-4000-8000-000000000093",
+       "kind": "create",
+       "origin": "generated",
+       "untouched": true,
+       "values": {
+        "title": "Step",
+        "sort_key": "v",
+        "task_id": "10000000-0000-4000-8000-000000000092",
+        "checked_at": null,
+        "checked_by_completion": false,
+        "source_list_id": null,
+        "source_item_id": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "rejected",
+       "code": "already_generated"
+      },
+      {
+       "opId": "o2",
+       "status": "rejected",
+       "code": "already_generated"
+      }
+     ],
+     "revision": "+0"
+    }
+   }
+  ],
+  "after": {
+   "absent": {
+    "tasks": [
+     "10000000-0000-4000-8000-000000000092"
+    ],
+    "task_checklist_items": [
+     "10000000-0000-4000-8000-000000000093"
+    ]
+   }
+  }
+ },
+ {
+  "name": "Creating a task occurrence that only has a replaced tombstone applies and clears the tombstone",
+  "area": "AC-SY10",
+  "before": {
+   "tombstones": [
+    {
+     "entity": "tasks",
+     "id": "10000000-0000-4000-8000-000000000094",
+     "reason": "replaced",
+     "replaced_by": null
+    }
+   ]
+  },
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000094",
+       "kind": "create",
+       "origin": "user",
+       "values": {
+        "title": "Back again",
+        "category_id": "work_tasks",
+        "priority": "medium",
+        "reminder_at": null,
+        "goal_id": null,
+        "week_start": "2027-01-04",
+        "due_date": null,
+        "planned_time": null,
+        "series_id": "10000000-0000-4000-8000-000000000004",
+        "occurrence_date": "2027-01-05",
+        "content_mode": "notes",
+        "notes": null,
+        "completed_at": null,
+        "reopened_at": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied",
+       "revision": "+1"
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000094",
+      "title": "Back again"
+     }
+    ]
+   },
+   "tombstones": []
+  }
+ },
+ {
+  "name": "M3: a convert group whose source item never existed saves the new task and writes no tombstone for the source",
+  "area": "M3",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "convert",
+        "type": "convert_test",
+        "sourceTaskId": "10000000-0000-4000-8000-000000000002"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000086",
+         "kind": "create",
+         "origin": "user",
+         "values": {
+          "title": "Trip",
+          "category_id": "work_tasks",
+          "priority": "medium",
+          "reminder_at": null,
+          "goal_id": null,
+          "week_start": null,
+          "due_date": null,
+          "planned_time": null,
+          "series_id": null,
+          "occurrence_date": null,
+          "content_mode": "notes",
+          "notes": null,
+          "completed_at": null,
+          "reopened_at": null,
+          "created_at": "2027-01-05T08:00:00.000Z"
+         }
+        },
+        {
+         "opId": "m2",
+         "entity": "task_checklist_item",
+         "id": "10000000-0000-4000-8000-000000000099",
+         "kind": "delete",
+         "baseRevision": "+0"
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "applied",
+       "revision": "+1",
+       "rows": {
+        "$contains": [
+         {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000086",
+          "revision": "+1",
+          "previousRevision": null
+         }
+        ]
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000086"
+     }
+    ],
+    "task_checklist_items": [
+     {
+      "id": "10000000-0000-4000-8000-000000000006"
+     }
+    ]
+   },
+   "tombstones": []
+  }
+ },
+ {
+  "name": "M3: a convert group whose source item was edited in place is rejected group_conflict with the source row and no new task",
+  "area": "M3",
+  "steps": [
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task_checklist_item",
+       "id": "10000000-0000-4000-8000-000000000006",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "title": {
+         "from": "Step",
+         "to": "Step edited"
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "convert",
+        "type": "convert_test",
+        "sourceTaskId": "10000000-0000-4000-8000-000000000002"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000087",
+         "kind": "create",
+         "origin": "user",
+         "values": {
+          "title": "Trip",
+          "category_id": "work_tasks",
+          "priority": "medium",
+          "reminder_at": null,
+          "goal_id": null,
+          "week_start": null,
+          "due_date": null,
+          "planned_time": null,
+          "series_id": null,
+          "occurrence_date": null,
+          "content_mode": "notes",
+          "notes": null,
+          "completed_at": null,
+          "reopened_at": null,
+          "created_at": "2027-01-05T08:00:00.000Z"
+         }
+        },
+        {
+         "opId": "m2",
+         "entity": "task_checklist_item",
+         "id": "10000000-0000-4000-8000-000000000006",
+         "kind": "delete",
+         "baseRevision": "+0"
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "rejected",
+       "code": "group_conflict",
+       "current": {
+        "$contains": [
+         {
+          "entity": "task_checklist_item",
+          "id": "10000000-0000-4000-8000-000000000006"
+         }
+        ]
+       }
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "task_checklist_items": [
+     {
+      "id": "10000000-0000-4000-8000-000000000006",
+      "title": "Step edited"
+     }
+    ]
+   },
+   "absent": {
+    "tasks": [
+     "10000000-0000-4000-8000-000000000087"
+    ]
+   },
+   "tombstones": []
+  }
+ },
+ {
+  "name": "m3: a checklist item created under a tombstoned parent is rejected deleted (C2) with the parent tombstone and the parent as a deleted current row",
+  "area": "M4",
+  "before": {
+   "tombstones": [
+    {
+     "entity": "tasks",
+     "id": "10000000-0000-4000-8000-000000000095",
+     "reason": "deleted",
+     "replaced_by": null
+    }
+   ]
+  },
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task_checklist_item",
+       "id": "10000000-0000-4000-8000-000000000096",
+       "kind": "create",
+       "origin": "user",
+       "values": {
+        "title": "Orphan",
+        "sort_key": "v",
+        "task_id": "10000000-0000-4000-8000-000000000095",
+        "checked_at": null,
+        "checked_by_completion": false,
+        "source_list_id": null,
+        "source_item_id": null,
+        "created_at": "2027-01-05T08:00:00.000Z"
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "rejected",
+       "code": "deleted",
+       "rule": "C2",
+       "tombstone": {
+        "reason": "deleted"
+       },
+       "current": {
+        "$contains": [
+         {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000095",
+          "deleted": true,
+          "reason": "deleted"
+         }
+        ]
+       }
+      }
+     ],
+     "revision": "+0"
+    }
+   }
+  ],
+  "after": {
+   "absent": {
+    "task_checklist_items": [
+     "10000000-0000-4000-8000-000000000096"
+    ]
+   }
+  }
+ },
+ {
+  "name": "A noop member of a schedule group is forwarded unchanged and the other members still apply",
+  "area": "AC-SY33",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "opId": "o1",
+       "entity": "task",
+       "id": "10000000-0000-4000-8000-000000000001",
+       "kind": "update",
+       "baseRevision": "+0",
+       "fields": {
+        "schedule": {
+         "from": {
+          "week_start": "2027-01-04",
+          "due_date": "2027-01-04",
+          "planned_time": "10:00"
+         },
+         "to": {
+          "week_start": "2027-01-04",
+          "due_date": null,
+          "planned_time": null
+         }
+        }
+       }
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "opId": "o1",
+       "status": "applied"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "schedule",
+        "type": "schedule_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000001",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "schedule": {
+           "from": {
+            "week_start": "2027-01-04",
+            "due_date": "2027-01-04",
+            "planned_time": "10:00"
+           },
+           "to": {
+            "week_start": "2027-01-04",
+            "due_date": null,
+            "planned_time": null
+           }
+          }
+         }
+        },
+        {
+         "opId": "m2",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000088",
+         "kind": "create",
+         "origin": "user",
+         "values": {
+          "title": "Scheduled",
+          "category_id": "work_tasks",
+          "priority": "medium",
+          "reminder_at": null,
+          "goal_id": null,
+          "week_start": null,
+          "due_date": null,
+          "planned_time": null,
+          "series_id": null,
+          "occurrence_date": null,
+          "content_mode": "notes",
+          "notes": null,
+          "completed_at": null,
+          "reopened_at": null,
+          "created_at": "2027-01-05T08:00:00.000Z"
+         }
+        },
+        {
+         "opId": "m3",
+         "entity": "list_item",
+         "id": "10000000-0000-4000-8000-000000000011",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "link": {
+           "from": {
+            "linked_task_id": null,
+            "checked_at": null
+           },
+           "to": {
+            "linked_task_id": "10000000-0000-4000-8000-000000000088",
+            "checked_at": null
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "applied",
+       "revision": "+2",
+       "rows": {
+        "$contains": [
+         {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000088"
+         },
+         {
+          "entity": "list_item",
+          "id": "10000000-0000-4000-8000-000000000011"
+         }
+        ]
+       }
+      }
+     ],
+     "revision": "+2"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "due_date": null
+     },
+     {
+      "id": "10000000-0000-4000-8000-000000000088"
+     }
+    ],
+    "list_items": [
+     {
+      "id": "10000000-0000-4000-8000-000000000011",
+      "linked_task_id": "10000000-0000-4000-8000-000000000088"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "A content group repeated by a second device is all noops: applied, no new revision",
+  "area": "M2",
+  "steps": [
+   {
+    "device": "A",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "content",
+        "type": "content_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000002",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "content": {
+           "from": {
+            "content_mode": "checklist",
+            "notes": null
+           },
+           "to": {
+            "content_mode": "notes",
+            "notes": "x"
+           }
+          }
+         }
+        },
+        {
+         "opId": "m2",
+         "entity": "task_checklist_item",
+         "id": "10000000-0000-4000-8000-000000000006",
+         "kind": "delete",
+         "baseRevision": "+0"
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "applied",
+       "revision": "+1"
+      }
+     ],
+     "revision": "+1"
+    }
+   },
+   {
+    "device": "B",
+    "body": {
+     "changes": [
+      {
+       "groupId": "g1",
+       "intent": {
+        "kind": "content",
+        "type": "content_test"
+       },
+       "changes": [
+        {
+         "opId": "m1",
+         "entity": "task",
+         "id": "10000000-0000-4000-8000-000000000002",
+         "kind": "update",
+         "baseRevision": "+0",
+         "fields": {
+          "content": {
+           "from": {
+            "content_mode": "checklist",
+            "notes": null
+           },
+           "to": {
+            "content_mode": "notes",
+            "notes": "x"
+           }
+          }
+         }
+        },
+        {
+         "opId": "m2",
+         "entity": "task_checklist_item",
+         "id": "10000000-0000-4000-8000-000000000006",
+         "kind": "delete",
+         "baseRevision": "+0"
+        }
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "http": 200,
+     "results": [
+      {
+       "groupId": "g1",
+       "status": "applied",
+       "$absent": [
+        "revision"
+       ]
+      }
+     ],
+     "revision": "+1"
+    }
+   }
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "content_mode": "notes",
+      "notes": "x"
+     }
+    ]
+   }
+  }
+ }
+]

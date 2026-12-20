@@ -38,6 +38,7 @@ describe('loadConfig', () => {
       port: 3000,
       logLevel: 'info',
       readinessTimeoutMs: 2000,
+      syncRetentionDays: 180,
     });
   });
 
@@ -50,6 +51,7 @@ describe('loadConfig', () => {
       GOOGLE_WEB_CLIENT_ID: '123456789-test.apps.googleusercontent.com',
       LOG_LEVEL: 'debug',
       READINESS_TIMEOUT_MS: '500',
+      SYNC_RETENTION_DAYS: '30',
     });
     assert.deepEqual(config, {
       ...expected,
@@ -59,7 +61,14 @@ describe('loadConfig', () => {
       googleWebClientId: '123456789-test.apps.googleusercontent.com',
       logLevel: 'debug',
       readinessTimeoutMs: 500,
+      syncRetentionDays: 30,
     });
+  });
+
+  test('SYNC_RETENTION_DAYS accepts the bounds 1 and 3650', () => {
+    for (const days of [1, 3650]) {
+      assert.equal(loadConfig({ ...settings, DATABASE_URL: URL, SYNC_RETENTION_DAYS: String(days) }).syncRetentionDays, days);
+    }
   });
 
   test('a missing DATABASE_URL is named', () => {
@@ -115,6 +124,10 @@ describe('loadConfig', () => {
     ['PORT', '3000.5'],
     ['READINESS_TIMEOUT_MS', '60001'],
     ['READINESS_TIMEOUT_MS', 'abc'],
+    ['SYNC_RETENTION_DAYS', '0'],
+    ['SYNC_RETENTION_DAYS', '3651'],
+    ['SYNC_RETENTION_DAYS', '180.5'],
+    ['SYNC_RETENTION_DAYS', ''],
     ['HOST', ''],
   ] as const) {
     test(`rejects ${name}=${JSON.stringify(value)}`, () => {

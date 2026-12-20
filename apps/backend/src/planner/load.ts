@@ -3,9 +3,12 @@ import type { Entity, Group, Row, State, Tombstone } from './domain.js';
 
 const dateFields = new Set(['week_start', 'due_date', 'occurrence_date', 'anchor_date', 'start_date', 'until_date', 'generated_through']);
 
+/** A planner row as Prisma returns it. */
+export type StoredImage = { id: string } & Record<string, string | boolean | number | Date | bigint | null>;
+
 // Prisma represents SQL DATE as midnight UTC. Only the ISO calendar component
 // crosses the domain boundary. Never route a wall time through JS Date.
-function image(stored: { id: string } & Record<string, string | boolean | number | Date | bigint | null>): Row {
+export function image(stored: StoredImage): Row {
   const row: Row = { id: stored.id };
   for (const [field, value] of Object.entries(stored)) {
     if (field === 'account_id' || field === 'revision' || field === 'updated_at' || field === 'origin_device_id') continue;

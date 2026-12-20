@@ -26,8 +26,9 @@ const { paths } = result.bundle.parsed as { paths: Record<string, Record<string,
 const requests: Record<string, object> = {};
 const responses: Record<string, object> = {};
 const accepted: Record<string, object> = {};
+const served = ['/v1/auth/', '/v1/account/', '/v1/sync/'];
 for (const [route, methods] of Object.entries(paths)) {
-  if (!route.startsWith('/v1/auth/') && !route.startsWith('/v1/account/')) continue;
+  if (!served.some((prefix) => route.startsWith(prefix))) continue;
   for (const operation of Object.values(methods)) {
     const { operationId, requestBody } = operation;
     if (requestBody) requests[operationId] = requestBody.content['application/json'].schema;

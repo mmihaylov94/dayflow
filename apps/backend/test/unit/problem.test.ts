@@ -1,13 +1,14 @@
 // Problem details (AC-BE5), request IDs (AC-BE6) and the /v1 prefix (AC-BE1).
 import assert from 'node:assert/strict';
-import { STATUS_CODES } from 'node:http';
+import { type ServerResponse, STATUS_CODES } from 'node:http';
 import { after, before, describe, test } from 'node:test';
 
-import { HttpException, Module } from '@nestjs/common';
+import { type ArgumentsHost, HttpException, Module } from '@nestjs/common';
 
 import { AppModule } from '../../src/app.module.js';
-import { problemFor, ProblemException } from '../../src/common/problem.js';
+import { buildProblem, errorCodes, ProblemFilter, problemFor, ProblemException, sendProblem } from '../../src/common/problem.js';
 import { FRAMEWORK_STATUS_CODES, PROBLEM_CODES } from '../../src/common/problem-codes.js';
+import { Prisma } from '../../src/generated/prisma/client.js';
 import { memoryLogger, type MemoryLogger, type RunningApp, startApp, testConfig } from '../support/app.js';
 import { TestOnlyModule } from '../support/test-only.module.js';
 
@@ -67,6 +68,93 @@ describe('the code catalogue', () => {
   test('a ProblemException takes its status from the catalogue', () => {
     assert.equal(new ProblemException('not_ready').getStatus(), 503);
     assert.equal(new ProblemException('invalid', 'd', []).errors, undefined);
+  });
+});
+
+describe('V3-07 sync problems', () => {
+  test('the new codes have their contract statuses', () => {
+    const statuses: Record<string, number> = {
+      unsupported_protocol: 400, resetRequired: 409, idempotency_mismatch: 422, client_upgrade_required: 426, sync_busy: 503,
+    };
+    for (const [code, status] of Object.entries(statuses)) {
+      assert.equal(PROBLEM_CODES[code as keyof typeof PROBLEM_CODES].status, status, code);
+    }
+  });
+
+  test('extensions reach the body; only the contract members are copied', () => {
+    const accountId = '2d4e6f80-1a3c-4b5d-8e7f-9a0b1c2d3e4f';
+    const extensions = { dataGeneration: 4, accountId, extra: 'never' } as { dataGeneration: number; accountId: string };
+    const problem = problemFor(new ProblemException('resetRequired', undefined, undefined, { extensions }), 'r1');
+    assert.deepEqual(problem, {
+      type: 'about:blank', title: 'Conflict', status: 409, code: 'resetRequired', requestId: 'r1',
+      detail: PROBLEM_CODES.resetRequired.detail, dataGeneration: 4, accountId,
+    });
+    assert.equal(buildProblem('invalid', 'r2').dataGeneration, undefined);
+    assert.ok(!('accountId' in buildProblem('invalid', 'r2')));
+  });
+
+  test('headers of a ProblemException are kept for the response and written by sendProblem', () => {
+    const exception = new ProblemException('sync_busy', undefined, undefined, { headers: { 'Retry-After': '5' } });
+    assert.deepEqual(exception.headers, { 'Retry-After': '5' });
+    assert.equal(exception.extensions, undefined);
+    const written: Record<string, unknown> = {};
+    let body = '';
+    const response = {
+      headersSent: false, statusCode: 0,
+      setHeader(name: string, value: unknown) { written[name.toLowerCase()] = value; },
+      end(text?: string) { body = text ?? ''; },
+    };
+    sendProblem(response as unknown as ServerResponse, problemFor(exception, 'r3'), exception.headers);
+    assert.equal(response.statusCode, 503);
+    assert.equal(written['retry-after'], '5');
+    assert.equal(written['content-type'], 'application/problem+json; charset=utf-8');
+    assert.equal(JSON.parse(body).code, 'sync_busy');
+  });
+});
+
+describe('unexpected database errors in the 500 log (review m5)', () => {
+  const SECRET = 'row-secret@example.test';
+
+  function knownRequestError(code: string, sqlState: string): Error {
+    const cause = { kind: 'postgres', code: sqlState, severity: 'ERROR', message: SECRET, originalCode: sqlState, originalMessage: SECRET };
+    return new Prisma.PrismaClientKnownRequestError(`Invalid query: ${SECRET}`, {
+      code, clientVersion: '7.10.1',
+      meta: { driverAdapterError: Object.assign(new Error(SECRET), { name: 'DriverAdapterError', cause }), query: `SELECT '${SECRET}'` },
+    });
+  }
+
+  function catchWith(filter: ProblemFilter, exception: unknown): number {
+    const response = { headersSent: false, statusCode: 0, setHeader() {}, end() {} };
+    const http = { getRequest: () => ({ id: 'db-1' }), getResponse: () => response };
+    filter.catch(exception, { switchToHttp: () => http } as unknown as ArgumentsHost);
+    return response.statusCode;
+  }
+
+  test('errorCodes reads the Prisma code and the SQLSTATE, and nothing else', () => {
+    assert.deepEqual(errorCodes(knownRequestError('P2010', '40P01')), { prismaCode: 'P2010', sqlState: '40P01' });
+    assert.deepEqual(errorCodes(new Prisma.PrismaClientKnownRequestError('timeout', { code: 'P2028', clientVersion: '7.10.1' })),
+      { prismaCode: 'P2028' });
+    assert.deepEqual(errorCodes(Object.assign(new Error(SECRET), { code: '53300', severity: 'FATAL' })), { sqlState: '53300' });
+    assert.deepEqual(errorCodes(Object.assign(new Error('x'), { code: SECRET })), {});
+    assert.deepEqual(errorCodes(new Error('plain')), {});
+    assert.deepEqual(errorCodes('not an error'), {});
+  });
+
+  test('the filter logs the request ID, Prisma code and SQLSTATE, never the message, meta or query', () => {
+    const log = memoryLogger();
+    assert.equal(catchWith(new ProblemFilter(log.logger), knownRequestError('P2010', '40P01')), 500);
+    const line = log.lines().find((entry) => entry['msg'] === 'Unhandled error');
+    assert.ok(line, 'the error was not logged');
+    assert.equal(line['requestId'], 'db-1');
+    assert.equal(line['prismaCode'], 'P2010');
+    assert.equal(line['sqlState'], '40P01');
+    assert.ok(!log.text().includes(SECRET), 'the log leaks the message, meta or query');
+  });
+
+  test('a problem exception is not logged', () => {
+    const log = memoryLogger();
+    assert.equal(catchWith(new ProblemFilter(log.logger), new ProblemException('sync_busy')), 503);
+    assert.equal(log.text(), '');
   });
 });
 

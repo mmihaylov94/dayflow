@@ -38,6 +38,18 @@ export const REDACTED_KEYS = [
   'secret',
   'title',
   'notes',
+  // V3-07 sync payloads and results: planner values never reach a log line.
+  'values',
+  'fields',
+  'base',
+  'row',
+  'rows',
+  'current',
+  'chain',
+  'intent',
+  'server',
+  'conflicts',
+  'changes',
 ] as const;
 
 /** Header paths of the request and response objects written by the HTTP logger. */

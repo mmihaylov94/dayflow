@@ -1,0 +1,45 @@
+{
+  "accountId": "2d4e6f80-1a3c-4b5d-8e7f-9a0b1c2d3e4f",
+  "dataGeneration": 3,
+  "revision": 1301,
+  "results": [
+    { "opId": "o1", "status": "applied", "revision": 1301, "previousRevision": 1188 },
+    { "opId": "o2", "status": "noop" },
+    {
+      "opId": "o3",
+      "status": "conflict",
+      "code": "field_conflict",
+      "field": "title",
+      "server": "Gym 1h",
+      "conflicts": [{ "field": "title", "server": "Gym 1h" }],
+      "units": { "title": "conflict" },
+      "row": {
+        "entity": "task",
+        "id": "6a0d9e52-1c3b-4f7a-9d2e-8b4c5f6a7d10",
+        "revision": 1240,
+        "values": { "title": "Gym 1h", "category_id": "fitness", "created_at": "2027-01-02T09:30:00.000Z" }
+      }
+    },
+    {
+      "opId": "o4",
+      "status": "rejected",
+      "code": "deleted",
+      "tombstone": { "reason": "deleted", "revision": 1250 }
+    },
+    {
+      "opId": "o5",
+      "status": "adjusted",
+      "revision": 1301,
+      "previousRevision": null,
+      "adjustments": [{ "entity": "task", "id": "7e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b", "code": "category_replaced" }]
+    },
+    {
+      "groupId": "g1",
+      "status": "applied",
+      "revision": 1301,
+      "rows": [
+        { "entity": "task_series", "id": "9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d", "revision": 1301, "previousRevision": 1200 }
+      ]
+    }
+  ]
+}

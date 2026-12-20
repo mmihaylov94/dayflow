@@ -25,8 +25,8 @@ describe('the real contract', () => {
   test('every example is referenced and valid', async () => {
     const result = await validateExamples({ packageRoot });
     assert.deepEqual(result.problems, []);
-    assert.equal(result.files, 23);
-    assert.equal(result.checked, 25);
+    assert.equal(result.files, 29);
+    assert.equal(result.checked, 31);
   });
 });
 
@@ -140,7 +140,7 @@ describe('command line', () => {
   test('exits 0 and reports the count for the real contract', () => {
     const result = run(packageRoot);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /Checked 25 example reference\(s\) in 23 file\(s\); 0 problem\(s\)\./);
+    assert.match(result.stdout, /Checked 31 example reference\(s\) in 29 file\(s\); 0 problem\(s\)\./);
   });
 
   test('exits 1 for a failing fixture', () => {

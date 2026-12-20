@@ -4,6 +4,8 @@
 export const PROBLEM_CODES = {
   /** The request is malformed or a field is invalid; `errors[]` lists fields when known. */
   invalid: { status: 400, detail: 'The request is invalid.' },
+  /** The `Dayflow-Sync-Protocol` version is newer than the server supports (V3-07). */
+  unsupported_protocol: { status: 400, detail: 'This sync protocol version is not supported.' },
   invalid_code: { status: 400, detail: 'The verification code or proof is invalid or expired.' },
   invalid_credentials: { status: 401, detail: 'Invalid credentials.' },
   account_deleted: { status: 401, detail: 'Account access is suspended.' },
@@ -12,6 +14,14 @@ export const PROBLEM_CODES = {
   session_revoked: { status: 401, detail: 'Sign in again to continue.' },
   registration_closed: { status: 403, detail: 'Dayflow registration is invite-only for now.' },
   rate_limited: { status: 429, detail: 'Too many requests. Try again later.' },
+  /** The device must resynchronize; carries the `dataGeneration` and `accountId` extensions (V3-07). */
+  resetRequired: { status: 409, detail: 'Synchronization must restart from the account data.' },
+  /** An `Idempotency-Key` already used for a different request body (V3-07). */
+  idempotency_mismatch: { status: 422, detail: 'The idempotency key was already used for a different request.' },
+  /** The `Dayflow-Sync-Protocol` version is below the supported minimum (V3-07). */
+  client_upgrade_required: { status: 426, detail: 'Update Dayflow to sync.' },
+  /** The account is locked by another writer for too long; retry after `Retry-After` (V3-07). */
+  sync_busy: { status: 503, detail: 'The account is busy. Try again shortly.' },
   /** No route or resource at this path. */
   not_found: { status: 404, detail: undefined },
   /** The request body exceeds the size limit. */

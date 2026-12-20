@@ -28,6 +28,7 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     port: 0,
     logLevel: 'info',
     readinessTimeoutMs: 1000,
+    syncRetentionDays: 180,
     ...overrides,
   };
 }

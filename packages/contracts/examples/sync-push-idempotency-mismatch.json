@@ -1,0 +1,8 @@
+{
+  "type": "about:blank",
+  "title": "Unprocessable Entity",
+  "status": 422,
+  "code": "idempotency_mismatch",
+  "detail": "The idempotency key was already used for a different request.",
+  "requestId": "8c4e0a2b-6d8f-4b1c-a3e5-7f9b1d3f5a7c"
+}

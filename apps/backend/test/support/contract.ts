@@ -1,6 +1,7 @@
 // The API contract from @dayflow/contracts, bundled and dereferenced, with a response checker
 // shared by the contract tests and the integration tests.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -109,4 +110,22 @@ export async function loadContract(): Promise<Contract> {
     object(object(object(doc['components'], 'components')['schemas'], 'schemas')[name], `schema ${name}`);
 
   return { doc, operations, schema, validate, checkResponse };
+}
+
+/** Reads `conformance/<file>.json` of @dayflow/contracts. */
+export function readConformance<T>(file: string): T {
+  return JSON.parse(readFileSync(path.join(contractsRoot, 'conformance', `${file}.json`), 'utf8')) as T;
+}
+
+/**
+ * The sync-push fixtures write revisions as "+n", the seed revision plus n. Returns a copy with every
+ * such string (in a request or an expectation) replaced by that number.
+ */
+export function resolveRevisions<T>(value: T, seed: number): T {
+  if (typeof value === 'string') return (/^\+\d+$/.test(value) ? seed + Number(value.slice(1)) : value) as T;
+  if (Array.isArray(value)) return value.map((item: unknown) => resolveRevisions(item, seed)) as T;
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolveRevisions(item, seed)])) as T;
+  }
+  return value;
 }
