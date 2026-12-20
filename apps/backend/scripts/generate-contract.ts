@@ -1,6 +1,6 @@
 // Generate both the compile-time types and the JSON Schemas used at runtime from
 // the same workspace dependency. The build output needs no YAML or compiler API.
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -43,6 +43,8 @@ for (const [route, methods] of Object.entries(paths)) {
 }
 
 await mkdir(output, { recursive: true });
+const catalog = JSON.parse(await readFile(path.join(path.dirname(manifest), 'conformance', 'catalog.json'), 'utf8'));
+await writeFile(path.join(output, 'planner-catalog.ts'), `export const catalog = ${JSON.stringify(catalog)} as const;\n`);
 await writeFile(path.join(output, 'api.ts'), types);
 await writeFile(path.join(output, 'schemas.ts'),
   `export const requests = ${JSON.stringify(requests)};\nexport const accepted = ${JSON.stringify(accepted)};\nexport const responses = ${JSON.stringify(responses)};\n`);

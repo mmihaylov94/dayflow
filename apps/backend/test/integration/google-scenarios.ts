@@ -8,6 +8,8 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 
+import { Planner } from '../../src/planner/planner.module.js';
+import { assertPlannerCount, seedPlanner } from './planner-scenarios.js';
 import { AppModule } from '../../src/app.module.js';
 import type { Account, Devices, GoogleNonce, MailboxVerificationRequired, Recovery, Session, VerifyGoogle } from '../../src/auth/contract.js';
 import { GoogleService } from '../../src/auth/google.js';
@@ -637,12 +639,18 @@ export async function runGoogleScenarios(url: string, schema: string, context: T
       await revoked(second.token);
       const fresh = await session(id);
       assert.ok(fresh.accountId === accountId);
+      await seedPlanner(prisma, accountId);
       await expect(202, deletion, { password }, fresh.token);
+      const blocked = await app.get(Planner).apply({ accountId, deviceId: randomUUID(), revision: 2n }, {
+        kind: 'edit', changes: [{ entity: 'categories', id: 'work_tasks', action: 'update', values: { name: 'Blocked' } }],
+      });
+      assert.deepEqual(blocked, { ok: false, code: 'account_unavailable' });
       await refuseCancel(another);
       await refuseCancel(grant.cancellationToken);
       now += 30 * DAY - 1;
       const lastChance = await recover(id);
       await expect(204, deletion, undefined, lastChance);
+      await assertPlannerCount(prisma, accountId, 1);
       now++;
       assert.equal(await purge(), 0);
       assert.ok((await session(id)).accountId === accountId);
@@ -654,8 +662,10 @@ export async function runGoogleScenarios(url: string, schema: string, context: T
       const installation = randomUUID();
       const { token, accountId } = await session(id, installation);
       const outsider = invite('gmail.com');
+      await seedPlanner(prisma, accountId);
       await expect(202, deletion, { password }, original.token);
       const replacement = await session(outsider, installation);
+      await seedPlanner(prisma, replacement.accountId);
       await deleted(token);
       now += 30 * DAY - 1;
       assert.equal(await purge(), 0);
@@ -677,6 +687,7 @@ export async function runGoogleScenarios(url: string, schema: string, context: T
         },
       });
       await assert.rejects(purgeDue(interrupted as unknown as typeof prisma, clock, config), /test interruption/);
+      await assertPlannerCount(prisma, accountId, 1);
       const where = { accountId };
       assert.equal(await prisma.googleIdentity.count({ where }), 1);
       assert.equal(await prisma.passwordIdentity.count({ where }), 1);
@@ -686,6 +697,8 @@ export async function runGoogleScenarios(url: string, schema: string, context: T
       assert.ok(await challengeCount() > 0);
       const [a, b] = await Promise.all([purge(), purge(), refuseCancel(last)]);
       assert.equal(a + b, 1);
+      await assertPlannerCount(prisma, accountId, 0);
+      await assertPlannerCount(prisma, replacement.accountId, 1);
       assert.equal(await purge(), 0);
       assert.equal(await prisma.account.count({ where: { id: accountId } }), 0);
       assert.equal(await prisma.googleIdentity.count({ where }), 0);

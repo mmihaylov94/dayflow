@@ -1,0 +1,380 @@
+[
+  {
+    "area": "T1",
+    "name": "A first clears the entire schedule day and time",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"week_start":"2027-01-04","due_date":null,"planned_time":null}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001","week_start":"2027-01-04","due_date":null,"planned_time":null}]}}
+  },
+  {
+    "area": "T1",
+    "name": "B first changes only time with the original day in the unit",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"14:00"}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"14:00"}]}}
+  },
+  {
+    "area": "T1",
+    "name": "A then B cannot leave just the new time",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","week_start":"2027-01-04","due_date":null,"planned_time":null}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"week_start":"2027-01-04","due_date":null,"planned_time":"14:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"T1"}
+  },
+  {
+    "area": "T1",
+    "name": "B then A cannot remove the day alone",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"14:00"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"week_start":"2027-01-04","due_date":null,"planned_time":"14:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"T1"}
+  },
+  {
+    "area": "T1",
+    "name": "Legacy missing day survives rename",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","due_date":null}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"title":"Renamed"}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001","title":"Renamed","due_date":null,"planned_time":"10:00"}]}}
+  },
+  {
+    "area": "T1",
+    "name": "Legacy missing day blocks changed time",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","due_date":null}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"week_start":"2027-01-04","due_date":null,"planned_time":"11:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"T1"}
+  },
+  {
+    "area": "T1",
+    "name": "Partial schedule cannot stand in for the whole unit",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"planned_time":"14:00"}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "T2",
+    "name": "Sunday remains in the assigned week",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"week_start":"2027-01-04","due_date":"2027-01-10","planned_time":"10:00"}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001","due_date":"2027-01-10"}]}}
+  },
+  {
+    "area": "T2",
+    "name": "Moving to the next Monday needs a new week",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"week_start":"2027-01-04","due_date":"2027-01-11","planned_time":"10:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"T2"}
+  },
+  {
+    "area": "T2",
+    "name": "A time-only change keeps a grandfathered mismatch",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","due_date":"2027-01-11"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"week_start":"2027-01-04","due_date":"2027-01-11","planned_time":"14:00"}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001","week_start":"2027-01-04","due_date":"2027-01-11","planned_time":"14:00"}]}}
+  },
+  {
+    "area": "T2",
+    "name": "Changing the grandfathered day runs validation",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","due_date":"2027-01-11"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"week_start":"2027-01-04","due_date":"2027-01-12","planned_time":"10:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"T2"}
+  },
+  {
+    "area": "T3",
+    "name": "Moving the schedule to Backlog after adding a repeat",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":"2027-01-04"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"week_start":null,"due_date":null,"planned_time":null}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"T3"}
+  },
+  {
+    "area": "T3",
+    "name": "Adding repeat after moving to Backlog",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","week_start":null,"due_date":null,"planned_time":null}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":"2027-01-04"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"T3"}
+  },
+  {
+    "area": "T4",
+    "name": "A series requires a date",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":null}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"T4"}
+  },
+  {
+    "area": "T4",
+    "name": "Legacy detached date survives rename",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","occurrence_date":"2027-01-04"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"title":"Renamed"}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001","occurrence_date":"2027-01-04","series_id":null}]}}
+  },
+  {
+    "area": "T5",
+    "name": "Checklist cannot have notes",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000002","action":"update","values":{"content_mode":"checklist","notes":"Keep"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"T5"}
+  },
+  {
+    "area": "T5",
+    "name": "Stored checklist notes survive an unrelated edit",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000002","notes":"Old"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000002","action":"update","values":{"priority":"high"}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000002","priority":"high","notes":"Old"}]}}
+  },
+  {
+    "area": "T5",
+    "name": "Editing the stored violation must fix it",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000002","notes":"Old"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000002","action":"update","values":{"content_mode":"checklist","notes":"New"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"T5"}
+  },
+  {
+    "area": "T6",
+    "name": "A different ID cannot take an existing occurrence",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":"2027-01-04"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":"2027-01-04","reminder_at":null,"goal_id":null}}
+      ]
+    },
+    "expected": {"code":"natural_key_conflict","rule":"T6"}
+  },
+  {
+    "area": "T6",
+    "name": "A distinct date leaves a legacy ID intact",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":"2027-01-04"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":"2027-01-05","reminder_at":null,"goal_id":null}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001","series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":"2027-01-04"},{"id":"10000000-0000-4000-8000-000000000003","series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":"2027-01-05"}]}}
+  },
+  {
+    "area": "T7",
+    "name": "Missing series rejects the resulting task",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"series_id":"10000000-0000-4000-8000-000000000099","occurrence_date":"2027-01-04"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"T7"}
+  },
+  {
+    "area": "T7",
+    "name": "Existing series and week accept a moved occurrence",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":"2026-12-28"}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001","series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":"2026-12-28"}]}}
+  },
+  {
+    "area": "T7",
+    "name": "Reject injected ownership",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"account_id":"10000000-0000-4000-8000-000000000099"}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "T7",
+    "name": "Reject injected ownership on create",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":null,"occurrence_date":null,"reminder_at":null,"goal_id":null,"account_id":"10000000-0000-4000-8000-000000000099"}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "T2",
+    "name": "Invalid calendar date",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"week_start":"2027-01-04","due_date":"2027-02-29","planned_time":"10:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"T2"}
+  },
+  {
+    "area": "T2",
+    "name": "Tuesday assigned as week",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"week_start":"2027-01-05","due_date":"2027-01-05","planned_time":"10:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"T2"}
+  },
+  {
+    "area": "tasks",
+    "name": "Not a clock time",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"24:01"}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "tasks",
+    "name": "Unknown priority",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"priority":"urgent"}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "tasks",
+    "name": "Blank title",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"title":"   "}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "tasks",
+    "name": "Creation instant is immutable",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"created_at":"2027-01-01T22:15:00.000Z"}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "tasks",
+    "name": "Unknown mode",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"content_mode":"audio","notes":null}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "T2",
+    "name": "A moved reminder keeps its local time",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","reminder_at":"2027-01-03T22:15"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"week_start":"2027-01-04","due_date":"2027-01-05","planned_time":"10:00","reminder_at":"2027-01-04T22:15"}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001","week_start":"2027-01-04","due_date":"2027-01-05","planned_time":"10:00","reminder_at":"2027-01-04T22:15"}]}}
+  },
+  {
+    "area": "T2",
+    "name": "Clearing the planned day leaves a wall reminder intact",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","reminder_at":"2027-01-03T22:15"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"week_start":"2027-01-04","due_date":null,"planned_time":null}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001","week_start":"2027-01-04","due_date":null,"planned_time":null,"reminder_at":"2027-01-03T22:15"}]}}
+  }
+]

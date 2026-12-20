@@ -1,0 +1,84 @@
+{
+  "rules": ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "S1", "S2", "S3", "S4", "S5", "C1", "C2", "C3", "C4", "C5", "C6", "G1", "G2", "G3"],
+  "vocabulary": {
+    "priority": ["high", "medium", "low"],
+    "content_mode": ["notes", "checklist"],
+    "repeat_rule": ["daily", "weekly", "weekdays"],
+    "list_kind": ["list", "checklist"],
+    "goal_kind": ["numeric", "linked_tasks"],
+    "icon": ["work", "eco", "fitness_center", "event", "shopping_cart", "auto_awesome", "label"],
+    "color": ["plum", "blue", "teal", "green", "amber", "coral", "violet", "slate"],
+    "seed": ["work_tasks", "personal_development", "fitness", "events", "shopping", "random"]
+  },
+  "limits": { "name": 200, "category": 40, "unit": 20, "notes": 10000, "hundredths": 99999999999, "count": 999 },
+  "alphabet": "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+  "entities": {
+    "tasks": {
+      "createOnly": ["created_at"],
+      "units": {
+        "schedule": ["week_start", "due_date", "planned_time"],
+        "series_link": ["series_id", "occurrence_date"],
+        "content": ["content_mode", "notes"],
+        "completion": ["completed_at", "reopened_at"]
+      },
+      "independent": ["title", "category_id", "priority", "reminder_at", "goal_id"],
+      "defaults": {
+        "week_start": null, "due_date": null, "planned_time": null, "series_id": null, "occurrence_date": null,
+        "content_mode": "notes", "notes": null, "completed_at": null, "reopened_at": null, "priority": "medium",
+        "reminder_at": null, "goal_id": null
+      }
+    },
+    "task_series": {
+      "createOnly": ["created_at", "chain_id"],
+      "units": {
+        "recurrence": ["repeat_rule", "weekdays", "anchor_date", "start_date", "until_date", "end_count", "due_offset_days", "planned_time"],
+        "reminder_template": ["reminder_offset_days", "reminder_time"],
+        "series_content": ["content_mode", "notes"]
+      },
+      "independent": ["title", "category_id", "priority", "generated_through"],
+      "defaults": {
+        "weekdays": null, "until_date": null, "end_count": null, "due_offset_days": null, "planned_time": null,
+        "reminder_offset_days": null, "reminder_time": null, "content_mode": "notes", "notes": null, "priority": "medium"
+      }
+    },
+    "task_checklist_items": {
+      "createOnly": ["created_at"],
+      "units": {
+        "checked": ["checked_at", "checked_by_completion"],
+        "provenance": ["source_list_id", "source_item_id"]
+      },
+      "independent": ["task_id", "title", "sort_key"],
+      "defaults": { "checked_at": null, "checked_by_completion": false, "source_list_id": null, "source_item_id": null }
+    },
+    "series_checklist_items": {
+      "createOnly": ["created_at"],
+      "units": { "provenance": ["source_list_id", "source_item_id"] },
+      "independent": ["series_id", "title", "sort_key"],
+      "defaults": { "source_list_id": null, "source_item_id": null }
+    },
+    "lists": {
+      "createOnly": ["created_at", "kind"],
+      "units": {},
+      "independent": ["name"],
+      "defaults": {}
+    },
+    "list_items": {
+      "createOnly": ["created_at"],
+      "units": { "link": ["linked_task_id", "checked_at"] },
+      "independent": ["list_id", "title", "sort_key"],
+      "defaults": { "linked_task_id": null, "checked_at": null }
+    },
+    "categories": {
+      "createOnly": ["created_at"],
+      "units": {},
+      "independent": ["name", "icon", "color", "sort_key"],
+      "defaults": { "color": "plum" }
+    },
+    "goals": {
+      "createOnly": ["created_at"],
+      "units": { "measure": ["kind", "target_hundredths", "unit"] },
+      "independent": ["name", "current_hundredths"],
+      "defaults": { "unit": null }
+    }
+  }
+}

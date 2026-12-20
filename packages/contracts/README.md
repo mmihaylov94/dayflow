@@ -4,6 +4,8 @@ The Dayflow HTTP API contract: one OpenAPI 3.1 document, its JSON examples and t
 
 It holds the [account operations](../../docs/AUTHENTICATION.md#13-endpoints) under `/v1/auth/*` and `/v1/account/*`, the health endpoints (`GET /health/live`, `GET /health/ready`, implemented by the backend since V3-03), the shared RFC 9457 problem details response and the `X-Request-Id` response header. Their shapes follow [ARCHITECTURE](../../docs/ARCHITECTURE.md#validation-and-errors) under P-60 and P-61, approved by the owner. The server URL is relative because no deployment domain is chosen yet (P-63), and problems use `about:blank` as their `type` for the same reason. The request ID is server behavior, not a validated input: the server keeps a well-formed incoming `X-Request-Id` and otherwise generates one.
 
+The [planner conformance fixtures](conformance/README.md) added in V3-06 describe domain outcomes and fractional ordering independently of any HTTP route. The backend runs them today. Kotlin consumption is planned.
+
 ## Ownership
 
 - This package owns the API contract (P-56, [MONOREPO section 5](../../docs/MONOREPO.md#5-api-contract)). `openapi/openapi.yaml` is the **single source**: nothing else defines request or response shapes.

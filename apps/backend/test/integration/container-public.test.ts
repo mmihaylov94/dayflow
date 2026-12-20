@@ -16,6 +16,7 @@ import { type Catalog, diffCatalogs, migrationTable, readCatalog } from '../supp
 import { type ContainerTarget, requireContainerTarget, startContainerTarget } from '../support/container-target.js';
 import { type OpenSession, openSession, prismaCommand } from '../support/database-session.js';
 import { dropTestSchema, newRunId, runSchema, schemaUrl, withRedaction } from '../support/database-target.js';
+import { addPlannerProperties, PLANNER_PROPERTIES } from '../support/planner-schema.js';
 
 const SCHEMA_FILE = 'prisma/schema.prisma';
 // The empty-public guard does not apply here: this file deploys into public on purpose.
@@ -117,9 +118,9 @@ describe('production layout in public (container only)', () => {
     }),
   );
 
-  // AC-BE3 at the database level, as before F001. A harness until the second migration.
+  // AC-BE3 at the database level, including the PostgreSQL-only planner properties.
   test(
-    'a fresh database built from the schema equals the migrated database (pg_dump)',
+    'a fresh database built from the schema and planner properties equals the migrated database (pg_dump)',
     guarded(async () => {
       const { target: t, open: o } = ready();
       const database = 'fresh';
@@ -137,6 +138,7 @@ describe('production layout in public (container only)', () => {
       }
       assert.match(sql, /CREATE TABLE "accounts"/);
       await inContainer(['psql', '-v', 'ON_ERROR_STOP=1', '-U', user, '-d', database, '-c', sql]);
+      await inContainer(['psql', '-v', 'ON_ERROR_STOP=1', '-U', user, '-d', database, '-c', PLANNER_PROPERTIES]);
 
       assert.equal(await schemaDump(database), await schemaDump(t.container.getDatabase()));
     }),
@@ -148,6 +150,7 @@ describe('production layout in public (container only)', () => {
       const { target: t, open: o } = ready();
       const push = await prismaCommand(o.session, t, schemaUrl(t.url, fresh), ['db', 'push'], IN_PUBLIC);
       assert.equal(push.exitCode, 0, push.output);
+      await addPlannerProperties(o, fresh);
       // Every section but `schema`: the ACL and comment of public come with every PostgreSQL database
       // (pg_database_owner, "standard public schema"), not from the migrations, so they cannot equal
       // those of a schema Prisma creates. The shared suite compares that section between two run schemas.

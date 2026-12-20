@@ -225,11 +225,13 @@ A valid password or linked Google sign-in before the deadline returns HTTP 202 w
 - **Effect.** Every session is revoked at once and the data becomes inaccessible. The account and all its data are deleted permanently after a **30-day grace period**. Signing in during the grace period offers **Cancel deletion** (AC-AU14).
 - **Devices.** The deleting device offers an export, then wipes as in [section 10](#10-sign-out-switching-and-isolation). Other devices that receive `account_deleted` offer an export and wipe. This signal is time-limited.
 
+V3-06 preserves [planner data](DATA_MODEL.md#backend-planner-v3-06) during grace and blocks planner writes while deletion is pending. Permanent account purge removes that account's rows from all eight planner tables and its planner tombstones. Cancellation keeps the data under its original account ID.
+
 ### Offline devices after purge
 
 **Current server behavior.** Only session digests active at the deletion request get markers. A marked bearer gets 401 `account_deleted` until explicit cancellation or physical purge, including any delay after the 30-day deadline. Cancellation removes the markers without reviving sessions. Purge cascades the markers with the account. Either way the old token then gets 401 `session_revoked`, as do tokens revoked or expired before deletion. A device offline throughout that interval may never learn that deletion occurred. Purging server data cannot erase an unreachable local copy.
 
-**P-96, pending owner review before V3-16.** Keep P-72's 30-day policy and distinct response while the marker exists. On an ambiguous 401 stop sync, retain the isolated local planner and outbox, explain the uncertainty and offer sign-in, export and explicit logout with wipe. Resume only after authentication proves the same immutable account ID. A new account with the same email or Google subject must never receive the old outbox, local data or conflicts. Follow the normal warning and wipe before switching. Test contact during grace, after cancellation, after purge and after re-registration.
+**P-96, approved on 2026-12-20 for Android implementation in V3-16.** Keep P-72's 30-day policy and distinct response while the marker exists. On an ambiguous 401 stop sync, retain the isolated local planner and outbox, explain the uncertainty and offer sign-in, export and explicit logout with wipe. Resume only after authentication proves the same immutable account ID. A new account with the same email or Google subject must never receive the old outbox, local data or conflicts. Follow the normal warning and wipe before switching. Test contact during grace, after cancellation, after purge and after re-registration.
 
 This keeps ordinary expiry and revocation recoverable (AC-AU9 and AC-AU11) and preserves explicit logout isolation (AC-AU12). It limits remote deletion notification to reachable devices with markers (P-72 and AC-AU14). Automatically wiping on every 401 could destroy unsynced work after ordinary expiry. Longer-lived deletion receipts would extend retention, still miss devices offline beyond that window and require separate privacy approval. No new marker retention or Android behavior is implemented.
 - **Off-app deletion route.** If the distribution policy requires a way to request deletion outside the app, V3-18 provides one (Google Play policy **verify**; AC-OP5).
@@ -433,7 +435,7 @@ sequenceDiagram
         O->>O: Offer export, then wipe
     else After purge or cancellation
         B-->>O: 401 session_revoked
-        Note over O: See pending P-96 before implementing this branch
+        Note over O: P-96 (V3-16) keeps offline changes isolated
     end
     Note over B: Purge after 30 days unless cancelled
     U->>B: Sign in during grace

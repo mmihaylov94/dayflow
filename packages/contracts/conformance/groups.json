@@ -1,0 +1,531 @@
+[
+  {
+    "area": "C2",
+    "name": "Conversion keeps the new task without marking a missing source",
+    "group": {"kind":"convert","sourceTaskId":"10000000-0000-4000-8000-000000000002","changes":[
+      {"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"title":"Trip","created_at":"2027-01-04T20:20:00.000Z","category_id":"work_tasks"}},
+      {"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000099","action":"delete"}
+    ]},
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000003","title":"Trip"}]},"absent":{"task_checklist_items":["10000000-0000-4000-8000-000000000099"]},"tombstones":[]}
+  },
+  {
+    "area": "C2",
+    "name": "Conversion preserves a source now belonging to another task",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","content_mode":"checklist"}],"task_checklist_items":[{"id":"10000000-0000-4000-8000-000000000006","task_id":"10000000-0000-4000-8000-000000000001"}]},
+    "group": {
+      "kind": "convert",
+      "sourceTaskId": "10000000-0000-4000-8000-000000000002",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"title":"Trip","created_at":"2027-01-04T20:20:00.000Z","category_id":"work_tasks"}},
+        {"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000006","action":"delete"}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000003","title":"Trip"}],"task_checklist_items":[{"id":"10000000-0000-4000-8000-000000000006","task_id":"10000000-0000-4000-8000-000000000001","title":"Step"}]},"tombstones":[]}
+  },
+  {
+    "area": "C3",
+    "name": "Scheduling cannot claim a different existing task",
+    "group": {"kind":"schedule","changes":[
+      {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"create","values":{"title":"Trip","created_at":"2027-01-04T20:20:00.000Z","category_id":"work_tasks"}},
+      {"entity":"list_items","id":"10000000-0000-4000-8000-000000000011","action":"update","values":{"linked_task_id":"10000000-0000-4000-8000-000000000001","checked_at":null}}
+    ]},
+    "expected": {"code":"group_conflict"}
+  },
+  {
+    "area": "C1",
+    "name": "Checklist item cannot be added to notes",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000008","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Step","sort_key":"v","source_list_id":null,"source_item_id":null,"task_id":"10000000-0000-4000-8000-000000000001"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C1"}
+  },
+  {
+    "area": "C1",
+    "name": "Mode and child creation validate the final state in either order",
+    "group": {
+      "kind": "content",
+      "changes": [
+        {"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000008","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Step","sort_key":"v","source_list_id":null,"source_item_id":null,"task_id":"10000000-0000-4000-8000-000000000001"}},
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"content_mode":"checklist","notes":null}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001","content_mode":"checklist","notes":null}],"task_checklist_items":[{"id":"10000000-0000-4000-8000-000000000008","task_id":"10000000-0000-4000-8000-000000000001"}]}}
+  },
+  {
+    "area": "C1",
+    "name": "Switch to notes drops all children together",
+    "group": {
+      "kind": "content",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000002","action":"update","values":{"content_mode":"notes","notes":null}},
+        {"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000006","action":"delete"}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000002","content_mode":"notes","notes":null}]},"absent":{"task_checklist_items":["10000000-0000-4000-8000-000000000006"]},"tombstones":[{"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000006","reason":"deleted","replaced_by":null}]}
+  },
+  {
+    "area": "C1",
+    "name": "Switch to notes with a surviving child rejects the whole group",
+    "group": {
+      "kind": "content",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000002","action":"update","values":{"content_mode":"notes","notes":null}},
+        {"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000006","action":"update","values":{"title":"Edited"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C1"}
+  },
+  {
+    "area": "C1",
+    "name": "An unrelated priority change preserves legacy notes with a child",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000002","content_mode":"notes","notes":null}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000002","action":"update","values":{"priority":"low"}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000002","priority":"low","content_mode":"notes","notes":null}],"task_checklist_items":[{"id":"10000000-0000-4000-8000-000000000006","task_id":"10000000-0000-4000-8000-000000000002"}]}}
+  },
+  {
+    "area": "C2",
+    "name": "task_checklist_items cannot move to an absent parent",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000006","action":"update","values":{"task_id":"10000000-0000-4000-8000-000000000099"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C2"}
+  },
+  {
+    "area": "C2",
+    "name": "series_checklist_items cannot move to an absent parent",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"series_checklist_items","id":"10000000-0000-4000-8000-000000000007","action":"update","values":{"series_id":"10000000-0000-4000-8000-000000000099"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C2"}
+  },
+  {
+    "area": "C2",
+    "name": "list_items cannot move to an absent parent",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"list_items","id":"10000000-0000-4000-8000-000000000011","action":"update","values":{"list_id":"10000000-0000-4000-8000-000000000099"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C2"}
+  },
+  {
+    "area": "C2",
+    "name": "Reject a parent delete that leaves a child",
+    "group": {
+      "kind": "delete",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000002","action":"delete"}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C2"}
+  },
+  {
+    "area": "C2",
+    "name": "Delete parent and child atomically",
+    "group": {
+      "kind": "delete",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000002","action":"delete"},
+        {"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000006","action":"delete"}
+      ]
+    },
+    "expected": {"absent":{"tasks":["10000000-0000-4000-8000-000000000002"],"task_checklist_items":["10000000-0000-4000-8000-000000000006"]},"tombstones":[{"entity":"tasks","id":"10000000-0000-4000-8000-000000000002","reason":"deleted","replaced_by":null},{"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000006","reason":"deleted","replaced_by":null}]}
+  },
+  {
+    "area": "C2",
+    "name": "Convert a subtask to a new task",
+    "group": {
+      "kind": "convert",
+      "sourceTaskId": "10000000-0000-4000-8000-000000000002",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":null,"occurrence_date":null,"reminder_at":null,"goal_id":null}},
+        {"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000006","action":"delete"}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000003","created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":null,"occurrence_date":null,"reminder_at":null,"goal_id":null}]},"absent":{"task_checklist_items":["10000000-0000-4000-8000-000000000006"]},"tombstones":[{"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000006","reason":"deleted","replaced_by":null}]}
+  },
+  {
+    "area": "C2",
+    "name": "Conversion cannot lose the source on invalid task",
+    "group": {
+      "kind": "convert",
+      "sourceTaskId": "10000000-0000-4000-8000-000000000002",
+      "changes": [
+        {"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000006","action":"delete"},
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":null,"planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":null,"occurrence_date":null,"reminder_at":null,"goal_id":null}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"T1"}
+  },
+  {
+    "area": "C2",
+    "name": "Reject conversion without its new task",
+    "group": {
+      "kind": "convert",
+      "sourceTaskId": "10000000-0000-4000-8000-000000000002",
+      "changes": [
+        {"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000006","action":"delete"}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "C2",
+    "name": "A series item keeps historical provenance",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"series_checklist_items","id":"10000000-0000-4000-8000-000000000008","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Step","sort_key":"v","source_list_id":"10000000-0000-4000-8000-000000000099","source_item_id":"10000000-0000-4000-8000-000000000003","series_id":"10000000-0000-4000-8000-000000000004"}}
+      ]
+    },
+    "expected": {"rows":{"series_checklist_items":[{"id":"10000000-0000-4000-8000-000000000008","source_list_id":"10000000-0000-4000-8000-000000000099","source_item_id":"10000000-0000-4000-8000-000000000003"}]}}
+  },
+  {
+    "area": "C2",
+    "name": "Reject half of provenance",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"series_checklist_items","id":"10000000-0000-4000-8000-000000000007","action":"update","values":{"source_list_id":"10000000-0000-4000-8000-000000000099"}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "C2",
+    "name": "Reject blank subtask",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000006","action":"update","values":{"title":"   "}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "C2",
+    "name": "Reject noncanonical series sort key",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"series_checklist_items","id":"10000000-0000-4000-8000-000000000007","action":"update","values":{"sort_key":"A0"}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "C2",
+    "name": "Reject unticked automatic completion",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000006","action":"update","values":{"checked_at":null,"checked_by_completion":true}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "C2",
+    "name": "Completing a task also marks its automatic ticks",
+    "group": {
+      "kind": "completion",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000002","action":"update","values":{"completed_at":"2027-01-01T22:15:00.000Z","reopened_at":null}},
+        {"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000006","action":"update","values":{"checked_at":"2027-01-01T22:15:00.000Z","checked_by_completion":true}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000002","completed_at":"2027-01-01T22:15:00.000Z","reopened_at":null}],"task_checklist_items":[{"id":"10000000-0000-4000-8000-000000000006","checked_at":"2027-01-01T22:15:00.000Z","checked_by_completion":true}]}}
+  },
+  {
+    "area": "C2",
+    "name": "Keep subtasks open is a valid standalone completion",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000002","action":"update","values":{"completed_at":"2027-01-01T22:15:00.000Z","reopened_at":null}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000002","completed_at":"2027-01-01T22:15:00.000Z","reopened_at":null}],"task_checklist_items":[{"id":"10000000-0000-4000-8000-000000000006","checked_at":null,"checked_by_completion":false}]}}
+  },
+  {
+    "area": "C3",
+    "name": "Link cannot store its own check",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"list_items","id":"10000000-0000-4000-8000-000000000011","action":"update","values":{"linked_task_id":"10000000-0000-4000-8000-000000000001","checked_at":"2027-01-01T22:15:00.000Z"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C3"}
+  },
+  {
+    "area": "C3",
+    "name": "A checklist cannot check off",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"list_items","id":"10000000-0000-4000-8000-000000000011","action":"update","values":{"list_id":"10000000-0000-4000-8000-000000000010","linked_task_id":null,"checked_at":"2027-01-01T22:15:00.000Z"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C3"}
+  },
+  {
+    "area": "C3",
+    "name": "A checklist cannot schedule",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"list_items","id":"10000000-0000-4000-8000-000000000011","action":"update","values":{"list_id":"10000000-0000-4000-8000-000000000010","linked_task_id":"10000000-0000-4000-8000-000000000001","checked_at":null}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C3"}
+  },
+  {
+    "area": "C3",
+    "name": "List cannot link to an absent task",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"list_items","id":"10000000-0000-4000-8000-000000000011","action":"update","values":{"linked_task_id":"10000000-0000-4000-8000-000000000099","checked_at":null}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C3"}
+  },
+  {
+    "area": "C3",
+    "name": "Two items cannot link to one task",
+    "before": {"list_items":[{"id":"10000000-0000-4000-8000-000000000011","linked_task_id":"10000000-0000-4000-8000-000000000001","checked_at":null}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"list_items","id":"10000000-0000-4000-8000-000000000012","action":"update","values":{"linked_task_id":"10000000-0000-4000-8000-000000000001","checked_at":null}}
+      ]
+    },
+    "expected": {"rows":{"list_items":[{"id":"10000000-0000-4000-8000-000000000011","linked_task_id":"10000000-0000-4000-8000-000000000001","checked_at":null},{"id":"10000000-0000-4000-8000-000000000012","linked_task_id":null,"checked_at":null}]},"adjustment":"link_taken"}
+  },
+  {
+    "area": "C3",
+    "name": "Scheduling creates the link and new task",
+    "group": {
+      "kind": "schedule",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":null,"occurrence_date":null,"reminder_at":null,"goal_id":null}},
+        {"entity":"list_items","id":"10000000-0000-4000-8000-000000000011","action":"update","values":{"linked_task_id":"10000000-0000-4000-8000-000000000003","checked_at":null}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000003","created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":null,"occurrence_date":null,"reminder_at":null,"goal_id":null}],"list_items":[{"id":"10000000-0000-4000-8000-000000000011","linked_task_id":"10000000-0000-4000-8000-000000000003","checked_at":null}]}}
+  },
+  {
+    "area": "C3",
+    "name": "Concurrent scheduling keeps the original link and both tasks",
+    "before": {"list_items":[{"id":"10000000-0000-4000-8000-000000000011","linked_task_id":"10000000-0000-4000-8000-000000000001","checked_at":null}]},
+    "group": {
+      "kind": "schedule",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":null,"occurrence_date":null,"reminder_at":null,"goal_id":null}},
+        {"entity":"list_items","id":"10000000-0000-4000-8000-000000000011","action":"update","values":{"linked_task_id":"10000000-0000-4000-8000-000000000003","checked_at":null}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001"},{"id":"10000000-0000-4000-8000-000000000003","created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":null,"occurrence_date":null,"reminder_at":null,"goal_id":null}],"list_items":[{"id":"10000000-0000-4000-8000-000000000011","linked_task_id":"10000000-0000-4000-8000-000000000001","checked_at":null}]},"adjustment":"link_taken"}
+  },
+  {
+    "area": "C3",
+    "name": "Reject scheduling missing the link",
+    "group": {
+      "kind": "schedule",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":null,"occurrence_date":null,"reminder_at":null,"goal_id":null}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C3"}
+  },
+  {
+    "area": "C3",
+    "name": "Reject scheduling missing the new task",
+    "group": {
+      "kind": "schedule",
+      "changes": [
+        {"entity":"list_items","id":"10000000-0000-4000-8000-000000000011","action":"update","values":{"linked_task_id":"10000000-0000-4000-8000-000000000003","checked_at":null}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C3"}
+  },
+  {
+    "area": "C3",
+    "name": "Invalid scheduling cannot create a task",
+    "before": {"list_items":[{"id":"10000000-0000-4000-8000-000000000011","list_id":"10000000-0000-4000-8000-000000000010"}]},
+    "group": {
+      "kind": "schedule",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":null,"occurrence_date":null,"reminder_at":null,"goal_id":null}},
+        {"entity":"list_items","id":"10000000-0000-4000-8000-000000000011","action":"update","values":{"linked_task_id":"10000000-0000-4000-8000-000000000003","checked_at":null}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C3"}
+  },
+  {
+    "area": "C3",
+    "name": "Deleting a task unlinks its item",
+    "before": {"list_items":[{"id":"10000000-0000-4000-8000-000000000011","linked_task_id":"10000000-0000-4000-8000-000000000001","checked_at":null}]},
+    "group": {
+      "kind": "delete",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"delete"}
+      ]
+    },
+    "expected": {"rows":{"list_items":[{"id":"10000000-0000-4000-8000-000000000011","linked_task_id":null,"checked_at":null}]},"absent":{"tasks":["10000000-0000-4000-8000-000000000001"]},"tombstones":[{"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","reason":"deleted","replaced_by":null}]}
+  },
+  {
+    "area": "C3",
+    "name": "List kinds are immutable",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"lists","id":"10000000-0000-4000-8000-000000000009","action":"update","values":{"kind":"checklist"}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "C3",
+    "name": "A list and item may be created together",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"lists","id":"10000000-0000-4000-8000-000000000099","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","name":"Packing","kind":"list"}},
+        {"entity":"list_items","id":"10000000-0000-4000-8000-000000000008","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","list_id":"10000000-0000-4000-8000-000000000099","title":"Hat","sort_key":"L"}}
+      ]
+    },
+    "expected": {"rows":{"lists":[{"id":"10000000-0000-4000-8000-000000000099","name":"Packing"}],"list_items":[{"id":"10000000-0000-4000-8000-000000000008","list_id":"10000000-0000-4000-8000-000000000099","linked_task_id":null,"checked_at":null}]}}
+  },
+  {
+    "area": "C3",
+    "name": "Reject standalone list item with invalid key",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"list_items","id":"10000000-0000-4000-8000-000000000012","action":"update","values":{"sort_key":""}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "C3",
+    "name": "Legacy shopping kind still behaves as a checklist",
+    "before": {"lists":[{"id":"10000000-0000-4000-8000-000000000010","kind":"shopping"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"list_items","id":"10000000-0000-4000-8000-000000000011","action":"update","values":{"list_id":"10000000-0000-4000-8000-000000000010","linked_task_id":"10000000-0000-4000-8000-000000000001","checked_at":null}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C3"}
+  },
+  {
+    "area": "C2",
+    "name": "Incomplete check unit",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000006","action":"update","values":{"checked_at":"2027-01-01T22:15:00.000Z"}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "C2",
+    "name": "Tombstoned parent rejected as deleted",
+    "before": {"tombstones":[{"entity":"tasks","id":"10000000-0000-4000-8000-000000000099","reason":"deleted","replaced_by":null}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_checklist_items","id":"10000000-0000-4000-8000-000000000008","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Step","sort_key":"v","source_list_id":null,"source_item_id":null,"task_id":"10000000-0000-4000-8000-000000000099"}}
+      ]
+    },
+    "expected": {"code":"deleted","rule":"C2"}
+  },
+  {
+    "area": "C3",
+    "name": "A captured link must contain its checked instant",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"list_items","id":"10000000-0000-4000-8000-000000000011","action":"update","values":{"linked_task_id":"10000000-0000-4000-8000-000000000001"}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "C3",
+    "name": "Invalid list kind on create",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"lists","id":"10000000-0000-4000-8000-000000000099","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","name":"Inbox","kind":"shopping"}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "C2",
+    "name": "List deletion cannot leave surviving items",
+    "group": {
+      "kind": "delete",
+      "changes": [
+        {"entity":"lists","id":"10000000-0000-4000-8000-000000000009","action":"delete"}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C2"}
+  },
+  {
+    "area": "C2",
+    "name": "Series deletion cannot leave template items",
+    "group": {
+      "kind": "delete",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"delete"}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C2"}
+  },
+  {
+    "area": "C2",
+    "name": "Series and children leave separate markers",
+    "group": {
+      "kind": "delete",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"delete"},
+        {"entity":"series_checklist_items","id":"10000000-0000-4000-8000-000000000007","action":"delete"}
+      ]
+    },
+    "expected": {"absent":{"task_series":["10000000-0000-4000-8000-000000000004"],"series_checklist_items":["10000000-0000-4000-8000-000000000007"]},"tombstones":[{"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","reason":"deleted","replaced_by":null},{"entity":"series_checklist_items","id":"10000000-0000-4000-8000-000000000007","reason":"deleted","replaced_by":null}]}
+  },
+  {
+    "area": "C2",
+    "name": "List and children leave separate markers",
+    "group": {
+      "kind": "delete",
+      "changes": [
+        {"entity":"lists","id":"10000000-0000-4000-8000-000000000009","action":"delete"},
+        {"entity":"list_items","id":"10000000-0000-4000-8000-000000000011","action":"delete"},
+        {"entity":"list_items","id":"10000000-0000-4000-8000-000000000012","action":"delete"}
+      ]
+    },
+    "expected": {"absent":{"lists":["10000000-0000-4000-8000-000000000009"],"list_items":["10000000-0000-4000-8000-000000000011","10000000-0000-4000-8000-000000000012"]},"tombstones":[{"entity":"lists","id":"10000000-0000-4000-8000-000000000009","reason":"deleted","replaced_by":null},{"entity":"list_items","id":"10000000-0000-4000-8000-000000000011","reason":"deleted","replaced_by":null},{"entity":"list_items","id":"10000000-0000-4000-8000-000000000012","reason":"deleted","replaced_by":null}]}
+  }
+]

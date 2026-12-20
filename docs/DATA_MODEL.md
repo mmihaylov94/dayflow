@@ -245,9 +245,31 @@ generation) would throw on, reusing those functions, and nothing more (see
 category, task to series, subtask to task, series subtask to series, list item to list) must resolve; soft references
 (`list_items.linked_task_id`, template provenance, the draft's ids, orphan trip rows) restore unchanged.
 
+## Backend planner (V3-06)
+
+The server has eight live relations and a separate deletion history. They implement the [captured column map](SYNC_PROTOCOL.md#captured-columns) in migration `20261220010000_planner`, after `20261219210000_google_mailbox`. The table names follow the protocol. A subtask is a task checklist item. A series subtask is a template item, with no check state. Series have no goal column. Goal links belong to individual occurrences, including the same-date carry-over on a split.
+
+Every live primary key is `(account_id, id)`. An account is a UUID. Local row IDs are text so the six fixed category IDs, existing random IDs and future UUIDv5 IDs survive without remapping. The same ID can occur in two accounts. Each row has an account-first revision index, a creation instant and server-written `revision`, `updated_at` and `origin_device_id`. The origin records a historical installation, which can later sign into a different account. Each live foreign key between planner rows includes the account. Only deletion of the account itself cascades through the whole dataset. The existing 30-day pending state retains the rows and blocks planner writes. Purge removes history as well.
+
+| Live table | Other keys and relationships within one account |
+| --- | --- |
+| `categories` | Unique derived `name_key` (trim, Unicode lowercase). Catalog order by key and ID. |
+| `goals` | Numeric amounts in bigint hundredths. A linked goal counts completed tasks at read time. Switching kind preserves unused manual values. |
+| `task_series` | Category FK and index, chain and start date index. Progress advances by maximum during ordinary edits. A stopped piece can end before its anchor. |
+| `tasks` | Category, goal and series FKs. Unique series and occurrence date, with ordinary PostgreSQL null semantics for one-offs. Category and goal/completion indexes. Moving an occurrence keeps its identity. |
+| `task_checklist_items`, `series_checklist_items` | Parent FK and parent/order indexes. Source list and item IDs record provenance even after the template disappears. |
+| `lists` | Kind is fixed at creation. Only a regular list supports scheduling or checking off items. |
+| `list_items` | List FK and parent/order index. Unique non-null linked task with an account-scoped FK. Deletion unlinks it. A missing historical link reads as unlinked on the device. |
+
+Calendar fields use PostgreSQL `date`. Local times and reminder wall datetimes use ISO text without zone conversion. Creation, update, completion, reopening, checking and deletion are instants with millisecond precision. Task reminder settings travel with the task. Device delivery, alarm, permission, preference, draft, trip, restore and local sync records stay outside the server model. Search keys are local. Only the server's own category name key is needed for uniqueness.
+
+The four ordered relations use fractional `sort_key` and ID under `COLLATE "C"` (see [ordering](SYNC_PROTOCOL.md#ordering)). SQL checks the key alphabet and terminal digit, requires an occurrence date for a series task and restricts tombstone shapes. The [invariant catalog](SYNC_PROTOCOL.md#invariant-catalog) applies to changed inputs in the domain, so a title edit can preserve a grandfathered planned-day mismatch. Whole-backup validation remains a separate future upload concern.
+
+`tombstones` is keyed by account, entity and ID, indexed by account with revision and deletion time. A `deleted` marker suppresses recreation. A `replaced` marker from a future account replace allows a new create to clear it. A category's `replaced_by` points into account-local history and can itself become a tombstone, so it cannot require a live category FK. The domain checks chains for cycles and rewrites task and series links, falling back to the first live category if history ends. It protects the last category. Goal deletion clears links. A second schedule keeps both tasks and one link. V3-07 owns revision allocation and network conflict handling, V3-08 owns retention, and V3-09 owns uploads and account replace. There is no planner endpoint in V3-06.
+
 ## Planned v3 changes (schemas 15 and 16)
 
-Status: planned (V3-01). Not implemented. Schema 15 belongs to V3-11 and schema 16 to V3-12 ([V3_TASKS](V3_TASKS.md)); any later local need is schema 17 or later in its own task. This section holds the storage; the protocol meaning of every table and column is in [SYNC_PROTOCOL](SYNC_PROTOCOL.md). Both schemas may reach the everyday installation before the activation gate only with unchanged visible behavior (except the owner-approved P-78 and P-79), migration tests, an in-place device upgrade and an export first ([V3_SPEC](V3_SPEC.md#8-development-safety-and-activation)). Room still opens the platform SQLite (`AndroidSQLiteDriver`), which is 3.18 on API 26, so the planned SQL uses no UPSERT, window functions, `RENAME COLUMN`, `DROP COLUMN` or JSON1 functions.
+Status: planned (V3-01). Not implemented. Schema 15 belongs to V3-11 and schema 16 to V3-12 ([V3_TASKS](V3_TASKS.md)); any later local need is schema 17 or later in its own task. This section holds the storage; the protocol meaning of every table and column is in [SYNC_PROTOCOL](SYNC_PROTOCOL.md). Both schemas may reach the everyday installation before the activation gate only with unchanged visible behavior (P-78 is approved and P-79 still requires approval), migration tests, an in-place device upgrade and an export first ([V3_SPEC](V3_SPEC.md#8-development-safety-and-activation)). Room still opens the platform SQLite (`AndroidSQLiteDriver`), which is 3.18 on API 26, so the planned SQL uses no UPSERT, window functions, `RENAME COLUMN`, `DROP COLUMN` or JSON1 functions.
 
 No local table gains an account column: one installation holds one account's data, recorded once in `sync_state` (P-70).
 

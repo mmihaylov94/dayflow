@@ -16,16 +16,25 @@ datasource db {
 // Only a verified registration creates an identity and an account. V3-03
 // account rows keep their IDs and need no placeholder credential.
 model Account {
-  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime          @default(now()) @map("updated_at") @db.Timestamptz(6)
-  email           String?           @unique
-  purgeAt         DateTime?         @map("purge_at") @db.Timestamptz(3)
-  password        PasswordIdentity?
-  google          GoogleIdentity?
-  deletedSessions DeletedSession[]
-  cancellations   Cancellation[]
-  devices         Device[]
+  id                     String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt              DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime              @default(now()) @map("updated_at") @db.Timestamptz(6)
+  email                  String?               @unique
+  purgeAt                DateTime?             @map("purge_at") @db.Timestamptz(3)
+  password               PasswordIdentity?
+  google                 GoogleIdentity?
+  deletedSessions        DeletedSession[]
+  cancellations          Cancellation[]
+  devices                Device[]
+  categories             Category[]
+  goals                  Goal[]
+  task_series            TaskSeries[]
+  tasks                  Task[]
+  task_checklist_items   TaskChecklistItem[]
+  series_checklist_items SeriesChecklistItem[]
+  lists                  List[]
+  list_items             ListItem[]
+  tombstones             Tombstone[]
 
   @@index([purgeAt])
   @@map("accounts")
@@ -139,4 +148,235 @@ model Cancellation {
 
   @@index([accountId])
   @@map("cancellations")
+}
+
+// Planner rows retain their protocol field names. Every live relationship
+// includes account_id. The account is the only cascading delete root.
+// source_* are historical provenance, origin_device_id records the writer.
+// Neither requires a still-live row. Times without a zone remain wall text.
+// SQL additionally sets C collation for fractional keys and ID tie breakers
+// and checks key syntax and tombstone shape (see the planner migration).
+model Category {
+  account_id       String   @db.Uuid
+  id               String
+  name             String
+  name_key         String
+  icon             String
+  color            String   @default("plum")
+  sort_key         String
+  created_at       DateTime @db.Timestamptz(3)
+  updated_at       DateTime @default(now()) @db.Timestamptz(3)
+  origin_device_id String   @db.Uuid
+  revision         BigInt
+
+  account Account      @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tasks   Task[]
+  series  TaskSeries[]
+
+  @@id([account_id, id])
+  @@unique([account_id, name_key])
+  @@index([account_id, revision])
+  @@index([account_id, sort_key, id])
+  @@map("categories")
+}
+
+model Goal {
+  account_id         String   @db.Uuid
+  id                 String
+  name               String
+  kind               String
+  target_hundredths  BigInt
+  current_hundredths BigInt
+  unit               String?
+  created_at         DateTime @db.Timestamptz(3)
+  updated_at         DateTime @default(now()) @db.Timestamptz(3)
+  origin_device_id   String   @db.Uuid
+  revision           BigInt
+
+  account Account @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tasks   Task[]
+
+  @@id([account_id, id])
+  @@index([account_id, revision])
+  @@map("goals")
+}
+
+model TaskSeries {
+  account_id           String    @db.Uuid
+  id                   String
+  chain_id             String
+  title                String
+  category_id          String
+  notes                String?
+  repeat_rule          String
+  anchor_date          DateTime  @db.Date
+  start_date           DateTime  @db.Date
+  until_date           DateTime? @db.Date
+  generated_through    DateTime  @db.Date
+  reminder_offset_days Int?
+  reminder_time        String?
+  content_mode         String    @default("notes")
+  weekdays             String?
+  due_offset_days      Int?
+  priority             String    @default("medium")
+  planned_time         String?
+  end_count            Int?
+  created_at           DateTime  @db.Timestamptz(3)
+  updated_at           DateTime  @default(now()) @db.Timestamptz(3)
+  origin_device_id     String    @db.Uuid
+  revision             BigInt
+
+  account  Account               @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  category Category              @relation(fields: [account_id, category_id], references: [account_id, id], onDelete: NoAction, onUpdate: NoAction)
+  tasks    Task[]
+  items    SeriesChecklistItem[]
+
+  @@id([account_id, id])
+  @@index([account_id, revision])
+  @@index([account_id, category_id])
+  @@index([account_id, chain_id, start_date])
+  @@map("task_series")
+}
+
+model Task {
+  account_id       String    @db.Uuid
+  id               String
+  title            String
+  category_id      String
+  notes            String?
+  week_start       DateTime? @db.Date
+  completed_at     DateTime? @db.Timestamptz(3)
+  due_date         DateTime? @db.Date
+  series_id        String?
+  occurrence_date  DateTime? @db.Date
+  reminder_at      String?
+  reopened_at      DateTime? @db.Timestamptz(3)
+  content_mode     String    @default("notes")
+  priority         String    @default("medium")
+  planned_time     String?
+  goal_id          String?
+  created_at       DateTime  @db.Timestamptz(3)
+  updated_at       DateTime  @default(now()) @db.Timestamptz(3)
+  origin_device_id String    @db.Uuid
+  revision         BigInt
+
+  account       Account             @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  category      Category            @relation(fields: [account_id, category_id], references: [account_id, id], onDelete: NoAction, onUpdate: NoAction)
+  series        TaskSeries?         @relation(fields: [account_id, series_id], references: [account_id, id], onDelete: NoAction, onUpdate: NoAction)
+  goal          Goal?               @relation(fields: [account_id, goal_id], references: [account_id, id], onDelete: NoAction, onUpdate: NoAction)
+  items         TaskChecklistItem[]
+  scheduledItem ListItem?
+
+  @@id([account_id, id])
+  @@unique([account_id, series_id, occurrence_date])
+  @@index([account_id, revision])
+  @@index([account_id, category_id])
+  @@index([account_id, goal_id, completed_at])
+  @@map("tasks")
+}
+
+model TaskChecklistItem {
+  account_id            String    @db.Uuid
+  id                    String
+  task_id               String
+  title                 String
+  sort_key              String
+  checked_at            DateTime? @db.Timestamptz(3)
+  checked_by_completion Boolean   @default(false)
+  source_list_id        String?
+  source_item_id        String?
+  created_at            DateTime  @db.Timestamptz(3)
+  updated_at            DateTime  @default(now()) @db.Timestamptz(3)
+  origin_device_id      String    @db.Uuid
+  revision              BigInt
+
+  account Account @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  task    Task    @relation(fields: [account_id, task_id], references: [account_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([account_id, id])
+  @@index([account_id, revision])
+  @@index([account_id, task_id, sort_key, id])
+  @@map("task_checklist_items")
+}
+
+model SeriesChecklistItem {
+  account_id       String   @db.Uuid
+  id               String
+  series_id        String
+  title            String
+  sort_key         String
+  source_list_id   String?
+  source_item_id   String?
+  created_at       DateTime @db.Timestamptz(3)
+  updated_at       DateTime @default(now()) @db.Timestamptz(3)
+  origin_device_id String   @db.Uuid
+  revision         BigInt
+
+  account Account    @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  series  TaskSeries @relation(fields: [account_id, series_id], references: [account_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([account_id, id])
+  @@index([account_id, revision])
+  @@index([account_id, series_id, sort_key, id])
+  @@map("series_checklist_items")
+}
+
+model List {
+  account_id       String   @db.Uuid
+  id               String
+  name             String
+  kind             String
+  created_at       DateTime @db.Timestamptz(3)
+  updated_at       DateTime @default(now()) @db.Timestamptz(3)
+  origin_device_id String   @db.Uuid
+  revision         BigInt
+
+  account Account    @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  items   ListItem[]
+
+  @@id([account_id, id])
+  @@index([account_id, revision])
+  @@map("lists")
+}
+
+model ListItem {
+  account_id       String    @db.Uuid
+  id               String
+  list_id          String
+  title            String
+  sort_key         String
+  checked_at       DateTime? @db.Timestamptz(3)
+  linked_task_id   String?
+  created_at       DateTime  @db.Timestamptz(3)
+  updated_at       DateTime  @default(now()) @db.Timestamptz(3)
+  origin_device_id String    @db.Uuid
+  revision         BigInt
+
+  account    Account @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  list       List    @relation(fields: [account_id, list_id], references: [account_id, id], onDelete: NoAction, onUpdate: NoAction)
+  linkedTask Task?   @relation(fields: [account_id, linked_task_id], references: [account_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([account_id, id])
+  @@unique([account_id, linked_task_id])
+  @@index([account_id, revision])
+  @@index([account_id, list_id, sort_key, id])
+  @@map("list_items")
+}
+
+// Category replacement chains may outlive their targets. Resolve only in this account.
+model Tombstone {
+  account_id  String   @db.Uuid
+  id          String
+  entity      String
+  reason      String
+  replaced_by String?
+  deleted_at  DateTime @default(now()) @db.Timestamptz(3)
+  revision    BigInt
+
+  account Account @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([account_id, entity, id])
+  @@index([account_id, revision])
+  @@index([account_id, deleted_at])
+  @@map("tombstones")
 }

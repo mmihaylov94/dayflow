@@ -1,0 +1,428 @@
+[
+  {
+    "area": "S4",
+    "name": "Stopping a legacy no-count series preserves its off-grid anchor",
+    "before": {"task_series":[{"id":"10000000-0000-4000-8000-000000000004","repeat_rule":"weekdays","weekdays":"2,4"}]},
+    "group": {
+      "kind": "series",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"repeat_rule":"weekdays","weekdays":"2,4","anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":"2027-01-07","end_count":null,"due_offset_days":0,"planned_time":"09:00"}}
+      ]
+    },
+    "expected": {"rows":{"task_series":[{"id":"10000000-0000-4000-8000-000000000004","weekdays":"2,4","anchor_date":"2027-01-04","until_date":"2027-01-07","end_count":null}]}}
+  },
+  {
+    "area": "S1",
+    "name": "Day on daily rule",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"repeat_rule":"daily","weekdays":"1","anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":null,"end_count":null,"due_offset_days":0,"planned_time":"09:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S1"}
+  },
+  {
+    "area": "S1",
+    "name": "Missing selection",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"repeat_rule":"weekdays","weekdays":null,"anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":null,"end_count":null,"due_offset_days":0,"planned_time":"09:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S1"}
+  },
+  {
+    "area": "S1",
+    "name": "Out of range",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"repeat_rule":"weekdays","weekdays":"1,8","anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":null,"end_count":null,"due_offset_days":0,"planned_time":"09:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S1"}
+  },
+  {
+    "area": "S1",
+    "name": "Repeated day",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"repeat_rule":"weekdays","weekdays":"1,1","anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":null,"end_count":null,"due_offset_days":0,"planned_time":"09:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S1"}
+  },
+  {
+    "area": "S1",
+    "name": "Unsorted",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"repeat_rule":"weekdays","weekdays":"3,1","anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":null,"end_count":null,"due_offset_days":0,"planned_time":"09:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S1"}
+  },
+  {
+    "area": "S1",
+    "name": "Valid weekday selection",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"repeat_rule":"weekdays","weekdays":"1,3,5","anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":null,"end_count":null,"due_offset_days":0,"planned_time":"09:00"}}
+      ]
+    },
+    "expected": {"rows":{"task_series":[{"id":"10000000-0000-4000-8000-000000000004","repeat_rule":"weekdays","weekdays":"1,3,5"}]}}
+  },
+  {
+    "area": "S2",
+    "name": "Missing time",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"reminder_offset_days":1,"reminder_time":null}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S2"}
+  },
+  {
+    "area": "S2",
+    "name": "Missing offset",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"reminder_offset_days":null,"reminder_time":"10:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S2"}
+  },
+  {
+    "area": "S2",
+    "name": "Early",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"reminder_offset_days":-7,"reminder_time":"09:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S2"}
+  },
+  {
+    "area": "S2",
+    "name": "Late",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"reminder_offset_days":7,"reminder_time":"09:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S2"}
+  },
+  {
+    "area": "S2",
+    "name": "Seconds",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"reminder_offset_days":0,"reminder_time":"09:00:13"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S2"}
+  },
+  {
+    "area": "S2",
+    "name": "Inclusive offset -6",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"reminder_offset_days":-6,"reminder_time":"23:59"}}
+      ]
+    },
+    "expected": {"rows":{"task_series":[{"id":"10000000-0000-4000-8000-000000000004","reminder_offset_days":-6,"reminder_time":"23:59"}]}}
+  },
+  {
+    "area": "S2",
+    "name": "Inclusive offset 6",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"reminder_offset_days":6,"reminder_time":"23:59"}}
+      ]
+    },
+    "expected": {"rows":{"task_series":[{"id":"10000000-0000-4000-8000-000000000004","reminder_offset_days":6,"reminder_time":"23:59"}]}}
+  },
+  {
+    "area": "S3",
+    "name": "Count includes first selected weekday and skips weekend",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000005","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Repeat","category_id":"work_tasks","content_mode":"checklist","notes":null,"priority":"medium","chain_id":"10000000-0000-4000-8000-000000000005","repeat_rule":"weekdays","weekdays":"1,3,5","anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":"2027-01-11","end_count":4,"due_offset_days":0,"planned_time":"09:00","reminder_offset_days":null,"reminder_time":null,"generated_through":"2027-01-04"}}
+      ]
+    },
+    "expected": {"rows":{"task_series":[{"id":"10000000-0000-4000-8000-000000000005","repeat_rule":"weekdays","weekdays":"1,3,5","until_date":"2027-01-11","end_count":4}]}}
+  },
+  {
+    "area": "S3",
+    "name": "Weekly count crosses month",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000005","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Repeat","category_id":"work_tasks","content_mode":"checklist","notes":null,"priority":"medium","chain_id":"10000000-0000-4000-8000-000000000005","repeat_rule":"weekly","weekdays":null,"anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":"2027-02-01","end_count":5,"due_offset_days":0,"planned_time":"09:00","reminder_offset_days":null,"reminder_time":null,"generated_through":"2027-01-04"}}
+      ]
+    },
+    "expected": {"rows":{"task_series":[{"id":"10000000-0000-4000-8000-000000000005","end_count":5,"until_date":"2027-02-01"}]}}
+  },
+  {
+    "area": "S3",
+    "name": "One includes the anchor",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000005","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Repeat","category_id":"work_tasks","content_mode":"checklist","notes":null,"priority":"medium","chain_id":"10000000-0000-4000-8000-000000000005","repeat_rule":"daily","weekdays":null,"anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":"2027-01-04","end_count":1,"due_offset_days":0,"planned_time":"09:00","reminder_offset_days":null,"reminder_time":null,"generated_through":"2027-01-04"}}
+      ]
+    },
+    "expected": {"rows":{"task_series":[{"id":"10000000-0000-4000-8000-000000000005","until_date":"2027-01-04","end_count":1}]}}
+  },
+  {
+    "area": "S3",
+    "name": "Wrong last weekday",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000005","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Repeat","category_id":"work_tasks","content_mode":"checklist","notes":null,"priority":"medium","chain_id":"10000000-0000-4000-8000-000000000005","repeat_rule":"weekdays","weekdays":"1,3,5","anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":"2027-01-08","end_count":4,"due_offset_days":0,"planned_time":"09:00","reminder_offset_days":null,"reminder_time":null,"generated_through":"2027-01-04"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S3"}
+  },
+  {
+    "area": "S3",
+    "name": "Anchor outside grid",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000005","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Repeat","category_id":"work_tasks","content_mode":"checklist","notes":null,"priority":"medium","chain_id":"10000000-0000-4000-8000-000000000005","repeat_rule":"weekdays","weekdays":"3,5","anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":"2027-01-11","end_count":4,"due_offset_days":0,"planned_time":"09:00","reminder_offset_days":null,"reminder_time":null,"generated_through":"2027-01-04"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S3"}
+  },
+  {
+    "area": "S3",
+    "name": "No count end",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000005","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Repeat","category_id":"work_tasks","content_mode":"checklist","notes":null,"priority":"medium","chain_id":"10000000-0000-4000-8000-000000000005","repeat_rule":"daily","weekdays":null,"anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":null,"end_count":1,"due_offset_days":0,"planned_time":"09:00","reminder_offset_days":null,"reminder_time":null,"generated_through":"2027-01-04"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S3"}
+  },
+  {
+    "area": "S3",
+    "name": "Zero count",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000005","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Repeat","category_id":"work_tasks","content_mode":"checklist","notes":null,"priority":"medium","chain_id":"10000000-0000-4000-8000-000000000005","repeat_rule":"daily","weekdays":null,"anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":"2027-01-04","end_count":0,"due_offset_days":0,"planned_time":"09:00","reminder_offset_days":null,"reminder_time":null,"generated_through":"2027-01-04"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S3"}
+  },
+  {
+    "area": "S3",
+    "name": "Over 999",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000005","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Repeat","category_id":"work_tasks","content_mode":"checklist","notes":null,"priority":"medium","chain_id":"10000000-0000-4000-8000-000000000005","repeat_rule":"daily","weekdays":null,"anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":"2027-01-04","end_count":1000,"due_offset_days":0,"planned_time":"09:00","reminder_offset_days":null,"reminder_time":null,"generated_through":"2027-01-04"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S3"}
+  },
+  {
+    "area": "S4",
+    "name": "Cut clears count",
+    "before": {"task_series":[{"id":"10000000-0000-4000-8000-000000000004","repeat_rule":"weekdays","weekdays":"1,3,5","until_date":"2027-01-11","end_count":4}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"repeat_rule":"weekdays","weekdays":"1,3,5","anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":"2027-01-06","end_count":null,"due_offset_days":0,"planned_time":"09:00"}}
+      ]
+    },
+    "expected": {"rows":{"task_series":[{"id":"10000000-0000-4000-8000-000000000004","until_date":"2027-01-06","end_count":null}]}}
+  },
+  {
+    "area": "S4",
+    "name": "Undoing a stop is forbidden",
+    "before": {"task_series":[{"id":"10000000-0000-4000-8000-000000000004","repeat_rule":"weekdays","weekdays":"1,3,5","until_date":"2027-01-11","end_count":4}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"repeat_rule":"weekdays","weekdays":"1,3,5","anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":null,"end_count":null,"due_offset_days":0,"planned_time":"09:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S4"}
+  },
+  {
+    "area": "S4",
+    "name": "Extending a stopped piece is forbidden",
+    "before": {"task_series":[{"id":"10000000-0000-4000-8000-000000000004","repeat_rule":"weekdays","weekdays":"1,3,5","until_date":"2027-01-11","end_count":4}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"repeat_rule":"weekdays","weekdays":"1,3,5","anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":"2027-01-12","end_count":null,"due_offset_days":0,"planned_time":"09:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S4"}
+  },
+  {
+    "area": "S4",
+    "name": "An inactive historical piece can end before its anchor",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"repeat_rule":"daily","weekdays":null,"anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":"2027-01-03","end_count":null,"due_offset_days":0,"planned_time":"09:00"}}
+      ]
+    },
+    "expected": {"rows":{"task_series":[{"id":"10000000-0000-4000-8000-000000000004","until_date":"2027-01-03"}]}}
+  },
+  {
+    "area": "S5",
+    "name": "Two active pieces have overlapping future positions",
+    "group": {
+      "kind": "series",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000005","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Repeat","category_id":"work_tasks","content_mode":"checklist","notes":null,"priority":"medium","chain_id":"10000000-0000-4000-8000-000000000004","repeat_rule":"daily","weekdays":null,"anchor_date":"2027-01-04","start_date":"2027-01-06","until_date":null,"end_count":null,"due_offset_days":0,"planned_time":"09:00","reminder_offset_days":null,"reminder_time":null,"generated_through":"2027-01-06"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S5"}
+  },
+  {
+    "area": "S5",
+    "name": "Atomic cut supports an anchor before the new start",
+    "group": {
+      "kind": "series",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000005","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Repeat","category_id":"work_tasks","content_mode":"checklist","notes":null,"priority":"medium","chain_id":"10000000-0000-4000-8000-000000000004","repeat_rule":"daily","weekdays":null,"anchor_date":"2027-01-04","start_date":"2027-01-06","until_date":null,"end_count":null,"due_offset_days":0,"planned_time":"09:00","reminder_offset_days":null,"reminder_time":null,"generated_through":"2027-01-06"}},
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"repeat_rule":"daily","weekdays":null,"anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":"2027-01-05","end_count":null,"due_offset_days":0,"planned_time":"09:00"}}
+      ]
+    },
+    "expected": {"rows":{"task_series":[{"id":"10000000-0000-4000-8000-000000000005","start_date":"2027-01-06","anchor_date":"2027-01-04"},{"id":"10000000-0000-4000-8000-000000000004","until_date":"2027-01-05"}]}}
+  },
+  {
+    "area": "S5",
+    "name": "Older progress cannot rewind the high water mark",
+    "before": {"task_series":[{"id":"10000000-0000-4000-8000-000000000004","generated_through":"2027-01-06"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"generated_through":"2027-01-04"}}
+      ]
+    },
+    "expected": {"rows":{"task_series":[{"id":"10000000-0000-4000-8000-000000000004","generated_through":"2027-01-06"}]}}
+  },
+  {
+    "area": "S5",
+    "name": "Advance keeps the higher value",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"generated_through":"2027-01-06"}}
+      ]
+    },
+    "expected": {"rows":{"task_series":[{"id":"10000000-0000-4000-8000-000000000004","generated_through":"2027-01-06"}]}}
+  },
+  {
+    "area": "S3",
+    "name": "Maximum count on a daily grid across leap day",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000005","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Repeat","category_id":"work_tasks","content_mode":"checklist","notes":null,"priority":"medium","chain_id":"10000000-0000-4000-8000-000000000005","repeat_rule":"daily","weekdays":null,"anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":"2029-09-28","end_count":999,"due_offset_days":0,"planned_time":"09:00","reminder_offset_days":null,"reminder_time":null,"generated_through":"2027-01-04"}}
+      ]
+    },
+    "expected": {"rows":{"task_series":[{"id":"10000000-0000-4000-8000-000000000005","end_count":999}]}}
+  },
+  {
+    "area": "S3",
+    "name": "A cut cannot set a shorter count",
+    "before": {"task_series":[{"id":"10000000-0000-4000-8000-000000000004","until_date":"2027-01-06","end_count":3}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"repeat_rule":"daily","weekdays":null,"anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":"2027-01-05","end_count":2,"due_offset_days":0,"planned_time":"09:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S3"}
+  },
+  {
+    "area": "S1",
+    "name": "Unknown recurrence rule",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"repeat_rule":"monthly","weekdays":null,"anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":null,"end_count":null,"due_offset_days":0,"planned_time":"09:00"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"S1"}
+  },
+  {
+    "area": "task_series",
+    "name": "Time on undated series",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"repeat_rule":"daily","weekdays":null,"anchor_date":"2027-01-04","start_date":"2027-01-04","until_date":null,"end_count":null,"due_offset_days":null,"planned_time":"09:00"}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "task_series",
+    "name": "Invalid generation progress",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"generated_through":"2027-02-29"}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "T5",
+    "name": "Series checklist cannot have notes",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"content_mode":"checklist","notes":"Keep"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"T5"}
+  },
+  {
+    "area": "C1",
+    "name": "Series content cannot leave checklist rows behind",
+    "group": {
+      "kind": "content",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"content_mode":"notes","notes":null}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C1"}
+  },
+  {
+    "area": "C1",
+    "name": "Series content changes with its children",
+    "group": {
+      "kind": "content",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"content_mode":"notes","notes":null}},
+        {"entity":"series_checklist_items","id":"10000000-0000-4000-8000-000000000007","action":"delete"}
+      ]
+    },
+    "expected": {"rows":{"task_series":[{"id":"10000000-0000-4000-8000-000000000004","content_mode":"notes","notes":null}]},"absent":{"series_checklist_items":["10000000-0000-4000-8000-000000000007"]}}
+  }
+]
