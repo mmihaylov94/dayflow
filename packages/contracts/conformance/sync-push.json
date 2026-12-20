@@ -1053,9 +1053,15 @@
        "kind": "update",
        "baseRevision": "+0",
        "fields": {
-        "notes": {
-         "from": null,
-         "to": "later"
+        "content": {
+         "from": {
+          "content_mode": "notes",
+          "notes": null
+         },
+         "to": {
+          "content_mode": "notes",
+          "notes": "later"
+         }
         }
        }
       }
@@ -3881,7 +3887,8 @@
     {
      "id": "10000000-0000-4000-8000-000000000071",
      "title": "Third",
-     "category_id": "fitness"
+     "category_id": "fitness",
+     "created_at": "2027-01-01T22:15:00.000Z"
     }
    ],
    "task_series": [
@@ -4223,8 +4230,8 @@
             "notes": null
            },
            "to": {
-            "content_mode": "checklist",
-            "notes": null
+            "content_mode": "notes",
+            "notes": "Text"
            }
           }
          }
@@ -4245,7 +4252,18 @@
      "revision": "+0"
     }
    }
-  ]
+  ],
+  "after": {
+   "rows": {
+    "tasks": [
+     {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "content_mode": "checklist",
+      "notes": null
+     }
+    ]
+   }
+  }
  },
  {
   "name": "A schedule group creates the task and links the list item",

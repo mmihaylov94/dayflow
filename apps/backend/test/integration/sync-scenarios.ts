@@ -339,7 +339,7 @@ export async function runSyncScenarios(url: string, schema: string, context: Tes
       assert.equal((await h.rows(first))['tasks']?.find((r) => r['id'] === T1)?.['title'], 'Account one');
       assert.equal((await h.rows(second))['tasks']?.find((r) => r['id'] === T1)?.['title'], 'Account two');
       // A row of another account is not found, not visible.
-      const lone = await h.seedAccount({ tasks: [{ id: '10000000-0000-4000-8000-000000000077', title: 'Only here' }] });
+      const lone = await h.seedAccount({ tasks: [{ id: '10000000-0000-4000-8000-000000000077', title: 'Only here', category_id: 'work_tasks', created_at: '2027-01-01T22:15:00.000Z' }] });
       const outsider = await h.push(await h.addDevice(first, 'C'), { cursor: SEED_REVISION + 1, changes: [title('o1', '10000000-0000-4000-8000-000000000077', 'Only here', 'x')] });
       assert.equal(((ok(outsider, 'outsider')['results'] as Json[])[0] ?? {})['code'], 'not_found');
       assert.ok(lone);

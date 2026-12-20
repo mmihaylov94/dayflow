@@ -598,7 +598,19 @@ export class Batch {
     if (parsed.kind === 'create' && parsed.entity === 'task_checklist_items') {
       // A checklist item takes its parent's result when the parent's create is in this batch (§9).
       const parent = this.taskCreates.get(String(parsed.values.task_id));
-      if (parent?.status === 'rejected') return { opId, status: 'rejected', ...(parent.code && { code: parent.code }) };
+      if (parent?.status === 'rejected') {
+        const result: SyncOpResult = { opId, status: 'rejected', ...(parent.code && { code: parent.code }) };
+        // CI C5: a parent rejected `deleted` gives its child the parent's tombstone, as for a
+        // parent tombstoned before the batch (§9; the device handles the child with the parent, M4).
+        if (parent.code === 'deleted') {
+          const [marker] = await this.parentTombstones([parsed]);
+          if (marker) {
+            result.tombstone = wireTombstone(marker);
+            result.current = [toWireTombstone(marker)];
+          }
+        }
+        return result;
+      }
       if (parent?.status === 'noop' && parent.generated) {
         const { row } = await this.entry(parsed.entity, parsed.id);
         return { opId, status: 'noop', ...(row && { row: toWireRow(row) }) };
@@ -612,7 +624,9 @@ export class Batch {
       };
     }
     if (prep.type === 'skip') return { opId, status: 'noop', ...(prep.row && { row: toWireRow(prep.row) }) };
-    const update = parsed.kind === 'update' || prep.merged;
+    // `previousRevision` on every written row the operation targets: updates and merged creates
+    // (§6), and deletes (CI C2), as for the written rows of a group. Null for a row the batch created.
+    const update = parsed.kind === 'update' || parsed.kind === 'delete' || prep.merged;
     if (!prep.change) return this.merged(opId, parsed, prep, update, false, []);
 
     const outcome = await this.apply({ kind: 'edit', changes: [prep.change] });

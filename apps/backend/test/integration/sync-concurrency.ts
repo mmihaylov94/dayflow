@@ -134,7 +134,7 @@ export async function runSyncConcurrencyScenarios(url: string, schema: string, c
       assert.equal(writer.settled(), false);
       await holder.release();
       const result = await writer.promise;
-      assert.ok(result.ok, JSON.stringify(result));
+      assert.ok(result.ok, JSON.stringify(result, (_key, value: unknown) => (typeof value === 'bigint' ? value.toString() : value)));
       assert.equal('revision' in result ? result.revision : undefined, BigInt(SEED_REVISION + 1));
       assert.equal((await h.state(accountId))?.lastRevision, SEED_REVISION + 1);
     });
@@ -143,7 +143,7 @@ export async function runSyncConcurrencyScenarios(url: string, schema: string, c
       const { accountId, device } = await passwordAccount(h);
       await ensureSyncRow(h, accountId, device);
       const holder = await hold(accountId);
-      const writer = track(request(h, 'DELETE', '/v1/account/deletion', device.token, { password }));
+      const writer = track(request(h, 'POST', '/v1/account/deletion', device.token, { password }));
       await waitForBlocked(observer, holder.pid, 1);
       assert.equal(writer.settled(), false, 'the deletion finished while the account lock was held');
       assert.equal((await h.prisma.account.findUniqueOrThrow({ where: { id: accountId } })).purgeAt, null);
@@ -188,7 +188,7 @@ export async function runSyncConcurrencyScenarios(url: string, schema: string, c
       const { accountId, device } = await passwordAccount(h);
       await ensureSyncRow(h, accountId, device);
       const holder = await hold(accountId);
-      const reply = await request(h, 'DELETE', '/v1/account/deletion', device.token, { password });
+      const reply = await request(h, 'POST', '/v1/account/deletion', device.token, { password });
       assert.equal(reply.status, 503);
       assert.equal(reply.json['code'], 'sync_busy');
       await holder.release();
@@ -203,7 +203,7 @@ export async function runSyncConcurrencyScenarios(url: string, schema: string, c
       await ensureSyncRow(h, accountId, device);
       const holder = await hold(accountId);
       const push = track(h.push(pusher, { cursor: SEED_REVISION, changes: [edit('o1', T1, 'Prepare', 'Raced')] }));
-      const deletion = track(request(h, 'DELETE', '/v1/account/deletion', device.token, { password }));
+      const deletion = track(request(h, 'POST', '/v1/account/deletion', device.token, { password }));
       await waitForBlocked(observer, holder.pid, 2);
       await holder.release();
       const [pushed, deleted] = await Promise.all([push.promise, deletion.promise]);
@@ -283,7 +283,7 @@ export async function runSyncConcurrencyScenarios(url: string, schema: string, c
       const push = track(h.push(device, { cursor: SEED_REVISION, changes: [edit('o1', T1, 'Prepare', 'Renewed')] }));
       await waitForBlocked(observer, holder.pid, 1);
       // The deletion authenticates (renewing the session) and then queues behind the push for account_sync.
-      const deletion = track(request(h, 'DELETE', '/v1/account/deletion', device.token, { password }));
+      const deletion = track(request(h, 'POST', '/v1/account/deletion', device.token, { password }));
       await waitForBlocked(observer, holder.pid, 2);
       await holder.release();
       const [pushed, deleted] = await Promise.all([push.promise, deletion.promise]);
