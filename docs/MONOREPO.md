@@ -1,6 +1,6 @@
 # Dayflow monorepo
 
-Status: the workspace, contracts package, boundary check and path-aware CI are delivered by V3-02; the backend foundation (`apps/backend`), the local stack (`infrastructure/local`) and their CI jobs and Kordrun wiring are delivered by V3-03; V3-04 adds email accounts and generated API types. V3-05 implements backend Google sign-in, linking, deletion and recovery. V3-06 onward is planned.
+Status: the workspace, contracts package, boundary check and path-aware CI are delivered by V3-02; the backend foundation (`apps/backend`), the local stack (`infrastructure/local`) and their CI jobs and Kordrun wiring are delivered by V3-03; V3-04 adds email accounts and generated API types. V3-05 implements backend Google sign-in, linking, deletion and recovery. V3-06 adds the backend planner and shared domain fixtures. V3-07 onward is planned.
 
 How the `mmihaylov94/dayflow` repository is organized as a monorepo from v3: layout, boundaries, tooling, the API contract, versions, CI, deployment and Kordrun. The product scope is in [V3_SPEC](V3_SPEC.md); the backend design is in [ARCHITECTURE](ARCHITECTURE.md#connected-architecture-v3-planned).
 
@@ -28,7 +28,7 @@ dayflow/
 │   ├── mobile/              existing Kotlin Multiplatform Android app (Gradle)
 │   └── backend/             NestJS + TypeScript modular monolith (V3-03)
 ├── packages/
-│   └── contracts/           OpenAPI 3.1 contract (health, authentication, problem details, request ID header) and shared JSON examples (V3-02, V3-03); sync conformance scenarios later
+│   └── contracts/           OpenAPI 3.1 contract (health, authentication, problem details, request ID header) and shared JSON examples (V3-02, V3-03); planner conformance fixtures (V3-06)
 ├── tools/
 │   ├── boundaries/          boundary check between applications (V3-02)
 │   └── infra/               static checks of the local stack definition (V3-03)
@@ -47,7 +47,7 @@ dayflow/
 └── AGENTS.md, CLAUDE.md, README.md
 ```
 
-`infrastructure/production` and the sync conformance scenarios are planned and do not exist yet.
+`infrastructure/production` and network sync scenarios remain planned.
 
 | Path | Status in v3 |
 | --- | --- |
@@ -107,7 +107,7 @@ Proposal P-56, approved by the owner on 2026-12-17 without modifications. V3-02 
 - **`externalValue` convention.** An example's payload lives in its own JSON file under `examples/` and the OpenAPI document references it with `externalValue`, so the Android tests can read the same file from disk. The validator checks each referenced file against the schema with Ajv 2020-12 in strict mode plus ajv-formats. The validator covers the Example Objects of media types, parameters and headers. An external file must exist, be referenced and validate against its schema; inline example values are not allowed. An unreferenced file, a missing file, a reference that escapes `examples/` and a package with zero examples all fail.
 - **Source of truth.** One OpenAPI **3.1** document in `packages/contracts/openapi/`, written spec-first. It may be split into several files that the tooling bundles and lints. OpenAPI 3.2 is published, but code generators and type packages lag behind it ([Upgrading OpenAPI 3.1 to 3.2](https://learn.openapis.org/upgrading/v3.1-to-v3.2)), so v3 uses 3.1.
 - **Backend.** Delivered by V3-03: contract tests that fail when a served route is missing from the document or a response (body or headers) does not match it, in both directions (AC-MR5). V3-04 generates TypeScript and validates authentication inputs and outputs from the document. V3-05 covers both `/v1/auth/` and `/v1/account/`, including the cancellation response alternative.
-- **Android.** Kotlin DTOs are written by hand with kotlinx-serialization and checked against shared JSON examples in `packages/contracts/examples`; CI validates every example against the schema (delivered). No Android test reads the examples yet; those tests arrive with the tasks that add DTOs. Sync conformance scenarios in `packages/contracts/conformance` run in both the backend tests and the Android host tests. The same folder holds the invariant catalog's conformance fixtures (P-95, pending owner review): every domain invariant a merged result must satisfy, checked by the TypeScript implementation in the backend and the Kotlin one on the device (AC-BE10).
+- **Android.** Kotlin DTO and example tests arrive with the tasks that add DTOs. V3-06 delivers [shared planner fixtures](../packages/contracts/conformance) and a catalog of merge units, vocabulary and bounds. The backend generates constants from this catalog and runs its TypeScript implementation against the fixtures. Android host tests will read the same JSON files as resources without depending on Node (P-95, AC-BE10).
 - **Why not code-first.** Generating the document from NestJS decorators would make the backend the source, and a drift would be invisible to the Kotlin client. A Kotlin generator would add a Gradle plugin for a handful of endpoints.
 - **Changes.** A contract change lands with its backend implementation and updated examples. Because `packages/contracts` is in both CI path maps, it runs Backend checks and the whole Android build, including every host test (AC-MR7). No Android test reads the contract examples yet, so the dedicated fixture tests are still to come.
 - **Versioning and compatibility** of the API are specified once, in [API versioning and compatibility](ARCHITECTURE.md#api-versioning-and-compatibility); the sync-specific rules are in [Sync protocol compatibility](SYNC_PROTOCOL.md#15-sync-protocol-compatibility).

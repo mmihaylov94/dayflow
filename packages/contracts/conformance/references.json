@@ -1,0 +1,467 @@
+[
+  {
+    "area": "C6",
+    "name": "A full-length name ending in (2) skips the identical truncated candidate",
+    "before": {"categories":[{"id":"work_tasks","name":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx (2)","name_key":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx (2)"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"categories","id":"random","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","name":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx (2)","icon":"label","sort_key":"v"}}
+      ]
+    },
+    "expected": {"rows":{"categories":[{"id":"work_tasks","name":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx (2)"},{"id":"random","name":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx (3)","name_key":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx (3)"}]},"adjustment":"name_taken"}
+  },
+  {
+    "area": "C4",
+    "name": "Reassign every task and series on deletion",
+    "before": {"categories":[{"id":"random","created_at":"2027-01-01T22:15:00.000Z","name":"Personal","name_key":"personal","icon":"work","color":"plum","sort_key":"A"}]},
+    "group": {
+      "kind": "delete",
+      "changes": [
+        {"entity":"categories","id":"work_tasks","action":"delete","replaced_by":"random"}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001","category_id":"random"},{"id":"10000000-0000-4000-8000-000000000002","category_id":"random"}],"task_series":[{"id":"10000000-0000-4000-8000-000000000004","category_id":"random"}]},"absent":{"categories":["work_tasks"]},"tombstones":[{"entity":"categories","id":"work_tasks","reason":"deleted","replaced_by":"random"}]}
+  },
+  {
+    "area": "C4",
+    "name": "A task follows a multi-hop chain instead of taking the first live category",
+    "before": {"categories":[{"id":"random","created_at":"2027-01-01T22:15:00.000Z","name":"Personal","name_key":"personal","icon":"work","color":"plum","sort_key":"A"}],"tombstones":[{"entity":"categories","id":"10000000-0000-4000-8000-000000000099","reason":"deleted","replaced_by":"10000000-0000-4000-8000-000000000003"},{"entity":"categories","id":"10000000-0000-4000-8000-000000000003","reason":"deleted","replaced_by":"work_tasks"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"category_id":"10000000-0000-4000-8000-000000000099"}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001","category_id":"work_tasks"}]},"adjustment":"category_replaced"}
+  },
+  {
+    "area": "C4",
+    "name": "A replaced category without a successor falls back in key order",
+    "before": {"categories":[{"id":"random","created_at":"2027-01-01T22:15:00.000Z","name":"Personal","name_key":"personal","icon":"work","color":"plum","sort_key":"A"}],"tombstones":[{"entity":"categories","id":"10000000-0000-4000-8000-000000000099","reason":"replaced","replaced_by":null}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"category_id":"10000000-0000-4000-8000-000000000099"}}
+      ]
+    },
+    "expected": {"rows":{"task_series":[{"id":"10000000-0000-4000-8000-000000000004","category_id":"random"}]},"adjustment":"category_replaced"}
+  },
+  {
+    "area": "C4",
+    "name": "Fallback uses ID to break key ties",
+    "before": {"categories":[{"id":"random","created_at":"2027-01-01T22:15:00.000Z","name":"Personal","name_key":"personal","icon":"work","color":"plum","sort_key":"Z"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"category_id":"10000000-0000-4000-8000-000000000099"}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001","category_id":"random"}]},"adjustment":"category_replaced"}
+  },
+  {
+    "area": "C4",
+    "name": "Rename loses to deleting the category",
+    "before": {"tombstones":[{"entity":"categories","id":"10000000-0000-4000-8000-000000000099","reason":"deleted","replaced_by":"work_tasks"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"categories","id":"10000000-0000-4000-8000-000000000099","action":"update","values":{"name":"Gym"}}
+      ]
+    },
+    "expected": {"code":"deleted"}
+  },
+  {
+    "area": "C5",
+    "name": "Deleting goal clears unseen references and preserves tasks",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","goal_id":"10000000-0000-4000-8000-000000000013"},{"id":"10000000-0000-4000-8000-000000000002","goal_id":"10000000-0000-4000-8000-000000000013"}]},
+    "group": {
+      "kind": "delete",
+      "changes": [
+        {"entity":"goals","id":"10000000-0000-4000-8000-000000000013","action":"delete"}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001","goal_id":null},{"id":"10000000-0000-4000-8000-000000000002","goal_id":null}]},"absent":{"goals":["10000000-0000-4000-8000-000000000013"]},"tombstones":[{"entity":"goals","id":"10000000-0000-4000-8000-000000000013","reason":"deleted","replaced_by":null}]}
+  },
+  {
+    "area": "C5",
+    "name": "Link to a deleted goal clears with a notice",
+    "before": {"tombstones":[{"entity":"goals","id":"10000000-0000-4000-8000-000000000099","reason":"deleted","replaced_by":null}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"goal_id":"10000000-0000-4000-8000-000000000099"}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001","goal_id":null}]},"adjustment":"goal_deleted"}
+  },
+  {
+    "area": "C6",
+    "name": "Last active category is protected",
+    "group": {
+      "kind": "delete",
+      "changes": [
+        {"entity":"categories","id":"work_tasks","action":"delete","replaced_by":"random"}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C6"}
+  },
+  {
+    "area": "C6",
+    "name": "Replacement cannot name itself",
+    "before": {"categories":[{"id":"random","created_at":"2027-01-01T22:15:00.000Z","name":"Personal","name_key":"personal","icon":"work","color":"plum","sort_key":"A"}]},
+    "group": {
+      "kind": "delete",
+      "changes": [
+        {"entity":"categories","id":"work_tasks","action":"delete","replaced_by":"work_tasks"}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C6"}
+  },
+  {
+    "area": "C6",
+    "name": "Replacement cannot form a cycle",
+    "before": {"categories":[{"id":"random","created_at":"2027-01-01T22:15:00.000Z","name":"Personal","name_key":"personal","icon":"work","color":"plum","sort_key":"A"}],"tombstones":[{"entity":"categories","id":"10000000-0000-4000-8000-000000000099","reason":"deleted","replaced_by":"work_tasks"}]},
+    "group": {
+      "kind": "delete",
+      "changes": [
+        {"entity":"categories","id":"work_tasks","action":"delete","replaced_by":"10000000-0000-4000-8000-000000000099"}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C6"}
+  },
+  {
+    "area": "C6",
+    "name": "Reject replacement cycle in prior history",
+    "before": {"tombstones":[{"entity":"categories","id":"10000000-0000-4000-8000-000000000099","reason":"deleted","replaced_by":"10000000-0000-4000-8000-000000000003"},{"entity":"categories","id":"10000000-0000-4000-8000-000000000003","reason":"deleted","replaced_by":"10000000-0000-4000-8000-000000000099"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"update","values":{"category_id":"10000000-0000-4000-8000-000000000099"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C6"}
+  },
+  {
+    "area": "C6",
+    "name": "Cyrillic names collide ignoring case",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"categories","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","name":"РАБОТА","icon":"eco","sort_key":"A"}}
+      ]
+    },
+    "expected": {"rows":{"categories":[{"id":"10000000-0000-4000-8000-000000000003","name":"РАБОТА (2)","name_key":"работа (2)","color":"plum"}]},"adjustment":"name_taken"}
+  },
+  {
+    "area": "C6",
+    "name": "Suffix skips existing names",
+    "before": {"categories":[{"id":"random","created_at":"2027-01-01T22:15:00.000Z","name":"Работа (2)","name_key":"работа (2)","icon":"work","color":"plum","sort_key":"B"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"categories","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","name":"РАБОТА","icon":"eco","sort_key":"A"}}
+      ]
+    },
+    "expected": {"rows":{"categories":[{"id":"10000000-0000-4000-8000-000000000003","name":"РАБОТА (3)","name_key":"работа (3)"}]},"adjustment":"name_taken"}
+  },
+  {
+    "area": "C6",
+    "name": "Reject invalid icon",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"categories","id":"work_tasks","action":"update","values":{"icon":"star"}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "C6",
+    "name": "Reject invalid color",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"categories","id":"work_tasks","action":"update","values":{"color":"red"}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "G1",
+    "name": "Fractional linked target",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"goals","id":"10000000-0000-4000-8000-000000000013","action":"update","values":{"kind":"linked_tasks","target_hundredths":101,"unit":"km"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"G1"}
+  },
+  {
+    "area": "G1",
+    "name": "Zero target",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"goals","id":"10000000-0000-4000-8000-000000000013","action":"update","values":{"kind":"numeric","target_hundredths":0,"unit":"km"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"G1"}
+  },
+  {
+    "area": "G1",
+    "name": "Overflow target",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"goals","id":"10000000-0000-4000-8000-000000000013","action":"update","values":{"kind":"numeric","target_hundredths":100000000000,"unit":"km"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"G1"}
+  },
+  {
+    "area": "G1",
+    "name": "Max exact target",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"goals","id":"10000000-0000-4000-8000-000000000013","action":"update","values":{"kind":"numeric","target_hundredths":99999999999,"unit":"km"}}
+      ]
+    },
+    "expected": {"rows":{"goals":[{"id":"10000000-0000-4000-8000-000000000013","target_hundredths":99999999999}]}}
+  },
+  {
+    "area": "G1",
+    "name": "Linked progress is derived while inactive manual values survive",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","goal_id":"10000000-0000-4000-8000-000000000013","completed_at":"2027-01-01T22:15:00.000Z","reopened_at":null},{"id":"10000000-0000-4000-8000-000000000002","goal_id":"10000000-0000-4000-8000-000000000013","completed_at":"2027-01-01T22:15:00.000Z","reopened_at":null}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"goals","id":"10000000-0000-4000-8000-000000000013","action":"update","values":{"kind":"linked_tasks","target_hundredths":100,"unit":"km"}}
+      ]
+    },
+    "expected": {"rows":{"goals":[{"id":"10000000-0000-4000-8000-000000000013","current_hundredths":15,"unit":"km"}]},"progress":{"id":"10000000-0000-4000-8000-000000000013","hundredths":200}}
+  },
+  {
+    "area": "G2",
+    "name": "Negative current",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"goals","id":"10000000-0000-4000-8000-000000000013","action":"update","values":{"current_hundredths":-1}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"G2"}
+  },
+  {
+    "area": "G2",
+    "name": "Excessive current",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"goals","id":"10000000-0000-4000-8000-000000000013","action":"update","values":{"current_hundredths":100000000000}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"G2"}
+  },
+  {
+    "area": "G2",
+    "name": "Manual progress can exceed target independently of linked tasks",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","goal_id":"10000000-0000-4000-8000-000000000013","completed_at":"2027-01-01T22:15:00.000Z","reopened_at":null}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"goals","id":"10000000-0000-4000-8000-000000000013","action":"update","values":{"current_hundredths":120}}
+      ]
+    },
+    "expected": {"rows":{"goals":[{"id":"10000000-0000-4000-8000-000000000013","current_hundredths":120}]},"progress":{"id":"10000000-0000-4000-8000-000000000013","hundredths":120}}
+  },
+  {
+    "area": "G3",
+    "name": "Blank unit",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"goals","id":"10000000-0000-4000-8000-000000000013","action":"update","values":{"kind":"numeric","target_hundredths":100,"unit":"   "}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"G3"}
+  },
+  {
+    "area": "G3",
+    "name": "Numeric goals can be unitless",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"goals","id":"10000000-0000-4000-8000-000000000013","action":"update","values":{"kind":"numeric","target_hundredths":100,"unit":null}}
+      ]
+    },
+    "expected": {"rows":{"goals":[{"id":"10000000-0000-4000-8000-000000000013","unit":null}]}}
+  },
+  {
+    "area": "T6",
+    "name": "Deleted tombstone blocks recreation",
+    "before": {"tombstones":[{"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","reason":"deleted","replaced_by":null}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":null,"occurrence_date":null,"reminder_at":null,"goal_id":null}}
+      ]
+    },
+    "expected": {"code":"deleted"}
+  },
+  {
+    "area": "T6",
+    "name": "Replaced tombstone permits recreation and clears marker",
+    "before": {"tombstones":[{"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","reason":"replaced","replaced_by":null}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":null,"occurrence_date":null,"reminder_at":null,"goal_id":null}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000003","created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":null,"occurrence_date":null,"reminder_at":null,"goal_id":null}]},"tombstones":[]}
+  },
+  {
+    "area": "T6",
+    "name": "Watermark precedes tombstone for untouched generated rows",
+    "before": {"tombstones":[{"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","reason":"deleted","replaced_by":null}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":"2027-01-04","reminder_at":null,"goal_id":null},"generatedUntouched":true}
+      ]
+    },
+    "expected": {"code":"already_generated"}
+  },
+  {
+    "area": "T6",
+    "name": "Live ID takes precedence over watermark",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":"2027-01-04","title":"Existing"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000001","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":"2027-01-04","reminder_at":null,"goal_id":null},"generatedUntouched":true}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000001","title":"Existing"}]}}
+  },
+  {
+    "area": "T6",
+    "name": "Progress advance in same group uses the prior watermark",
+    "group": {
+      "kind": "series",
+      "changes": [
+        {"entity":"task_series","id":"10000000-0000-4000-8000-000000000004","action":"update","values":{"generated_through":"2027-01-05"}},
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":"2027-01-05","reminder_at":null,"goal_id":null},"generatedUntouched":true}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000003","series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":"2027-01-05"}],"task_series":[{"id":"10000000-0000-4000-8000-000000000004","generated_through":"2027-01-05"}]}}
+  },
+  {
+    "area": "T6",
+    "name": "An ended series rejects open occurrences after its end",
+    "before": {"task_series":[{"id":"10000000-0000-4000-8000-000000000004","until_date":"2027-01-04"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":null,"reopened_at":null,"series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":"2027-01-05","reminder_at":null,"goal_id":null}}
+      ]
+    },
+    "expected": {"code":"series_ended"}
+  },
+  {
+    "area": "T6",
+    "name": "Completed occurrence after end stays in history",
+    "before": {"task_series":[{"id":"10000000-0000-4000-8000-000000000004","until_date":"2027-01-04"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"tasks","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","title":"Prepare","category_id":"work_tasks","content_mode":"notes","notes":null,"priority":"medium","week_start":"2027-01-04","due_date":"2027-01-04","planned_time":"10:00","completed_at":"2027-01-01T22:15:00.000Z","reopened_at":null,"series_id":"10000000-0000-4000-8000-000000000004","occurrence_date":"2027-01-05","reminder_at":null,"goal_id":null}}
+      ]
+    },
+    "expected": {"rows":{"tasks":[{"id":"10000000-0000-4000-8000-000000000003","completed_at":"2027-01-01T22:15:00.000Z"}]}}
+  },
+  {
+    "area": "C6",
+    "name": "Suffix leaves room within forty Unicode code points",
+    "before": {"categories":[{"id":"random","created_at":"2027-01-01T22:15:00.000Z","name":"📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦","name_key":"📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦","icon":"work","color":"plum","sort_key":"A"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"categories","id":"10000000-0000-4000-8000-000000000003","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","name":"📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦","icon":"work","sort_key":"M"}}
+      ]
+    },
+    "expected": {"rows":{"categories":[{"id":"10000000-0000-4000-8000-000000000003","name":"📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦 (2)"}]},"adjustment":"name_taken"}
+  },
+  {
+    "area": "C6",
+    "name": "Deletion cannot target an unknown category",
+    "before": {"categories":[{"id":"random","created_at":"2027-01-01T22:15:00.000Z","name":"Personal","name_key":"personal","icon":"work","color":"plum","sort_key":"A"}]},
+    "group": {
+      "kind": "delete",
+      "changes": [
+        {"entity":"categories","id":"work_tasks","action":"delete","replaced_by":"10000000-0000-4000-8000-000000000099"}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C6"}
+  },
+  {
+    "area": "C6",
+    "name": "Blank category name",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"categories","id":"work_tasks","action":"update","values":{"name":"   "}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"C6"}
+  },
+  {
+    "area": "C6",
+    "name": "Unknown legacy color survives a name edit",
+    "before": {"categories":[{"id":"work_tasks","color":"gold"}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"categories","id":"work_tasks","action":"update","values":{"name":"Work"}}
+      ]
+    },
+    "expected": {"rows":{"categories":[{"id":"work_tasks","name_key":"work","color":"gold"}]}}
+  },
+  {
+    "area": "G1",
+    "name": "Changing only part of measure is invalid",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"goals","id":"10000000-0000-4000-8000-000000000013","action":"update","values":{"kind":"linked_tasks"}}
+      ]
+    },
+    "expected": {"code":"invalid"}
+  },
+  {
+    "area": "G3",
+    "name": "Unit exceeds twenty code points",
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"goals","id":"10000000-0000-4000-8000-000000000013","action":"update","values":{"kind":"numeric","target_hundredths":100,"unit":"uuuuuuuuuuuuuuuuuuuuu"}}
+      ]
+    },
+    "expected": {"code":"invariant_conflict","rule":"G3"}
+  },
+  {
+    "area": "G1",
+    "name": "Linked goal ignores open and unrelated completed tasks",
+    "before": {"tasks":[{"id":"10000000-0000-4000-8000-000000000001","goal_id":"10000000-0000-4000-8000-000000000013","completed_at":"2027-01-01T22:15:00.000Z","reopened_at":null}]},
+    "group": {
+      "kind": "edit",
+      "changes": [
+        {"entity":"goals","id":"10000000-0000-4000-8000-000000000099","action":"create","values":{"created_at":"2027-01-01T22:15:00.000Z","kind":"linked_tasks","target_hundredths":200,"unit":null,"name":"New goal","current_hundredths":0}}
+      ]
+    },
+    "expected": {"rows":{"goals":[{"id":"10000000-0000-4000-8000-000000000099","kind":"linked_tasks"}]},"progress":{"id":"10000000-0000-4000-8000-000000000099","hundredths":0}}
+  }
+]

@@ -1,0 +1,144 @@
+{
+  "tasks": [
+    {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "created_at": "2027-01-01T22:15:00.000Z",
+      "title": "Prepare",
+      "category_id": "work_tasks",
+      "content_mode": "notes",
+      "notes": null,
+      "priority": "medium",
+      "week_start": "2027-01-04",
+      "due_date": "2027-01-04",
+      "planned_time": "10:00",
+      "completed_at": null,
+      "reopened_at": null,
+      "series_id": null,
+      "occurrence_date": null,
+      "reminder_at": null,
+      "goal_id": null
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "created_at": "2027-01-01T22:15:00.000Z",
+      "title": "Confirm",
+      "category_id": "work_tasks",
+      "content_mode": "checklist",
+      "notes": null,
+      "priority": "medium",
+      "week_start": "2027-01-04",
+      "due_date": "2027-01-04",
+      "planned_time": "10:00",
+      "completed_at": null,
+      "reopened_at": null,
+      "series_id": null,
+      "occurrence_date": null,
+      "reminder_at": null,
+      "goal_id": null
+    }
+  ],
+  "task_series": [
+    {
+      "id": "10000000-0000-4000-8000-000000000004",
+      "created_at": "2027-01-01T22:15:00.000Z",
+      "title": "Repeat",
+      "category_id": "work_tasks",
+      "content_mode": "checklist",
+      "notes": null,
+      "priority": "medium",
+      "chain_id": "10000000-0000-4000-8000-000000000004",
+      "repeat_rule": "daily",
+      "weekdays": null,
+      "anchor_date": "2027-01-04",
+      "start_date": "2027-01-04",
+      "until_date": null,
+      "end_count": null,
+      "due_offset_days": 0,
+      "planned_time": "09:00",
+      "reminder_offset_days": null,
+      "reminder_time": null,
+      "generated_through": "2027-01-04"
+    }
+  ],
+  "task_checklist_items": [
+    {
+      "id": "10000000-0000-4000-8000-000000000006",
+      "created_at": "2027-01-01T22:15:00.000Z",
+      "title": "Step",
+      "sort_key": "v",
+      "source_list_id": null,
+      "source_item_id": null,
+      "task_id": "10000000-0000-4000-8000-000000000002",
+      "checked_at": null,
+      "checked_by_completion": false
+    }
+  ],
+  "series_checklist_items": [
+    {
+      "id": "10000000-0000-4000-8000-000000000007",
+      "created_at": "2027-01-01T22:15:00.000Z",
+      "title": "Step",
+      "sort_key": "v",
+      "source_list_id": null,
+      "source_item_id": null,
+      "series_id": "10000000-0000-4000-8000-000000000004"
+    }
+  ],
+  "lists": [
+    {
+      "id": "10000000-0000-4000-8000-000000000009",
+      "created_at": "2027-01-01T22:15:00.000Z",
+      "name": "Errands",
+      "kind": "list"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000010",
+      "created_at": "2027-01-01T22:15:00.000Z",
+      "name": "Template",
+      "kind": "checklist"
+    }
+  ],
+  "list_items": [
+    {
+      "id": "10000000-0000-4000-8000-000000000011",
+      "created_at": "2027-01-01T22:15:00.000Z",
+      "list_id": "10000000-0000-4000-8000-000000000009",
+      "title": "Buy",
+      "sort_key": "F",
+      "linked_task_id": null,
+      "checked_at": null
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000012",
+      "created_at": "2027-01-01T22:15:00.000Z",
+      "list_id": "10000000-0000-4000-8000-000000000009",
+      "title": "Send",
+      "sort_key": "G",
+      "linked_task_id": null,
+      "checked_at": null
+    }
+  ],
+  "categories": [
+    {
+      "id": "work_tasks",
+      "created_at": "2027-01-01T22:15:00.000Z",
+      "name": "Работа",
+      "name_key": "работа",
+      "icon": "work",
+      "color": "plum",
+      "sort_key": "Z"
+    }
+  ],
+  "goals": [
+    {
+      "id": "10000000-0000-4000-8000-000000000013",
+      "created_at": "2027-01-01T22:15:00.000Z",
+      "name": "Run",
+      "kind": "numeric",
+      "target_hundredths": 100,
+      "unit": "km",
+      "current_hundredths": 15
+    }
+  ],
+  "tombstones": []
+}

@@ -13,6 +13,7 @@ import { after, before, describe, test, type TestContext } from 'node:test';
 
 import { Client } from 'pg';
 
+import { runPlannerScenarios } from './planner-scenarios.js';
 import { AppModule } from '../../src/app.module.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { BACKEND_ROOT, memoryLogger, type RunningApp, startApp, testConfig } from '../support/app.js';
@@ -34,6 +35,7 @@ import {
   schemaUrl,
   withRedaction,
 } from '../support/database-target.js';
+import { addPlannerProperties } from '../support/planner-schema.js';
 import { runAuthScenarios } from './auth-scenarios.js';
 import { runGoogleScenarios } from './google-scenarios.js';
 
@@ -73,6 +75,15 @@ const MUTATIONS: Mutation[] = [
       ALTER TABLE ${schema}.google_identities DROP CONSTRAINT google_identities_account_id_fkey;
       ALTER TABLE ${schema}.cancellations DROP CONSTRAINT cancellations_account_id_fkey;
       ALTER TABLE ${schema}.deleted_sessions DROP CONSTRAINT deleted_sessions_account_id_fkey;
+      ALTER TABLE ${schema}.tasks DROP CONSTRAINT tasks_account_id_fkey;
+      ALTER TABLE ${schema}.categories DROP CONSTRAINT categories_account_id_fkey;
+      ALTER TABLE ${schema}.task_series DROP CONSTRAINT task_series_account_id_fkey;
+      ALTER TABLE ${schema}.task_checklist_items DROP CONSTRAINT task_checklist_items_account_id_fkey;
+      ALTER TABLE ${schema}.series_checklist_items DROP CONSTRAINT series_checklist_items_account_id_fkey;
+      ALTER TABLE ${schema}.lists DROP CONSTRAINT lists_account_id_fkey;
+      ALTER TABLE ${schema}.list_items DROP CONSTRAINT list_items_account_id_fkey;
+      ALTER TABLE ${schema}.goals DROP CONSTRAINT goals_account_id_fkey;
+      ALTER TABLE ${schema}.tombstones DROP CONSTRAINT tombstones_account_id_fkey;
       ALTER TABLE ${t} DROP CONSTRAINT accounts_pkey`,
     object: /constraint accounts_pkey |index accounts_pkey /,
     prismaDetects: true,
@@ -83,8 +94,19 @@ const MUTATIONS: Mutation[] = [
     object: /column accounts\.created_at .*type=timestamp\(3\) with time zone/,
     prismaDetects: true,
   },
-  // Prisma's drift check ignores comments and storage parameters, so these two are caught by the
-  // catalog comparison only; nothing is asserted about migrate diff for them.
+  // PostgreSQL-only properties must be caught by the catalog even if migrate diff is silent.
+  {
+    name: 'a fractional key using the database default collation',
+    sql: (_, schema) => `ALTER TABLE ${schema}.categories ALTER COLUMN sort_key TYPE text COLLATE "default"`,
+    object: /column categories\.sort_key .*collation=C /,
+    prismaDetects: false,
+  },
+  {
+    name: 'a missing tombstone reason check',
+    sql: (_, schema) => `ALTER TABLE ${schema}.tombstones DROP CONSTRAINT tombstones_reason_check`,
+    object: /constraint tombstones_reason_check on tombstones /,
+    prismaDetects: false,
+  },
   {
     name: 'a column comment',
     sql: (t) => `COMMENT ON COLUMN ${t}.created_at IS 'drift probe'`,
@@ -380,11 +402,12 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
 
     // AC-BE3. Compare the full forward history with the current model.
     test(
-      'a fresh schema built from schema.prisma alone equals the migrated schema',
+      'a fresh schema built from schema.prisma and PostgreSQL planner properties equals the migrated schema',
       guarded(async () => {
-        const { target: t } = ready();
+        const { target: t, open: o } = ready();
         const push = await prismaAt(fresh, ['db', 'push']);
         assert.equal(push.exitCode, 0, push.output);
+        await addPlannerProperties(o, fresh);
         assert.equal(await migrationTable(t.url, fresh), undefined, 'db push must not create _prisma_migrations');
 
         migratedCatalog = await readCatalog(t.url, migrated);
@@ -432,13 +455,15 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
       }),
     );
 
-    for (const withGoogle of [false, true]) {
+    for (const version of ['V3-04', 'V3-05', 'V3-05 F001']) {
+      const withGoogle = version !== 'V3-04';
+      const withMailbox = version === 'V3-05 F001';
       test(
-        `a populated ${withGoogle ? 'V3-05' : 'V3-04'} upgrade preserves credentials, challenges, devices and sessions`,
+        `a populated ${version} upgrade preserves credentials, challenges, devices and sessions`,
         guarded(async () => {
           const { target: t, open: o } = ready();
           assert.ok(migratedCatalog);
-          const upgrade = runSchema(runId, withGoogle ? 'x32' : 'x31');
+          const upgrade = runSchema(runId, withMailbox ? 'x33' : withGoogle ? 'x32' : 'x31');
           created.add(upgrade);
           const name = schemaIdentifier(upgrade);
           const baselines = ['20261217000000_init', '20261219113000_authentication'];
@@ -469,6 +494,18 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
               baselines.push(google);
               await o.client.query("INSERT INTO google_identities SELECT 'synthetic-subject', id FROM accounts");
             }
+            if (withMailbox) {
+              const mailbox = '20261219210000_google_mailbox';
+              await o.client.query(readFileSync(path.join(BACKEND_ROOT, 'prisma', 'migrations', mailbox, 'migration.sql'), 'utf8'));
+              baselines.push(mailbox);
+              await o.client.query(`
+                INSERT INTO accounts (email, purge_at) VALUES ('deleting@example.invalid', now() + interval '20 days');
+                INSERT INTO deleted_sessions SELECT 'revoked-digest', id FROM accounts WHERE purge_at IS NOT NULL;
+                INSERT INTO cancellations SELECT 'cancel-digest', id, now() + interval '5 minutes' FROM accounts WHERE purge_at IS NOT NULL;
+                UPDATE email_challenges SET google_attempt_hash = 'attempt-digest', google_email = 'other@example.invalid',
+                  google_sub = 'pending-subject', google_installation_id = gen_random_uuid() WHERE purpose = 'verification';
+              `);
+            }
           } catch (error) {
             await o.client.query('ROLLBACK');
             throw error;
@@ -479,13 +516,14 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
             const values = [];
             const tables = ['password_identities', 'pending_registrations', 'email_challenges', 'devices', 'sessions'];
             if (withGoogle) tables.push('google_identities', 'accounts');
+            if (withMailbox) tables.push('deleted_sessions', 'cancellations');
             for (const table of tables) {
               // Compare all original fields. Check the four new nullable columns separately.
-              const fields = table === 'email_challenges'
+              const fields = !withMailbox && table === 'email_challenges'
                 ? 'email_key, purpose, code_hash, expires_at, attempts, locked_until, code_history, sent_at, failed_at'
                 : '*';
               const { rows } = await o.client.query(`SELECT row_to_json(r)::text FROM (SELECT ${fields} FROM ${name}.${table}) r ORDER BY 1`);
-              assert.equal(rows.length, table === 'email_challenges' ? 2 : 1);
+              assert.equal(rows.length, table === 'email_challenges' || (withMailbox && table === 'accounts') ? 2 : 1);
               values.push(rows);
             }
             return JSON.stringify(values);
@@ -500,7 +538,7 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
           assert.ok(await snapshot() === beforeUpgrade, 'pre-existing auth state changed');
           const bound = await o.client.query(`SELECT 1 FROM ${name}.email_challenges
             WHERE num_nonnulls(google_attempt_hash, google_email, google_sub, google_installation_id) <> 0`);
-          assert.equal(bound.rowCount, 0);
+          assert.equal(bound.rowCount, withMailbox ? 1 : 0);
           const verified = await o.client.query(`SELECT 1 FROM ${name}.accounts a JOIN ${name}.password_identities p
             ON a.id = p.account_id AND a.email = p.email WHERE a.purge_at IS NULL`);
           assert.equal(verified.rowCount, 1);
@@ -530,6 +568,8 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
           created.add(scratch);
           const push = await prismaAt(scratch, ['db', 'push']);
           assert.equal(push.exitCode, 0, push.output);
+          await addPlannerProperties(o, scratch);
+          assert.deepEqual(diffCatalogs(migratedCatalog, await readCatalog(t.url, scratch), 'migrated', 'before mutation'), []);
           await o.session.assertHeld();
           await o.client.query(mutation.sql(`${schemaIdentifier(scratch)}.accounts`, schemaIdentifier(scratch)));
 
@@ -588,6 +628,18 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
         // The lock is released at commit.
         const afterCommit = await client.$queryRaw<{ id: string }[]>`SELECT id::text FROM accounts WHERE id = ${id}::uuid FOR UPDATE NOWAIT`;
         assert.deepEqual(afterCommit, [{ id }]);
+      }),
+    );
+
+    test(
+      'planner account isolation, collation, concurrent replacements, occurrences and scheduling',
+      guarded(async () => {
+        const { open } = ready();
+        await open.session.assertHeld();
+        assert.ok(prisma);
+        await runPlannerScenarios(prisma);
+        await open.session.assertHeld();
+        await assertPublicEmpty(open.client);
       }),
     );
 
