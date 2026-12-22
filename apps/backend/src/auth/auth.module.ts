@@ -12,6 +12,7 @@ import { Sessions } from './sessions.js';
 @Module({
   controllers: [AuthController, AccountController],
   providers: [AuthService, GoogleService, Challenges, Sessions, RegistrationPolicy, { provide: APP_GUARD, useClass: AuthRateGuard }],
-  exports: [RegistrationPolicy],
+  // Sessions: sync authenticates through authenticateForSync (V3-07).
+  exports: [RegistrationPolicy, Sessions],
 })
 export class AuthModule {}

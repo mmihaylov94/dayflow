@@ -1,0 +1,216 @@
+import { ProblemException, type ProblemFieldError } from '../common/problem.js';
+
+// Protocol §15 and plan §2.1, §4. Header checks touch no database.
+
+export const SYNC_PROTOCOL = { min: 1, max: 1 } as const;
+
+/** Device and batch identifiers, and the idempotency key. */
+export const TOKEN = /^[A-Za-z0-9._:-]{1,64}$/;
+/**
+ * The request schema's upper limit of changes per batch, counting group members (`maxItems`).
+ * Never lowered within protocol 1 (F002 never-tighten rule).
+ */
+export const SCHEMA_MAX_CHANGES = 10_000;
+/**
+ * Changes per batch, counting group members, enforced after the idempotency lookup (413
+ * `batch_too_large`); a batch of one top-level change is exempt ({@link checkBatchSize}).
+ * D-173: the measured worst case under stale and current statistics (500 held only with current ones).
+ * Floor guarantee (D-173 rule 9): within protocol 1 it may be raised but never below
+ * {@link MIN_MAX_CHANGES}, because devices cut non-group local transactions to at most 400 entries.
+ */
+export const MAX_CHANGES = 400;
+/** The floor of {@link MAX_CHANGES} within protocol 1 (D-173 rule 9). */
+export const MIN_MAX_CHANGES = 400;
+/**
+ * Members of one group; a larger group is rejected `invalid`/`too_large` alone.
+ * D-173: every group workload at 10,000 members measured at most 9.6 s.
+ */
+export const MAX_GROUP_CHANGES = 10_000;
+/** The serialized `intent` of one group, in UTF-8 bytes. */
+export const MAX_INTENT_BYTES = 64 * 1024;
+/**
+ * Work units charged per change (operation or group member) on top of its rows.
+ * D-173: kept at 10; an ordinary change measured about 7 statements after H3.
+ */
+export const FIXED_OP_COST = 10;
+/**
+ * The most rows an ordinary operation loads and writes, for the budget invariant.
+ * D-173: kept at 90; the benchmark's ordinary workloads stay within it.
+ */
+export const MAX_ORDINARY_ROWS = 90;
+/**
+ * Default `SYNC_MAX_BATCH_WORK` (40,000): the budget applied above the floor (D-173).
+ *
+ * Progress comes from the floor in {@link WorkBudget.admit}, not from this value: a batch is never
+ * refused before MIN_MAX_CHANGES (400) changes, counting group members, have been evaluated, so a
+ * valid transaction of up to 400 entries always syncs. This budget only limits rare heavy
+ * batches above the floor, and is inert while MAX_CHANGES = MIN_MAX_CHANGES. Do not remove the
+ * floor: without it a valid 400-entry transaction could be refused on every retry (D046-F1).
+ */
+export const DEFAULT_MAX_BATCH_WORK = MAX_CHANGES * (FIXED_OP_COST + MAX_ORDINARY_ROWS);
+
+function header(name: string, value: string | undefined): number {
+  if (value === undefined || !/^-?\d{1,9}$/.test(value.trim())) {
+    throw new ProblemException('invalid', undefined, [{ field: name, code: value === undefined ? 'required' : 'invalid' }]);
+  }
+  return Number(value.trim());
+}
+
+/**
+ * Missing or not a decimal integer → 400 `invalid`; below the minimum → 426; above the maximum,
+ * whatever its length → 400 `unsupported_protocol`.
+ */
+export function checkProtocol(value: string | undefined): void {
+  const text = value?.trim();
+  if (text === undefined || !/^-?\d+$/.test(text)) {
+    throw new ProblemException('invalid', undefined, [{ field: 'Dayflow-Sync-Protocol', code: value === undefined ? 'required' : 'invalid' }]);
+  }
+  const version = BigInt(text);
+  if (version < BigInt(SYNC_PROTOCOL.min)) throw new ProblemException('client_upgrade_required');
+  if (version > BigInt(SYNC_PROTOCOL.max)) throw new ProblemException('unsupported_protocol');
+}
+
+/** `Dayflow-Data-Generation`: an integer of at least 1, else 400 `invalid`. */
+export function parseDataGeneration(value: string | undefined): number {
+  const generation = header('Dayflow-Data-Generation', value);
+  if (generation < 1) throw new ProblemException('invalid', undefined, [{ field: 'Dayflow-Data-Generation', code: 'invalid' }]);
+  return generation;
+}
+
+/** The parts of a schema-valid push body that the envelope rules read. */
+export interface Envelope {
+  batchId: string;
+  changes: ReadonlyArray<{ opId?: string; groupId?: string; intent?: unknown; changes?: ReadonlyArray<{ opId: string }> }>;
+}
+
+/**
+ * The rules JSON Schema cannot express (plan §4): `Idempotency-Key` equals `batchId`, and
+ * `opId`s and `groupId`s are unique. Any failure is a 400 `invalid` for the whole batch. The
+ * change count and the intent size are checked only after the idempotency lookup (F002 §A4):
+ * {@link checkBatchSize} in the push service and {@link oversizedGroup} per group.
+ */
+export function checkEnvelope(body: Envelope, idempotencyKey: string | undefined): void {
+  if (idempotencyKey === undefined || !TOKEN.test(idempotencyKey)) {
+    throw new ProblemException('invalid', undefined, [{ field: 'Idempotency-Key', code: idempotencyKey === undefined ? 'required' : 'invalid' }]);
+  }
+  if (idempotencyKey !== body.batchId) {
+    throw new ProblemException('invalid', undefined, [{ field: 'Idempotency-Key', code: 'mismatch' }]);
+  }
+  const ops = new Set<string>();
+  const groups = new Set<string>();
+  const duplicate = (field: string) => new ProblemException('invalid', undefined, [{ field, code: 'duplicate' }]);
+  for (const [index, change] of body.changes.entries()) {
+    if (change.groupId !== undefined) {
+      if (groups.has(change.groupId)) throw duplicate(`changes[${index}].groupId`);
+      groups.add(change.groupId);
+      for (const [member, op] of (change.changes ?? []).entries()) {
+        if (ops.has(op.opId)) throw duplicate(`changes[${index}].changes[${member}].opId`);
+        ops.add(op.opId);
+      }
+    } else if (change.opId !== undefined) {
+      if (ops.has(change.opId)) throw duplicate(`changes[${index}].opId`);
+      ops.add(change.opId);
+    }
+  }
+}
+
+/** The per-group limits; tests may pass smaller ones. */
+export interface GroupLimits {
+  maxGroupChanges: number;
+  maxIntentBytes: number;
+}
+
+export const GROUP_LIMITS: GroupLimits = { maxGroupChanges: MAX_GROUP_CHANGES, maxIntentBytes: MAX_INTENT_BYTES };
+
+/** The parts of one group that the limits read. */
+export interface GroupShape {
+  intent?: unknown;
+  changes?: ReadonlyArray<unknown>;
+}
+
+/**
+ * The field errors of a group over the per-group limits, checked after the idempotency lookup
+ * (plan 028 §A4): `{field: 'changes', code: 'too_large'}` for more members than
+ * `maxGroupChanges`, `{field: 'intent', code: 'too_large'}` for an intent over `maxIntentBytes`
+ * serialized. Undefined within the limits. Such a group is answered `rejected` `invalid` with these
+ * errors, is stored with the batch, and the rest of the batch is processed.
+ */
+export function oversizedGroup(group: GroupShape, limits: GroupLimits = GROUP_LIMITS): ProblemFieldError[] | undefined {
+  const errors: ProblemFieldError[] = [];
+  if ((group.changes?.length ?? 0) > limits.maxGroupChanges) errors.push({ field: 'changes', code: 'too_large' });
+  if (Buffer.byteLength(JSON.stringify(group.intent ?? null)) > limits.maxIntentBytes) errors.push({ field: 'intent', code: 'too_large' });
+  return errors.length > 0 ? errors : undefined;
+}
+
+/** Changes counting group members, without groups that {@link oversizedGroup} rejects. */
+export function countChanges(changes: Envelope['changes'], limits: GroupLimits = GROUP_LIMITS): number {
+  let count = 0;
+  for (const change of changes) {
+    if (change.groupId === undefined) count++;
+    else if (oversizedGroup(change, limits) === undefined) count += change.changes?.length ?? 0;
+  }
+  return count;
+}
+
+/** 413 `batch_too_large` with `maxChanges`; nothing was committed. */
+export function batchTooLarge(maxChanges: number = MAX_CHANGES): ProblemException {
+  return new ProblemException('batch_too_large', undefined, undefined, { extensions: { maxChanges } });
+}
+
+/** 413 `batch_too_complex` with `processedChanges` (at least 1); the batch was rolled back. */
+export function batchTooComplex(processedChanges: number): ProblemException {
+  return new ProblemException('batch_too_complex', undefined, undefined, { extensions: { processedChanges: Math.max(1, processedChanges) } });
+}
+
+/**
+ * After the idempotency lookup: throws {@link batchTooLarge} when the changes that are not in an
+ * oversized group exceed `maxChanges`.
+ *
+ * Single-change exemption (D-173): a batch with exactly one top-level change never throws. That
+ * change is one ordinary operation, or one group; a group over `limits.maxGroupChanges` is already
+ * answered per group (`rejected` `invalid`/`too_large`). Without it a group larger than
+ * `maxChanges` could never sync. A batch of two or more top-level changes whose counted members
+ * exceed `maxChanges` still throws.
+ */
+export function checkBatchSize(changes: Envelope['changes'], maxChanges: number = MAX_CHANGES, limits: GroupLimits = GROUP_LIMITS): void {
+  if (changes.length === 1) return;
+  if (countChanges(changes, limits) > maxChanges) throw batchTooLarge(maxChanges);
+}
+
+/**
+ * The work budget of one batch (plan 028 §A3): each change costs {@link FIXED_OP_COST} per
+ * operation or group member plus the rows it loaded and wrote (`Applied.cost`); the batch's
+ * category catalog is charged once. Call `admit` before each change and `charge` after it.
+ *
+ * Floor exemption (D-173, decision 004 F1): `admit` throws {@link batchTooComplex} only once at
+ * least {@link MIN_MAX_CHANGES} changes have been evaluated and the budget is exceeded, so
+ * `processedChanges` is always at least 400. A device's non-group transaction has at most 400
+ * entries and a group is admitted as the first change, so the resent prefix always holds a whole
+ * transaction and recovery makes progress. While MAX_CHANGES equals the floor the budget never
+ * refuses; a slow batch within the floor is bounded by the transaction timeout instead.
+ */
+export class WorkBudget {
+  private used = 0;
+  private processed = 0;
+
+  constructor(readonly max: number) {}
+
+  /** Throws 413 `batch_too_complex` once at least MIN_MAX_CHANGES changes ran and the budget is exceeded. */
+  admit(): void {
+    if (this.processed >= MIN_MAX_CHANGES && this.used > this.max) throw batchTooComplex(this.processed);
+  }
+
+  /** Records one evaluated operation or group: `members` changes and the rows it touched. */
+  charge(members: number, rows: number): void {
+    this.processed += members;
+    this.used += members * FIXED_OP_COST + rows;
+  }
+
+  get spent(): number {
+    return this.used;
+  }
+
+  get changes(): number {
+    return this.processed;
+  }
+}

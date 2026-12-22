@@ -1,10 +1,12 @@
-// The compiled entry point: fail fast on bad configuration (AC-BE4) and graceful shutdown.
+// The compiled entry point: fail fast on bad configuration (AC-BE4) and graceful shutdown, and the
+// body limits configureApp applies (V3-07: 16 MiB on the push route only).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { BACKEND_ROOT, UNREACHABLE_DATABASE_URL } from '../support/app.js';
+import { AppModule } from '../../src/app.module.js';
+import { BACKEND_ROOT, memoryLogger, startApp, testConfig, UNREACHABLE_DATABASE_URL } from '../support/app.js';
 
 const MAIN = path.join(BACKEND_ROOT, 'dist', 'main.js');
 
@@ -71,4 +73,35 @@ test('SIGTERM shuts the application down gracefully', { skip: process.platform =
   assert.ok(sent, `the backend did not start: ${result.stderr}`);
   assert.ok(result.code === 0 || result.signal === 'SIGTERM', `exit code ${result.code}, signal ${result.signal}`);
   assert.equal(result.stderr, '');
+});
+
+test('the push route accepts bodies up to 16 MiB; every other route keeps 100 kB', async () => {
+  const running = await startApp(AppModule.register(testConfig(), memoryLogger().logger));
+  try {
+    const post = (path: string, body: string, protocol = '0') => fetch(`${running.baseUrl}${path}`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'dayflow-sync-protocol': protocol }, body,
+    });
+    const padded = (bytes: number) => JSON.stringify({ padding: 'x'.repeat(bytes) });
+    // Parsed, so the protocol check answers (426 needs no database).
+    const large = await post('/v1/sync/push', padded(1024 * 1024));
+    assert.equal(large.status, 426);
+    assert.equal(large.headers.get('dayflow-sync-protocol-min'), '1');
+    assert.equal(large.headers.get('dayflow-sync-protocol-max'), '1');
+    await large.text();
+    const tooLarge = await post('/v1/sync/push', padded(16 * 1024 * 1024 + 1));
+    assert.equal(tooLarge.status, 413);
+    assert.equal(tooLarge.headers.get('content-type'), 'application/problem+json; charset=utf-8');
+    assert.equal(tooLarge.headers.get('dayflow-sync-protocol-max'), '1');
+    assert.equal(((await tooLarge.json()) as { code?: string }).code, 'payload_too_large');
+    const malformed = await post('/v1/sync/push', '{bad');
+    assert.equal(malformed.status, 400);
+    assert.equal(malformed.headers.get('dayflow-sync-protocol-min'), '1');
+    await malformed.text();
+    const auth = await post('/v1/auth/register', padded(200 * 1024));
+    assert.equal(auth.status, 413);
+    assert.equal(auth.headers.get('dayflow-sync-protocol-min'), null);
+    await auth.text();
+  } finally {
+    await running.close();
+  }
 });

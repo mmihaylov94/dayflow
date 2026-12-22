@@ -52,3 +52,19 @@ test('no recorded migration has changed (forward-only)', () => {
     assert.equal(sha256(directory), hash, `${directory}/migration.sql changed; add a new migration instead`);
   }
 });
+
+test('migrations and their checksums use LF line endings on every platform', () => {
+  for (const directory of migrationDirectories()) {
+    assert.ok(!readFileSync(path.join(MIGRATIONS, directory, 'migration.sql')).includes(0x0d), `${directory}/migration.sql has CR`);
+  }
+  assert.ok(!readFileSync(path.join(MIGRATIONS, 'checksums.txt')).includes(0x0d), 'checksums.txt has CR');
+});
+
+test('V3-07 adds the sync tables after the planner, expand only', () => {
+  const directories = migrationDirectories();
+  assert.ok(directories.indexOf('20261220120000_sync_push') > directories.indexOf('20261220010000_planner'));
+  const sql = readFileSync(path.join(MIGRATIONS, '20261220120000_sync_push', 'migration.sql'), 'utf8');
+  assert.match(sql, /CREATE TABLE "account_sync"/);
+  assert.match(sql, /CREATE TABLE "sync_processed_ops"/);
+  assert.doesNotMatch(sql, /\b(DROP|ALTER COLUMN|RENAME)\b/i);
+});

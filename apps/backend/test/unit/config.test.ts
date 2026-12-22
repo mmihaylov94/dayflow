@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { ConfigError, loadConfig } from '../../src/config/config.js';
+import { CONFIG_DEFAULTS, ConfigError, loadConfig } from '../../src/config/config.js';
+import { DEFAULT_MAX_BATCH_WORK } from '../../src/sync/protocol.js';
 
 const URL = 'postgresql://dayflow:dayflow-local-only@127.0.0.1:55432/dayflow';
 
@@ -38,6 +39,9 @@ describe('loadConfig', () => {
       port: 3000,
       logLevel: 'info',
       readinessTimeoutMs: 2000,
+      syncRetentionDays: 180,
+      syncTransactionTimeoutMs: 60000,
+      syncMaxBatchWork: DEFAULT_MAX_BATCH_WORK,
     });
   });
 
@@ -50,6 +54,9 @@ describe('loadConfig', () => {
       GOOGLE_WEB_CLIENT_ID: '123456789-test.apps.googleusercontent.com',
       LOG_LEVEL: 'debug',
       READINESS_TIMEOUT_MS: '500',
+      SYNC_RETENTION_DAYS: '30',
+      SYNC_TRANSACTION_TIMEOUT_MS: '5000',
+      SYNC_MAX_BATCH_WORK: '250',
     });
     assert.deepEqual(config, {
       ...expected,
@@ -59,7 +66,38 @@ describe('loadConfig', () => {
       googleWebClientId: '123456789-test.apps.googleusercontent.com',
       logLevel: 'debug',
       readinessTimeoutMs: 500,
+      syncRetentionDays: 30,
+      syncTransactionTimeoutMs: 5000,
+      syncMaxBatchWork: 250,
     });
+  });
+
+  test('the sync transaction timeout and work budget accept their bounds; the budget default is the protocol default', () => {
+    // F6: capped at 60000, the measured basis of the push limits (D-173).
+    for (const ms of [1000, 60000]) {
+      assert.equal(loadConfig({ ...settings, DATABASE_URL: URL, SYNC_TRANSACTION_TIMEOUT_MS: String(ms) }).syncTransactionTimeoutMs, ms);
+    }
+    for (const work of [1, 999999999]) {
+      assert.equal(loadConfig({ ...settings, DATABASE_URL: URL, SYNC_MAX_BATCH_WORK: String(work) }).syncMaxBatchWork, work);
+    }
+    assert.equal(CONFIG_DEFAULTS.SYNC_MAX_BATCH_WORK, String(DEFAULT_MAX_BATCH_WORK));
+  });
+
+  test('the test-only sync overrides are never read from the environment (D-173)', () => {
+    const config = loadConfig({
+      ...settings, DATABASE_URL: URL,
+      SYNC_MAX_CHANGES: '10000', SYNC_MAX_GROUP_CHANGES: '3', SYNC_CHECK_AFTER_IMAGES: 'true',
+      syncMaxChanges: '10000', syncMaxGroupChanges: '3', syncCheckAfterImages: 'true',
+    });
+    for (const key of ['syncMaxChanges', 'syncMaxGroupChanges', 'syncCheckAfterImages']) {
+      assert.ok(!(key in config), `${key} came from the environment`);
+    }
+  });
+
+  test('SYNC_RETENTION_DAYS accepts the bounds 1 and 3650', () => {
+    for (const days of [1, 3650]) {
+      assert.equal(loadConfig({ ...settings, DATABASE_URL: URL, SYNC_RETENTION_DAYS: String(days) }).syncRetentionDays, days);
+    }
   });
 
   test('a missing DATABASE_URL is named', () => {
@@ -115,6 +153,17 @@ describe('loadConfig', () => {
     ['PORT', '3000.5'],
     ['READINESS_TIMEOUT_MS', '60001'],
     ['READINESS_TIMEOUT_MS', 'abc'],
+    ['SYNC_RETENTION_DAYS', '0'],
+    ['SYNC_RETENTION_DAYS', '3651'],
+    ['SYNC_RETENTION_DAYS', '180.5'],
+    ['SYNC_RETENTION_DAYS', ''],
+    ['SYNC_TRANSACTION_TIMEOUT_MS', '999'],
+    ['SYNC_TRANSACTION_TIMEOUT_MS', '60001'],
+    ['SYNC_TRANSACTION_TIMEOUT_MS', '600000'],
+    ['SYNC_TRANSACTION_TIMEOUT_MS', '1e4'],
+    ['SYNC_MAX_BATCH_WORK', '0'],
+    ['SYNC_MAX_BATCH_WORK', '1000000000'],
+    ['SYNC_MAX_BATCH_WORK', ''],
     ['HOST', ''],
   ] as const) {
     test(`rejects ${name}=${JSON.stringify(value)}`, () => {

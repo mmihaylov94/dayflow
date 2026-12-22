@@ -1,13 +1,13 @@
 import { catalog } from '../generated/planner-catalog.js';
 
 import {
-  changed, checkShape, Rejection, requireValid, validId, type Adjustment, type Change, type Entity, type Group,
-  type Result, type Row, type State, type Tombstone,
+  adjustment, changed, checkShape, Rejection, requireValid, validId, type Adjustment, type Change, type Entity, type EvaluateOptions,
+  type Group, type Result, type Row, type State, type Tombstone,
 } from './model.js';
 import { resolveLinks, resolveReferences } from './references.js';
 import { checkOverlap, date, validateRow } from './validation.js';
 
-export type { Adjustment, Change, Entity, Group, Result, Row, State, Tombstone } from './model.js';
+export type { Adjustment, AdjustmentCode, Change, Entity, EvaluateOptions, Group, Result, Row, State, Tombstone } from './model.js';
 
 export function progressHundredths(goal: Row, tasks: Row[]): number {
   if (goal.kind === 'numeric') return Number(goal.current_hundredths);
@@ -54,16 +54,22 @@ function marker(state: State, entity: Entity, id: unknown): Tombstone | undefine
   return state.tombstones.find(t => t.entity === entity && t.id === id);
 }
 
-/** §9. The generation cutoff is the stored value before any change in this group. */
-function create(before: State, after: State, change: Change, existing?: Row): void {
+/**
+ * §9. The generation cutoff is the stored value before any change in this group, unless the
+ * caller supplies the value from before its whole batch (`options.generationCutoff`).
+ */
+function create(before: State, after: State, change: Change, existing: Row | undefined, options: EvaluateOptions): void {
   const { entity, id, values, generatedUntouched } = change;
   // A create merged against a base by sync arrives here as an update.
   if (existing) return;
   const row: Row = { id, ...catalog.entities[entity].defaults, ...values };
   const series = entity === 'tasks' ? lookup(before, 'task_series', row.series_id) : undefined;
   const occurrence = row.occurrence_date;
-  if (generatedUntouched && series && typeof occurrence === 'string' &&
-    typeof series.generated_through === 'string' && occurrence <= series.generated_through) {
+  const supplied = entity === 'tasks' && typeof row.series_id === 'string'
+    ? options.generationCutoff?.(row.series_id)
+    : undefined;
+  const cutoff = supplied === undefined ? series?.generated_through : supplied;
+  if (generatedUntouched && typeof occurrence === 'string' && typeof cutoff === 'string' && occurrence <= cutoff) {
     throw new Rejection('already_generated');
   }
   const prior = marker(before, entity, id);
@@ -112,7 +118,7 @@ function update(before: State, after: State, change: Change, adjustments: Adjust
     requireValid(validId(row.linked_task_id) && row.checked_at === null, 'C3');
     row.linked_task_id = old.linked_task_id;
     row.checked_at = old.checked_at ?? null;
-    adjustments.push({ entity, id, code: 'link_taken' });
+    adjustments.push(adjustment('link_taken', entity, row));
   }
 }
 
@@ -157,10 +163,26 @@ function checkChildren(before: State, after: State): void {
 }
 
 /**
+ * D-180: `value` is the column's final value, after any later rewrite of the same row (a kept M17
+ * link whose task this group deletes ends null). One index per entity keeps this linear.
+ */
+function finalValues(after: State, adjustments: Adjustment[]): void {
+  const indexes = new Map<Entity, Map<string, Row>>();
+  for (const entry of adjustments) {
+    let index = indexes.get(entry.entity);
+    if (!index) {
+      index = new Map(after[entry.entity].map(row => [row.id, row]));
+      indexes.set(entry.entity, index);
+    }
+    entry.value = index.get(entry.id)?.[entry.field] ?? null;
+  }
+}
+
+/**
  * Evaluate one already-merged operation or atomic group over the caller's
  * account-scoped validation neighborhood. No change escapes on failure.
  */
-export function evaluate(before: State, group: Group): Result {
+export function evaluate(before: State, group: Group, options: EvaluateOptions = {}): Result {
   try {
     checkGroup(before, group);
     const after = structuredClone(before);
@@ -180,7 +202,7 @@ export function evaluate(before: State, group: Group): Result {
       if (entity === 'task_checklist_items' && action === 'create' &&
         alreadyPresent.has(String(change.values?.task_id))) continue;
       if (action === 'delete') remove(before, after, change);
-      else if (action === 'create') create(before, after, change, lookup(before, entity, id));
+      else if (action === 'create') create(before, after, change, lookup(before, entity, id), options);
       else update(before, after, change, adjustments, deleting);
     }
 
@@ -193,6 +215,7 @@ export function evaluate(before: State, group: Group): Result {
     checkChildren(before, after);
     resolveReferences(before, after, adjustments);
     resolveLinks(before, after, adjustments);
+    finalValues(after, adjustments);
     return { ok: true, after, adjustments };
   } catch (error) {
     if (!(error instanceof Rejection)) throw error;

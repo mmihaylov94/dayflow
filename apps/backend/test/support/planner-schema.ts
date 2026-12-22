@@ -40,6 +40,16 @@ export const PLANNER_PROPERTIES = `
     )),
     ADD CONSTRAINT tombstones_reason_check CHECK (reason IN ('deleted', 'replaced')),
     ADD CONSTRAINT tombstones_replacement_check CHECK (replaced_by IS NULL OR (entity = 'categories' AND replaced_by <> id));
+  -- V3-07 sync state.
+  ALTER TABLE account_sync
+    ADD CONSTRAINT account_sync_last_revision_check CHECK (last_revision >= 0),
+    ADD CONSTRAINT account_sync_data_generation_check CHECK (data_generation >= 1),
+    ADD CONSTRAINT account_sync_pruned_through_check CHECK (pruned_through >= 0 AND pruned_through <= last_revision);
+  ALTER TABLE sync_processed_ops
+    ADD CONSTRAINT sync_processed_ops_request_hash_check CHECK (octet_length(request_hash) = 32),
+    ADD CONSTRAINT sync_processed_ops_revision_check CHECK (revision IS NULL OR revision > 0),
+    ADD CONSTRAINT sync_processed_ops_device_id_check CHECK (device_id ~ '^[A-Za-z0-9._:-]{1,64}$'),
+    ADD CONSTRAINT sync_processed_ops_batch_id_check CHECK (batch_id ~ '^[A-Za-z0-9._:-]{1,64}$');
 `;
 
 /** Supplement db push inside one isolated, empty run schema. */

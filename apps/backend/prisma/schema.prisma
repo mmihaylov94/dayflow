@@ -35,6 +35,8 @@ model Account {
   lists                  List[]
   list_items             ListItem[]
   tombstones             Tombstone[]
+  account_sync           AccountSync?
+  sync_processed_ops     SyncProcessedOp[]
 
   @@index([purgeAt])
   @@map("accounts")
@@ -379,4 +381,37 @@ model Tombstone {
   @@index([account_id, revision])
   @@index([account_id, deleted_at])
   @@map("tombstones")
+}
+
+// V3-07. The per-account commit counter (P-76), taken FOR UPDATE by every planner writer
+// and created on demand. SQL additionally checks the counters (see the sync push migration).
+model AccountSync {
+  account_id      String   @id @db.Uuid
+  last_revision   BigInt   @default(0)
+  data_generation Int      @default(1)
+  pruned_through  BigInt   @default(0)
+  updated_at      DateTime @default(now()) @db.Timestamptz(3)
+
+  account Account @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("account_sync")
+}
+
+// V3-07. Push idempotency: the exact response bytes of each batch, kept for the retention
+// period. SQL additionally checks the hash length, the revision and the token syntax.
+model SyncProcessedOp {
+  account_id      String   @db.Uuid
+  device_id       String
+  batch_id        String
+  request_hash    Bytes
+  revision        BigInt?
+  data_generation Int
+  response        Bytes
+  created_at      DateTime @db.Timestamptz(3)
+
+  account Account @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([account_id, device_id, batch_id])
+  @@index([account_id, created_at])
+  @@map("sync_processed_ops")
 }

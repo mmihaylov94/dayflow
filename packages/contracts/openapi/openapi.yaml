@@ -36,6 +36,11 @@ tags:
       flow for 24 hours and trigger an email notice.
       Password checks for linking and deletion are also limited per email.
       Sessions last 60 days, renewed on use at most daily and capped at one year.
+  - name: sync
+    description: |
+      Planner synchronization (docs/SYNC_PROTOCOL.md). Every request carries
+      `Dayflow-Sync-Protocol` and `Dayflow-Data-Generation`; every response, problems included,
+      carries `Dayflow-Sync-Protocol-Min` and `Dayflow-Sync-Protocol-Max`.
 paths:
   /health/live:
     get:
@@ -580,7 +585,7 @@ paths:
         '429':
           $ref: '#/components/responses/RateLimited'
         '503':
-          $ref: '#/components/responses/GoogleUnavailable'
+          $ref: '#/components/responses/DeletionUnavailable'
         default:
           $ref: '#/components/responses/UnexpectedError'
     delete:
@@ -597,8 +602,109 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '429':
           $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/AccountBusy'
         default:
           $ref: '#/components/responses/UnexpectedError'
+  /v1/sync/push:
+    post:
+      operationId: syncPush
+      tags: [sync]
+      summary: Push a batch of local changes
+      description: >-
+        Applies one frozen batch in one transaction under the account lock, with one savepoint per
+        operation or group, so one failing operation never undoes the others. Every change that
+        writes shares the commit revision `last_revision + 1`; a batch that writes nothing uses no
+        revision. A replay with the same `Idempotency-Key` and body returns the stored response
+        byte for byte without writing. Unknown entities, kinds, columns or values, including
+        `restore`, are answered per operation as `rejected`/`invalid`. The body is limited to
+        16 MiB, and the request schema limits the top-level changes to 10,000 and the members of
+        each group to 10,000; within protocol 1 neither limit is ever lowered. Duplicate `opId`
+        or `groupId` values are 400 `invalid`.
+        After the idempotency lookup, so that a stored batch always replays: a group with more
+        members than the server's group limit (10,000) or an `intent` over 64 KiB is answered
+        `rejected` `invalid` with `errors` code `too_large` on the group's request path
+        (`changes[i].changes` or `changes[i].intent`) and the rest of the batch is processed; when
+        the counted changes (top-level operations plus the members of groups within the group
+        limits) exceed the server's measured limit (currently 400, read from `maxChanges`), the
+        answer is 413 `batch_too_large` with `maxChanges`, except that a batch of exactly one
+        top-level change (one operation or one group) is never `batch_too_large`; a batch whose
+        work exceeds the server's budget is rolled back and answered 413 `batch_too_complex` with
+        `processedChanges`, but never before 400 changes, counting group members, have been
+        evaluated, so `processedChanges` is at least 400. The `deviceId` must be the session's
+        installation ID.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: Dayflow-Sync-Protocol
+          in: header
+          required: true
+          description: >-
+            The client's sync protocol version. Below the supported minimum the answer is 426
+            `client_upgrade_required`; above the maximum it is 400 `unsupported_protocol`;
+            missing or not an integer it is 400 `invalid`.
+          schema:
+            type: integer
+        - name: Dayflow-Data-Generation
+          in: header
+          required: true
+          description: The device's data generation. Any other value than the account's is 409 `resetRequired`.
+          schema:
+            type: integer
+            minimum: 1
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Equal to the body's `batchId`.
+          schema:
+            $ref: '#/components/schemas/SyncToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncPushRequest'
+            examples:
+              request:
+                summary: An update, a generated create, a null-base delete and a series group
+                externalValue: ../examples/sync-push-request.json
+      responses:
+        '200':
+          description: >-
+            One result per change, in request order. `revision` is the account's `last_revision`
+            after the batch.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Dayflow-Sync-Protocol-Min:
+              $ref: '#/components/headers/SyncProtocolMin'
+            Dayflow-Sync-Protocol-Max:
+              $ref: '#/components/headers/SyncProtocolMax'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncPushResponse'
+              examples:
+                response:
+                  summary: Every operation status and an applied group
+                  externalValue: ../examples/sync-push-response.json
+        '400':
+          $ref: '#/components/responses/SyncInvalid'
+        '401':
+          $ref: '#/components/responses/SyncUnauthorized'
+        '409':
+          $ref: '#/components/responses/SyncResetRequired'
+        '413':
+          $ref: '#/components/responses/SyncPayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/SyncUnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/SyncIdempotencyMismatch'
+        '426':
+          $ref: '#/components/responses/SyncUpgradeRequired'
+        '503':
+          $ref: '#/components/responses/SyncBusy'
+        default:
+          $ref: '#/components/responses/SyncUnexpectedError'
 components:
   securitySchemes:
     cancellationAuth:
@@ -833,6 +939,197 @@ components:
             internal:
               summary: An unexpected server error
               externalValue: ../examples/problems/internal-error.json
+    DeletionUnavailable:
+      description: >-
+        `google_unavailable` when Google verification is unavailable, or `sync_busy` with
+        `Retry-After` when a sync push holds the account for too long.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    AccountBusy:
+      description: >-
+        `sync_busy` when a sync push holds the account for too long. Retry after `Retry-After` seconds.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfterRequired'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    SyncInvalid:
+      description: >-
+        `invalid` for a malformed envelope, a missing or non-integer protocol header, a `deviceId`
+        other than the session's installation or an `Idempotency-Key` other than `batchId`;
+        `unsupported_protocol` for a protocol above the supported maximum. Nothing is written.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Dayflow-Sync-Protocol-Min:
+          $ref: '#/components/headers/SyncProtocolMin'
+        Dayflow-Sync-Protocol-Max:
+          $ref: '#/components/headers/SyncProtocolMax'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            unsupportedProtocol:
+              externalValue: ../examples/sync-push-unsupported-protocol.json
+    SyncUnauthorized:
+      description: >-
+        `session_revoked` for a missing, invalid, expired or revoked bearer credential (also after
+        purge), or `account_deleted` during the deletion grace period.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Dayflow-Sync-Protocol-Min:
+          $ref: '#/components/headers/SyncProtocolMin'
+        Dayflow-Sync-Protocol-Max:
+          $ref: '#/components/headers/SyncProtocolMax'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    SyncResetRequired:
+      description: >-
+        `resetRequired` when `Dayflow-Data-Generation` differs from the account's, the cursor is
+        below the retention horizon or above the account's revision, or the batch's idempotency
+        record is past retention. Carries `dataGeneration` and `accountId`. Resynchronize fully.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Dayflow-Sync-Protocol-Min:
+          $ref: '#/components/headers/SyncProtocolMin'
+        Dayflow-Sync-Protocol-Max:
+          $ref: '#/components/headers/SyncProtocolMax'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            resetRequired:
+              externalValue: ../examples/sync-push-reset-required.json
+    SyncPayloadTooLarge:
+      description: >-
+        Nothing was committed. `payload_too_large` when the body exceeds 16 MiB (the client cuts
+        batches by bytes too). After the idempotency lookup: `batch_too_large` when the batch has
+        two or more top-level changes and more changes, counting group members, than `maxChanges`
+        (currently 400 and, within protocol 1, never below 400; a batch of one operation or one
+        group is exempt), and `batch_too_complex` when its work exceeded the server's budget after
+        `processedChanges` changes (never before 400 evaluated changes, so `processedChanges` is
+        at least 400). Rebatch at local transaction boundaries under a new `batchId`.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Dayflow-Sync-Protocol-Min:
+          $ref: '#/components/headers/SyncProtocolMin'
+        Dayflow-Sync-Protocol-Max:
+          $ref: '#/components/headers/SyncProtocolMax'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            batchTooLarge:
+              externalValue: ../examples/sync-push-batch-too-large.json
+            batchTooComplex:
+              externalValue: ../examples/sync-push-batch-too-complex.json
+    SyncUnsupportedMediaType:
+      description: >-
+        `unsupported_media_type` for unsupported request encoding.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Dayflow-Sync-Protocol-Min:
+          $ref: '#/components/headers/SyncProtocolMin'
+        Dayflow-Sync-Protocol-Max:
+          $ref: '#/components/headers/SyncProtocolMax'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    SyncIdempotencyMismatch:
+      description: >-
+        `idempotency_mismatch` when this device already pushed another body with the same
+        `batchId`. A client bug; nothing is written.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Dayflow-Sync-Protocol-Min:
+          $ref: '#/components/headers/SyncProtocolMin'
+        Dayflow-Sync-Protocol-Max:
+          $ref: '#/components/headers/SyncProtocolMax'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            idempotencyMismatch:
+              externalValue: ../examples/sync-push-idempotency-mismatch.json
+    SyncUpgradeRequired:
+      description: >-
+        `client_upgrade_required` when the protocol is below the supported minimum. Keep the
+        outbox and show "Update Dayflow to sync".
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Dayflow-Sync-Protocol-Min:
+          $ref: '#/components/headers/SyncProtocolMin'
+        Dayflow-Sync-Protocol-Max:
+          $ref: '#/components/headers/SyncProtocolMax'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            upgradeRequired:
+              externalValue: ../examples/sync-push-upgrade-required.json
+    SyncBusy:
+      description: >-
+        `sync_busy`, retry the same batch after `Retry-After` seconds. `reason` is `busy` when the
+        transaction could not start in time, a lock or statement waited too long, or the outcome
+        could not be determined; `timeout` when the batch transaction ran out of time and a
+        follow-up lookup found no record, so nothing was committed. Other services answer
+        `sync_busy` without `reason`.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Dayflow-Sync-Protocol-Min:
+          $ref: '#/components/headers/SyncProtocolMin'
+        Dayflow-Sync-Protocol-Max:
+          $ref: '#/components/headers/SyncProtocolMax'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfterRequired'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            timeout:
+              externalValue: ../examples/sync-push-busy-timeout.json
+    SyncUnexpectedError:
+      description: >-
+        An unexpected error, reported as RFC 9457 problem details. The whole batch rolled back
+        and no idempotency record was stored; retry the same batch.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Dayflow-Sync-Protocol-Min:
+          $ref: '#/components/headers/SyncProtocolMin'
+        Dayflow-Sync-Protocol-Max:
+          $ref: '#/components/headers/SyncProtocolMax'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
   headers:
     RequestId:
       description: The request ID of this response, also written to the server logs.
@@ -843,6 +1140,26 @@ components:
         requestId:
           summary: A generated request ID
           externalValue: ../examples/headers/request-id.json
+    SyncProtocolMin:
+      description: The lowest `Dayflow-Sync-Protocol` the server supports, on every `/v1/sync` response.
+      required: true
+      schema:
+        $ref: '#/components/schemas/DecimalInteger'
+    SyncProtocolMax:
+      description: The highest `Dayflow-Sync-Protocol` the server supports, on every `/v1/sync` response.
+      required: true
+      schema:
+        $ref: '#/components/schemas/DecimalInteger'
+    RetryAfter:
+      description: Seconds to wait before retrying; present with `sync_busy`.
+      required: false
+      schema:
+        $ref: '#/components/schemas/DecimalInteger'
+    RetryAfterRequired:
+      description: Seconds to wait before retrying.
+      required: true
+      schema:
+        $ref: '#/components/schemas/DecimalInteger'
   schemas:
     Nonce:
       type: string
@@ -1105,7 +1422,11 @@ components:
         `not_ready` (503). Auth adds `invalid_code` (400), `invalid_credentials` and
         `session_revoked` (401), `registration_closed` (403) and `rate_limited` (429).
         `account_deleted` (401) means access is suspended. `identity_conflict` (409) blocks unsafe linking.
-        `google_unavailable` (503) means verification is unavailable. Codes are never reused. Clients ignore members they do not know.
+        `google_unavailable` (503) means verification is unavailable. Sync adds `unsupported_protocol` (400),
+        `resetRequired` (409, with `dataGeneration` and `accountId`), `idempotency_mismatch` (422),
+        `client_upgrade_required` (426), `batch_too_large` (413, with `maxChanges`), `batch_too_complex`
+        (413, with `processedChanges`) and `sync_busy` (503, with `Retry-After`, and `reason` on push; also
+        on account deletion and its cancellation). Codes are never reused. Clients ignore members they do not know.
       required: [type, title, status, code, requestId]
       additionalProperties: false
       properties:
@@ -1141,6 +1462,36 @@ components:
           description: The invalid fields of a validation problem.
           items:
             $ref: '#/components/schemas/ProblemFieldError'
+        dataGeneration:
+          type: integer
+          minimum: 1
+          description: The account's current data generation (`resetRequired`).
+        accountId:
+          type: string
+          format: uuid
+          description: The authenticated account (`resetRequired`).
+        maxChanges:
+          type: integer
+          minimum: 1
+          description: >-
+            The most changes, counting group members, that one push batch of two or more top-level
+            changes may hold (`batch_too_large`); currently 400. Within protocol 1 it is never
+            below 400, so a non-group local transaction of at most 400 entries always fits. The
+            server may raise it; clients read it rather than assume a value.
+        processedChanges:
+          type: integer
+          minimum: 1
+          description: >-
+            The changes, counting group members, evaluated before the work budget ran out
+            (`batch_too_complex`). The budget never refuses before 400 evaluated changes, so this
+            is at least 400 and the prefix always holds at least one whole local transaction of
+            the Android size rule. Resend at most this many, cut at local transaction boundaries.
+        reason:
+          type: string
+          enum: [busy, timeout]
+          description: >-
+            Why a push answered `sync_busy`: `busy` (lock wait, transaction start or an undetermined
+            outcome) or `timeout` (the batch ran out of time and nothing was committed).
     ProblemFieldError:
       type: object
       description: One invalid field of a validation problem.
@@ -1155,3 +1506,338 @@ components:
           type: string
           pattern: '^[A-Za-z][A-Za-z0-9_]*$'
           description: A stable machine-readable reason, such as `too_long`.
+    DecimalInteger:
+      type: string
+      pattern: '^(0|[1-9][0-9]*)$'
+      description: A non-negative decimal integer as written in an HTTP header.
+    SyncToken:
+      type: string
+      minLength: 1
+      maxLength: 64
+      pattern: '^[A-Za-z0-9._:-]{1,64}$'
+      description: A client-chosen identifier of a device, batch, operation or group.
+    SyncRevision:
+      type: integer
+      minimum: 0
+      description: A per-account commit revision (64-bit).
+    SyncNullableRevision:
+      oneOf:
+        - $ref: '#/components/schemas/SyncRevision'
+        - type: 'null'
+    SyncEntity:
+      type: string
+      enum: [task, task_series, task_checklist_item, series_checklist_item, list, list_item, category, goal]
+      description: A synced entity. A new value needs a protocol bump.
+    SyncValues:
+      type: object
+      description: >-
+        Captured and create-only columns by name, in wire format: dates `YYYY-MM-DD`, instants
+        `YYYY-MM-DDTHH:mm:ss.sssZ`, `reminder_at` as wall-clock `YYYY-MM-DDTHH:mm`, times `HH:mm`,
+        amounts in integer hundredths.
+    SyncPushRequest:
+      type: object
+      additionalProperties: false
+      required: [deviceId, batchId, cursor, changes]
+      properties:
+        deviceId:
+          $ref: '#/components/schemas/SyncToken'
+        batchId:
+          $ref: '#/components/schemas/SyncToken'
+        cursor:
+          $ref: '#/components/schemas/SyncRevision'
+        changes:
+          type: array
+          minItems: 1
+          maxItems: 10000
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/SyncOperation'
+              - $ref: '#/components/schemas/SyncGroup'
+    SyncOperation:
+      type: object
+      additionalProperties: false
+      required: [opId, entity, kind, id]
+      description: >-
+        One change. `entity`, `kind` and the members of `fields`, `values` and `base` are checked
+        per operation: an unknown one is answered `rejected` with `invalid`, never 400.
+      properties:
+        opId:
+          $ref: '#/components/schemas/SyncToken'
+        entity:
+          type: string
+          minLength: 1
+          maxLength: 64
+        kind:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: '`create`, `update` or `delete` in protocol 1.'
+        id:
+          type: string
+          minLength: 1
+          maxLength: 64
+        baseRevision:
+          $ref: '#/components/schemas/SyncNullableRevision'
+        fields:
+          type: object
+          description: An update's changes by merge unit, each `{from, to}`; `schedule` may carry `dependent`.
+        values:
+          $ref: '#/components/schemas/SyncValues'
+        base:
+          type: object
+          description: The values the device last knew, for a create merged as an update or a null-base delete.
+        origin:
+          type: string
+          maxLength: 16
+          description: '`user`, `generated` or `seed`.'
+        untouched:
+          type: boolean
+          description: A generated create the user never changed.
+    SyncGroup:
+      type: object
+      additionalProperties: false
+      required: [groupId, intent, changes]
+      description: >-
+        Changes applied all-or-nothing. A group with more members than the server's group limit
+        (10,000), or whose `intent` serializes to more than 64 KiB, is answered `rejected`
+        `invalid` with `errors` `[{field: "changes[i].changes" or "changes[i].intent", code:
+        too_large}]`, where `changes[i]` is the group's path in the request; the rest of the batch
+        is processed. A group larger than `maxChanges` stays syncable: sent alone, as the only
+        top-level change of its batch, it is never `batch_too_large`.
+      properties:
+        groupId:
+          $ref: '#/components/schemas/SyncToken'
+        intent:
+          type: object
+          required: [kind]
+          description: >-
+            The device's intent, at most 64 KiB serialized. `kind` is one of `edit`, `content`,
+            `convert`, `schedule`, `completion`, `series` and `delete`, checked per group; `type`
+            is never read by the server.
+          properties:
+            kind:
+              type: string
+              minLength: 1
+              maxLength: 32
+            type:
+              type: string
+              maxLength: 64
+            chainRevision:
+              $ref: '#/components/schemas/SyncNullableRevision'
+            sourceTaskId:
+              type: string
+              minLength: 1
+              maxLength: 64
+        changes:
+          type: array
+          minItems: 1
+          maxItems: 10000
+          items:
+            $ref: '#/components/schemas/SyncOperation'
+    SyncPushResponse:
+      type: object
+      additionalProperties: false
+      required: [accountId, dataGeneration, revision, results]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        dataGeneration:
+          type: integer
+          minimum: 1
+        revision:
+          $ref: '#/components/schemas/SyncRevision'
+        results:
+          type: array
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/SyncOpResult'
+              - $ref: '#/components/schemas/SyncGroupResult'
+    SyncOpResult:
+      type: object
+      additionalProperties: false
+      required: [opId, status]
+      description: >-
+        Any unit in conflict makes the status `conflict` (with `revision` if another unit was
+        written); otherwise `adjusted`, `applied` when anything was written, else `noop`.
+        `field` and `server` name the first conflict, `conflicts` all of them.
+      properties:
+        opId:
+          $ref: '#/components/schemas/SyncToken'
+        status:
+          type: string
+          enum: [applied, noop, conflict, rejected, adjusted]
+        code:
+          $ref: '#/components/schemas/SyncCode'
+        revision:
+          $ref: '#/components/schemas/SyncRevision'
+        previousRevision:
+          $ref: '#/components/schemas/SyncNullableRevision'
+        field:
+          type: string
+        server:
+          description: The server's value of `field`.
+        conflicts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, server]
+            properties:
+              field:
+                type: string
+              server:
+                description: The server's value of `field`.
+        units:
+          type: object
+          additionalProperties:
+            type: string
+            enum: [applied, noop, conflict]
+        row:
+          $ref: '#/components/schemas/SyncRow'
+        current:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncRow'
+        tombstone:
+          type: object
+          additionalProperties: false
+          required: [reason, revision]
+          properties:
+            reason:
+              type: string
+              enum: [deleted, replaced]
+            revision:
+              $ref: '#/components/schemas/SyncRevision'
+            replacedBy:
+              type: string
+        existingId:
+          type: string
+        rule:
+          type: string
+        adjustments:
+          $ref: '#/components/schemas/SyncAdjustments'
+        errors:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ProblemFieldError'
+    SyncGroupResult:
+      type: object
+      additionalProperties: false
+      required: [groupId, status]
+      properties:
+        groupId:
+          $ref: '#/components/schemas/SyncToken'
+        status:
+          type: string
+          enum: [applied, adjusted, rejected]
+        code:
+          $ref: '#/components/schemas/SyncCode'
+        revision:
+          $ref: '#/components/schemas/SyncRevision'
+        rows:
+          type: array
+          description: The member rows the group wrote.
+          items:
+            type: object
+            additionalProperties: false
+            required: [entity, id, revision, previousRevision]
+            properties:
+              entity:
+                $ref: '#/components/schemas/SyncEntity'
+              id:
+                type: string
+              revision:
+                $ref: '#/components/schemas/SyncRevision'
+              previousRevision:
+                $ref: '#/components/schemas/SyncNullableRevision'
+              deleted:
+                type: boolean
+        current:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncRow'
+        chain:
+          type: array
+          description: The chain's pieces and their tasks, on every rejected `series` group.
+          items:
+            $ref: '#/components/schemas/SyncRow'
+        rule:
+          type: string
+        adjustments:
+          $ref: '#/components/schemas/SyncAdjustments'
+        errors:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ProblemFieldError'
+    SyncCode:
+      type: string
+      pattern: '^[A-Za-z][A-Za-z0-9_]*$'
+      description: >-
+        `field_conflict`, `deleted`, `changed`, `not_found`, `already_generated`,
+        `natural_key_conflict`, `series_ended`, `chain_changed`, `group_conflict`,
+        `invariant_conflict`, `invalid`, or an adjustment code.
+    SyncAdjustments:
+      type: array
+      description: >-
+        One entry per rewritten row. `field` and `value` name the rewritten column and its final
+        value: `category_id` (`category_replaced`), `goal_id` with null (`goal_deleted`), `name`
+        (`name_taken`) and `linked_task_id` (`link_taken`). A deleting device suppresses the notice
+        when `value` equals its own `replaced_by`.
+      items:
+        type: object
+        additionalProperties: false
+        required: [entity, id, code]
+        properties:
+          entity:
+            $ref: '#/components/schemas/SyncEntity'
+          id:
+            type: string
+          code:
+            type: string
+            enum: [category_replaced, goal_deleted, name_taken, link_taken]
+          field:
+            type: string
+            description: The rewritten column.
+          value:
+            description: The column's final value.
+            oneOf:
+              - type: string
+              - type: number
+              - type: boolean
+              - type: 'null'
+    SyncRow:
+      description: A live row with its values, or a tombstone.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [entity, id, revision, values]
+          properties:
+            entity:
+              $ref: '#/components/schemas/SyncEntity'
+            id:
+              type: string
+            revision:
+              $ref: '#/components/schemas/SyncRevision'
+            values:
+              $ref: '#/components/schemas/SyncValues'
+        - type: object
+          additionalProperties: false
+          required: [entity, id, revision, deleted, reason]
+          properties:
+            entity:
+              $ref: '#/components/schemas/SyncEntity'
+            id:
+              type: string
+            revision:
+              $ref: '#/components/schemas/SyncRevision'
+            deleted:
+              type: boolean
+              const: true
+            reason:
+              type: string
+              enum: [deleted, replaced]
+            replacedBy:
+              type: string

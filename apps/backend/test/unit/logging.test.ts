@@ -23,6 +23,23 @@ describe('logger redaction', () => {
     assert.ok(!JSON.stringify(line).includes('value-of-'));
   });
 
+  test('V3-07: planner values, intents and results are redacted at the top level and one level deep', () => {
+    const syncKeys = ['values', 'fields', 'base', 'row', 'rows', 'current', 'chain', 'intent', 'server', 'conflicts', 'changes'];
+    for (const key of syncKeys) assert.ok((REDACTED_KEYS as readonly string[]).includes(key), `${key} is not redacted`);
+    const { logger, lines, text } = memoryLogger();
+    const sample = { title: 'Private task title', notes: 'Private notes' };
+    logger.info(
+      Object.fromEntries([...syncKeys.map((key) => [key, sample]), ['batch', Object.fromEntries(syncKeys.map((key) => [key, [sample]]))]]),
+      'push finished',
+    );
+    const [line] = lines();
+    for (const key of syncKeys) {
+      assert.equal(line?.[key], REDACTED, key);
+      assert.equal((line?.['batch'] as Record<string, unknown>)[key], REDACTED, `batch.${key}`);
+    }
+    assert.ok(!text().includes('Private'), 'a planner value was logged');
+  });
+
   test('masks e-mail addresses and PostgreSQL credentials anywhere in a line', () => {
     const { logger, text } = memoryLogger();
     logger.warn(

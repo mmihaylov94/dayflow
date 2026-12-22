@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
+import { CONFIG_DEFAULTS } from '../../src/config/config.js';
 import { BACKEND_ROOT } from '../support/app.js';
 
 const lines = readFileSync(path.join(BACKEND_ROOT, '.env.example'), 'utf8').split(/\r?\n/);
@@ -39,6 +40,15 @@ test('no other line holds a connection URL or a server address', () => {
   const addresses = lines.join('\n').match(/\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b/g) ?? [];
   // The loopback default and the Android emulator's alias for it; never a server address.
   assert.deepEqual([...new Set(addresses)].sort(), ['10.0.2.2', '127.0.0.1']);
+});
+
+test('the sync retention placeholder is the production default', () => {
+  assert.equal(value('SYNC_RETENTION_DAYS'), '180');
+});
+
+test('the sync transaction timeout and work budget placeholders are the defaults', () => {
+  assert.equal(value('SYNC_TRANSACTION_TIMEOUT_MS'), CONFIG_DEFAULTS.SYNC_TRANSACTION_TIMEOUT_MS);
+  assert.equal(value('SYNC_MAX_BATCH_WORK'), CONFIG_DEFAULTS.SYNC_MAX_BATCH_WORK);
 });
 
 test('Google sign-in is opt-in and needs only the public Web client ID', () => {

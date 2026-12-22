@@ -5,7 +5,9 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Clock } from '../common/clock.js';
 import { ProblemException } from '../common/problem.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { ACCOUNT_TRANSACTION } from '../database/account-lock.js';
 import { PRISMA_CLIENT } from '../database/prisma.js';
+import { isLockTimeout } from '../database/savepoint.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { MailService, type Purpose } from '../mail/mail.service.js';
 import { Challenges } from './challenges.js';
@@ -15,6 +17,12 @@ import { GoogleService } from './google.js';
 import { RegistrationPolicy } from './registration-policy.js';
 import { Sessions } from './sessions.js';
 import { keyedDigest, lockEmail, lockSubject, MINUTE, takeAttempt, type Tx } from './storage.js';
+
+/** A deletion or cancellation that waited too long behind a sync push (plan §2.2). */
+function syncBusy(error: unknown): never {
+  if (isLockTimeout(error)) throw new ProblemException('sync_busy', undefined, undefined, { headers: { 'Retry-After': '5' } });
+  throw error;
+}
 
 @Injectable()
 export class AuthService {
@@ -249,7 +257,7 @@ export class AuthService {
       await this.challenges.invalidateRecoveryCodes(tx, email);
       await this.sessions.beginDeletion(tx, accountId);
       return null;
-    });
+    }, ACCOUNT_TRANSACTION).catch(syncBusy);
     if (rejected) {
       if (rejected.proof === 'locked') this.mail.send(rejected.email, 'deletion', null);
       throw new ProblemException(rejected.proof === 'password' ? 'invalid_credentials' : 'invalid_code');
@@ -257,7 +265,7 @@ export class AuthService {
   }
 
   cancelDeletion(authorization?: string): Promise<void> {
-    return this.prisma.$transaction((tx) => this.sessions.cancelDeletion(tx, authorization));
+    return this.prisma.$transaction((tx) => this.sessions.cancelDeletion(tx, authorization), ACCOUNT_TRANSACTION).catch(syncBusy);
   }
 
   async changePassword({ currentPassword, newPassword }: ChangePassword, authorization?: string): Promise<void> {

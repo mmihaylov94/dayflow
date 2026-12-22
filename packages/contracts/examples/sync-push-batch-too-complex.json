@@ -1,0 +1,9 @@
+{
+  "type": "about:blank",
+  "title": "Payload Too Large",
+  "status": 413,
+  "code": "batch_too_complex",
+  "detail": "The batch needs too much work.",
+  "requestId": "8e3a5c7d-9f1b-4d2c-8e6a-2b4d6f8a0c3e",
+  "processedChanges": 1250
+}

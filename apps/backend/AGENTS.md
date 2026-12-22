@@ -8,10 +8,11 @@ The single NestJS 12 deployable (P-57), ESM only, built with TypeScript 7 `tsc` 
 
 - `src/auth` owns registration, Google verification, linking, account reads, device sessions, password recovery, deletion and limits. See [OAuth configuration and purge](../../docs/GOOGLE_SETUP.md). Keep Google proofs purpose-bound and use the same canonical email lock across providers. Preserve the shared verification budget and [Google attempt binding](../../docs/AUTHENTICATION.md#third-party-mailbox-proof). Never log handles or claims. Read [AUTHENTICATION](../../docs/AUTHENTICATION.md). Inject the scoped Prisma client for HTTP integration tests. Never use public for an external test.
 - `src/mail` dispatches after commit. Never log SMTP errors, recipients, bodies or credentials. Override MailService and Clock in tests.
-- `src/config`: environment variables validated with zod at startup; an invalid or missing value stops the process and names only the variable (`DATABASE_URL`, `HOST`, `PORT`, `LOG_LEVEL`, `READINESS_TIMEOUT_MS`; placeholders in `.env.example`).
+- `src/config`: environment variables validated with zod at startup; an invalid or missing value stops the process and names only the variable (`DATABASE_URL`, `HOST`, `PORT`, `LOG_LEVEL`, `READINESS_TIMEOUT_MS`, `SYNC_RETENTION_DAYS`, `SYNC_TRANSACTION_TIMEOUT_MS`, `SYNC_MAX_BATCH_WORK`; placeholders in `.env.example`). `SYNC_TRANSACTION_TIMEOUT_MS` (1000 to 60000, default 60000; the cap is the 60 s basis of the measured limits) is the push transaction's timeout and `SYNC_MAX_BATCH_WORK` (1 to 999999999, default 40,000) its work budget ([push limits](../../docs/SYNC_PROTOCOL.md#push-limits-and-recovery)); never raise the timeout to make a batch fit. `syncCheckAfterImages` is test-only and never read from the environment.
 - `src/common`: the RFC 9457 problem filter and code catalogue, request IDs (`X-Request-Id`), JSON logging (pino, pino-http) with redaction.
 - `src/database`: one Prisma 7 client through `@prisma/adapter-pg`, created by a factory provider and injected with `@Inject(PRISMA_CLIENT)`.
-- `src/planner` owns the [planner domain](../../docs/DATA_MODEL.md#backend-planner-v3-06). Use the trusted account context and validate whole resulting groups. Keep historical links account-local and preserve untouched legacy values. No controller is exposed. `generate` also builds planner constants from the contracts catalog. `test` runs the JSON vectors and both integration modes exercise the same ordering on PostgreSQL.
+- `src/planner` owns the [planner domain](../../docs/DATA_MODEL.md#backend-planner-v3-06). Use the trusted account context and validate whole resulting groups. Keep historical links account-local and preserve untouched legacy values. No controller is exposed. `generate` also builds planner constants from the contracts catalog. `test` runs the JSON vectors and both integration modes exercise the same ordering on PostgreSQL. `Planner.apply` allocates its own revision under the account lock; inside sync use `applyIn` with the caller's transaction, lock and revision.
+- `src/sync` owns `POST /v1/sync/push` (V3-07, [as implemented](../../docs/SYNC_PROTOCOL.md#push-as-implemented-v3-07)): `protocol.ts` (headers and envelope limits), `merge.ts` (three-way merge by unit from the catalog), `wire.ts` (wire names and value formats), `operations.ts` (per-operation and group evaluation), `idempotency.ts` (canonical hash and expiry) and `push.service.ts` (the batch transaction). Take `lockAccount` (`src/database/account-lock.ts`) as the last lock of any flow that writes planner rows or changes an account, run each operation or group in `withSavepoint` (`src/database/savepoint.ts`), and never log planner values: the sync keys are in `REDACTED_KEYS`. Pull, snapshot and retention belong to V3-08.
 - `src/health`: `GET /health/live` and `GET /health/ready` (`SELECT 1` within `READINESS_TIMEOUT_MS`, else 503 `not_ready`).
 - `src/configure-app.ts`: the one setup function (logger, request IDs, `/v1` prefix, problem filter, shutdown hooks, the 404 fallback) used by `main.ts` and by every test that starts the app.
 - `prisma/`: `schema.prisma`, forward-only SQL migrations and `migrations/checksums.txt`; `prisma.config.ts` reads `DATABASE_URL` from the environment and loads no file.
@@ -29,6 +30,7 @@ Run `pnpm install --frozen-lockfile` at the repository root first (Kordrun `pnpm
 | `test` | `build`, then compiles the tests into `dist-test/` and runs the unit and contract tests with `node --test`. No database or Docker. |
 | `test:integration:external` | `node scripts/integration.ts external`: the integration suite against the `dayflow_test` database on the external server (`TEST_DATABASE_URL`). No Docker. Kordrun `backend-test-integration`. |
 | `test:integration:container` | `node scripts/integration.ts container`: the same suite plus the production-layout tests (`container-public.test.ts`) and the cleanup-guard scenarios (`container-safety.test.ts`) against a Testcontainers PostgreSQL 18 (`test/support/postgres.ts`). **Needs Docker**; CI runs it in "Backend integration tests". |
+| `bench:sync` | `node scripts/integration.ts external --suite bench`: the sync push benchmark (`test/benchmark/sync-push.bench.ts`), external mode only, against `dayflow_test` with the integration safeguards; see [Sync push benchmark](#sync-push-benchmark). Takes the shared integration lock; never run it beside another integration run. |
 | `db:migrate` | `prisma migrate deploy` with `node --env-file-if-exists=.env`: `DATABASE_URL` comes from the environment, else from `.env`. |
 | `db:status` | `prisma migrate status`, with `DATABASE_URL` as for `db:migrate`. |
 | `db:check` | `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`: exit 0 when the database matches `schema.prisma`, 2 on drift. No shadow database. |
@@ -85,6 +87,18 @@ Two explicit modes run one suite, `defineDatabaseSuite` in `test/integration/sui
 "C:\Program Files\PostgreSQL\18\bin\psql.exe" -h <host> -p 5432 -U dayflow_test -d dayflow_test -c "DROP TABLE IF EXISTS public.accounts, public._prisma_migrations CASCADE"
 ```
 
+## Sync push benchmark
+
+`pnpm run bench:sync` measures `POST /v1/sync/push` over HTTP on the local PostgreSQL 18 test database (V3-07 F002, D-173). It uses the external integration lifecycle (`test/support/external-run.ts`): the same identity checks and lock, one run schema in `dayflow_test`, dropped at the end, and `public` left empty. It never prints or stores a URL, host, port or credential, and it is never run against `dayflow` or any other database.
+
+- The app is the real `AppModule`, started twice: connected directly (timed runs) and through the counting TCP proxy (statements = Query + Execute messages, round trips = Query + Sync; unavailable when TLS is negotiated).
+- A template and a noise account are seeded with set-based SQL; every run clones the template into a fresh account and deletes it afterwards. The ladder is breadth-first, with 1 warm-up and `DAYFLOW_BENCH_RUNS` measured runs per size; a workload stops climbing after a failed warm-up or a run over 25 s. After any 503 or client abort (90 s) it checks that nothing was committed. Then 2, 3 and 4 concurrent pushes, W3 and W7, at N_max.
+- Output: `bench-<run id>.json` and `.md` in `DAYFLOW_BENCH_OUT`, else `dist-test/bench` (which `pnpm run test` wipes). Neither is tracked.
+- Settings: `DAYFLOW_BENCH_MAX_MINUTES` (90), `DAYFLOW_BENCH_RUNS` (5), `DAYFLOW_BENCH_SIZES` (`100,500,1000,2500,5000,10000`), `DAYFLOW_BENCH_MAX_SIZE` (no limit), `DAYFLOW_BENCH_WORKLOADS` (W1 to W11; the row-heavy W12, one title edit on each of `size` tasks with 1,000 checklist items, and W13, 10 chained edits on each of `size`/10 tasks with 10,000 items, run only when named, and never in the smoke), `DAYFLOW_BENCH_ITEMS` (checklist items per task of W12 and W13, 1 to 100000; defaults 1,000 and 10,000), `DAYFLOW_BENCH_CONCURRENCY` (1; 0 skips the concurrency run), `DAYFLOW_BENCH_VIA` (`direct`: timed runs direct plus one proxied run per workload and size for the counts; `proxy`; `both`), `DAYFLOW_BENCH_LATENCY` (200 `SELECT 1` per latency probe; 0 skips it), `DAYFLOW_BENCH_SUBXACT` (`0,64,500`, the subtransaction probe; `none` skips it), `DAYFLOW_BENCH_CONTROL` (`W2:50`, a control push before every workload that makes machine noise visible; `none` skips it), `DAYFLOW_BENCH_ANALYZE` (on; `0` keeps the planner statistics stale after an account is prepared, the stale-statistics case), `DAYFLOW_BENCH_STATEMENTS` (off; `1` times every statement shape in the proxy, SQL text only, and reports the top shapes by server time), `DAYFLOW_BENCH_EXPLAIN` (off; `1` also runs EXPLAIN (ANALYZE, BUFFERS) on the costliest data statements in rolled-back transactions, with literals redacted; implies `DAYFLOW_BENCH_STATEMENTS`).
+- Run it on a quiet machine: timings under load are not comparable (the control push shows it). The limits were measured on the owner's laptop; measure again on the EC2 deployment (D-182). Timing never becomes a CI assertion; both integration modes run only the deterministic smoke (`test/integration/sync-bench-smoke.ts`).
+
+**After-image check (test-only).** Push applies each kept savepoint's after-images to its batch state instead of re-reading the rows. `testConfig()` sets `syncCheckAfterImages`, so every test app re-reads each written entry and fails the push if it differs from the after-image (the error names entity, ID and field names, never values). Production never enables it and the benchmark turns it off.
+
 ## Databases
 
 The external server holds exactly two databases, each owned by a role of the same name with no SUPERUSER, CREATEDB or CREATEROLE: `dayflow` (persistent development) and `dayflow_test` (integration tests only). `DATABASE_URL` names `dayflow`, `TEST_DATABASE_URL` names `dayflow_test`; both live only in the git-ignored `apps/backend/.env` of the main checkout (placeholders in `.env.example`). See [Mailpit](../../docs/MAILPIT.md) for the required authentication and SMTP settings. Run `pnpm run mail:probe` only with the capture tunnel active after building. Test mail stays isolated.
@@ -92,6 +106,31 @@ The external server holds exactly two databases, each owned by a role of the sam
 **V3-05 cutover requires downtime.** Before applying `20261219180000_google_deletion` or `20261219210000_google_mailbox`, stop incoming traffic, drain in-flight requests and stop all backend processes and other database writers. Disable automatic restarts of old builds. Keep them stopped throughout migration and validation. The migration copies password addresses into `accounts.email` once. A V3-04 writer can create accounts without a canonical email or issue sessions during deletion. The mailbox migration adds nullable attempt fields to `email_challenges`. An older writer can bypass mailbox proof or replace a code without clearing the binding. Never run mixed versions or roll back to the old executable after migration. If any step fails, keep traffic closed and resolve the failure with a forward fix.
 
 **V3-06.** `20261220010000_planner` adds empty planner relations only. It follows both V3-05 migrations. The cutover requirements above still apply when catching up from an older database. Prisma drift checks alone cannot verify column collation and SQL checks. Keep the full integration comparison as a release gate.
+
+**V3-07.** `20261220120000_sync_push` adds `account_sync` and `sync_processed_ops` and backfills one `account_sync` row per account; it changes no existing table. Apply it after `20261220010000_planner` (V3-06), which `db:migrate` does in order when catching up; the V3-05 cutover rule above still applies to a database older than V3-05. No other downtime is needed, because V3-06 has no planner writer that could move a revision during the backfill. After the merge, follow the procedure below: run `db:status` first and confirm it names the `dayflow` database on the external server and lists only the expected pending migrations; then `db:migrate`, a second `db:migrate`, `db:status` and `db:check`. Then confirm in a trusted SQL client, read-only, that `_prisma_migrations` lists `20261220120000_sync_push` as finished, that both tables exist, and that both of these counts are 0:
+
+```sql
+SELECT count(*) AS accounts_without_sync_row
+FROM accounts a LEFT JOIN account_sync s ON s.account_id = a.id
+WHERE s.account_id IS NULL;
+
+SELECT count(*) AS accounts_behind_planner
+FROM account_sync s
+WHERE s.last_revision < GREATEST(0,
+  (SELECT max(revision) FROM categories WHERE account_id = s.account_id),
+  (SELECT max(revision) FROM goals WHERE account_id = s.account_id),
+  (SELECT max(revision) FROM task_series WHERE account_id = s.account_id),
+  (SELECT max(revision) FROM tasks WHERE account_id = s.account_id),
+  (SELECT max(revision) FROM task_checklist_items WHERE account_id = s.account_id),
+  (SELECT max(revision) FROM series_checklist_items WHERE account_id = s.account_id),
+  (SELECT max(revision) FROM lists WHERE account_id = s.account_id),
+  (SELECT max(revision) FROM list_items WHERE account_id = s.account_id),
+  (SELECT max(revision) FROM tombstones WHERE account_id = s.account_id));
+```
+
+A nonzero first count after the migration means it did not run as committed; investigate before starting the backend. Accounts created after the migration may lack a row until they are first locked, which is expected; run the first check right after migrating.
+
+**Persistent development deployment is deferred (D-182).** The owner deferred deploying to a persistent development database until the backend and PostgreSQL run together in Docker containers on EC2. Until then never reset the persistent `dayflow` database and never apply an unmerged migration to it; verification uses only the disposable `dayflow_test` database. The post-merge procedures in this section, including the V3-07 checks above, are for that deployment.
 
 **Development database after a migration merges** (Kordrun manual acceptance `dev-database-after-merge`). Never apply a migration from a task branch: before the merge, the evidence is the `dayflow_test` integration runs. After the merge, from the main checkout in Command Prompt:
 

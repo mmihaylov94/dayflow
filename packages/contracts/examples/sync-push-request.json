@@ -1,0 +1,53 @@
+{
+  "deviceId": "3f1c2a7e-9b4d-4c61-8e2f-5a7d9c0b1e34",
+  "batchId": "b-7f3a91",
+  "cursor": 1290,
+  "changes": [
+    {
+      "opId": "o1",
+      "entity": "task",
+      "id": "6a0d9e52-1c3b-4f7a-9d2e-8b4c5f6a7d10",
+      "kind": "update",
+      "baseRevision": 1188,
+      "fields": { "title": { "from": "Gym", "to": "Gym 45m" } }
+    },
+    {
+      "opId": "o2",
+      "entity": "task",
+      "id": "5b0e8c3a-2d4f-5a6b-8c9d-0e1f2a3b4c5d",
+      "kind": "create",
+      "origin": "generated",
+      "untouched": true,
+      "values": {
+        "title": "Stretch",
+        "category_id": "fitness",
+        "series_id": "9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+        "occurrence_date": "2027-01-12",
+        "week_start": "2027-01-11",
+        "created_at": "2027-01-10T08:00:00.000Z"
+      }
+    },
+    {
+      "opId": "o3",
+      "entity": "task_checklist_item",
+      "id": "0a1b2c3d-4e5f-5a6b-9c8d-7e6f5a4b3c2d",
+      "kind": "delete",
+      "baseRevision": null,
+      "base": { "task_id": "5b0e8c3a-2d4f-5a6b-8c9d-0e1f2a3b4c5d", "title": "Warm up", "sort_key": "V" }
+    },
+    {
+      "groupId": "g1",
+      "intent": { "kind": "series", "type": "series_split", "chainRevision": 1200 },
+      "changes": [
+        {
+          "opId": "o4",
+          "entity": "task_series",
+          "id": "9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+          "kind": "update",
+          "baseRevision": 1200,
+          "fields": { "until_date": { "from": null, "to": "2027-01-31" } }
+        }
+      ]
+    }
+  ]
+}

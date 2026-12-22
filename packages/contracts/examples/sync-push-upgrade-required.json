@@ -1,0 +1,8 @@
+{
+  "type": "about:blank",
+  "title": "Upgrade Required",
+  "status": 426,
+  "code": "client_upgrade_required",
+  "detail": "Update Dayflow to sync.",
+  "requestId": "1e3a5c7e-9b0d-4f2a-8c4e-6a8c0e2a4c6e"
+}

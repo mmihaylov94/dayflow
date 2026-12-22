@@ -9,7 +9,7 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { after, before, describe, test, type TestContext } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 
 import { Client } from 'pg';
 
@@ -19,7 +19,7 @@ import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { BACKEND_ROOT, memoryLogger, type RunningApp, startApp, testConfig } from '../support/app.js';
 import { type Catalog, diffCatalogs, migrationTable, readCatalog } from '../support/catalog.js';
 import { loadContract } from '../support/contract.js';
-import { createRunClient, type OpenSession, openSession, prismaCommand, startTcpProxy, type TcpProxy } from '../support/database-session.js';
+import { createRunClient, startTcpProxy, type TcpProxy } from '../support/database-session.js';
 import {
   assertPublicEmpty,
   type DatabaseTarget,
@@ -32,12 +32,15 @@ import {
   runSchema,
   schemaDependents,
   schemaIdentifier,
-  schemaUrl,
-  withRedaction,
 } from '../support/database-target.js';
+import { createDatabaseRun } from '../support/external-run.js';
 import { addPlannerProperties } from '../support/planner-schema.js';
 import { runAuthScenarios } from './auth-scenarios.js';
 import { runGoogleScenarios } from './google-scenarios.js';
+import { runSyncBenchSmoke } from './sync-bench-smoke.js';
+import { runSyncConcurrencyScenarios } from './sync-concurrency.js';
+import { runSyncInfrastructureScenarios } from './sync-infrastructure.js';
+import { runSyncScenarios } from './sync-scenarios.js';
 
 const SCHEMA_FILE = 'prisma/schema.prisma';
 const DRIFT_CHECK = ['migrate', 'diff', '--from-config-datasource', '--to-schema', SCHEMA_FILE, '--exit-code'];
@@ -84,6 +87,8 @@ const MUTATIONS: Mutation[] = [
       ALTER TABLE ${schema}.list_items DROP CONSTRAINT list_items_account_id_fkey;
       ALTER TABLE ${schema}.goals DROP CONSTRAINT goals_account_id_fkey;
       ALTER TABLE ${schema}.tombstones DROP CONSTRAINT tombstones_account_id_fkey;
+      ALTER TABLE ${schema}.account_sync DROP CONSTRAINT account_sync_account_id_fkey;
+      ALTER TABLE ${schema}.sync_processed_ops DROP CONSTRAINT sync_processed_ops_account_id_fkey;
       ALTER TABLE ${t} DROP CONSTRAINT accounts_pkey`,
     object: /constraint accounts_pkey |index accounts_pkey /,
     prismaDetects: true,
@@ -123,12 +128,12 @@ const MUTATIONS: Mutation[] = [
 
 export function defineDatabaseSuite(name: string, openTarget: () => Promise<DatabaseTarget>): void {
   describe(name, () => {
-    let target: DatabaseTarget | undefined;
-    let open: OpenSession | undefined;
     let prisma: PrismaClient | undefined;
     let running: RunningApp | undefined;
     let proxy: TcpProxy | undefined;
-    const runId = newRunId();
+    // The shared lifecycle (test/support/external-run.ts): lock session, recovery, cleanup in after().
+    const run = createDatabaseRun(openTarget);
+    const runId = run.runId;
     const migrated = runSchema(runId, 'm');
     const fresh = runSchema(runId, 'f');
     // A legitimate leftover: a generated run schema of another (interrupted) run.
@@ -139,71 +144,22 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
     const dependent = runSchema(runId, 'x21');
     const ownedInside = runSchema(runId, 'x22');
     const ownerOutside = runSchema(runId, 'x23');
-    const created = new Set<string>([migrated, fresh, leftover, kept, dependedOn, dependent, ownedInside, ownerOutside]);
+    const created = run.created;
+    for (const schema of [migrated, fresh, leftover, kept, dependedOn, dependent, ownedInside, ownerOutside]) created.add(schema);
     let migratedCatalog: Catalog | undefined;
 
-    const redact = (text: string): string => (target ? target.redact(text) : text);
+    const { redact, ready, prismaAt } = run;
     /** C1: every hook and test body runs through the redacting wrapper. */
-    const guarded = (body: () => Promise<void>) => () => withRedaction(redact, body);
-    const guardedTest = (body: (context: TestContext) => Promise<void>) => (context: TestContext) => withRedaction(redact, () => body(context));
-    const ready = (): { target: DatabaseTarget; open: OpenSession } => {
-      assert.ok(target && open, 'the suite did not start');
-      return { target, open };
-    };
-    const prismaAt = (schema: string, args: string[]) => {
-      const { target: t, open: o } = ready();
-      return prismaCommand(o.session, t, schemaUrl(t.url, schema), args);
-    };
+    const guarded = run.guarded;
+    const guardedTest = run.guardedTest;
+    // Closed in after() in reverse order: the app, then the proxy, then Prisma.
+    run.onClose('disconnect Prisma', async () => prisma?.$disconnect());
+    run.onClose('close the proxy', async () => proxy?.close());
+    run.onClose('close the app', async () => running?.close());
 
-    before(
-      guarded(async () => {
-        target = await openTarget();
-        open = await openSession(target);
-        await assertPublicEmpty(open.client);
-        const { dropped, skipped } = await recoverStaleSchemas(open.session);
-        if (dropped.length > 0) process.stderr.write(`Dropped ${dropped.length} leftover run schema(s) of an interrupted run.\n`);
-        if (skipped.length > 0) process.stderr.write(`Preserved dft_ schema(s) that are not run schemas: ${skipped.join(', ')}.\n`);
-      }),
-    );
+    before(guarded(() => run.start()));
 
-    after(
-      guarded(async () => {
-        const failures: string[] = [];
-        const attempt = async (what: string, body: () => Promise<unknown>): Promise<void> => {
-          try {
-            await body();
-          } catch (error) {
-            failures.push(`${what}: ${redact(error instanceof Error ? error.message : String(error))}`);
-          }
-        };
-        const [app, tcp, client, opened, started] = [running, proxy, prisma, open, target];
-        if (app) await attempt('close the app', () => app.close());
-        if (tcp) await attempt('close the proxy', () => tcp.close());
-        if (client) await attempt('disconnect Prisma', () => client.$disconnect());
-        if (opened) {
-          const session = opened.session;
-          // Fail closed: with anything in public, nothing is dropped and the schemas stay for inspection.
-          let publicEmpty = false;
-          await attempt('check public', async () => {
-            await assertPublicEmpty(session.connection);
-            publicEmpty = true;
-          });
-          // Repeated passes, so a schema that another one depends on is dropped after it.
-          if (publicEmpty) {
-            await attempt('drop the run schemas', () => dropTestSchemas(session, [...created]));
-            await attempt('verify cleanup', async () => {
-              await session.assertHeld();
-              await assertPublicEmpty(session.connection);
-              const remaining = await opened.client.query('SELECT 1 FROM pg_namespace WHERE nspname = ANY($1::text[])', [[...created]]);
-              assert.equal(remaining.rows.length, 0, 'a schema from this run remains');
-            });
-          }
-          await attempt('release the lock', () => opened.close());
-        }
-        if (started) await attempt('stop the target', () => started.close());
-        assert.deepEqual(failures, [], 'cleanup failed');
-      }),
-    );
+    after(guarded(() => run.finish()));
 
     test(
       'the integration lock is exclusive: a second session cannot take it while this run holds it',
@@ -548,6 +504,72 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
       );
     }
 
+    // V3-07: the account_sync backfill on a populated V3-06 schema (plan section 3).
+    test(
+      'a populated V3-06 upgrade backfills account_sync from the highest planner revision and keeps planner rows',
+      guarded(async () => {
+        const { target: t, open: o } = ready();
+        assert.ok(migratedCatalog, 'the migrated catalog was not read');
+        const upgrade = runSchema(runId, 'x34');
+        created.add(upgrade);
+        const name = schemaIdentifier(upgrade);
+        const baselines = [
+          '20261217000000_init',
+          '20261219113000_authentication',
+          '20261219180000_google_deletion',
+          '20261219210000_google_mailbox',
+          '20261220010000_planner',
+        ];
+        await o.session.assertHeld();
+        await o.client.query(`CREATE SCHEMA ${name}`);
+        try {
+          await o.client.query(`SET search_path = ${name}`);
+          for (const baseline of baselines) {
+            await o.client.query(readFileSync(path.join(BACKEND_ROOT, 'prisma', 'migrations', baseline, 'migration.sql'), 'utf8'));
+          }
+          await o.client.query(`
+            INSERT INTO accounts (email) VALUES ('rows@example.invalid'), ('tombstone@example.invalid'), ('empty@example.invalid');
+            INSERT INTO categories (account_id, id, name, name_key, icon, sort_key, created_at, origin_device_id, revision)
+              SELECT id, 'work_tasks', 'Work', 'work', 'work', 'A', now(), gen_random_uuid(), 7 FROM accounts WHERE email = 'rows@example.invalid';
+            INSERT INTO tasks (account_id, id, title, category_id, created_at, origin_device_id, revision)
+              SELECT id, 't1', 'Task', 'work_tasks', now(), gen_random_uuid(), 12 FROM accounts WHERE email = 'rows@example.invalid';
+            INSERT INTO tombstones (account_id, id, entity, reason, revision)
+              SELECT id, 'gone', 'tasks', 'deleted', 20 FROM accounts WHERE email = 'rows@example.invalid';
+            INSERT INTO tombstones (account_id, id, entity, reason, revision)
+              SELECT id, 'gone', 'tasks', 'deleted', 5 FROM accounts WHERE email = 'tombstone@example.invalid';
+          `);
+        } finally {
+          await o.client.query('RESET search_path');
+        }
+        const plannerRows = `SELECT row_to_json(r)::text AS j FROM ${name}.tasks r ORDER BY 1`;
+        const rowsBefore = (await o.client.query(plannerRows)).rows;
+        assert.equal(rowsBefore.length, 1);
+        for (const baseline of baselines) {
+          const resolve = await prismaAt(upgrade, ['migrate', 'resolve', '--applied', baseline]);
+          assert.equal(resolve.exitCode, 0, resolve.output);
+        }
+        const deploy = await prismaAt(upgrade, ['migrate', 'deploy']);
+        assert.equal(deploy.exitCode, 0, deploy.output);
+        assert.deepEqual((await o.client.query(plannerRows)).rows, rowsBefore, 'planner rows changed');
+        const sync = await o.client.query<{ email: string; last_revision: string; data_generation: number; pruned_through: string }>(
+          `SELECT a.email, s.last_revision::text, s.data_generation, s.pruned_through::text FROM ${name}.accounts a
+           JOIN ${name}.account_sync s ON s.account_id = a.id ORDER BY a.email`,
+        );
+        assert.deepEqual(sync.rows, [
+          { email: 'empty@example.invalid', last_revision: '0', data_generation: 1, pruned_through: '0' },
+          { email: 'rows@example.invalid', last_revision: '20', data_generation: 1, pruned_through: '0' },
+          { email: 'tombstone@example.invalid', last_revision: '5', data_generation: 1, pruned_through: '0' },
+        ]);
+        const missing = await o.client.query(
+          `SELECT 1 FROM ${name}.accounts a WHERE NOT EXISTS (SELECT 1 FROM ${name}.account_sync s WHERE s.account_id = a.id)`,
+        );
+        assert.equal(missing.rowCount, 0, 'an account has no account_sync row');
+        assert.equal((await o.client.query(`SELECT 1 FROM ${name}.sync_processed_ops`)).rowCount, 0);
+        assert.deepEqual(await migrationTable(t.url, upgrade), await migrationTable(t.url, migrated));
+        assert.deepEqual(diffCatalogs(migratedCatalog, await readCatalog(t.url, upgrade), 'migrated', 'upgraded'), []);
+      }),
+    );
+
     test(
       'the migrated and fresh schemas have no drift from schema.prisma',
       guarded(async () => {
@@ -651,6 +673,51 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
         await runAuthScenarios(t.url, migrated, context, redact);
         await o.session.assertHeld();
         await runGoogleScenarios(t.url, migrated, context, redact);
+        await o.session.assertHeld();
+        await assertPublicEmpty(o.client);
+      }),
+    );
+
+    test(
+      'sync infrastructure: savepoints, error shapes, lockAccount, commitRevision and Planner.apply revisions',
+      guarded(async () => {
+        const { open } = ready();
+        await open.session.assertHeld();
+        assert.ok(prisma);
+        await runSyncInfrastructureScenarios(prisma);
+        await open.session.assertHeld();
+        await assertPublicEmpty(open.client);
+      }),
+    );
+
+    test(
+      'POST /v1/sync/push through the Dayflow HTTP contract (conformance cases and coded scenarios)',
+      guardedTest(async (context) => {
+        const { target: t, open: o } = ready();
+        await o.session.assertHeld();
+        await runSyncScenarios(t.url, migrated, context, redact);
+        await o.session.assertHeld();
+        await assertPublicEmpty(o.client);
+      }),
+    );
+
+    test(
+      'sync benchmark workloads at N=20 are answered, expected, and replay byte for byte',
+      guardedTest(async (context) => {
+        const { target: t, open: o } = ready();
+        await o.session.assertHeld();
+        await runSyncBenchSmoke(t.url, migrated, context, redact);
+        await o.session.assertHeld();
+        await assertPublicEmpty(o.client);
+      }),
+    );
+
+    test(
+      'sync concurrency: the account lock orders push, Planner.apply, deletion, cancellation and purge',
+      guardedTest(async (context) => {
+        const { target: t, open: o } = ready();
+        await o.session.assertHeld();
+        await runSyncConcurrencyScenarios(t.url, migrated, context, redact);
         await o.session.assertHeld();
         await assertPublicEmpty(o.client);
       }),

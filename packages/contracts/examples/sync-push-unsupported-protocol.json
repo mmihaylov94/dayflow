@@ -1,0 +1,8 @@
+{
+  "type": "about:blank",
+  "title": "Bad Request",
+  "status": 400,
+  "code": "unsupported_protocol",
+  "detail": "This sync protocol version is not supported.",
+  "requestId": "5f7b9d1f-3a5c-4e7a-9b1d-3f5b7d9f1b3d"
+}

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 import { catalog } from '../../src/generated/planner-catalog.js';
 import { evaluate, progressHundredths } from '../../src/planner/domain.js';
-import type { Entity, Group, Row, State, Tombstone } from '../../src/planner/model.js';
+import { adjustment, ADJUSTMENT_FIELDS, type AdjustmentCode, type Entity, type Group, type Row, type State, type Tombstone } from '../../src/planner/model.js';
 import { between, compareOrder, validKey } from '../../src/planner/ordering.js';
 
 function fixture<T>(file: string): T {
@@ -94,6 +94,13 @@ for (const { area, name, before, group, expected } of cases) {
     if (expected.adjustment) {
       assert.ok(adjustments.some((a) => a.code === expected.adjustment), expected.adjustment);
     }
+    for (const a of adjustments) {
+      // Decision 9: every adjustment names the rewritten column and its final value in the evaluated state.
+      assert.equal(a.field, ADJUSTMENT_FIELDS[a.code], `${a.code}: field`);
+      const row = after[a.entity].find((r) => r.id === a.id);
+      assert.ok(row, `${a.code}: the adjusted row is in the after state`);
+      assert.equal(a.value, row[a.field] ?? null, `${a.code}: value`);
+    }
     if (expected.progress) {
       const goal = after.goals.find((r) => r.id === expected.progress?.id);
       assert.ok(goal);
@@ -101,6 +108,39 @@ for (const { area, name, before, group, expected } of cases) {
     }
   });
 }
+
+// V3-07 (F7): sync compares untouched generated creates with generated_through from before its
+// whole batch: a date for a series that existed then, null for one created in the batch.
+test('V3-07 · a batch-level generation cutoff replaces the group-level one', () => {
+  const example = cases.find((c) => c.name === 'Watermark precedes tombstone for untouched generated rows');
+  assert.ok(example);
+  const { group } = example;
+  const create = group.changes[0];
+  assert.ok(create?.generatedUntouched);
+  const seriesId = String(create.values?.['series_id']);
+  const occurrence = String(create.values?.['occurrence_date']);
+  const state = initialState({});
+  const series = state.task_series.find((r) => r.id === seriesId);
+  assert.ok(series && typeof series.generated_through === 'string' && occurrence <= series.generated_through);
+  const code = (result: ReturnType<typeof evaluate>) => (result.ok ? 'ok' : result.code);
+  const asked: string[] = [];
+
+  assert.equal(code(evaluate(state, group)), 'already_generated');
+  assert.equal(code(evaluate(state, group, { generationCutoff: (id) => { asked.push(id); return undefined; } })), 'already_generated');
+  assert.deepEqual(asked, [seriesId]);
+  assert.notEqual(code(evaluate(state, group, { generationCutoff: () => null })), 'already_generated');
+  const before = '2026-12-31';
+  assert.ok(before < occurrence);
+  assert.notEqual(code(evaluate(state, group, { generationCutoff: () => before })), 'already_generated');
+
+  // A later batch-start value wins over an earlier value in the evaluated state.
+  const earlier = structuredClone(state);
+  const piece = earlier.task_series.find((r) => r.id === seriesId);
+  assert.ok(piece);
+  piece.generated_through = before;
+  assert.notEqual(code(evaluate(earlier, group)), 'already_generated');
+  assert.equal(code(evaluate(earlier, group, { generationCutoff: () => occurrence })), 'already_generated');
+});
 
 type Bounds = { left: string | null; right: string | null };
 const order = fixture<{
@@ -142,4 +182,37 @@ test('P-78 · repeated insertion adjacent to either fixed neighbor', () => {
       else left = key;
     }
   }
+});
+
+test('F002 · adjustment() names the rewritten column and the final value for every code', () => {
+  const row = { id: 'r1', category_id: 'work_tasks', goal_id: null, linked_task_id: 't1', name: 'Work (2)' } as unknown as Row;
+  const expected: Record<AdjustmentCode, { field: string; value: unknown }> = {
+    category_replaced: { field: 'category_id', value: 'work_tasks' },
+    goal_deleted: { field: 'goal_id', value: null },
+    link_taken: { field: 'linked_task_id', value: 't1' },
+    name_taken: { field: 'name', value: 'Work (2)' },
+  };
+  for (const code of Object.keys(expected) as AdjustmentCode[]) {
+    assert.deepEqual(adjustment(code, 'tasks', row), { entity: 'tasks', id: 'r1', code, ...expected[code] });
+  }
+  // A missing column reads as null, the value a cleared link or goal has.
+  assert.equal(adjustment('link_taken', 'list_items', { id: 'r2' } as unknown as Row).value, null);
+});
+
+// F002 decision 9 (M17): the adjustment's value is the link the item keeps, which is null when it had none.
+test('F002 · link_taken names the kept link: null for an item that had none, its old link otherwise', () => {
+  const id = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const claim = (state: State) => evaluate(state, {
+    kind: 'edit', changes: [{ entity: 'list_items', id: id(12), action: 'update', values: { linked_task_id: id(1), checked_at: null } }],
+  } as unknown as Group);
+  const base = initialState({ list_items: [{ id: id(11), linked_task_id: id(1), checked_at: null }] });
+  const cleared = claim(base);
+  assert.ok(cleared.ok);
+  assert.deepEqual(cleared.adjustments, [{ entity: 'list_items', id: id(12), code: 'link_taken', field: 'linked_task_id', value: null }]);
+  assert.equal(cleared.after.list_items.find((r) => r.id === id(12))?.linked_task_id, null);
+
+  const kept = claim(initialState({ list_items: [{ id: id(11), linked_task_id: id(1), checked_at: null }, { id: id(12), linked_task_id: id(2), checked_at: null }] }));
+  assert.ok(kept.ok);
+  assert.deepEqual(kept.adjustments, [{ entity: 'list_items', id: id(12), code: 'link_taken', field: 'linked_task_id', value: id(2) }]);
+  assert.equal(kept.after.list_items.find((r) => r.id === id(12))?.linked_task_id, id(2));
 });
