@@ -47,6 +47,35 @@ export interface CategoryCache {
 
 type Condition = Record<string, unknown>;
 
+/**
+ * Which children of a changed task, series or list `load` reads (RH1, decision 009).
+ * - `all` (V3-06, the default and `Planner.apply`): every checklist item of every task, every
+ *   template item of every series and every item of every list that the group names.
+ * - `needed` (sync): only the families of the parents whose change a family rule can read
+ *   ({@link needsFamily}). Children the group names by ID are always read, and so are the list
+ *   items linked to a named task.
+ */
+export type ChildLoading = 'all' | 'needed';
+
+/**
+ * Whether a change to a task, series or list can affect a rule that reads its children
+ * (checkChildren and resolveLinks in domain.ts and references.ts):
+ * - C2 (a child's parent must be live): the parent is deleted;
+ * - C1 (task and template items only under `content_mode = 'checklist'`): `content_mode` is in
+ *   the values;
+ * - the completion rule (a `checked_by_completion` item needs a completed task): `completed_at` is
+ *   in the values (tasks only; the completion unit always carries it with `reopened_at`).
+ * A create never needs the family: a new ID has no stored children, and a create whose row already
+ * exists changes nothing. Every other column (title, notes, category, goal, dates, series link,
+ * reminder, priority, sort key, a list's name) is read by no rule that reads children; a list's
+ * `kind` (C3) is create-only.
+ */
+export function needsFamily(change: Group['changes'][number]): boolean {
+  if (change.action === 'delete') return true;
+  if (change.action !== 'update' || !change.values) return false;
+  return Object.hasOwn(change.values, 'content_mode') || (change.entity === 'tasks' && Object.hasOwn(change.values, 'completed_at'));
+}
+
 /** `{ field: { in: values } }`, or nothing for an empty list (F002 P3). */
 function within(field: string, values: readonly string[]): Condition[] {
   return values.length ? [{ [field]: { in: [...values] } }] : [];
@@ -59,9 +88,13 @@ function within(field: string, values: readonly string[]): Condition[] {
  * A query whose every condition has an empty IN-list is skipped (F002 P3); the
  * category catalog and category tombstones come from `cache` when it holds them.
  */
-export async function load(tx: Prisma.TransactionClient, account_id: string, { changes }: Group, cache: CategoryCache = {}): Promise<State> {
+export async function load(tx: Prisma.TransactionClient, account_id: string, { changes }: Group, cache: CategoryCache = {},
+  children: ChildLoading = 'all'): Promise<State> {
   const ids = (entity: Entity, deleted = false) => changes
     .filter(c => c.entity === entity && (!deleted || c.action === 'delete')).map(c => c.id);
+  // RH1: the parents whose whole family is read; with `all`, every named task and series.
+  const families = (entity: Entity) => changes
+    .filter(c => c.entity === entity && (children === 'all' || needsFamily(c))).map(c => c.id);
   const refs = (field: string) => strings(changes.map(c => c.values?.[field]));
   const taskIds = ids('tasks');
   const seriesIds = ids('task_series');
@@ -70,12 +103,12 @@ export async function load(tx: Prisma.TransactionClient, account_id: string, { c
   const find = async <T>(conditions: Condition[], query: (OR: Condition[]) => Promise<T[]>): Promise<T[]> =>
     conditions.length ? query(conditions) : [];
 
-  const items = await find([...within('id', ids('task_checklist_items')), ...within('task_id', taskIds)],
+  const items = await find([...within('id', ids('task_checklist_items')), ...within('task_id', families('tasks'))],
     OR => tx.taskChecklistItem.findMany({ where: { account_id, OR } }));
-  const templates = await find([...within('id', ids('series_checklist_items')), ...within('series_id', seriesIds)],
+  const templates = await find([...within('id', ids('series_checklist_items')), ...within('series_id', families('task_series'))],
     OR => tx.seriesChecklistItem.findMany({ where: { account_id, OR } }));
   const links = await find([
-    ...within('id', ids('list_items')), ...within('list_id', ids('lists')),
+    ...within('id', ids('list_items')), ...within('list_id', families('lists')),
     ...within('linked_task_id', strings([...taskIds, ...refs('linked_task_id')])),
   ], OR => tx.listItem.findMany({ where: { account_id, OR } }));
 

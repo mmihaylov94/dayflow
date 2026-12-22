@@ -573,7 +573,8 @@ export class Batch {
   private async apply(group: Group): Promise<{ ok: true; applied: Applied } | { ok: false; failure: DbFailure }> {
     const { tx, planner, context } = this.deps;
     const outcome = await withSavepoint(tx, this.savepoints++, async () => {
-      const applied = await planner.applyIn(tx, context, group, this.options);
+      // RH1: read a parent's children only when the change can affect a rule that reads them.
+      const applied = await planner.applyIn(tx, context, group, this.options, 'needed');
       return { keep: applied.result.ok && applied.written.length > 0, value: applied };
     });
     if (!outcome.ok) {

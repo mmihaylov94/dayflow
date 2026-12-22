@@ -7,7 +7,7 @@ import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import {
   evaluate, type Entity, type EvaluateOptions, type Group, type Result, type Row, type State, type Tombstone,
 } from './domain.js';
-import { type CategoryCache, image, load, toStorage, type StoredImage } from './load.js';
+import { type CategoryCache, type ChildLoading, image, load, toStorage, type StoredImage } from './load.js';
 
 /** Supplied by a trusted caller: the authenticated account and the writing installation. */
 export interface ApplyContext {
@@ -285,11 +285,17 @@ export class Planner {
     });
   }
 
-  /** Caller holds lockAccount. No transaction, no lock. Writes only when result.ok. */
-  async applyIn(tx: Tx, context: WriteContext, group: Group, options?: EvaluateOptions): Promise<Applied> {
+  /**
+   * Caller holds lockAccount. No transaction, no lock. Writes only when result.ok.
+   * `children` (RH1): `all`, the default and what {@link apply} uses, reads every child of every
+   * named task, series and list; sync passes `needed`, which reads a parent's children only when
+   * its change can affect a rule that reads them (load.ts `needsFamily`). Children that are not
+   * read are neither evaluated, written nor charged, and `result.current` then omits them.
+   */
+  async applyIn(tx: Tx, context: WriteContext, group: Group, options?: EvaluateOptions, children: ChildLoading = 'all'): Promise<Applied> {
     let cache = this.categories.get(tx);
     if (!cache) this.categories.set(tx, cache = {});
-    const before = await load(tx, context.accountId, group, cache);
+    const before = await load(tx, context.accountId, group, cache, children);
     const result = evaluate(before, group, options);
     let written: Written[] = [];
     if (result.ok) {

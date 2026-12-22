@@ -744,6 +744,171 @@ export async function runSyncScenarios(url: string, schema: string, context: Tes
       assert.equal(changed.cost - changed.written, same.cost - same.written, 'the same group loads the same rows');
     });
 
+    // RH1 (decisions 008 and 009): sync reads a parent's children only when its change can affect a rule that reads them. Every
+    // child-dependent invariant must still fire or apply correctly (syncCheckAfterImages is on in testConfig).
+    {
+      const STAMP = '2027-01-01T22:15:00.000Z';
+      const itemsOf = async (accountId: string, taskId: string) => ((await h.rows(accountId))['task_checklist_items'] ?? []).filter((r) => r['task_id'] === taskId);
+      const del = (opId: string, entity: string, rowId: string): Json => ({ opId, entity, id: rowId, kind: 'delete', baseRevision: SEED_REVISION });
+      const grp = (kind: string, changes: Json[], extra: Json = {}): Json => ({ groupId: 'g1', intent: { kind, type: `${kind}_rh1`, ...extra }, changes });
+      const upd = (opId: string, entity: string, rowId: string, fields: Json): Json => ({ opId, entity, id: rowId, kind: 'update', baseRevision: SEED_REVISION, fields });
+      const I6 = '10000000-0000-4000-8000-000000000006';
+      const LIST = '10000000-0000-4000-8000-000000000009';
+      const L11 = '10000000-0000-4000-8000-000000000011';
+      const L12 = '10000000-0000-4000-8000-000000000012';
+      const results = (reply: Reply, where: string) => ok(reply, where)['results'] as Json[];
+
+      await scenario('RH1 C1: a switch to notes mode with checklist items left is rejected and nothing is written; deleting the items in the group applies', async () => {
+        const accountId = await h.seedAccount();
+        const device = await h.addDevice(accountId, 'A');
+        const toNotes = (opId: string): Json => upd(opId, 'task', T2, { content: { from: { content_mode: 'checklist', notes: null }, to: { content_mode: 'notes', notes: null } } });
+        const rejected = results(await h.push(device, { cursor: SEED_REVISION, changes: [grp('content', [toNotes('m1')])] }), 'to notes');
+        matches(rejected, [{ groupId: 'g1', status: 'rejected', code: 'invariant_conflict', rule: 'C1' }], 'results');
+        assert.equal((await itemsOf(accountId, T2)).length, 1);
+        assert.equal((await h.state(accountId))?.lastRevision ?? SEED_REVISION, SEED_REVISION);
+        const applied = results(await h.push(device, { cursor: SEED_REVISION, changes: [grp('content', [toNotes('m1'), del('m2', 'task_checklist_item', I6)])] }), 'with the items');
+        matches(applied, [{ groupId: 'g1', status: 'applied' }], 'results');
+        assert.equal((await itemsOf(accountId, T2)).length, 0);
+      });
+
+      await scenario('RH1: a reopen that leaves checked_by_completion items checked is rejected; the completion group that unchecks them applies', async () => {
+        const done = '2027-01-04T10:00:00.000Z';
+        const accountId = await h.seedAccount({
+          tasks: [{ id: T2, completed_at: done }], task_checklist_items: [{ id: I6, checked_at: done, checked_by_completion: true }],
+        });
+        const device = await h.addDevice(accountId, 'A');
+        const reopen: Json = upd('m1', 'task', T2, { completion: { from: { completed_at: done, reopened_at: null }, to: { completed_at: null, reopened_at: '2027-01-05T09:00:00.000Z' } } });
+        const uncheck: Json = upd('m2', 'task_checklist_item', I6, { checked: { from: { checked_at: done, checked_by_completion: true }, to: { checked_at: null, checked_by_completion: false } } });
+        const rejected = results(await h.push(device, { cursor: SEED_REVISION, changes: [grp('completion', [reopen])] }), 'reopen alone');
+        matches(rejected, [{ groupId: 'g1', status: 'rejected' }], 'results');
+        assert.equal((await h.rows(accountId))['tasks']?.find((r) => r['id'] === T2)?.['completed_at'], done);
+        const applied = results(await h.push(device, { cursor: SEED_REVISION, changes: [grp('completion', [reopen, uncheck])] }), 'reopen with the items');
+        matches(applied, [{ groupId: 'g1', status: 'applied' }], 'results');
+        assert.equal((await itemsOf(accountId, T2))[0]?.['checked_at'], null);
+      });
+
+      await scenario('RH1 C2: a task delete without its items is rejected; the delete group with them applies and tombstones both', async () => {
+        const accountId = await h.seedAccount();
+        const device = await h.addDevice(accountId, 'A');
+        const alone = results(await h.push(device, { cursor: SEED_REVISION, changes: [grp('delete', [del('m1', 'task', T2)])] }), 'delete alone');
+        matches(alone, [{ groupId: 'g1', status: 'rejected' }], 'results');
+        assert.ok((await h.rows(accountId))['tasks']?.some((r) => r['id'] === T2), 'the task is still there');
+        const group = results(await h.push(device, { cursor: SEED_REVISION, changes: [grp('delete', [del('m1', 'task', T2), del('m2', 'task_checklist_item', I6)])] }), 'delete group');
+        matches(group, [{ groupId: 'g1', status: 'applied' }], 'results');
+        const tombstones = await h.tombstones(accountId);
+        assert.ok(tombstones.some((t) => t['id'] === T2) && tombstones.some((t) => t['id'] === I6));
+      });
+
+      await scenario('RH1: a list delete group with its items applies; the list alone is rejected', async () => {
+        const accountId = await h.seedAccount();
+        const device = await h.addDevice(accountId, 'A');
+        const alone = results(await h.push(device, { cursor: SEED_REVISION, changes: [grp('delete', [del('m1', 'list', LIST)])] }), 'list alone');
+        matches(alone, [{ groupId: 'g1', status: 'rejected' }], 'results');
+        assert.ok((await h.rows(accountId))['lists']?.some((r) => r['id'] === LIST));
+        const group = results(await h.push(device, { cursor: SEED_REVISION, changes: [grp('delete', [del('m1', 'list', LIST), del('m2', 'list_item', L11), del('m3', 'list_item', L12)])] }), 'list group');
+        matches(group, [{ groupId: 'g1', status: 'applied' }], 'results');
+        assert.ok(!(await h.rows(accountId))['list_items']?.some((r) => r['list_id'] === LIST));
+      });
+
+      await scenario('RH1: a series content_mode change keeps C1 for its template items', async () => {
+        const accountId = await h.seedAccount();
+        const device = await h.addDevice(accountId, 'A');
+        const toNotes = (opId: string): Json => upd(opId, 'task_series', S4, { series_content: { from: { content_mode: 'checklist', notes: null }, to: { content_mode: 'notes', notes: null } } });
+        const rejected = results(await h.push(device, { cursor: SEED_REVISION, changes: [grp('content', [toNotes('m1')])] }), 'series to notes');
+        matches(rejected, [{ groupId: 'g1', status: 'rejected', rule: 'C1' }], 'results');
+        const applied = results(await h.push(device, { cursor: SEED_REVISION, changes: [grp('content', [toNotes('m1'), del('m2', 'series_checklist_item', I7)])] }), 'with the template items');
+        matches(applied, [{ groupId: 'g1', status: 'applied' }], 'results');
+      });
+
+      await scenario('RH1: a subtask conversion group applies on a task whose checklist is not read', async () => {
+        const accountId = await h.seedAccount();
+        const device = await h.addDevice(accountId, 'A');
+        const created: Json = { opId: 'm1', entity: 'task', id: '10000000-0000-4000-8000-000000009001', kind: 'create', origin: 'user', values: {
+          title: 'Trip', category_id: 'work_tasks', priority: 'medium', reminder_at: null, goal_id: null, week_start: null, due_date: null, planned_time: null,
+          series_id: null, occurrence_date: null, content_mode: 'notes', notes: null, completed_at: null, reopened_at: null, created_at: '2027-01-05T08:00:00.000Z' } };
+        const reply = results(await h.push(device, { cursor: SEED_REVISION, changes: [grp('convert', [created, del('m2', 'task_checklist_item', I6)], { sourceTaskId: T2 })] }), 'convert');
+        matches(reply, [{ groupId: 'g1', status: 'applied' }], 'results');
+        assert.equal((await itemsOf(accountId, T2)).length, 0);
+      });
+
+      await scenario('RH1: item operations and a parent title edit in one batch both apply, and the other items are untouched', async () => {
+        const accountId = await h.seedAccount({ task_checklist_items: [{ id: '10000000-0000-4000-8000-000000009101', task_id: T2, title: 'Second', sort_key: 'w', created_at: STAMP }] });
+        const device = await h.addDevice(accountId, 'A');
+        const reply = results(await h.push(device, { cursor: SEED_REVISION, changes: [
+          upd('o1', 'task_checklist_item', I6, { title: { from: 'Step', to: 'Renamed step' } }), title('o2', T2, 'Confirm', 'Parent renamed'),
+          { opId: 'o3', entity: 'task_checklist_item', id: '10000000-0000-4000-8000-000000009102', kind: 'create', origin: 'user', values: {
+            task_id: T2, title: 'Third', sort_key: 'x', checked_at: null, checked_by_completion: false, source_list_id: null, source_item_id: null, created_at: STAMP } },
+        ] }), 'batch');
+        matches(reply, [{ opId: 'o1', status: 'applied' }, { opId: 'o2', status: 'applied' }, { opId: 'o3', status: 'applied' }], 'results');
+        const items = await itemsOf(accountId, T2);
+        assert.equal(items.length, 3);
+        assert.equal(items.find((r) => r['id'] === '10000000-0000-4000-8000-000000009101')?.['title'], 'Second');
+      });
+
+      await scenario('RH1 B: a whole-series delete still returns the family of an uncovered occurrence in current', async () => {
+        const occurrence = '10000000-0000-4000-8000-000000009201';
+        const item = '10000000-0000-4000-8000-000000009202';
+        const accountId = await h.seedAccount({
+          tasks: [{ id: occurrence, title: 'Occurrence', category_id: 'work_tasks', created_at: STAMP, content_mode: 'checklist', series_id: S4, occurrence_date: '2027-01-05', week_start: '2027-01-04', due_date: '2027-01-05', planned_time: '09:00' }],
+          task_checklist_items: [{ id: item, task_id: occurrence, title: 'Item', sort_key: 'v', created_at: STAMP }],
+        });
+        const device = await h.addDevice(accountId, 'A');
+        const reply = results(await h.push(device, { cursor: SEED_REVISION, changes: [grp('delete', [del('m1', 'task_series', S4), del('m2', 'series_checklist_item', I7)])] }), 'series delete');
+        matches(reply, [{ groupId: 'g1', status: 'rejected', code: 'changed', current: { $contains: [{ entity: 'task', id: occurrence }, { entity: 'task_checklist_item', id: item }] } }], 'results');
+      });
+
+      const manyItems = async (accountId: string, taskId: string, count: number, prefix: number) => {
+        const origin = randomUUID();
+        for (let from = 0; from < count; from += 1000) {
+          await h.prisma.taskChecklistItem.createMany({ data: Array.from({ length: Math.min(1000, count - from) }, (_, k) => ({
+            id: `60000000-0000-4000-8000-${String(prefix * 100_000 + from + k + 1).padStart(12, '0')}`, account_id: accountId, task_id: taskId, title: `Item ${from + k}`,
+            sort_key: `k${String(from + k).padStart(5, '0')}V`, checked_at: null, checked_by_completion: false, source_list_id: null, source_item_id: null,
+            created_at: new Date(STAMP), revision: BigInt(SEED_REVISION), origin_device_id: origin,
+          })) });
+        }
+      };
+
+      await scenario('RH1: a title edit on a task with 2,000 checklist items applies, leaves every item as it was, and its cost excludes the items', async () => {
+        const accountId = await h.seedAccount({ tasks: [{ id: T1, content_mode: 'checklist' }] });
+        await manyItems(accountId, T1, 2000, 1);
+        const device = await h.addDevice(accountId, 'A');
+        const reply = results(await h.push(device, { cursor: SEED_REVISION, changes: [title('o1', T1, 'Prepare', 'Edited with 2,000 items')] }), 'edit');
+        matches(reply, [{ opId: 'o1', status: 'applied' }], 'results');
+        const items = await itemsOf(accountId, T1);
+        assert.equal(items.length, 2000);
+        const touched = await h.prisma.taskChecklistItem.count({ where: { account_id: accountId, task_id: T1, revision: { not: BigInt(SEED_REVISION) } } });
+        assert.equal(touched, 0, 'no item was written');
+        // Applied.cost counts the rows loaded and written: 'needed' leaves the 2,000 items out, 'all' reads them.
+        const planner = h.app.get(Planner, { strict: false });
+        const cost = async (children: 'all' | 'needed') => {
+          let value = -1;
+          await h.prisma.$transaction(async (tx) => {
+            const group = { kind: 'edit', changes: [{ entity: 'tasks', id: T1, action: 'update', values: { title: `Cost ${children}` } }] } as never;
+            value = (await planner.applyIn(tx, { accountId, deviceId: randomUUID(), revision: BigInt(SEED_REVISION + 5) }, group, undefined, children)).cost;
+            throw new Error('rollback');
+          }).catch((error: unknown) => assert.equal((error as Error).message, 'rollback'));
+          return value;
+        };
+        const needed = await cost('needed');
+        const all = await cost('all');
+        assert.ok(needed < 100, `needed cost ${needed}`);
+        assert.ok(all >= 2000, `all cost ${all}`);
+      });
+
+      await scenario('RH1: 400 title edits across 20 tasks holding 20,000 checklist items are applied with no 413 and no 503', async () => {
+        const taskIds = Array.from({ length: 20 }, (_, n) => `61000000-0000-4000-8000-${String(n + 1).padStart(12, '0')}`);
+        const accountId = await h.seedAccount({ tasks: taskIds.map((taskId) => ({ id: taskId, title: 'Heavy 0', category_id: 'work_tasks', created_at: STAMP, content_mode: 'checklist' })) });
+        for (const [n, taskId] of taskIds.entries()) await manyItems(accountId, taskId, 1000, n + 10);
+        const device = await h.addDevice(accountId, 'A');
+        const changes = taskIds.flatMap((taskId, t) => Array.from({ length: 20 }, (_, n) => title(`t${t}e${n}`, taskId, `Heavy ${n}`, `Heavy ${n + 1}`)));
+        assert.equal(changes.length, 400);
+        const reply = await h.push(device, { cursor: SEED_REVISION, changes });
+        assert.equal(reply.status, 200, reply.text.slice(0, 300));
+        assert.ok((ok(reply, '400 edits')['results'] as Json[]).every((r) => r['status'] === 'applied'));
+        assert.equal(await h.prisma.taskChecklistItem.count({ where: { account_id: accountId, revision: { not: BigInt(SEED_REVISION) } } }), 0, 'no item was written');
+      });
+    }
+
     // The production budget (DEFAULT_MAX_BATCH_WORK, testConfig's default): a 400-change batch is never refused (review F1, F4).
     await scenario('F002 F1: 400 ordinary changes in an account with 120 categories and category tombstones are applied at the production budget, no 413', async () => {
       const stamp = '2027-01-01T22:15:00.000Z';

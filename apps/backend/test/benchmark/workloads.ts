@@ -1,5 +1,6 @@
 // The push benchmark workloads W1–W11 (plan 026 §A2 with the 028 changes: W7 sends the category
-// reassignments as group members, W10 has three variants). Each builds the `changes` of one
+// reassignments as group members, W10 has three variants), and the opt-in row-heavy W12 and W13
+// (RH1, decision 009). Each builds the `changes` of one
 // batch of about `size` changes (members count) from the template IDs in seed.ts; `prepare` runs
 // unmeasured SQL on the fresh clone first. No workload exceeds the protocol's 10,000 changes.
 import { randomUUID } from 'node:crypto';
@@ -414,5 +415,62 @@ export const WORKLOADS: readonly Workload[] = [
       return undefined;
     },
     build: ({ size }) => ({ changes: mixed(size) }),
+  },
+];
+
+/**
+ * Checklist items per task of the row-heavy workloads: DAYFLOW_BENCH_ITEMS, else `fallback`
+ * (W12 1,000, W13 10,000; D056 R1 and R2).
+ */
+export function rowHeavyItems(fallback: number, env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env['DAYFLOW_BENCH_ITEMS'];
+  if (raw === undefined || raw === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1 || value > 100_000) throw new Error('DAYFLOW_BENCH_ITEMS must be a whole number from 1 to 100000.');
+  return value;
+}
+
+/** Seeds `tasks` checklist-mode tasks `md5(prefix || t)` with `items` checklist items each (set-based). */
+async function heavyTasks(context: WorkloadContext, prefix: string, tasks: number, items: number): Promise<string[]> {
+  await insert(context, `INSERT INTO tasks (account_id, id, title, category_id, week_start, due_date, content_mode, created_at, origin_device_id, revision)
+    SELECT $1::uuid, md5($2 || t)::uuid::text, 'Heavy ' || t, 'work_tasks', DATE '2027-01-04', DATE '2027-01-05', 'checklist', '${CREATED_AT}', $3::uuid, ${BASE}
+    FROM generate_series(1, $4::int) t`, [prefix, ORIGIN, tasks]);
+  await insert(context, `INSERT INTO task_checklist_items (account_id, id, task_id, title, sort_key, created_at, origin_device_id, revision)
+    SELECT $1::uuid, md5($2 || t || '-' || k)::uuid::text, md5($2 || t)::uuid::text, 'Step ' || k, 'a' || k || 'z', '${CREATED_AT}', $3::uuid, ${BASE}
+    FROM generate_series(1, $4::int) t, generate_series(1, $5::int) k`, [prefix, ORIGIN, tasks, items]);
+  return Array.from({ length: tasks }, (_, t) => md5Uuid(`${prefix}${t + 1}`));
+}
+
+/** `per` chained title edits of task `t` (1-based): each from the previous edit's value, all on the stored base. */
+function chainedTitles(id: string, t: number, per: number): Json[] {
+  const edits: Json[] = [];
+  let from = `Heavy ${t}`;
+  for (let e = 1; e <= per; e++) {
+    const to = `Heavy ${t} edit ${e}`;
+    edits.push(update('task', id, { title: { from, to } }));
+    from = to;
+  }
+  return edits;
+}
+
+/**
+ * RH1 (decision 009): ordinary title edits on tasks with large checklists. Opt-in only: the bench
+ * runs them when DAYFLOW_BENCH_WORKLOADS names them, never by default, and the bench smoke never
+ * sees them (it iterates {@link WORKLOADS}). DAYFLOW_BENCH_ITEMS sets the items per task.
+ */
+export const ROW_HEAVY_WORKLOADS: readonly Workload[] = [
+  {
+    id: 'W12', title: 'title edits on `size` tasks with DAYFLOW_BENCH_ITEMS (1,000) checklist items each', expected: ['applied'],
+    prepare: async (context) => heavyTasks(context, 'w12-', context.size, rowHeavyItems(1_000)),
+    build: (_, prepared) => ({ changes: (prepared as string[]).map((id, t) => update('task', id, { title: { from: `Heavy ${t + 1}`, to: `Heavy ${t + 1} edited` } })) }),
+  },
+  {
+    id: 'W13', title: '10 chained title edits per task on `size`/10 tasks with DAYFLOW_BENCH_ITEMS (10,000) checklist items each', expected: ['applied'],
+    prepare: async (context) => heavyTasks(context, 'w13-', Math.max(1, Math.ceil(context.size / 10)), rowHeavyItems(10_000)),
+    build: ({ size }, prepared) => {
+      const tasks = prepared as string[];
+      const per = Math.max(1, Math.floor(size / tasks.length));
+      return { changes: tasks.flatMap((id, t) => chainedTitles(id, t + 1, per)) };
+    },
   },
 ];

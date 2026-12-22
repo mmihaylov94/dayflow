@@ -20,7 +20,8 @@
 //
 // Settings (environment): DAYFLOW_BENCH_MAX_MINUTES (default 90), DAYFLOW_BENCH_RUNS (5),
 // DAYFLOW_BENCH_SIZES (100,500,1000,2500,5000,10000), DAYFLOW_BENCH_MAX_SIZE (no limit),
-// DAYFLOW_BENCH_WORKLOADS (all), DAYFLOW_BENCH_CONCURRENCY (1; 0 skips the concurrency run),
+// DAYFLOW_BENCH_WORKLOADS (W1–W11; the row-heavy W12 and W13 run only when named, with
+// DAYFLOW_BENCH_ITEMS checklist items per task), DAYFLOW_BENCH_CONCURRENCY (1; 0 skips the concurrency run),
 // DAYFLOW_BENCH_VIA (direct: timed runs connect directly and one extra proxied run per workload
 // and size supplies the counts; proxy: every run goes through the proxy; both: the measured runs
 // are repeated through the proxy to measure its overhead), DAYFLOW_BENCH_LATENCY (200 sequential
@@ -60,7 +61,7 @@ import {
   topStatements, writeReport,
 } from './report.js';
 import { addDevice, analyzePlanner, type BenchDevice, cloneAccount, deleteAccount, maintain, seedTemplate, snapshotAccount, tableSizes } from './seed.js';
-import { type Json, WORKLOADS, type Workload, type WorkloadContext } from './workloads.js';
+import { type Json, ROW_HEAVY_WORKLOADS, WORKLOADS, type Workload, type WorkloadContext } from './workloads.js';
 
 const PUSH = '/v1/sync/push';
 const STOP_MS = 25_000;
@@ -94,7 +95,10 @@ function settings() {
   if (ladder.some((size) => !Number.isInteger(size) || size < 1)) throw new Error('DAYFLOW_BENCH_SIZES must list positive whole numbers.');
   const maxSize = positive('DAYFLOW_BENCH_MAX_SIZE', Number.MAX_SAFE_INTEGER);
   const only = process.env['DAYFLOW_BENCH_WORKLOADS'];
-  const workloads = only ? WORKLOADS.filter((workload) => only.split(',').map((id) => id.trim()).includes(workload.id)) : [...WORKLOADS];
+  // The row-heavy W12 and W13 (RH1) run only when named.
+  const workloads = only
+    ? [...WORKLOADS, ...ROW_HEAVY_WORKLOADS].filter((workload) => only.split(',').map((id) => id.trim()).includes(workload.id))
+    : [...WORKLOADS];
   if (workloads.length === 0) throw new Error('DAYFLOW_BENCH_WORKLOADS selects no workload.');
   const via = process.env['DAYFLOW_BENCH_VIA'] || 'direct';
   if (via !== 'direct' && via !== 'proxy' && via !== 'both') throw new Error('DAYFLOW_BENCH_VIA must be direct, proxy or both.');
