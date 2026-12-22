@@ -996,6 +996,8 @@ export class Batch {
     const deleting = {
       categories: new Set(members.filter(m => m.kind === 'delete' && m.entity === 'categories').map(m => m.id)),
       goals: new Set(members.filter(m => m.kind === 'delete' && m.entity === 'goals').map(m => m.id)),
+      tasks: new Set(members.filter(m => m.kind === 'delete' && m.entity === 'tasks').map(m => m.id)),
+      series: new Set(members.filter(m => m.kind === 'delete' && m.entity === 'task_series').map(m => m.id)),
     };
     const passCreates = kind === 'schedule' || kind === 'convert';
     // D-94 (review M3): the source delete of a conversion always reaches the domain, whose
@@ -1004,9 +1006,27 @@ export class Batch {
     const convertSource = (parsed: Parsed, prep: Prep) => kind === 'convert' && parsed.kind === 'delete' &&
       parsed.entity === 'task_checklist_items' && (prep.type === 'skip' || (prep.type === 'reject' &&
         (prep.code === 'not_found' || prep.row?.values.task_id !== item.sourceTaskId)));
-    // D-177: a delete of a row absent everywhere, or (in a delete group) an update of a row already gone, has met its purpose.
+    // D-177: a delete of a row absent everywhere has met its purpose. So has, in a delete group, an update of a row
+    // already gone whose every unit only cleans up after a deletion in this group: a category_id away from a deleted
+    // category; a goal_id from a deleted goal to null; a task's series_link from a deleted series to no series (the
+    // D-178 detach); a list item's link from a deleted task to null, with checked_at null or, under D-46, the
+    // task's completed_at as the batch holds it here (stored state plus the batch's earlier operations). Any other
+    // unit is an edit the device must learn was lost, so it rejects the group.
+    const unlinkedAt = (task: string, checkedAt: Value | undefined) => {
+      const completedAt = this.current.get(keyOf('tasks', task))?.row?.values.completed_at;
+      return checkedAt === null || (typeof completedAt === 'string' && checkedAt === completedAt);
+    };
+    const cleanUp = (parsed: Extract<Parsed, { kind: 'update' }>, unit: UnitChange) =>
+      unit.unit === 'category_id' ? deleting.categories.has(String(unit.from.category_id))
+      : unit.unit === 'goal_id' ? deleting.goals.has(String(unit.from.goal_id)) && unit.to.goal_id === null
+      : parsed.entity === 'tasks' && unit.unit === 'series_link' ? deleting.series.has(String(unit.from.series_id)) &&
+        unit.to.series_id === null && unit.to.occurrence_date === null
+      : parsed.entity === 'list_items' && unit.unit === 'link' && deleting.tasks.has(String(unit.from.linked_task_id)) &&
+        unit.to.linked_task_id === null && unlinkedAt(String(unit.from.linked_task_id), unit.to.checked_at);
     const redundant = (parsed: Parsed, prep: Prep) => prep.type === 'reject' &&
-      ((prep.code === 'not_found' && parsed.kind === 'delete') || (kind === 'delete' && parsed.kind === 'update'));
+      ((prep.code === 'not_found' && parsed.kind === 'delete') ||
+        (kind === 'delete' && parsed.kind === 'update' && (prep.code === 'deleted' || prep.code === 'not_found') && !parsed.dependent &&
+          parsed.units.length > 0 && parsed.units.every(unit => cleanUp(parsed, unit))));
 
     // Every member against the current rows, once. A checklist-item create whose generated task
     // the server already has is left out (§9); it is undefined here.

@@ -909,6 +909,244 @@ export async function runSyncScenarios(url: string, schema: string, context: Tes
       });
     }
 
+    // F003 D-177 (§8 Redundant changes inside groups): in a delete group, an update of a row that is already gone is skipped only
+    // when every unit it carries cleans up after a deletion in the same group. Any other edit rejects the group, which writes nothing.
+    {
+      const G = '10000000-0000-4000-8000-000000000013';
+      const L11 = '10000000-0000-4000-8000-000000000011';
+      const C = '50000000-0000-4000-8000-0000000001f3';
+      const GONE = '10000000-0000-4000-8000-0000000001f3'; // a task the server holds only as a tombstone
+      const NEVER = '10000000-0000-4000-8000-0000000001f4'; // a task the server never had
+      const category = { id: C, created_at: '2027-01-01T22:15:00.000Z', name: 'Errands F003', name_key: 'errands f003', icon: 'label', color: 'blue', sort_key: 'k001V' };
+      const goneTask = { entity: 'tasks', id: GONE, reason: 'deleted', replaced_by: null };
+      const drop = (opId: string, entity: string, rowId: string, extra: Json = {}): Json => ({ opId, entity, id: rowId, kind: 'delete', baseRevision: SEED_REVISION, ...extra });
+      const dropCategory = (opId: string): Json => drop(opId, 'category', C, { values: { replaced_by: 'work_tasks' } });
+      const edit = (opId: string, rowId: string, fields: Json, entity = 'task'): Json => ({ opId, entity, id: rowId, kind: 'update', baseRevision: SEED_REVISION, fields });
+      const deleteGroup = (changes: Json[]): Json => ({ groupId: 'g1', intent: { kind: 'delete', type: 'delete_f003' }, changes });
+      const answers = (reply: Reply, where: string) => ok(reply, where)['results'] as Json[];
+      const byKey = (a: Json, b: Json) => `${String(a['entity'])}:${String(a['id'])}`.localeCompare(`${String(b['entity'])}:${String(b['id'])}`);
+      // Everything a push can write: every planner row, every tombstone and the account revision.
+      const snapshot = async (accountId: string) => {
+        const rows = await h.rows(accountId);
+        for (const table of Object.keys(rows)) rows[table]?.sort((a, b) => String(a['id']).localeCompare(String(b['id'])));
+        return { rows, tombstones: (await h.tombstones(accountId)).sort(byKey), revision: (await h.state(accountId))?.lastRevision ?? SEED_REVISION };
+      };
+      const goneRow = (entity: string, id: string, revision: number): Json => ({ entity, id, deleted: true, reason: 'deleted', revision });
+
+      await scenario('F003 D-177 1: a delete group whose update of a task deleted elsewhere also edits its title is rejected and writes nothing; the edit alone is rejected deleted', async () => {
+        const accountId = await h.seedAccount({ tasks: [{ id: T1, goal_id: G }] });
+        const [a, b] = [await h.addDevice(accountId, 'A'), await h.addDevice(accountId, 'B')];
+        const elsewhere = answers(await h.push(b, { cursor: SEED_REVISION, changes: [deleteGroup([drop('m1', 'goal', G), drop('m2', 'task', T1)])] }), 'deleted elsewhere');
+        assert.ok(['applied', 'adjusted'].includes(String(elsewhere[0]?.['status'])), JSON.stringify(elsewhere));
+        const before = await snapshot(accountId);
+        assert.equal(before.revision, SEED_REVISION + 1);
+        const group = deleteGroup([drop('m1', 'goal', G), edit('m2', T1, { goal_id: { from: G, to: null }, title: { from: 'Prepare', to: 'Prepare 2' } })]);
+        matches(answers(await h.push(a, { cursor: SEED_REVISION, changes: [group] }), 'group'), [{
+          groupId: 'g1', status: 'rejected', code: 'changed',
+          current: { $contains: [goneRow('task', T1, SEED_REVISION + 1), goneRow('goal', G, SEED_REVISION + 1)] },
+        }], 'group results');
+        assert.deepEqual(await snapshot(accountId), before, 'the rejected group wrote nothing');
+        matches(answers(await h.push(a, { cursor: SEED_REVISION, changes: [title('o1', T1, 'Prepare', 'Prepare 2')] }), 'alone'), [
+          { opId: 'o1', status: 'rejected', code: 'deleted', tombstone: { reason: 'deleted', revision: SEED_REVISION + 1 } },
+        ], 'alone results');
+        assert.deepEqual(await snapshot(accountId), before);
+      });
+
+      await scenario('F003 D-177 2: a goal delete group with a pure goal unlink of a task deleted elsewhere is applied (redundant)', async () => {
+        const accountId = await h.seedAccount({ tasks: [{ id: T1, goal_id: G }] });
+        const [a, b] = [await h.addDevice(accountId, 'A'), await h.addDevice(accountId, 'B')];
+        ok(await h.push(b, { cursor: SEED_REVISION, changes: [deleteGroup([drop('m1', 'task', T1)])] }), 'task deleted elsewhere');
+        const group = deleteGroup([drop('m1', 'goal', G), edit('m2', T1, { goal_id: { from: G, to: null } })]);
+        const reply = ok(await h.push(a, { cursor: SEED_REVISION, changes: [group] }), 'group');
+        matches(reply['results'], [{ groupId: 'g1', status: 'applied', revision: SEED_REVISION + 2 }], 'results');
+        assert.equal((await h.state(accountId))?.lastRevision, SEED_REVISION + 2);
+        assert.ok(!(await h.rows(accountId))['goals']?.some((r) => r['id'] === G), 'the goal is deleted');
+        matches(await h.tombstones(accountId), { $contains: [{ entity: 'goals', id: G, reason: 'deleted' }, { entity: 'tasks', id: T1, reason: 'deleted' }] }, 'tombstones');
+      });
+
+      await scenario('F003 D-177 3: a category delete group with a pure category reassignment of a task the server never had is applied (redundant)', async () => {
+        const accountId = await h.seedAccount({ categories: [category] });
+        const device = await h.addDevice(accountId, 'A');
+        const group = deleteGroup([dropCategory('m1'), edit('m2', NEVER, { category_id: { from: C, to: 'work_tasks' } })]);
+        const reply = ok(await h.push(device, { cursor: SEED_REVISION, changes: [group] }), 'group');
+        matches(reply['results'], [{ groupId: 'g1', status: 'applied', revision: SEED_REVISION + 1 }], 'results');
+        assert.ok(!(await h.rows(accountId))['categories']?.some((r) => r['id'] === C), 'the category is deleted');
+        matches(await h.tombstones(accountId), [{ entity: 'categories', id: C, reason: 'deleted' }], 'tombstones');
+      });
+
+      await scenario('F003 D-177 4: a goal delete group with a title-only edit of a task that is gone is rejected and writes nothing', async () => {
+        const accountId = await h.seedAccount({ tombstones: [goneTask] } as never);
+        const device = await h.addDevice(accountId, 'A');
+        const before = await snapshot(accountId);
+        const group = deleteGroup([drop('m1', 'goal', G), edit('m2', GONE, { title: { from: 'Gone', to: 'Gone 2' } })]);
+        matches(answers(await h.push(device, { cursor: SEED_REVISION, changes: [group] }), 'group'), [{
+          groupId: 'g1', status: 'rejected', code: 'changed',
+          current: { $contains: [goneRow('task', GONE, SEED_REVISION), { entity: 'goal', id: G, revision: SEED_REVISION, values: { name: 'Run' } }] },
+        }], 'results');
+        assert.deepEqual(await snapshot(accountId), before, 'the rejected group wrote nothing');
+      });
+
+      await scenario('F003 D-177 5: a category reassignment together with a title edit of a task that is gone rejects the category delete group', async () => {
+        const accountId = await h.seedAccount({ categories: [category], tombstones: [goneTask] } as never);
+        const device = await h.addDevice(accountId, 'A');
+        const before = await snapshot(accountId);
+        const group = deleteGroup([dropCategory('m1'), edit('m2', GONE, { category_id: { from: C, to: 'work_tasks' }, title: { from: 'Gone', to: 'Gone 2' } })]);
+        matches(answers(await h.push(device, { cursor: SEED_REVISION, changes: [group] }), 'group'), [{
+          groupId: 'g1', status: 'rejected', code: 'changed',
+          current: { $contains: [goneRow('task', GONE, SEED_REVISION), { entity: 'category', id: C, revision: SEED_REVISION, values: { name: 'Errands F003' } }] },
+        }], 'results');
+        assert.deepEqual(await snapshot(accountId), before, 'the rejected group wrote nothing');
+      });
+
+      await scenario('F003 D-177 6: a clean-up unit naming a goal or category that the group does not delete rejects the group', async () => {
+        const accountId = await h.seedAccount({ categories: [category], tombstones: [goneTask] } as never);
+        const device = await h.addDevice(accountId, 'A');
+        const before = await snapshot(accountId);
+        // A goal unlink inside a category delete group: the goal is not deleted here.
+        const unlink = deleteGroup([dropCategory('m1'), edit('m2', GONE, { goal_id: { from: G, to: null } })]);
+        matches(answers(await h.push(device, { cursor: SEED_REVISION, changes: [unlink] }), 'goal unlink'), [{
+          groupId: 'g1', status: 'rejected', code: 'changed', current: { $contains: [goneRow('task', GONE, SEED_REVISION), { entity: 'category', id: C, revision: SEED_REVISION }] },
+        }], 'goal unlink results');
+        assert.deepEqual(await snapshot(accountId), before, 'the goal unlink group wrote nothing');
+        // A category reassignment away from a category that is not deleted here, inside a goal delete group.
+        const reassign = deleteGroup([drop('m1', 'goal', G), edit('m2', GONE, { category_id: { from: 'work_tasks', to: C } })]);
+        matches(answers(await h.push(device, { cursor: SEED_REVISION, changes: [reassign] }), 'reassignment'), [{
+          groupId: 'g1', status: 'rejected', code: 'changed', current: { $contains: [goneRow('task', GONE, SEED_REVISION), { entity: 'goal', id: G, revision: SEED_REVISION }] },
+        }], 'reassignment results');
+        assert.deepEqual(await snapshot(accountId), before, 'the reassignment group wrote nothing');
+      });
+
+      await scenario('F003 D-177 7: a rejected delete group rolls back every member and returns current with the live rows and the tombstone', async () => {
+        const accountId = await h.seedAccount({ tasks: [{ id: T2, goal_id: G }], tombstones: [goneTask] } as never);
+        const device = await h.addDevice(accountId, 'A');
+        const before = await snapshot(accountId);
+        const group = deleteGroup([drop('m1', 'goal', G), drop('m2', 'task', T1), edit('m3', GONE, { goal_id: { from: G, to: null }, title: { from: 'Gone', to: 'Gone 2' } })]);
+        matches(answers(await h.push(device, { cursor: SEED_REVISION, changes: [group] }), 'group'), [{
+          groupId: 'g1', status: 'rejected', code: 'changed',
+          current: { $contains: [
+            { entity: 'goal', id: G, revision: SEED_REVISION, values: { name: 'Run' } },
+            { entity: 'task', id: T1, revision: SEED_REVISION, values: { title: 'Prepare' } },
+            goneRow('task', GONE, SEED_REVISION),
+          ] },
+        }], 'results');
+        const after = await snapshot(accountId);
+        assert.deepEqual(after, before, 'neither delete nor the goal_deleted adjustment of the other task was kept');
+        assert.equal(after.rows['tasks']?.find((r) => r['id'] === T2)?.['goal_id'], G);
+        assert.deepEqual(after.tombstones, [goneTask]);
+      });
+
+      await scenario('F003 D-177 8: an unrelated valid operation in the same batch as a rejected delete group is applied', async () => {
+        const accountId = await h.seedAccount({ tombstones: [goneTask] } as never);
+        const device = await h.addDevice(accountId, 'A');
+        const group = deleteGroup([drop('m1', 'goal', G), edit('m2', GONE, { title: { from: 'Gone', to: 'Gone 2' } })]);
+        const reply = ok(await h.push(device, { cursor: SEED_REVISION, changes: [group, title('o2', T2, 'Confirm', 'Confirm 2')] }), 'batch');
+        matches(reply['results'], [
+          { groupId: 'g1', status: 'rejected', code: 'changed', current: { $contains: [goneRow('task', GONE, SEED_REVISION)] } },
+          { opId: 'o2', status: 'applied', revision: SEED_REVISION + 1 },
+        ], 'results');
+        assert.equal((await h.state(accountId))?.lastRevision, SEED_REVISION + 1);
+        const rows = await h.rows(accountId);
+        assert.equal(rows['tasks']?.find((r) => r['id'] === T2)?.['title'], 'Confirm 2');
+        assert.ok(rows['goals']?.some((r) => r['id'] === G), 'the goal is not deleted');
+        assert.deepEqual(await h.tombstones(accountId), [goneTask]);
+      });
+
+      await scenario('F003 D-177 9: a task delete group with a list-item unlink of the task, the item deleted elsewhere, is applied (redundant)', async () => {
+        const accountId = await h.seedAccount({ list_items: [{ id: L11, linked_task_id: T1 }] });
+        const [a, b] = [await h.addDevice(accountId, 'A'), await h.addDevice(accountId, 'B')];
+        ok(await h.push(b, { cursor: SEED_REVISION, changes: [drop('o1', 'list_item', L11)] }), 'item deleted elsewhere');
+        const unlink = edit('m2', L11, { link: { from: { linked_task_id: T1, checked_at: null }, to: { linked_task_id: null, checked_at: null } } }, 'list_item');
+        const reply = ok(await h.push(a, { cursor: SEED_REVISION, changes: [deleteGroup([drop('m1', 'task', T1), unlink])] }), 'group');
+        matches(reply['results'], [{ groupId: 'g1', status: 'applied', revision: SEED_REVISION + 2 }], 'results');
+        assert.ok(!(await h.rows(accountId))['tasks']?.some((r) => r['id'] === T1), 'the task is deleted');
+        matches(await h.tombstones(accountId), { $contains: [{ entity: 'tasks', id: T1, reason: 'deleted' }, { entity: 'list_items', id: L11, reason: 'deleted' }] }, 'tombstones');
+      });
+
+      // Review D062 (F003-1..3): the remaining conditions of the clean-up rule.
+      const DONE = '2027-01-04T10:00:00.000Z';
+      const link = (opId: string, from: string, checkedAt: string | null): Json =>
+        edit(opId, L11, { link: { from: { linked_task_id: from, checked_at: null }, to: { linked_task_id: null, checked_at: checkedAt } } }, 'list_item');
+      // An account whose list item L11, linked to `task`, another device has deleted (revision +1).
+      const itemDeletedElsewhere = async (before: Json, task: string) => {
+        const accountId = await h.seedAccount({ ...before, list_items: [{ id: L11, linked_task_id: task }] } as never);
+        const [a, b] = [await h.addDevice(accountId, 'A'), await h.addDevice(accountId, 'B')];
+        ok(await h.push(b, { cursor: SEED_REVISION, changes: [drop('o1', 'list_item', L11)] }), 'item deleted elsewhere');
+        return { accountId, a };
+      };
+
+      await scenario('F003 D-177 10: a goal_id from the deleted goal to another goal, on a task that is gone, rejects the goal delete group', async () => {
+        const accountId = await h.seedAccount({ tombstones: [goneTask] } as never);
+        const device = await h.addDevice(accountId, 'A');
+        const before = await snapshot(accountId);
+        const group = deleteGroup([drop('m1', 'goal', G), edit('m2', GONE, { goal_id: { from: G, to: '10000000-0000-4000-8000-0000000001f5' } })]);
+        matches(answers(await h.push(device, { cursor: SEED_REVISION, changes: [group] }), 'group'), [{
+          groupId: 'g1', status: 'rejected', code: 'changed', current: { $contains: [goneRow('task', GONE, SEED_REVISION), { entity: 'goal', id: G, revision: SEED_REVISION }] },
+        }], 'results');
+        assert.deepEqual(await snapshot(accountId), before, 'the rejected group wrote nothing');
+      });
+
+      await scenario('F003 D-177 11: deleting a completed task with the D-46 unlink of an item deleted elsewhere (checked at the completion time) is applied (redundant)', async () => {
+        const { accountId, a } = await itemDeletedElsewhere({ tasks: [{ id: T1, completed_at: DONE }] }, T1);
+        const reply = ok(await h.push(a, { cursor: SEED_REVISION, changes: [deleteGroup([drop('m1', 'task', T1), link('m2', T1, DONE)])] }), 'group');
+        matches(reply['results'], [{ groupId: 'g1', status: 'applied', revision: SEED_REVISION + 2 }], 'results');
+        assert.ok(!(await h.rows(accountId))['tasks']?.some((r) => r['id'] === T1), 'the task is deleted');
+        matches(await h.tombstones(accountId), { $contains: [{ entity: 'tasks', id: T1, reason: 'deleted' }, { entity: 'list_items', id: L11, reason: 'deleted' }] }, 'tombstones');
+      });
+
+      await scenario('F003 D-177 12: a list-item unlink of an item that is gone rejects the task delete group when it is not a clean-up of that delete', async () => {
+        const cases: { where: string; before: Json; task: string; unlink: Json; deletes: string }[] = [
+          { where: 'checked at a time other than the completion', before: { tasks: [{ id: T1, completed_at: DONE }] }, task: T1, unlink: link('m2', T1, '2027-01-05T09:00:00.000Z'), deletes: T1 },
+          { where: 'checked on an uncompleted task', before: {}, task: T1, unlink: link('m2', T1, DONE), deletes: T1 },
+          { where: 'unlinked from a task the group does not delete', before: {}, task: T2, unlink: link('m2', T2, null), deletes: T1 },
+        ];
+        for (const { where, before: seed, task, unlink, deletes } of cases) {
+          const { accountId, a } = await itemDeletedElsewhere(seed, task);
+          const before = await snapshot(accountId);
+          matches(answers(await h.push(a, { cursor: SEED_REVISION, changes: [deleteGroup([drop('m1', 'task', deletes), unlink])] }), where), [{
+            groupId: 'g1', status: 'rejected', code: 'changed', current: { $contains: [goneRow('list_item', L11, SEED_REVISION + 1), { entity: 'task', id: deletes, revision: SEED_REVISION }] },
+          }], `${where}: results`);
+          assert.deepEqual(await snapshot(accountId), before, `${where}: the rejected group wrote nothing`);
+        }
+        // A task the server no longer has: only an unlink with checked_at null is a clean-up.
+        const accountId = await h.seedAccount({ tombstones: [goneTask, { entity: 'list_items', id: L11, reason: 'deleted', replaced_by: null }] } as never);
+        const device = await h.addDevice(accountId, 'A');
+        const before = await snapshot(accountId);
+        const unknown = (checkedAt: string | null) => deleteGroup([drop('m1', 'task', GONE), edit('m2', L11, { link: { from: { linked_task_id: GONE, checked_at: null }, to: { linked_task_id: null, checked_at: checkedAt } } }, 'list_item')]);
+        matches(answers(await h.push(device, { cursor: SEED_REVISION, changes: [unknown(DONE)] }), 'unknown task, checked'), [{ groupId: 'g1', status: 'rejected', code: 'changed' }], 'unknown task, checked: results');
+        matches(answers(await h.push(device, { cursor: SEED_REVISION, changes: [unknown(null)] }), 'unknown task, unchecked'), [{ groupId: 'g1', status: 'applied' }], 'unknown task, unchecked: results');
+        assert.deepEqual(await snapshot(accountId), before, 'neither group wrote anything');
+      });
+
+      await scenario('F003 D-177 13: in a whole-series delete, the detach of an occurrence that is gone is applied (redundant); its move to another series rejects', async () => {
+        const accountId = await h.seedAccount({ tombstones: [goneTask] } as never);
+        const device = await h.addDevice(accountId, 'A');
+        const before = await snapshot(accountId);
+        const series = (to: Json): Json => deleteGroup([drop('m1', 'task_series', S4), drop('m2', 'series_checklist_item', I7),
+          edit('m3', GONE, { series_link: { from: { series_id: S4, occurrence_date: '2027-01-05' }, to } })]);
+        const moved = series({ series_id: '10000000-0000-4000-8000-0000000001f6', occurrence_date: '2027-01-05' });
+        matches(answers(await h.push(device, { cursor: SEED_REVISION, changes: [moved] }), 'move'), [{
+          groupId: 'g1', status: 'rejected', code: 'changed', current: { $contains: [goneRow('task', GONE, SEED_REVISION), { entity: 'task_series', id: S4, revision: SEED_REVISION }] },
+        }], 'move results');
+        assert.deepEqual(await snapshot(accountId), before, 'the rejected move wrote nothing');
+        const detached = ok(await h.push(device, { cursor: SEED_REVISION, changes: [series({ series_id: null, occurrence_date: null })] }), 'detach');
+        matches(detached['results'], [{ groupId: 'g1', status: 'applied', revision: SEED_REVISION + 1 }], 'detach results');
+        assert.ok(!(await h.rows(accountId))['task_series']?.some((r) => r['id'] === S4), 'the series is deleted');
+        matches(await h.tombstones(accountId), { $contains: [{ entity: 'task_series', id: S4, reason: 'deleted' }, { entity: 'series_checklist_items', id: I7, reason: 'deleted' }] }, 'tombstones');
+      });
+
+      await scenario('F003 D-177 14: completing a task and then deleting it in one batch, with the D-46 unlink of an item deleted elsewhere, is applied (redundant)', async () => {
+        const { accountId, a } = await itemDeletedElsewhere({}, T1);
+        const complete: Json = { groupId: 'g0', intent: { kind: 'completion', type: 'completion_f003' }, changes: [
+          edit('m0', T1, { completion: { from: { completed_at: null, reopened_at: null }, to: { completed_at: DONE, reopened_at: null } } }),
+        ] };
+        const reply = ok(await h.push(a, { cursor: SEED_REVISION, changes: [complete, deleteGroup([drop('m1', 'task', T1), link('m2', T1, DONE)])] }), 'batch');
+        matches(reply['results'], [{ groupId: 'g0', status: 'applied' }, { groupId: 'g1', status: 'applied' }], 'results');
+        assert.equal((await h.state(accountId))?.lastRevision, SEED_REVISION + 2);
+        assert.ok(!(await h.rows(accountId))['tasks']?.some((r) => r['id'] === T1), 'the task is deleted');
+        matches(await h.tombstones(accountId), { $contains: [{ entity: 'tasks', id: T1, reason: 'deleted' }, { entity: 'list_items', id: L11, reason: 'deleted' }] }, 'tombstones');
+      });
+    }
+
     // The production budget (DEFAULT_MAX_BATCH_WORK, testConfig's default): a 400-change batch is never refused (review F1, F4).
     await scenario('F002 F1: 400 ordinary changes in an account with 120 categories and category tombstones are applied at the production budget, no 413', async () => {
       const stamp = '2027-01-01T22:15:00.000Z';
