@@ -15,10 +15,20 @@ export interface ProblemFieldError {
   code: string;
 }
 
-/** Contract extension members of `Problem` (V3-07: `resetRequired` carries both). */
+/** Why a push answered `sync_busy` (V3-07 F002): nothing committed (`timeout`) or not known (`busy`). */
+export type SyncBusyReason = 'busy' | 'timeout';
+
+/**
+ * Contract extension members of `Problem`: `resetRequired` carries `dataGeneration` and
+ * `accountId`; `batch_too_large` carries `maxChanges`, `batch_too_complex` `processedChanges`, and
+ * a push's `sync_busy` `reason` (V3-07 F002).
+ */
 export interface ProblemExtensions {
   dataGeneration?: number;
   accountId?: string;
+  maxChanges?: number;
+  processedChanges?: number;
+  reason?: SyncBusyReason;
 }
 
 /** Optional parts of a {@link ProblemException} beyond the body's `detail` and `errors`. */
@@ -39,6 +49,9 @@ export interface Problem {
   errors?: ProblemFieldError[];
   dataGeneration?: number;
   accountId?: string;
+  maxChanges?: number;
+  processedChanges?: number;
+  reason?: SyncBusyReason;
 }
 
 /** An error answered as a problem. The status comes from the code's catalogue entry. */
@@ -75,6 +88,9 @@ export function buildProblem(
   // Only the contract's members, never arbitrary keys of the caller's object.
   if (extensions?.dataGeneration !== undefined) problem.dataGeneration = extensions.dataGeneration;
   if (extensions?.accountId !== undefined) problem.accountId = extensions.accountId;
+  if (extensions?.maxChanges !== undefined) problem.maxChanges = extensions.maxChanges;
+  if (extensions?.processedChanges !== undefined) problem.processedChanges = extensions.processedChanges;
+  if (extensions?.reason !== undefined) problem.reason = extensions.reason;
   return problem;
 }
 

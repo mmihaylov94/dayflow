@@ -26,6 +26,29 @@ export interface AppConfig {
   readonly readinessTimeoutMs: number;
   /** Retention of tombstones and processed sync batches, in days (P-83; 180 in production). */
   readonly syncRetentionDays: number;
+  /** The push transaction's timeout in milliseconds (V3-07 F002; 60000 in production). */
+  readonly syncTransactionTimeoutMs: number;
+  /**
+   * The work budget of one push batch: a fixed cost per change plus the rows each change loads
+   * and writes (V3-07 F002, plan 028 §A3). Nothing is refused before MIN_MAX_CHANGES (400)
+   * changes have been evaluated (D-173).
+   */
+  readonly syncMaxBatchWork: number;
+  /**
+   * Test mode only, never read from the environment (V3-07 F002 P1): re-read every sync write and
+   * fail the push unless the after-images equal the database.
+   */
+  readonly syncCheckAfterImages?: boolean;
+  /**
+   * Test only, never read from the environment (V3-07 F002 D-173): changes per push batch, counting
+   * group members. Unset means `MAX_CHANGES`. The benchmark raises it to measure beyond the limit.
+   */
+  readonly syncMaxChanges?: number;
+  /**
+   * Test only, never read from the environment (V3-07 F002 D-173): members of one group. Unset means
+   * `MAX_GROUP_CHANGES`. Fixtures lower it to reach the per-group `too_large` rejection.
+   */
+  readonly syncMaxGroupChanges?: number;
 }
 
 /** Injection token for the validated {@link AppConfig}. */
@@ -38,6 +61,9 @@ export const CONFIG_DEFAULTS = {
   LOG_LEVEL: 'info',
   READINESS_TIMEOUT_MS: '2000',
   SYNC_RETENTION_DAYS: '180',
+  SYNC_TRANSACTION_TIMEOUT_MS: '60000',
+  /** D-173: 400 changes × 100 units; equals DEFAULT_MAX_BATCH_WORK in src/sync/protocol.ts. */
+  SYNC_MAX_BATCH_WORK: '40000',
 } as const;
 
 export class ConfigError extends Error {
@@ -77,6 +103,9 @@ const schema = z.object({
   LOG_LEVEL: z.enum(LOG_LEVELS),
   READINESS_TIMEOUT_MS: integer(1, 60000),
   SYNC_RETENTION_DAYS: integer(1, 3650),
+  // At most 60 s, the measured basis of the push limits; raising the cap needs a new measurement and decision (D-173).
+  SYNC_TRANSACTION_TIMEOUT_MS: integer(1000, 60000),
+  SYNC_MAX_BATCH_WORK: integer(1, 999999999),
   AUTH_SECRET: z.string().regex(/^[a-f0-9]{64}$/i),
   REGISTRATION_EMAILS: addresses,
   GOOGLE_WEB_CLIENT_ID: z.string().max(255).regex(/^\d+(?:-[a-zA-Z0-9_-]+)?\.apps\.googleusercontent\.com$/).optional(),
@@ -115,6 +144,8 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
     LOG_LEVEL: env['LOG_LEVEL'] ?? CONFIG_DEFAULTS.LOG_LEVEL,
     READINESS_TIMEOUT_MS: env['READINESS_TIMEOUT_MS'] ?? CONFIG_DEFAULTS.READINESS_TIMEOUT_MS,
     SYNC_RETENTION_DAYS: env['SYNC_RETENTION_DAYS'] ?? CONFIG_DEFAULTS.SYNC_RETENTION_DAYS,
+    SYNC_TRANSACTION_TIMEOUT_MS: env['SYNC_TRANSACTION_TIMEOUT_MS'] ?? CONFIG_DEFAULTS.SYNC_TRANSACTION_TIMEOUT_MS,
+    SYNC_MAX_BATCH_WORK: env['SYNC_MAX_BATCH_WORK'] ?? CONFIG_DEFAULTS.SYNC_MAX_BATCH_WORK,
   };
   const result = schema.safeParse(input);
   if (!result.success) {
@@ -140,5 +171,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
     logLevel: value.LOG_LEVEL,
     readinessTimeoutMs: value.READINESS_TIMEOUT_MS,
     syncRetentionDays: value.SYNC_RETENTION_DAYS,
+    syncTransactionTimeoutMs: value.SYNC_TRANSACTION_TIMEOUT_MS,
+    syncMaxBatchWork: value.SYNC_MAX_BATCH_WORK,
   };
 }

@@ -1,0 +1,9 @@
+{
+  "type": "about:blank",
+  "title": "Service Unavailable",
+  "status": 503,
+  "code": "sync_busy",
+  "detail": "The account is busy. Try again shortly.",
+  "requestId": "1a3c5e7f-9b2d-4f6a-8c0e-4d6f8b0a2c5e",
+  "reason": "timeout"
+}

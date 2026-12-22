@@ -264,3 +264,27 @@ describe('the /v1 prefix (AC-BE1)', () => {
     assert.deepEqual(await live.json(), { status: 'ok' });
   });
 });
+
+// F002 J1: the 413 codes and the busy reason.
+describe('sync size and busy problems', () => {
+  test('batch_too_large and batch_too_complex are 413 and carry their extensions into the body', () => {
+    assert.equal(PROBLEM_CODES.batch_too_large.status, 413);
+    assert.equal(PROBLEM_CODES.batch_too_complex.status, 413);
+    const large = problemFor(new ProblemException('batch_too_large', undefined, undefined, { extensions: { maxChanges: 10_000 } }), 'r1');
+    assert.equal(large.status, 413);
+    assert.equal(large.maxChanges, 10_000);
+    const complex = problemFor(new ProblemException('batch_too_complex', undefined, undefined, { extensions: { processedChanges: 12 } }), 'r2');
+    assert.equal(complex.processedChanges, 12);
+    assert.equal(complex.maxChanges, undefined);
+  });
+
+  test('sync_busy carries reason busy or timeout and nothing else is copied', () => {
+    for (const reason of ['busy', 'timeout'] as const) {
+      const body = problemFor(new ProblemException('sync_busy', undefined, undefined, { extensions: { reason } }), 'r3');
+      assert.equal(body.reason, reason);
+      assert.equal(body.status, 503);
+    }
+    const plain = problemFor(new ProblemException('sync_busy'), 'r4');
+    assert.equal('reason' in plain && plain.reason !== undefined, false);
+  });
+});

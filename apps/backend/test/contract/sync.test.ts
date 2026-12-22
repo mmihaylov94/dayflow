@@ -126,3 +126,46 @@ describe('the sync-push conformance requests', () => {
     for (const status of statuses ?? []) assert.ok(seen.has(status), `no fixture case expects status ${status}`);
   });
 });
+
+// F002 J1: the size and busy problems, their extensions and the adjustment field/value.
+describe('the F002 additions to the contract', () => {
+  const example = (name: string): unknown => readConformance<unknown>(`../examples/${name}`);
+
+  test('the 413 response documents batch_too_large and batch_too_complex, both in the problem catalogue', () => {
+    assert.ok(responses()['413'], '413 is not documented');
+    for (const code of ['batch_too_large', 'batch_too_complex']) {
+      assert.equal(PROBLEM_CODES[code as keyof typeof PROBLEM_CODES].status, 413);
+      assert.ok(JSON.stringify(responses()['413']).includes(code) || JSON.stringify(contract.schema('Problem')).includes(code), `${code} is not documented`);
+    }
+  });
+
+  test('Problem carries maxChanges, processedChanges and reason (busy or timeout)', () => {
+    const properties = object(contract.schema('Problem')['properties'], 'Problem properties');
+    for (const name of ['maxChanges', 'processedChanges', 'reason']) assert.ok(properties[name], `${name} is not in Problem`);
+    assert.deepEqual(object(properties['reason'], 'reason')['enum'], ['busy', 'timeout']);
+  });
+
+  test('the new problem examples validate against Problem and carry their extension', () => {
+    const problem = contract.schema('Problem');
+    const large = example('sync-push-batch-too-large') as JsonObject;
+    const complex = example('sync-push-batch-too-complex') as JsonObject;
+    const busy = example('sync-push-busy-timeout') as JsonObject;
+    for (const [name, value] of [['too-large', large], ['too-complex', complex], ['busy-timeout', busy]] as const) contract.validate(problem, value, name);
+    assert.deepEqual([large['status'], large['code'], typeof large['maxChanges']], [413, 'batch_too_large', 'number']);
+    assert.deepEqual([complex['status'], complex['code']], [413, 'batch_too_complex']);
+    assert.ok(Number(complex['processedChanges']) >= 1);
+    assert.deepEqual([busy['status'], busy['code'], busy['reason']], [503, 'sync_busy', 'timeout']);
+    assert.throws(() => contract.validate(problem, { ...busy, reason: 'later' }, 'unknown reason'));
+  });
+
+  test('an adjustment takes an optional field and a scalar or null value, and nothing else', () => {
+    const response = contract.schema('SyncPushResponse');
+    const adjusted = (extra: JsonObject) => ({ accountId: '2d4e6f80-1a3c-4b5d-8e7f-9a0b1c2d3e4f', dataGeneration: 1, revision: 1, results: [{
+      opId: 'o1', status: 'adjusted', revision: 1, adjustments: [{ entity: 'task', id: '10000000-0000-4000-8000-000000000001', code: 'category_replaced', ...extra }],
+    }] });
+    contract.validate(response, adjusted({}), 'without field');
+    contract.validate(response, adjusted({ field: 'category_id', value: 'work_tasks' }), 'with a value');
+    contract.validate(response, adjusted({ field: 'goal_id', value: null }), 'with a null value');
+    assert.throws(() => contract.validate(response, adjusted({ field: 'category_id', value: { nested: 1 } }), 'an object value'));
+  });
+});

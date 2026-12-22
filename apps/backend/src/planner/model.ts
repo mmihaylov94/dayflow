@@ -30,7 +30,31 @@ export interface EvaluateOptions {
   generationCutoff?: (seriesId: string) => string | null | undefined;
 }
 
-export type Adjustment ={ entity: Entity; id: string; code: 'category_replaced' | 'goal_deleted' | 'name_taken' | 'link_taken' };
+export type AdjustmentCode = 'category_replaced' | 'goal_deleted' | 'name_taken' | 'link_taken';
+
+/** The column each adjustment rewrites (D-180, owner decision 9). */
+export const ADJUSTMENT_FIELDS = {
+  category_replaced: 'category_id',
+  goal_deleted: 'goal_id',
+  link_taken: 'linked_task_id',
+  name_taken: 'name',
+} as const satisfies Record<AdjustmentCode, string>;
+
+/**
+ * A server rewrite of one row (D-180). `field` names the rewritten column and `value` is its final
+ * value in the evaluated state: the final category, null for a cleared goal, the kept link (or
+ * null) and the final name. A device compares `value` with what it asked for, for example a
+ * category delete's `replaced_by`, to tell an expected rewrite from an unexpected one.
+ */
+export type Adjustment = {
+  [C in AdjustmentCode]: { entity: Entity; id: string; code: C; field: (typeof ADJUSTMENT_FIELDS)[C]; value: Value };
+}[AdjustmentCode];
+
+/** The adjustment `code` of `row`, with the row's current value of the rewritten column. */
+export function adjustment(code: AdjustmentCode, entity: Entity, row: Row): Adjustment {
+  const field = ADJUSTMENT_FIELDS[code];
+  return { entity, id: row.id, code, field, value: row[field] ?? null } as Adjustment;
+}
 export type Result =
   | { ok: true; after: State; adjustments: Adjustment[] }
   | { ok: false; code: string; rule?: Rule; intent: Group; current: State };

@@ -1,6 +1,6 @@
 import { catalog } from '../generated/planner-catalog.js';
 
-import { changed, requireValid, validId, type Adjustment, type Row, type State } from './model.js';
+import { adjustment, changed, requireValid, validId, type Adjustment, type Row, type State } from './model.js';
 import { compareOrder } from './ordering.js';
 import { nameKey } from './validation.js';
 
@@ -27,7 +27,7 @@ function resolveNames(before: State, after: State, adjustments: Adjustment[]): v
     requireValid(typeof row.name === 'string', 'C6');
     if (keys.has(nameKey(row.name))) {
       row.name = nextName(row.name, keys);
-      adjustments.push({ entity: 'categories', id: row.id, code: 'name_taken' });
+      adjustments.push(adjustment('name_taken', 'categories', row));
     }
     row.name_key = nameKey(row.name);
     keys.add(row.name_key);
@@ -77,11 +77,11 @@ export function resolveReferences(before: State, after: State, adjustments: Adju
     for (const row of after[entity]) {
       if (typeof row.category_id === 'string' && !live.has(row.category_id)) {
         row.category_id = replacement(row.category_id);
-        adjustments.push({ entity, id: row.id, code: 'category_replaced' });
+        adjustments.push(adjustment('category_replaced', entity, row));
       }
       if (entity === 'tasks' && typeof row.goal_id === 'string' && !goals.has(row.goal_id)) {
         row.goal_id = null;
-        adjustments.push({ entity, id: row.id, code: 'goal_deleted' });
+        adjustments.push(adjustment('goal_deleted', entity, row));
       }
     }
   }
@@ -122,7 +122,7 @@ export function resolveLinks(before: State, after: State, adjustments: Adjustmen
       const old = previous.get(row.id);
       row.linked_task_id = old?.linked_task_id ?? null;
       row.checked_at = old?.checked_at ?? null;
-      adjustments.push({ entity: 'list_items', id: row.id, code: 'link_taken' });
+      adjustments.push(adjustment('link_taken', 'list_items', row));
     } else claimed.add(id);
   }
   const linked = after.list_items.flatMap(row => typeof row.linked_task_id === 'string' ? [row.linked_task_id] : []);

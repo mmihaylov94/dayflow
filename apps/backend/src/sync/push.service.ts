@@ -5,16 +5,17 @@ import { responseBody } from '../auth/contract.js';
 import { Sessions } from '../auth/sessions.js';
 import { Clock } from '../common/clock.js';
 import { LOGGER } from '../common/logger.js';
-import { ProblemException } from '../common/problem.js';
+import { ProblemException, type SyncBusyReason } from '../common/problem.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
-import { commitRevision } from '../database/account-lock.js';
+import { commitRevision, limitLockWait, lockAccount } from '../database/account-lock.js';
 import { PRISMA_CLIENT } from '../database/prisma.js';
 import { isLockTimeout } from '../database/savepoint.js';
 import type { operations } from '../generated/api.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { Planner } from '../planner/planner.module.js';
-import { expired, findProcessed, requestHash, storeProcessed } from './idempotency.js';
+import { type BatchKey, expired, findProcessed, type ProcessedBatch, requestHash, storeProcessed } from './idempotency.js';
 import { Batch, type SyncResult, type WireChange } from './operations.js';
+import { checkBatchSize, MAX_CHANGES, MAX_GROUP_CHANGES, MAX_INTENT_BYTES } from './protocol.js';
 
 /** A push body that passed the contract schema and the envelope rules. */
 export interface PushBody {
@@ -35,8 +36,15 @@ type PushResponse = operations['syncPush']['responses'][200]['content']['applica
 
 const validResponse = responseBody('syncPush');
 
-// Plan §2.1 step 3: the order of the checks inside the one transaction.
-const TRANSACTION = { maxWait: 5_000, timeout: 60_000 } as const;
+// Plan §2.1 step 3: the order of the checks inside the one transaction. The timeout is
+// `syncTransactionTimeoutMs` (60 s in production, F002).
+const MAX_WAIT_MS = 5_000;
+/** The follow-up lookup after a timeout (F002 plan 028 §A4 item 2): a lock wait plus a short read. */
+const FOLLOW_UP = { maxWait: MAX_WAIT_MS, timeout: 15_000 } as const;
+
+function busy(reason: SyncBusyReason): ProblemException {
+  return new ProblemException('sync_busy', undefined, undefined, { extensions: { reason }, headers: { 'Retry-After': '5' } });
+}
 
 @Injectable()
 export class PushService {
@@ -51,12 +59,16 @@ export class PushService {
 
   /** Returns the exact response bytes: new ones, stored in the same transaction, or a replay. */
   async push(request: PushRequest): Promise<Buffer> {
-    const started = performance.now();
+    const begun = performance.now();
     const { authorization, dataGeneration, body, requestId } = request;
     const hash = requestHash(body);
+    // F002 §A4 item 2: whether the callback ran (P2028 before it is maxWait) and, once
+    // authenticated, the record key that the follow-up lookup reads.
+    const progress: { started: boolean; key?: BatchKey } = { started: false };
     try {
       const outcome = await this.prisma.$transaction(async tx => {
-        await tx.$executeRawUnsafe(`SET LOCAL lock_timeout = '10s'`);
+        progress.started = true;
+        await limitLockWait(tx);
         // Takes lockAccount itself; no advisory locks.
         const { accountId, installationId, account } = await this.sessions.authenticateForSync(tx, authorization);
         if (account.purgeAt) throw new ProblemException('account_deleted');
@@ -69,17 +81,21 @@ export class PushService {
 
         const now = this.clock.now();
         const key = { accountId, deviceId: installationId, batchId: body.batchId };
+        progress.key = key;
         const processed = await findProcessed(tx, key);
         if (processed) {
-          // Past retention a record is never replayed or reprocessed.
-          if (expired(processed.createdAt, now, this.config.syncRetentionDays)) throw reset();
-          if (!processed.requestHash.equals(hash)) throw new ProblemException('idempotency_mismatch');
-          return { bytes: processed.response, replay: true, revision: undefined, results: [] as SyncResult[] };
+          const bytes = this.replay(processed, hash, account.dataGeneration, now, reset);
+          return { bytes, replay: true, revision: undefined, results: [] as SyncResult[] };
         }
+        // F002 §A4 item 1: limits only after the lookup, so a stored batch always replays.
+        // D-173: the test-only overrides are never read from the environment.
+        const groupLimits = { maxGroupChanges: this.config.syncMaxGroupChanges ?? MAX_GROUP_CHANGES, maxIntentBytes: MAX_INTENT_BYTES };
+        checkBatchSize(body.changes, this.config.syncMaxChanges ?? MAX_CHANGES, groupLimits);
 
         const revision = account.lastRevision + 1n;
         const batch = new Batch({
-          tx, planner: this.planner, context: { accountId, deviceId: installationId, revision },
+          tx, planner: this.planner, context: { accountId, deviceId: installationId, revision }, groupLimits,
+          maxBatchWork: this.config.syncMaxBatchWork, checkAfterImages: this.config.syncCheckAfterImages === true,
           onDbFailure: failure => this.logger.error({ requestId, sqlState: failure.sqlState }, 'Sync operation rejected by the database'),
         });
         const results = await batch.run(body.changes);
@@ -96,22 +112,73 @@ export class PushService {
           ...key, requestHash: hash, revision: batch.wrote ? revision : null, dataGeneration: account.dataGeneration,
           response: bytes, createdAt: now,
         });
-        return { bytes, replay: false, revision: finalRevision, results };
-      }, TRANSACTION);
+        return { bytes, replay: false, revision: finalRevision, results, work: batch.workSpent };
+      }, { maxWait: MAX_WAIT_MS, timeout: this.config.syncTransactionTimeoutMs });
       this.logger.info({
         requestId, replay: outcome.replay, ...summary(body.changes, outcome.results),
         ...(outcome.revision !== undefined && { revision: Number(outcome.revision) }),
-        durationMs: Math.round(performance.now() - started),
+        // The work budget's units (plan 028 §A3): the batch total and the costliest ordinary operation.
+        ...(outcome.work !== undefined && { workUnits: outcome.work.units, maxOpUnits: outcome.work.maxOpUnits }),
+        durationMs: Math.round(performance.now() - begun),
       }, 'Sync push');
       return outcome.bytes;
     } catch (error) {
-      // A lock wait, or the transaction's maxWait or timeout (P2028): Prisma has rolled the whole
-      // batch back, so no record exists and the device retries the same batch.
-      if (isLockTimeout(error) || isTransactionTimeout(error)) {
-        this.logger.warn({ requestId, durationMs: Math.round(performance.now() - started) }, 'Sync push waited too long for the account');
-        throw new ProblemException('sync_busy', undefined, undefined, { headers: { 'Retry-After': '5' } });
+      const durationMs = () => Math.round(performance.now() - begun);
+      // A lock or statement wait, or maxWait (P2028 before the callback ran): rolled back, retry.
+      const { started, key } = progress;
+      if (isLockTimeout(error) || (isTransactionTimeout(error) && (!started || key === undefined))) {
+        this.logger.warn({ requestId, reason: 'busy', durationMs: durationMs() }, 'Sync push waited too long for the account');
+        throw busy('busy');
+      }
+      // The transaction ran out of time. Its commit may still have won the race with the timeout,
+      // so look the record up under the account lock before answering.
+      if (isTransactionTimeout(error) && key !== undefined) {
+        const found = await this.followUp(key);
+        if (found === 'failed') {
+          this.logger.warn({ requestId, reason: 'busy', durationMs: durationMs() }, 'Sync push timed out; the follow-up lookup failed');
+          throw busy('busy');
+        }
+        if (found === undefined) {
+          this.logger.warn({ requestId, reason: 'timeout', durationMs: durationMs() }, 'Sync push timed out; nothing was committed');
+          throw busy('timeout');
+        }
+        const bytes = this.replay(found.processed, hash, found.dataGeneration, this.clock.now(), () =>
+          new ProblemException('resetRequired', undefined, undefined, { extensions: { dataGeneration: found.dataGeneration, accountId: key.accountId } }));
+        this.logger.info({ requestId, replay: true, timedOut: true, durationMs: durationMs() }, 'Sync push');
+        return bytes;
       }
       throw error;
+    }
+  }
+
+  /**
+   * A stored record answers only for the account's current generation (F002 §C fix 2), within
+   * retention, and for the identical body; otherwise 409 or 422. Never reprocessed.
+   */
+  private replay(processed: ProcessedBatch, hash: Buffer, currentGeneration: number, now: Date, reset: () => ProblemException): Buffer {
+    if (processed.dataGeneration !== currentGeneration) throw reset();
+    // Past retention a record is never replayed or reprocessed.
+    if (expired(processed.createdAt, now, this.config.syncRetentionDays)) throw reset();
+    if (!processed.requestHash.equals(hash)) throw new ProblemException('idempotency_mismatch');
+    return processed.response;
+  }
+
+  /**
+   * After a P2028 timeout of a started batch: a new transaction waits for the account lock, so the
+   * timed-out transaction has committed or rolled back, then reads the record. `undefined` means
+   * nothing was committed; 'failed' means the outcome could not be determined.
+   */
+  private async followUp(key: BatchKey): Promise<{ processed: ProcessedBatch; dataGeneration: number } | undefined | 'failed'> {
+    try {
+      return await this.prisma.$transaction(async tx => {
+        await limitLockWait(tx);
+        const account = await lockAccount(tx, key.accountId);
+        if (!account) return undefined;
+        const processed = await findProcessed(tx, key);
+        return processed ? { processed, dataGeneration: account.dataGeneration } : undefined;
+      }, FOLLOW_UP);
+    } catch {
+      return 'failed';
     }
   }
 }

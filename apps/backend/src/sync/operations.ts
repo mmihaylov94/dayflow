@@ -1,9 +1,12 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import type { ProblemFieldError } from '../common/problem.js';
 import { withSavepoint, type DbFailure } from '../database/savepoint.js';
 import { catalog } from '../generated/planner-catalog.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { validId, type Change, type Entity, type EvaluateOptions, type Group, type Value } from '../planner/model.js';
-import type { Applied, Planner, StoredRow, StoredTombstone, Written, WriteContext } from '../planner/planner.module.js';
+import { validId, type Adjustment, type Change, type Entity, type EvaluateOptions, type Group, type Value } from '../planner/model.js';
+import type { AfterImages, Applied, Planner, StoredRow, StoredTombstone, Written, WriteContext } from '../planner/planner.module.js';
+import { DEFAULT_MAX_BATCH_WORK, FIXED_OP_COST, GROUP_LIMITS, oversizedGroup, WorkBudget, type GroupLimits } from './protocol.js';
 import { capturedColumns, createAsUpdate, mergeDependent, mergeUnit, sameCaptured, unitColumns, type UnitOutcome, type UnitValue } from './merge.js';
 import { checkWireValue, ENTITY_WIRE, toEntity, toWireRow, toWireTombstone, wireColumns, type SyncRow, type WireEntity } from './wire.js';
 
@@ -37,7 +40,8 @@ export interface WireGroup {
 export type WireChange = WireOperation | WireGroup;
 
 export interface Conflict { field: string; server: unknown }
-export interface WireAdjustment { entity: WireEntity; id: string; code: string }
+/** D-180: `field` and `value` name the rewritten column and its final value. */
+export interface WireAdjustment { entity: WireEntity; id: string; code: string; field: string; value: Value }
 
 export interface SyncOpResult {
   opId: string;
@@ -311,15 +315,23 @@ function parseOperation(op: WireOperation, path: string): { parsed?: Parsed; err
   return errors.list.length ? { errors: errors.list } : { parsed };
 }
 
-function parseChange(change: WireChange, index: number): Item {
+function parseChange(change: WireChange, index: number, limits: GroupLimits): Item {
   const path = `changes[${index}]`;
   if (!isGroup(change)) {
     const { parsed, errors } = parseOperation(change, path);
     return { type: 'op', opId: change.opId, ...(parsed && { parsed }), ...(errors && { errors }) };
   }
-  const errors: ProblemFieldError[] = [];
   const { intent } = change;
   const kind = GROUP_KINDS.find(k => k === intent.kind);
+  // D-173: a group over the member or intent limit is rejected alone and never parsed or evaluated.
+  const oversized = oversizedGroup(change, limits);
+  if (oversized) {
+    return {
+      type: 'group', groupId: change.groupId, ...(kind && { kind }), chainRevision: null, members: [],
+      errors: oversized.map(error => ({ field: `${path}.${error.field}`, code: error.code })),
+    };
+  }
+  const errors: ProblemFieldError[] = [];
   if (!kind) errors.push({ field: `${path}.intent.kind`, code: 'unsupported' });
   if (kind === 'convert' && (typeof intent.sourceTaskId !== 'string' || !validId(intent.sourceTaskId))) {
     errors.push({ field: `${path}.intent.sourceTaskId`, code: 'required' });
@@ -348,8 +360,9 @@ function wireTombstone(tombstone: StoredTombstone): NonNullable<SyncOpResult['to
   return result;
 }
 
-function wireAdjustments(adjustments: ReadonlyArray<{ entity: Entity; id: string; code: string }>): WireAdjustment[] {
-  return adjustments.map(({ entity, id, code }) => ({ entity: ENTITY_WIRE[entity], id, code }));
+function wireAdjustments(adjustments: readonly Adjustment[]): WireAdjustment[] {
+  // The rewritten columns hold IDs, names or null, whose wire form is the stored value.
+  return adjustments.map(({ entity, id, code, field, value }) => ({ entity: ENTITY_WIRE[entity], id, code, field, value }));
 }
 
 // ---------------------------------------------------------------------------
@@ -360,6 +373,15 @@ export interface BatchDependencies {
   context: WriteContext;
   /** Deterministic database rejections: logged with the request ID and SQLSTATE only. */
   onDbFailure: (failure: DbFailure) => void;
+  /** Per-group limits (D-173); {@link GROUP_LIMITS} when omitted. */
+  groupLimits?: GroupLimits;
+  /** The work budget of the batch (`syncMaxBatchWork`, plan 028 §A3); {@link DEFAULT_MAX_BATCH_WORK} when omitted. */
+  maxBatchWork?: number;
+  /**
+   * Test mode (F002 P1): after every kept savepoint, re-read what it wrote and fail the batch
+   * unless the after-images equal the database. Never enabled in production.
+   */
+  checkAfterImages?: boolean;
 }
 
 /** One push batch. `run` evaluates every change in order; `wrote` says whether `commitRevision` is due. */
@@ -371,6 +393,13 @@ export class Batch {
   /** Results of task creates, for checklist-item creates of the same batch (§9). */
   private readonly taskCreates = new Map<string, { status: string; code?: string; generated: boolean }>();
   private savepoints = 0;
+  /** Rows loaded and written by the current item's applies (`Applied.cost`), for the work budget. */
+  private work = 0;
+  /** Whether the category catalog was charged to the budget yet (once per batch, D-173 F1). */
+  private catalogCharged = false;
+  /** {@link workSpent}. */
+  private workUnits = 0;
+  private maxOpUnits = 0;
   private readonly options: EvaluateOptions;
   wrote = false;
 
@@ -392,13 +421,31 @@ export class Batch {
   }
 
   async run(changes: readonly WireChange[]): Promise<SyncResult[]> {
-    const items = changes.map((change, index) => parseChange(change, index));
+    const limits = this.deps.groupLimits ?? GROUP_LIMITS;
+    const items = changes.map((change, index) => parseChange(change, index, limits));
     await this.snapshot(items);
+    // Plan 028 §A3 with the D-173 floor: once at least MIN_MAX_CHANGES changes ran and the budget is
+    // spent, the next change throws 413 batch_too_complex, which rolls the whole transaction back
+    // (no record, no revision).
+    const budget = new WorkBudget(this.deps.maxBatchWork ?? DEFAULT_MAX_BATCH_WORK);
     const results: SyncResult[] = [];
     for (const item of items) {
+      budget.admit();
+      this.work = 0;
       results.push(item.type === 'op' ? await this.operation(item) : await this.group(item));
+      budget.charge(item.type === 'op' ? 1 : item.members.length, this.work);
+      if (item.type === 'op') this.maxOpUnits = Math.max(this.maxOpUnits, FIXED_OP_COST + this.work);
     }
+    this.workUnits = budget.spent;
     return results;
+  }
+
+  /**
+   * The work units of the batch after `run` (D-173): all of them, and the most one ordinary
+   * top-level operation cost, which the budget invariant bounds by FIXED_OP_COST + MAX_ORDINARY_ROWS.
+   */
+  get workSpent(): { units: number; maxOpUnits: number } {
+    return { units: this.workUnits, maxOpUnits: this.maxOpUnits };
   }
 
   // -- state ----------------------------------------------------------------
@@ -455,20 +502,62 @@ export class Batch {
     }
   }
 
-  /** Re-reads what a kept savepoint wrote, side effects included. */
-  private async refresh(written: readonly Written[]): Promise<void> {
+  /**
+   * Advances the current state past a kept savepoint from its after-images (F002 P1), side effects
+   * included, without re-reading. A written row (or tombstone) absent from the images no longer
+   * exists; the half of an entry that was not written keeps its current value.
+   */
+  private async advance(written: readonly Written[], images: AfterImages): Promise<void> {
     const refs = new Map(written.map(w => [keyOf(w.entity, w.id), { entity: w.entity, id: w.id }]));
+    const rowWritten = new Set(written.filter(w => w.kind === 'row').map(w => keyOf(w.entity, w.id)));
+    const markerWritten = new Set(written.filter(w => w.kind === 'tombstone').map(w => keyOf(w.entity, w.id)));
+    const rows = new Map(images.rows.map(row => [keyOf(row.entity, row.id), row]));
+    const markers = new Map(images.tombstones.map(t => [keyOf(t.entity, t.id), t]));
     for (const key of refs.keys()) {
-      // Rows outside the batch-start snapshot are only read for the current state.
+      // Rows outside the batch-start snapshot are only tracked for the current state.
       if (!this.initial.has(key)) this.initial.set(key, this.current.get(key) ?? {});
+      const entry: Entry = { ...this.current.get(key) };
+      if (rowWritten.has(key)) {
+        const row = rows.get(key);
+        if (row) entry.row = row;
+        else delete entry.row;
+      }
+      if (markerWritten.has(key)) {
+        const tombstone = markers.get(key);
+        if (tombstone) entry.tombstone = tombstone;
+        else delete entry.tombstone;
+      }
+      this.current.set(key, entry);
     }
-    const { rows, tombstones } = await this.deps.planner.snapshot(this.deps.tx, this.accountId, [...refs.values()]);
-    for (const key of refs.keys()) this.current.set(key, {});
-    for (const row of rows) this.current.set(keyOf(row.entity, row.id), { ...this.current.get(keyOf(row.entity, row.id)), row });
+    if (this.deps.checkAfterImages) await this.checkImages([...refs.values()]);
+  }
+
+  /** Test mode: the current state of `refs` must equal a database re-read (rows and tombstones). */
+  private async checkImages(refs: ReadonlyArray<{ entity: Entity; id: string }>): Promise<void> {
+    const { rows, tombstones } = await this.deps.planner.snapshot(this.deps.tx, this.accountId, refs);
+    const stored = new Map<string, Entry>(refs.map(ref => [keyOf(ref.entity, ref.id), {}]));
+    for (const row of rows) stored.set(keyOf(row.entity, row.id), { ...stored.get(keyOf(row.entity, row.id)), row });
     for (const tombstone of tombstones) {
       const key = keyOf(tombstone.entity, tombstone.id);
-      this.current.set(key, { ...this.current.get(key), tombstone });
+      stored.set(key, { ...stored.get(key), tombstone });
     }
+    const differences: string[] = [];
+    for (const [key, entry] of stored) {
+      const image = this.current.get(key) ?? {};
+      if (isDeepStrictEqual(image, entry)) continue;
+      // Names only: no planner values leave this check.
+      const both = image.row && entry.row ? [image.row.values, entry.row.values] as const : undefined;
+      const fields = both ? new Set([...Object.keys(both[0]), ...Object.keys(both[1])]) : new Set<string>();
+      const changed = both ? [...fields].filter(f => !isDeepStrictEqual(both[0][f], both[1][f])) : [];
+      const parts = [
+        Boolean(image.row) !== Boolean(entry.row) ? `row ${image.row ? 'extra' : 'missing'}` : '',
+        image.row && entry.row && image.row.revision !== entry.row.revision ? 'revision' : '',
+        changed.length ? `values ${changed.join(',')}` : '',
+        !isDeepStrictEqual(image.tombstone, entry.tombstone) ? 'tombstone' : '',
+      ].filter(part => part !== '');
+      differences.push(`${key}: ${parts.join('; ')}`);
+    }
+    if (differences.length) throw new Error(`After-images differ from the database: ${differences.join(' | ')}`);
   }
 
   private async entry(entity: Entity, id: string): Promise<Entry> {
@@ -488,13 +577,22 @@ export class Batch {
       return { keep: applied.result.ok && applied.written.length > 0, value: applied };
     });
     if (!outcome.ok) {
+      // Rolled back after it may have written: the cached category catalog may be stale (P2).
+      planner.forgetCategories(tx);
       this.deps.onDbFailure(outcome.failure);
       return outcome;
     }
-    const { result, written } = outcome.value;
+    const { result, written, images, cost, catalog } = outcome.value;
+    this.work += cost;
+    // D-173 F1: the category catalog is read once per transaction (cached), so the batch is charged
+    // for it once, at its first apply; cache on or off gives the same count.
+    if (!this.catalogCharged) {
+      this.work += catalog;
+      this.catalogCharged = true;
+    }
     if (result.ok && written.length) {
       this.wrote = true;
-      await this.refresh(written);
+      await this.advance(written, images);
     }
     return { ok: true, applied: outcome.value };
   }
@@ -784,23 +882,81 @@ export class Batch {
     return result;
   }
 
-  /** A delete group's parents and their live children (M5). */
-  private async parentsAndChildren(members: readonly Parsed[]): Promise<{ rows: StoredRow[]; orphans: boolean }> {
+  /** A delete group's parents with their live children, and the children it does not delete (M5). */
+  private async parentsAndChildren(members: readonly Parsed[]):
+    Promise<{ families: { parent: StoredRow; children: StoredRow[] }[]; orphans: StoredRow[] }> {
     const deleted = new Set(members.filter(m => m.kind === 'delete').map(m => keyOf(m.entity, m.id)));
-    const rows: StoredRow[] = [];
-    let orphans = false;
+    const families: { parent: StoredRow; children: StoredRow[] }[] = [];
+    const orphans: StoredRow[] = [];
     for (const parsed of members) {
       if (parsed.kind !== 'delete') continue;
       const { entity } = parsed;
       if (entity !== 'tasks' && entity !== 'task_series' && entity !== 'lists') continue;
       const { row } = await this.entry(entity, parsed.id);
       if (!row) continue;
-      rows.push(row);
       const children = await this.deps.planner.liveChildren(this.deps.tx, this.accountId, { entity, id: parsed.id });
-      rows.push(...children);
-      if (children.some(child => !deleted.has(keyOf(child.entity, child.id)))) orphans = true;
+      families.push({ parent: row, children });
+      orphans.push(...children.filter(child => !deleted.has(keyOf(child.entity, child.id))));
     }
-    return { rows, orphans };
+    return { families, orphans };
+  }
+
+  /**
+   * D-178 (M5): a delete group that deletes a `task_series` row must cover every live occurrence of
+   * it, by deleting the occurrence or by moving its `series_link` to another series or none. Returns
+   * undefined when the group deletes no series. `rows` is the bounded `current` addition: the
+   * series rows, their template items, the uncovered occurrences, and the checklist items of those
+   * occurrences and of the stale ones. Never the chain.
+   */
+  private async seriesCoverage(members: readonly Parsed[], stale: ReadonlySet<string>):
+    Promise<{ series: ReadonlySet<string>; uncovered: boolean; rows: StoredRow[] } | undefined> {
+    const series = new Set(members.filter(m => m.kind === 'delete' && m.entity === 'task_series').map(m => m.id));
+    if (!series.size) return undefined;
+    const deleted = new Set(members.filter(m => m.kind === 'delete').map(m => keyOf(m.entity, m.id)));
+    const detached = new Set(members.flatMap(m => {
+      if (m.kind !== 'update' || m.entity !== 'tasks') return [];
+      const to = m.units.find(u => u.unit === 'series_link')?.to.series_id;
+      return to === undefined || (typeof to === 'string' && series.has(to)) ? [] : [m.id];
+    }));
+    const family = await this.deps.planner.seriesFamily(this.deps.tx, this.accountId, [...series]);
+    const uncovered = family.occurrences.filter(task => !deleted.has(keyOf('tasks', task.id)) && !detached.has(task.id));
+    const shown = new Set([...uncovered.map(task => task.id), ...family.occurrences.filter(task => stale.has(keyOf('tasks', task.id))).map(task => task.id)]);
+    const rows: StoredRow[] = [];
+    for (const id of series) {
+      const { row } = await this.entry('task_series', id);
+      if (row) rows.push(row);
+    }
+    rows.push(...family.templates, ...uncovered, ...family.items.filter(item => shown.has(String(item.values.task_id))));
+    return { series, uncovered: uncovered.length > 0, rows };
+  }
+
+  /**
+   * The conflicts of an update member that still stand inside its group. Puts into `values` what
+   * the domain must still see (an M17 link, which it answers `link_taken`).
+   */
+  private async openConflicts(kind: GroupKind, parsed: Extract<Parsed, { kind: 'update' }>, stored: Record<string, Value>,
+    conflicts: readonly Conflict[], deleting: { categories: ReadonlySet<string>; goals: ReadonlySet<string> },
+    values: Record<string, Value>): Promise<Conflict[]> {
+    if (kind === 'schedule' && typeof stored.linked_task_id === 'string') {
+      await this.load([{ entity: 'tasks', id: stored.linked_task_id }], false);
+    }
+    return conflicts.filter(conflict => {
+      const unit = parsed.units.find(u => u.unit === conflict.field);
+      if (!unit) return true;
+      // A reassignment away from a deleted category or goal that the server no longer points at.
+      if (kind === 'delete' && conflict.field === 'category_id' && deleting.categories.has(String(unit.from.category_id)) &&
+        stored.category_id !== unit.from.category_id) return false;
+      if (kind === 'delete' && conflict.field === 'goal_id' && deleting.goals.has(String(unit.from.goal_id)) &&
+        stored.goal_id !== unit.from.goal_id) return false;
+      // M17: the stored link names another live task; the domain answers link_taken.
+      if (kind === 'schedule' && parsed.entity === 'list_items' && conflict.field === 'link' &&
+        typeof stored.linked_task_id === 'string' && stored.linked_task_id !== unit.to.linked_task_id &&
+        this.current.get(keyOf('tasks', stored.linked_task_id))?.row !== undefined) {
+        Object.assign(values, unit.to);
+        return false;
+      }
+      return true;
+    });
   }
 
   private async group(item: Extract<Item, { type: 'group' }>): Promise<SyncGroupResult> {
@@ -817,8 +973,62 @@ export class Batch {
     return result;
   }
 
+  /** F002 fix 1: whether every member of a group is already in effect, so that applying it would write nothing. */
+  private async satisfied(kind: GroupKind, members: readonly Parsed[], preps: readonly (Prep | undefined)[],
+    deleting: { categories: ReadonlySet<string>; goals: ReadonlySet<string> },
+    rules: { convertSource: (parsed: Parsed, prep: Prep) => boolean; redundant: (parsed: Parsed, prep: Prep) => boolean }):
+    Promise<boolean> {
+    for (const [index, parsed] of members.entries()) {
+      const prep = preps[index];
+      if (!prep || prep.type === 'skip' || rules.convertSource(parsed, prep) || rules.redundant(parsed, prep)) continue;
+      if (prep.type === 'reject' || prep.change) return false;
+      if (!prep.conflicts.length) continue;
+      if (parsed.kind !== 'update' || !prep.row) return false;
+      const open = await this.openConflicts(kind, parsed, prep.row.values, prep.conflicts, deleting, {});
+      if (open.length) return false;
+    }
+    return true;
+  }
+
   private async evaluateGroup(item: Extract<Item, { type: 'group' }>, kind: GroupKind): Promise<SyncGroupResult> {
     const { groupId, members } = item;
+    const deleting = {
+      categories: new Set(members.filter(m => m.kind === 'delete' && m.entity === 'categories').map(m => m.id)),
+      goals: new Set(members.filter(m => m.kind === 'delete' && m.entity === 'goals').map(m => m.id)),
+    };
+    const passCreates = kind === 'schedule' || kind === 'convert';
+    // D-94 (review M3): the source delete of a conversion always reaches the domain, whose
+    // checkGroup counts it and which leaves a source that is gone or moved alone, so the new
+    // task is saved. Only a source edited in place under the same task stays a conflict (M5, D-179).
+    const convertSource = (parsed: Parsed, prep: Prep) => kind === 'convert' && parsed.kind === 'delete' &&
+      parsed.entity === 'task_checklist_items' && (prep.type === 'skip' || (prep.type === 'reject' &&
+        (prep.code === 'not_found' || prep.row?.values.task_id !== item.sourceTaskId)));
+    // D-177: a delete of a row absent everywhere, or (in a delete group) an update of a row already gone, has met its purpose.
+    const redundant = (parsed: Parsed, prep: Prep) => prep.type === 'reject' &&
+      ((prep.code === 'not_found' && parsed.kind === 'delete') || (kind === 'delete' && parsed.kind === 'update'));
+
+    // Every member against the current rows, once. A checklist-item create whose generated task
+    // the server already has is left out (§9); it is undefined here.
+    const preps: (Prep | undefined)[] = [];
+    const noopTasks = new Set<string>();
+    for (const parsed of members) {
+      if (parsed.kind === 'create' && parsed.entity === 'task_checklist_items' && noopTasks.has(String(parsed.values.task_id))) {
+        preps.push(undefined);
+        continue;
+      }
+      const prep = await this.prepare(parsed);
+      preps.push(prep);
+      if (prep.type === 'skip' && parsed.kind === 'create' && parsed.entity === 'tasks' && parsed.origin === 'generated' &&
+        !(passCreates && prep.row)) noopTasks.add(parsed.id);
+    }
+
+    // F002 fix 1 (§8 Operation identity and replay): a group whose every member is skipped,
+    // merges to noop or only meets M17 has nothing left to do. It answers the no-change result
+    // before the convert-source and chain checks, so a replay of a group that already applied
+    // is never a spurious group_conflict or chain_changed. A delete without a base still writes
+    // its tombstone (a `change`), so such a group is never satisfied here.
+    if (await this.satisfied(kind, members, preps, deleting, { convertSource, redundant })) return { groupId, status: 'applied' };
+
     if (kind === 'series') {
       // Against the chain revisions as stored before the batch (M13, F3).
       const known = item.chainRevision ?? 0n;
@@ -826,69 +1036,44 @@ export class Batch {
         return this.rejectGroup(groupId, kind, members, 'chain_changed');
       }
     }
-    const deletedCategories = new Set(members.filter(m => m.kind === 'delete' && m.entity === 'categories').map(m => m.id));
-    const deletedGoals = new Set(members.filter(m => m.kind === 'delete' && m.entity === 'goals').map(m => m.id));
-    const passCreates = kind === 'schedule' || kind === 'convert';
     const changes: Change[] = [];
-    const noopTasks = new Set<string>();
     let failed = false;
+    // Every member that fails the group (a rejection or an open conflict). A delete group keeps
+    // evaluating after the first failure, so that its `current` holds every failed member (F2).
+    const failedKeys = new Set<string>();
+    const fail = (parsed: Parsed): boolean => {
+      failed = true;
+      failedKeys.add(keyOf(parsed.entity, parsed.id));
+      return kind !== 'delete';
+    };
 
-    for (const parsed of members) {
-      if (parsed.kind === 'create' && parsed.entity === 'task_checklist_items' && noopTasks.has(String(parsed.values.task_id))) continue;
-      const prep = await this.prepare(parsed);
-      // D-94 (review M3): the source delete of a conversion always reaches the domain, whose
-      // checkGroup counts it and which leaves a source that is gone or moved alone, so the new
-      // task is saved. Only a source edited in place under the same task stays a conflict (M5).
-      if (kind === 'convert' && parsed.kind === 'delete' && parsed.entity === 'task_checklist_items' &&
-        (prep.type === 'skip' || (prep.type === 'reject' &&
-          (prep.code === 'not_found' || prep.row?.values.task_id !== item.sourceTaskId)))) {
+    for (const [index, parsed] of members.entries()) {
+      const prep = preps[index];
+      if (!prep) continue;
+      if (convertSource(parsed, prep)) {
         changes.push({ entity: parsed.entity, id: parsed.id, action: 'delete' });
         continue;
       }
       if (prep.type === 'reject') {
-        // A delete of a row absent everywhere, or (in a delete group) an update of a row already gone, has met its purpose.
-        if (prep.code === 'not_found' && parsed.kind === 'delete') continue;
-        if (kind === 'delete' && parsed.kind === 'update') continue;
-        failed = true;
-        break;
+        if (redundant(parsed, prep)) continue;
+        if (fail(parsed)) break;
+        continue;
       }
       if (prep.type === 'skip') {
         if (parsed.kind === 'create' && passCreates && prep.row) {
           // The domain answers group_conflict for a target ID that already names a row.
           changes.push({ entity: parsed.entity, id: parsed.id, action: 'create', values: parsed.values });
-        } else if (parsed.kind === 'create' && parsed.entity === 'tasks' && parsed.origin === 'generated') {
-          noopTasks.add(parsed.id);
         }
         continue;
       }
       let conflicts = prep.conflicts;
       const values: Record<string, Value> = { ...prep.change?.values };
       if (conflicts.length && parsed.kind === 'update' && prep.row) {
-        const stored = prep.row.values;
-        if (kind === 'schedule' && typeof stored.linked_task_id === 'string') {
-          await this.load([{ entity: 'tasks', id: stored.linked_task_id }], false);
-        }
-        conflicts = conflicts.filter(conflict => {
-          const unit = parsed.units.find(u => u.unit === conflict.field);
-          if (!unit) return true;
-          // A reassignment away from a deleted category or goal that the server no longer points at.
-          if (kind === 'delete' && conflict.field === 'category_id' && deletedCategories.has(String(unit.from.category_id)) &&
-            stored.category_id !== unit.from.category_id) return false;
-          if (kind === 'delete' && conflict.field === 'goal_id' && deletedGoals.has(String(unit.from.goal_id)) &&
-            stored.goal_id !== unit.from.goal_id) return false;
-          // M17: the stored link names another live task; the domain answers link_taken.
-          if (kind === 'schedule' && parsed.entity === 'list_items' && conflict.field === 'link' &&
-            typeof stored.linked_task_id === 'string' && stored.linked_task_id !== unit.to.linked_task_id &&
-            this.current.get(keyOf('tasks', stored.linked_task_id))?.row !== undefined) {
-            Object.assign(values, unit.to);
-            return false;
-          }
-          return true;
-        });
+        conflicts = await this.openConflicts(kind, parsed, prep.row.values, conflicts, deleting, values);
       }
       if (conflicts.length) {
-        failed = true;
-        break;
+        if (fail(parsed)) break;
+        continue;
       }
       // The domain's checkGroup counts these units (content: a content_mode change; schedule:
       // the item's link). A unit already holding its `to` (noop) is still forwarded, unchanged,
@@ -910,8 +1095,34 @@ export class Batch {
 
     if (kind === 'delete') {
       const family = await this.parentsAndChildren(members);
-      if (failed || family.orphans) {
-        return this.rejectGroup(groupId, kind, members, 'changed', { current: await this.currentRows(members, family.rows) });
+      // Members whose base is stale: their current rows are returned (M5).
+      const stale = new Set(members.flatMap((parsed, index) => {
+        const prep = preps[index];
+        return prep?.type === 'reject' && prep.code === 'changed' ? [keyOf(parsed.entity, parsed.id)] : [];
+      }));
+      const coverage = await this.seriesCoverage(members, stale);
+      if (failed || family.orphans.length || coverage?.uncovered) {
+        let extra: StoredRow[];
+        if (coverage) {
+          // Scope (D-178): `current` holds every failed member (stale deletes and conflicting
+          // updates, `failedKeys`), plus the families of other deleted parents, the uncovered live
+          // occurrences with their items, and orphans. Covered occurrences are not repeated. There
+          // is no separate cap: the group size limit bounds the members; the uncovered occurrences
+          // are as many as the series has.
+          const own = (row: StoredRow) => (row.entity === 'task_series' && coverage.series.has(row.id)) ||
+            (row.entity === 'tasks' && typeof row.values.series_id === 'string' && coverage.series.has(row.values.series_id));
+          extra = [
+            ...family.families.filter(f => !own(f.parent)).flatMap(f => [f.parent, ...f.children]),
+            ...coverage.rows, ...family.orphans,
+          ];
+        } else {
+          extra = family.families.flatMap(f => [f.parent, ...f.children]);
+        }
+        // Every failed member's current row: stale deletes and conflicting updates alike (F2).
+        const failedPositions = members.filter(parsed => stale.has(keyOf(parsed.entity, parsed.id)) || failedKeys.has(keyOf(parsed.entity, parsed.id)));
+        return this.rejectGroup(groupId, kind, members, 'changed', {
+          current: await this.currentRows(coverage ? failedPositions : members, extra),
+        });
       }
     } else if (failed) {
       return this.rejectGroup(groupId, kind, members, 'group_conflict');

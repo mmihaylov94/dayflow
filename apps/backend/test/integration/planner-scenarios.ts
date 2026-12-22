@@ -137,8 +137,10 @@ export async function runPlannerScenarios(db: PrismaClient) {
     week_start: day, due_date: new Date('2027-01-19'), planned_time: '10:00',
   })) });
   // Force a failure after the reference changes and before history is saved.
-  const interrupted = db.$extends({ query: { tombstone: {
-    async upsert() { throw new Error('injected history failure'); },
+  // Tombstones are written by one raw INSERT, so the hook intercepts $executeRaw.
+  const interrupted = db.$extends({ query: { async $executeRaw({ args, query }) {
+    if (JSON.stringify(args, (_key, value) => (typeof value === 'bigint' ? value.toString() : value)).includes('INSERT INTO tombstones')) throw new Error('injected history failure');
+    return query(args);
   } } });
   await assert.rejects(new Planner(interrupted as unknown as PrismaClient).apply(context, {
     kind: 'delete', changes: [{ entity: 'categories', id: category_id, action: 'delete', replaced_by: 'random' }],

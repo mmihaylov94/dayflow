@@ -7,7 +7,7 @@ import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import {
   evaluate, type Entity, type EvaluateOptions, type Group, type Result, type Row, type State, type Tombstone,
 } from './domain.js';
-import { image, load, toStorage, type StoredImage } from './load.js';
+import { type CategoryCache, image, load, toStorage, type StoredImage } from './load.js';
 
 /** Supplied by a trusted caller: the authenticated account and the writing installation. */
 export interface ApplyContext {
@@ -27,9 +27,31 @@ export interface Written {
   kind: 'row' | 'tombstone';
 }
 
+/**
+ * What a write left behind (F002 P1): every written live row with the revision of the write, and
+ * every written tombstone that exists afterwards. A written ref in neither list no longer exists.
+ */
+export interface AfterImages {
+  rows: StoredRow[];
+  tombstones: StoredTombstone[];
+}
+
 export interface Applied {
   result: Result;
   written: Written[];
+  /**
+   * The work of this call for the batch budget (F002 plan 028 §A3): rows loaded into the
+   * validation neighbourhood (tombstones included) plus refs written, without the category
+   * catalog. Counted from the loaded state, so a cached read counts the same as a database read.
+   */
+  cost: number;
+  /**
+   * The category catalog in the loaded state: categories plus category tombstones. Every call
+   * loads it whole (C4, C6) from the per-transaction cache, so the batch charges it once (D-173 F1).
+   */
+  catalog: number;
+  /** The after-images of `written` (empty when nothing was written). */
+  images: AfterImages;
 }
 
 /** A live row with its stored revision. `values` holds every column but the bookkeeping ones. */
@@ -90,6 +112,41 @@ const CHILDREN = {
 
 function byId(rows: Row[]) {
   return new Map(rows.map(row => [row.id, row]));
+}
+
+/** Rows and tombstones in a loaded neighbourhood. */
+export function loadedRows(state: State): number {
+  return (Object.keys(state) as (keyof State)[]).reduce((sum, key) => sum + state[key].length, 0);
+}
+
+/** The category catalog of a loaded neighbourhood: categories plus category tombstones. */
+export function catalogRows(state: State): number {
+  return state.categories.length + state.tombstones.filter(t => t.entity === 'categories').length;
+}
+
+/** The after-images of `written` from the evaluated `after` state, stamped with `revision`. */
+export function afterImages(after: State, written: readonly Written[], revision: bigint): AfterImages {
+  const rows: StoredRow[] = [];
+  const tombstones: StoredTombstone[] = [];
+  const seen = new Set<string>();
+  const live = new Map<Entity, Map<unknown, Row>>();
+  const markers = new Map(after.tombstones.map(t => [`${t.entity}/${t.id}`, t]));
+  for (const { entity, id, kind } of written) {
+    const key = `${kind}/${entity}/${id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (kind === 'row') {
+      let index = live.get(entity);
+      if (!index) live.set(entity, index = byId(after[entity]));
+      const row = index.get(id);
+      if (row) rows.push({ entity, id, revision, values: { ...row } });
+    } else {
+      const marker = markers.get(`${entity}/${id}`);
+      // The stored shape exactly, as Planner.snapshot reads it back.
+      if (marker) tombstones.push({ entity: marker.entity, id: marker.id, reason: marker.reason, replaced_by: marker.replaced_by ?? null, revision });
+    }
+  }
+  return { rows, tombstones };
 }
 
 /** Writes the difference between `before` and `after`; returns what it wrote. */
@@ -168,29 +225,45 @@ async function store(tx: Tx, context: WriteContext, before: State, after: State)
     await table.deleteMany({ where: { account_id, id: { in: ids } } });
   }
 
+  // F002 P5: every new or changed tombstone in one statement, every cleared one in another.
   const key = (t: Tombstone) => t.entity + '/' + t.id;
   const previous = new Map(before.tombstones.map(t => [key(t), t]));
+  const upserts: Tombstone[] = [];
   for (const t of after.tombstones) {
     const old = previous.get(key(t));
     previous.delete(key(t));
     if (isDeepStrictEqual(old, t)) continue;
     written.push({ entity: t.entity, id: t.id, kind: 'tombstone' });
-    const identity = { account_id, entity: t.entity, id: t.id };
-    const data = { reason: t.reason, replaced_by: t.replaced_by, revision: stamp.revision, deleted_at: stamp.updated_at };
-    await tx.tombstone.upsert({
-      where: { account_id_entity_id: identity }, create: { ...identity, ...data }, update: data,
-    });
+    upserts.push(t);
   }
-  for (const { entity, id } of previous.values()) {
-    await tx.tombstone.delete({ where: { account_id_entity_id: { account_id, entity, id } } });
-    written.push({ entity, id, kind: 'tombstone' });
+  if (upserts.length) {
+    await tx.$executeRaw`
+      INSERT INTO tombstones (account_id, entity, id, reason, replaced_by, revision, deleted_at)
+      SELECT ${account_id}::uuid, t.entity, t.id, t.reason, t.replaced_by, ${stamp.revision}, ${stamp.updated_at}
+      FROM unnest(${upserts.map(t => t.entity)}::text[], ${upserts.map(t => t.id)}::text[],
+        ${upserts.map(t => t.reason)}::text[], ${upserts.map(t => t.replaced_by ?? null)}::text[]) AS t(entity, id, reason, replaced_by)
+      ON CONFLICT (account_id, entity, id) DO UPDATE SET reason = EXCLUDED.reason, replaced_by = EXCLUDED.replaced_by,
+        revision = EXCLUDED.revision, deleted_at = EXCLUDED.deleted_at`;
+  }
+  const cleared = [...previous.values()];
+  if (cleared.length) {
+    await tx.tombstone.deleteMany({ where: { account_id, OR: cleared.map(({ entity, id }) => ({ entity, id })) } });
+    for (const { entity, id } of cleared) written.push({ entity, id, kind: 'tombstone' });
   }
   return written;
 }
 
 @Injectable()
 export class Planner {
+  /** F002 P2: the category catalog of each open transaction, dropped on any category write. */
+  private readonly categories = new WeakMap<Tx, CategoryCache>();
+
   constructor(@Inject(PRISMA_CLIENT) private readonly prisma: PrismaClient) {}
+
+  /** Drops the cached category catalog of `tx`; call after rolling back a savepoint that wrote. */
+  forgetCategories(tx: Tx): void {
+    this.categories.delete(tx);
+  }
 
   /**
    * One already-merged operation or atomic group in its own transaction: lockAccount, allocate
@@ -214,10 +287,24 @@ export class Planner {
 
   /** Caller holds lockAccount. No transaction, no lock. Writes only when result.ok. */
   async applyIn(tx: Tx, context: WriteContext, group: Group, options?: EvaluateOptions): Promise<Applied> {
-    const before = await load(tx, context.accountId, group);
+    let cache = this.categories.get(tx);
+    if (!cache) this.categories.set(tx, cache = {});
+    const before = await load(tx, context.accountId, group, cache);
     const result = evaluate(before, group, options);
-    const written = result.ok ? await store(tx, context, before, result.after) : [];
-    return { result, written };
+    let written: Written[] = [];
+    if (result.ok) {
+      try {
+        written = await store(tx, context, before, result.after);
+      } catch (error) {
+        // Partly written: the caller rolls back, and the catalog may be stale either way.
+        this.forgetCategories(tx);
+        throw error;
+      }
+      if (written.some(w => w.entity === 'categories')) this.forgetCategories(tx);
+    }
+    const images = result.ok && written.length ? afterImages(result.after, written, context.revision) : { rows: [], tombstones: [] };
+    const catalog = catalogRows(before);
+    return { result, written, cost: loadedRows(before) - catalog + written.length, catalog, images };
   }
 
   /** Live rows and tombstones of `refs`, with their stored revisions. */
@@ -291,6 +378,32 @@ export class Planner {
       orderBy: [{ occurrence_date: 'asc' }, { id: 'asc' }],
     }) : [];
     return [...pieces.map(row => stored('task_series', row)), ...tasks.map(row => stored('tasks', row))];
+  }
+
+  /**
+   * The family of the named series for a whole-series delete (F002 decision 7, plan 028 §B): their
+   * template checklist items, their live occurrences (`series_id` in `seriesIds`) and the checklist
+   * items of those occurrences, each in a stable order.
+   */
+  async seriesFamily(tx: Tx, accountId: string, seriesIds: readonly string[]):
+    Promise<{ templates: StoredRow[]; occurrences: StoredRow[]; items: StoredRow[] }> {
+    const ids = unique(seriesIds);
+    if (!ids.length) return { templates: [], occurrences: [], items: [] };
+    const templates = await tx.seriesChecklistItem.findMany({
+      where: { account_id: accountId, series_id: { in: ids } }, orderBy: [{ series_id: 'asc' }, { sort_key: 'asc' }, { id: 'asc' }],
+    });
+    const occurrences = await tx.task.findMany({
+      where: { account_id: accountId, series_id: { in: ids } }, orderBy: [{ series_id: 'asc' }, { occurrence_date: 'asc' }, { id: 'asc' }],
+    });
+    const items = occurrences.length ? await tx.taskChecklistItem.findMany({
+      where: { account_id: accountId, task_id: { in: occurrences.map(task => task.id) } },
+      orderBy: [{ task_id: 'asc' }, { sort_key: 'asc' }, { id: 'asc' }],
+    }) : [];
+    return {
+      templates: templates.map(row => stored('series_checklist_items', row)),
+      occurrences: occurrences.map(row => stored('tasks', row)),
+      items: items.map(row => stored('task_checklist_items', row)),
+    };
   }
 
   /** The live task holding (series, occurrence date), if any (T6). */

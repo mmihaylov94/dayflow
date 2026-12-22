@@ -31,7 +31,7 @@
       "status": "adjusted",
       "revision": 1301,
       "previousRevision": null,
-      "adjustments": [{ "entity": "task", "id": "7e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b", "code": "category_replaced" }]
+      "adjustments": [{ "entity": "task", "id": "7e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b", "code": "category_replaced", "field": "category_id", "value": "work_tasks" }]
     },
     {
       "groupId": "g1",

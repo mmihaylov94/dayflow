@@ -618,9 +618,21 @@ paths:
         revision. A replay with the same `Idempotency-Key` and body returns the stored response
         byte for byte without writing. Unknown entities, kinds, columns or values, including
         `restore`, are answered per operation as `rejected`/`invalid`. The body is limited to
-        16 MiB and 10,000 changes counting group members; an `intent` is limited to 64 KiB.
-        Duplicate `opId` or `groupId` values, more than 10,000 changes or a larger `intent` are
-        400 `invalid`. The `deviceId` must be the session's installation ID.
+        16 MiB, and the request schema limits the top-level changes to 10,000 and the members of
+        each group to 10,000; within protocol 1 neither limit is ever lowered. Duplicate `opId`
+        or `groupId` values are 400 `invalid`.
+        After the idempotency lookup, so that a stored batch always replays: a group with more
+        members than the server's group limit (10,000) or an `intent` over 64 KiB is answered
+        `rejected` `invalid` with `errors` code `too_large` on the group's request path
+        (`changes[i].changes` or `changes[i].intent`) and the rest of the batch is processed; when
+        the counted changes (top-level operations plus the members of groups within the group
+        limits) exceed the server's measured limit (currently 400, read from `maxChanges`), the
+        answer is 413 `batch_too_large` with `maxChanges`, except that a batch of exactly one
+        top-level change (one operation or one group) is never `batch_too_large`; a batch whose
+        work exceeds the server's budget is rolled back and answered 413 `batch_too_complex` with
+        `processedChanges`, but never before 400 changes, counting group members, have been
+        evaluated, so `processedChanges` is at least 400. The `deviceId` must be the session's
+        installation ID.
       security: [{ bearerAuth: [] }]
       parameters:
         - name: Dayflow-Sync-Protocol
@@ -1007,7 +1019,13 @@ components:
               externalValue: ../examples/sync-push-reset-required.json
     SyncPayloadTooLarge:
       description: >-
-        `payload_too_large` when the body exceeds 16 MiB. The client cuts batches by bytes too.
+        Nothing was committed. `payload_too_large` when the body exceeds 16 MiB (the client cuts
+        batches by bytes too). After the idempotency lookup: `batch_too_large` when the batch has
+        two or more top-level changes and more changes, counting group members, than `maxChanges`
+        (currently 400 and, within protocol 1, never below 400; a batch of one operation or one
+        group is exempt), and `batch_too_complex` when its work exceeded the server's budget after
+        `processedChanges` changes (never before 400 evaluated changes, so `processedChanges` is
+        at least 400). Rebatch at local transaction boundaries under a new `batchId`.
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -1019,6 +1037,11 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+          examples:
+            batchTooLarge:
+              externalValue: ../examples/sync-push-batch-too-large.json
+            batchTooComplex:
+              externalValue: ../examples/sync-push-batch-too-complex.json
     SyncUnsupportedMediaType:
       description: >-
         `unsupported_media_type` for unsupported request encoding.
@@ -1071,8 +1094,11 @@ components:
               externalValue: ../examples/sync-push-upgrade-required.json
     SyncBusy:
       description: >-
-        `sync_busy` when the account lock or a statement waited too long. Nothing is written;
-        retry the same batch after `Retry-After` seconds.
+        `sync_busy`, retry the same batch after `Retry-After` seconds. `reason` is `busy` when the
+        transaction could not start in time, a lock or statement waited too long, or the outcome
+        could not be determined; `timeout` when the batch transaction ran out of time and a
+        follow-up lookup found no record, so nothing was committed. Other services answer
+        `sync_busy` without `reason`.
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -1086,6 +1112,9 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+          examples:
+            timeout:
+              externalValue: ../examples/sync-push-busy-timeout.json
     SyncUnexpectedError:
       description: >-
         An unexpected error, reported as RFC 9457 problem details. The whole batch rolled back
@@ -1395,8 +1424,9 @@ components:
         `account_deleted` (401) means access is suspended. `identity_conflict` (409) blocks unsafe linking.
         `google_unavailable` (503) means verification is unavailable. Sync adds `unsupported_protocol` (400),
         `resetRequired` (409, with `dataGeneration` and `accountId`), `idempotency_mismatch` (422),
-        `client_upgrade_required` (426) and `sync_busy` (503, with `Retry-After`; also on account deletion
-        and its cancellation). Codes are never reused. Clients ignore members they do not know.
+        `client_upgrade_required` (426), `batch_too_large` (413, with `maxChanges`), `batch_too_complex`
+        (413, with `processedChanges`) and `sync_busy` (503, with `Retry-After`, and `reason` on push; also
+        on account deletion and its cancellation). Codes are never reused. Clients ignore members they do not know.
       required: [type, title, status, code, requestId]
       additionalProperties: false
       properties:
@@ -1440,6 +1470,28 @@ components:
           type: string
           format: uuid
           description: The authenticated account (`resetRequired`).
+        maxChanges:
+          type: integer
+          minimum: 1
+          description: >-
+            The most changes, counting group members, that one push batch of two or more top-level
+            changes may hold (`batch_too_large`); currently 400. Within protocol 1 it is never
+            below 400, so a non-group local transaction of at most 400 entries always fits. The
+            server may raise it; clients read it rather than assume a value.
+        processedChanges:
+          type: integer
+          minimum: 1
+          description: >-
+            The changes, counting group members, evaluated before the work budget ran out
+            (`batch_too_complex`). The budget never refuses before 400 evaluated changes, so this
+            is at least 400 and the prefix always holds at least one whole local transaction of
+            the Android size rule. Resend at most this many, cut at local transaction boundaries.
+        reason:
+          type: string
+          enum: [busy, timeout]
+          description: >-
+            Why a push answered `sync_busy`: `busy` (lock wait, transaction start or an undetermined
+            outcome) or `timeout` (the batch ran out of time and nothing was committed).
     ProblemFieldError:
       type: object
       description: One invalid field of a validation problem.
@@ -1545,7 +1597,13 @@ components:
       type: object
       additionalProperties: false
       required: [groupId, intent, changes]
-      description: Changes applied all-or-nothing.
+      description: >-
+        Changes applied all-or-nothing. A group with more members than the server's group limit
+        (10,000), or whose `intent` serializes to more than 64 KiB, is answered `rejected`
+        `invalid` with `errors` `[{field: "changes[i].changes" or "changes[i].intent", code:
+        too_large}]`, where `changes[i]` is the group's path in the request; the rest of the batch
+        is processed. A group larger than `maxChanges` stays syncable: sent alone, as the only
+        top-level change of its batch, it is never `batch_too_large`.
       properties:
         groupId:
           $ref: '#/components/schemas/SyncToken'
@@ -1723,6 +1781,11 @@ components:
         `invariant_conflict`, `invalid`, or an adjustment code.
     SyncAdjustments:
       type: array
+      description: >-
+        One entry per rewritten row. `field` and `value` name the rewritten column and its final
+        value: `category_id` (`category_replaced`), `goal_id` with null (`goal_deleted`), `name`
+        (`name_taken`) and `linked_task_id` (`link_taken`). A deleting device suppresses the notice
+        when `value` equals its own `replaced_by`.
       items:
         type: object
         additionalProperties: false
@@ -1735,6 +1798,16 @@ components:
           code:
             type: string
             enum: [category_replaced, goal_deleted, name_taken, link_taken]
+          field:
+            type: string
+            description: The rewritten column.
+          value:
+            description: The column's final value.
+            oneOf:
+              - type: string
+              - type: number
+              - type: boolean
+              - type: 'null'
     SyncRow:
       description: A live row with its values, or a tombstone.
       oneOf:

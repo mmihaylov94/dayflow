@@ -11,6 +11,8 @@ import { Test } from '@nestjs/testing';
 
 import { AppModule } from '../../src/app.module.js';
 import { Clock } from '../../src/common/clock.js';
+import type { AppConfig } from '../../src/config/config.js';
+import { Planner } from '../../src/planner/planner.module.js';
 import { configureApp } from '../../src/configure-app.js';
 import { PRISMA_CLIENT } from '../../src/database/prisma.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
@@ -80,13 +82,13 @@ function storageValue(field: string, value: unknown): unknown {
   return value;
 }
 
-export async function createHarness(url: string, schema: string): Promise<Harness> {
+export async function createHarness(url: string, schema: string, config: Partial<AppConfig> = {}): Promise<Harness> {
   const prisma = createRunClient(url, schema);
   const clock = { time: Date.UTC(2033, 0, 1) };
   const log = memoryLogger();
   const mail: MailService = { send: () => undefined };
   const contract = await loadContract();
-  const module = await Test.createTestingModule({ imports: [AppModule.register(testConfig(), log.logger)] })
+  const module = await Test.createTestingModule({ imports: [AppModule.register(testConfig(config), log.logger)] })
     .overrideProvider(PRISMA_CLIENT).useValue(prisma)
     .overrideProvider(Clock).useValue({ now: () => new Date(clock.time) })
     .overrideProvider(MailService).useValue(mail)
@@ -232,6 +234,9 @@ interface FixtureStep {
 }
 interface FixtureCase {
   name: string;
+  /** A case that needs a server limit the runner cannot configure yet (J2); it is listed but skipped. */
+  /** A test-only server setting this case needs (syncMaxGroupChanges ...): the case runs on an app started with it. */
+  config?: Partial<AppConfig>;
   before?: Patch;
   steps: FixtureStep[];
   after?: { rows?: Record<string, Json[]>; absent?: Record<string, string[]>; tombstones?: Json[] };
@@ -306,9 +311,17 @@ export async function runSyncScenarios(url: string, schema: string, context: Tes
   const h = await createHarness(url, schema);
   const scenario = (name: string, body: () => Promise<void>) => context.test(name, () => withRedaction(redact, body));
   try {
+    const configured = new Map<string, Harness>();
     for (const fixture of readConformance<FixtureCase[]>('sync-push')) {
-      await scenario(`sync-push.json · ${fixture.name}`, () => runFixture(h, fixture));
+      const key = JSON.stringify(fixture.config ?? {});
+      let target = h;
+      if (fixture.config) {
+        target = configured.get(key) ?? await createHarness(url, schema, fixture.config);
+        configured.set(key, target);
+      }
+      await scenario(`sync-push.json · ${fixture.name}`, () => runFixture(target, fixture));
     }
+    for (const extra of configured.values()) await extra.close();
 
     await scenario('AC-SY3: a changed body under the same batch is 422 idempotency_mismatch and the batch is not reprocessed', async () => {
       const accountId = await h.seedAccount();
@@ -386,19 +399,23 @@ export async function runSyncScenarios(url: string, schema: string, context: Tes
       assert.equal((await h.state(accountId))?.lastRevision ?? SEED_REVISION, SEED_REVISION);
     });
 
-    await scenario('limits: 10,001 changes and an intent over 64 KiB are 400 invalid, 10,000 changes pass', async () => {
+    await scenario('limits: 400 changes pass, 401 are 413 batch_too_large, 10,001 top-level changes are 400 (schema maxItems), an intent over 64 KiB is a per-group rejection', async () => {
       const accountId = await h.seedAccount();
       const device = await h.addDevice(accountId, 'A');
       const many = (count: number) => Array.from({ length: count }, (_, i) => ({ opId: `n${i}`, entity: 'widget', id: `w${i}`, kind: 'noop' }));
-      const accepted = await h.push(device, { cursor: SEED_REVISION, changes: many(10_000) });
-      const results = ok(accepted, '10,000 changes')['results'] as Json[];
-      assert.equal(results.length, 10_000);
+      const accepted = await h.push(device, { cursor: SEED_REVISION, changes: many(400) });
+      const results = ok(accepted, '400 changes')['results'] as Json[];
+      assert.equal(results.length, 400);
       assert.ok(results.every((r) => r['status'] === 'rejected' && r['code'] === 'invalid'));
-      const over = await h.push(device, { cursor: SEED_REVISION, changes: many(10_001) }, { check: false });
-      assert.equal(over.status, 400);
+      const over = await h.push(device, { cursor: SEED_REVISION, changes: many(401) });
+      assert.equal(over.status, 413);
+      assert.equal(code(over), 'batch_too_large');
+      assert.equal(over.json['maxChanges'], 400);
+      const schemaOver = await h.push(device, { cursor: SEED_REVISION, changes: many(10_001) }, { check: false });
+      assert.equal(schemaOver.status, 400);
       const bigIntent = { groupId: 'g', intent: { kind: 'edit', note: 'x'.repeat(65 * 1024) }, changes: [title('o1', T1, 'Prepare', 'x')] };
-      const large = await h.push(device, { cursor: SEED_REVISION, changes: [bigIntent] }, { check: false });
-      assert.equal(large.status, 400);
+      const large = await h.push(device, { cursor: SEED_REVISION, changes: [bigIntent] });
+      matches(ok(large, 'large intent')['results'], [{ groupId: 'g', status: 'rejected', code: 'invalid', errors: { $contains: [{ field: 'changes[0].intent', code: 'too_large' }] } }], 'results');
       assert.equal((await h.state(accountId))?.lastRevision ?? SEED_REVISION, SEED_REVISION);
     });
 
@@ -496,6 +513,305 @@ export async function runSyncScenarios(url: string, schema: string, context: Tes
       assert.ok(!text.includes(secret), 'a task title was logged');
       assert.ok(!text.includes(device.token), 'a bearer token was logged');
     });
+    // F002 (plan 028 sections B, C, E). Scenarios marked J1 need the server changes of A4/B5 (limits after the lookup, new problem codes).
+    await scenario('F002: the same opId in two batches is two operations (the second is a noop by value)', async () => {
+      const accountId = await h.seedAccount();
+      const device = await h.addDevice(accountId, 'A');
+      const first = ok(await h.push(device, { cursor: SEED_REVISION, changes: [title('o1', T1, 'Prepare', 'Once')] }, { batchId: 'b1' }), 'first');
+      assert.equal(first['revision'], SEED_REVISION + 1);
+      const second = ok(await h.push(device, { cursor: SEED_REVISION + 1, changes: [title('o1', T1, 'Prepare', 'Once')] }, { batchId: 'b2' }), 'second');
+      assert.equal(second['revision'], SEED_REVISION + 1);
+      matches(second['results'], [{ opId: 'o1', status: 'noop', $absent: ['revision'] }], 'second results');
+      assert.equal((await h.state(accountId))?.lastRevision, SEED_REVISION + 1);
+    });
+
+    await scenario('F002: a lost acknowledgement is answered by a byte-identical replay, also after the cursor moved on', async () => {
+      const accountId = await h.seedAccount();
+      const [a, b] = [await h.addDevice(accountId, 'A'), await h.addDevice(accountId, 'B')];
+      const first = await h.push(a, { cursor: SEED_REVISION, changes: [title('o1', T1, 'Prepare', 'Lost ack')] }, { batchId: 'lost' });
+      ok(first, 'first');
+      ok(await h.push(b, { cursor: SEED_REVISION + 1, changes: [title('o1', T2, 'Confirm', 'Elsewhere', { baseRevision: SEED_REVISION })] }), 'other device');
+      const replay = await h.push(a, { cursor: SEED_REVISION, changes: [title('o1', T1, 'Prepare', 'Lost ack')] }, { batchId: 'lost' });
+      assert.equal(replay.status, 200);
+      assert.equal(replay.text, first.text);
+      assert.equal((await h.state(accountId))?.lastRevision, SEED_REVISION + 2);
+    });
+
+    await scenario('F002: a record of another data generation is answered 409 resetRequired, not replayed', async () => {
+      const accountId = await h.seedAccount();
+      const device = await h.addDevice(accountId, 'A');
+      ok(await h.push(device, { cursor: SEED_REVISION, changes: [title('o1', T1, 'Prepare', 'Old generation')] }, { batchId: 'old' }), 'first');
+      await h.prisma.$executeRaw`UPDATE account_sync SET data_generation = 2 WHERE account_id = ${accountId}::uuid`;
+      const replay = await h.push(device, { cursor: SEED_REVISION, changes: [title('o1', T1, 'Prepare', 'Old generation')] }, { batchId: 'old', headers: { 'Dayflow-Data-Generation': '1' } });
+      assert.equal(replay.status, 409);
+      assert.equal(code(replay), 'resetRequired');
+    });
+
+    // Final limits (decision 003): 400 changes per batch, one top-level change exempt, a group of up to 10,000 members.
+    const bulk = (count: number, from: number): Json[] => Array.from({ length: count }, (_, i) => ({
+      opId: `b${from + i}`, entity: 'task', id: `30000000-0000-4000-8000-${String(from + i).padStart(12, '0')}`, kind: 'create', origin: 'user',
+      values: { title: `Bulk ${i}`, category_id: 'work_tasks', priority: 'medium', reminder_at: null, goal_id: null, week_start: null, due_date: null,
+        planned_time: null, series_id: null, occurrence_date: null, content_mode: 'notes', notes: null, completed_at: null, reopened_at: null,
+        created_at: '2027-01-05T08:00:00.000Z' },
+    }));
+    const bulkGroup = (count: number, from: number): Json => ({ groupId: 'g1', intent: { kind: 'edit', type: 'edit_bulk' }, changes: bulk(count, from).map((c, i) => ({ ...c, opId: `m${i + 1}` })) });
+    const recordsOf = (accountId: string) => h.prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM sync_processed_ops WHERE account_id = ${accountId}::uuid`;
+
+    await scenario('F002 J2: 400 ordinary changes are applied; 401 are 413 with maxChanges 400 and nothing stored, and a rebatch of 400 under a new batch ID is applied once', async () => {
+      const accountId = await h.seedAccount();
+      const device = await h.addDevice(accountId, 'A');
+      const big = await h.push(device, { cursor: SEED_REVISION, changes: bulk(401, 1) });
+      assert.equal(big.status, 413);
+      assert.equal(code(big), 'batch_too_large');
+      assert.equal(big.json['maxChanges'], 400);
+      assert.equal((await h.state(accountId))?.lastRevision ?? SEED_REVISION, SEED_REVISION);
+      assert.equal((await recordsOf(accountId))[0]?.n, 0, 'a 413 stores no record');
+      const first = ok(await h.push(device, { cursor: SEED_REVISION, changes: bulk(400, 1) }), '400');
+      assert.equal(first['revision'], SEED_REVISION + 1);
+      assert.ok((first['results'] as Json[]).every((r) => r['status'] === 'applied'));
+      const second = ok(await h.push(device, { cursor: SEED_REVISION + 1, changes: bulk(1, 401) }), 'the 401st');
+      assert.equal(second['revision'], SEED_REVISION + 2);
+      assert.equal((await h.rows(accountId))['tasks']?.filter((r) => String(r['id']).startsWith('30000000')).length, 401);
+    });
+
+    await scenario('F002 J2: a batch of exactly the maximum replays byte for byte', async () => {
+      const accountId = await h.seedAccount();
+      const device = await h.addDevice(accountId, 'A');
+      const first = await h.push(device, { cursor: SEED_REVISION, changes: bulk(400, 1) }, { batchId: 'max' });
+      ok(first, 'max');
+      const replay = await h.push(device, { cursor: SEED_REVISION, changes: bulk(400, 1) }, { batchId: 'max' });
+      assert.equal(replay.text, first.text);
+    });
+
+    for (const members of [401, 10_000]) {
+      await scenario(`F002 J2: one group of ${members} members alone is exempt from the batch limit and applied; beside one ordinary change it is 413`, async () => {
+        const accountId = await h.seedAccount();
+        const device = await h.addDevice(accountId, 'A');
+        const beside = await h.push(device, { cursor: SEED_REVISION, changes: [bulkGroup(members, 1), ...bulk(1, 20_000)] });
+        assert.equal(beside.status, 413);
+        assert.equal(beside.json['maxChanges'], 400);
+        assert.equal((await h.state(accountId))?.lastRevision ?? SEED_REVISION, SEED_REVISION);
+        const alone = ok(await h.push(device, { cursor: SEED_REVISION, changes: [bulkGroup(members, 1)] }), 'alone');
+        matches(alone['results'], [{ groupId: 'g1', status: 'applied', revision: SEED_REVISION + 1 }], 'results');
+        assert.equal((await h.rows(accountId))['tasks']?.filter((r) => String(r['id']).startsWith('30000000')).length, members);
+      });
+    }
+
+    // F002 section B and the limits. Every scenario here is awaited, so none can be cancelled into a todo.
+    const S4 = '10000000-0000-4000-8000-000000000004';
+    const I7 = '10000000-0000-4000-8000-000000000007';
+    const occurrence = (n: number, date: string): Json => ({
+      id: `10000000-0000-4000-8000-${String(1000 + n).padStart(12, '0')}`, title: `Occurrence ${n}`, category_id: 'work_tasks',
+      created_at: '2027-01-01T22:15:00.000Z', series_id: S4, occurrence_date: date, week_start: '2027-01-04', due_date: date, planned_time: '09:00',
+    });
+    const dateOf = (n: number) => new Date(Date.UTC(2027, 0, 5 + n)).toISOString().slice(0, 10);
+    const remove = (opId: string, entity: string, id: string): Json => ({ opId, entity, id, kind: 'delete', baseRevision: SEED_REVISION });
+
+    await scenario('F002 B: a whole-series delete over 200 occurrences, two of them uncovered, answers changed with a bounded current and writes nothing', async () => {
+      const tasks = Array.from({ length: 200 }, (_, n) => occurrence(n, dateOf(n)) as { id: string } & Json);
+      const accountId = await h.seedAccount({ tasks });
+      const device = await h.addDevice(accountId, 'A');
+      const covered = tasks.slice(2);
+      const changes: Json[] = [{
+        groupId: 'g1', intent: { kind: 'delete', type: 'delete_series' },
+        changes: [remove('m1', 'task_series', S4), remove('m2', 'series_checklist_item', I7), ...covered.map((t, n) => remove(`m${n + 3}`, 'task', String(t['id'])))],
+      }];
+      const reply = await h.push(device, { cursor: SEED_REVISION, changes });
+      const results = ok(reply, 'delete')['results'] as Json[];
+      matches(results, [{ groupId: 'g1', status: 'rejected', code: 'changed' }], 'results');
+      const current = results[0]?.['current'] as Json[];
+      const ids = current.map((row) => String(row['id']));
+      assert.ok(ids.includes(String(tasks[0]?.['id'])) && ids.includes(String(tasks[1]?.['id'])), 'both uncovered occurrences are returned');
+      assert.ok(ids.includes(S4), 'the series is returned');
+      assert.ok(current.length <= 8, `current is bounded by the uncovered family, got ${current.length}`);
+      assert.ok(!ids.includes(String(covered[0]?.['id'])), 'a covered occurrence is not returned');
+      assert.equal((await h.state(accountId))?.lastRevision ?? SEED_REVISION, SEED_REVISION);
+      assert.equal((await h.rows(accountId))['tasks']?.filter((r) => r['series_id'] === S4).length, 200);
+      assert.equal((await h.tombstones(accountId)).length, 0);
+    });
+
+    await scenario('F002 B: a whole-series delete with a stale covered member rolls everything back', async () => {
+      const tasks = [0, 1, 2].map((n) => occurrence(n, dateOf(n)) as { id: string } & Json);
+      const accountId = await h.seedAccount({ tasks });
+      const [a, b] = [await h.addDevice(accountId, 'A'), await h.addDevice(accountId, 'B')];
+      const last = String(tasks[2]?.['id']);
+      ok(await h.push(b, { cursor: SEED_REVISION, changes: [title('o1', last, 'Occurrence 2', 'Edited elsewhere')] }), 'edit');
+      const group = { groupId: 'g1', intent: { kind: 'delete', type: 'delete_series' }, changes: [
+        remove('m1', 'task_series', S4), remove('m2', 'series_checklist_item', I7), ...tasks.map((t, n) => remove(`m${n + 3}`, 'task', String(t['id']))),
+      ] };
+      const reply = await h.push(a, { cursor: SEED_REVISION + 1, changes: [group] });
+      matches(ok(reply, 'delete')['results'], [{ groupId: 'g1', status: 'rejected', code: 'changed' }], 'results');
+      assert.equal((await h.state(accountId))?.lastRevision, SEED_REVISION + 1);
+      assert.equal((await h.tombstones(accountId)).length, 0);
+      const rows = await h.rows(accountId);
+      assert.ok(rows['task_series']?.some((r) => r['id'] === S4));
+      assert.equal(rows['tasks']?.filter((r) => r['series_id'] === S4).length, 3);
+    });
+
+    await scenario('F002 B: a stop that was read before a remote generation is chain_changed and returns the chain', async () => {
+      const accountId = await h.seedAccount();
+      const [a, b] = [await h.addDevice(accountId, 'A'), await h.addDevice(accountId, 'B')];
+      const generated = occurrence(5, '2027-01-05');
+      ok(await h.push(b, { cursor: SEED_REVISION, changes: [
+        { opId: 'o1', entity: 'task_series', id: S4, kind: 'update', baseRevision: SEED_REVISION, fields: { generated_through: { from: '2027-01-04', to: '2027-01-05' } } },
+        { opId: 'o2', entity: 'task', id: generated['id'], kind: 'create', origin: 'generated', untouched: true, values: { ...generated, category_id: 'work_tasks', priority: 'medium', reminder_at: null, goal_id: null, content_mode: 'notes', notes: null, completed_at: null, reopened_at: null } },
+      ] }), 'remote generation');
+      const stop = { groupId: 'g1', intent: { kind: 'series', type: 'stop_series', chainRevision: SEED_REVISION }, changes: [
+        { opId: 'm1', entity: 'task_series', id: S4, kind: 'update', baseRevision: SEED_REVISION, fields: { recurrence: {
+          from: { repeat_rule: 'daily', weekdays: null, anchor_date: '2027-01-04', start_date: '2027-01-04', until_date: null, end_count: null, due_offset_days: 0, planned_time: '09:00' },
+          to: { repeat_rule: 'daily', weekdays: null, anchor_date: '2027-01-04', start_date: '2027-01-04', until_date: '2027-01-04', end_count: null, due_offset_days: 0, planned_time: '09:00' } } } },
+      ] };
+      const reply = await h.push(a, { cursor: SEED_REVISION + 1, changes: [stop] });
+      matches(ok(reply, 'stop')['results'], [{ groupId: 'g1', status: 'rejected', code: 'chain_changed', chain: { $contains: [{ entity: 'task_series', id: S4 }] } }], 'results');
+    });
+
+    // The limits after the idempotency lookup (F002 A4).
+    await scenario('F002 A4: a group with an intent over 64 KiB is rejected invalid/too_large, is stored with the batch and replays byte for byte', async () => {
+      const accountId = await h.seedAccount();
+      const device = await h.addDevice(accountId, 'A');
+      const big = { groupId: 'g1', intent: { kind: 'edit', type: 'edit_test', padding: 'x'.repeat(65 * 1024) }, changes: [title('m1', T1, 'Prepare', 'In the big group')] };
+      const body = { cursor: SEED_REVISION, changes: [big, title('o2', T2, 'Confirm', 'Unrelated')] };
+      const first = await h.push(device, body, { batchId: 'too-large' });
+      matches(ok(first, 'first')['results'], [
+        { groupId: 'g1', status: 'rejected', code: 'invalid', errors: { $contains: [{ field: 'changes[0].intent', code: 'too_large' }] } }, { opId: 'o2', status: 'applied' },
+      ], 'results');
+      const titles = (await h.rows(accountId))['tasks'] ?? [];
+      assert.equal(titles.find((r) => r['id'] === T1)?.['title'], 'Prepare');
+      assert.equal(titles.find((r) => r['id'] === T2)?.['title'], 'Unrelated');
+      const replay = await h.push(device, body, { batchId: 'too-large' });
+      assert.equal(replay.text, first.text);
+      assert.equal((await h.state(accountId))?.lastRevision, SEED_REVISION + 1);
+    });
+
+    await scenario('F002 B: after a stop, an untouched generated create past the end is series_ended and a completed one is applied', async () => {
+      const accountId = await h.seedAccount({ task_series: [{ id: S4, until_date: '2027-01-06' }] });
+      const device = await h.addDevice(accountId, 'A');
+      const create = (opId: string, n: number, extra: Json, untouched: boolean): Json => ({
+        opId, entity: 'task', id: `10000000-0000-4000-8000-${String(2000 + n).padStart(12, '0')}`, kind: 'create', origin: 'generated', ...(untouched && { untouched: true }),
+        values: { title: 'Repeat', category_id: 'work_tasks', priority: 'medium', reminder_at: null, goal_id: null, week_start: '2027-01-11', due_date: '2027-01-12',
+          planned_time: '09:00', series_id: S4, occurrence_date: '2027-01-12', content_mode: 'notes', notes: null, completed_at: null, reopened_at: null,
+          created_at: '2027-01-12T08:00:00.000Z', ...extra },
+      });
+      const reply = await h.push(device, { cursor: SEED_REVISION, changes: [
+        create('o1', 1, {}, true),
+        create('o2', 2, { completed_at: '2027-01-12T09:00:00.000Z' }, false),
+      ] });
+      matches(ok(reply, 'after the stop')['results'], [{ opId: 'o1', status: 'rejected', code: 'series_ended' }, { opId: 'o2', status: 'applied' }], 'results');
+    });
+
+    await scenario('F002: seriesFamily returns the template items, the live occurrences and their items of the named series only, in a stable order', async () => {
+      const planner = h.app.get(Planner, { strict: false });
+      const mk = (n: number, date: string): { id: string } & Json => ({
+        id: `10000000-0000-4000-8000-${String(3000 + n).padStart(12, '0')}`, title: `Occurrence ${n}`, category_id: 'work_tasks',
+        created_at: '2027-01-01T22:15:00.000Z', series_id: S4, occurrence_date: date, week_start: '2027-01-04', due_date: date, planned_time: '09:00',
+      });
+      const tasks = [mk(2, '2027-01-07'), mk(1, '2027-01-06')];
+      const accountId = await h.seedAccount({
+        tasks, task_checklist_items: [{ id: '10000000-0000-4000-8000-000000003100', task_id: tasks[1]?.['id'] as string, title: 'Step', sort_key: 'v', created_at: '2027-01-01T22:15:00.000Z' }],
+      });
+      const other = await h.seedAccount({ tasks: [mk(9, '2027-01-06')] });
+      const family = await h.prisma.$transaction((tx) => planner.seriesFamily(tx, accountId, [S4]));
+      assert.deepEqual(family.templates.map((r) => r.id), [I7]);
+      assert.deepEqual(family.occurrences.map((r) => r.id), [tasks[1]?.['id'], tasks[0]?.['id']], 'ordered by occurrence date');
+      assert.deepEqual(family.items.map((r) => r.id), ['10000000-0000-4000-8000-000000003100']);
+      const none = await h.prisma.$transaction((tx) => planner.seriesFamily(tx, accountId, []));
+      assert.deepEqual(none, { templates: [], occurrences: [], items: [] });
+      const foreign = await h.prisma.$transaction((tx) => planner.seriesFamily(tx, other, ['10000000-0000-4000-8000-00000000dead']));
+      assert.deepEqual(foreign.occurrences, []);
+      const mine = await h.prisma.$transaction((tx) => planner.seriesFamily(tx, other, [S4]));
+      assert.equal(mine.occurrences.length, 1, 'another account sees only its own occurrence');
+    });
+
+    await scenario('F002: Applied.cost counts the rows loaded plus the rows written, and a no-change group costs only its loads', async () => {
+      const planner = h.app.get(Planner, { strict: false });
+      const accountId = await h.seedAccount();
+      const context = { accountId, deviceId: randomUUID(), revision: BigInt(SEED_REVISION + 1) };
+      const run = async (values: Json) => {
+        const outcome: { cost: number; written: number } = { cost: 0, written: 0 };
+        await h.prisma.$transaction(async (tx) => {
+          const applied = await planner.applyIn(tx, context, { kind: 'edit', changes: [{ entity: 'tasks', id: T1, action: 'update', values }] } as never);
+          outcome.cost = applied.cost;
+          outcome.written = applied.written.length;
+          throw new Error('rollback');
+        }).catch((error: unknown) => assert.equal((error as Error).message, 'rollback'));
+        return outcome;
+      };
+      const changed = await run({ title: 'Cost check' });
+      const same = await run({ title: 'Prepare' });
+      assert.ok(changed.written >= 1);
+      assert.ok(changed.cost > changed.written, 'the loaded rows are counted');
+      assert.equal(same.written, 0);
+      assert.equal(changed.cost - changed.written, same.cost - same.written, 'the same group loads the same rows');
+    });
+
+    // The production budget (DEFAULT_MAX_BATCH_WORK, testConfig's default): a 400-change batch is never refused (review F1, F4).
+    await scenario('F002 F1: 400 ordinary changes in an account with 120 categories and category tombstones are applied at the production budget, no 413', async () => {
+      const stamp = '2027-01-01T22:15:00.000Z';
+      const categories = Array.from({ length: 120 }, (_, n) => ({ id: `50000000-0000-4000-8000-${String(n+1).padStart(12, '0')}`, created_at: stamp, name: `Category ${n}`, name_key: `category ${n}`, icon: 'label', color: 'blue', sort_key: `k${String(n).padStart(3, '0')}V` }));
+      const tombstones = Array.from({ length: 30 }, (_, n) => ({ entity: 'categories', id: `gone${n}`, reason: 'deleted', replaced_by: null }));
+      const accountId = await h.seedAccount({ categories, tombstones } as never);
+      const device = await h.addDevice(accountId, 'A');
+      const changes = bulk(400, 1).map((change, n) => ({ ...change, values: { ...(change['values'] as Json), category_id: `50000000-0000-4000-8000-${String((n % 120) + 1).padStart(12, '0')}` } }));
+      const reply = ok(await h.push(device, { cursor: SEED_REVISION, changes }), '400 changes');
+      const results = reply['results'] as Json[];
+      assert.equal(results.length, 400);
+      assert.ok(results.every((r) => r['status'] === 'applied'), `every change is applied: ${String(JSON.stringify(results.find((r) => r['status'] !== 'applied'))).slice(0, 400)}`);
+    });
+
+    await scenario('F002 F4: 400 changes on tasks with 80 checklist items each are applied at the production budget, no 413', async () => {
+      const stamp = '2027-01-01T22:15:00.000Z';
+      const taskIds = Array.from({ length: 5 }, (_, n) => `40000000-0000-4000-8000-${String(n + 1).padStart(12, '0')}`);
+      const tasks = taskIds.map((id) => ({ id, title: 'Heavy 0', category_id: 'work_tasks', created_at: stamp, content_mode: 'checklist', week_start: null, due_date: null, planned_time: null }));
+      const items = taskIds.flatMap((task, t) => Array.from({ length: 80 }, (_, n) => ({
+        id: `41000000-0000-4000-8000-${String(t * 100 + n + 1).padStart(12, '0')}`, task_id: task, title: `Item ${n}`, sort_key: `k${String(n).padStart(3, '0')}V`,
+        checked_at: null, checked_by_completion: false, source_list_id: null, source_item_id: null, created_at: stamp,
+      })));
+      const accountId = await h.seedAccount({ tasks, task_checklist_items: items });
+      const device = await h.addDevice(accountId, 'A');
+      // 80 chained title edits per task: each edit loads the task and its 80 items.
+      const changes = taskIds.flatMap((id, t) => Array.from({ length: 80 }, (_, n) => title(`t${t}e${n}`, id, `Heavy ${n}`, `Heavy ${n + 1}`)));
+      assert.equal(changes.length, 400);
+      const reply = ok(await h.push(device, { cursor: SEED_REVISION, changes }), '400 heavy changes');
+      assert.ok((reply['results'] as Json[]).every((r) => r['status'] === 'applied'), JSON.stringify(reply['results']).slice(0, 300));
+      assert.equal((await h.rows(accountId))['tasks']?.find((r) => r['id'] === taskIds[0])?.['title'], 'Heavy 80');
+    });
+
+    // The work budget refuses only after 400 changes were evaluated (decision 004 rule 1): raise the change limit and lower the budget.
+    const small = await createHarness(url, schema, { syncMaxChanges: 1000, syncMaxBatchWork: 5 });
+    try {
+      await scenario('F002 A3: over the budget, batch_too_complex is 413 after at least 400 evaluated changes, rolls back, stores no record and the prefix rebatches once', async () => {
+        const accountId = await small.seedAccount();
+        const device = await small.addDevice(accountId, 'A');
+        const changes = bulk(450, 1);
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const reply = await small.push(device, { cursor: SEED_REVISION, changes }, { batchId: 'complex' });
+          assert.equal(reply.status, 413);
+          assert.equal(code(reply), 'batch_too_complex');
+          assert.ok(Number(reply.json['processedChanges']) >= 400, `processedChanges ${String(reply.json['processedChanges'])}`);
+          assert.equal((await small.state(accountId))?.lastRevision ?? SEED_REVISION, SEED_REVISION);
+          const records = await small.prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM sync_processed_ops WHERE account_id = ${accountId}::uuid AND batch_id = 'complex'`;
+          assert.equal(records[0]?.n, 0);
+          assert.equal((await small.rows(accountId))['tasks']?.filter((r) => String(r['id']).startsWith('30000000')).length, 0, 'the evaluated prefix is rolled back');
+        }
+        const prefix = ok(await small.push(device, { cursor: SEED_REVISION, changes: changes.slice(0, 400) }), 'prefix of 400');
+        assert.equal(prefix['revision'], SEED_REVISION + 1);
+        const rest = ok(await small.push(device, { cursor: SEED_REVISION + 1, changes: changes.slice(400) }), 'rest');
+        assert.equal(rest['revision'], SEED_REVISION + 2);
+        assert.equal((await small.rows(accountId))['tasks']?.filter((r) => String(r['id']).startsWith('30000000')).length, 450);
+      });
+      await scenario('F002 A3: a one-group batch over the budget is still applied, and a batch under 400 changes is never refused', async () => {
+        const accountId = await small.seedAccount();
+        const device = await small.addDevice(accountId, 'A');
+        const group = { groupId: 'g1', intent: { kind: 'edit', type: 'edit_test' }, changes: [title('m1', T1, 'Prepare', 'A'), title('m2', T2, 'Confirm', 'B')] };
+        const alone = ok(await small.push(device, { cursor: SEED_REVISION, changes: [group] }), 'one group');
+        matches(alone['results'], [{ groupId: 'g1', status: 'applied' }], 'results');
+        assert.equal(alone['revision'], SEED_REVISION + 1);
+        const under = ok(await small.push(device, { cursor: SEED_REVISION + 1, changes: bulk(399, 1) }), '399 changes');
+        assert.equal((under['results'] as Json[]).length, 399);
+      });
+    } finally {
+      await small.close();
+    }
   } finally {
     await h.close();
   }

@@ -100,3 +100,40 @@ test('every case of sync-push.json is well formed: unique names, unique ids per 
     });
   }
 });
+
+// F002 (plan 028 section C): a group is satisfied when every member is a noop by value. The predicate itself lives in the push
+// service; these cases pin the merge outcomes it is built from, so a change of a noop rule shows up here first.
+test('satisfied group: every member unit a noop by value', () => {
+  const schedule = { week_start: '2027-01-04', due_date: '2027-01-04', planned_time: '10:00' };
+  assert.equal(mergeUnit('tasks', 'schedule', schedule, { week_start: null, due_date: null, planned_time: null }, schedule).outcome, 'noop');
+  const done = { completed_at: '2027-01-04T10:00:00.000Z', reopened_at: null };
+  assert.equal(mergeUnit('tasks', 'completion', done, { completed_at: null, reopened_at: null }, done).outcome, 'noop');
+  assert.equal(mergeUnit('task_checklist_items', 'checked', { checked_at: '2027-01-04T10:00:00.000Z', checked_by_completion: true },
+    { checked_at: null, checked_by_completion: false }, { checked_at: '2027-01-04T10:00:00.000Z', checked_by_completion: true }).outcome, 'noop');
+});
+
+test('satisfied group: a set timestamp keeps the stored instant and stays a noop whichever device wrote it (M18)', () => {
+  const stored = { completed_at: '2027-01-04T10:00:00.000Z', reopened_at: null };
+  const result = mergeUnit('tasks', 'completion', stored, { completed_at: null, reopened_at: null }, { completed_at: '2027-01-04T10:07:00.000Z', reopened_at: null });
+  assert.equal(result.outcome, 'noop');
+  assert.deepEqual(result.value, stored);
+});
+
+test('satisfied group: generated_through is a max, so a lower value is not satisfied by a conflict but is a noop', () => {
+  const stored = { generated_through: '2027-02-01' };
+  const result = mergeUnit('task_series', 'generated_through', stored, { generated_through: '2027-01-04' }, { generated_through: '2027-01-18' });
+  assert.equal(result.outcome, 'noop');
+  assert.deepEqual(result.value, stored);
+});
+
+test('satisfied group: a create whose row exists with the same values has no differing unit (M7 noop)', () => {
+  const values = { created_at: '2027-01-01T22:15:00.000Z', name: 'Work', icon: 'work', color: 'plum', sort_key: 'A' };
+  assert.deepEqual(createAsUpdate('categories', values, { ...values }), {});
+});
+
+test('satisfied group: a link to another live task is a conflict, so it is satisfied only by the M17 relaxation of the push service', () => {
+  const stored = { linked_task_id: '10000000-0000-4000-8000-000000000001', checked_at: null };
+  const result = mergeUnit('list_items', 'link', stored, { linked_task_id: null, checked_at: null }, { linked_task_id: '10000000-0000-4000-8000-000000000083', checked_at: null });
+  assert.equal(result.outcome, 'conflict');
+  // J1: once the push service exports its predicate, assert here that the group with this member is answered link_taken, not satisfied.
+});

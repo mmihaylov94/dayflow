@@ -6,14 +6,27 @@ import { test } from 'node:test';
 import { ProblemException } from '../../src/common/problem.js';
 import { canonicalJson, expired, requestHash } from '../../src/sync/idempotency.js';
 import {
+  batchTooComplex,
+  batchTooLarge,
+  checkBatchSize,
   checkEnvelope,
   checkProtocol,
+  countChanges,
+  DEFAULT_MAX_BATCH_WORK,
   type Envelope,
+  FIXED_OP_COST,
+  type GroupLimits,
   MAX_CHANGES,
+  MAX_GROUP_CHANGES,
   MAX_INTENT_BYTES,
+  MAX_ORDINARY_ROWS,
+  MIN_MAX_CHANGES,
+  oversizedGroup,
   parseDataGeneration,
+  SCHEMA_MAX_CHANGES,
   SYNC_PROTOCOL,
   TOKEN,
+  WorkBudget,
 } from '../../src/sync/protocol.js';
 import { checkWireValue, ENTITY_WIRE, toEntity, toWireRow, toWireTombstone, WIRE_ENTITIES, wireColumns } from '../../src/sync/wire.js';
 
@@ -72,21 +85,32 @@ test('duplicate opIds and groupIds are refused, also across a group and its memb
   );
 });
 
-test('the change limit counts group members and the intent limit counts serialized bytes', () => {
+// Replaces 'the change limit counts group members and the intent limit counts serialized bytes' (F002 step 4): the envelope no longer
+// answers 400 too_many / too_large; both limits are checked after the idempotency lookup (checkBatchSize, oversizedGroup).
+test('the envelope no longer limits the number of changes or the intent size (F002 A4)', () => {
   const many = (count: number) => Array.from({ length: count }, (_, index) => op(`o${index}`));
-  checkEnvelope(body(many(MAX_CHANGES)), 'b1');
-  assert.equal(problem(() => checkEnvelope(body(many(MAX_CHANGES + 1)), 'b1')).errors?.[0]?.code, 'too_many');
-  // Half as top-level ops, half as members: 10,001 in total is over the limit.
-  const mixed: Envelope['changes'] = [...many(5_000), { groupId: 'g', intent: { kind: 'edit' }, changes: Array.from({ length: 5_001 }, (_, index) => op(`m${index}`)) }];
-  assert.equal(problem(() => checkEnvelope(body(mixed), 'b1')).errors?.[0]?.code, 'too_many');
+  checkEnvelope(body(many(MAX_CHANGES + 1)), 'b1');
+  const padded = (bytes: number) => ({ kind: 'edit', note: 'x'.repeat(bytes - JSON.stringify({ kind: 'edit', note: '' }).length) });
+  checkEnvelope(body([{ groupId: 'g', intent: padded(MAX_INTENT_BYTES + 1), changes: [op('o1')] }]), 'b1');
+});
 
+test('the change limit counts group members after the lookup: max passes, max + 1 is batch_too_large (F002)', () => {
+  const many = (count: number) => Array.from({ length: count }, (_, index) => op(`o${index}`));
+  checkBatchSize(many(MAX_CHANGES));
+  assert.equal(problem(() => checkBatchSize(many(MAX_CHANGES + 1))).code, 'batch_too_large');
+  // Half as top-level ops, half as members: MAX_CHANGES + 1 in total is over the limit.
+  const half = MAX_CHANGES / 2;
+  const mixed: Envelope['changes'] = [...many(half), { groupId: 'g', intent: { kind: 'edit' }, changes: Array.from({ length: half + 1 }, (_, index) => op(`m${index}`)) }];
+  assert.equal(problem(() => checkBatchSize(mixed)).code, 'batch_too_large');
+});
+
+test('the intent limit counts serialized UTF-8 bytes per group (F002)', () => {
   const padded = (bytes: number) => ({ kind: 'edit', note: 'x'.repeat(bytes - JSON.stringify({ kind: 'edit', note: '' }).length) });
   assert.equal(Buffer.byteLength(JSON.stringify(padded(MAX_INTENT_BYTES))), MAX_INTENT_BYTES);
-  checkEnvelope(body([{ groupId: 'g', intent: padded(MAX_INTENT_BYTES), changes: [op('o1')] }]), 'b1');
-  assert.equal(problem(() => checkEnvelope(body([{ groupId: 'g', intent: padded(MAX_INTENT_BYTES + 1), changes: [op('o1')] }]), 'b1')).errors?.[0]?.code, 'too_large');
-  // Multi-byte text counts in UTF-8 bytes, not characters.
+  assert.equal(oversizedGroup({ intent: padded(MAX_INTENT_BYTES), changes: [op('o1')] }), undefined);
+  assert.deepEqual(oversizedGroup({ intent: padded(MAX_INTENT_BYTES + 1), changes: [op('o1')] }), [{ field: 'intent', code: 'too_large' }]);
   const wide = { kind: 'edit', note: 'я'.repeat(MAX_INTENT_BYTES / 2) };
-  assert.equal(problem(() => checkEnvelope(body([{ groupId: 'g', intent: wide, changes: [op('o1')] }]), 'b1')).errors?.[0]?.code, 'too_large');
+  assert.equal(oversizedGroup({ intent: wide, changes: [op('o1')] })?.[0]?.code, 'too_large');
 });
 
 test('the canonical JSON sorts keys recursively and the hash ignores key order and whitespace (AC-SY3)', () => {
@@ -170,4 +194,138 @@ test('a stored row is written to the wire with every captured and create-only co
   assert.deepEqual(toWireTombstone({ entity: 'categories', id: 'a', reason: 'replaced', replaced_by: 'b', revision: 3n }), {
     entity: 'category', id: 'a', revision: 3, deleted: true, reason: 'replaced', replacedBy: 'b',
   });
+});
+
+// F002 J1 (plan 028 sections A3 and A4): limits checked after the idempotency lookup, and the work budget.
+const ops = (count: number, prefix = 'o') => Array.from({ length: count }, (_, index) => op(`${prefix}${index}`));
+const small: GroupLimits = { maxGroupChanges: 3, maxIntentBytes: 40 };
+
+test('oversizedGroup names the field that is over its limit and nothing within the limits', () => {
+  assert.equal(oversizedGroup({ intent: { kind: 'edit' }, changes: ops(3) }, small), undefined);
+  assert.deepEqual(oversizedGroup({ intent: { kind: 'edit' }, changes: ops(4) }, small), [{ field: 'changes', code: 'too_large' }]);
+  assert.deepEqual(oversizedGroup({ intent: { kind: 'edit', note: 'x'.repeat(60) }, changes: ops(1) }, small), [{ field: 'intent', code: 'too_large' }]);
+  assert.deepEqual(oversizedGroup({ intent: { note: 'x'.repeat(60) }, changes: ops(4) }, small)?.map((e) => e.field), ['changes', 'intent']);
+  assert.equal(oversizedGroup({ changes: ops(MAX_GROUP_CHANGES) }), undefined);
+  assert.equal(oversizedGroup({}), undefined);
+});
+
+test('the intent limit counts UTF-8 bytes of the serialized intent', () => {
+  const limits: GroupLimits = { maxGroupChanges: 10, maxIntentBytes: 25 };
+  assert.equal(oversizedGroup({ intent: { n: 'я'.repeat(8) } }, limits), undefined);
+  assert.equal(oversizedGroup({ intent: { n: 'я'.repeat(9) } }, limits)?.[0]?.field, 'intent');
+});
+
+test('countChanges counts top-level ops and group members and skips oversized groups', () => {
+  const changes: Envelope['changes'] = [op('a'), { groupId: 'g1', intent: { kind: 'edit' }, changes: ops(3, 'm') }, { groupId: 'g2', intent: { kind: 'edit' }, changes: ops(4, 'n') }];
+  assert.equal(countChanges(changes, small), 4);
+  assert.equal(countChanges(changes), 8);
+  assert.equal(countChanges([]), 0);
+});
+
+test('checkBatchSize accepts exactly the maximum and answers 413 batch_too_large with maxChanges above it', () => {
+  checkBatchSize(ops(5), 5);
+  const error = problem(() => checkBatchSize(ops(6), 5));
+  assert.equal(error.code, 'batch_too_large');
+  assert.deepEqual(error.extensions, { maxChanges: 5 });
+  // An oversized group does not count: it is rejected on its own, not by the batch limit.
+  checkBatchSize([...ops(5), { groupId: 'g', intent: { kind: 'edit' }, changes: ops(4, 'm') }], 5, small);
+  // Without an explicit limit the default applies.
+  assert.deepEqual(problem(() => checkBatchSize(ops(MAX_CHANGES + 1))).extensions, { maxChanges: MAX_CHANGES });
+});
+
+test('the final limits (D-173): 400 changes, 10,000 members per group, a budget of 40,000 units', () => {
+  assert.equal(MAX_CHANGES, 400);
+  // Floor guarantee (D-173 rule 9): never below 400 within protocol 1.
+  assert.equal(MIN_MAX_CHANGES, 400);
+  assert.ok(MAX_CHANGES >= MIN_MAX_CHANGES);
+  assert.equal(MAX_GROUP_CHANGES, 10_000);
+  assert.equal(FIXED_OP_COST, 10);
+  assert.equal(MAX_ORDINARY_ROWS, 90);
+  assert.equal(DEFAULT_MAX_BATCH_WORK, 40_000);
+  // The schema's limit is never tightened within protocol 1; the server limits stay within it.
+  assert.equal(SCHEMA_MAX_CHANGES, 10_000);
+  assert.ok(MAX_CHANGES <= SCHEMA_MAX_CHANGES);
+  assert.ok(MAX_GROUP_CHANGES <= SCHEMA_MAX_CHANGES);
+});
+
+test('single-change exemption (D-173): one top-level change is never batch_too_large', () => {
+  const group = (count: number, groupId = 'g') => ({ groupId, intent: { kind: 'edit' }, changes: ops(count, `${groupId}m`) });
+  // One group of MAX_CHANGES + 1 (401) and of MAX_GROUP_CHANGES (10,000) members passes.
+  checkBatchSize([group(MAX_CHANGES + 1)]);
+  checkBatchSize([group(MAX_GROUP_CHANGES)]);
+  // So does one group over the group limit: it is answered per group instead.
+  checkBatchSize([group(MAX_GROUP_CHANGES + 1)]);
+  checkBatchSize([group(4)], 1, small);
+  // One ordinary operation passes even against a limit of 0 (reachable only through the override).
+  checkBatchSize([op('o1')], 0);
+  // Two top-level changes totalling MAX_CHANGES + 1 (401) are over the limit.
+  const two = problem(() => checkBatchSize([op('o1'), group(MAX_CHANGES)]));
+  assert.equal(two.code, 'batch_too_large');
+  assert.deepEqual(two.extensions, { maxChanges: MAX_CHANGES });
+  assert.equal(problem(() => checkBatchSize([group(200, 'a'), group(201, 'b')])).code, 'batch_too_large');
+  // Two changes within the limit pass.
+  checkBatchSize([op('o1'), group(MAX_CHANGES - 1)]);
+});
+
+test('batch_too_large and batch_too_complex are 413 and processedChanges is at least 1', () => {
+  assert.equal(batchTooLarge().getStatus(), 413);
+  assert.equal(batchTooComplex(0).getStatus(), 413);
+  assert.deepEqual(batchTooComplex(0).extensions, { processedChanges: 1 });
+  assert.deepEqual(batchTooComplex(7).extensions, { processedChanges: 7 });
+});
+
+test('WorkBudget never refuses before MIN_MAX_CHANGES evaluated changes, however far over the budget (D-173 F1)', () => {
+  const budget = new WorkBudget(1);
+  budget.admit();
+  budget.charge(1, 1_000_000);
+  assert.equal(budget.changes, 1);
+  assert.equal(budget.spent, FIXED_OP_COST + 1_000_000);
+  // A non-group transaction of up to 400 entries always runs whole.
+  for (let index = 1; index < MIN_MAX_CHANGES; index++) {
+    budget.admit();
+    budget.charge(1, 100);
+  }
+  assert.equal(budget.changes, MIN_MAX_CHANGES);
+  // From 400 evaluated changes on, an exceeded budget refuses with processedChanges ≥ 400.
+  const error = problem(() => budget.admit());
+  assert.equal(error.code, 'batch_too_complex');
+  assert.deepEqual(error.extensions, { processedChanges: MIN_MAX_CHANGES });
+});
+
+test('a first group larger than the floor is admitted, and the next change is refused when the budget is exceeded', () => {
+  const budget = new WorkBudget(1_000);
+  budget.admit();
+  budget.charge(MAX_GROUP_CHANGES, 0);
+  assert.equal(problem(() => budget.admit()).extensions?.processedChanges, MAX_GROUP_CHANGES);
+});
+
+test('WorkBudget charges members times the fixed cost plus rows and, past the floor, admits up to exactly the maximum', () => {
+  const budget = new WorkBudget(FIXED_OP_COST * (MIN_MAX_CHANGES + 2) + 6);
+  budget.admit();
+  budget.charge(2, 4);
+  assert.equal(budget.spent, FIXED_OP_COST * 2 + 4);
+  for (let index = 2; index < MIN_MAX_CHANGES; index++) {
+    budget.admit();
+    budget.charge(1, 0);
+  }
+  budget.admit();
+  budget.charge(1, 2);
+  assert.equal(budget.changes, MIN_MAX_CHANGES + 1);
+  // Exactly at the maximum is still within the budget; the next unit of work is over it.
+  budget.admit();
+  budget.charge(1, 0);
+  assert.equal(budget.spent, FIXED_OP_COST * (MIN_MAX_CHANGES + 2) + 6);
+  budget.admit();
+  budget.charge(0, 1);
+  assert.equal(problem(() => budget.admit()).extensions?.processedChanges, MIN_MAX_CHANGES + 2);
+});
+
+test('the budget invariant: the default budget admits a maximal batch of ordinary operations (028 A3)', () => {
+  assert.ok(DEFAULT_MAX_BATCH_WORK >= MAX_CHANGES * (FIXED_OP_COST + MAX_ORDINARY_ROWS));
+  const budget = new WorkBudget(DEFAULT_MAX_BATCH_WORK);
+  for (let index = 0; index < MAX_CHANGES; index++) {
+    budget.admit();
+    budget.charge(1, MAX_ORDINARY_ROWS);
+  }
+  assert.equal(budget.changes, MAX_CHANGES);
 });

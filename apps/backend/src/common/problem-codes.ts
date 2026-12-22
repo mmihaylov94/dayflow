@@ -26,6 +26,10 @@ export const PROBLEM_CODES = {
   not_found: { status: 404, detail: undefined },
   /** The request body exceeds the size limit. */
   payload_too_large: { status: 413, detail: 'The request body is too large.' },
+  /** A push batch has more changes, counting group members, than the server takes; carries `maxChanges` (V3-07 F002). */
+  batch_too_large: { status: 413, detail: 'The batch has too many changes.' },
+  /** A push batch needed more work than the server's budget and was rolled back; carries `processedChanges` (V3-07 F002). */
+  batch_too_complex: { status: 413, detail: 'The batch needs too much work.' },
   /** The request body uses an unsupported charset or content encoding. */
   unsupported_media_type: { status: 415, detail: 'The request body encoding is not supported.' },
   /** An unexpected server error; the cause is only logged, with the request ID. */

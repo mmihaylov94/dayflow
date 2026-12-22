@@ -329,6 +329,77 @@ export async function runSyncConcurrencyScenarios(url: string, schema: string, c
         seen.forEach((revision, index) => assert.equal(revision, SEED_REVISION + 1 + index, `a poll saw ${JSON.stringify(seen)}`));
       }
     });
+    await scenario('F002: two identical retries of one batch sent at once write once and answer the same bytes', async () => {
+      const accountId = await h.seedAccount();
+      const device = await h.addDevice(accountId, 'A');
+      const body = { cursor: SEED_REVISION, changes: [edit('o1', T1, 'Prepare', 'Retried')] };
+      const replies = await Promise.all([1, 2, 3].map(() => h.push(device, body, { batchId: 'retry' })));
+      assert.deepEqual(replies.map((r) => r.status), [200, 200, 200]);
+      assert.equal(new Set(replies.map((r) => r.text)).size, 1);
+      assert.equal((await h.state(accountId))?.lastRevision, SEED_REVISION + 1);
+    });
+
+    await scenario('F002 B: two devices deleting the same whole series at once: one writes, the other is answered applied without a write', async () => {
+      const S4 = '10000000-0000-4000-8000-000000000004';
+      const I7 = '10000000-0000-4000-8000-000000000007';
+      const occurrence = '10000000-0000-4000-8000-000000001001';
+      const accountId = await h.seedAccount({ tasks: [{
+        id: occurrence, title: 'Occurrence', category_id: 'work_tasks', created_at: '2027-01-01T22:15:00.000Z',
+        series_id: S4, occurrence_date: '2027-01-05', week_start: '2027-01-04', due_date: '2027-01-05', planned_time: '09:00',
+      }] });
+      const [a, b] = [await h.addDevice(accountId, 'A'), await h.addDevice(accountId, 'B')];
+      await ensureSyncRow(h, accountId, a);
+      const remove = (opId: string, entity: string, id: string): Json => ({ opId, entity, id, kind: 'delete', baseRevision: SEED_REVISION });
+      const body = { cursor: SEED_REVISION, changes: [{ groupId: 'g1', intent: { kind: 'delete', type: 'delete_series' }, changes: [
+        remove('m1', 'task_series', S4), remove('m2', 'series_checklist_item', I7), remove('m3', 'task', occurrence),
+      ] }] };
+      const holder = await hold(accountId);
+      const pair = [track(h.push(a, body)), track(h.push(b, body))];
+      await waitForBlocked(observer, holder.pid, 2);
+      await holder.release();
+      const [first, second] = await Promise.all(pair.map((p) => p.promise));
+      assert.equal(first?.status, 200);
+      assert.equal(second?.status, 200);
+      const results = [first, second].map((reply) => (reply?.json['results'] as Json[])[0]);
+      assert.ok(results.every((result) => result?.['status'] === 'applied'), JSON.stringify(results));
+      assert.equal(results.filter((result) => result?.['revision'] !== undefined).length, 1, 'exactly one of the two wrote');
+      assert.equal((await h.state(accountId))?.lastRevision, SEED_REVISION + 1);
+      const tombstones = await h.tombstones(accountId);
+      for (const id of [S4, I7, occurrence]) assert.ok(tombstones.some((t) => t['id'] === id), `tombstone ${id}`);
+    });
+
+    // A transaction over syncTransactionTimeoutMs after it took the lock is 503 reason timeout and commits nothing. The
+    // time is spent in a trigger (pg_sleep), because a lock held by a test is waited for before the batch is "started".
+    {
+      const slow = await createHarness(url, schema, { syncTransactionTimeoutMs: 1000 });
+      try {
+        await scenario('F002: a batch that outlives the transaction timeout is 503 sync_busy reason timeout, commits nothing and the retry is answered', async () => {
+          const accountId = await slow.seedAccount();
+          const device = await slow.addDevice(accountId, 'A');
+          await slow.prisma.$executeRawUnsafe(`CREATE FUNCTION sync_test_sleep() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(2.5); RETURN NEW; END $$`);
+          await slow.prisma.$executeRawUnsafe('CREATE TRIGGER sync_test_slow BEFORE UPDATE ON tasks FOR EACH ROW EXECUTE FUNCTION sync_test_sleep()');
+          const body = { cursor: SEED_REVISION, changes: [edit('o1', T1, 'Prepare', 'Slow')] };
+          try {
+            const reply = await slow.push(device, body, { batchId: 'slow' });
+            assert.equal(reply.status, 503);
+            assert.equal(reply.json['code'], 'sync_busy');
+            assert.equal(reply.json['reason'], 'timeout');
+            assert.ok(reply.headers.get('retry-after'));
+            assert.equal((await slow.state(accountId))?.lastRevision ?? SEED_REVISION, SEED_REVISION);
+            const records = await slow.prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM sync_processed_ops WHERE account_id = ${accountId}::uuid AND batch_id = 'slow'`;
+            assert.equal(records[0]?.n, 0);
+          } finally {
+            await slow.prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS sync_test_slow ON tasks');
+            await slow.prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS sync_test_sleep()');
+          }
+          const retry = await slow.push(device, body, { batchId: 'slow' });
+          assert.equal(retry.status, 200);
+          assert.equal(retry.json['revision'], SEED_REVISION + 1);
+        });
+      } finally {
+        await slow.close();
+      }
+    }
   } finally {
     await Promise.all(held.splice(0).map((holder) => holder.release()));
     await observer.close();

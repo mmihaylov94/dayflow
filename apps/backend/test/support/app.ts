@@ -11,6 +11,7 @@ import type { Logger } from 'pino';
 import { createLogger } from '../../src/common/logger.js';
 import type { AppConfig } from '../../src/config/config.js';
 import { configureApp } from '../../src/configure-app.js';
+import { DEFAULT_MAX_BATCH_WORK } from '../../src/sync/protocol.js';
 
 /** The backend package root (tests run from dist-test/test/<kind>/). */
 export const BACKEND_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
@@ -29,6 +30,13 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     logLevel: 'info',
     readinessTimeoutMs: 1000,
     syncRetentionDays: 180,
+    syncTransactionTimeoutMs: 60_000,
+    // The production budget (F4); a test that needs more sets it explicitly.
+    syncMaxBatchWork: DEFAULT_MAX_BATCH_WORK,
+    // Every test app cross-checks the sync after-images against a database re-read (F002 P1).
+    syncCheckAfterImages: true,
+    // syncMaxChanges and syncMaxGroupChanges stay unset: the production MAX_CHANGES and
+    // MAX_GROUP_CHANGES (D-173). A test lowers or lifts them through `overrides`.
     ...overrides,
   };
 }

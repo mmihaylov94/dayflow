@@ -34,6 +34,8 @@ export interface ProcessedBatch {
   requestHash: Buffer;
   response: Buffer;
   createdAt: Date;
+  /** The account's data generation when the batch was processed (F002 §C fix 2). */
+  dataGeneration: number;
 }
 
 export interface BatchKey {
@@ -44,11 +46,14 @@ export interface BatchKey {
 
 /** Read under the account lock, so a concurrent duplicate waits and then replays. */
 export async function findProcessed(tx: Tx, key: BatchKey): Promise<ProcessedBatch | undefined> {
-  const [row] = await tx.$queryRaw<{ request_hash: Uint8Array; response: Uint8Array; created_at: Date }[]>`
-    SELECT request_hash, response, created_at FROM sync_processed_ops
+  const [row] = await tx.$queryRaw<{ request_hash: Uint8Array; response: Uint8Array; created_at: Date; data_generation: number }[]>`
+    SELECT request_hash, response, created_at, data_generation FROM sync_processed_ops
     WHERE account_id = ${key.accountId}::uuid AND device_id = ${key.deviceId} AND batch_id = ${key.batchId}`;
   if (!row) return undefined;
-  return { requestHash: Buffer.from(row.request_hash), response: Buffer.from(row.response), createdAt: row.created_at };
+  return {
+    requestHash: Buffer.from(row.request_hash), response: Buffer.from(row.response), createdAt: row.created_at,
+    dataGeneration: Number(row.data_generation),
+  };
 }
 
 export interface ProcessedRecord extends BatchKey {

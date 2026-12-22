@@ -4,6 +4,8 @@
 // It generates API types, validation schemas and the Prisma client, compiles the tests into dist-test and runs exactly that mode's
 // entry files with `node --test --test-concurrency=1` and DAYFLOW_INTEGRATION_MODE=<mode>, the
 // opt-in every entry point checks. `--skip-build` reuses dist-test (the runner's own unit test).
+// `--suite bench` (external mode only) runs the push benchmark (test/benchmark/sync-push.bench.ts)
+// instead of the integration entries; `pnpm run bench:sync` uses it.
 // The exit code is the test run's; nothing is ever skipped.
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -16,14 +18,33 @@ const ENTRIES = {
   container: ['container.test.js', 'container-public.test.js', 'container-safety.test.js'],
 } as const;
 type Mode = keyof typeof ENTRIES;
+/** The benchmark entry, relative to dist-test/test; only external mode runs it. */
+const BENCH_ENTRY = path.join('benchmark', 'sync-push.bench.js');
+const USAGE = 'Usage: node scripts/integration.ts <external|container> [--skip-build] [--suite bench]';
 
-const [modeArgument, ...options] = process.argv.slice(2);
-const unknownOptions = options.filter((option) => option !== '--skip-build');
-if (modeArgument === undefined || !Object.hasOwn(ENTRIES, modeArgument) || unknownOptions.length > 0) {
-  console.error('Usage: node scripts/integration.ts <external|container> [--skip-build]');
+const [modeArgument, ...rest] = process.argv.slice(2);
+const options: string[] = [];
+let suite: 'integration' | 'bench' = 'integration';
+let usageError: string | undefined;
+for (let index = 0; index < rest.length; index++) {
+  const option = rest[index];
+  if (option === '--skip-build' && !options.includes(option)) options.push(option);
+  else if (option === '--suite' && suite === 'integration' && rest[index + 1] === 'bench') {
+    suite = 'bench';
+    index++;
+  } else usageError = `Unknown or repeated option ${JSON.stringify(option)}.`;
+}
+if (modeArgument === undefined || !Object.hasOwn(ENTRIES, modeArgument) || usageError !== undefined) {
+  if (usageError !== undefined) console.error(usageError);
+  console.error(USAGE);
   process.exit(2);
 }
 const mode = modeArgument as Mode;
+if (suite === 'bench' && mode !== 'external') {
+  console.error('--suite bench runs only in external mode (the local PostgreSQL 18 test database).');
+  console.error(USAGE);
+  process.exit(2);
+}
 
 function step(args: string[]): void {
   const result = spawnSync(process.execPath, args, { cwd: packageRoot, stdio: 'inherit' });
@@ -39,7 +60,10 @@ if (!options.includes('--skip-build')) {
   step([path.join(packageRoot, 'node_modules', '@typescript', 'native', 'bin', 'tsc'), '-p', 'tsconfig.test.json']);
 }
 
-const files = ENTRIES[mode].map((file) => path.join('dist-test', 'test', 'integration', file));
+const files =
+  suite === 'bench'
+    ? [path.join('dist-test', 'test', BENCH_ENTRY)]
+    : ENTRIES[mode].map((file) => path.join('dist-test', 'test', 'integration', file));
 const missing = files.filter((file) => !existsSync(path.join(packageRoot, file)));
 if (missing.length > 0) {
   console.error(`Compiled tests are missing (${missing.join(', ')}); run without --skip-build.`);

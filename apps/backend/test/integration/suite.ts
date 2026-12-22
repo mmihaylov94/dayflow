@@ -9,7 +9,7 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { after, before, describe, test, type TestContext } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 
 import { Client } from 'pg';
 
@@ -19,7 +19,7 @@ import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { BACKEND_ROOT, memoryLogger, type RunningApp, startApp, testConfig } from '../support/app.js';
 import { type Catalog, diffCatalogs, migrationTable, readCatalog } from '../support/catalog.js';
 import { loadContract } from '../support/contract.js';
-import { createRunClient, type OpenSession, openSession, prismaCommand, startTcpProxy, type TcpProxy } from '../support/database-session.js';
+import { createRunClient, startTcpProxy, type TcpProxy } from '../support/database-session.js';
 import {
   assertPublicEmpty,
   type DatabaseTarget,
@@ -32,12 +32,12 @@ import {
   runSchema,
   schemaDependents,
   schemaIdentifier,
-  schemaUrl,
-  withRedaction,
 } from '../support/database-target.js';
+import { createDatabaseRun } from '../support/external-run.js';
 import { addPlannerProperties } from '../support/planner-schema.js';
 import { runAuthScenarios } from './auth-scenarios.js';
 import { runGoogleScenarios } from './google-scenarios.js';
+import { runSyncBenchSmoke } from './sync-bench-smoke.js';
 import { runSyncConcurrencyScenarios } from './sync-concurrency.js';
 import { runSyncInfrastructureScenarios } from './sync-infrastructure.js';
 import { runSyncScenarios } from './sync-scenarios.js';
@@ -128,12 +128,12 @@ const MUTATIONS: Mutation[] = [
 
 export function defineDatabaseSuite(name: string, openTarget: () => Promise<DatabaseTarget>): void {
   describe(name, () => {
-    let target: DatabaseTarget | undefined;
-    let open: OpenSession | undefined;
     let prisma: PrismaClient | undefined;
     let running: RunningApp | undefined;
     let proxy: TcpProxy | undefined;
-    const runId = newRunId();
+    // The shared lifecycle (test/support/external-run.ts): lock session, recovery, cleanup in after().
+    const run = createDatabaseRun(openTarget);
+    const runId = run.runId;
     const migrated = runSchema(runId, 'm');
     const fresh = runSchema(runId, 'f');
     // A legitimate leftover: a generated run schema of another (interrupted) run.
@@ -144,71 +144,22 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
     const dependent = runSchema(runId, 'x21');
     const ownedInside = runSchema(runId, 'x22');
     const ownerOutside = runSchema(runId, 'x23');
-    const created = new Set<string>([migrated, fresh, leftover, kept, dependedOn, dependent, ownedInside, ownerOutside]);
+    const created = run.created;
+    for (const schema of [migrated, fresh, leftover, kept, dependedOn, dependent, ownedInside, ownerOutside]) created.add(schema);
     let migratedCatalog: Catalog | undefined;
 
-    const redact = (text: string): string => (target ? target.redact(text) : text);
+    const { redact, ready, prismaAt } = run;
     /** C1: every hook and test body runs through the redacting wrapper. */
-    const guarded = (body: () => Promise<void>) => () => withRedaction(redact, body);
-    const guardedTest = (body: (context: TestContext) => Promise<void>) => (context: TestContext) => withRedaction(redact, () => body(context));
-    const ready = (): { target: DatabaseTarget; open: OpenSession } => {
-      assert.ok(target && open, 'the suite did not start');
-      return { target, open };
-    };
-    const prismaAt = (schema: string, args: string[]) => {
-      const { target: t, open: o } = ready();
-      return prismaCommand(o.session, t, schemaUrl(t.url, schema), args);
-    };
+    const guarded = run.guarded;
+    const guardedTest = run.guardedTest;
+    // Closed in after() in reverse order: the app, then the proxy, then Prisma.
+    run.onClose('disconnect Prisma', async () => prisma?.$disconnect());
+    run.onClose('close the proxy', async () => proxy?.close());
+    run.onClose('close the app', async () => running?.close());
 
-    before(
-      guarded(async () => {
-        target = await openTarget();
-        open = await openSession(target);
-        await assertPublicEmpty(open.client);
-        const { dropped, skipped } = await recoverStaleSchemas(open.session);
-        if (dropped.length > 0) process.stderr.write(`Dropped ${dropped.length} leftover run schema(s) of an interrupted run.\n`);
-        if (skipped.length > 0) process.stderr.write(`Preserved dft_ schema(s) that are not run schemas: ${skipped.join(', ')}.\n`);
-      }),
-    );
+    before(guarded(() => run.start()));
 
-    after(
-      guarded(async () => {
-        const failures: string[] = [];
-        const attempt = async (what: string, body: () => Promise<unknown>): Promise<void> => {
-          try {
-            await body();
-          } catch (error) {
-            failures.push(`${what}: ${redact(error instanceof Error ? error.message : String(error))}`);
-          }
-        };
-        const [app, tcp, client, opened, started] = [running, proxy, prisma, open, target];
-        if (app) await attempt('close the app', () => app.close());
-        if (tcp) await attempt('close the proxy', () => tcp.close());
-        if (client) await attempt('disconnect Prisma', () => client.$disconnect());
-        if (opened) {
-          const session = opened.session;
-          // Fail closed: with anything in public, nothing is dropped and the schemas stay for inspection.
-          let publicEmpty = false;
-          await attempt('check public', async () => {
-            await assertPublicEmpty(session.connection);
-            publicEmpty = true;
-          });
-          // Repeated passes, so a schema that another one depends on is dropped after it.
-          if (publicEmpty) {
-            await attempt('drop the run schemas', () => dropTestSchemas(session, [...created]));
-            await attempt('verify cleanup', async () => {
-              await session.assertHeld();
-              await assertPublicEmpty(session.connection);
-              const remaining = await opened.client.query('SELECT 1 FROM pg_namespace WHERE nspname = ANY($1::text[])', [[...created]]);
-              assert.equal(remaining.rows.length, 0, 'a schema from this run remains');
-            });
-          }
-          await attempt('release the lock', () => opened.close());
-        }
-        if (started) await attempt('stop the target', () => started.close());
-        assert.deepEqual(failures, [], 'cleanup failed');
-      }),
-    );
+    after(guarded(() => run.finish()));
 
     test(
       'the integration lock is exclusive: a second session cannot take it while this run holds it',
@@ -745,6 +696,17 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
         const { target: t, open: o } = ready();
         await o.session.assertHeld();
         await runSyncScenarios(t.url, migrated, context, redact);
+        await o.session.assertHeld();
+        await assertPublicEmpty(o.client);
+      }),
+    );
+
+    test(
+      'sync benchmark workloads at N=20 are answered, expected, and replay byte for byte',
+      guardedTest(async (context) => {
+        const { target: t, open: o } = ready();
+        await o.session.assertHeld();
+        await runSyncBenchSmoke(t.url, migrated, context, redact);
         await o.session.assertHeld();
         await assertPublicEmpty(o.client);
       }),

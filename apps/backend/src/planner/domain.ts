@@ -1,13 +1,13 @@
 import { catalog } from '../generated/planner-catalog.js';
 
 import {
-  changed, checkShape, Rejection, requireValid, validId, type Adjustment, type Change, type Entity, type EvaluateOptions,
+  adjustment, changed, checkShape, Rejection, requireValid, validId, type Adjustment, type Change, type Entity, type EvaluateOptions,
   type Group, type Result, type Row, type State, type Tombstone,
 } from './model.js';
 import { resolveLinks, resolveReferences } from './references.js';
 import { checkOverlap, date, validateRow } from './validation.js';
 
-export type { Adjustment, Change, Entity, EvaluateOptions, Group, Result, Row, State, Tombstone } from './model.js';
+export type { Adjustment, AdjustmentCode, Change, Entity, EvaluateOptions, Group, Result, Row, State, Tombstone } from './model.js';
 
 export function progressHundredths(goal: Row, tasks: Row[]): number {
   if (goal.kind === 'numeric') return Number(goal.current_hundredths);
@@ -118,7 +118,7 @@ function update(before: State, after: State, change: Change, adjustments: Adjust
     requireValid(validId(row.linked_task_id) && row.checked_at === null, 'C3');
     row.linked_task_id = old.linked_task_id;
     row.checked_at = old.checked_at ?? null;
-    adjustments.push({ entity, id, code: 'link_taken' });
+    adjustments.push(adjustment('link_taken', entity, row));
   }
 }
 
@@ -163,6 +163,22 @@ function checkChildren(before: State, after: State): void {
 }
 
 /**
+ * D-180: `value` is the column's final value, after any later rewrite of the same row (a kept M17
+ * link whose task this group deletes ends null). One index per entity keeps this linear.
+ */
+function finalValues(after: State, adjustments: Adjustment[]): void {
+  const indexes = new Map<Entity, Map<string, Row>>();
+  for (const entry of adjustments) {
+    let index = indexes.get(entry.entity);
+    if (!index) {
+      index = new Map(after[entry.entity].map(row => [row.id, row]));
+      indexes.set(entry.entity, index);
+    }
+    entry.value = index.get(entry.id)?.[entry.field] ?? null;
+  }
+}
+
+/**
  * Evaluate one already-merged operation or atomic group over the caller's
  * account-scoped validation neighborhood. No change escapes on failure.
  */
@@ -199,6 +215,7 @@ export function evaluate(before: State, group: Group, options: EvaluateOptions =
     checkChildren(before, after);
     resolveReferences(before, after, adjustments);
     resolveLinks(before, after, adjustments);
+    finalValues(after, adjustments);
     return { ok: true, after, adjustments };
   } catch (error) {
     if (!(error instanceof Rejection)) throw error;

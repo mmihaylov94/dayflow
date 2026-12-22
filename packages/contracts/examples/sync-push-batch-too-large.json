@@ -1,0 +1,9 @@
+{
+  "type": "about:blank",
+  "title": "Payload Too Large",
+  "status": 413,
+  "code": "batch_too_large",
+  "detail": "The batch has too many changes.",
+  "requestId": "6c1e3a5b-7d9f-4b2a-8c4e-0f2a4c6e8b1d",
+  "maxChanges": 400
+}
