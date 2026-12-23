@@ -285,9 +285,12 @@ All three live in `apps/mobile/composeApp/src/androidHostTest/resources/backup/`
 
 ## Accounts and synchronization (v3, planned)
 
-Status: planned (V3-01). Not implemented. The protocol is in [SYNC_PROTOCOL](SYNC_PROTOCOL.md#backup-and-restore);
-the user-visible behavior in [V3_SPEC](V3_SPEC.md#7-backup-and-restore-with-an-account). The proposals are P-85 and
-P-93, pending owner review in the [decision log](DECISIONS.md).
+Status: specified by V3-01; the owner approved P-85 and P-93 (with its F002 amendment) on 2026-12-23 as D-184 and
+D-186 in the [decision log](DECISIONS.md). V3-09 implements the server side, the `replace` upload and commit, which
+accepts only the synced sections ([as implemented](SYNC_PROTOCOL.md#migration-upload-and-replace-as-implemented-v3-09));
+the Android part below remains planned (V3-17). Backup format 3 is unchanged. The protocol is in
+[SYNC_PROTOCOL](SYNC_PROTOCOL.md#backup-and-restore); the user-visible behavior in
+[V3_SPEC](V3_SPEC.md#7-backup-and-restore-with-an-account).
 
 - **The format stays 3.** No section, field or rule above changes, and the [version rule](#version-rule) is
   unchanged: a format change would still need a new version and an owner decision. Formats 1 to 3 keep restoring, and

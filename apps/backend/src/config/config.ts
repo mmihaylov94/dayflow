@@ -64,6 +64,29 @@ export interface AppConfig {
    * milliseconds. Unset means `RETENTION_LOCK_TIMEOUT_MS` (1000); a busy account is skipped.
    */
   readonly syncRetentionLockTimeoutMs?: number;
+  /** V3-09: the largest declared `totalBytes` of a migration upload document. Default 32 MiB. */
+  readonly migrationMaxUploadBytes: number;
+  /** V3-09: the raw body limit of one migration upload chunk. Default 4 MiB. */
+  readonly migrationMaxChunkBytes: number;
+  /** V3-09: the migration commit transaction's timeout in milliseconds. Default 300000 (5 min). */
+  readonly migrationCommitTimeoutMs: number;
+  /** V3-09: minutes between runs of the migration staging cleanup job; 0 disables it. Default 60. */
+  readonly migrationCleanupIntervalMinutes: number;
+  /**
+   * Test only, never read from the environment (V3-09): rows or IDs per statement of the initial
+   * and replace writes. Unset means `MIGRATION_WRITE_CHUNK` (1000). Tests lower it to 2.
+   */
+  readonly migrationWriteChunk?: number;
+  /**
+   * Test only, never read from the environment (V3-09): the cleanup job's lock wait per account in
+   * milliseconds. Unset means 1000; a busy account is skipped.
+   */
+  readonly migrationCleanupLockTimeoutMs?: number;
+  /**
+   * Test only, never read from the environment (V3-09 A14): rows a commit must write before ANALYZE
+   * runs. Unset means `ANALYZE_THRESHOLD` (1000).
+   */
+  readonly migrationAnalyzeThreshold?: number;
 }
 
 /** Injection token for the validated {@link AppConfig}. */
@@ -81,6 +104,14 @@ export const CONFIG_DEFAULTS = {
   SYNC_MAX_BATCH_WORK: '40000',
   /** V3-08: the retention job runs daily; 0 disables it. */
   SYNC_RETENTION_INTERVAL_MINUTES: '1440',
+  /** V3-09: 32 MiB, the 20 MiB backup maximum plus headroom for wire key names. */
+  MIGRATION_MAX_UPLOAD_BYTES: '33554432',
+  /** V3-09: 4 MiB per chunk, below the 16 MiB push body limit. */
+  MIGRATION_MAX_CHUNK_BYTES: '4194304',
+  /** V3-09: 5 minutes; chosen, not measured. */
+  MIGRATION_COMMIT_TIMEOUT_MS: '300000',
+  /** V3-09: the staging cleanup job runs hourly; 0 disables it. */
+  MIGRATION_CLEANUP_INTERVAL_MINUTES: '60',
 } as const;
 
 export class ConfigError extends Error {
@@ -125,6 +156,11 @@ const schema = z.object({
   SYNC_MAX_BATCH_WORK: integer(1, 999999999),
   // At most one week between retention runs; 0 disables the scheduler (V3-08).
   SYNC_RETENTION_INTERVAL_MINUTES: integer(0, 10080),
+  // V3-09: 1 MiB to 256 MiB, 64 KiB to 16 MiB, 1 s to 15 min, and at most one week between cleanups.
+  MIGRATION_MAX_UPLOAD_BYTES: integer(1_048_576, 268_435_456),
+  MIGRATION_MAX_CHUNK_BYTES: integer(65_536, 16_777_216),
+  MIGRATION_COMMIT_TIMEOUT_MS: integer(1000, 900_000),
+  MIGRATION_CLEANUP_INTERVAL_MINUTES: integer(0, 10080),
   AUTH_SECRET: z.string().regex(/^[a-f0-9]{64}$/i),
   REGISTRATION_EMAILS: addresses,
   GOOGLE_WEB_CLIENT_ID: z.string().max(255).regex(/^\d+(?:-[a-zA-Z0-9_-]+)?\.apps\.googleusercontent\.com$/).optional(),
@@ -166,6 +202,10 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
     SYNC_TRANSACTION_TIMEOUT_MS: env['SYNC_TRANSACTION_TIMEOUT_MS'] ?? CONFIG_DEFAULTS.SYNC_TRANSACTION_TIMEOUT_MS,
     SYNC_MAX_BATCH_WORK: env['SYNC_MAX_BATCH_WORK'] ?? CONFIG_DEFAULTS.SYNC_MAX_BATCH_WORK,
     SYNC_RETENTION_INTERVAL_MINUTES: env['SYNC_RETENTION_INTERVAL_MINUTES'] ?? CONFIG_DEFAULTS.SYNC_RETENTION_INTERVAL_MINUTES,
+    MIGRATION_MAX_UPLOAD_BYTES: env['MIGRATION_MAX_UPLOAD_BYTES'] ?? CONFIG_DEFAULTS.MIGRATION_MAX_UPLOAD_BYTES,
+    MIGRATION_MAX_CHUNK_BYTES: env['MIGRATION_MAX_CHUNK_BYTES'] ?? CONFIG_DEFAULTS.MIGRATION_MAX_CHUNK_BYTES,
+    MIGRATION_COMMIT_TIMEOUT_MS: env['MIGRATION_COMMIT_TIMEOUT_MS'] ?? CONFIG_DEFAULTS.MIGRATION_COMMIT_TIMEOUT_MS,
+    MIGRATION_CLEANUP_INTERVAL_MINUTES: env['MIGRATION_CLEANUP_INTERVAL_MINUTES'] ?? CONFIG_DEFAULTS.MIGRATION_CLEANUP_INTERVAL_MINUTES,
   };
   const result = schema.safeParse(input);
   if (!result.success) {
@@ -194,5 +234,9 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
     syncTransactionTimeoutMs: value.SYNC_TRANSACTION_TIMEOUT_MS,
     syncMaxBatchWork: value.SYNC_MAX_BATCH_WORK,
     syncRetentionIntervalMinutes: value.SYNC_RETENTION_INTERVAL_MINUTES,
+    migrationMaxUploadBytes: value.MIGRATION_MAX_UPLOAD_BYTES,
+    migrationMaxChunkBytes: value.MIGRATION_MAX_CHUNK_BYTES,
+    migrationCommitTimeoutMs: value.MIGRATION_COMMIT_TIMEOUT_MS,
+    migrationCleanupIntervalMinutes: value.MIGRATION_CLEANUP_INTERVAL_MINUTES,
   };
 }

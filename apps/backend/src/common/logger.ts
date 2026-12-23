@@ -10,6 +10,9 @@ export const LOGGER = Symbol('Logger');
 
 /** Keys whose values are replaced, at the top level of a log line and one level deep. */
 export const REDACTED_KEYS = [
+  // V3-09: migration upload documents and restore IDs (defence in depth; never logged).
+  'sections',
+  'restoreId',
   'password',
   'currentPassword',
   'newPassword',

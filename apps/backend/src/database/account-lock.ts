@@ -112,3 +112,15 @@ export async function commitRevision(tx: Tx, accountId: string, revision: bigint
     WHERE account_id = ${accountId}::uuid AND last_revision = ${revision - 1n}`;
   if (updated !== 1) throw new Error('The account revision moved without the account lock.');
 }
+
+/**
+ * V3-09 replace (D-174): increments `data_generation` exactly once and returns the new value. Call
+ * with {@link lockAccount} held, once per committed replace, whether or not rows were written.
+ */
+export async function bumpDataGeneration(tx: Tx, accountId: string, now: Date): Promise<number> {
+  const [row] = await tx.$queryRaw<{ data_generation: number }[]>`UPDATE account_sync
+    SET data_generation = data_generation + 1, updated_at = ${now}
+    WHERE account_id = ${accountId}::uuid RETURNING data_generation`;
+  if (!row) throw new Error('The account has no sync state.');
+  return Number(row.data_generation);
+}

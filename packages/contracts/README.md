@@ -54,6 +54,10 @@ From the repository root: `pnpm --dir packages/contracts run check`.
 - `.redocly.lint-ignore.yaml` lists single locations that a rule may skip, each with its reason. Today: `operation-4xx-response` for the two health probes, which take no input and need no authentication. The rule stays on for every other operation.
 - Telemetry is off through `telemetry: off` in `redocly.yaml`; `redocly.env` (loaded by the lint script with `node --env-file`) also sets `REDOCLY_TELEMETRY=off` and turns off the update notification.
 
+## Migration upload (V3-09)
+
+The `migration` operations open a resumable upload session (`initial`, `merge` or `replace`; `restoreId` only and always for `replace`), store opaque chunk bytes (`application/octet-stream`, re-sendable per index), commit (stored bytes on every replay) and abort (`aborted` or `already_committed` with the stored result). The chunk bytes form one `MigrationUploadDocument` with the eight synced sections only. Merge entries are `MigrationConflict` objects wrapping the unchanged push `SyncOpResult`. New problem codes: `aborted` and `account_not_empty` (409). Cases live in `conformance/migration-upload.json`.
+
 ## Pinned versions
 
 Exact versions are in `package.json` and `pnpm-lock.yaml`: `@redocly/cli` and `@redocly/openapi-core` 2.94.0, `ajv` 8.20.0, `ajv-formats` 3.0.1, `typescript` 7.0.2 and `@types/node` 26.6.12. Every version is at least one day old, as the strict `minimumReleaseAge` in `pnpm-workspace.yaml` requires; there are no exceptions.

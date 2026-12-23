@@ -204,7 +204,7 @@ Proposals P-70 and P-71.
 
 If the server cannot be reached, the local wipe still happens; that session then stays valid on the server until it expires or the user chooses Sign out other devices elsewhere. Keeping local data after logout was rejected, because it would leak into the next account.
 
-**Logout during a signed-in restore (P-93, pending owner review).** This section is the single home of this rule; the [account replace journal](SYNC_PROTOCOL.md#account-replace-journal) points here. While a journal exists, the logout warning also says that a restore is unfinished, and logout first resolves the restore by its phase, then continues at step 1, so it syncs and warns about anything still pending:
+**Logout during a signed-in restore (P-93, approved 2026-12-23 as D-186; the logout flow it extends, P-71, is still pending owner review).** This section is the single home of this rule; the [account replace journal](SYNC_PROTOCOL.md#account-replace-journal) points here. While a journal exists, the logout warning also says that a restore is unfinished, and logout first resolves the restore by its phase, then continues at step 1, so it syncs and warns about anything still pending:
 
 - **`uploading`** (the commit was not sent): the restore is cancelled locally. The journal is removed in its own transaction, then the restore payload directory is deleted; every outbox entry is kept, and the upload session is left to expire.
 - **`committing`, online** (the commit was sent and its outcome is unknown): logout sends the abort. `aborted` ends the restore as a cancel and keeps every outbox entry; `already_committed` means the account was replaced, and the restore finishes as in `server-replaced`.

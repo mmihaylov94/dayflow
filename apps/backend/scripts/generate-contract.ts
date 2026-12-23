@@ -18,7 +18,7 @@ if (result.problems.some((problem) => problem.severity === 'error')) throw new E
 
 interface Operation {
   operationId: string;
-  requestBody?: { content: { 'application/json': { schema: object } } };
+  requestBody?: { content: { 'application/json'?: { schema: object } } };
   responses: Record<string, { content?: { 'application/json'?: { schema: object } } }>;
 }
 
@@ -26,15 +26,18 @@ const { paths } = result.bundle.parsed as { paths: Record<string, Record<string,
 const requests: Record<string, object> = {};
 const responses: Record<string, object> = {};
 const accepted: Record<string, object> = {};
-const served = ['/v1/auth/', '/v1/account/', '/v1/sync/'];
+const served = ['/v1/auth/', '/v1/account/', '/v1/sync/', '/v1/migration/'];
 for (const [route, methods] of Object.entries(paths)) {
   if (!served.some((prefix) => route.startsWith(prefix))) continue;
   for (const operation of Object.values(methods)) {
     const { operationId, requestBody } = operation;
-    if (requestBody) requests[operationId] = requestBody.content['application/json'].schema;
+    // V3-09: a body that is not JSON (the octet-stream migration chunk) has no generated validator.
+    const json = requestBody?.content['application/json'];
+    if (json) requests[operationId] = json.schema;
     const alternate = operation.responses['202']?.content?.['application/json']?.schema;
     if (alternate) accepted[operationId] = alternate;
-    const response = operation.responses['200'];
+    // V3-09: an operation whose success is 201 only would use its schema; migrationOpenUpload has both.
+    const response = operation.responses['200'] ?? operation.responses['201'];
     if (response) {
       const schema = response.content?.['application/json']?.schema;
       if (!schema) throw new Error(`Missing response schema for ${operationId}`);

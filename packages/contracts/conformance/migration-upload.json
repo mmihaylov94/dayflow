@@ -1,0 +1,315 @@
+{
+  "description": "V3-09 migration upload and account replace (docs/SYNC_PROTOCOL.md section 14). Language-independent cases: each step is open, chunks, commit, abort or clock; `document` is split by the runner into `parts` byte slices. Expected answers are HTTP statuses with a body subset or a problem code. A replayed commit expects `identical` (byte-equal to the earlier commit of the same upload).",
+  "cases": [
+    {
+      "name": "initial into an empty account, then a replayed commit",
+      "account": "empty",
+      "steps": [
+        {
+          "open": {
+            "mode": "initial",
+            "parts": 2
+          },
+          "document": "baseline",
+          "expect": {
+            "http": 201,
+            "body": {
+              "state": "open"
+            }
+          }
+        },
+        {
+          "chunks": "all",
+          "expect": {
+            "http": 200
+          }
+        },
+        {
+          "commit": true,
+          "expect": {
+            "http": 200,
+            "body": {
+              "mode": "initial",
+              "revision": 1,
+              "conflicts": []
+            }
+          }
+        },
+        {
+          "commit": true,
+          "expect": {
+            "http": 200,
+            "identical": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "initial into an account with data is account_not_empty; the session stays open",
+      "account": "seeded",
+      "steps": [
+        {
+          "open": {
+            "mode": "initial",
+            "parts": 1
+          },
+          "document": "baseline",
+          "expect": {
+            "http": 201
+          }
+        },
+        {
+          "chunks": "all",
+          "expect": {
+            "http": 200
+          }
+        },
+        {
+          "commit": true,
+          "expect": {
+            "http": 409,
+            "problem": "account_not_empty"
+          }
+        },
+        {
+          "abort": true,
+          "expect": {
+            "http": 200,
+            "body": {
+              "status": "aborted"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "incomplete chunks are invalid; resending completes the upload",
+      "account": "empty",
+      "steps": [
+        {
+          "open": {
+            "mode": "initial",
+            "parts": 3
+          },
+          "document": "baseline",
+          "expect": {
+            "http": 201
+          }
+        },
+        {
+          "chunks": [
+            0,
+            2
+          ],
+          "expect": {
+            "http": 200
+          }
+        },
+        {
+          "commit": true,
+          "expect": {
+            "http": 400,
+            "problem": "invalid",
+            "errors": [
+              {
+                "field": "chunks",
+                "code": "incomplete"
+              }
+            ]
+          }
+        },
+        {
+          "chunks": [
+            1,
+            1
+          ],
+          "expect": {
+            "http": 200
+          }
+        },
+        {
+          "commit": true,
+          "expect": {
+            "http": 200
+          }
+        }
+      ]
+    },
+    {
+      "name": "a replace with a device-local section is refused and changes nothing",
+      "account": "seeded",
+      "steps": [
+        {
+          "open": {
+            "mode": "replace",
+            "restoreId": "r-local",
+            "parts": 1
+          },
+          "document": {
+            "baseline": true,
+            "extraSections": {
+              "editorDraft": []
+            }
+          },
+          "expect": {
+            "http": 201
+          }
+        },
+        {
+          "chunks": "all",
+          "expect": {
+            "http": 200
+          }
+        },
+        {
+          "commit": true,
+          "expect": {
+            "http": 400,
+            "problem": "invalid",
+            "errors": [
+              {
+                "field": "sections.editorDraft",
+                "code": "device_local_section"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "abort before commit, then commit and chunk are aborted",
+      "account": "seeded",
+      "steps": [
+        {
+          "open": {
+            "mode": "merge",
+            "parts": 2
+          },
+          "document": "baseline",
+          "expect": {
+            "http": 201
+          }
+        },
+        {
+          "abort": true,
+          "expect": {
+            "http": 200,
+            "body": {
+              "status": "aborted"
+            }
+          }
+        },
+        {
+          "commit": true,
+          "expect": {
+            "http": 409,
+            "problem": "aborted"
+          }
+        },
+        {
+          "chunks": [
+            0
+          ],
+          "expect": {
+            "http": 409,
+            "problem": "aborted"
+          }
+        }
+      ]
+    },
+    {
+      "name": "an expired session is aborted; the restore ID opens again",
+      "account": "seeded",
+      "steps": [
+        {
+          "open": {
+            "mode": "replace",
+            "restoreId": "r-exp",
+            "parts": 1
+          },
+          "document": "baseline",
+          "expect": {
+            "http": 201
+          }
+        },
+        {
+          "clock": "+7d+1ms"
+        },
+        {
+          "chunks": "all",
+          "expect": {
+            "http": 409,
+            "problem": "aborted"
+          }
+        },
+        {
+          "open": {
+            "mode": "replace",
+            "restoreId": "r-exp",
+            "parts": 1
+          },
+          "document": "baseline",
+          "expect": {
+            "http": 201
+          }
+        }
+      ]
+    },
+    {
+      "name": "a committed restore ID answers its stored result on open and abort",
+      "account": "seeded",
+      "steps": [
+        {
+          "open": {
+            "mode": "replace",
+            "restoreId": "r-done",
+            "parts": 1
+          },
+          "document": "baseline",
+          "expect": {
+            "http": 201
+          }
+        },
+        {
+          "chunks": "all",
+          "expect": {
+            "http": 200
+          }
+        },
+        {
+          "commit": true,
+          "expect": {
+            "http": 200,
+            "body": {
+              "mode": "replace",
+              "dataGeneration": 2
+            }
+          }
+        },
+        {
+          "open": {
+            "mode": "replace",
+            "restoreId": "r-done",
+            "parts": 1
+          },
+          "document": "baseline",
+          "expect": {
+            "http": 200,
+            "body": {
+              "state": "committed"
+            }
+          }
+        },
+        {
+          "abort": true,
+          "expect": {
+            "http": 200,
+            "body": {
+              "status": "already_committed"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

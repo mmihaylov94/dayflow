@@ -78,7 +78,7 @@ function create(before: State, after: State, change: Change, existing: Row | und
     typeof series.until_date === 'string' && occurrence > series.until_date) {
     throw new Rejection('series_ended');
   }
-  validateRow(entity, row);
+  validateRow(entity, row, undefined, options.tolerant === true);
   if (prior) after.tombstones = after.tombstones.filter(t => t.entity !== entity || t.id !== id);
   after[entity].push(row);
 }
@@ -134,7 +134,7 @@ function checkOccurrences(after: State): void {
   }
 }
 
-function checkChildren(before: State, after: State): void {
+function checkChildren(before: State, after: State, tolerant = false): void {
   const children = [
     ['task_checklist_items', 'tasks', 'task_id'],
     ['series_checklist_items', 'task_series', 'series_id'],
@@ -148,7 +148,8 @@ function checkChildren(before: State, after: State): void {
       const row = parents.get(String(item[field]));
       if (!row && marker(before, parent, item[field])) throw new Rejection('deleted', 'C2');
       requireValid(row, 'C2');
-      if (parent === 'lists') continue;
+      // V3-09 tolerant creates: C1 (items under a notes task) and the completion pairing are legacy values.
+      if (parent === 'lists' || tolerant) continue;
       const old = previous.get(row.id);
       const oldItem = items.get(item.id);
       if (changed(oldItem, item, field) || changed(old, row, 'content_mode')) {
@@ -212,7 +213,7 @@ export function evaluate(before: State, group: Group, options: EvaluateOptions =
       if (changed(old, row, 'anchor_date', 'start_date', 'until_date', 'generated_through')) checkOverlap(row, after.task_series);
     }
     checkOccurrences(after);
-    checkChildren(before, after);
+    checkChildren(before, after, options.tolerant === true);
     resolveReferences(before, after, adjustments);
     resolveLinks(before, after, adjustments);
     finalValues(after, adjustments);

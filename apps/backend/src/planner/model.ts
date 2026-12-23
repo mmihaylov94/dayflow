@@ -28,6 +28,12 @@ export type Group =
  */
 export interface EvaluateOptions {
   generationCutoff?: (seriesId: string) => string | null | undefined;
+  /**
+   * V3-09 migration only (SYNC_PROTOCOL §10, BACKUP_FORMAT "Strictness"): created rows are checked
+   * with the backup rule set, so tolerated legacy values (T1, T2, T3, T5, C1, non-Monday weeks, an
+   * occurrence date without a series, text lengths, unknown colors) are stored unchanged. Push never sets it.
+   */
+  tolerant?: boolean;
 }
 
 export type AdjustmentCode = 'category_replaced' | 'goal_deleted' | 'name_taken' | 'link_taken';

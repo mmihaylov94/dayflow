@@ -6,6 +6,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Logger } from 'pino';
 
 import { createHttpLogger } from './common/http-logger.js';
+import { APP_CONFIG, type AppConfig } from './config/config.js';
 import { LOGGER } from './common/logger.js';
 import { PinoNestLogger } from './common/nest-logger.js';
 import { notFoundFallback, ProblemFilter } from './common/problem.js';
@@ -31,7 +32,11 @@ type Middleware = (request: IncomingMessage, response: ServerResponse, next: Nex
 // as problems exactly like the default parser's.
 const express = createRequire(createRequire(import.meta.url).resolve('@nestjs/platform-express'))('express') as {
   json(options: { limit: string }): Middleware;
+  raw(options: { type: string; limit: number }): Middleware;
 };
+
+/** The migration chunk route (V3-09): `PUT /v1/migration/uploads/{uploadId}/chunks/{index}`. */
+const CHUNK_PATH = /^\/v1\/migration\/uploads\/[^/]+\/chunks\/[^/]+\/?$/;
 
 /**
  * Applies the application-wide setup and initializes the application. `main.ts` and every test
@@ -45,7 +50,8 @@ export async function configureApp(app: NestExpressApplication): Promise<void> {
   // First middleware: the request ID exists before body parsing and routing.
   app.use(createHttpLogger(logger));
   // Every /v1/sync response, problems included, advertises the protocol range (V3-07).
-  app.use('/v1/sync', function syncProtocolRange(_request: IncomingMessage, response: ServerResponse, next: Next) {
+  // V3-09: so does every /v1/migration response.
+  app.use(['/v1/sync', '/v1/migration'], function syncProtocolRange(_request: IncomingMessage, response: ServerResponse, next: Next) {
     response.setHeader('Dayflow-Sync-Protocol-Min', String(SYNC_PROTOCOL.min));
     response.setHeader('Dayflow-Sync-Protocol-Max', String(SYNC_PROTOCOL.max));
     next();
@@ -56,6 +62,15 @@ export async function configureApp(app: NestExpressApplication): Promise<void> {
   const pushJson = express.json({ limit: SYNC_PUSH_BODY_LIMIT });
   app.use('/v1/sync/push', function syncPushJson(request: IncomingMessage, response: ServerResponse, next: Next) {
     pushJson(request, response, next);
+  });
+  // V3-09: a chunk is raw bytes up to MIGRATION_MAX_CHUNK_BYTES; a larger body is 413 before routing.
+  // Created on the first chunk request: Nest's app.get ends the process for a missing provider, and
+  // controller fixtures without the configuration never send a chunk.
+  let chunkRaw: Middleware | undefined;
+  app.use(function migrationChunkRaw(request: IncomingMessage, response: ServerResponse, next: Next) {
+    if (request.method !== 'PUT' || !CHUNK_PATH.test((request.url ?? '').split('?', 1)[0] ?? '')) return next();
+    chunkRaw ??= express.raw({ type: 'application/octet-stream', limit: app.get<AppConfig>(APP_CONFIG, { strict: false }).migrationMaxChunkBytes });
+    chunkRaw(request, response, next);
   });
   app.setGlobalPrefix(API_PREFIX, { exclude: [...UNPREFIXED_ROUTES] });
   app.useGlobalFilters(new ProblemFilter(logger));

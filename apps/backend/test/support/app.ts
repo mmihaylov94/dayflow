@@ -39,6 +39,11 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     // MAX_GROUP_CHANGES (D-173). A test lowers or lifts them through `overrides`.
     // V3-08: no retention timer in tests; a test runs RetentionService.run itself.
     syncRetentionIntervalMinutes: 0,
+    // V3-09: the production limits, and no cleanup timer; a test runs MigrationCleanupService.run itself.
+    migrationMaxUploadBytes: 33_554_432,
+    migrationMaxChunkBytes: 4_194_304,
+    migrationCommitTimeoutMs: 300_000,
+    migrationCleanupIntervalMinutes: 0,
     ...overrides,
   };
 }
