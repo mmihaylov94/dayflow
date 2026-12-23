@@ -1,4 +1,6 @@
 import { ProblemException, type ProblemFieldError } from '../common/problem.js';
+import { type Entity, validId } from '../planner/model.js';
+import { toEntity } from './wire.js';
 
 // Protocol §15 and plan §2.1, §4. Header checks touch no database.
 
@@ -213,4 +215,120 @@ export class WorkBudget {
   get changes(): number {
     return this.processed;
   }
+}
+
+// V3-08 pull and snapshot parameters (plan §3). Checked before any database access; every
+// failure is 400 `invalid` naming the parameter, with code `required` or `invalid`.
+
+/** The default page target of a pull or snapshot (changes or keys). */
+export const DEFAULT_PAGE = 500;
+/** The largest page target a client may ask for. A pull page still never splits a revision. */
+export const MAX_PAGE = 1000;
+
+const REVISION_TEXT = /^(0|[1-9]\d{0,15})$/;
+const LIMIT_TEXT = /^[1-9]\d{0,3}$/;
+
+function invalidParam(field: string, code: 'required' | 'invalid' = 'invalid'): ProblemException {
+  return new ProblemException('invalid', undefined, [{ field, code }]);
+}
+
+/** One query value: undefined when absent; a repeated or non-text value is 400 `invalid`. */
+function single(name: string, raw: unknown): string | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== 'string') throw invalidParam(name);
+  return raw;
+}
+
+/**
+ * A revision query parameter (`cursor`, `upTo`): a decimal integer `^(0|[1-9]\d*)$` of at most
+ * 2^53 − 1. Missing is undefined, or 400 `required` when `required` is set.
+ */
+export function parseRevisionParam(name: string, raw: unknown, required: true): bigint;
+export function parseRevisionParam(name: string, raw: unknown, required?: boolean): bigint | undefined;
+export function parseRevisionParam(name: string, raw: unknown, required = false): bigint | undefined {
+  const text = single(name, raw);
+  if (text === undefined) {
+    if (required) throw invalidParam(name, 'required');
+    return undefined;
+  }
+  if (!REVISION_TEXT.test(text)) throw invalidParam(name);
+  const value = BigInt(text);
+  if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw invalidParam(name);
+  return value;
+}
+
+/** `limit`: 1 to {@link MAX_PAGE}, default {@link DEFAULT_PAGE}. */
+export function parseLimit(raw: unknown): number {
+  const text = single('limit', raw);
+  if (text === undefined) return DEFAULT_PAGE;
+  if (!LIMIT_TEXT.test(text) || Number(text) > MAX_PAGE) throw invalidParam('limit');
+  return Number(text);
+}
+
+/** A snapshot key: the planner entity (table name) and the row ID. */
+export interface SnapshotKey {
+  entity: Entity;
+  id: string;
+}
+
+/**
+ * `after`: `<wire entity>:<id>`, split at the first `:`. The entity must be a synced wire name and
+ * the ID a row ID (a canonical UUID, or a seed ID for `category`). A key that does not exist is
+ * valid. Missing is undefined.
+ */
+export function parseAfter(raw: unknown): SnapshotKey | undefined {
+  const text = single('after', raw);
+  if (text === undefined) return undefined;
+  const colon = text.indexOf(':');
+  const entity = colon > 0 ? toEntity(text.slice(0, colon)) : undefined;
+  const id = text.slice(colon + 1);
+  if (entity === undefined || !validId(id, entity === 'categories')) throw invalidParam('after');
+  return { entity, id };
+}
+
+/** `Dayflow-Data-Generation` when it may be absent: undefined, else as {@link parseDataGeneration}. */
+export function parseOptionalDataGeneration(value: string | undefined): number | undefined {
+  return value === undefined ? undefined : parseDataGeneration(value);
+}
+
+/** The validated query of `GET /v1/sync/changes`. */
+export interface ChangesQuery {
+  cursor: bigint;
+  upTo?: bigint;
+  limit: number;
+}
+
+/**
+ * Plan §3 rows 3 and 4: `cursor` required, `upTo` and `limit` optional, none repeated, and `upTo`
+ * not below `cursor`. Other query parameters are ignored.
+ */
+export function parseChangesQuery(query: Readonly<Record<string, unknown>>): ChangesQuery {
+  const cursor = parseRevisionParam('cursor', query['cursor'], true);
+  const upTo = parseRevisionParam('upTo', query['upTo']);
+  const limit = parseLimit(query['limit']);
+  if (upTo !== undefined && upTo < cursor) throw invalidParam('upTo');
+  return upTo === undefined ? { cursor, limit } : { cursor, upTo, limit };
+}
+
+/** The validated request of `GET /v1/sync/snapshot`. */
+export interface SnapshotQuery {
+  after?: SnapshotKey;
+  limit: number;
+  dataGeneration?: number;
+}
+
+/**
+ * Plan §3 (snapshot): the generation header is optional on the first page and required with
+ * `after`; when present it must be well formed. `after` and `limit` as parsed above.
+ */
+export function parseSnapshotQuery(query: Readonly<Record<string, unknown>>, generation: string | undefined): SnapshotQuery {
+  const dataGeneration = parseOptionalDataGeneration(generation);
+  const after = parseAfter(query['after']);
+  const limit = parseLimit(query['limit']);
+  if (after !== undefined && dataGeneration === undefined) throw invalidParam('Dayflow-Data-Generation', 'required');
+  return {
+    limit,
+    ...(after !== undefined && { after }),
+    ...(dataGeneration !== undefined && { dataGeneration }),
+  };
 }

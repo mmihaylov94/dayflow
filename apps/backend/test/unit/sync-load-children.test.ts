@@ -210,7 +210,7 @@ test("Batch.apply asks the planner for 'needed'", async () => {
     forgetCategories() { /* not needed */ },
   };
   const tx = { async $executeRawUnsafe() { return 0; } };
-  const batch = new Batch({ tx: tx as never, planner: planner as unknown as Planner, context: { accountId: 'a1', deviceId: id(99), revision: 7n }, onDbFailure: () => undefined });
+  const batch = new Batch({ tx: tx as never, planner: planner as unknown as Planner, context: { accountId: 'a1', deviceId: id(99), revision: 7n, now: new Date(0) }, onDbFailure: () => undefined });
   await batch.run([{ opId: 'o1', entity: 'task', id: T1, kind: 'update', baseRevision: 1, fields: { title: { from: 'a', to: 'b' } } }] as never);
   assert.ok(seen.length > 0, 'the planner was called');
   assert.ok(seen.every((args) => args[4] === 'needed'), JSON.stringify(seen.map((args) => args[4])));

@@ -94,7 +94,7 @@ export class PushService {
 
         const revision = account.lastRevision + 1n;
         const batch = new Batch({
-          tx, planner: this.planner, context: { accountId, deviceId: installationId, revision }, groupLimits,
+          tx, planner: this.planner, context: { accountId, deviceId: installationId, revision, now }, groupLimits,
           maxBatchWork: this.config.syncMaxBatchWork, checkAfterImages: this.config.syncCheckAfterImages === true,
           onDbFailure: failure => this.logger.error({ requestId, sqlState: failure.sqlState }, 'Sync operation rejected by the database'),
         });

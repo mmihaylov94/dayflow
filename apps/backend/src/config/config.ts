@@ -49,6 +49,21 @@ export interface AppConfig {
    * `MAX_GROUP_CHANGES`. Fixtures lower it to reach the per-group `too_large` rejection.
    */
   readonly syncMaxGroupChanges?: number;
+  /**
+   * Minutes between runs of the sync retention job (V3-08); 0 disables the scheduler. The first
+   * run starts 15 minutes after the application starts. Default 1440 (daily).
+   */
+  readonly syncRetentionIntervalMinutes: number;
+  /**
+   * Test only, never read from the environment (V3-08): items per retention transaction. Unset
+   * means `RETENTION_CHUNK` (1000). Tests lower it to cover chunking.
+   */
+  readonly syncRetentionChunk?: number;
+  /**
+   * Test only, never read from the environment (V3-08): the retention job's lock wait per account in
+   * milliseconds. Unset means `RETENTION_LOCK_TIMEOUT_MS` (1000); a busy account is skipped.
+   */
+  readonly syncRetentionLockTimeoutMs?: number;
 }
 
 /** Injection token for the validated {@link AppConfig}. */
@@ -64,6 +79,8 @@ export const CONFIG_DEFAULTS = {
   SYNC_TRANSACTION_TIMEOUT_MS: '60000',
   /** D-173: 400 changes × 100 units; equals DEFAULT_MAX_BATCH_WORK in src/sync/protocol.ts. */
   SYNC_MAX_BATCH_WORK: '40000',
+  /** V3-08: the retention job runs daily; 0 disables it. */
+  SYNC_RETENTION_INTERVAL_MINUTES: '1440',
 } as const;
 
 export class ConfigError extends Error {
@@ -106,6 +123,8 @@ const schema = z.object({
   // At most 60 s, the measured basis of the push limits; raising the cap needs a new measurement and decision (D-173).
   SYNC_TRANSACTION_TIMEOUT_MS: integer(1000, 60000),
   SYNC_MAX_BATCH_WORK: integer(1, 999999999),
+  // At most one week between retention runs; 0 disables the scheduler (V3-08).
+  SYNC_RETENTION_INTERVAL_MINUTES: integer(0, 10080),
   AUTH_SECRET: z.string().regex(/^[a-f0-9]{64}$/i),
   REGISTRATION_EMAILS: addresses,
   GOOGLE_WEB_CLIENT_ID: z.string().max(255).regex(/^\d+(?:-[a-zA-Z0-9_-]+)?\.apps\.googleusercontent\.com$/).optional(),
@@ -146,6 +165,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
     SYNC_RETENTION_DAYS: env['SYNC_RETENTION_DAYS'] ?? CONFIG_DEFAULTS.SYNC_RETENTION_DAYS,
     SYNC_TRANSACTION_TIMEOUT_MS: env['SYNC_TRANSACTION_TIMEOUT_MS'] ?? CONFIG_DEFAULTS.SYNC_TRANSACTION_TIMEOUT_MS,
     SYNC_MAX_BATCH_WORK: env['SYNC_MAX_BATCH_WORK'] ?? CONFIG_DEFAULTS.SYNC_MAX_BATCH_WORK,
+    SYNC_RETENTION_INTERVAL_MINUTES: env['SYNC_RETENTION_INTERVAL_MINUTES'] ?? CONFIG_DEFAULTS.SYNC_RETENTION_INTERVAL_MINUTES,
   };
   const result = schema.safeParse(input);
   if (!result.success) {
@@ -173,5 +193,6 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
     syncRetentionDays: value.SYNC_RETENTION_DAYS,
     syncTransactionTimeoutMs: value.SYNC_TRANSACTION_TIMEOUT_MS,
     syncMaxBatchWork: value.SYNC_MAX_BATCH_WORK,
+    syncRetentionIntervalMinutes: value.SYNC_RETENTION_INTERVAL_MINUTES,
   };
 }

@@ -59,7 +59,7 @@ function fakes(options: { cost?: number; catalog?: number; faithful?: boolean; f
   const tx = { async $executeRawUnsafe(sql: string) { calls.statements.push(sql); return 0; } };
   const deps = (extra: Partial<BatchDependencies> = {}): BatchDependencies => ({
     tx: tx as unknown as BatchDependencies['tx'], planner: planner as unknown as Planner,
-    context: { accountId: ACCOUNT, deviceId: '20000000-0000-4000-8000-000000000001', revision: REVISION },
+    context: { accountId: ACCOUNT, deviceId: '20000000-0000-4000-8000-000000000001', revision: REVISION, now: new Date(0) },
     onDbFailure: () => undefined, ...extra,
   });
   return { db, calls, deps };

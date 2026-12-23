@@ -1,6 +1,7 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
 import { isDeepStrictEqual } from 'node:util';
 
+import { Clock } from '../common/clock.js';
 import { commitRevision, lockAccount } from '../database/account-lock.js';
 import { PRISMA_CLIENT } from '../database/prisma.js';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
@@ -15,9 +16,14 @@ export interface ApplyContext {
   deviceId: string;
 }
 
-/** The caller holds `lockAccount` and allocated `revision` (last_revision + 1). */
+/**
+ * The caller holds `lockAccount` and allocated `revision` (last_revision + 1). `now` is the server
+ * time of the write, read once from the injected Clock (V3-08 C1): it stamps `updated_at` and
+ * tombstone `deleted_at`, which the retention job compares with its cutoff.
+ */
 export interface WriteContext extends ApplyContext {
   revision: bigint;
+  now: Date;
 }
 
 /** A row or tombstone that a write created, changed or removed. */
@@ -153,7 +159,7 @@ export function afterImages(after: State, written: readonly Written[], revision:
 async function store(tx: Tx, context: WriteContext, before: State, after: State): Promise<Written[]> {
   const account_id = context.accountId;
   const written: Written[] = [];
-  const stamp = { revision: context.revision, origin_device_id: context.deviceId, updated_at: new Date() };
+  const stamp = { revision: context.revision, origin_device_id: context.deviceId, updated_at: context.now };
   const delegates = tables(tx);
   const entities = Object.keys(delegates) as Entity[];
   const removals = new Map<Table, string[]>();
@@ -258,7 +264,8 @@ export class Planner {
   /** F002 P2: the category catalog of each open transaction, dropped on any category write. */
   private readonly categories = new WeakMap<Tx, CategoryCache>();
 
-  constructor(@Inject(PRISMA_CLIENT) private readonly prisma: PrismaClient) {}
+  // The Clock default keeps `new Planner(prisma)` in tests working; Nest injects the global Clock.
+  constructor(@Inject(PRISMA_CLIENT) private readonly prisma: PrismaClient, private readonly clock: Clock = new Clock()) {}
 
   /** Drops the cached category catalog of `tx`; call after rolling back a savepoint that wrote. */
   forgetCategories(tx: Tx): void {
@@ -278,9 +285,10 @@ export class Planner {
       const account = await lockAccount(tx, context.accountId);
       if (!account || account.purgeAt) return { ok: false as const, code: 'account_unavailable' as const };
       const revision = account.lastRevision + 1n;
-      const { result, written } = await this.applyIn(tx, { ...context, revision }, group);
+      const now = this.clock.now();
+      const { result, written } = await this.applyIn(tx, { ...context, revision, now }, group);
       if (!written.length) return result;
-      await commitRevision(tx, context.accountId, revision, new Date());
+      await commitRevision(tx, context.accountId, revision, now);
       return { ...result, revision };
     });
   }

@@ -42,6 +42,7 @@ describe('loadConfig', () => {
       syncRetentionDays: 180,
       syncTransactionTimeoutMs: 60000,
       syncMaxBatchWork: DEFAULT_MAX_BATCH_WORK,
+      syncRetentionIntervalMinutes: 1440,
     });
   });
 
@@ -57,6 +58,7 @@ describe('loadConfig', () => {
       SYNC_RETENTION_DAYS: '30',
       SYNC_TRANSACTION_TIMEOUT_MS: '5000',
       SYNC_MAX_BATCH_WORK: '250',
+      SYNC_RETENTION_INTERVAL_MINUTES: '60',
     });
     assert.deepEqual(config, {
       ...expected,
@@ -69,6 +71,7 @@ describe('loadConfig', () => {
       syncRetentionDays: 30,
       syncTransactionTimeoutMs: 5000,
       syncMaxBatchWork: 250,
+      syncRetentionIntervalMinutes: 60,
     });
   });
 
@@ -98,6 +101,14 @@ describe('loadConfig', () => {
     for (const days of [1, 3650]) {
       assert.equal(loadConfig({ ...settings, DATABASE_URL: URL, SYNC_RETENTION_DAYS: String(days) }).syncRetentionDays, days);
     }
+  });
+
+  test('SYNC_RETENTION_INTERVAL_MINUTES accepts 0 (disabled) and 10080, and defaults to 1440', () => {
+    for (const minutes of [0, 1, 10080]) {
+      assert.equal(loadConfig({ ...settings, DATABASE_URL: URL, SYNC_RETENTION_INTERVAL_MINUTES: String(minutes) }).syncRetentionIntervalMinutes, minutes);
+    }
+    assert.equal(loadConfig({ ...settings, DATABASE_URL: URL }).syncRetentionIntervalMinutes, 1440);
+    assert.equal(CONFIG_DEFAULTS.SYNC_RETENTION_INTERVAL_MINUTES, '1440');
   });
 
   test('a missing DATABASE_URL is named', () => {
@@ -157,6 +168,10 @@ describe('loadConfig', () => {
     ['SYNC_RETENTION_DAYS', '3651'],
     ['SYNC_RETENTION_DAYS', '180.5'],
     ['SYNC_RETENTION_DAYS', ''],
+    ['SYNC_RETENTION_INTERVAL_MINUTES', '10081'],
+    ['SYNC_RETENTION_INTERVAL_MINUTES', '-1'],
+    ['SYNC_RETENTION_INTERVAL_MINUTES', ''],
+    ['SYNC_RETENTION_INTERVAL_MINUTES', '1.5'],
     ['SYNC_TRANSACTION_TIMEOUT_MS', '999'],
     ['SYNC_TRANSACTION_TIMEOUT_MS', '60001'],
     ['SYNC_TRANSACTION_TIMEOUT_MS', '600000'],

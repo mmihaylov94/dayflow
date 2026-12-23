@@ -98,3 +98,79 @@ test('Q3: the push body limit is 16 MiB (200 kB passes the parser), other routes
   assert.equal(((await auth.json()) as { code: string }).code, 'payload_too_large');
   assert.equal(auth.headers.get('dayflow-sync-protocol-min'), null);
 });
+
+// V3-08: GET /v1/sync/changes and /v1/sync/snapshot. The protocol and query checks run before any
+// database access, so no database is needed here.
+for (const route of ['/v1/sync/changes?cursor=0', '/v1/sync/snapshot']) {
+  const path = route.split('?')[0] ?? route;
+
+  test(`GET ${path} is registered`, () => {
+    const routes = discoverRoutes(running.app).map((found) => `${found.method} ${found.path}`);
+    assert.ok(routes.includes(`GET ${path}`));
+  });
+
+  test(`GET ${path}: an old, new or missing protocol is answered before the database, with the range headers`, async () => {
+    const cases: [string | undefined, number, string][] = [
+      ['0', 426, 'client_upgrade_required'],
+      ['2', 400, 'unsupported_protocol'],
+      [undefined, 400, 'invalid'],
+      ['one', 400, 'invalid'],
+    ];
+    for (const [protocol, status, code] of cases) {
+      const response = await fetch(`${running.baseUrl}${route}`, { headers: protocol === undefined ? {} : { 'dayflow-sync-protocol': protocol } });
+      assert.equal(response.status, status, String(protocol));
+      syncRange(response, String(protocol));
+      assert.equal(((await response.json()) as { code: string }).code, code, String(protocol));
+    }
+  });
+}
+
+test('GET /v1/sync/changes: malformed query and headers are 400 invalid before the database, naming the field', async () => {
+  const base = { 'dayflow-sync-protocol': '1', 'dayflow-data-generation': '1' };
+  const cases: [string, Record<string, string>, string, string][] = [
+    ['/v1/sync/changes', base, 'cursor', 'required'],
+    ['/v1/sync/changes?cursor=-1', base, 'cursor', 'invalid'],
+    ['/v1/sync/changes?cursor=01', base, 'cursor', 'invalid'],
+    ['/v1/sync/changes?cursor=1.5', base, 'cursor', 'invalid'],
+    ['/v1/sync/changes?cursor=9007199254740992', base, 'cursor', 'invalid'],
+    ['/v1/sync/changes?cursor=0&cursor=1', base, 'cursor', 'invalid'],
+    ['/v1/sync/changes?cursor=5&upTo=4', base, 'upTo', 'invalid'],
+    ['/v1/sync/changes?cursor=0&upTo=x', base, 'upTo', 'invalid'],
+    ['/v1/sync/changes?cursor=0&limit=0', base, 'limit', 'invalid'],
+    ['/v1/sync/changes?cursor=0&limit=1001', base, 'limit', 'invalid'],
+    ['/v1/sync/changes?cursor=0&limit=abc', base, 'limit', 'invalid'],
+    ['/v1/sync/changes?cursor=0', { 'dayflow-sync-protocol': '1' }, 'Dayflow-Data-Generation', 'required'],
+    ['/v1/sync/changes?cursor=0', { ...base, 'dayflow-data-generation': '0' }, 'Dayflow-Data-Generation', 'invalid'],
+  ];
+  for (const [target, headers, field, code] of cases) {
+    const response = await fetch(`${running.baseUrl}${target}`, { headers });
+    assert.equal(response.status, 400, target);
+    syncRange(response, target);
+    const body = (await response.json()) as { code: string; errors?: { field: string; code: string }[] };
+    assert.equal(body.code, 'invalid', target);
+    assert.ok(body.errors?.some((e) => e.field === field && e.code === code), `${target}: ${JSON.stringify(body.errors)}`);
+  }
+});
+
+test('GET /v1/sync/snapshot: malformed query and headers are 400 invalid before the database, naming the field', async () => {
+  const proto = { 'dayflow-sync-protocol': '1' };
+  const generation = { ...proto, 'dayflow-data-generation': '1' };
+  const task = 'task:10000000-0000-4000-8000-000000000001';
+  const cases: [string, Record<string, string>, string][] = [
+    [`/v1/sync/snapshot?after=${task}`, proto, 'Dayflow-Data-Generation'],
+    ['/v1/sync/snapshot?after=widget:1', generation, 'after'],
+    ['/v1/sync/snapshot?after=task', generation, 'after'],
+    ['/v1/sync/snapshot?after=task:not-a-uuid', generation, 'after'],
+    ['/v1/sync/snapshot?limit=0', proto, 'limit'],
+    ['/v1/sync/snapshot?limit=1001', proto, 'limit'],
+    ['/v1/sync/snapshot', { ...proto, 'dayflow-data-generation': 'x' }, 'Dayflow-Data-Generation'],
+  ];
+  for (const [target, headers, field] of cases) {
+    const response = await fetch(`${running.baseUrl}${target}`, { headers });
+    assert.equal(response.status, 400, target);
+    syncRange(response, target);
+    const body = (await response.json()) as { code: string; errors?: { field: string }[] };
+    assert.equal(body.code, 'invalid', target);
+    assert.ok(body.errors?.some((e) => e.field === field), `${target}: ${JSON.stringify(body.errors)}`);
+  }
+});

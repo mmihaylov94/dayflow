@@ -39,8 +39,9 @@ tags:
   - name: sync
     description: |
       Planner synchronization (docs/SYNC_PROTOCOL.md). Every request carries
-      `Dayflow-Sync-Protocol` and `Dayflow-Data-Generation`; every response, problems included,
-      carries `Dayflow-Sync-Protocol-Min` and `Dayflow-Sync-Protocol-Max`.
+      `Dayflow-Sync-Protocol` and `Dayflow-Data-Generation` (optional only on the first snapshot
+      page); every response, problems included, carries `Dayflow-Sync-Protocol-Min` and
+      `Dayflow-Sync-Protocol-Max`.
 paths:
   /health/live:
     get:
@@ -705,6 +706,192 @@ paths:
           $ref: '#/components/responses/SyncBusy'
         default:
           $ref: '#/components/responses/SyncUnexpectedError'
+  /v1/sync/changes:
+    get:
+      operationId: syncChanges
+      tags: [sync]
+      summary: Pull the account's changes after a cursor
+      description: >-
+        Returns every row and tombstone whose latest revision is in (`cursor`, `upTo`], each once,
+        at its latest revision, ordered by revision, then entity (category, goal, list,
+        task_series, series_checklist_item, task, task_checklist_item, list_item), then ID in byte
+        order. A page ends on a revision boundary: it holds every change up to the revision at
+        which it reached `limit` changes, so a revision larger than `limit` is returned whole and
+        never split. The first page of a run omits `upTo`; the server fixes it to the account's
+        `last_revision` and returns it, and every later page of the run sends that `upTo` and the
+        previous page's `nextCursor`. A row whose latest revision is above `upTo` is left to the
+        next run. The final page (`hasMore` false) has `nextCursor` equal to `upTo` and reports
+        `lastRevision`; when `lastRevision` is above `upTo`, start the next run at once. A child
+        created in the same revision as its parent can arrive in a run whose `upTo` excludes the
+        parent's newer revision; keep it until the next run brings the parent. The read takes no
+        lock and never waits for a push. Repeating a request is harmless. Unknown query
+        parameters are ignored; a repeated `cursor`, `upTo` or `limit` is 400 `invalid`.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: Dayflow-Sync-Protocol
+          in: header
+          required: true
+          description: >-
+            The client's sync protocol version. Below the supported minimum the answer is 426
+            `client_upgrade_required`; above the maximum it is 400 `unsupported_protocol`;
+            missing or not an integer it is 400 `invalid`.
+          schema:
+            type: integer
+        - name: Dayflow-Data-Generation
+          in: header
+          required: true
+          description: The device's data generation. Any other value than the account's is 409 `resetRequired`.
+          schema:
+            type: integer
+            minimum: 1
+        - name: cursor
+          in: query
+          required: true
+          description: >-
+            The last revision the device has applied (0 for none), a decimal integer of at most
+            2^53 − 1. Below the account's retention horizon (`pruned_through`) or above its
+            `last_revision` the answer is 409 `resetRequired`.
+          schema:
+            $ref: '#/components/schemas/SyncRevision'
+        - name: upTo
+          in: query
+          required: false
+          description: >-
+            The run's fixed upper revision, as returned by its first page. Omit it on the first
+            page. Below `cursor` it is 400 `invalid`; above the account's `last_revision` it is
+            409 `resetRequired`.
+          schema:
+            $ref: '#/components/schemas/SyncRevision'
+        - name: limit
+          in: query
+          required: false
+          description: >-
+            The page target in changes, 1 to 1000 (default 500). A target, never a cap: a
+            revision is never split across pages.
+          schema:
+            $ref: '#/components/schemas/SyncPageLimit'
+      responses:
+        '200':
+          description: One page of the run.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Dayflow-Sync-Protocol-Min:
+              $ref: '#/components/headers/SyncProtocolMin'
+            Dayflow-Sync-Protocol-Max:
+              $ref: '#/components/headers/SyncProtocolMax'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncChangesResponse'
+              examples:
+                page:
+                  summary: A page that ends on a revision boundary, with more to come
+                  externalValue: ../examples/sync-changes-response.json
+                final:
+                  summary: The final page of a run, reporting lastRevision above upTo
+                  externalValue: ../examples/sync-changes-final-response.json
+        '400':
+          $ref: '#/components/responses/SyncInvalid'
+        '401':
+          $ref: '#/components/responses/SyncUnauthorized'
+        '409':
+          $ref: '#/components/responses/SyncResetRequired'
+        '426':
+          $ref: '#/components/responses/SyncUpgradeRequired'
+        '503':
+          $ref: '#/components/responses/SyncBusy'
+        default:
+          $ref: '#/components/responses/SyncUnexpectedError'
+  /v1/sync/snapshot:
+    get:
+      operationId: syncSnapshot
+      tags: [sync]
+      summary: Read the account's current rows and retained tombstones
+      description: >-
+        Keyset-paged by (entity, ID): entities in the order category, goal, list, task_series,
+        series_checklist_item, task, task_checklist_item, list_item, and IDs in byte order. Each
+        page holds at most `limit` keys, live rows and tombstones counted together, one entry per
+        key. `rows` are the live rows with their revisions; `tombstones` are every tombstone the
+        server still keeps (those within the retention horizon). The first page (without `after`)
+        returns `startRevision`, the account's `last_revision` in the same read; `next` is present
+        when `hasMore` is true and is the `after` of the next page. Follow the last page with a
+        catch-up pull from `startRevision`; folding everything by the highest revision per key
+        gives the account's current state. The read takes no lock and does not depend on the
+        retention horizon. Unknown query parameters are ignored; a repeated `after` or `limit` is
+        400 `invalid`.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: Dayflow-Sync-Protocol
+          in: header
+          required: true
+          description: >-
+            The client's sync protocol version. Below the supported minimum the answer is 426
+            `client_upgrade_required`; above the maximum it is 400 `unsupported_protocol`;
+            missing or not an integer it is 400 `invalid`.
+          schema:
+            type: integer
+        - name: Dayflow-Data-Generation
+          in: header
+          required: false
+          description: >-
+            The device's data generation. Optional on the first page (without `after`) and
+            required on every later page (400 `invalid` when missing). When present, any other
+            value than the account's is 409 `resetRequired` with the current `dataGeneration`,
+            on any page. On the first page a client must therefore either omit the header or
+            send the `dataGeneration` from that 409; any other value gets 409 again.
+          schema:
+            type: integer
+            minimum: 1
+        - name: after
+          in: query
+          required: false
+          description: >-
+            The `next` of the previous page: `<entity>:<id>`, split at the first `:`, with a
+            synced entity name and a row ID (a canonical lowercase UUID, or a seed category ID for
+            `category`). A key that does not exist is valid. Omit it on the first page.
+          schema:
+            type: string
+            pattern: '^(task|task_series|task_checklist_item|series_checklist_item|list|list_item|category|goal):.+$'
+        - name: limit
+          in: query
+          required: false
+          description: The most keys per page, 1 to 1000 (default 500), live rows and tombstones counted together.
+          schema:
+            $ref: '#/components/schemas/SyncPageLimit'
+      responses:
+        '200':
+          description: One page of the snapshot.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Dayflow-Sync-Protocol-Min:
+              $ref: '#/components/headers/SyncProtocolMin'
+            Dayflow-Sync-Protocol-Max:
+              $ref: '#/components/headers/SyncProtocolMax'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncSnapshotResponse'
+              examples:
+                first:
+                  summary: The first page, with startRevision and next
+                  externalValue: ../examples/sync-snapshot-response.json
+                last:
+                  summary: The last page
+                  externalValue: ../examples/sync-snapshot-last-page-response.json
+        '400':
+          $ref: '#/components/responses/SyncInvalid'
+        '401':
+          $ref: '#/components/responses/SyncUnauthorized'
+        '409':
+          $ref: '#/components/responses/SyncResetRequired'
+        '426':
+          $ref: '#/components/responses/SyncUpgradeRequired'
+        '503':
+          $ref: '#/components/responses/SyncBusy'
+        default:
+          $ref: '#/components/responses/SyncUnexpectedError'
 components:
   securitySchemes:
     cancellationAuth:
@@ -967,7 +1154,8 @@ components:
     SyncInvalid:
       description: >-
         `invalid` for a malformed envelope, a missing or non-integer protocol header, a `deviceId`
-        other than the session's installation or an `Idempotency-Key` other than `batchId`;
+        other than the session's installation or an `Idempotency-Key` other than `batchId`, or a
+        missing, malformed or repeated pull or snapshot query parameter (`errors` names it);
         `unsupported_protocol` for a protocol above the supported maximum. Nothing is written.
       headers:
         X-Request-Id:
@@ -1001,8 +1189,9 @@ components:
     SyncResetRequired:
       description: >-
         `resetRequired` when `Dayflow-Data-Generation` differs from the account's, the cursor is
-        below the retention horizon or above the account's revision, or the batch's idempotency
-        record is past retention. Carries `dataGeneration` and `accountId`. Resynchronize fully.
+        below the retention horizon or above the account's revision, a pull's `upTo` is above the
+        account's revision, or the batch's idempotency record is past retention. Carries
+        `dataGeneration` and `accountId`. Resynchronize fully.
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -1097,8 +1286,9 @@ components:
         `sync_busy`, retry the same batch after `Retry-After` seconds. `reason` is `busy` when the
         transaction could not start in time, a lock or statement waited too long, or the outcome
         could not be determined; `timeout` when the batch transaction ran out of time and a
-        follow-up lookup found no record, so nothing was committed. Other services answer
-        `sync_busy` without `reason`.
+        follow-up lookup found no record, so nothing was committed. A pull or snapshot read
+        answers `busy` when it could not start or finish in time; repeat the same request. Other
+        services answer `sync_busy` without `reason`.
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -1425,7 +1615,7 @@ components:
         `google_unavailable` (503) means verification is unavailable. Sync adds `unsupported_protocol` (400),
         `resetRequired` (409, with `dataGeneration` and `accountId`), `idempotency_mismatch` (422),
         `client_upgrade_required` (426), `batch_too_large` (413, with `maxChanges`), `batch_too_complex`
-        (413, with `processedChanges`) and `sync_busy` (503, with `Retry-After`, and `reason` on push; also
+        (413, with `processedChanges`) and `sync_busy` (503, with `Retry-After`, and `reason` on push, pull and snapshot; also
         on account deletion and its cancellation). Codes are never reused. Clients ignore members they do not know.
       required: [type, title, status, code, requestId]
       additionalProperties: false
@@ -1490,8 +1680,9 @@ components:
           type: string
           enum: [busy, timeout]
           description: >-
-            Why a push answered `sync_busy`: `busy` (lock wait, transaction start or an undetermined
-            outcome) or `timeout` (the batch ran out of time and nothing was committed).
+            Why a push, pull or snapshot answered `sync_busy`: `busy` (lock wait, transaction start
+            or an undetermined outcome; for a read, it could not start or finish in time) or
+            `timeout` (a push batch ran out of time and nothing was committed).
     ProblemFieldError:
       type: object
       description: One invalid field of a validation problem.
@@ -1811,33 +2002,134 @@ components:
     SyncRow:
       description: A live row with its values, or a tombstone.
       oneOf:
-        - type: object
-          additionalProperties: false
-          required: [entity, id, revision, values]
-          properties:
-            entity:
-              $ref: '#/components/schemas/SyncEntity'
-            id:
-              type: string
-            revision:
-              $ref: '#/components/schemas/SyncRevision'
-            values:
-              $ref: '#/components/schemas/SyncValues'
-        - type: object
-          additionalProperties: false
-          required: [entity, id, revision, deleted, reason]
-          properties:
-            entity:
-              $ref: '#/components/schemas/SyncEntity'
-            id:
-              type: string
-            revision:
-              $ref: '#/components/schemas/SyncRevision'
-            deleted:
-              type: boolean
-              const: true
-            reason:
-              type: string
-              enum: [deleted, replaced]
-            replacedBy:
-              type: string
+        - $ref: '#/components/schemas/SyncLiveRow'
+        - $ref: '#/components/schemas/SyncDeletedRow'
+    SyncLiveRow:
+      type: object
+      description: A live row with every captured and create-only column, at its stored revision.
+      additionalProperties: false
+      required: [entity, id, revision, values]
+      properties:
+        entity:
+          $ref: '#/components/schemas/SyncEntity'
+        id:
+          type: string
+        revision:
+          $ref: '#/components/schemas/SyncRevision'
+        values:
+          $ref: '#/components/schemas/SyncValues'
+    SyncDeletedRow:
+      type: object
+      description: >-
+        A tombstone at the revision that wrote it. `replacedBy` names a deleted category's
+        replacement.
+      additionalProperties: false
+      required: [entity, id, revision, deleted, reason]
+      properties:
+        entity:
+          $ref: '#/components/schemas/SyncEntity'
+        id:
+          type: string
+        revision:
+          $ref: '#/components/schemas/SyncRevision'
+        deleted:
+          type: boolean
+          const: true
+        reason:
+          type: string
+          enum: [deleted, replaced]
+        replacedBy:
+          type: string
+    SyncPageLimit:
+      type: integer
+      minimum: 1
+      maximum: 1000
+      default: 500
+      description: A page target of a pull or snapshot.
+    SyncChangesResponse:
+      type: object
+      additionalProperties: false
+      required: [accountId, dataGeneration, upTo, changes, nextCursor, hasMore]
+      description: >-
+        One page of a pull run. `lastRevision` is present exactly when `hasMore` is false.
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        dataGeneration:
+          type: integer
+          minimum: 1
+        upTo:
+          $ref: '#/components/schemas/SyncRevision'
+        changes:
+          type: array
+          description: Live rows and tombstones, each key once at its latest revision up to `upTo`.
+          items:
+            $ref: '#/components/schemas/SyncRow'
+        nextCursor:
+          $ref: '#/components/schemas/SyncRevision'
+        hasMore:
+          type: boolean
+        lastRevision:
+          $ref: '#/components/schemas/SyncRevision'
+      if:
+        type: object
+        required: [hasMore]
+        properties:
+          hasMore:
+            const: false
+      then:
+        type: object
+        required: [lastRevision]
+        properties:
+          lastRevision:
+            $ref: '#/components/schemas/SyncRevision'
+      else:
+        type: object
+        properties:
+          lastRevision: false
+    SyncSnapshotResponse:
+      type: object
+      additionalProperties: false
+      required: [accountId, dataGeneration, rows, tombstones, hasMore]
+      description: >-
+        One page of a snapshot. `startRevision` is present on the first page only, `next` exactly
+        when `hasMore` is true.
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        dataGeneration:
+          type: integer
+          minimum: 1
+        startRevision:
+          $ref: '#/components/schemas/SyncRevision'
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncLiveRow'
+        tombstones:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncDeletedRow'
+        next:
+          type: string
+          pattern: '^(task|task_series|task_checklist_item|series_checklist_item|list|list_item|category|goal):.+$'
+        hasMore:
+          type: boolean
+      if:
+        type: object
+        required: [hasMore]
+        properties:
+          hasMore:
+            const: true
+      then:
+        type: object
+        required: [next]
+        properties:
+          next:
+            type: string
+      else:
+        type: object
+        properties:
+          next: false
