@@ -37,6 +37,8 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     syncCheckAfterImages: true,
     // syncMaxChanges and syncMaxGroupChanges stay unset: the production MAX_CHANGES and
     // MAX_GROUP_CHANGES (D-173). A test lowers or lifts them through `overrides`.
+    // V3-08: no retention timer in tests; a test runs RetentionService.run itself.
+    syncRetentionIntervalMinutes: 0,
     ...overrides,
   };
 }

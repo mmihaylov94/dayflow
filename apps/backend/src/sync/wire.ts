@@ -22,6 +22,31 @@ export const ENTITY_WIRE = Object.fromEntries(
   Object.entries(WIRE_ENTITIES).map(([wire, entity]) => [entity, wire]),
 ) as Readonly<Record<Entity, WireEntity>>;
 
+/**
+ * The entity order of sync reads (V3-08 choice 5): parents first. A snapshot pages keys by
+ * (this order, ID in byte order); a pull page orders by (revision, this order, ID).
+ */
+export const ENTITY_ORDER: readonly WireEntity[] = [
+  'category', 'goal', 'list', 'task_series', 'series_checklist_item', 'task', 'task_checklist_item', 'list_item',
+];
+
+const RANK = new Map<string, number>(ENTITY_ORDER.flatMap((wire, rank) => [[wire, rank], [WIRE_ENTITIES[wire], rank]]));
+
+/**
+ * The position of an entity in {@link ENTITY_ORDER}. Accepts the wire name or the planner (table)
+ * name; the two sets agree on `task_series`, the only name they share.
+ */
+export function entityRank(entity: WireEntity | Entity): number {
+  const rank = RANK.get(entity);
+  if (rank === undefined) throw new RangeError('Not a synced entity.');
+  return rank;
+}
+
+/** Byte order of two IDs (the order of `COLLATE "C"` on UTF-8 text). */
+export function compareIds(a: string, b: string): number {
+  return Buffer.compare(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+}
+
 /** The planner entity of a wire name, or undefined for an unknown name. */
 export function toEntity(name: string): Entity | undefined {
   return Object.hasOwn(WIRE_ENTITIES, name) ? WIRE_ENTITIES[name as WireEntity] : undefined;

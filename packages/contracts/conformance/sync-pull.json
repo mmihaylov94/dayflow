@@ -1,0 +1,2314 @@
+[
+  {
+    "name": "pull-empty-account",
+    "area": "pull",
+    "remove": "all",
+    "steps": [
+      {
+        "device": "A",
+        "pull": {
+          "cursor": 0
+        },
+        "expect": {
+          "http": 200,
+          "upTo": 0,
+          "nextCursor": 0,
+          "hasMore": false,
+          "lastRevision": 0,
+          "changes": []
+        }
+      }
+    ]
+  },
+  {
+    "name": "pull-first-sync-all-entities-ordered",
+    "area": "pull",
+    "steps": [
+      {
+        "device": "A",
+        "pull": {
+          "cursor": 0
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+0",
+          "nextCursor": "+0",
+          "hasMore": false,
+          "lastRevision": "+0",
+          "changes": [
+            {
+              "entity": "category",
+              "id": "work_tasks",
+              "revision": "+0"
+            },
+            {
+              "entity": "goal",
+              "id": "10000000-0000-4000-8000-000000000013",
+              "revision": "+0"
+            },
+            {
+              "entity": "list",
+              "id": "10000000-0000-4000-8000-000000000009",
+              "revision": "+0"
+            },
+            {
+              "entity": "list",
+              "id": "10000000-0000-4000-8000-000000000010",
+              "revision": "+0"
+            },
+            {
+              "entity": "task_series",
+              "id": "10000000-0000-4000-8000-000000000004",
+              "revision": "+0"
+            },
+            {
+              "entity": "series_checklist_item",
+              "id": "10000000-0000-4000-8000-000000000007",
+              "revision": "+0"
+            },
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "revision": "+0"
+            },
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000002",
+              "revision": "+0"
+            },
+            {
+              "entity": "task_checklist_item",
+              "id": "10000000-0000-4000-8000-000000000006",
+              "revision": "+0"
+            },
+            {
+              "entity": "list_item",
+              "id": "10000000-0000-4000-8000-000000000011",
+              "revision": "+0"
+            },
+            {
+              "entity": "list_item",
+              "id": "10000000-0000-4000-8000-000000000012",
+              "revision": "+0"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "pull-revision-larger-than-page",
+    "area": "pull",
+    "steps": [
+      {
+        "device": "A",
+        "pull": {
+          "cursor": 0,
+          "limit": 2
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+0",
+          "nextCursor": "+0",
+          "hasMore": false,
+          "lastRevision": "+0",
+          "changes": [
+            {
+              "entity": "category",
+              "id": "work_tasks",
+              "revision": "+0"
+            },
+            {
+              "entity": "goal",
+              "id": "10000000-0000-4000-8000-000000000013",
+              "revision": "+0"
+            },
+            {
+              "entity": "list",
+              "id": "10000000-0000-4000-8000-000000000009",
+              "revision": "+0"
+            },
+            {
+              "entity": "list",
+              "id": "10000000-0000-4000-8000-000000000010",
+              "revision": "+0"
+            },
+            {
+              "entity": "task_series",
+              "id": "10000000-0000-4000-8000-000000000004",
+              "revision": "+0"
+            },
+            {
+              "entity": "series_checklist_item",
+              "id": "10000000-0000-4000-8000-000000000007",
+              "revision": "+0"
+            },
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "revision": "+0"
+            },
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000002",
+              "revision": "+0"
+            },
+            {
+              "entity": "task_checklist_item",
+              "id": "10000000-0000-4000-8000-000000000006",
+              "revision": "+0"
+            },
+            {
+              "entity": "list_item",
+              "id": "10000000-0000-4000-8000-000000000011",
+              "revision": "+0"
+            },
+            {
+              "entity": "list_item",
+              "id": "10000000-0000-4000-8000-000000000012",
+              "revision": "+0"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "pull-multi-page",
+    "area": "pull",
+    "holding": [
+      "A"
+    ],
+    "steps": [
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o1",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "kind": "update",
+              "baseRevision": "+0",
+              "fields": {
+                "title": {
+                  "from": "Prepare",
+                  "to": "One"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+1"
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o2",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000002",
+              "kind": "update",
+              "baseRevision": "+0",
+              "fields": {
+                "title": {
+                  "from": "Confirm",
+                  "to": "Two"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+2"
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o3",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "kind": "create",
+              "origin": "user",
+              "values": {
+                "title": "Three",
+                "category_id": "work_tasks",
+                "priority": "medium",
+                "reminder_at": null,
+                "goal_id": null,
+                "week_start": null,
+                "due_date": null,
+                "planned_time": null,
+                "series_id": null,
+                "occurrence_date": null,
+                "content_mode": "notes",
+                "notes": null,
+                "completed_at": null,
+                "reopened_at": null,
+                "created_at": "2027-01-05T08:00:00.000Z"
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+3"
+        }
+      },
+      {
+        "device": "A",
+        "pull": {
+          "cursor": "+0",
+          "limit": 2
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+3",
+          "nextCursor": "+2",
+          "hasMore": true,
+          "absent": [
+            "lastRevision"
+          ],
+          "changes": [
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "revision": "+1",
+              "values": {
+                "title": "One"
+              }
+            },
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000002",
+              "revision": "+2",
+              "values": {
+                "title": "Two"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "pull": {
+          "limit": 2
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+3",
+          "nextCursor": "+3",
+          "hasMore": false,
+          "lastRevision": "+3",
+          "changes": [
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "revision": "+3",
+              "values": {
+                "title": "Three"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "pull": {},
+        "expect": {
+          "http": 200,
+          "upTo": "+3",
+          "nextCursor": "+3",
+          "hasMore": false,
+          "lastRevision": "+3",
+          "changes": []
+        }
+      },
+      {
+        "device": "A",
+        "converged": true
+      }
+    ]
+  },
+  {
+    "name": "pull-resume-same-params",
+    "area": "pull",
+    "steps": [
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o1",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "kind": "update",
+              "baseRevision": "+0",
+              "fields": {
+                "title": {
+                  "from": "Prepare",
+                  "to": "One"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+1"
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o2",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000002",
+              "kind": "update",
+              "baseRevision": "+0",
+              "fields": {
+                "title": {
+                  "from": "Confirm",
+                  "to": "Two"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+2"
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o3",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "kind": "create",
+              "origin": "user",
+              "values": {
+                "title": "Three",
+                "category_id": "work_tasks",
+                "priority": "medium",
+                "reminder_at": null,
+                "goal_id": null,
+                "week_start": null,
+                "due_date": null,
+                "planned_time": null,
+                "series_id": null,
+                "occurrence_date": null,
+                "content_mode": "notes",
+                "notes": null,
+                "completed_at": null,
+                "reopened_at": null,
+                "created_at": "2027-01-05T08:00:00.000Z"
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+3"
+        }
+      },
+      {
+        "device": "A",
+        "pull": {
+          "cursor": "+1",
+          "upTo": "+3",
+          "limit": 1
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+3",
+          "nextCursor": "+2",
+          "hasMore": true,
+          "absent": [
+            "lastRevision"
+          ],
+          "changes": [
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000002",
+              "revision": "+2"
+            }
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "pull": {
+          "cursor": "+1",
+          "upTo": "+3",
+          "limit": 1
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+3",
+          "nextCursor": "+2",
+          "hasMore": true,
+          "absent": [
+            "lastRevision"
+          ],
+          "changes": [
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000002",
+              "revision": "+2"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "pull-repeated-edits-once",
+    "area": "pull",
+    "steps": [
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o1",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "kind": "update",
+              "baseRevision": "+0",
+              "fields": {
+                "title": {
+                  "from": "Prepare",
+                  "to": "v1"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+1"
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o2",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "kind": "update",
+              "baseRevision": "+1",
+              "fields": {
+                "title": {
+                  "from": "v1",
+                  "to": "v2"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+2"
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o3",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "kind": "update",
+              "baseRevision": "+2",
+              "fields": {
+                "title": {
+                  "from": "v2",
+                  "to": "v3"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+3"
+        }
+      },
+      {
+        "device": "A",
+        "pull": {
+          "cursor": "+0"
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+3",
+          "nextCursor": "+3",
+          "hasMore": false,
+          "lastRevision": "+3",
+          "changes": [
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "revision": "+3",
+              "values": {
+                "title": "v3"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "pull-edit-then-delete",
+    "area": "pull",
+    "holding": [
+      "A"
+    ],
+    "steps": [
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o1",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "kind": "create",
+              "origin": "user",
+              "values": {
+                "title": "Fresh",
+                "category_id": "work_tasks",
+                "priority": "medium",
+                "reminder_at": null,
+                "goal_id": null,
+                "week_start": null,
+                "due_date": null,
+                "planned_time": null,
+                "series_id": null,
+                "occurrence_date": null,
+                "content_mode": "notes",
+                "notes": null,
+                "completed_at": null,
+                "reopened_at": null,
+                "created_at": "2027-01-05T08:00:00.000Z"
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+1"
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o2",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "kind": "update",
+              "baseRevision": "+1",
+              "fields": {
+                "title": {
+                  "from": "Fresh",
+                  "to": "Edited"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+2"
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o3",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "kind": "delete",
+              "baseRevision": "+2"
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+3"
+        }
+      },
+      {
+        "device": "A",
+        "pull": {
+          "cursor": "+0"
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+3",
+          "nextCursor": "+3",
+          "hasMore": false,
+          "lastRevision": "+3",
+          "changes": [
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "revision": "+3",
+              "deleted": true,
+              "reason": "deleted"
+            }
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "converged": true
+      }
+    ]
+  },
+  {
+    "name": "pull-multi-entity-revision",
+    "area": "pull",
+    "steps": [
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "groupId": "g1",
+              "intent": {
+                "kind": "edit",
+                "type": "edit_test"
+              },
+              "changes": [
+                {
+                  "opId": "m1",
+                  "entity": "task",
+                  "id": "10000000-0000-4000-8000-000000000002",
+                  "kind": "update",
+                  "baseRevision": "+0",
+                  "fields": {
+                    "title": {
+                      "from": "Confirm",
+                      "to": "Parent edited"
+                    }
+                  }
+                },
+                {
+                  "opId": "m2",
+                  "entity": "task_checklist_item",
+                  "id": "10000000-0000-4000-8000-000000000006",
+                  "kind": "update",
+                  "baseRevision": "+0",
+                  "fields": {
+                    "title": {
+                      "from": "Step",
+                      "to": "Child edited"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+1"
+        }
+      },
+      {
+        "device": "A",
+        "pull": {
+          "cursor": "+0",
+          "limit": 1
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+1",
+          "nextCursor": "+1",
+          "hasMore": false,
+          "lastRevision": "+1",
+          "changes": [
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000002",
+              "revision": "+1"
+            },
+            {
+              "entity": "task_checklist_item",
+              "id": "10000000-0000-4000-8000-000000000006",
+              "revision": "+1"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "pull-new-parent-deferred-past-upto",
+    "area": "pull",
+    "holding": [
+      "A"
+    ],
+    "steps": [
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o1",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "kind": "update",
+              "baseRevision": "+0",
+              "fields": {
+                "title": {
+                  "from": "Prepare",
+                  "to": "Early"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+1"
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o2",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "kind": "create",
+              "origin": "user",
+              "values": {
+                "title": "Parent",
+                "category_id": "work_tasks",
+                "priority": "medium",
+                "reminder_at": null,
+                "goal_id": null,
+                "week_start": null,
+                "due_date": null,
+                "planned_time": null,
+                "series_id": null,
+                "occurrence_date": null,
+                "content_mode": "checklist",
+                "notes": null,
+                "completed_at": null,
+                "reopened_at": null,
+                "created_at": "2027-01-05T08:00:00.000Z"
+              }
+            },
+            {
+              "opId": "o3",
+              "entity": "task_checklist_item",
+              "id": "10000000-0000-4000-8000-000000000030",
+              "kind": "create",
+              "origin": "user",
+              "values": {
+                "title": "Sub one",
+                "sort_key": "a",
+                "task_id": "10000000-0000-4000-8000-000000000020",
+                "checked_at": null,
+                "checked_by_completion": false,
+                "source_list_id": null,
+                "source_item_id": null,
+                "created_at": "2027-01-05T08:00:00.000Z"
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+2",
+          "results": [
+            {
+              "opId": "o2",
+              "status": "applied"
+            },
+            {
+              "opId": "o3",
+              "status": "applied"
+            }
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "pull": {
+          "cursor": "+0",
+          "limit": 1
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+2",
+          "nextCursor": "+1",
+          "hasMore": true,
+          "absent": [
+            "lastRevision"
+          ],
+          "changes": [
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "revision": "+1"
+            }
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o4",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "kind": "update",
+              "baseRevision": "+2",
+              "fields": {
+                "title": {
+                  "from": "Parent",
+                  "to": "Parent edited"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+3"
+        }
+      },
+      {
+        "device": "A",
+        "pull": {
+          "limit": 1
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+2",
+          "nextCursor": "+2",
+          "hasMore": false,
+          "lastRevision": "+3",
+          "changes": [
+            {
+              "entity": "task_checklist_item",
+              "id": "10000000-0000-4000-8000-000000000030",
+              "revision": "+2",
+              "values": {
+                "task_id": "10000000-0000-4000-8000-000000000020"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "pull": {},
+        "expect": {
+          "http": 200,
+          "upTo": "+3",
+          "nextCursor": "+3",
+          "hasMore": false,
+          "lastRevision": "+3",
+          "changes": [
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "revision": "+3",
+              "values": {
+                "title": "Parent edited"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "converged": true
+      }
+    ]
+  },
+  {
+    "name": "pull-row-beyond-upto-deferred",
+    "area": "pull",
+    "holding": [
+      "A"
+    ],
+    "steps": [
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o1",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "kind": "update",
+              "baseRevision": "+0",
+              "fields": {
+                "title": {
+                  "from": "Prepare",
+                  "to": "One"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+1"
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o2",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000002",
+              "kind": "update",
+              "baseRevision": "+0",
+              "fields": {
+                "title": {
+                  "from": "Confirm",
+                  "to": "Two"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+2"
+        }
+      },
+      {
+        "device": "A",
+        "pull": {
+          "cursor": "+0",
+          "limit": 1
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+2",
+          "nextCursor": "+1",
+          "hasMore": true,
+          "changes": [
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "revision": "+1"
+            }
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o3",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000002",
+              "kind": "update",
+              "baseRevision": "+2",
+              "fields": {
+                "title": {
+                  "from": "Two",
+                  "to": "Three"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+3"
+        }
+      },
+      {
+        "device": "A",
+        "pull": {
+          "limit": 1
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+2",
+          "nextCursor": "+2",
+          "hasMore": false,
+          "lastRevision": "+3",
+          "changes": []
+        }
+      },
+      {
+        "device": "A",
+        "pull": {},
+        "expect": {
+          "http": 200,
+          "upTo": "+3",
+          "nextCursor": "+3",
+          "hasMore": false,
+          "lastRevision": "+3",
+          "changes": [
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000002",
+              "revision": "+3",
+              "values": {
+                "title": "Three"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "converged": true
+      }
+    ]
+  },
+  {
+    "name": "pull-group-member-changed-after-upto",
+    "area": "pull",
+    "holding": [
+      "A"
+    ],
+    "steps": [
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o1",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "kind": "create",
+              "origin": "user",
+              "values": {
+                "title": "Early",
+                "category_id": "work_tasks",
+                "priority": "medium",
+                "reminder_at": null,
+                "goal_id": null,
+                "week_start": null,
+                "due_date": null,
+                "planned_time": null,
+                "series_id": null,
+                "occurrence_date": null,
+                "content_mode": "notes",
+                "notes": null,
+                "completed_at": null,
+                "reopened_at": null,
+                "created_at": "2027-01-05T08:00:00.000Z"
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+1"
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "groupId": "g1",
+              "intent": {
+                "kind": "edit",
+                "type": "edit_test"
+              },
+              "changes": [
+                {
+                  "opId": "m1",
+                  "entity": "task",
+                  "id": "10000000-0000-4000-8000-000000000001",
+                  "kind": "update",
+                  "baseRevision": "+0",
+                  "fields": {
+                    "title": {
+                      "from": "Prepare",
+                      "to": "G1"
+                    }
+                  }
+                },
+                {
+                  "opId": "m2",
+                  "entity": "task",
+                  "id": "10000000-0000-4000-8000-000000000002",
+                  "kind": "update",
+                  "baseRevision": "+0",
+                  "fields": {
+                    "priority": {
+                      "from": "medium",
+                      "to": "high"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+2"
+        }
+      },
+      {
+        "device": "A",
+        "pull": {
+          "cursor": "+0",
+          "limit": 1
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+2",
+          "nextCursor": "+1",
+          "hasMore": true,
+          "absent": [
+            "lastRevision"
+          ],
+          "changes": [
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "revision": "+1"
+            }
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o3",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "kind": "update",
+              "baseRevision": "+2",
+              "fields": {
+                "title": {
+                  "from": "G1",
+                  "to": "G2"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+3"
+        }
+      },
+      {
+        "device": "A",
+        "pull": {
+          "limit": 1
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+2",
+          "nextCursor": "+2",
+          "hasMore": false,
+          "lastRevision": "+3",
+          "changes": [
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000002",
+              "revision": "+2",
+              "values": {
+                "priority": "high"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "pull": {},
+        "expect": {
+          "http": 200,
+          "upTo": "+3",
+          "nextCursor": "+3",
+          "hasMore": false,
+          "lastRevision": "+3",
+          "changes": [
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "revision": "+3",
+              "values": {
+                "title": "G2"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "converged": true
+      }
+    ]
+  },
+  {
+    "name": "pull-cursor-invalid",
+    "area": "pull",
+    "steps": [
+      {
+        "device": "A",
+        "pull": {
+          "cursor": "x"
+        },
+        "expect": {
+          "http": 400,
+          "problem": {
+            "code": "invalid",
+            "errors": [
+              {
+                "field": "cursor",
+                "code": "invalid"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "device": "A",
+        "pull": {
+          "cursor": "+5",
+          "upTo": "+4"
+        },
+        "expect": {
+          "http": 400,
+          "problem": {
+            "code": "invalid",
+            "errors": [
+              {
+                "field": "upTo",
+                "code": "invalid"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "device": "A",
+        "pull": {
+          "cursor": 0,
+          "limit": 0
+        },
+        "expect": {
+          "http": 400,
+          "problem": {
+            "code": "invalid",
+            "errors": [
+              {
+                "field": "limit",
+                "code": "invalid"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "pull-cursor-future",
+    "area": "pull",
+    "steps": [
+      {
+        "device": "A",
+        "pull": {
+          "cursor": "+50"
+        },
+        "expect": {
+          "http": 409,
+          "problem": {
+            "code": "resetRequired",
+            "dataGeneration": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "pull-upto-future",
+    "area": "pull",
+    "steps": [
+      {
+        "device": "A",
+        "pull": {
+          "cursor": 0,
+          "upTo": "+50"
+        },
+        "expect": {
+          "http": 409,
+          "problem": {
+            "code": "resetRequired",
+            "dataGeneration": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "pull-generation-mismatch",
+    "area": "pull",
+    "steps": [
+      {
+        "device": "A",
+        "pull": {
+          "cursor": 0
+        },
+        "headers": {
+          "dayflow-data-generation": "2"
+        },
+        "expect": {
+          "http": 409,
+          "problem": {
+            "code": "resetRequired",
+            "dataGeneration": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "snapshot-empty",
+    "area": "snapshot",
+    "remove": "all",
+    "steps": [
+      {
+        "device": "A",
+        "snapshot": {},
+        "expect": {
+          "http": 200,
+          "startRevision": 0,
+          "hasMore": false,
+          "rows": [],
+          "tombstones": [],
+          "absent": [
+            "next"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "snapshot-populated",
+    "area": "snapshot",
+    "steps": [
+      {
+        "device": "A",
+        "snapshot": {},
+        "expect": {
+          "http": 200,
+          "startRevision": "+0",
+          "hasMore": false,
+          "rows": [
+            "category:work_tasks",
+            "goal:10000000-0000-4000-8000-000000000013",
+            "list:10000000-0000-4000-8000-000000000009",
+            "list:10000000-0000-4000-8000-000000000010",
+            "task_series:10000000-0000-4000-8000-000000000004",
+            "series_checklist_item:10000000-0000-4000-8000-000000000007",
+            "task:10000000-0000-4000-8000-000000000001",
+            "task:10000000-0000-4000-8000-000000000002",
+            "task_checklist_item:10000000-0000-4000-8000-000000000006",
+            "list_item:10000000-0000-4000-8000-000000000011",
+            "list_item:10000000-0000-4000-8000-000000000012"
+          ],
+          "tombstones": [],
+          "absent": [
+            "next"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "snapshot-deterministic-pages",
+    "area": "snapshot",
+    "steps": [
+      {
+        "device": "A",
+        "snapshot": {
+          "limit": 4
+        },
+        "expect": {
+          "http": 200,
+          "startRevision": "+0",
+          "hasMore": true,
+          "rows": [
+            "category:work_tasks",
+            "goal:10000000-0000-4000-8000-000000000013",
+            "list:10000000-0000-4000-8000-000000000009",
+            "list:10000000-0000-4000-8000-000000000010"
+          ],
+          "next": "list:10000000-0000-4000-8000-000000000010"
+        }
+      },
+      {
+        "device": "A",
+        "snapshot": {
+          "after": "next",
+          "limit": 4
+        },
+        "expect": {
+          "http": 200,
+          "hasMore": true,
+          "rows": [
+            "task_series:10000000-0000-4000-8000-000000000004",
+            "series_checklist_item:10000000-0000-4000-8000-000000000007",
+            "task:10000000-0000-4000-8000-000000000001",
+            "task:10000000-0000-4000-8000-000000000002"
+          ],
+          "next": "task:10000000-0000-4000-8000-000000000002",
+          "absent": [
+            "startRevision"
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "snapshot": {
+          "after": "next",
+          "limit": 4
+        },
+        "expect": {
+          "http": 200,
+          "hasMore": false,
+          "rows": [
+            "task_checklist_item:10000000-0000-4000-8000-000000000006",
+            "list_item:10000000-0000-4000-8000-000000000011",
+            "list_item:10000000-0000-4000-8000-000000000012"
+          ],
+          "absent": [
+            "next",
+            "startRevision"
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "snapshot": {
+          "after": "list:10000000-0000-4000-8000-000000000010",
+          "limit": 4
+        },
+        "expect": {
+          "http": 200,
+          "hasMore": true,
+          "rows": [
+            "task_series:10000000-0000-4000-8000-000000000004",
+            "series_checklist_item:10000000-0000-4000-8000-000000000007",
+            "task:10000000-0000-4000-8000-000000000001",
+            "task:10000000-0000-4000-8000-000000000002"
+          ],
+          "next": "task:10000000-0000-4000-8000-000000000002"
+        }
+      }
+    ]
+  },
+  {
+    "name": "snapshot-page-ends-at-entity-end",
+    "area": "snapshot",
+    "steps": [
+      {
+        "device": "A",
+        "snapshot": {
+          "limit": 1
+        },
+        "expect": {
+          "http": 200,
+          "hasMore": true,
+          "rows": [
+            "category:work_tasks"
+          ],
+          "next": "category:work_tasks"
+        }
+      },
+      {
+        "device": "A",
+        "snapshot": {
+          "after": "next",
+          "limit": 1
+        },
+        "expect": {
+          "http": 200,
+          "hasMore": true,
+          "rows": [
+            "goal:10000000-0000-4000-8000-000000000013"
+          ],
+          "next": "goal:10000000-0000-4000-8000-000000000013"
+        }
+      },
+      {
+        "device": "A",
+        "snapshot": {
+          "after": "list:10000000-0000-4000-8000-000000000010",
+          "limit": 2
+        },
+        "expect": {
+          "http": 200,
+          "hasMore": true,
+          "rows": [
+            "task_series:10000000-0000-4000-8000-000000000004",
+            "series_checklist_item:10000000-0000-4000-8000-000000000007"
+          ],
+          "next": "series_checklist_item:10000000-0000-4000-8000-000000000007"
+        }
+      }
+    ]
+  },
+  {
+    "name": "snapshot-empty-entity-in-middle",
+    "area": "snapshot",
+    "remove": {
+      "list_items": [
+        "10000000-0000-4000-8000-000000000011",
+        "10000000-0000-4000-8000-000000000012"
+      ],
+      "lists": [
+        "10000000-0000-4000-8000-000000000009",
+        "10000000-0000-4000-8000-000000000010"
+      ],
+      "goals": [
+        "10000000-0000-4000-8000-000000000013"
+      ]
+    },
+    "steps": [
+      {
+        "device": "A",
+        "snapshot": {
+          "limit": 1
+        },
+        "expect": {
+          "http": 200,
+          "hasMore": true,
+          "rows": [
+            "category:work_tasks"
+          ],
+          "next": "category:work_tasks"
+        }
+      },
+      {
+        "device": "A",
+        "snapshot": {
+          "after": "next",
+          "limit": 1
+        },
+        "expect": {
+          "http": 200,
+          "hasMore": true,
+          "rows": [
+            "task_series:10000000-0000-4000-8000-000000000004"
+          ],
+          "next": "task_series:10000000-0000-4000-8000-000000000004"
+        }
+      },
+      {
+        "device": "A",
+        "snapshot": {
+          "after": "next",
+          "limit": 10
+        },
+        "expect": {
+          "http": 200,
+          "hasMore": false,
+          "rows": [
+            "series_checklist_item:10000000-0000-4000-8000-000000000007",
+            "task:10000000-0000-4000-8000-000000000001",
+            "task:10000000-0000-4000-8000-000000000002",
+            "task_checklist_item:10000000-0000-4000-8000-000000000006"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "snapshot-retained-tombstones",
+    "area": "snapshot",
+    "before": {
+      "tombstones": [
+        {
+          "id": "10000000-0000-4000-8000-000000000021",
+          "entity": "tasks",
+          "reason": "deleted",
+          "replaced_by": null
+        },
+        {
+          "id": "10000000-0000-4000-8000-000000000031",
+          "entity": "categories",
+          "reason": "replaced",
+          "replaced_by": "work_tasks"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "device": "A",
+        "snapshot": {},
+        "expect": {
+          "http": 200,
+          "startRevision": "+0",
+          "hasMore": false,
+          "rows": [
+            "category:work_tasks",
+            "goal:10000000-0000-4000-8000-000000000013",
+            "list:10000000-0000-4000-8000-000000000009",
+            "list:10000000-0000-4000-8000-000000000010",
+            "task_series:10000000-0000-4000-8000-000000000004",
+            "series_checklist_item:10000000-0000-4000-8000-000000000007",
+            "task:10000000-0000-4000-8000-000000000001",
+            "task:10000000-0000-4000-8000-000000000002",
+            "task_checklist_item:10000000-0000-4000-8000-000000000006",
+            "list_item:10000000-0000-4000-8000-000000000011",
+            "list_item:10000000-0000-4000-8000-000000000012"
+          ],
+          "absent": [
+            "next"
+          ],
+          "tombstones": [
+            {
+              "entity": "category",
+              "id": "10000000-0000-4000-8000-000000000031",
+              "revision": "+0",
+              "deleted": true,
+              "reason": "replaced",
+              "replacedBy": "work_tasks"
+            },
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000021",
+              "revision": "+0",
+              "deleted": true,
+              "reason": "deleted"
+            }
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "snapshot": {
+          "limit": 1
+        },
+        "expect": {
+          "http": 200,
+          "hasMore": true,
+          "rows": [],
+          "tombstones": [
+            {
+              "entity": "category",
+              "id": "10000000-0000-4000-8000-000000000031"
+            }
+          ],
+          "next": "category:10000000-0000-4000-8000-000000000031"
+        }
+      }
+    ]
+  },
+  {
+    "name": "snapshot-first-page-generation",
+    "area": "snapshot",
+    "steps": [
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "warm",
+              "entity": "widget",
+              "id": "w",
+              "kind": "noop"
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+0"
+        }
+      },
+      {
+        "setGeneration": 2
+      },
+      {
+        "device": "A",
+        "snapshot": {},
+        "headers": {
+          "dayflow-data-generation": "1"
+        },
+        "expect": {
+          "http": 409,
+          "problem": {
+            "code": "resetRequired",
+            "dataGeneration": 2
+          }
+        }
+      },
+      {
+        "device": "A",
+        "snapshot": {},
+        "headers": {
+          "dayflow-data-generation": null
+        },
+        "expect": {
+          "http": 200,
+          "dataGeneration": 2,
+          "hasMore": false,
+          "rows": [
+            "category:work_tasks",
+            "goal:10000000-0000-4000-8000-000000000013",
+            "list:10000000-0000-4000-8000-000000000009",
+            "list:10000000-0000-4000-8000-000000000010",
+            "task_series:10000000-0000-4000-8000-000000000004",
+            "series_checklist_item:10000000-0000-4000-8000-000000000007",
+            "task:10000000-0000-4000-8000-000000000001",
+            "task:10000000-0000-4000-8000-000000000002",
+            "task_checklist_item:10000000-0000-4000-8000-000000000006",
+            "list_item:10000000-0000-4000-8000-000000000011",
+            "list_item:10000000-0000-4000-8000-000000000012"
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "snapshot": {},
+        "headers": {
+          "dayflow-data-generation": "2"
+        },
+        "expect": {
+          "http": 200,
+          "dataGeneration": 2,
+          "hasMore": false,
+          "rows": [
+            "category:work_tasks",
+            "goal:10000000-0000-4000-8000-000000000013",
+            "list:10000000-0000-4000-8000-000000000009",
+            "list:10000000-0000-4000-8000-000000000010",
+            "task_series:10000000-0000-4000-8000-000000000004",
+            "series_checklist_item:10000000-0000-4000-8000-000000000007",
+            "task:10000000-0000-4000-8000-000000000001",
+            "task:10000000-0000-4000-8000-000000000002",
+            "task_checklist_item:10000000-0000-4000-8000-000000000006",
+            "list_item:10000000-0000-4000-8000-000000000011",
+            "list_item:10000000-0000-4000-8000-000000000012"
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "snapshot": {
+          "after": "category:work_tasks"
+        },
+        "headers": {
+          "dayflow-data-generation": "1"
+        },
+        "expect": {
+          "http": 409,
+          "problem": {
+            "code": "resetRequired",
+            "dataGeneration": 2
+          }
+        }
+      },
+      {
+        "device": "A",
+        "snapshot": {
+          "after": "category:work_tasks"
+        },
+        "headers": {
+          "dayflow-data-generation": null
+        },
+        "expect": {
+          "http": 400,
+          "problem": {
+            "code": "invalid",
+            "errors": [
+              {
+                "field": "Dayflow-Data-Generation",
+                "code": "required"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "snapshot-concurrent-changes-catch-up-complete",
+    "area": "snapshot",
+    "steps": [
+      {
+        "device": "B",
+        "snapshot": {
+          "limit": 4
+        },
+        "expect": {
+          "http": 200,
+          "startRevision": "+0",
+          "hasMore": true,
+          "rows": [
+            "category:work_tasks",
+            "goal:10000000-0000-4000-8000-000000000013",
+            "list:10000000-0000-4000-8000-000000000009",
+            "list:10000000-0000-4000-8000-000000000010"
+          ],
+          "next": "list:10000000-0000-4000-8000-000000000010"
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o1",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "kind": "create",
+              "origin": "user",
+              "values": {
+                "title": "New during download",
+                "category_id": "work_tasks",
+                "priority": "medium",
+                "reminder_at": null,
+                "goal_id": null,
+                "week_start": null,
+                "due_date": null,
+                "planned_time": null,
+                "series_id": null,
+                "occurrence_date": null,
+                "content_mode": "notes",
+                "notes": null,
+                "completed_at": null,
+                "reopened_at": null,
+                "created_at": "2027-01-05T08:00:00.000Z"
+              }
+            },
+            {
+              "opId": "o2",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "kind": "update",
+              "baseRevision": "+0",
+              "fields": {
+                "title": {
+                  "from": "Prepare",
+                  "to": "Edited during download"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+1"
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o3",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "kind": "delete",
+              "baseRevision": "+1"
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+2"
+        }
+      },
+      {
+        "device": "B",
+        "snapshot": {
+          "after": "next",
+          "limit": 5
+        },
+        "expect": {
+          "http": 200,
+          "hasMore": true
+        }
+      },
+      {
+        "device": "B",
+        "snapshot": {
+          "after": "next",
+          "limit": 10
+        },
+        "expect": {
+          "http": 200,
+          "hasMore": false
+        }
+      },
+      {
+        "device": "B",
+        "pull": {
+          "cursor": "+0"
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+2",
+          "nextCursor": "+2",
+          "hasMore": false,
+          "lastRevision": "+2"
+        }
+      },
+      {
+        "device": "B",
+        "converged": true
+      }
+    ]
+  },
+  {
+    "name": "retention-cursor-below-horizon-resets",
+    "area": "retention",
+    "steps": [
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o1",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "kind": "create",
+              "origin": "user",
+              "values": {
+                "title": "Fresh",
+                "category_id": "work_tasks",
+                "priority": "medium",
+                "reminder_at": null,
+                "goal_id": null,
+                "week_start": null,
+                "due_date": null,
+                "planned_time": null,
+                "series_id": null,
+                "occurrence_date": null,
+                "content_mode": "notes",
+                "notes": null,
+                "completed_at": null,
+                "reopened_at": null,
+                "created_at": "2027-01-05T08:00:00.000Z"
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+1"
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o2",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "kind": "delete",
+              "baseRevision": "+1"
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+2"
+        }
+      },
+      {
+        "clock": "+181d"
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o3",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "kind": "update",
+              "baseRevision": "+0",
+              "fields": {
+                "title": {
+                  "from": "Prepare",
+                  "to": "Late"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+3"
+        }
+      },
+      {
+        "retention": true,
+        "expect": {
+          "prunedThrough": "+2",
+          "tombstones": 1
+        }
+      },
+      {
+        "device": "A",
+        "pull": {
+          "cursor": "+1"
+        },
+        "expect": {
+          "http": 409,
+          "problem": {
+            "code": "resetRequired",
+            "dataGeneration": 1
+          }
+        }
+      },
+      {
+        "device": "A",
+        "pull": {
+          "cursor": "+2"
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+3",
+          "nextCursor": "+3",
+          "hasMore": false,
+          "lastRevision": "+3",
+          "changes": [
+            {
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "revision": "+3",
+              "values": {
+                "title": "Late"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "device": "A",
+        "replay": 0,
+        "expect": {
+          "http": 409,
+          "problem": {
+            "code": "resetRequired"
+          }
+        }
+      },
+      {
+        "device": "A",
+        "replay": 1,
+        "expect": {
+          "http": 409,
+          "problem": {
+            "code": "resetRequired"
+          }
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "cursor": "+1",
+          "changes": [
+            {
+              "opId": "o4",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "kind": "update",
+              "baseRevision": "+3",
+              "fields": {
+                "title": {
+                  "from": "Late",
+                  "to": "x"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 409,
+          "problem": {
+            "code": "resetRequired"
+          }
+        }
+      },
+      {
+        "retention": true,
+        "expect": {
+          "prunedThrough": "+2",
+          "tombstones": 0,
+          "processedOps": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "retention-reset-then-snapshot-catch-up",
+    "area": "retention",
+    "steps": [
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o1",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "kind": "create",
+              "origin": "user",
+              "values": {
+                "title": "Fresh",
+                "category_id": "work_tasks",
+                "priority": "medium",
+                "reminder_at": null,
+                "goal_id": null,
+                "week_start": null,
+                "due_date": null,
+                "planned_time": null,
+                "series_id": null,
+                "occurrence_date": null,
+                "content_mode": "notes",
+                "notes": null,
+                "completed_at": null,
+                "reopened_at": null,
+                "created_at": "2027-01-05T08:00:00.000Z"
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+1"
+        }
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o2",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000020",
+              "kind": "delete",
+              "baseRevision": "+1"
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+2"
+        }
+      },
+      {
+        "clock": "+181d"
+      },
+      {
+        "device": "A",
+        "body": {
+          "changes": [
+            {
+              "opId": "o3",
+              "entity": "task",
+              "id": "10000000-0000-4000-8000-000000000001",
+              "kind": "update",
+              "baseRevision": "+0",
+              "fields": {
+                "title": {
+                  "from": "Prepare",
+                  "to": "Late"
+                }
+              }
+            }
+          ]
+        },
+        "expect": {
+          "http": 200,
+          "revision": "+3"
+        }
+      },
+      {
+        "retention": true,
+        "expect": {
+          "prunedThrough": "+2",
+          "tombstones": 1
+        }
+      },
+      {
+        "device": "B",
+        "pull": {
+          "cursor": "+0"
+        },
+        "expect": {
+          "http": 409,
+          "problem": {
+            "code": "resetRequired"
+          }
+        }
+      },
+      {
+        "device": "B",
+        "snapshot": {},
+        "expect": {
+          "http": 200,
+          "startRevision": "+3",
+          "hasMore": false,
+          "tombstones": []
+        }
+      },
+      {
+        "device": "B",
+        "pull": {
+          "cursor": "+3"
+        },
+        "expect": {
+          "http": 200,
+          "upTo": "+3",
+          "nextCursor": "+3",
+          "hasMore": false,
+          "lastRevision": "+3",
+          "changes": []
+        }
+      },
+      {
+        "device": "B",
+        "converged": true
+      }
+    ]
+  }
+]

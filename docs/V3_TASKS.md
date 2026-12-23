@@ -157,7 +157,8 @@ Acceptance IDs are defined in [V3_SPEC section 9](V3_SPEC.md#9-acceptance-criter
 - **Scope.** Pull pages ending on revision boundaries with `upTo`, the snapshot (`startRevision`, tombstones within the horizon) and the retention job.
 - **Depends on.** [V3-07](#v3-07--server-sync-push).
 - **Parallel with.** V3-13, V3-14.
-- **Requires owner approval of.** P-83.
+- **Requires owner approval of.** P-83. Approved 2026-12-22 (D-183).
+- **Implemented.** `GET /v1/sync/changes` and `GET /v1/sync/snapshot` in `apps/backend/src/sync` with the `syncChanges` and `syncSnapshot` contract operations, reads in REPEATABLE READ, READ ONLY transactions without the account lock, and the retention job (`RetentionService`, scheduled by `SYNC_RETENTION_INTERVAL_MINUTES`) that removes expired tombstones and processed operations under the account lock and advances `pruned_through`. No migration. What was implemented, including the choices made where the specification was silent, is in [Pull, snapshot and retention as implemented](SYNC_PROTOCOL.md#pull-snapshot-and-retention-as-implemented-v3-08); those choices stay open to owner review. Uploads and account replace remain in V3-09; Android in V3-11 and later.
 - **Retention rules (D-174).** The retention job removes a `sync_processed_ops` record only when the account's `pruned_through` is at least the record's `revision` (a record without a revision committed nothing), so a retry of a removed committed batch gets 409 `resetRequired` from the cursor check and is never reprocessed. A record past retention that still exists keeps answering 409.
 - **Acceptance.** [AC-SY](V3_SPEC.md#ac-sy-synchronization): AC-SY4, AC-SY5, AC-SY26 (server). [AC-BE](V3_SPEC.md#ac-be-backend-platform): AC-BE8.
 - **Verification.** Rules `backend` and `contracts`; the conformance suite. Required checks: Android checks and Backend checks.

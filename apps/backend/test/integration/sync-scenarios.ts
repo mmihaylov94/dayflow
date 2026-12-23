@@ -127,6 +127,8 @@ export async function createHarness(url: string, schema: string, config: Partial
         await prisma.tombstone.createMany({ data: tombstones.map((t) => ({
           account_id: accountId, id: String(t['id']), entity: String(t['entity']), reason: String(t['reason']),
           replaced_by: (t['replaced_by'] as string | null) ?? null, revision: BigInt(SEED_REVISION),
+          // V3-08 C1: server stamps follow the harness clock, so retention sees the seeded age.
+          deleted_at: new Date(clock.time),
         })) });
       }
       return accountId;
@@ -725,7 +727,7 @@ export async function runSyncScenarios(url: string, schema: string, context: Tes
     await scenario('F002: Applied.cost counts the rows loaded plus the rows written, and a no-change group costs only its loads', async () => {
       const planner = h.app.get(Planner, { strict: false });
       const accountId = await h.seedAccount();
-      const context = { accountId, deviceId: randomUUID(), revision: BigInt(SEED_REVISION + 1) };
+      const context = { accountId, deviceId: randomUUID(), revision: BigInt(SEED_REVISION + 1), now: new Date(h.clock.time) };
       const run = async (values: Json) => {
         const outcome: { cost: number; written: number } = { cost: 0, written: 0 };
         await h.prisma.$transaction(async (tx) => {
@@ -884,7 +886,7 @@ export async function runSyncScenarios(url: string, schema: string, context: Tes
           let value = -1;
           await h.prisma.$transaction(async (tx) => {
             const group = { kind: 'edit', changes: [{ entity: 'tasks', id: T1, action: 'update', values: { title: `Cost ${children}` } }] } as never;
-            value = (await planner.applyIn(tx, { accountId, deviceId: randomUUID(), revision: BigInt(SEED_REVISION + 5) }, group, undefined, children)).cost;
+            value = (await planner.applyIn(tx, { accountId, deviceId: randomUUID(), revision: BigInt(SEED_REVISION + 5), now: new Date(h.clock.time) }, group, undefined, children)).cost;
             throw new Error('rollback');
           }).catch((error: unknown) => assert.equal((error as Error).message, 'rollback'));
           return value;

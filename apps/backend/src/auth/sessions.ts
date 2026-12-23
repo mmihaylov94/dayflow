@@ -4,7 +4,8 @@ import { Injectable } from '@nestjs/common';
 
 import { Clock } from '../common/clock.js';
 import { ProblemException } from '../common/problem.js';
-import { limitLockWait, lockAccount, type AccountSyncState } from '../database/account-lock.js';
+import { limitLockWait, lockAccount, readAccountSync, type AccountSyncState } from '../database/account-lock.js';
+import type { PrismaClient } from '../generated/prisma/client.js';
 import type { Devices, Login, Session } from './contract.js';
 import { DAY, lockEmail, lockInstallation, MINUTE, type Tx } from './storage.js';
 
@@ -12,6 +13,15 @@ interface Principal {
   identity: { accountId: string; email: string; passwordHash?: string };
   installationId: string;
 }
+
+/** A session that a sync read found due for its daily renewal (V3-08). */
+export interface SessionRenewal {
+  tokenHash: string;
+  absoluteExpiresAt: Date;
+}
+
+/** The session renewal's own transaction: it never waits for a lock (SKIP LOCKED). */
+const RENEWAL_TRANSACTION = { maxWait: 5_000, timeout: 10_000 } as const;
 
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 
@@ -116,6 +126,47 @@ export class Sessions {
     }
     if (now.getTime() - row.renewedAt.getTime() >= DAY) await this.renewIfFree(tx, tokenHash, now, row.absoluteExpiresAt);
     return { accountId: account.accountId, installationId: row.installationId, account };
+  }
+
+  /**
+   * Sync reads' authentication (V3-08 plan §2): no lock and no write, so it runs inside a READ ONLY
+   * REPEATABLE READ transaction. One plain SELECT of session and device, then the account's sync
+   * state ({@link readAccountSync}), all from the transaction's snapshot; the checks are those of
+   * {@link authenticateForSync}. A read racing a revocation, deletion or purge is answered as of its
+   * snapshot. Renewal is not done here: `renewal` is set when the session is due, and the caller
+   * renews after the read commits ({@link renewForSync}). Throws session_revoked or account_deleted.
+   */
+  async authenticateForSyncRead(tx: Tx, authorization: string | undefined):
+    Promise<{ accountId: string; installationId: string; account: AccountSyncState; renewal?: SessionRenewal }> {
+    const tokenHash = bearerDigest(authorization);
+    if (!tokenHash) throw new ProblemException('session_revoked');
+    const [row] = await tx.$queryRaw<{
+      installationId: string; accountId: string; renewedAt: Date; expiresAt: Date; absoluteExpiresAt: Date;
+    }[]>`
+      SELECT s.installation_id::text AS "installationId", d.account_id::text AS "accountId",
+        s.renewed_at AS "renewedAt", s.expires_at AS "expiresAt", s.absolute_expires_at AS "absoluteExpiresAt"
+      FROM sessions s JOIN devices d USING (installation_id) WHERE s.token_hash = ${tokenHash}`;
+    if (!row) return this.rejected(tx, tokenHash);
+    // After a purge the account is gone.
+    const account = await readAccountSync(tx, row.accountId);
+    if (!account) return this.rejected(tx, tokenHash);
+    if (account.purgeAt) throw new ProblemException('account_deleted');
+    const now = this.clock.now();
+    if (row.expiresAt <= now || row.absoluteExpiresAt <= now) throw new ProblemException('session_revoked');
+    const due = now.getTime() - row.renewedAt.getTime() >= DAY;
+    return {
+      accountId: account.accountId, installationId: row.installationId, account,
+      ...(due && { renewal: { tokenHash, absoluteExpiresAt: row.absoluteExpiresAt } }),
+    };
+  }
+
+  /**
+   * The daily renewal of a sync read's session, in its own transaction after the read committed
+   * (V3-08). Best effort: a row held by another transaction is skipped (SKIP LOCKED), a row deleted
+   * meanwhile is left alone, and the caller ignores failures; the next read or push renews it.
+   */
+  async renewForSync(prisma: PrismaClient, renewal: SessionRenewal): Promise<void> {
+    await prisma.$transaction(tx => this.renewIfFree(tx, renewal.tokenHash, this.clock.now(), renewal.absoluteExpiresAt), RENEWAL_TRANSACTION);
   }
 
   /**

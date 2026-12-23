@@ -40,6 +40,8 @@ import { runGoogleScenarios } from './google-scenarios.js';
 import { runSyncBenchSmoke } from './sync-bench-smoke.js';
 import { runSyncConcurrencyScenarios } from './sync-concurrency.js';
 import { runSyncInfrastructureScenarios } from './sync-infrastructure.js';
+import { runSyncPullScenarios } from './sync-pull-scenarios.js';
+import { runSyncRetentionScenarios } from './sync-retention-scenarios.js';
 import { runSyncScenarios } from './sync-scenarios.js';
 
 const SCHEMA_FILE = 'prisma/schema.prisma';
@@ -696,6 +698,28 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
         const { target: t, open: o } = ready();
         await o.session.assertHeld();
         await runSyncScenarios(t.url, migrated, context, redact);
+        await o.session.assertHeld();
+        await assertPublicEmpty(o.client);
+      }),
+    );
+
+    test(
+      'GET /v1/sync/changes and /v1/sync/snapshot through the Dayflow HTTP contract (conformance cases and coded scenarios)',
+      guardedTest(async (context) => {
+        const { target: t, open: o } = ready();
+        await o.session.assertHeld();
+        await runSyncPullScenarios(t.url, migrated, context, redact);
+        await o.session.assertHeld();
+        await assertPublicEmpty(o.client);
+      }),
+    );
+
+    test(
+      'sync retention: boundary, pruned_through, D-174 replay, chunks, rollback and the account lock',
+      guardedTest(async (context) => {
+        const { target: t, open: o } = ready();
+        await o.session.assertHeld();
+        await runSyncRetentionScenarios(t.url, migrated, context, redact);
         await o.session.assertHeld();
         await assertPublicEmpty(o.client);
       }),
