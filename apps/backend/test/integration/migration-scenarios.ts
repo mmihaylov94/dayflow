@@ -669,14 +669,14 @@ export async function runMigrationScenarios(url: string, schema: string, context
       assert.equal(await count(h, 'SELECT count(*)::int AS n FROM migration_uploads WHERE account_id = $1::uuid', accountId), 1);
       const fresh = await h.push(device, { cursor: revision, changes: [newTask('n1', id(23), 'After replace')] }, { headers: { 'dayflow-data-generation': '2' } });
       assert.equal(fresh.status, 200, fresh.text);
-      // A replace that writes nothing keeps the revision and still bumps the generation once.
+      // F001: a replace that writes nothing still commits a new revision and bumps the generation once.
       const same = await stage(h, device, 'replace', encode(baseDocFrom(await h.rows(accountId))), { restoreId: 'restore-2' });
       const nothing = await commit(h, device, same.upload);
       assert.equal(nothing.status, 200, nothing.text);
-      assert.equal(nothing.json['revision'], revision + 1);
+      assert.equal(nothing.json['revision'], revision + 2, 'the fresh push used revision + 1; the identical replace commits revision + 2');
       assert.equal(nothing.json['dataGeneration'], 3);
-      assert.equal((await h.state(accountId))?.prunedThrough, revision + 1, 'a replace that writes nothing moves pruned_through to last_revision');
-      const stale = await h.push(device, { cursor: revision, changes: [newTask('n2', id(24), 'Generation 2 batch')] }, { headers: { 'dayflow-data-generation': '3' } });
+      assert.deepEqual(await h.state(accountId), { lastRevision: revision + 2, dataGeneration: 3, prunedThrough: revision + 2 }, 'pruned_through is the new revision');
+      const stale = await h.push(device, { cursor: revision + 1, changes: [newTask('n2', id(24), 'Generation 2 batch')] }, { headers: { 'dayflow-data-generation': '3' } });
       assert.equal(stale.status, 409, 'a generation-2 cursor below the new pruned_through');
       // F6: the V3-08 retention job after a replace: it removes the expired tombstones, pruned_through only rises,
       // and the snapshot plus catch-up still work.
@@ -689,6 +689,91 @@ export async function runMigrationScenarios(url: string, schema: string, context
       const later = await snapshotAll(h, device);
       assert.equal(later.startRevision, afterRetention?.lastRevision);
       assert.equal((await pullAll(h, device, later.startRevision, 3)).changes.size, 0);
+    });
+
+    await scenario('F001 (D-174): an identical replace commits a revision boundary, so an old batch that committed nothing is 409 with the new generation and never evaluated again', async () => {
+      const { accountId, device } = await seeded(h);
+      const R = SEED_REVISION;
+      const titleOf = async () => (await h.prisma.$queryRaw<{ title: string; revision: bigint }[]>`
+        SELECT title, revision FROM tasks WHERE account_id = ${accountId}::uuid AND id = ${T1}`)[0];
+      /** Every planner row's and tombstone's revision, to prove that nothing was written. */
+      const revisions = async () => {
+        const result: Record<string, string[]> = {};
+        for (const table of ['categories', 'goals', 'lists', 'task_series', 'series_checklist_items', 'tasks', 'task_checklist_items', 'list_items', 'tombstones']) {
+          const rows = await h.prisma.$queryRawUnsafe<{ id: string; revision: bigint }[]>(`SELECT id::text AS id, revision FROM "${table}" WHERE account_id = $1::uuid ORDER BY id`, accountId);
+          result[table] = rows.map(row => `${row.id}@${String(row.revision)}`);
+        }
+        return result;
+      };
+      // 1-2: revision R, generation 1; a batch with cursor R whose update already holds its `to` value is a noop
+      // and stores a record with a null revision.
+      const oldBody = { cursor: R, changes: [{ opId: 'u1', entity: 'task', id: T1, kind: 'update', baseRevision: R, fields: { title: { from: 'Earlier', to: 'Prepare' } } }] };
+      const old = await h.push(device, oldBody);
+      assert.equal(old.status, 200, old.text);
+      assert.equal((old.json['results'] as Json[])[0]?.['status'], 'noop');
+      assert.deepEqual(await h.state(accountId), { lastRevision: R, dataGeneration: 1, prunedThrough: 0 }, '1: revision R, generation 1');
+      assert.equal(await count(h, 'SELECT count(*)::int AS n FROM sync_processed_ops WHERE account_id = $1::uuid AND revision IS NULL', accountId), 1, '2: a record without a revision');
+      // 3: a replace whose planner data is identical to the account.
+      const rowsBefore = await h.rows(accountId);
+      const tombstonesBefore = await h.tombstones(accountId);
+      const revisionsBefore = await revisions();
+      const bytes = encode(baseDocFrom(rowsBefore));
+      const { upload } = await stage(h, device, 'replace', bytes, { restoreId: 'identical' });
+      const reply = await commit(h, device, upload);
+      assert.equal(reply.status, 200, reply.text.slice(0, 300));
+      // 4: one generation bump, a new revision boundary, older records gone, nothing written.
+      matches(reply.json, { mode: 'replace', accountId, dataGeneration: 2, revision: R + 1, conflicts: [] }, '4: result');
+      assert.deepEqual(await h.state(accountId), { lastRevision: R + 1, dataGeneration: 2, prunedThrough: R + 1 }, '4: boundary');
+      assert.equal(await count(h, 'SELECT count(*)::int AS n FROM sync_processed_ops WHERE account_id = $1::uuid', accountId), 0, '4: older-generation records removed');
+      assert.deepEqual(await h.rows(accountId), rowsBefore, '4: planner rows keep their values');
+      assert.deepEqual(await h.tombstones(accountId), tombstonesBefore, '4: no tombstone added or removed');
+      assert.deepEqual(await revisions(), revisionsBefore, '4: no row or tombstone written at the new revision');
+      // 8: a pull from the pre-replace cursor with the new generation is 409.
+      const prePull = await pullChanges(h, device, { cursor: R }, { generation: '2' });
+      assert.equal(prePull.status, 409, prePull.text);
+      matches(prePull.json, { code: 'resetRequired', dataGeneration: 2, accountId }, '8');
+      // 9: a fresh snapshot at the new generation and its catch-up pull are accepted.
+      const snapshot = await snapshotAll(h, device);
+      assert.equal(snapshot.startRevision, R + 1, '9: the snapshot starts at the boundary');
+      assert.equal(snapshot.dataGeneration, 2);
+      const keys = await accountKeys(h, accountId);
+      assert.deepEqual([...snapshot.rows.keys()].sort(), keys.rows, '9: snapshot rows');
+      assert.deepEqual([...snapshot.tombstones.keys()].sort(), keys.tombstones, '9: snapshot tombstones');
+      const catchUp = await pullAll(h, device, snapshot.startRevision, 2);
+      assert.equal(catchUp.changes.size, 0, '9: the revision without rows pulls nothing');
+      assert.equal(catchUp.lastRevision, R + 1);
+      // 7: a legitimate edit sets the title back to the old update's `from`, so M2 would apply the old update again.
+      const edit = await h.push(device, { cursor: R + 1, changes: [{ opId: 'e1', entity: 'task', id: T1, kind: 'update', baseRevision: R, fields: { title: { from: 'Prepare', to: 'Earlier' } } }] }, { headers: { 'dayflow-data-generation': '2' } });
+      assert.equal(edit.status, 200, edit.text);
+      assert.equal((edit.json['results'] as Json[])[0]?.['status'], 'applied');
+      assert.equal(edit.json['revision'], R + 2);
+      // 5-6: the original batch (same ID, body and cursor R) with the new generation header is 409 before evaluation.
+      const resent = await h.push(device, oldBody, { batchId: old.batchId, headers: { 'dayflow-data-generation': '2' } });
+      assert.equal(resent.status, 409, resent.text);
+      matches(resent.json, { code: 'resetRequired', dataGeneration: 2, accountId }, '6');
+      assert.equal(await count(h, 'SELECT count(*)::int AS n FROM sync_processed_ops WHERE account_id = $1::uuid AND batch_id = $2', accountId, old.batchId), 0, '6: no record is stored');
+      const kept = await titleOf();
+      assert.equal(kept?.title, 'Earlier', '7: the legitimate edit is kept');
+      assert.equal(Number(kept?.revision), R + 2, '7: at its own revision');
+      assert.equal((await h.state(accountId))?.lastRevision, R + 2, '6: nothing was committed');
+      // 10: later pushes and pulls work normally.
+      const pulled = await pullAll(h, device, R + 1, 2);
+      assert.deepEqual([...pulled.changes.keys()], [`task/${T1}`], '10: the edit is pulled');
+      matches(pulled.changes.get(`task/${T1}`), { revision: R + 2, values: { title: 'Earlier' } }, '10');
+      const next = await h.push(device, { cursor: R + 2, changes: [newTask('n1', id(90), 'After the boundary')] }, { headers: { 'dayflow-data-generation': '2' } });
+      assert.equal(next.status, 200, next.text);
+      assert.equal(next.json['revision'], R + 3);
+      assert.equal((await pullAll(h, device, R + 2, 2)).changes.get(`task/${id(90)}`)?.['revision'], R + 3, '10: the new push is pulled');
+      // 11: re-committing the upload and re-opening the restore ID advance neither the revision nor the generation.
+      const settled = await h.state(accountId);
+      const again = await commit(h, device, upload);
+      assert.equal(again.status, 200);
+      assert.ok(again.bytes.equals(reply.bytes), '11: the stored bytes');
+      const reopened = await open(h, device, { mode: 'replace', restoreId: 'identical', totalBytes: bytes.length, chunkCount: 1, sha256: createHash('sha256').update(bytes).digest('hex') });
+      assert.equal(reopened.status, 200, reopened.text);
+      matches(reopened.json, { uploadId: upload, state: 'committed', result: reply.json }, '11: reopen');
+      assert.deepEqual(await h.state(accountId), settled, '11: revision and generation unchanged');
+      assert.deepEqual(settled, { lastRevision: R + 3, dataGeneration: 2, prunedThrough: R + 1 });
     });
 
     await scenario('abort, supersession, expiry, the open-session cap and account isolation', async () => {

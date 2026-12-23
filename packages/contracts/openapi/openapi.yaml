@@ -910,8 +910,10 @@ paths:
         required for `replace` and refused for the other modes. Opening with a restore ID that
         already committed answers 200 with that session (`state: committed` and its stored
         `result`) and changes nothing; otherwise every open session with that restore ID becomes
-        `superseded` (its chunks are deleted) and a new session is answered 201. Opening a sixth
-        open session without a restore ID supersedes the account's oldest such session. A session
+        `superseded` (its chunks are deleted) and a new session is answered 201. At most 5 open,
+        unexpired sessions without a restore ID are kept per account: opening another supersedes
+        the oldest of them. Sessions with a restore ID are not counted; they follow the restore-ID
+        supersession and the expiry. A session
         expires 7 days after it was opened; a superseded or expired session answers 409 `aborted`.
         `Dayflow-Data-Generation` is not read. Runs under the account lock.
       security: [{ bearerAuth: [] }]
@@ -1061,7 +1063,9 @@ paths:
         `merge` evaluates every row by ID through the push create order; `replace` replaces the
         synchronized data, tombstones absent rows as `replaced`, clears tombstones of restored IDs,
         resets each series' `generated_through` to the uploaded value, increments `dataGeneration`
-        exactly once and deletes processed push records of older generations. A refused commit
+        exactly once, deletes processed push records of older generations and advances the
+        account's revision exactly once, also when nothing changed, with the pruning horizon raised
+        to it, so every push or pull from a pre-replace cursor answers 409 `resetRequired`. A refused commit
         writes nothing. A repeated commit of a committed session returns the stored response byte
         for byte; an aborted, superseded or expired session is 409 `aborted`. The request body is
         ignored. On a transaction timeout the server looks the session up again: committed answers
@@ -2624,8 +2628,9 @@ components:
       additionalProperties: false
       required: [uploadId, mode, accountId, dataGeneration, revision, conflicts]
       description: >-
-        `revision` is the commit revision, or the account's unchanged last revision when nothing
-        was written. `rowRevisions` lists every uploaded ID live after the commit (`initial` and
+        `revision` is the account's last revision after the commit: for `initial` and `merge` the
+        commit revision, or the unchanged last revision when nothing was written; a `replace` always
+        commits a new revision, also when it writes no row. `rowRevisions` lists every uploaded ID live after the commit (`initial` and
         `merge`; absent for `replace`). `conflicts` lists every merge result other than `applied`
         and `noop`, and is empty for `initial` and `replace`. `dataGeneration` is the account's
         generation after the commit (incremented once by `replace`).

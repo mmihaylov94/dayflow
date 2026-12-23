@@ -19,7 +19,10 @@ export interface MigrationConflict { result: SyncOpResult; uploaded: UploadedRow
 export interface RowRevision { entity: WireEntity; id: string; revision: number }
 
 export interface ModeOutcome {
-  /** The account's last revision after the commit (unchanged when nothing was written, C10). */
+  /**
+   * The account's last revision after the commit. For initial and merge it is unchanged when
+   * nothing was written (C10); a replace always commits `context.revision` (D-174 boundary).
+   */
   revision: bigint;
   dataGeneration: number;
   rowRevisions?: RowRevision[];
@@ -112,20 +115,25 @@ export async function commitReplace(deps: ModeDependencies, sections: UploadSect
   const after: State = { ...evaluated, tombstones };
   const written = await planner.writeState(tx, context, before, after, { chunkSize: deps.chunkSize });
   await deps.afterWrite?.();
-  if (written.length) await commitRevision(tx, context.accountId, context.revision, context.now);
+  // D-174 revision boundary (follow-up F001): every committed replace advances last_revision exactly
+  // once, also when it wrote no planner row or tombstone. An identical replace writes nothing; its
+  // revision then has no rows, which pull, snapshot and retention already allow (gaps arise when the
+  // retention job removes items).
+  await commitRevision(tx, context.accountId, context.revision, context.now);
   // D-174: exactly once per committed replace, then older-generation push records go.
   const dataGeneration = await bumpDataGeneration(tx, context.accountId, context.now);
   await tx.$executeRaw`DELETE FROM sync_processed_ops WHERE account_id = ${context.accountId}::uuid AND data_generation < ${dataGeneration}`;
-  // D-183: a record is removed only when pruned_through covers its revision. Every removed record's
-  // revision, and every pre-replace cursor that committed a batch, is at most the account's
-  // last_revision after this replace, so pruned_through moves up to it: an old frozen batch re-sent
-  // with the new generation and its original cursor meets `cursor < pruned_through` (409) before the
-  // idempotency lookup and is never executed. The snapshot does not read pruned_through and starts
-  // at last_revision, so it lists the `replaced` tombstones and its catch-up pull is accepted.
+  // D-183: a record is removed only when pruned_through covers its revision. pruned_through moves up
+  // to the new last_revision R = old last_revision + 1, above every pre-replace cursor and every
+  // removed record's revision: an old batch re-sent with the new generation and its original cursor,
+  // whether or not it committed anything, meets `cursor < pruned_through` (409) before the
+  // idempotency lookup and is never evaluated; a pull from a pre-replace cursor is 409 too. The
+  // snapshot does not read pruned_through and starts at R, so it lists the `replaced` tombstones and
+  // its catch-up pull from R is accepted.
   await tx.$executeRaw`UPDATE account_sync SET pruned_through = GREATEST(pruned_through, last_revision)
     WHERE account_id = ${context.accountId}::uuid`;
   return {
-    revision: written.length ? context.revision : deps.lastRevision, dataGeneration, conflicts: [],
+    revision: context.revision, dataGeneration, conflicts: [],
     rowsWritten: written.filter(w => w.kind === 'row').length,
   };
 }
