@@ -382,6 +382,8 @@ export interface BatchDependencies {
    * unless the after-images equal the database. Never enabled in production.
    */
   checkAfterImages?: boolean;
+  /** V3-09 migration merge only: creates use the backup rule set (`EvaluateOptions.tolerant`). Push never sets it. */
+  tolerant?: boolean;
 }
 
 /** One push batch. `run` evaluates every change in order; `wrote` says whether `commitRevision` is due. */
@@ -413,6 +415,7 @@ export class Batch {
         const value = entry.row?.values.generated_through;
         return typeof value === 'string' ? value : null;
       },
+      ...(deps.tolerant === true && { tolerant: true }),
     };
   }
 

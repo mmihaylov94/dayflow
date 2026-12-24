@@ -155,3 +155,24 @@ export async function load(tx: Prisma.TransactionClient, account_id: string, { c
     categories: cache.categories.map(image), tombstones: [...cache.tombstones.map(t => ({ ...t })), ...markers],
   };
 }
+
+/**
+ * V3-09 replace: every live planner row and every tombstone of the account, under the account lock.
+ * Tombstones carry exactly `{entity, id, reason, replaced_by}` (C12), the shape `store` compares,
+ * so an unchanged tombstone is not re-stamped.
+ */
+export async function loadAccount(tx: Prisma.TransactionClient, account_id: string): Promise<State> {
+  const where = { account_id };
+  const select = { entity: true, id: true, reason: true, replaced_by: true } as const;
+  return {
+    categories: (await tx.category.findMany({ where }) as StoredImage[]).map(image),
+    goals: (await tx.goal.findMany({ where }) as StoredImage[]).map(image),
+    lists: (await tx.list.findMany({ where }) as StoredImage[]).map(image),
+    task_series: (await tx.taskSeries.findMany({ where }) as StoredImage[]).map(image),
+    series_checklist_items: (await tx.seriesChecklistItem.findMany({ where }) as StoredImage[]).map(image),
+    tasks: (await tx.task.findMany({ where }) as StoredImage[]).map(image),
+    task_checklist_items: (await tx.taskChecklistItem.findMany({ where }) as StoredImage[]).map(image),
+    list_items: (await tx.listItem.findMany({ where }) as StoredImage[]).map(image),
+    tombstones: await tx.tombstone.findMany({ where, select }) as Tombstone[],
+  };
+}

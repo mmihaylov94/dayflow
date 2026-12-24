@@ -56,6 +56,23 @@ function weekday(ms: number): number {
   return new Date(ms).getUTCDay() || 7;
 }
 
+/**
+ * V3-09 tolerant task checks (backup rules): only values the app's task read parses. The week and
+ * planned day must be dates and a series task needs an occurrence date (a hard link); T1, T2's
+ * Monday and range rules, T3 and an occurrence date without a series are tolerated.
+ */
+function tolerantTask(row: Row): void {
+  const { week_start: week, due_date: due, series_id: series, occurrence_date: occurrence, reminder_at: reminder } = row;
+  requireValid(week === null || date(week), 'T2');
+  requireValid(due === null || date(due), 'T2');
+  requireValid(occurrence === null || date(occurrence), 'T4');
+  requireValid(series === null || (validId(series) && date(occurrence)), 'T4');
+  requireValid(row.goal_id === null || validId(row.goal_id), 'C5');
+  if (reminder !== null) {
+    requireValid(typeof reminder === 'string' && date(reminder.slice(0, 10)) && reminder[10] === 'T' && time(reminder.slice(11)));
+  }
+}
+
 function task(row: Row, old?: Row): void {
   const { week_start: week, due_date: due, planned_time: planned, series_id: series,
     occurrence_date: occurrence, reminder_at: reminder } = row;
@@ -162,8 +179,15 @@ function goal(row: Row, old?: Row): void {
   if (changed(old, row, 'unit')) requireValid(row.unit === null || text(row.unit, limits.unit), 'G3');
 }
 
-/** Changed inputs only. Inputs shared across rules are compared separately per rule. */
-export function validateRow(entity: Entity, row: Row, old?: Row): void {
+/**
+ * Changed inputs only. Inputs shared across rules are compared separately per rule. `tolerant`
+ * (V3-09 migration creates only, never with `old`) applies the backup rule set instead.
+ */
+export function validateRow(entity: Entity, row: Row, old?: Row, tolerant = false): void {
+  if (tolerant && !old) {
+    tolerantRow(entity, row);
+    return;
+  }
   if (!old) requireValid(instant(row.created_at));
   for (const field of ['completed_at', 'reopened_at', 'checked_at']) {
     if (field in row && changed(old, row, field)) requireValid(row[field] === null || instant(row[field]));
@@ -201,4 +225,44 @@ export function validateRow(entity: Entity, row: Row, old?: Row): void {
   if (entity === 'task_checklist_items' && changed(old, row, 'checked_by_completion', 'checked_at')) {
     requireValid(typeof row.checked_by_completion === 'boolean' && (!row.checked_by_completion || row.checked_at !== null));
   }
+}
+
+/**
+ * V3-09: the backup rule set for a created row (BACKUP_FORMAT "Strictness"): parseable instants,
+ * dates and times, known category, priority and content-mode IDs, the series values generation
+ * parses (S1 to S3), goals (G1 to G3), a known list kind, non-blank category names and storable sort
+ * keys (a database CHECK). Not checked, stored unchanged: text lengths, T1, T2's week rules, T3,
+ * T5, an occurrence date without a series, an unknown category color and the
+ * `checked_by_completion` pairing.
+ */
+function tolerantRow(entity: Entity, row: Row): void {
+  requireValid(instant(row.created_at));
+  for (const field of ['completed_at', 'reopened_at', 'checked_at']) {
+    if (field in row) requireValid(row[field] === null || instant(row[field]));
+  }
+  if ('title' in row) requireValid(typeof row.title === 'string' && row.title.isWellFormed());
+  if ('name' in row) {
+    if (entity === 'categories') requireValid(typeof row.name === 'string' && trim(row.name) !== '', 'C6');
+    else requireValid(typeof row.name === 'string');
+  }
+  if ('sort_key' in row) requireValid(validKey(row.sort_key));
+  if ('source_list_id' in row) {
+    requireValid((row.source_list_id === null || validId(row.source_list_id)) && (row.source_item_id === null || validId(row.source_item_id)));
+  }
+  if (entity === 'tasks' || entity === 'task_series') {
+    requireValid(validId(row.category_id, true), 'C4');
+    requireValid(member(row.priority, vocabulary.priority));
+    requireValid(member(row.content_mode, vocabulary.content_mode));
+    requireValid(row.notes === null || typeof row.notes === 'string');
+    requireValid(row.planned_time === null || time(row.planned_time));
+    if (entity === 'tasks') tolerantTask(row);
+    else series(row);
+  }
+  if (entity === 'categories') {
+    requireValid(member(row.icon, vocabulary.icon));
+    requireValid(typeof row.color === 'string');
+  }
+  if (entity === 'goals') goal(row);
+  if (entity === 'lists') requireValid(member(row.kind, vocabulary.list_kind));
+  if (entity === 'task_checklist_items') requireValid(typeof row.checked_by_completion === 'boolean');
 }

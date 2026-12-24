@@ -1,0 +1,230 @@
+{
+  "uploadId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "mode": "merge",
+  "accountId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+  "dataGeneration": 2,
+  "revision": 181,
+  "rowRevisions": [
+    {
+      "entity": "category",
+      "id": "c0000000-0000-4000-8000-000000000001",
+      "revision": 181
+    },
+    {
+      "entity": "task",
+      "id": "10000000-0000-4000-8000-000000000001",
+      "revision": 120
+    },
+    {
+      "entity": "task",
+      "id": "10000000-0000-4000-8000-000000000003",
+      "revision": 181
+    }
+  ],
+  "conflicts": [
+    {
+      "result": {
+        "opId": "task:10000000-0000-4000-8000-000000000001",
+        "status": "conflict",
+        "code": "field_conflict",
+        "field": "title",
+        "server": "Prepare slides",
+        "conflicts": [
+          {
+            "field": "title",
+            "server": "Prepare slides"
+          }
+        ],
+        "row": {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000001",
+          "revision": 120,
+          "values": {
+            "title": "Prepare slides",
+            "category_id": "work_tasks",
+            "priority": "medium",
+            "reminder_at": null,
+            "goal_id": null,
+            "week_start": "2027-01-04",
+            "due_date": null,
+            "planned_time": null,
+            "series_id": null,
+            "occurrence_date": null,
+            "content_mode": "notes",
+            "notes": null,
+            "completed_at": null,
+            "reopened_at": null,
+            "created_at": "2027-01-01T22:15:00.000Z"
+          }
+        }
+      },
+      "uploaded": [
+        {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000001",
+          "values": {
+            "title": "Prepare",
+            "category_id": "work_tasks",
+            "priority": "medium",
+            "reminder_at": null,
+            "goal_id": null,
+            "week_start": "2027-01-04",
+            "due_date": null,
+            "planned_time": null,
+            "series_id": null,
+            "occurrence_date": null,
+            "content_mode": "notes",
+            "notes": null,
+            "completed_at": null,
+            "reopened_at": null,
+            "created_at": "2027-01-01T22:15:00.000Z"
+          }
+        }
+      ]
+    },
+    {
+      "result": {
+        "opId": "task:10000000-0000-4000-8000-000000000002",
+        "status": "rejected",
+        "code": "deleted",
+        "tombstone": {
+          "reason": "deleted",
+          "revision": 150
+        }
+      },
+      "uploaded": [
+        {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000002",
+          "values": {
+            "title": "Confirm",
+            "category_id": "work_tasks",
+            "priority": "medium",
+            "reminder_at": null,
+            "goal_id": null,
+            "week_start": "2027-01-04",
+            "due_date": null,
+            "planned_time": null,
+            "series_id": null,
+            "occurrence_date": null,
+            "content_mode": "checklist",
+            "notes": null,
+            "completed_at": null,
+            "reopened_at": null,
+            "created_at": "2027-01-01T22:15:00.000Z"
+          }
+        },
+        {
+          "entity": "task_checklist_item",
+          "id": "10000000-0000-4000-8000-000000000006",
+          "values": {
+            "title": "Step",
+            "sort_key": "v",
+            "source_list_id": null,
+            "source_item_id": null,
+            "task_id": "10000000-0000-4000-8000-000000000002",
+            "checked_at": null,
+            "checked_by_completion": false,
+            "created_at": "2027-01-01T22:15:00.000Z"
+          }
+        }
+      ]
+    },
+    {
+      "result": {
+        "opId": "category:c0000000-0000-4000-8000-000000000001",
+        "status": "adjusted",
+        "code": "name_taken",
+        "revision": 181,
+        "adjustments": [
+          {
+            "entity": "category",
+            "id": "c0000000-0000-4000-8000-000000000001",
+            "code": "name_taken",
+            "field": "name",
+            "value": "Errands (2)"
+          }
+        ],
+        "row": {
+          "entity": "category",
+          "id": "c0000000-0000-4000-8000-000000000001",
+          "revision": 181,
+          "values": {
+            "name": "Errands (2)",
+            "icon": "cart",
+            "color": "plum",
+            "sort_key": "m",
+            "created_at": "2027-01-01T22:15:00.000Z"
+          }
+        }
+      },
+      "uploaded": [
+        {
+          "entity": "category",
+          "id": "c0000000-0000-4000-8000-000000000001",
+          "values": {
+            "name": "Errands",
+            "icon": "cart",
+            "color": "plum",
+            "sort_key": "m",
+            "created_at": "2027-01-01T22:15:00.000Z"
+          }
+        }
+      ]
+    },
+    {
+      "result": {
+        "opId": "task:10000000-0000-4000-8000-000000000003",
+        "status": "adjusted",
+        "code": "natural_key_conflict",
+        "existingId": "10000000-0000-4000-8000-000000000009",
+        "revision": 181,
+        "row": {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000003",
+          "revision": 181,
+          "values": {
+            "title": "Repeat",
+            "category_id": "work_tasks",
+            "priority": "medium",
+            "reminder_at": null,
+            "goal_id": null,
+            "week_start": "2027-01-04",
+            "due_date": null,
+            "planned_time": null,
+            "series_id": null,
+            "occurrence_date": null,
+            "content_mode": "notes",
+            "notes": null,
+            "completed_at": null,
+            "reopened_at": null,
+            "created_at": "2027-01-01T22:15:00.000Z"
+          }
+        }
+      },
+      "uploaded": [
+        {
+          "entity": "task",
+          "id": "10000000-0000-4000-8000-000000000003",
+          "values": {
+            "title": "Repeat",
+            "category_id": "work_tasks",
+            "priority": "medium",
+            "reminder_at": null,
+            "goal_id": null,
+            "week_start": "2027-01-04",
+            "due_date": null,
+            "planned_time": null,
+            "series_id": "10000000-0000-4000-8000-000000000004",
+            "occurrence_date": "2027-01-05",
+            "content_mode": "notes",
+            "notes": null,
+            "completed_at": null,
+            "reopened_at": null,
+            "created_at": "2027-01-01T22:15:00.000Z"
+          }
+        }
+      ]
+    }
+  ]
+}

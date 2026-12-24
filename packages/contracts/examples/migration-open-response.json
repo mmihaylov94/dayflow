@@ -1,0 +1,10 @@
+{
+  "uploadId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "mode": "replace",
+  "restoreId": "restore-2027-01-05",
+  "state": "open",
+  "totalBytes": 5242880,
+  "chunkCount": 2,
+  "maxChunkBytes": 4194304,
+  "expiresAt": "2027-01-12T09:30:00.000Z"
+}

@@ -43,6 +43,10 @@ describe('loadConfig', () => {
       syncTransactionTimeoutMs: 60000,
       syncMaxBatchWork: DEFAULT_MAX_BATCH_WORK,
       syncRetentionIntervalMinutes: 1440,
+      migrationMaxUploadBytes: 33554432,
+      migrationMaxChunkBytes: 4194304,
+      migrationCommitTimeoutMs: 300000,
+      migrationCleanupIntervalMinutes: 60,
     });
   });
 
@@ -59,6 +63,10 @@ describe('loadConfig', () => {
       SYNC_TRANSACTION_TIMEOUT_MS: '5000',
       SYNC_MAX_BATCH_WORK: '250',
       SYNC_RETENTION_INTERVAL_MINUTES: '60',
+      MIGRATION_MAX_UPLOAD_BYTES: '1048576',
+      MIGRATION_MAX_CHUNK_BYTES: '65536',
+      MIGRATION_COMMIT_TIMEOUT_MS: '1000',
+      MIGRATION_CLEANUP_INTERVAL_MINUTES: '0',
     });
     assert.deepEqual(config, {
       ...expected,
@@ -72,7 +80,32 @@ describe('loadConfig', () => {
       syncTransactionTimeoutMs: 5000,
       syncMaxBatchWork: 250,
       syncRetentionIntervalMinutes: 60,
+      migrationMaxUploadBytes: 1048576,
+      migrationMaxChunkBytes: 65536,
+      migrationCommitTimeoutMs: 1000,
+      migrationCleanupIntervalMinutes: 0,
     });
+  });
+
+  test('V3-09: the migration variables accept their bounds and refuse values outside them, naming only the variable', () => {
+    const bounds: [string, string, string, string][] = [
+      ['MIGRATION_MAX_UPLOAD_BYTES', '1048576', '268435456', '1048575'],
+      ['MIGRATION_MAX_CHUNK_BYTES', '65536', '16777216', '16777217'],
+      ['MIGRATION_COMMIT_TIMEOUT_MS', '1000', '900000', '999'],
+      ['MIGRATION_CLEANUP_INTERVAL_MINUTES', '0', '10080', '10081'],
+    ];
+    for (const [name, low, high, outside] of bounds) {
+      for (const value of [low, high]) loadConfig({ ...settings, DATABASE_URL: URL, [name]: value });
+      for (const bad of [outside, '', '-1', '1.5']) {
+        try {
+          loadConfig({ ...settings, DATABASE_URL: URL, [name]: bad });
+          assert.fail(`${name}=${bad} was accepted`);
+        } catch (error) {
+          assert.ok(error instanceof ConfigError, name);
+          assert.deepEqual(error.variables, [name]);
+        }
+      }
+    }
   });
 
   test('the sync transaction timeout and work budget accept their bounds; the budget default is the protocol default', () => {

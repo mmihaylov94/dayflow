@@ -50,6 +50,18 @@ export const PLANNER_PROPERTIES = `
     ADD CONSTRAINT sync_processed_ops_revision_check CHECK (revision IS NULL OR revision > 0),
     ADD CONSTRAINT sync_processed_ops_device_id_check CHECK (device_id ~ '^[A-Za-z0-9._:-]{1,64}$'),
     ADD CONSTRAINT sync_processed_ops_batch_id_check CHECK (batch_id ~ '^[A-Za-z0-9._:-]{1,64}$');
+  -- V3-09 migration uploads.
+  ALTER TABLE migration_uploads
+    ADD CONSTRAINT migration_uploads_mode_check CHECK (mode IN ('initial', 'merge', 'replace')),
+    ADD CONSTRAINT migration_uploads_state_check CHECK (state IN ('open', 'committed', 'aborted', 'superseded', 'expired')),
+    ADD CONSTRAINT migration_uploads_restore_id_check CHECK ((mode = 'replace') = (restore_id IS NOT NULL) AND (restore_id IS NULL OR restore_id ~ '^[A-Za-z0-9._:-]{1,64}$')),
+    ADD CONSTRAINT migration_uploads_result_check CHECK ((state = 'committed') = (result IS NOT NULL)),
+    ADD CONSTRAINT migration_uploads_ended_check CHECK ((state = 'open') = (ended_at IS NULL)),
+    ADD CONSTRAINT migration_uploads_sha256_check CHECK (octet_length(sha256) = 32),
+    ADD CONSTRAINT migration_uploads_size_check CHECK (total_bytes > 0 AND chunk_count > 0);
+  CREATE UNIQUE INDEX migration_uploads_restore_key ON migration_uploads (account_id, restore_id) WHERE state IN ('open', 'committed');
+  ALTER TABLE migration_upload_chunks
+    ADD CONSTRAINT migration_upload_chunks_index_check CHECK (index >= 0);
 `;
 
 /** Supplement db push inside one isolated, empty run schema. */

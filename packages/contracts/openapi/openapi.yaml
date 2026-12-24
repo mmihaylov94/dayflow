@@ -42,6 +42,12 @@ tags:
       `Dayflow-Sync-Protocol` and `Dayflow-Data-Generation` (optional only on the first snapshot
       page); every response, problems included, carries `Dayflow-Sync-Protocol-Min` and
       `Dayflow-Sync-Protocol-Max`.
+  - name: migration
+    description: |
+      Resumable upload of existing local planner data (initial or merge) and account replace from
+      a backup (docs/SYNC_PROTOCOL.md section 14). Every request carries `Dayflow-Sync-Protocol`;
+      every response, problems included, carries `Dayflow-Sync-Protocol-Min` and
+      `Dayflow-Sync-Protocol-Max`. Sessions, chunks and commit run under the account lock.
 paths:
   /health/live:
     get:
@@ -892,7 +898,291 @@ paths:
           $ref: '#/components/responses/SyncBusy'
         default:
           $ref: '#/components/responses/SyncUnexpectedError'
+  /v1/migration/uploads:
+    post:
+      operationId: migrationOpenUpload
+      tags: [migration]
+      summary: Open a resumable migration upload session
+      description: >-
+        Opens a session for one upload document of `totalBytes` bytes in `chunkCount` chunks whose
+        SHA-256 is `sha256`. `mode` is `initial` (into an empty account), `merge` (by stable ID into
+        an account with data) or `replace` (the synchronized sections of a restore). `restoreId` is
+        required for `replace` and refused for the other modes. Opening with a restore ID that
+        already committed answers 200 with that session (`state: committed` and its stored
+        `result`) and changes nothing; otherwise every open session with that restore ID becomes
+        `superseded` (its chunks are deleted) and a new session is answered 201. At most 5 open,
+        unexpired sessions without a restore ID are kept per account: opening another supersedes
+        the oldest of them. Sessions with a restore ID are not counted; they follow the restore-ID
+        supersession and the expiry. A session
+        expires 7 days after it was opened; a superseded or expired session answers 409 `aborted`.
+        `Dayflow-Data-Generation` is not read. Runs under the account lock.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/MigrationProtocol'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MigrationOpenRequest'
+            examples:
+              request:
+                summary: A replace upload in two chunks
+                externalValue: ../examples/migration-open-request.json
+      responses:
+        '200':
+          description: The restore ID already committed; the stored result is returned and nothing changed.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Dayflow-Sync-Protocol-Min:
+              $ref: '#/components/headers/SyncProtocolMin'
+            Dayflow-Sync-Protocol-Max:
+              $ref: '#/components/headers/SyncProtocolMax'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MigrationUpload'
+              examples:
+                committed:
+                  externalValue: ../examples/migration-open-committed-response.json
+        '201':
+          description: A new open session.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Dayflow-Sync-Protocol-Min:
+              $ref: '#/components/headers/SyncProtocolMin'
+            Dayflow-Sync-Protocol-Max:
+              $ref: '#/components/headers/SyncProtocolMax'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MigrationUpload'
+              examples:
+                open:
+                  externalValue: ../examples/migration-open-response.json
+        '400':
+          $ref: '#/components/responses/MigrationInvalid'
+        '401':
+          $ref: '#/components/responses/SyncUnauthorized'
+        '413':
+          $ref: '#/components/responses/MigrationPayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/SyncUnsupportedMediaType'
+        '426':
+          $ref: '#/components/responses/SyncUpgradeRequired'
+        '503':
+          $ref: '#/components/responses/SyncBusy'
+        default:
+          $ref: '#/components/responses/SyncUnexpectedError'
+  /v1/migration/uploads/{uploadId}/chunks/{index}:
+    put:
+      operationId: migrationPutChunk
+      tags: [migration]
+      summary: Store one chunk of an upload document
+      description: >-
+        Stores the raw bytes of chunk `index` (0 to `chunkCount - 1`), replacing whatever was
+        stored at that index, so re-sending a chunk is safe. A chunk is an opaque byte slice of the
+        UTF-8 JSON upload document (`MigrationUploadDocument`); the server parses only the joined
+        document at commit. A chunk over the server's chunk limit (`maxChunkBytes`, 4 MiB by
+        default) is 413; an index out of range or a chunk that would make the stored total exceed
+        `totalBytes` is 400 `invalid` (`index`, `size` or `totalBytes`). A committed, aborted,
+        superseded or expired session answers 409 `aborted`; an unknown upload ID or one of another
+        account answers 404.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/MigrationProtocol'
+        - $ref: '#/components/parameters/MigrationUploadId'
+        - name: index
+          in: path
+          required: true
+          description: The chunk index, from 0.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1023
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              contentMediaType: application/octet-stream
+      responses:
+        '200':
+          description: The chunk is stored.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Dayflow-Sync-Protocol-Min:
+              $ref: '#/components/headers/SyncProtocolMin'
+            Dayflow-Sync-Protocol-Max:
+              $ref: '#/components/headers/SyncProtocolMax'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MigrationChunkReceipt'
+              examples:
+                receipt:
+                  externalValue: ../examples/migration-chunk-response.json
+        '400':
+          $ref: '#/components/responses/MigrationInvalid'
+        '401':
+          $ref: '#/components/responses/SyncUnauthorized'
+        '404':
+          $ref: '#/components/responses/MigrationNotFound'
+        '409':
+          $ref: '#/components/responses/MigrationRefused'
+        '413':
+          $ref: '#/components/responses/MigrationPayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/SyncUnsupportedMediaType'
+        '426':
+          $ref: '#/components/responses/SyncUpgradeRequired'
+        '503':
+          $ref: '#/components/responses/SyncBusy'
+        default:
+          $ref: '#/components/responses/SyncUnexpectedError'
+  /v1/migration/uploads/{uploadId}/commit:
+    post:
+      operationId: migrationCommitUpload
+      tags: [migration]
+      summary: Commit an upload
+      description: >-
+        Joins the chunks, checks that every index is present, the size equals `totalBytes` and the
+        SHA-256 equals `sha256` (otherwise 400 `invalid` with `chunks`/`incomplete`, `totalBytes`/`mismatch` or
+        `sha256`/`mismatch`; the session stays open), validates the whole document (400 `invalid`
+        with paths such as `sections.task[3].values.title`; a device-local section is
+        `device_local_section`, any other unknown section `unknown_section`; a dangling hard
+        reference `unknown_reference`). Like a backup restore, the document is validated with the
+        backup rules, so legacy values the app tolerates are stored unchanged; a list item's
+        `linked_task_id` that names no task live after the commit is stored as null (unlinked, as the
+        app reads it), with the item's other values kept and no conflict entry. It is then applied in one transaction under the account lock.
+        `initial` is 409 `account_not_empty` when the account holds any planner row or tombstone.
+        `merge` evaluates every row by ID through the push create order; `replace` replaces the
+        synchronized data, tombstones absent rows as `replaced`, clears tombstones of restored IDs,
+        resets each series' `generated_through` to the uploaded value, increments `dataGeneration`
+        exactly once, deletes processed push records of older generations and advances the
+        account's revision exactly once, also when nothing changed, with the pruning horizon raised
+        to it, so every push or pull from a pre-replace cursor answers 409 `resetRequired`. A refused commit
+        writes nothing. A repeated commit of a committed session returns the stored response byte
+        for byte; an aborted, superseded or expired session is 409 `aborted`. The request body is
+        ignored. On a transaction timeout the server looks the session up again: committed answers
+        the stored bytes, otherwise 503 `sync_busy` with `reason: timeout`.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/MigrationProtocol'
+        - $ref: '#/components/parameters/MigrationUploadId'
+      responses:
+        '200':
+          description: The commit result, new or stored.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Dayflow-Sync-Protocol-Min:
+              $ref: '#/components/headers/SyncProtocolMin'
+            Dayflow-Sync-Protocol-Max:
+              $ref: '#/components/headers/SyncProtocolMax'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MigrationCommitResult'
+              examples:
+                initial:
+                  externalValue: ../examples/migration-commit-initial-response.json
+                merge:
+                  externalValue: ../examples/migration-commit-merge-response.json
+                replace:
+                  externalValue: ../examples/migration-commit-replace-response.json
+        '400':
+          $ref: '#/components/responses/MigrationInvalid'
+        '401':
+          $ref: '#/components/responses/SyncUnauthorized'
+        '404':
+          $ref: '#/components/responses/MigrationNotFound'
+        '409':
+          $ref: '#/components/responses/MigrationRefused'
+        '413':
+          $ref: '#/components/responses/MigrationPayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/SyncUnsupportedMediaType'
+        '426':
+          $ref: '#/components/responses/SyncUpgradeRequired'
+        '503':
+          $ref: '#/components/responses/SyncBusy'
+        default:
+          $ref: '#/components/responses/SyncUnexpectedError'
+  /v1/migration/uploads/{uploadId}/abort:
+    post:
+      operationId: migrationAbortUpload
+      tags: [migration]
+      summary: Abort an upload
+      description: >-
+        Under the account lock: an open (or expired) session becomes `aborted`, its chunks are
+        deleted, and the answer is `aborted`; the session can never commit afterwards. A committed
+        session answers `already_committed` with the stored commit result. An aborted, superseded or
+        expired session answers `aborted` again, unless its restore ID has a committed session, which
+        answers `already_committed` with that result. The request body is ignored.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/MigrationProtocol'
+        - $ref: '#/components/parameters/MigrationUploadId'
+      responses:
+        '200':
+          description: The definitive outcome.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Dayflow-Sync-Protocol-Min:
+              $ref: '#/components/headers/SyncProtocolMin'
+            Dayflow-Sync-Protocol-Max:
+              $ref: '#/components/headers/SyncProtocolMax'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MigrationAbortResult'
+              examples:
+                aborted:
+                  externalValue: ../examples/migration-abort-aborted-response.json
+                alreadyCommitted:
+                  externalValue: ../examples/migration-abort-already-committed-response.json
+        '400':
+          $ref: '#/components/responses/MigrationInvalid'
+        '401':
+          $ref: '#/components/responses/SyncUnauthorized'
+        '404':
+          $ref: '#/components/responses/MigrationNotFound'
+        '413':
+          $ref: '#/components/responses/MigrationPayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/SyncUnsupportedMediaType'
+        '426':
+          $ref: '#/components/responses/SyncUpgradeRequired'
+        '503':
+          $ref: '#/components/responses/SyncBusy'
+        default:
+          $ref: '#/components/responses/SyncUnexpectedError'
 components:
+  parameters:
+    MigrationProtocol:
+      name: Dayflow-Sync-Protocol
+      in: header
+      required: true
+      description: >-
+        The client's sync protocol version, checked first. Below the supported minimum the answer
+        is 426 `client_upgrade_required`; above the maximum 400 `unsupported_protocol`; missing or
+        not an integer 400 `invalid`.
+      schema:
+        type: integer
+    MigrationUploadId:
+      name: uploadId
+      in: path
+      required: true
+      description: The session's `uploadId`. An unknown ID, or one of another account, is 404.
+      schema:
+        type: string
+        format: uuid
   securitySchemes:
     cancellationAuth:
       type: http
@@ -1320,6 +1610,78 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    MigrationInvalid:
+      description: >-
+        `invalid` for a missing or non-integer protocol header, a malformed open request, a chunk
+        index out of range, a chunk over the declared total, incomplete chunks or a digest mismatch
+        at commit, or an invalid upload document (`errors` names each field and reason);
+        `unsupported_protocol` for a protocol above the supported maximum. Nothing is written.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Dayflow-Sync-Protocol-Min:
+          $ref: '#/components/headers/SyncProtocolMin'
+        Dayflow-Sync-Protocol-Max:
+          $ref: '#/components/headers/SyncProtocolMax'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            deviceLocalSection:
+              externalValue: ../examples/migration-invalid-problem.json
+    MigrationNotFound:
+      description: >-
+        `not_found` for an unknown upload ID or one that belongs to another account; the two are
+        indistinguishable.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Dayflow-Sync-Protocol-Min:
+          $ref: '#/components/headers/SyncProtocolMin'
+        Dayflow-Sync-Protocol-Max:
+          $ref: '#/components/headers/SyncProtocolMax'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    MigrationRefused:
+      description: >-
+        `aborted` when the session is aborted, superseded or expired and can never commit (open a
+        new session); `account_not_empty` when an `initial` commit finds planner rows or tombstones
+        in the account (nothing is written and the session stays open; commit the document as
+        `merge` instead).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Dayflow-Sync-Protocol-Min:
+          $ref: '#/components/headers/SyncProtocolMin'
+        Dayflow-Sync-Protocol-Max:
+          $ref: '#/components/headers/SyncProtocolMax'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            aborted:
+              externalValue: ../examples/migration-aborted-problem.json
+            accountNotEmpty:
+              externalValue: ../examples/migration-account-not-empty-problem.json
+    MigrationPayloadTooLarge:
+      description: >-
+        `payload_too_large` when a chunk exceeds the server's chunk limit (4 MiB by default) or a
+        JSON request body exceeds 100 kB. Nothing is stored.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Dayflow-Sync-Protocol-Min:
+          $ref: '#/components/headers/SyncProtocolMin'
+        Dayflow-Sync-Protocol-Max:
+          $ref: '#/components/headers/SyncProtocolMax'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
   headers:
     RequestId:
       description: The request ID of this response, also written to the server logs.
@@ -1331,12 +1693,12 @@ components:
           summary: A generated request ID
           externalValue: ../examples/headers/request-id.json
     SyncProtocolMin:
-      description: The lowest `Dayflow-Sync-Protocol` the server supports, on every `/v1/sync` response.
+      description: The lowest `Dayflow-Sync-Protocol` the server supports, on every `/v1/sync` and `/v1/migration` response.
       required: true
       schema:
         $ref: '#/components/schemas/DecimalInteger'
     SyncProtocolMax:
-      description: The highest `Dayflow-Sync-Protocol` the server supports, on every `/v1/sync` response.
+      description: The highest `Dayflow-Sync-Protocol` the server supports, on every `/v1/sync` and `/v1/migration` response.
       required: true
       schema:
         $ref: '#/components/schemas/DecimalInteger'
@@ -1616,7 +1978,8 @@ components:
         `resetRequired` (409, with `dataGeneration` and `accountId`), `idempotency_mismatch` (422),
         `client_upgrade_required` (426), `batch_too_large` (413, with `maxChanges`), `batch_too_complex`
         (413, with `processedChanges`) and `sync_busy` (503, with `Retry-After`, and `reason` on push, pull and snapshot; also
-        on account deletion and its cancellation). Codes are never reused. Clients ignore members they do not know.
+        on account deletion and its cancellation). Migration adds `aborted` (409, the upload can never
+        commit) and `account_not_empty` (409, an `initial` commit into an account with data). Codes are never reused. Clients ignore members they do not know.
       required: [type, title, status, code, requestId]
       additionalProperties: false
       properties:
@@ -2133,3 +2496,237 @@ components:
         type: object
         properties:
           next: false
+    MigrationMode:
+      type: string
+      enum: [initial, merge, replace]
+      description: >-
+        `initial` uploads into an empty account, `merge` merges by stable ID into an account with
+        data, `replace` replaces the account's synchronized data from a backup.
+    MigrationRestoreId:
+      type: string
+      minLength: 1
+      maxLength: 64
+      pattern: '^[A-Za-z0-9._:-]{1,64}$'
+      description: The client-chosen ID of one restore; a replace is idempotent by it.
+    MigrationSha256:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+      description: The SHA-256 of the whole upload document, 64 lowercase hex digits.
+    MigrationOpenRequest:
+      type: object
+      additionalProperties: false
+      required: [mode, totalBytes, chunkCount, sha256]
+      properties:
+        mode:
+          $ref: '#/components/schemas/MigrationMode'
+        restoreId:
+          $ref: '#/components/schemas/MigrationRestoreId'
+        totalBytes:
+          type: integer
+          minimum: 1
+          description: The document size in bytes; at most the server's upload limit (32 MiB by default).
+        chunkCount:
+          type: integer
+          minimum: 1
+          maximum: 1024
+          description: The number of chunks; at most `totalBytes`.
+        sha256:
+          $ref: '#/components/schemas/MigrationSha256'
+    MigrationUpload:
+      type: object
+      additionalProperties: false
+      required: [uploadId, mode, state, totalBytes, chunkCount, maxChunkBytes, expiresAt]
+      description: An upload session. `result` is present when `state` is `committed`.
+      properties:
+        uploadId:
+          type: string
+          format: uuid
+        mode:
+          $ref: '#/components/schemas/MigrationMode'
+        restoreId:
+          $ref: '#/components/schemas/MigrationRestoreId'
+        state:
+          type: string
+          enum: [open, committed]
+        totalBytes:
+          type: integer
+          minimum: 1
+        chunkCount:
+          type: integer
+          minimum: 1
+        maxChunkBytes:
+          type: integer
+          minimum: 1
+          description: The server's chunk limit in bytes.
+        expiresAt:
+          type: string
+          format: date-time
+          description: When an open session expires (7 days after it was opened).
+        result:
+          $ref: '#/components/schemas/MigrationCommitResult'
+    MigrationChunkReceipt:
+      type: object
+      additionalProperties: false
+      required: [uploadId, index, receivedChunks]
+      properties:
+        uploadId:
+          type: string
+          format: uuid
+        index:
+          type: integer
+          minimum: 0
+        receivedChunks:
+          type: integer
+          minimum: 1
+          description: How many distinct chunk indices are stored now.
+    MigrationRowRevision:
+      type: object
+      additionalProperties: false
+      required: [entity, id, revision]
+      properties:
+        entity:
+          $ref: '#/components/schemas/SyncEntity'
+        id:
+          type: string
+          minLength: 1
+        revision:
+          $ref: '#/components/schemas/SyncRevision'
+    MigrationUploadedRow:
+      type: object
+      additionalProperties: false
+      required: [entity, id, values]
+      description: A row as the device uploaded it.
+      properties:
+        entity:
+          $ref: '#/components/schemas/SyncEntity'
+        id:
+          type: string
+          minLength: 1
+        values:
+          $ref: '#/components/schemas/SyncValues'
+    MigrationConflict:
+      type: object
+      additionalProperties: false
+      required: [result, uploaded]
+      description: >-
+        One merge entry: the push-shaped `result` (`opId` is `<entity>:<id>`) and the uploaded
+        rows it concerns. A Deleted conflict (`rejected`/`deleted`) of a task, series or list also
+        carries its uploaded children, whose own results are folded into it. A same-ID row whose
+        values differ is `conflict`/`field_conflict` with the server `row` (server values kept). A
+        (series, date) collision is `adjusted`/`natural_key_conflict` with `existingId` and the
+        detached stored `row`.
+      properties:
+        result:
+          $ref: '#/components/schemas/SyncOpResult'
+        uploaded:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/MigrationUploadedRow'
+    MigrationCommitResult:
+      type: object
+      additionalProperties: false
+      required: [uploadId, mode, accountId, dataGeneration, revision, conflicts]
+      description: >-
+        `revision` is the account's last revision after the commit: for `initial` and `merge` the
+        commit revision, or the unchanged last revision when nothing was written; a `replace` always
+        commits a new revision, also when it writes no row. `rowRevisions` lists every uploaded ID live after the commit (`initial` and
+        `merge`; absent for `replace`). `conflicts` lists every merge result other than `applied`
+        and `noop`, and is empty for `initial` and `replace`. `dataGeneration` is the account's
+        generation after the commit (incremented once by `replace`).
+      properties:
+        uploadId:
+          type: string
+          format: uuid
+        mode:
+          $ref: '#/components/schemas/MigrationMode'
+        accountId:
+          type: string
+          format: uuid
+        dataGeneration:
+          type: integer
+          minimum: 1
+        revision:
+          $ref: '#/components/schemas/SyncRevision'
+        rowRevisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MigrationRowRevision'
+        conflicts:
+          type: array
+          items:
+            $ref: '#/components/schemas/MigrationConflict'
+    MigrationAbortResult:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [uploadId, status]
+          properties:
+            uploadId:
+              type: string
+              format: uuid
+            status:
+              type: string
+              const: aborted
+        - type: object
+          additionalProperties: false
+          required: [uploadId, status, result]
+          properties:
+            uploadId:
+              type: string
+              format: uuid
+            status:
+              type: string
+              const: already_committed
+            result:
+              $ref: '#/components/schemas/MigrationCommitResult'
+    MigrationUploadDocument:
+      type: object
+      additionalProperties: false
+      required: [format, version, sections]
+      description: >-
+        The UTF-8 JSON document whose bytes the chunks carry (not a request body of its own). Only
+        the eight synchronized sections are allowed, each required (an empty array is allowed);
+        any other section refuses the document.
+      properties:
+        format:
+          type: string
+          const: app.dayflow.upload
+        version:
+          type: integer
+          const: 1
+        sections:
+          type: object
+          additionalProperties: false
+          required: [category, goal, list, task_series, series_checklist_item, task, task_checklist_item, list_item]
+          properties:
+            category: { $ref: '#/components/schemas/MigrationUploadSection' }
+            goal: { $ref: '#/components/schemas/MigrationUploadSection' }
+            list: { $ref: '#/components/schemas/MigrationUploadSection' }
+            task_series: { $ref: '#/components/schemas/MigrationUploadSection' }
+            series_checklist_item: { $ref: '#/components/schemas/MigrationUploadSection' }
+            task: { $ref: '#/components/schemas/MigrationUploadSection' }
+            task_checklist_item: { $ref: '#/components/schemas/MigrationUploadSection' }
+            list_item: { $ref: '#/components/schemas/MigrationUploadSection' }
+    MigrationUploadSection:
+      type: array
+      items:
+        $ref: '#/components/schemas/MigrationUploadRow'
+    MigrationUploadRow:
+      type: object
+      additionalProperties: false
+      required: [id, values]
+      description: >-
+        One row: `values` holds the entity's captured and create-only wire columns (as push create
+        values; catalog defaults apply). `origin` defaults to `user` and `untouched` to `false`.
+      properties:
+        id:
+          type: string
+          minLength: 1
+        values:
+          $ref: '#/components/schemas/SyncValues'
+        origin:
+          type: string
+          enum: [user, generated, seed]
+        untouched:
+          type: boolean

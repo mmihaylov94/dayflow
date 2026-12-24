@@ -7,3 +7,7 @@ openapi/openapi.yaml:
   operation-4xx-response:
     - '#/paths/~1health~1live/get/responses'
     - '#/paths/~1health~1ready/get/responses'
+  # V3-09: the migration upload document travels as opaque chunk bytes (application/octet-stream),
+  # so no operation references its schema; it is published for clients and validated by the server.
+  no-unused-components:
+    - '#/components/schemas/MigrationUploadDocument'

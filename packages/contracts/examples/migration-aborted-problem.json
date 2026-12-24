@@ -1,0 +1,8 @@
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "code": "aborted",
+  "detail": "This upload can never commit.",
+  "requestId": "1a3c5e7f-9b2d-4f6a-8c0e-4d6f8b0a2c5e"
+}

@@ -22,6 +22,10 @@ export const PROBLEM_CODES = {
   client_upgrade_required: { status: 426, detail: 'Update Dayflow to sync.' },
   /** The account is locked by another writer for too long; retry after `Retry-After` (V3-07). */
   sync_busy: { status: 503, detail: 'The account is busy. Try again shortly.' },
+  /** A migration upload session can never commit: aborted, superseded or expired (V3-09). */
+  aborted: { status: 409, detail: 'This upload can never commit.' },
+  /** An `initial` migration commit into an account that holds planner rows or tombstones (V3-09). */
+  account_not_empty: { status: 409, detail: 'The account already holds data.' },
   /** No route or resource at this path. */
   not_found: { status: 404, detail: undefined },
   /** The request body exceeds the size limit. */

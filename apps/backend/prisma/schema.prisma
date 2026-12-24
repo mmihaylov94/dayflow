@@ -37,6 +37,7 @@ model Account {
   tombstones             Tombstone[]
   account_sync           AccountSync?
   sync_processed_ops     SyncProcessedOp[]
+  migration_uploads      MigrationUpload[]
 
   @@index([purgeAt])
   @@map("accounts")
@@ -414,4 +415,45 @@ model SyncProcessedOp {
   @@id([account_id, device_id, batch_id])
   @@index([account_id, created_at])
   @@map("sync_processed_ops")
+}
+
+// V3-09. One resumable migration upload session per row; the committed result bytes stay for
+// replays. SQL additionally checks mode, state, restore ID syntax and pairing, result and ended_at
+// pairing, the digest length and sizes, and holds the partial unique index
+// (account_id, restore_id) WHERE state IN ('open', 'committed'), which Prisma cannot express.
+model MigrationUpload {
+  id              String    @id @db.Uuid
+  account_id      String    @db.Uuid
+  installation_id String
+  mode            String
+  restore_id      String?
+  state           String
+  total_bytes     BigInt
+  chunk_count     Int
+  sha256          Bytes
+  created_at      DateTime  @db.Timestamptz(3)
+  expires_at      DateTime  @db.Timestamptz(3)
+  ended_at        DateTime? @db.Timestamptz(3)
+  commit_revision BigInt?
+  data_generation Int?
+  result          Bytes?
+
+  account Account               @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  chunks  MigrationUploadChunk[]
+
+  @@index([state, expires_at])
+  @@index([account_id, created_at])
+  @@map("migration_uploads")
+}
+
+// V3-09. The staged bytes of one chunk; deleted at commit, abort, supersession and expiry.
+model MigrationUploadChunk {
+  upload_id   String @db.Uuid
+  chunk_index Int    @map("index")
+  bytes       Bytes
+
+  upload MigrationUpload @relation(fields: [upload_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([upload_id, chunk_index])
+  @@map("migration_upload_chunks")
 }

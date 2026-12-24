@@ -155,8 +155,20 @@ export function afterImages(after: State, written: readonly Written[], revision:
   return { rows, tombstones };
 }
 
-/** Writes the difference between `before` and `after`; returns what it wrote. */
-async function store(tx: Tx, context: WriteContext, before: State, after: State): Promise<Written[]> {
+/** Splits `items` into slices of at most `size` (V3-09 C8); unbounded without a size. */
+function slices<T>(items: readonly T[], size: number | undefined): T[][] {
+  if (!items.length) return [];
+  if (size === undefined || items.length <= size) return [[...items]];
+  const result: T[][] = [];
+  for (let start = 0; start < items.length; start += size) result.push(items.slice(start, start + size));
+  return result;
+}
+
+/**
+ * Writes the difference between `before` and `after`; returns what it wrote. `chunkSize` (V3-09
+ * C8, migration initial and replace) caps the rows or IDs of every statement; push passes none.
+ */
+async function store(tx: Tx, context: WriteContext, before: State, after: State, chunkSize?: number): Promise<Written[]> {
   const account_id = context.accountId;
   const written: Written[] = [];
   const stamp = { revision: context.revision, origin_device_id: context.deviceId, updated_at: context.now };
@@ -182,13 +194,13 @@ async function store(tx: Tx, context: WriteContext, before: State, after: State)
   const nextTasks = byId(after.tasks);
   const moved = before.tasks.filter(t => t.series_id && (t.series_id !== nextTasks.get(t.id)?.series_id ||
     t.occurrence_date !== nextTasks.get(t.id)?.occurrence_date));
-  if (moved.length) await tx.task.updateMany({
-    where: { account_id, id: { in: moved.map(t => t.id) } }, data: { series_id: null, occurrence_date: null },
+  for (const part of slices(moved.map(t => t.id), chunkSize)) await tx.task.updateMany({
+    where: { account_id, id: { in: part } }, data: { series_id: null, occurrence_date: null },
   });
   const nextLinks = byId(after.list_items);
   const unlinked = before.list_items.filter(i => i.linked_task_id && i.linked_task_id !== nextLinks.get(i.id)?.linked_task_id);
-  if (unlinked.length) await tx.listItem.updateMany({
-    where: { account_id, id: { in: unlinked.map(i => i.id) } }, data: { linked_task_id: null },
+  for (const part of slices(unlinked.map(i => i.id), chunkSize)) await tx.listItem.updateMany({
+    where: { account_id, id: { in: part } }, data: { linked_task_id: null },
   });
 
   for (const entity of entities) {
@@ -220,15 +232,15 @@ async function store(tx: Tx, context: WriteContext, before: State, after: State)
       if (batch) batch.ids.push(row.id);
       else updates.set(key, { ids: [row.id], data: { ...toStorage(patch), ...stamp } });
     }
-    if (created.length) await table.createMany({ data: created });
+    for (const part of slices(created, chunkSize)) await table.createMany({ data: part });
     for (const { ids, data } of updates.values()) {
-      await table.updateMany({ where: { account_id, id: { in: ids } }, data });
+      for (const part of slices(ids, chunkSize)) await table.updateMany({ where: { account_id, id: { in: part } }, data });
     }
     if (previous.size) removals.set(table, [...previous.keys()]);
     for (const id of previous.keys()) written.push({ entity, id, kind: 'row' });
   }
   for (const [table, ids] of [...removals].reverse()) {
-    await table.deleteMany({ where: { account_id, id: { in: ids } } });
+    for (const part of slices(ids, chunkSize)) await table.deleteMany({ where: { account_id, id: { in: part } } });
   }
 
   // F002 P5: every new or changed tombstone in one statement, every cleared one in another.
@@ -242,20 +254,20 @@ async function store(tx: Tx, context: WriteContext, before: State, after: State)
     written.push({ entity: t.entity, id: t.id, kind: 'tombstone' });
     upserts.push(t);
   }
-  if (upserts.length) {
+  for (const part of slices(upserts, chunkSize)) {
     await tx.$executeRaw`
       INSERT INTO tombstones (account_id, entity, id, reason, replaced_by, revision, deleted_at)
       SELECT ${account_id}::uuid, t.entity, t.id, t.reason, t.replaced_by, ${stamp.revision}, ${stamp.updated_at}
-      FROM unnest(${upserts.map(t => t.entity)}::text[], ${upserts.map(t => t.id)}::text[],
-        ${upserts.map(t => t.reason)}::text[], ${upserts.map(t => t.replaced_by ?? null)}::text[]) AS t(entity, id, reason, replaced_by)
+      FROM unnest(${part.map(t => t.entity)}::text[], ${part.map(t => t.id)}::text[],
+        ${part.map(t => t.reason)}::text[], ${part.map(t => t.replaced_by ?? null)}::text[]) AS t(entity, id, reason, replaced_by)
       ON CONFLICT (account_id, entity, id) DO UPDATE SET reason = EXCLUDED.reason, replaced_by = EXCLUDED.replaced_by,
         revision = EXCLUDED.revision, deleted_at = EXCLUDED.deleted_at`;
   }
   const cleared = [...previous.values()];
-  if (cleared.length) {
-    await tx.tombstone.deleteMany({ where: { account_id, OR: cleared.map(({ entity, id }) => ({ entity, id })) } });
-    for (const { entity, id } of cleared) written.push({ entity, id, kind: 'tombstone' });
+  for (const part of slices(cleared, chunkSize)) {
+    await tx.tombstone.deleteMany({ where: { account_id, OR: part.map(({ entity, id }) => ({ entity, id })) } });
   }
+  for (const { entity, id } of cleared) written.push({ entity, id, kind: 'tombstone' });
   return written;
 }
 
@@ -319,6 +331,19 @@ export class Planner {
     const images = result.ok && written.length ? afterImages(result.after, written, context.revision) : { rows: [], tombstones: [] };
     const catalog = catalogRows(before);
     return { result, written, cost: loadedRows(before) - catalog + written.length, catalog, images };
+  }
+
+  /**
+   * V3-09 migration initial and replace: writes the whole difference between `before` (the
+   * account as loaded under the lock) and `after` with at most `chunkSize` rows or IDs per
+   * statement. The caller holds lockAccount and validated `after`; nothing is evaluated here.
+   */
+  async writeState(tx: Tx, context: WriteContext, before: State, after: State, options: { chunkSize?: number } = {}): Promise<Written[]> {
+    try {
+      return await store(tx, context, before, after, options.chunkSize);
+    } finally {
+      this.forgetCategories(tx);
+    }
   }
 
   /** Live rows and tombstones of `refs`, with their stored revisions. */

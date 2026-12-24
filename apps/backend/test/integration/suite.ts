@@ -37,6 +37,7 @@ import { createDatabaseRun } from '../support/external-run.js';
 import { addPlannerProperties } from '../support/planner-schema.js';
 import { runAuthScenarios } from './auth-scenarios.js';
 import { runGoogleScenarios } from './google-scenarios.js';
+import { runMigrationScenarios } from './migration-scenarios.js';
 import { runSyncBenchSmoke } from './sync-bench-smoke.js';
 import { runSyncConcurrencyScenarios } from './sync-concurrency.js';
 import { runSyncInfrastructureScenarios } from './sync-infrastructure.js';
@@ -91,6 +92,7 @@ const MUTATIONS: Mutation[] = [
       ALTER TABLE ${schema}.tombstones DROP CONSTRAINT tombstones_account_id_fkey;
       ALTER TABLE ${schema}.account_sync DROP CONSTRAINT account_sync_account_id_fkey;
       ALTER TABLE ${schema}.sync_processed_ops DROP CONSTRAINT sync_processed_ops_account_id_fkey;
+      ALTER TABLE ${schema}.migration_uploads DROP CONSTRAINT migration_uploads_account_id_fkey;
       ALTER TABLE ${t} DROP CONSTRAINT accounts_pkey`,
     object: /constraint accounts_pkey |index accounts_pkey /,
     prismaDetects: true,
@@ -742,6 +744,17 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
         const { target: t, open: o } = ready();
         await o.session.assertHeld();
         await runSyncConcurrencyScenarios(t.url, migrated, context, redact);
+        await o.session.assertHeld();
+        await assertPublicEmpty(o.client);
+      }),
+    );
+
+    test(
+      'V3-09 migration upload and account replace: modes, chunks, idempotency, abort, supersession, expiry, cleanup, concurrency and rollback',
+      guardedTest(async (context) => {
+        const { target: t, open: o } = ready();
+        await o.session.assertHeld();
+        await runMigrationScenarios(t.url, migrated, context, redact);
         await o.session.assertHeld();
         await assertPublicEmpty(o.client);
       }),

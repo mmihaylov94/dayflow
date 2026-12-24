@@ -33,7 +33,8 @@ export function discoverRoutes(app: INestApplication): Route[] {
         const method = Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod;
         for (const base of segments(Reflect.getMetadata(PATH_METADATA, controller))) {
           for (const own of segments(methodPath)) {
-            const relative = [base, own].filter((part) => part !== '').join('/');
+            // V3-09: Nest's `:name` path parameters are written as OpenAPI `{name}` templates.
+            const relative = [base, own].filter((part) => part !== '').join('/').replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, '{$1}');
             const unprefixed = UNPREFIXED_ROUTES.some((route) => route.path === relative && route.method === method);
             routes.push({
               method: RequestMethod[method],

@@ -174,3 +174,39 @@ test('GET /v1/sync/snapshot: malformed query and headers are 400 invalid before 
     assert.ok(body.errors?.some((e) => e.field === field), `${target}: ${JSON.stringify(body.errors)}`);
   }
 });
+
+// V3-09: the migration routes check the protocol before the database, carry the range headers and
+// take raw chunk bytes up to the chunk limit.
+const UPLOAD = '/v1/migration/uploads/7c9e6679-7425-40de-944b-e07fc1f90ae7';
+test('V3-09: migration routes answer protocol problems before the database, with the range headers', async () => {
+  const cases: [string, string, Record<string, string>][] = [
+    ['POST', '/v1/migration/uploads', { 'content-type': 'application/json' }],
+    ['PUT', `${UPLOAD}/chunks/0`, { 'content-type': 'application/octet-stream' }],
+    ['POST', `${UPLOAD}/commit`, {}],
+    ['POST', `${UPLOAD}/abort`, {}],
+  ];
+  for (const [method, route, headers] of cases) {
+    for (const [protocol, status, code] of [[undefined, 400, 'invalid'], ['0', 426, 'client_upgrade_required'], ['2', 400, 'unsupported_protocol']] as const) {
+      const response = await fetch(`${running.baseUrl}${route}`, {
+        method, headers: { ...headers, ...(protocol === undefined ? {} : { 'dayflow-sync-protocol': protocol }) }, body: method === 'PUT' ? 'x' : '{}',
+      });
+      assert.equal(response.status, status, `${method} ${route} ${String(protocol)}`);
+      assert.equal(((await response.json()) as { code: string }).code, code);
+      syncRange(response, `${method} ${route}`);
+    }
+  }
+});
+
+test('V3-09: a chunk must be application/octet-stream (415) and at most the chunk limit (413)', async () => {
+  const wrong = await fetch(`${running.baseUrl}${UPLOAD}/chunks/0`, { method: 'PUT', headers: { 'content-type': 'text/plain', 'dayflow-sync-protocol': '1' }, body: 'x' });
+  assert.equal(wrong.status, 415);
+  syncRange(wrong, '415');
+  const huge = await fetch(`${running.baseUrl}${UPLOAD}/chunks/0`, {
+    method: 'PUT', headers: { 'content-type': 'application/octet-stream', 'dayflow-sync-protocol': '1' }, body: Buffer.alloc(4 * 1024 * 1024 + 1),
+  });
+  assert.equal(huge.status, 413);
+  assert.equal(((await huge.json()) as { code: string }).code, 'payload_too_large');
+  syncRange(huge, '413');
+  const index = await fetch(`${running.baseUrl}${UPLOAD}/chunks/x`, { method: 'PUT', headers: { 'content-type': 'application/octet-stream', 'dayflow-sync-protocol': '1' }, body: 'x' });
+  assert.equal(index.status, 400);
+});

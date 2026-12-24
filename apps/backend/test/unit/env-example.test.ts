@@ -49,6 +49,10 @@ test('the sync retention placeholder is the production default', () => {
 test('the sync transaction timeout and work budget placeholders are the defaults', () => {
   assert.equal(value('SYNC_TRANSACTION_TIMEOUT_MS'), CONFIG_DEFAULTS.SYNC_TRANSACTION_TIMEOUT_MS);
   assert.equal(value('SYNC_MAX_BATCH_WORK'), CONFIG_DEFAULTS.SYNC_MAX_BATCH_WORK);
+  // V3-09: every migration variable has its default as the placeholder.
+  for (const name of ['MIGRATION_MAX_UPLOAD_BYTES', 'MIGRATION_MAX_CHUNK_BYTES', 'MIGRATION_COMMIT_TIMEOUT_MS', 'MIGRATION_CLEANUP_INTERVAL_MINUTES'] as const) {
+    assert.equal(value(name), CONFIG_DEFAULTS[name], name);
+  }
 });
 
 test('Google sign-in is opt-in and needs only the public Web client ID', () => {

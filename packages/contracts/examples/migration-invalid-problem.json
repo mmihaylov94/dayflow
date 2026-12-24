@@ -1,0 +1,14 @@
+{
+  "type": "about:blank",
+  "title": "Bad Request",
+  "status": 400,
+  "code": "invalid",
+  "detail": "The request is invalid.",
+  "requestId": "1a3c5e7f-9b2d-4f6a-8c0e-4d6f8b0a2c5e",
+  "errors": [
+    {
+      "field": "sections.editorDraft",
+      "code": "device_local_section"
+    }
+  ]
+}

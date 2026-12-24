@@ -53,3 +53,14 @@ Obligations the cases pin for a client:
 - A cursor below `pruned_through`, ahead of `last_revision`, or a stale generation is `409 resetRequired`; a batch replayed after its record was removed is also 409 and is never re-executed.
 
 A case may list `holding`: the devices that start out holding the seed state (every row and tombstone at the seed revision); other devices start empty. `converged` compares a device's whole state with the server, so a device that pulls only from the seed revision must hold the seed.
+
+## Migration upload (`migration-upload.json`, V3-09)
+
+Cases for `POST /v1/migration/uploads` and its chunk, commit and abort operations. `account` is `empty` (no planner rows) or `seeded` (the baseline at the seed revision). A `document` is `"baseline"` (the baseline rows as the eight synced sections, wire columns only) or `{baseline: true, extraSections}`; the runner encodes `{format: "app.dayflow.upload", version: 1, sections}` as UTF-8 JSON and splits it into `parts` byte slices.
+
+- **open** `{open: {mode, restoreId?, parts}, document, expect}`: opens a session for the document's size, slice count and SHA-256. `expect.http` is 201 for a new session or 200 for a committed restore ID.
+- **chunks** `{chunks: "all" | [index, ...], expect}`: sends the named slices of the case's latest upload in order (an index may repeat).
+- **commit** / **abort** `{commit: true | abort: true, expect}`: `identical: true` asserts the bytes equal the earlier commit answer of the same upload.
+- **clock** `{clock: "+7d+1ms"}`: advances the server clock.
+
+`expect` holds `http`, then a body subset (`body`), or `problem` with optional exact `errors`. Obligations for a client: re-send a chunk or a commit freely; after a lost commit response, commit or abort again; after `aborted`, open a new session.
