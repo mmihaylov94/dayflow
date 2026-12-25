@@ -441,6 +441,7 @@ fun TaskEditorScreen(
                                 Text(titleError ?: counter, Modifier.bringIntoViewRequester(title.error))
                             },
                             maxLines = 4,
+                            keyboardOptions = sentenceKeyboard(),
                             shape = FieldShape,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -816,6 +817,7 @@ private fun NotesField(
                 else -> null
             },
             minLines = 4,
+            keyboardOptions = sentenceKeyboard(),
             shape = FieldShape,
             modifier = Modifier
                 .fillMaxWidth()

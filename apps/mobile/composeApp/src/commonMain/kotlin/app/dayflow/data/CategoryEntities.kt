@@ -11,9 +11,10 @@ import androidx.room.PrimaryKey
  * - [id] is the stable `CategoryId`: the six seeded categories keep their v1 ids, a created one gets a UUID.
  * - [name] is stored trimmed; [nameKey] is its `categoryNameKey` (trimmed, Unicode lowercase). The unique index
  *   `index_categories_name_key` backs the repository's case-insensitive duplicate check.
- * - [icon] is a `CategoryIcon.key` (`work`, `eco`, `fitness_center`, `event`, `shopping_cart`, `auto_awesome`, `label`).
- * - [color] is a `CategoryColor.key` (`plum`, `blue`, `teal`, `green`, `amber`, `coral`, `violet`, `slate`), TEXT NOT
- *   NULL DEFAULT 'plum' so the 13 -> 14 auto-migration gives every existing category Plum. A restored unknown key is
+ * - [icon] is a `CategoryIcon.key` (96 since V2.1, among them the seeded `work`, `eco`, `fitness_center`, `event`,
+ *   `shopping_cart`, `auto_awesome` and the default `label`). A restored unknown key is stored as is and renders as Label.
+ * - [color] is a `CategoryColor.key` (32 since V2.1, among them the original `plum`, `blue`, `teal`, `green`, `amber`,
+ *   `coral`, `violet`, `slate`), TEXT NOT NULL DEFAULT 'plum' so the 13 -> 14 auto-migration gives every existing category Plum. A restored unknown key is
  *   stored as is and renders as Plum. Every insert passes it explicitly (no Kotlin default).
  * - [position] is the 0-based catalog order; every write that changes the set renumbers 0..n-1. Not unique, so a
  *   renumbering can pass through equal values inside its transaction.

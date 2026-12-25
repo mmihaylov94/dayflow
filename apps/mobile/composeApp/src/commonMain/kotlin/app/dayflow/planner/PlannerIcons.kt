@@ -388,7 +388,10 @@ internal object PlannerIcons {
         )
     }
 
-    /** The outline icon of a category's stored [icon] key (V2 section 3); [CategoryIcon.LABEL] is the default. */
+    /**
+     * The outline icon of a category's stored [icon] key (V2 section 3); [CategoryIcon.LABEL] is the default. The seven
+     * original icons are drawn here; the 89 added in V2.1 come from [CategoryIconVectors].
+     */
     fun forCategory(icon: CategoryIcon): ImageVector = when (icon) {
         CategoryIcon.WORK -> Work
         CategoryIcon.ECO -> Eco
@@ -397,11 +400,100 @@ internal object PlannerIcons {
         CategoryIcon.SPARKLE -> AutoAwesome
         CategoryIcon.FITNESS -> FitnessCenter
         CategoryIcon.LABEL -> Label
+        CategoryIcon.GROUPS -> CategoryIconVectors.Groups
+        CategoryIcon.ASSIGNMENT -> CategoryIconVectors.Assignment
+        CategoryIcon.TASK_ALT -> CategoryIconVectors.TaskAlt
+        CategoryIcon.LIGHTBULB -> CategoryIconVectors.Lightbulb
+        CategoryIcon.FOLDER -> CategoryIconVectors.Folder
+        CategoryIcon.SCHEDULE -> CategoryIconVectors.Schedule
+        CategoryIcon.CALL -> CategoryIconVectors.Call
+        CategoryIcon.HOME -> CategoryIconVectors.Home
+        CategoryIcon.CLEANING_SERVICES -> CategoryIconVectors.CleaningServices
+        CategoryIcon.LOCAL_LAUNDRY_SERVICE -> CategoryIconVectors.LocalLaundryService
+        CategoryIcon.HANDYMAN -> CategoryIconVectors.Handyman
+        CategoryIcon.YARD -> CategoryIconVectors.Yard
+        CategoryIcon.KITCHEN -> CategoryIconVectors.Kitchen
+        CategoryIcon.BED -> CategoryIconVectors.Bed
+        CategoryIcon.DIRECTIONS_RUN -> CategoryIconVectors.DirectionsRun
+        CategoryIcon.DIRECTIONS_BIKE -> CategoryIconVectors.DirectionsBike
+        CategoryIcon.POOL -> CategoryIconVectors.Pool
+        CategoryIcon.SELF_IMPROVEMENT -> CategoryIconVectors.SelfImprovement
+        CategoryIcon.LOCAL_HOSPITAL -> CategoryIconVectors.LocalHospital
+        CategoryIcon.MEDICATION -> CategoryIconVectors.Medication
+        CategoryIcon.SPA -> CategoryIconVectors.Spa
+        CategoryIcon.BEDTIME -> CategoryIconVectors.Bedtime
+        CategoryIcon.SHOPPING_BAG -> CategoryIconVectors.ShoppingBag
+        CategoryIcon.STOREFRONT -> CategoryIconVectors.Storefront
+        CategoryIcon.RESTAURANT -> CategoryIconVectors.Restaurant
+        CategoryIcon.LOCAL_CAFE -> CategoryIconVectors.LocalCafe
+        CategoryIcon.SOUP_KITCHEN -> CategoryIconVectors.SoupKitchen
+        CategoryIcon.OUTDOOR_GRILL -> CategoryIconVectors.OutdoorGrill
+        CategoryIcon.LOCAL_BAR -> CategoryIconVectors.LocalBar
+        CategoryIcon.FLIGHT -> CategoryIconVectors.Flight
+        CategoryIcon.DIRECTIONS_CAR -> CategoryIconVectors.DirectionsCar
+        CategoryIcon.TRAIN -> CategoryIconVectors.Train
+        CategoryIcon.DIRECTIONS_BUS -> CategoryIconVectors.DirectionsBus
+        CategoryIcon.LOCAL_GAS_STATION -> CategoryIconVectors.LocalGasStation
+        CategoryIcon.CAR_REPAIR -> CategoryIconVectors.CarRepair
+        CategoryIcon.HOTEL -> CategoryIconVectors.Hotel
+        CategoryIcon.BEACH_ACCESS -> CategoryIconVectors.BeachAccess
+        CategoryIcon.ACCOUNT_BALANCE -> CategoryIconVectors.AccountBalance
+        CategoryIcon.ACCOUNT_BALANCE_WALLET -> CategoryIconVectors.AccountBalanceWallet
+        CategoryIcon.CREDIT_CARD -> CategoryIconVectors.CreditCard
+        CategoryIcon.PAYMENTS -> CategoryIconVectors.Payments
+        CategoryIcon.SAVINGS -> CategoryIconVectors.Savings
+        CategoryIcon.RECEIPT_LONG -> CategoryIconVectors.ReceiptLong
+        CategoryIcon.TRENDING_UP -> CategoryIconVectors.TrendingUp
+        CategoryIcon.SCHOOL -> CategoryIconVectors.School
+        CategoryIcon.MENU_BOOK -> CategoryIconVectors.MenuBook
+        CategoryIcon.LOCAL_LIBRARY -> CategoryIconVectors.LocalLibrary
+        CategoryIcon.SCIENCE -> CategoryIconVectors.Science
+        CategoryIcon.CALCULATE -> CategoryIconVectors.Calculate
+        CategoryIcon.TRANSLATE -> CategoryIconVectors.Translate
+        CategoryIcon.PSYCHOLOGY -> CategoryIconVectors.Psychology
+        CategoryIcon.MUSIC_NOTE -> CategoryIconVectors.MusicNote
+        CategoryIcon.HEADPHONES -> CategoryIconVectors.Headphones
+        CategoryIcon.SPORTS_ESPORTS -> CategoryIconVectors.SportsEsports
+        CategoryIcon.PHOTO_CAMERA -> CategoryIconVectors.PhotoCamera
+        CategoryIcon.MOVIE -> CategoryIconVectors.Movie
+        CategoryIcon.PALETTE -> CategoryIconVectors.Palette
+        CategoryIcon.THEATER_COMEDY -> CategoryIconVectors.TheaterComedy
+        CategoryIcon.PIANO -> CategoryIconVectors.Piano
+        CategoryIcon.HIKING -> CategoryIconVectors.Hiking
+        CategoryIcon.PERSON -> CategoryIconVectors.Person
+        CategoryIcon.FAMILY_RESTROOM -> CategoryIconVectors.FamilyRestroom
+        CategoryIcon.CHILD_CARE -> CategoryIconVectors.ChildCare
+        CategoryIcon.ELDERLY -> CategoryIconVectors.Elderly
+        CategoryIcon.FAVORITE -> CategoryIconVectors.Favorite
+        CategoryIcon.CELEBRATION -> CategoryIconVectors.Celebration
+        CategoryIcon.CAKE -> CategoryIconVectors.Cake
+        CategoryIcon.CARD_GIFTCARD -> CategoryIconVectors.CardGiftcard
+        CategoryIcon.PETS -> CategoryIconVectors.Pets
+        CategoryIcon.PARK -> CategoryIconVectors.Park
+        CategoryIcon.NATURE -> CategoryIconVectors.Nature
+        CategoryIcon.LOCAL_FLORIST -> CategoryIconVectors.LocalFlorist
+        CategoryIcon.WB_SUNNY -> CategoryIconVectors.WbSunny
+        CategoryIcon.TERRAIN -> CategoryIconVectors.Terrain
+        CategoryIcon.COMPUTER -> CategoryIconVectors.Computer
+        CategoryIcon.SMARTPHONE -> CategoryIconVectors.Smartphone
+        CategoryIcon.CODE -> CategoryIconVectors.Code
+        CategoryIcon.WIFI -> CategoryIconVectors.Wifi
+        CategoryIcon.PRINT -> CategoryIconVectors.Print
+        CategoryIcon.WATCH -> CategoryIconVectors.Watch
+        CategoryIcon.STAR -> CategoryIconVectors.Star
+        CategoryIcon.BOOKMARK -> CategoryIconVectors.Bookmark
+        CategoryIcon.PUSH_PIN -> CategoryIconVectors.PushPin
+        CategoryIcon.EMOJI_EVENTS -> CategoryIconVectors.EmojiEvents
+        CategoryIcon.FLAG -> CategoryIconVectors.Flag
+        CategoryIcon.BOLT -> CategoryIconVectors.Bolt
+        CategoryIcon.TRACK_CHANGES -> CategoryIconVectors.TrackChanges
+        CategoryIcon.ALARM -> CategoryIconVectors.Alarm
+        CategoryIcon.PUBLIC -> CategoryIconVectors.Public
     }
 }
 
 /** A 24 dp Material icon from one or more SVG paths; `Icon` tints it with the content colour. */
-private fun materialIcon(name: String, vararg pathData: String, autoMirror: Boolean = false): ImageVector =
+internal fun materialIcon(name: String, vararg pathData: String, autoMirror: Boolean = false): ImageVector =
     ImageVector.Builder(
         name = name,
         defaultWidth = 24.dp,

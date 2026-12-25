@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,10 +38,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -50,12 +52,18 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -74,6 +82,10 @@ import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.TaskContentMode
 import app.dayflow.theme.isDayflowDark
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 private val ItemFieldShape = RoundedCornerShape(8.dp)
 
@@ -154,12 +166,22 @@ internal fun ChecklistLoadFailedRow(saveBlocked: Boolean, enabled: Boolean, targ
  * ([heldReorderHandle]): a quick swipe on it scrolls the editor like anywhere else, and only a press held for the platform
  * long-press timeout within the touch slop lifts the row (haptic feedback, a short scale pulse, the handle turns primary
  * on a tinted circle, and "{title} lifted. Drag up or down to move it." is announced through [onAnnounce]). The lifted
- * row (elevation and the surface-variant background) follows the finger, and each time it passes half a
- * neighbour the draft order changes through [onMoveSubtask], so the neighbours move aside. Rows stay keyed by id, so a
- * field being edited keeps its focus, caret and IME. Near the top or bottom of the editor's viewport ([viewportInRoot])
- * the form scrolls ([scrollState]), also with the keyboard open. A second pointer cancels the drag and puts the row back
- * where the drag started. The handle and the field carry "Move up" and "Move down" accessibility actions (none past the
- * ends). Each finished move is announced through [onAnnounce] ("Milk moved to position 2 of 4").
+ * row (elevation and the surface-variant background) stays under the finger.
+ *
+ * The drag uses the category reorder model (V2.1 subtask reorder, AC5.1 to AC5.3, [ReorderPreview]): while it lasts the
+ * rows show a temporary preview order keyed by subtask id, which moves the row once its centre crosses a measured
+ * neighbour's midpoint, judged on the rows' measured heights stacked in the preview order (so it never moves twice
+ * on a layout that has not caught up yet);
+ * the neighbours slide aside over 150 ms ([animateSlotPlacement]) and a dashed landing slot with a primary insertion line
+ * ([PlannerTestTags.SUBTASK_DROP_SLOT]) marks where it will land. The editor's draft is not touched during the drag: a
+ * drop that changed the order calls [onMoveSubtask] exactly once, and a no-op drop or a cancel (a second pointer, a
+ * cancelled pointer, the row leaving the composition) writes nothing. Either way the row eases into its slot over
+ * 150 ms. Slots are measured in the rows column's own layout space, which the editor's scrolling does not change, and
+ * the finger is taken into that space from the editor's scroll position, so near the top or bottom of the editor's
+ * viewport ([viewportInRoot]) the form scrolls ([scrollState]), also with the keyboard open, and the row stays under the
+ * finger. The trailing row is outside the reorderable set and always last. Rows stay keyed by id, so a field being
+ * edited keeps its focus, caret and IME. The handle and the field carry "Move up" and "Move down" accessibility actions
+ * (none past the ends). Each finished move is announced through [onAnnounce] ("Milk moved to position 2 of 4").
  */
 @Composable
 internal fun SubtaskRows(
@@ -181,33 +203,126 @@ internal fun SubtaskRows(
     val currentOnMove by rememberUpdatedState(onMoveSubtask)
     val currentOnAnnounce by rememberUpdatedState(onAnnounce)
     val currentViewport by rememberUpdatedState(viewportInRoot)
-    // Row heights by id (the field and any error text), for deciding when a dragged row has passed a neighbour.
-    val heights = remember { mutableMapOf<ChecklistItemId, Int>() }
-    var drag by remember { mutableStateOf<SubtaskDrag?>(null) }
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    // Each row's live layout coordinates in the rows column, taken outermost (before any slide, lift or settle offset).
+    // The preview's slots are the rows' measured heights stacked in the preview order from the first row's laid-out top
+    // ([measuredRows]), not ranks of laid-out tops: they are right even before the layout catches up with a move, so
+    // ReorderPreview.matches() is trivially true here (it is the categories' stale-layout gate). This relies on the rows
+    // column invariant written at that column (no gap between rows, heights stable during a drag). Not observable.
+    val rowCoordinates = remember { mutableMapOf<ChecklistItemId, LayoutCoordinates>() }
+    // The rows' last placed tops, written when a placement moves a row: an observable signal only, so the lifted and
+    // settling rows' draw-phase translation is recomputed after their slot moves. Never read in composition.
+    val placedTops = remember { mutableStateMapOf<ChecklistItemId, Int>() }
 
-    fun settle(d: SubtaskDrag) {
-        while (true) {
-            val next = d.order.getOrNull(d.index + 1)
-            val previous = d.order.getOrNull(d.index - 1)
-            val nextHeight = next?.let { heights[it] } ?: 0
-            val previousHeight = previous?.let { heights[it] } ?: 0
-            when {
-                next != null && d.offset > nextHeight / 2f -> {
-                    d.order[d.index] = next
-                    d.order[d.index + 1] = d.id
-                    d.index += 1
-                    d.offset -= nextHeight
-                }
-                previous != null && d.offset < -previousHeight / 2f -> {
-                    d.order[d.index] = previous
-                    d.order[d.index - 1] = d.id
-                    d.index -= 1
-                    d.offset += previousHeight
-                }
-                else -> return
+    /** Row [id]'s laid-out slot now (its index is not used), or null when it is not laid out. */
+    fun slotOf(id: ChecklistItemId): MeasuredSlot<ChecklistItemId>? {
+        placedTops[id] // Subscribes a draw-phase reader to the row's placement.
+        val coordinates = rowCoordinates[id]?.takeIf { it.isAttached } ?: return null
+        return MeasuredSlot(id, -1, coordinates.positionInParent().y.roundToInt(), coordinates.size.height)
+    }
+    // The rows column's top in the editor's scroll content (px), from its last placement. Scrolling does not change it.
+    var columnInContent by remember { mutableFloatStateOf(0f) }
+    val columnCoordinates = remember { CoordinatesHolder() }
+
+    /**
+     * Measures [columnInContent] from the rows column's last placement. Called at placement (when the scroll position
+     * matches the layout) and at a drag's start (no scroll pending), never right after a programmatic scroll.
+     */
+    fun measureColumnInContent() {
+        val viewport = currentViewport() ?: return
+        val coordinates = columnCoordinates.value?.takeIf { it.isAttached } ?: return
+        val inContent = coordinates.positionInRoot().y - viewport.top + scrollState.value
+        if (inContent != columnInContent) columnInContent = inContent
+    }
+    var preview by remember { mutableStateOf<ReorderPreview<ChecklistItemId>?>(null) }
+    // The finger's last y in the root, read fresh on every move and every auto-scroll step.
+    var fingerRootY by remember { mutableFloatStateOf(0f) }
+    // Where the finger lifted the row (root y), and whether it has since moved by [ReorderScrollArm]: the edge
+    // auto-scroll waits for that, so a row lifted inside an edge zone does not scroll the editor while it is only held.
+    var liftRootY by remember { mutableFloatStateOf(0f) }
+    var autoScrollArmed by remember { mutableStateOf(false) }
+    // The order the last drop wrote, shown until the draft reflects it (one write per drop, no flash of the old order).
+    var dropped by remember { mutableStateOf<List<ChecklistItemId>?>(null) }
+    // A dropped or cancelled row settles from where the finger left it ([settleTop], rows column space) into its slot,
+    // [settleProgress] running from 1 to 0.
+    var settlingId by remember { mutableStateOf<ChecklistItemId?>(null) }
+    var settleTop by remember { mutableFloatStateOf(0f) }
+    val settleProgress = remember { Animatable(0f) }
+    val subtaskIds = editor.fields.subtasks.map { it.id }
+    val currentSubtaskIds by rememberUpdatedState(subtaskIds)
+    LaunchedEffect(subtaskIds) {
+        // The draft now reflects the drop (or changed otherwise): show it.
+        dropped = null
+        // Any draft change of the subtask list under a drag (a row added or removed, or a Move up / Move down action)
+        // ends it, so a drop never applies its move to an order other than the one it previewed; the drag itself never
+        // touched the draft.
+        val p = preview ?: return@LaunchedEffect
+        if (p.startOrder != subtaskIds) preview = null
+    }
+
+    /** The editor's viewport in the rows column's space (its top and bottom), or null before it is measured. */
+    fun viewportInColumn(): Pair<Int, Int>? {
+        val viewport = currentViewport() ?: return null
+        val top = scrollState.value - columnInContent
+        return top.roundToInt() to (top + viewport.height).roundToInt()
+    }
+
+    /** The finger at root y [rootY] in the rows column's space: scroll-content space minus the column's place in it. */
+    fun fingerInColumn(rootY: Float): Float? {
+        val viewport = currentViewport() ?: return null
+        return rootY - viewport.top + scrollState.value - columnInContent
+    }
+
+    /**
+     * The rows in [p]'s order as the column stacks them (the trailing row excluded): each row's measured height, stacked
+     * with no gap from the first row's laid-out top in [p.order][ReorderPreview.order]. The rows column places its rows
+     * exactly so, so these are the slots of the preview's layout even before the layout has caught up with the last
+     * move; several moves in one frame (fast fingers, injected events) are judged on the right slots, and no visual
+     * offset is ever measured (M4). Empty while a row is not measured yet.
+     */
+    fun measuredRows(p: ReorderPreview<ChecklistItemId>): List<MeasuredSlot<ChecklistItemId>> {
+        val laidOut = p.order.map { id -> rowCoordinates[id]?.takeIf { it.isAttached } ?: return emptyList() }
+        var top = laidOut.minOf { it.positionInParent().y.roundToInt() }
+        return p.order.mapIndexed { index, id ->
+            val size = laidOut[index].size.height
+            MeasuredSlot(id, index, top, size).also { top += size }
+        }
+    }
+
+    /** Moves the preview when the dragged row's centre crossed a measured neighbour's midpoint. */
+    fun updatePreview(p: ReorderPreview<ChecklistItemId>) {
+        p.fingerY = fingerInColumn(fingerRootY) ?: return
+        // Until stable: previewTargetIndex passes every crossed row at once, so this runs at most twice in practice.
+        repeat(p.order.size) { if (!p.update(measuredRows(p))) return }
+    }
+
+    /**
+     * The lifted row's translation from its laid-out slot (draw phase). The finger is re-taken from its root position and
+     * the live scroll position, so the row stays under a still finger while the editor scrolls for any reason.
+     */
+    fun liftTranslation(p: ReorderPreview<ChecklistItemId>): Float {
+        val slot = slotOf(p.id) ?: return 0f
+        val bounds = viewportInColumn() ?: return 0f
+        val finger = fingerInColumn(fingerRootY) ?: p.fingerY
+        return p.translation(slot.top, bounds.first, bounds.second, finger)
+    }
+
+    /** Ends [p]'s drag, keeping its row where the finger left it and easing it into its slot. */
+    fun settle(p: ReorderPreview<ChecklistItemId>) {
+        val slot = slotOf(p.id)
+        val top = slot?.let { it.top + liftTranslation(p) }
+        preview = null
+        if (top == null) return
+        settleTop = top
+        settlingId = p.id
+        scope.launch {
+            settleProgress.snapTo(1f)
+            settleProgress.animateTo(0f, tween(ReorderSlideMillis))
+            if (settlingId == p.id) {
+                settlingId = null
+                dropped = null
             }
-            currentOnMove(d.id, d.index)
         }
     }
 
@@ -216,24 +331,35 @@ internal fun SubtaskRows(
         currentOnAnnounce(PlannerText.subtaskMoved(title, position, currentSubtasks.size))
     }
 
-    // Auto-scroll while a dragged row is near the viewport's top or bottom edge; the row stays under the finger.
+    // The editor may scroll under a still finger for other reasons (the keyboard opening or closing, a bring-into-view):
+    // the finger is then re-taken into the rows column's space, so the lifted row stays under it and the preview follows.
+    LaunchedEffect(preview) {
+        val p = preview ?: return@LaunchedEffect
+        snapshotFlow { Triple(scrollState.value, columnInContent, currentViewport()?.top) }
+            .drop(1)
+            .collect { updatePreview(p) }
+    }
+
+    // Auto-scroll while a dragged row is near the viewport's top or bottom edge; the row stays under the finger and the
+    // preview follows the rows that scroll under it (their slots do not move in the column's space, only the finger).
     // It runs a frame loop only while the finger is in an edge zone (repair DF2), so a still lifted row leaves Compose idle.
-    LaunchedEffect(drag) {
-        val d = drag ?: return@LaunchedEffect
+    LaunchedEffect(preview) {
+        val p = preview ?: return@LaunchedEffect
         val edge = with(density) { ReorderScrollEdge.toPx() }
         val maxStep = with(density) { ReorderScrollStep.toPx() }
         runEdgeAutoScroll(
             step = {
                 val viewport = currentViewport()
-                if (viewport == null) 0f else edgeScrollStep(d.fingerY, viewport.top, viewport.bottom, edge, maxStep)
-            },
-        ) { step ->
-            scrollState.scrollBy(step).also { scrolled ->
-                if (scrolled != 0f) {
-                    d.offset += scrolled
-                    settle(d)
+                if (viewport == null || !autoScrollArmed) {
+                    0f
+                } else {
+                    edgeScrollStep(fingerRootY, viewport.top, viewport.bottom, edge, maxStep)
                 }
-            }
+            },
+            // Scrolls only once every row is measured.
+            ready = { p.matches(measuredRows(p)) },
+        ) { step ->
+            scrollState.scrollBy(step).also { if (it != 0f) updatePreview(p) }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -261,12 +387,33 @@ internal fun SubtaskRows(
             }
         }
         val subtasks = editor.fields.subtasks
-        val rows = subtasks + ChecklistDraftItem(editor.trailingSubtaskId, editor.trailingSubtaskText)
+        val active = preview
+        val byId = subtasks.associateBy { it.id }
+        // The preview order while a drag lasts, then the dropped order until the draft reflects it, else the draft.
+        val shown = (active?.order ?: dropped)
+            ?.mapNotNull { byId[it] }
+            ?.takeIf { it.size == subtasks.size }
+            ?: subtasks
+        // The trailing row is outside the reorderable set and always last.
+        val rows = shown + ChecklistDraftItem(editor.trailingSubtaskId, editor.trailingSubtaskText)
         val canReorder = enabled
         val firstError = subtasks.firstOrNull { editor.subtaskError(it.id) != null }?.id
         val focusId = firstError ?: editor.trailingSubtaskId
+        val sliding = active != null || settlingId != null
+        val dark = isDayflowDark()
+        val slotTint = if (dark) MaterialTheme.colorScheme.surfaceVariant else SubtaskDropSlotTint
+        val slotBorder = if (dark) MaterialTheme.colorScheme.outline else SubtaskDropSlotBorder
+        val insertionLine = MaterialTheme.colorScheme.primary
         // Stacked with no gap: each row draws its own divider (prototype `.subinput`).
-        Column {
+        // Invariant the reorder relies on ([measuredRows]): this column places its rows one after another with no
+        // spacing or padding between them, and a row's height does not change during a drag. Adding a gap or animating
+        // row heights here needs measuredRows to add it too.
+        Column(
+            Modifier.onPlaced { coordinates ->
+                columnCoordinates.value = coordinates
+                measureColumnInContent()
+            },
+        ) {
             rows.forEachIndexed { index, item ->
                 key(item.id) {
                     val fieldFocus = remember { FocusRequester() }
@@ -281,81 +428,169 @@ internal fun SubtaskRows(
                         }
                     }
                     val isTrailing = item.id == editor.trailingSubtaskId
+                    // Every row, the trailing one included (it is recorded too).
+                    DisposableEffect(Unit) {
+                        onDispose {
+                            rowCoordinates.remove(item.id)
+                            placedTops.remove(item.id)
+                        }
+                    }
                     val nextId = rows.getOrNull(index + 1)?.id
-                    val dragged = drag?.takeIf { it.id == item.id }
+                    val dragged = active?.takeIf { it.id == item.id }
+                    val isDragged = dragged != null
+                    val isSettling = settlingId == item.id
+                    // Move up and Move down use the draft order, the one the ViewModel moves in.
+                    val storedIndex = subtasks.indexOfFirst { it.id == item.id }
                     val moves = if (isTrailing || !canReorder) {
                         emptyList()
                     } else {
                         buildList<Pair<String, () -> Unit>> {
-                            if (index > 0) {
+                            if (storedIndex > 0) {
                                 add(PlannerText.MOVE_UP to {
-                                    onMoveSubtask(item.id, index - 1)
-                                    announceMove(item.id, index)
+                                    onMoveSubtask(item.id, storedIndex - 1)
+                                    announceMove(item.id, storedIndex)
                                 })
                             }
-                            if (index < subtasks.lastIndex) {
+                            if (storedIndex in 0 until subtasks.lastIndex) {
                                 add(PlannerText.MOVE_DOWN to {
-                                    onMoveSubtask(item.id, index + 1)
-                                    announceMove(item.id, index + 2)
+                                    onMoveSubtask(item.id, storedIndex + 1)
+                                    announceMove(item.id, storedIndex + 2)
                                 })
                             }
                         }
                     }
-                    SubtaskRow(
-                        item = item,
-                        number = index + 1,
-                        isTrailing = isTrailing,
-                        isChecked = editor.isItemChecked(item.id),
-                        errorText = editor.subtaskError(item.id)?.let {
-                            PlannerText.inputErrorMessage(it, LocalWeekRangeFormat.current, LocalTaskDateFormat.current)
-                        },
-                        enabled = enabled,
-                        target = target.takeIf { item.id == focusId },
-                        fieldFocus = fieldFocus,
-                        removeFocus = removeFocus,
-                        removeTouchFocusable = focusRegistry.touchFocusableRemove == item.id,
-                        onRemoveFocusChanged = { focused -> focusRegistry.onRemoveFocusChanged(item.id, focused) },
-                        onNext = if (isTrailing || nextId == null) {
-                            null
-                        } else {
-                            { focusRegistry.fields[nextId]?.requestFocusSafely() }
-                        },
-                        onChange = { onSubtaskChange(item.id, it) },
-                        onRemove = { onRemoveSubtask(item.id) },
-                        moves = moves,
-                        reorderEnabled = canReorder && !isTrailing,
-                        dragged = dragged,
-                        onMeasured = { heights[item.id] = it },
-                        onDragStart = { rootY ->
-                            val order = currentSubtasks.map { it.id }.toMutableList()
-                            val start = order.indexOf(item.id)
-                            if (start >= 0) {
-                                drag = SubtaskDrag(item.id, start, order, rootY)
-                                val title = currentSubtasks[start].title
-                                currentOnAnnounce(PlannerText.subtaskLifted(title, start + 1))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            // Outermost: the pure layout position, never a visual offset (M4). Recorded for the trailing
+                            // row too (it may become a subtask without moving); reads exclude it by id.
+                            .onPlaced { coordinates ->
+                                rowCoordinates[item.id] = coordinates
+                                val top = coordinates.positionInParent().y.roundToInt()
+                                if (placedTops[item.id] != top) placedTops[item.id] = top
                             }
-                        },
-                        onDrag = { rootY ->
-                            drag?.takeIf { it.id == item.id }?.let { d ->
-                                d.offset += rootY - d.fingerY
-                                d.fingerY = rootY
-                                settle(d)
-                            }
-                        },
-                        onDrop = {
-                            drag?.takeIf { it.id == item.id }?.let { d ->
-                                drag = null
-                                if (d.index != d.startIndex) announceMove(d.id, d.index + 1)
-                            }
-                        },
-                        onDragCancel = {
-                            drag?.takeIf { it.id == item.id }?.let { d ->
-                                drag = null
-                                // Restores this drag's starting order (AC-TA36).
-                                if (d.index != d.startIndex) currentOnMove(d.id, d.startIndex)
-                            }
-                        },
-                    )
+                            // The chain after onPlaced never changes shape (a row turning from trailing to subtask,
+                            // or being lifted, keeps the same nodes), so the recorded coordinates stay the live ones.
+                            // The neighbours slide aside; the dragged, settling and trailing rows do not.
+                            .animateSlotPlacement(active = sliding && !isTrailing && !isDragged && !isSettling)
+                            .zIndex(if (isDragged || isSettling) 1f else 0f),
+                    ) {
+                        if (isDragged) {
+                            // The landing slot's tint, under the lifted row, in the row's laid-out slot (where it lands).
+                            Box(
+                                Modifier.matchParentSize().drawBehind {
+                                    drawRoundRect(slotTint, cornerRadius = CornerRadius(8.dp.toPx()))
+                                },
+                            )
+                        }
+                        SubtaskRow(
+                            item = item,
+                            number = index + 1,
+                            isTrailing = isTrailing,
+                            isChecked = editor.isItemChecked(item.id),
+                            errorText = editor.subtaskError(item.id)?.let {
+                                PlannerText.inputErrorMessage(it, LocalWeekRangeFormat.current, LocalTaskDateFormat.current)
+                            },
+                            enabled = enabled,
+                            target = target.takeIf { item.id == focusId },
+                            fieldFocus = fieldFocus,
+                            removeFocus = removeFocus,
+                            removeTouchFocusable = focusRegistry.touchFocusableRemove == item.id,
+                            onRemoveFocusChanged = { focused -> focusRegistry.onRemoveFocusChanged(item.id, focused) },
+                            onNext = if (isTrailing || nextId == null) {
+                                null
+                            } else {
+                                { focusRegistry.fields[nextId]?.requestFocusSafely() }
+                            },
+                            onChange = { onSubtaskChange(item.id, it) },
+                            onRemove = { onRemoveSubtask(item.id) },
+                            moves = moves,
+                            reorderEnabled = canReorder && !isTrailing,
+                            isLifted = isDragged,
+                            isRaised = isDragged || isSettling,
+                            liftTranslation = {
+                                val p = preview
+                                when {
+                                    p != null && p.id == item.id -> liftTranslation(p)
+                                    settlingId == item.id -> slotOf(item.id)
+                                        ?.let { (settleTop - it.top) * settleProgress.value }
+                                        ?: 0f
+                                    else -> 0f
+                                }
+                            },
+                            onDragStart = { rootY ->
+                                val ids = currentSubtaskIds
+                                val start = ids.indexOf(item.id)
+                                val slot = slotOf(item.id)
+                                measureColumnInContent()
+                                val finger = fingerInColumn(rootY)
+                                // Not while a drop is still waiting for the draft (its moves are relative to the draft).
+                                if (preview == null && dropped == null && start >= 0 && slot != null && finger != null) {
+                                    settlingId = null
+                                    fingerRootY = rootY
+                                    liftRootY = rootY
+                                    autoScrollArmed = false
+                                    preview = ReorderPreview(
+                                        id = item.id,
+                                        startOrder = ids,
+                                        grabOffset = finger - slot.top,
+                                        fingerY = finger,
+                                        size = slot.size,
+                                    )
+                                    currentOnAnnounce(PlannerText.subtaskLifted(currentSubtasks[start].title, start + 1))
+                                }
+                            },
+                            onDrag = { rootY ->
+                                preview?.takeIf { it.id == item.id }?.let { p ->
+                                    fingerRootY = rootY
+                                    if (!autoScrollArmed && abs(rootY - liftRootY) >= with(density) { ReorderScrollArm.toPx() }) {
+                                        autoScrollArmed = true
+                                    }
+                                    updatePreview(p)
+                                }
+                            },
+                            onDrop = {
+                                preview?.takeIf { it.id == item.id }?.let { p ->
+                                    val target = p.dropTarget()
+                                    if (target != null) dropped = p.order
+                                    settle(p)
+                                    // Exactly one draft write, and only for a changed order (AC5.2).
+                                    if (target != null) {
+                                        currentOnMove(p.id, target)
+                                        announceMove(p.id, target + 1)
+                                    }
+                                }
+                            },
+                            // A second pointer, a cancelled pointer or disposal: the draft was never touched, so the start
+                            // order shows again and the row eases back into its slot (AC-TA36).
+                            onDragCancel = {
+                                preview?.takeIf { it.id == item.id }?.let { p -> settle(p) }
+                            },
+                        )
+                        if (isDragged) {
+                            // The landing slot's dashed border (2 dp, 8 dp corners) and its 3 dp primary insertion line
+                            // along the top edge, drawn above the lifted row so they stay visible however it covers them.
+                            Box(
+                                Modifier
+                                    .matchParentSize()
+                                    .testTag(PlannerTestTags.SUBTASK_DROP_SLOT)
+                                    .drawBehind {
+                                        val stroke = 2.dp.toPx()
+                                        drawRoundRect(
+                                            color = slotBorder,
+                                            topLeft = Offset(stroke / 2, stroke / 2),
+                                            size = size.copy(width = size.width - stroke, height = size.height - stroke),
+                                            cornerRadius = CornerRadius(8.dp.toPx()),
+                                            style = Stroke(
+                                                width = stroke,
+                                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
+                                            ),
+                                        )
+                                        drawRect(insertionLine, size = size.copy(height = 3.dp.toPx()))
+                                    },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -369,6 +604,9 @@ private val ReorderScrollEdge = 56.dp
 /** The fastest auto-scroll step per frame, reached at the viewport's edge. */
 private val ReorderScrollStep = 12.dp
 
+/** How far the finger must move after the lift before the edge auto-scroll may start (about the touch slop). */
+private val ReorderScrollArm = 8.dp
+
 /** The lifted handle's circle in the light theme (prototype flow 5, `#E0CDD8`). */
 private val HandleLiftedCircle = Color(0xFFE0CDD8)
 
@@ -378,23 +616,14 @@ private const val LiftPulseScale = 1.03f
 /** The lift pulse's length (prototype flow 5: 180 ms). */
 private const val LiftPulseMillis = 180
 
-/**
- * A subtask drag in progress: row [id], dragged from [startIndex]. [order] is the subtask order as the drag has made it
- * (ahead of the draft, which follows a frame later), [index] the row's place in it, [offset] how far (px) the lifted row
- * is drawn from its current slot and [fingerY] the finger's last y in the root.
- */
-internal class SubtaskDrag(
-    val id: ChecklistItemId,
-    val startIndex: Int,
-    val order: MutableList<ChecklistItemId>,
-    fingerY: Float,
-) {
-    var index: Int = startIndex
-    var offset: Float by mutableFloatStateOf(0f)
-
-    /** Observable, so the edge auto-scroll starts and stops as the finger enters and leaves an edge zone. */
-    var fingerY: Float by mutableFloatStateOf(fingerY)
+/** The rows column's last layout coordinates (not observable: read in callbacks only). */
+private class CoordinatesHolder {
+    var value: LayoutCoordinates? = null
 }
+
+/** The landing slot's tint and dashed border in the light theme (prototype `.dropslot`, as for categories). */
+private val SubtaskDropSlotTint = Color(0xFFF5EEF2)
+private val SubtaskDropSlotBorder = Color(0xFFB99AAB)
 
 /**
  * One compact inline subtask row (prototype `.subinput`, F2): a borderless single-line field at least 48 dp high with a
@@ -425,8 +654,9 @@ private fun SubtaskRow(
     onRemove: () -> Unit,
     moves: List<Pair<String, () -> Unit>>,
     reorderEnabled: Boolean,
-    dragged: SubtaskDrag?,
-    onMeasured: (Int) -> Unit,
+    isLifted: Boolean,
+    isRaised: Boolean,
+    liftTranslation: () -> Float,
     onDragStart: (Float) -> Unit,
     onDrag: (Float) -> Unit,
     onDrop: () -> Unit,
@@ -457,7 +687,6 @@ private fun SubtaskRow(
     }
     // The lift's scale pulse (post-v2 smoke fixes AC5.3, prototype flow 5): 1 to 1.03 and back over 180 ms.
     val pulse = remember { Animatable(1f) }
-    val isLifted = dragged != null
     LaunchedEffect(isLifted) {
         if (isLifted) {
             pulse.animateTo(LiftPulseScale, tween(LiftPulseMillis / 2))
@@ -466,12 +695,12 @@ private fun SubtaskRow(
             pulse.snapTo(1f)
         }
     }
-    // The lifted row (AC-TA30): drawn above its neighbours, raised, on the surface-variant colour, following the finger.
-    val lift = if (dragged != null) {
+    // The lifted and the settling row (AC-TA30): raised, on the surface-variant colour, under the finger or easing into
+    // its slot ([liftTranslation], read in the draw phase only). The caller draws it above its neighbours.
+    val lift = if (isRaised) {
         Modifier
-            .zIndex(1f)
             .graphicsLayer {
-                translationY = dragged.offset
+                translationY = liftTranslation()
                 scaleX = pulse.value
                 scaleY = pulse.value
                 shadowElevation = 6.dp.toPx()
@@ -485,7 +714,6 @@ private fun SubtaskRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .onSizeChanged { onMeasured(it.height) }
             .then(lift),
     ) {
         Row(
@@ -521,7 +749,7 @@ private fun SubtaskRow(
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                 cursorBrush = SolidColor(colors.primary),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                keyboardOptions = sentenceKeyboard(ImeAction.Next),
                 keyboardActions = if (onNext != null) KeyboardActions(onNext = { onNext() }) else KeyboardActions.Default,
                 interactionSource = interaction,
                 modifier = Modifier

@@ -4,12 +4,15 @@ import app.dayflow.testing.TestCategories
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasImeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
@@ -206,6 +209,20 @@ class SubtaskImeAcceptanceTest {
 
         row(3).assertIsFocused()
         removeButton("Eggs", 2).assertIsNotFocused()
+    }
+
+    // V2.1 keyboard capitalization (AC3.1): the subtask fields keep their Next action (sentence capitalization is a
+    // keyboard option without a semantics property; TextEntryKeyboardTest pins it).
+
+    @Test
+    fun everySubtaskFieldAndTheTrailingFieldKeepTheNextImeAction() {
+        openSubtasksMode()
+        row(1).performTextInput("Milk")
+        rule.waitForIdle()
+
+        row(1).assert(hasImeAction(ImeAction.Next))
+        row(2).assert(hasImeAction(ImeAction.Next))
+        rule.editorField("Title").assert(hasImeAction(ImeAction.Default) or hasImeAction(ImeAction.Unspecified))
     }
 
     @Test

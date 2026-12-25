@@ -731,6 +731,11 @@ private fun PlannerRoot(
                 onDismissDialog = categoriesViewModel::dismissDialog,
                 onMessageShown = categoriesViewModel::messageShown,
                 onAnnouncementMade = categoriesViewModel::announcementMade,
+                onRequestClose = categoriesViewModel::requestCloseEditor,
+                onConfirmDiscard = categoriesViewModel::confirmDiscard,
+                onKeepEditing = categoriesViewModel::keepEditing,
+                onDeleteEdited = categoriesViewModel::requestDeleteEdited,
+                onEditorBack = { categoriesViewModel.back() },
             )
             PlannerDestination.Backup -> if (backupViewModel != null) {
                 BackupScreen(

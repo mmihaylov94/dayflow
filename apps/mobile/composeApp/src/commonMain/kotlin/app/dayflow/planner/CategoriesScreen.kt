@@ -80,87 +80,27 @@ private val DropSlotTint = Color(0xFFF5EEF2)
 private val DropSlotBorder = Color(0xFFB99AAB)
 
 /**
- * One visible Categories row as the list measured it: category [id] at list [index], [top] its measured offset
- * (`LazyListItemInfo.offset`) and [size] its height, in px.
+ * One visible Categories row as the list measured it: category id at list index, top its measured offset
+ * (`LazyListItemInfo.offset`) and size its height, in px. The shared [MeasuredSlot] (V2.1, also used by subtasks).
  */
-internal data class MeasuredRow(val id: CategoryId, val index: Int, val top: Int, val size: Int)
+internal typealias MeasuredRow = MeasuredSlot<CategoryId>
 
 /**
- * A category drag in progress (post-v2 smoke fixes AC4.1 to AC4.4), independent of Compose layout so its rules are
- * testable. Positions are in the list's measured offset space (the space of `LazyListItemInfo.offset`, which stays put
- * while the list scrolls under a still finger).
- * - [order] is the observable preview order, keyed by id; the list shows it while the drag lasts. It starts as
- *   [startOrder].
- * - [fingerY] is the finger's position; [grabOffset] is where the finger held the row (its distance from the row's top)
- *   and [size] the row's height at the lift, so the row's centre is `fingerY - grabOffset + size / 2`.
- * - [update] moves [id] in [order] by [previewTargetIndex] over the measured rows, but only when they show the current
- *   [order] (a move waits for the list to lay out the previous one, so it never moves twice on stale positions).
- * - [translation] keeps the lifted row under the finger, within the viewport.
- * - [dropTarget] is the one move a drop writes, or null when the order is unchanged.
+ * A category drag in progress (post-v2 smoke fixes AC4.1 to AC4.4): the shared [ReorderPreview] keyed by category id,
+ * in the list's measured offset space (the space of `LazyListItemInfo.offset`, which stays put while the list scrolls
+ * under a still finger). Its update waits for the list to lay out the previous move, so it never moves twice on stale
+ * positions; a drop writes [ReorderPreview.dropTarget] once.
  */
-internal class CategoryReorder(
-    val id: CategoryId,
-    val startOrder: List<CategoryId>,
-    val grabOffset: Float,
-    fingerY: Float,
-    val size: Int,
-) {
-    /** The preview order (observable). */
-    var order: List<CategoryId> by mutableStateOf(startOrder)
-        private set
-
-    /** The finger's position (observable). */
-    var fingerY: Float by mutableFloatStateOf(fingerY)
-
-    /** The dragged row's place in [order]. */
-    val index: Int get() = order.indexOf(id)
-
-    /** The dragged row's centre now. */
-    val centerY: Float get() = fingerY - grabOffset + size / 2f
-
-    /** Whether [rows] were measured with the current [order] (each visible row's index matches its id). */
-    fun matches(rows: List<MeasuredRow>): Boolean =
-        rows.isNotEmpty() && rows.all { order.getOrNull(it.index) == it.id }
-
-    /** Updates the preview from [rows]; true when [order] changed. */
-    fun update(rows: List<MeasuredRow>): Boolean {
-        if (!matches(rows)) return false
-        val from = index
-        if (from < 0) return false
-        val to = previewTargetIndex(from, centerY, rows.map { SlotBounds(it.index, it.top, it.size) })
-        if (to == from) return false
-        order = order.toMutableList().apply {
-            removeAt(from)
-            add(to, id)
-        }
-        return true
-    }
-
-    /**
-     * The lifted row's translation from its laid-out slot at [slotTop]: the finger's travel keeps it under the finger
-     * (`fingerY - grabOffset - slotTop`), its top kept within [viewportStart] to [viewportEnd] minus its height so it
-     * stays visible.
-     */
-    fun translation(slotTop: Int, viewportStart: Int, viewportEnd: Int): Float {
-        val top = fingerY - grabOffset
-        val clamped = if (viewportEnd - viewportStart >= size) {
-            top.coerceIn(viewportStart.toFloat(), (viewportEnd - size).toFloat())
-        } else {
-            top
-        }
-        return clamped - slotTop
-    }
-
-    /** The index a drop moves [id] to, or null when the preview equals [startOrder] (no write). */
-    fun dropTarget(): Int? = if (order != startOrder) index else null
-}
+internal typealias CategoryReorder = ReorderPreview<CategoryId>
 
 /**
  * Categories (V2 section 3, AC-CS1 to AC-CS13), opened from Profile: the compact top bar with Back, then the ordered
  * catalog. Each row has its reorder handle ("Reorder {name}", 48 dp), the icon in the category's color, the name (up to
  * two lines) and the "Actions for {name}" menu with Edit, Move up, Move down and Delete, which are also the row's
  * accessibility actions. The round plus adds a category. Dialogs and snackbars come from [state]; moves and adds are
- * announced politely.
+ * announced politely. Add and Edit open the full-screen [CategoryEditorScreen] in place of the list while
+ * [CategoriesUiState.editor] is set (V2.1, D-187); the delete, last-category and "Discard changes?" dialogs show over
+ * whichever of the two is showing. System Back on the editor calls [onEditorBack] (the ViewModel's ordered back).
  *
  * Dragging a handle (post-v2 smoke fixes AC4) lifts the row right after the touch slop. It stays under the finger, the
  * other rows slide aside as its centre crosses their midpoints, a dashed landing slot with an insertion line
@@ -188,6 +128,11 @@ fun CategoriesScreen(
     onDismissDialog: () -> Unit,
     onMessageShown: (Long) -> Unit,
     onAnnouncementMade: (Long) -> Unit,
+    onRequestClose: () -> Unit = {},
+    onConfirmDiscard: () -> Unit = {},
+    onKeepEditing: () -> Unit = {},
+    onDeleteEdited: () -> Unit = {},
+    onEditorBack: () -> Unit = onRequestClose,
 ) {
     state.message?.let { message ->
         LaunchedEffect(message.id) {
@@ -195,7 +140,23 @@ fun CategoriesScreen(
             snackbarHostState.showSnackbar(message.text)
         }
     }
-    ListScreen(
+    val editor = state.editor
+    if (editor != null) {
+        CategoryEditorScreen(
+            editor = editor,
+            isDeleting = (state.dialog as? CategoryDialog.Delete)?.isDeleting == true,
+            snackbarHostState = snackbarHostState,
+            backHandler = backHandler,
+            onBack = onEditorBack,
+            onNameChange = onNameChange,
+            onSelectIcon = onSelectIcon,
+            onSelectColor = onSelectColor,
+            onSave = onSave,
+            onRequestClose = onRequestClose,
+            onDelete = onDeleteEdited,
+        )
+        if (editor.confirmingDiscard) CategoryDiscardDialog(onDiscard = onConfirmDiscard, onKeepEditing = onKeepEditing)
+    } else ListScreen(
         title = PlannerText.CATEGORIES,
         snackbarHostState = snackbarHostState,
         backHandler = backHandler,
@@ -228,14 +189,6 @@ fun CategoriesScreen(
 
     when (val dialog = state.dialog) {
         null -> Unit
-        is CategoryDialog.Edit -> CategoryEditDialog(
-            dialog = dialog,
-            onNameChange = onNameChange,
-            onSave = onSave,
-            onDismiss = onDismissDialog,
-            onSelectIcon = onSelectIcon,
-            onSelectColor = onSelectColor,
-        )
         CategoryDialog.LastCategory -> LastCategoryDialog(onDismissDialog)
         is CategoryDialog.Delete -> CategoryDeleteDialog(
             dialog = dialog,

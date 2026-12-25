@@ -126,7 +126,6 @@ object PlannerText {
     // Categories (V2 section 3, AC-CS1 to AC-CS13; the prototype's copy).
     const val CATEGORIES = "Categories"
     const val ADD_CATEGORY = "Add category"
-    const val NEW_CATEGORY = "New category"
     const val CATEGORY_NAME = "Name"
     const val CATEGORY_NAME_BLANK = "Enter a name."
     const val CATEGORY_NAME_TOO_LONG = "Use 40 characters or fewer."

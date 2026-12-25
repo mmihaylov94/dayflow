@@ -152,17 +152,17 @@ class CategoriesSearchIntegrationTest {
     )
 
     /**
-     * Renames category [id] to [name], or creates [name] when [id] is null, through the Categories dialog, and returns
+     * Renames category [id] to [name], or creates [name] when [id] is null, through the Categories editor, and returns
      * once the write is visible in the catalog. `startRename` does nothing until the view model's catalog has loaded,
-     * so the catalog is awaited first and the open Edit dialog is checked before typing; otherwise a late catalog under
-     * load skipped the rename while the dialog-closed wait passed at once.
+     * so the catalog is awaited first and the open Edit editor is checked before typing; otherwise a late catalog under
+     * load skipped the rename while the editor-closed wait passed at once.
      */
     private suspend fun Stack.saveCategory(id: CategoryId?, name: String) {
         catalog()
         onMain { if (id == null) manage.startCreate() else manage.startRename(id) }
-        awaitOn({ manage.uiState.dialog }) { it is CategoryDialog.Edit && it.id == id }
+        awaitOn({ manage.uiState.editor }) { it != null && it.id == id }
         onMain { manage.updateName(name); manage.save() }
-        awaitOn({ manage.uiState.dialog }) { it == null }
+        awaitOn({ manage.uiState.editor }) { it == null }
         awaitOn({ manage.uiState.categories }) { c -> c?.any { it.name == name && (id == null || it.id == id) } == true }
     }
 

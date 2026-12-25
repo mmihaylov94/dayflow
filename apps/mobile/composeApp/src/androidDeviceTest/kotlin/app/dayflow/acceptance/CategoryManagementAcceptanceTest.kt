@@ -35,7 +35,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -96,14 +98,29 @@ class CategoryManagementAcceptanceTest {
 
     private fun inDialog(text: String) = rule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
 
-    private fun nameField() = rule.onNode(hasAnyAncestor(isDialog()) and androidx.compose.ui.test.hasSetTextAction())
+    /** [text] on the full-screen category editor (V2.1, D-187), which replaced the Create/Edit dialog. */
+    private fun inEditor(text: String) = rule.onNode(hasText(text) and hasAnyAncestor(hasTestTag(PlannerTestTags.CATEGORY_EDITOR)))
+
+    private fun nameField() = rule.onNodeWithTag(PlannerTestTags.CATEGORY_NAME_FIELD)
 
     private fun choice(name: String) =
-        rule.onNode(isSelectable() and hasContentDescription(name) and hasAnyAncestor(isDialog()))
+        rule.onNode(isSelectable() and hasContentDescription(name) and hasAnyAncestor(hasTestTag(PlannerTestTags.CATEGORY_EDITOR)))
+
+    /** Scrolls the editor's one column to the choice named [name] and taps it. */
+    private fun pick(name: String) {
+        choice(name).performScrollTo().performClick()
+        rule.waitForIdle()
+    }
 
     private fun radios() = rule.onAllNodes(
-        isSelectable() and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton) and hasAnyAncestor(isDialog()),
+        isSelectable() and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton) and
+            hasAnyAncestor(hasTestTag(PlannerTestTags.CATEGORY_EDITOR)),
     )
+
+    private fun previewKeys(): Pair<String?, String?> {
+        val config = rule.onNodeWithTag(PlannerTestTags.CATEGORY_EDITOR_PREVIEW).fetchSemanticsNode().config
+        return config.getOrNull(CategoryIconKey) to config.getOrNull(CategoryColorKey)
+    }
 
     private fun assertChosen(icon: CategoryIcon?, color: CategoryColor?) {
         CategoryIcon.entries.forEach {
@@ -118,7 +135,7 @@ class CategoryManagementAcceptanceTest {
 
     private fun openEdit(id: CategoryId) {
         row(id).perform(CategoryText.EDIT)
-        inDialog(CategoryText.EDIT_CATEGORY).assertExists()
+        inEditor(CategoryText.EDIT_CATEGORY).assertExists()
     }
 
     /** The superseded menu label; a literal because the production constant is being removed. */
@@ -143,21 +160,21 @@ class CategoryManagementAcceptanceTest {
         openCategories()
         rule.onNodeWithContentDescription(PlannerText.ADD_CATEGORY).performClick()
         rule.waitForIdle()
-        inDialog(CategoryText.NEW_CATEGORY).assertExists()
+        inEditor(CategoryText.CREATE_CATEGORY).assertExists()
 
-        inDialog(PlannerText.CREATE).performClick()
+        inEditor(PlannerText.CREATE).performClick()
         rule.waitForIdle()
-        inDialog(PlannerText.CATEGORY_NAME_BLANK).assertExists()
+        inEditor(PlannerText.CATEGORY_NAME_BLANK).assertExists()
 
         nameField().performTextInput("fitness")
-        inDialog(PlannerText.CREATE).performClick()
+        inEditor(PlannerText.CREATE).performClick()
         rule.waitForIdle()
-        inDialog(PlannerText.categoryNameDuplicate("Fitness")).assertExists()
+        inEditor(PlannerText.categoryNameDuplicate("Fitness")).assertExists()
         captureScreen("categories-duplicate")
 
         nameField().performTextClearance()
         nameField().performTextInput("Garden")
-        inDialog(PlannerText.CREATE).performClick()
+        inEditor(PlannerText.CREATE).performClick()
         rule.waitForIdle()
 
         rule.onNodeWithTag(PlannerTestTags.CATEGORY_LIST).assertExists()
@@ -174,7 +191,7 @@ class CategoryManagementAcceptanceTest {
         nameField().performTextInput("x".repeat(41))
         rule.waitForIdle()
 
-        inDialog(PlannerText.CATEGORY_NAME_TOO_LONG).assertExists()
+        inEditor(PlannerText.CATEGORY_NAME_TOO_LONG).assertExists()
     }
 
     @Test
@@ -182,10 +199,10 @@ class CategoryManagementAcceptanceTest {
         openCategories()
 
         row(TestCategories.EVENTS.id).perform(CategoryText.EDIT)
-        inDialog(CategoryText.EDIT_CATEGORY).assertExists()
+        inEditor(CategoryText.EDIT_CATEGORY).assertExists()
         nameField().performTextClearance()
         nameField().performTextInput("Parties")
-        inDialog(PlannerText.SAVE).performClick()
+        inEditor(PlannerText.SAVE).performClick()
         rule.waitForIdle()
 
         assertEquals("Parties", categories.categories.single { it.id == TestCategories.EVENTS.id }.name)
@@ -293,7 +310,7 @@ class CategoryManagementAcceptanceTest {
     }
 
     @Test
-    fun theRowMenuItemIsEditAndOpensTheEditDialog() {
+    fun theRowMenuItemIsEditAndOpensTheEditEditor() {
         openCategories()
 
         rule.onNodeWithContentDescription(PlannerText.categoryActions(TestCategories.EVENTS.name)).performClick()
@@ -302,24 +319,26 @@ class CategoryManagementAcceptanceTest {
         rule.onNodeWithText(CategoryText.EDIT).performClick()
         rule.waitForIdle()
 
-        inDialog(CategoryText.EDIT_CATEGORY).assertExists()
-        captureScreen("categories-edit-dialog")
+        inEditor(CategoryText.EDIT_CATEGORY).assertExists()
+        captureScreen("categories-edit-editor")
     }
 
     @Test
-    fun theNewDialogOffersSevenIconsAndEightColorsDefaultingToLabelAndPlum() {
+    fun theCreateEditorOffersNinetySixIconsAndThirtyTwoColorsDefaultingToLabelAndPlum() {
         openCategories()
         rule.onNodeWithContentDescription(PlannerText.ADD_CATEGORY).performClick()
         rule.waitForIdle()
 
-        inDialog(CategoryText.NEW_CATEGORY).assertExists()
-        inDialog(CategoryText.ICON).assertExists()
-        inDialog(CategoryText.COLOR).assertExists()
+        inEditor(CategoryText.CREATE_CATEGORY).assertExists()
+        inEditor(CategoryText.ICON).assertExists()
+        inEditor(CategoryText.COLOR).assertExists()
+        // The editor's single column composes every choice, so the count holds however far it is scrolled.
         radios().assertCountEquals(CategoryIcon.entries.size + CategoryColor.entries.size)
-        assertEquals(7, CategoryIcon.entries.size)
-        assertEquals(8, CategoryColor.entries.size)
+        assertEquals(96, CategoryIcon.entries.size)
+        assertEquals(32, CategoryColor.entries.size)
         assertChosen(CategoryIcon.LABEL, CategoryColor.PLUM)
-        captureScreen("categories-new-dialog")
+        rule.onNodeWithTag(PlannerTestTags.categoryIconOption(CategoryIcon.PUBLIC.key)).performScrollTo().assertIsDisplayed()
+        captureScreen("categories-create-editor")
     }
 
     @Test
@@ -329,11 +348,11 @@ class CategoryManagementAcceptanceTest {
         rule.waitForIdle()
 
         nameField().performTextInput("Briefcase club")
-        choice(CategoryText.iconName(CategoryIcon.WORK)).performClick()
-        choice(CategoryText.colorName(CategoryColor.CORAL)).performClick()
+        pick(CategoryText.iconName(CategoryIcon.WORK))
+        pick(CategoryText.colorName(CategoryColor.CORAL))
         rule.waitForIdle()
         assertChosen(CategoryIcon.WORK, CategoryColor.CORAL)
-        inDialog(PlannerText.CREATE).performClick()
+        inEditor(PlannerText.CREATE).performClick()
         rule.waitForIdle()
 
         val created = categories.categories.last()
@@ -359,8 +378,8 @@ class CategoryManagementAcceptanceTest {
         openCategories()
 
         openEdit(tealLeaf.id)
-        choice(CategoryText.iconName(CategoryIcon.SHOPPING)).performClick()
-        inDialog(PlannerText.SAVE).performClick()
+        pick(CategoryText.iconName(CategoryIcon.SHOPPING))
+        inEditor(PlannerText.SAVE).performClick()
         rule.waitForIdle()
 
         val saved = categories.categories.single { it.id == tealLeaf.id }
@@ -377,8 +396,8 @@ class CategoryManagementAcceptanceTest {
         openCategories()
 
         openEdit(tealLeaf.id)
-        choice(CategoryText.colorName(CategoryColor.VIOLET)).performClick()
-        inDialog(PlannerText.SAVE).performClick()
+        pick(CategoryText.colorName(CategoryColor.VIOLET))
+        inEditor(PlannerText.SAVE).performClick()
         rule.waitForIdle()
 
         val saved = categories.categories.single { it.id == tealLeaf.id }
@@ -398,9 +417,12 @@ class CategoryManagementAcceptanceTest {
         openEdit(tealLeaf.id)
         nameField().performTextClearance()
         nameField().performTextInput("Changed")
-        choice(CategoryText.iconName(CategoryIcon.SPARKLE)).performClick()
-        choice(CategoryText.colorName(CategoryColor.AMBER)).performClick()
-        inDialog(PlannerText.CANCEL).performClick()
+        pick(CategoryText.iconName(CategoryIcon.SPARKLE))
+        pick(CategoryText.colorName(CategoryColor.AMBER))
+        inEditor(PlannerText.CANCEL).performClick()
+        rule.waitForIdle()
+        // A changed editor asks first (V2.1, D-187); Discard closes it.
+        inDialog(PlannerText.DISCARD).performClick()
         rule.waitForIdle()
 
         assertEquals(before, categories.categories, "the catalog is unchanged")
@@ -416,16 +438,16 @@ class CategoryManagementAcceptanceTest {
         openEdit(unknownColored.id)
         assertChosen(CategoryIcon.EVENT, null)
         // "None selected" is hidden from accessibility (as in the prototype); the unselected swatches and the help show it.
-        inDialog(CategoryText.UNKNOWN_COLOR_HELP).assertExists()
-        choice(CategoryText.iconName(CategoryIcon.FITNESS)).performClick()
-        inDialog(PlannerText.SAVE).performClick()
+        inEditor(CategoryText.UNKNOWN_COLOR_HELP).assertExists()
+        pick(CategoryText.iconName(CategoryIcon.FITNESS))
+        inEditor(PlannerText.SAVE).performClick()
         rule.waitForIdle()
 
         assertEquals("chartreuse", categories.categories.single { it.id == unknownColored.id }.colorKey, "kept")
 
         openEdit(unknownColored.id)
-        choice(CategoryText.colorName(CategoryColor.BLUE)).performClick()
-        inDialog(PlannerText.SAVE).performClick()
+        pick(CategoryText.colorName(CategoryColor.BLUE))
+        inEditor(PlannerText.SAVE).performClick()
         rule.waitForIdle()
 
         assertEquals(CategoryColor.BLUE.key, categories.categories.single { it.id == unknownColored.id }.colorKey, "replaced")
@@ -437,14 +459,88 @@ class CategoryManagementAcceptanceTest {
 
         openEdit(TestCategories.EVENTS.id)
         nameField().performTextClearance()
-        choice(CategoryText.iconName(CategoryIcon.SPARKLE)).performClick()
-        choice(CategoryText.colorName(CategoryColor.SLATE)).performClick()
-        inDialog(PlannerText.SAVE).performClick()
+        pick(CategoryText.iconName(CategoryIcon.SPARKLE))
+        pick(CategoryText.colorName(CategoryColor.SLATE))
+        inEditor(PlannerText.SAVE).performClick()
         rule.waitForIdle()
 
-        inDialog(PlannerText.CATEGORY_NAME_BLANK).assertExists()
+        inEditor(PlannerText.CATEGORY_NAME_BLANK).assertExists()
         assertChosen(CategoryIcon.SPARKLE, CategoryColor.SLATE)
         assertEquals(CategoryIcon.EVENT, categories.categories.single { it.id == TestCategories.EVENTS.id }.icon)
+    }
+
+    // V2.1 (D-187 to D-189): the full-screen editor's preview, discard question, Back and top-bar delete.
+
+    @Test
+    fun createWithV21KeysUpdatesThePreviewOnEachTapAndStoresThem() {
+        openCategories()
+        rule.onNodeWithContentDescription(PlannerText.ADD_CATEGORY).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(PlannerTestTags.EDITOR_DELETE).assertDoesNotExist()
+        assertEquals("label" to "plum", previewKeys())
+
+        nameField().performTextInput("Cooking")
+        pick(CategoryText.colorName(CategoryColor.MOCHA))
+        assertEquals("label" to "mocha", previewKeys())
+        pick(CategoryText.iconName(CategoryIcon.SOUP_KITCHEN))
+        assertEquals("soup_kitchen" to "mocha", previewKeys())
+        assertChosen(CategoryIcon.SOUP_KITCHEN, CategoryColor.MOCHA)
+        inEditor(PlannerText.CREATE).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithTag(PlannerTestTags.CATEGORY_LIST).assertExists()
+        val created = categories.categories.last()
+        assertEquals(Triple("Cooking", "soup_kitchen", "mocha"), Triple(created.name, created.iconKey, created.colorKey))
+    }
+
+    @Test
+    fun backOnAChangedEditorAsksToDiscardAndKeepEditingKeepsTheEdits() {
+        openCategories()
+        openEdit(TestCategories.EVENTS.id)
+        rule.onNodeWithContentDescription(PlannerText.BACK).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(PlannerTestTags.CATEGORY_LIST).assertExists()
+
+        openEdit(TestCategories.EVENTS.id)
+        pick(CategoryText.colorName(CategoryColor.ROSE))
+        rule.onNodeWithContentDescription(PlannerText.BACK).performClick()
+        rule.waitForIdle()
+        inDialog(PlannerText.DISCARD_TITLE).assertExists()
+        inDialog(PlannerText.KEEP_EDITING).performClick()
+        rule.waitForIdle()
+        assertChosen(CategoryIcon.EVENT, CategoryColor.ROSE)
+        rule.onNodeWithContentDescription(PlannerText.BACK).performClick()
+        rule.waitForIdle()
+        inDialog(PlannerText.DISCARD).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(PlannerTestTags.CATEGORY_LIST).assertExists()
+        assertTrue(categories.writes.isEmpty(), "nothing was written")
+    }
+
+    @Test
+    fun theEditorsTopBarDeleteRunsTheDeleteFlowOverTheEditor() {
+        fake.seed(testTask("used", category = TestCategories.SHOPPING, weekStart = week))
+        openCategories()
+        openEdit(TestCategories.SHOPPING.id)
+        nameField().performTextClearance()
+        nameField().performTextInput("Groceries")
+        rule.onNodeWithTag(PlannerTestTags.EDITOR_DELETE).assertContentDescriptionEquals(CategoryText.DELETE_CATEGORY).performClick()
+        rule.waitForIdle()
+        inDialog(PlannerText.deleteCategoryTitle(TestCategories.SHOPPING.name)).assertExists()
+        inDialog(PlannerText.CANCEL).performClick()
+        rule.waitForIdle()
+        assertEquals("Groceries", nameField().fetchSemanticsNode().config[SemanticsProperties.EditableText].text, "edits kept")
+
+        rule.onNodeWithTag(PlannerTestTags.EDITOR_DELETE).performClick()
+        rule.waitForIdle()
+        inDialog(TestCategories.RANDOM.name).performClick()
+        inDialog(PlannerText.MOVE_AND_DELETE).assertIsEnabled().performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithTag(PlannerTestTags.CATEGORY_LIST).assertExists()
+        rule.onNodeWithTag(PlannerTestTags.CATEGORY_EDITOR).assertDoesNotExist()
+        assertTrue(categories.categories.none { it.id == TestCategories.SHOPPING.id })
+        assertEquals(TestCategories.RANDOM.id, fake.tasks.single().categoryId)
     }
 
     // Post-v2 smoke fixes change 4 (AC4.1 to AC4.7, AC3.4): the held drag on the real pointer path, injected on the list.

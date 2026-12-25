@@ -78,6 +78,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -638,6 +639,7 @@ private fun GoalEditorScreen(
                     errorText = form.errorFor(GoalInputField.NAME)?.let(GoalsText::inputError),
                     enabled = enabled,
                     onValueChange = onNameChange,
+                    capitalization = KeyboardCapitalization.Sentences,
                     modifier = Modifier.takesFocusWhen(form.focus == GoalFormFocus.NAME && !form.confirmingDiscard, onFocusHandled),
                 )
                 Text(GoalsText.TYPE, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
@@ -761,6 +763,8 @@ private fun GoalTextField(
     onValueChange: (String) -> Unit,
     keyboard: KeyboardType = KeyboardType.Text,
     placeholder: String? = null,
+    // Sentences only for the natural-language Name (V2.1 AC3.1); Target, Unit and Current keep None.
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
     modifier: Modifier = Modifier,
 ) {
     OutlinedTextField(
@@ -772,7 +776,7 @@ private fun GoalTextField(
         supportingText = errorText?.let { { Text(it) } },
         singleLine = true,
         enabled = enabled,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        keyboardOptions = KeyboardOptions(capitalization = capitalization, keyboardType = keyboard),
         shape = RoundedCornerShape(8.dp),
         modifier = modifier.fillMaxWidth().semantics { if (errorText != null) error(errorText) },
     )

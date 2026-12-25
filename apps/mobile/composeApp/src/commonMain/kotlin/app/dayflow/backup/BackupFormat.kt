@@ -12,7 +12,7 @@ import kotlinx.datetime.LocalDate
  * - version 2 (the final format of v2 section 5, schema 13): `backup/v2`, [upgradeV2].
  * Both upgrades give every category Plum. Each version's digest and envelope counts are checked against its own
  * sections, with its own counts class (`BackupFileCountsV1`, `BackupFileCountsV2`, `BackupFileCounts`; none is shared),
- * before the upgrade. A version 3 `color` that is a string but not one of the eight keys is kept and renders as Plum; a
+ * before the upgrade. A version 3 `color` that is a string but not one of the 32 keys is kept and renders as Plum; a
  * missing or non-string `color` is invalid content.
  *
  * The rules:

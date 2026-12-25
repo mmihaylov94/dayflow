@@ -108,11 +108,14 @@ rebuilds them with the app's own key function.
   no section). The search keys are rebuilt on restore for every file (see "Derived columns" above), so an upgraded
   file needs no key. **A malformed version 2 or 3 file is never defaulted:** a missing section or key, a quoted number
   or an unknown key rejects the file; only a genuine version 1 or 2 file is upgraded.
-- **Category colors (D-152, AC3.10).** `color` is one of eight keys: `plum`, `blue`, `teal`, `green`, `amber`,
-  `coral`, `violet`, `slate` (exact, case-sensitive). A version 3 `color` that is missing, `null` or not a string is
-  rejected as invalid content in `categories`. A string that is not one of the eight keys is accepted and stored
-  unchanged; the app shows that category in Plum, the Edit dialog shows no swatch selected, and saving the dialog
-  without choosing a color keeps the stored key.
+- **Category colors (D-152, AC3.10; 32 keys by D-188).** `color` is one of 32 keys, listed in
+  [D-188](DECISIONS.md) (the original eight are `plum`, `blue`, `teal`, `green`, `amber`, `coral`, `violet`,
+  `slate`; exact, case-sensitive). A version 3 `color` that is missing, `null` or not a string is
+  rejected as invalid content in `categories`. A string that is not one of the known keys is accepted and stored
+  unchanged; the app shows that category in Plum, the Edit category editor shows no swatch selected, and saving the
+  editor without choosing a color keeps the stored key. `icon` is likewise an open string: the app has 96 icon
+  keys (D-189), and an unknown key is accepted, shown as Label and kept. The V2.1 vocabulary growth does not change
+  the format: version 3 stays current and the version 1 and 2 upgrades are unchanged.
 - **Validation rejects exactly what the app's read paths would fail on, and nothing more**, so any database the app
   can read restores and nothing restores that it cannot read. It reuses the app's own mapping functions. Checked:
   ids non-blank and unique per section; the database's own uniqueness rules ((series, occurrence date), one item per

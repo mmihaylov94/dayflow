@@ -43,6 +43,9 @@ object PlannerTestTags {
     /** The details page's "Subtask deleted" bar with Undo (AC-TA16). */
     const val SUBTASK_DELETED_UNDO = "subtaskDeletedUndo"
 
+    /** The editor's subtask drop slot shown while a subtask is dragged (V2.1, D-192). */
+    const val SUBTASK_DROP_SLOT = "subtaskDropSlot"
+
     /** The "Complete open subtasks too?" dialog (AC-TA37). */
     const val OPEN_SUBTASKS_DIALOG = "openSubtasksDialog"
 
@@ -93,6 +96,21 @@ object PlannerTestTags {
 
     /** The Delete dialog's "The items using this category changed" notice (F001). */
     const val CATEGORY_IMPACT_CHANGED = "categoryImpactChanged"
+
+    /** The full-screen Create category / Edit category editor (V2.1, D-187). */
+    const val CATEGORY_EDITOR = "categoryEditor"
+
+    /** The category editor's live preview; it carries [CategoryIconKey] and [CategoryColorKey] of what it shows. */
+    const val CATEGORY_EDITOR_PREVIEW = "categoryEditorPreview"
+
+    /** The category editor's Name field. */
+    const val CATEGORY_NAME_FIELD = "categoryNameField"
+
+    /** The category editor's swatch for the color with [key] ([app.dayflow.task.CategoryColor.key]). */
+    fun categoryColorSwatch(key: String) = "categoryColorSwatch:$key"
+
+    /** The category editor's choice for the icon with [key] ([app.dayflow.task.CategoryIcon.key]). */
+    fun categoryIconOption(key: String) = "categoryIconOption:$key"
 
     /** A task row's category line (icon and name), shown on the Backlog, the overview and search results (F001 F2). */
     fun taskRowCategory(id: app.dayflow.task.TaskId) = "taskRowCategory:${id.value}"

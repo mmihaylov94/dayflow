@@ -10,7 +10,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import app.dayflow.lists.ListKind
 import app.dayflow.lists.ListTextError
 import app.dayflow.planner.PlannerText
+import app.dayflow.planner.sentenceKeyboard
 
 /** The outlined fields' corners (DESIGN.md "Shape and controls"). */
 internal val ListFieldShape = RoundedCornerShape(8.dp)
@@ -226,7 +226,7 @@ private fun NameField(
         isError = message != null,
         supportingText = message?.let { { Text(it) } },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardOptions = sentenceKeyboard(ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
         shape = ListFieldShape,
         modifier = Modifier
