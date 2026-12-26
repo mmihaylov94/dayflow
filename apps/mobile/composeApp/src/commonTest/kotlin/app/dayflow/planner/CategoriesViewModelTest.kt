@@ -10,7 +10,9 @@ import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryUsage
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -27,22 +29,30 @@ class CategoriesViewModelTest {
 
     private fun TestScope.newViewModel() = CategoriesViewModel(categories, backgroundScope).also { runCurrent() }
 
+    private fun CategoriesViewModel.editor(): CategoryEditorState = assertNotNull(uiState.editor, "the editor is open")
+
+    /** Cancel on the editor, confirming "Discard changes?" when it asks. */
+    private fun CategoriesViewModel.cancelEditor() {
+        requestCloseEditor()
+        confirmDiscard()
+    }
+
     @Test
     fun createValidatesLocallyThenStores() = runTest {
         val vm = newViewModel()
         vm.startCreate()
 
         vm.save()
-        assertEquals(CategoryNameError.Blank, (vm.uiState.dialog as CategoryDialog.Edit).error)
+        assertEquals(CategoryNameError.Blank, vm.editor().error)
 
         vm.updateName("x".repeat(41))
-        assertEquals(CategoryNameError.TooLong, (vm.uiState.dialog as CategoryDialog.Edit).liveError(), "shown while typing")
+        assertEquals(CategoryNameError.TooLong, vm.editor().liveError(), "shown while typing")
 
         vm.updateName("Garden")
         vm.save()
         runCurrent()
 
-        assertNull(vm.uiState.dialog)
+        assertNull(vm.uiState.editor)
         assertEquals("Garden", categories.categories.last().name)
         assertEquals("Added Garden, position 7 of 7", vm.uiState.announcement?.text)
     }
@@ -56,12 +66,12 @@ class CategoriesViewModelTest {
         vm.save()
         runCurrent()
 
-        val error = assertIs<CategoryNameError.Duplicate>((vm.uiState.dialog as CategoryDialog.Edit).error)
+        val error = assertIs<CategoryNameError.Duplicate>(vm.editor().error)
         assertEquals("A category named “${TestCategories.WORK_TASKS.name}” already exists.", categoryNameErrorText(error))
     }
 
     @Test
-    fun aFailedSaveKeepsTheDialogWithTheFailure() = runTest {
+    fun aFailedSaveKeepsTheEditorWithTheFailure() = runTest {
         val vm = newViewModel()
         categories.writeFailures += IllegalStateException("disk")
         vm.startRename(TestCategories.EVENTS.id)
@@ -70,7 +80,7 @@ class CategoriesViewModelTest {
         vm.save()
         runCurrent()
 
-        assertEquals(CategoryNameError.SaveFailed, (vm.uiState.dialog as CategoryDialog.Edit).error)
+        assertEquals(CategoryNameError.SaveFailed, vm.editor().error)
     }
 
     // Post-v2 smoke fixes: Create and Edit with icon and color (AC3.1 to AC3.3, AC3.10).
@@ -79,7 +89,7 @@ class CategoriesViewModelTest {
     fun createDefaultsToLabelAndPlumAndStoresTheChosenIconAndColor() = runTest {
         val vm = newViewModel()
         vm.startCreate()
-        val fresh = vm.uiState.dialog as CategoryDialog.Edit
+        val fresh = vm.editor()
         assertEquals(CategoryIcon.LABEL to CategoryColor.PLUM, fresh.icon to fresh.color)
 
         vm.updateName("Garden")
@@ -88,7 +98,7 @@ class CategoriesViewModelTest {
         vm.save()
         runCurrent()
 
-        assertNull(vm.uiState.dialog)
+        assertNull(vm.uiState.editor)
         val stored = categories.categories.last()
         assertEquals(Triple("Garden", CategoryIcon.ECO, "green"), Triple(stored.name, stored.icon, stored.colorKey))
         assertEquals(listOf("create ${stored.id} Garden"), categories.writes, "one write")
@@ -98,14 +108,14 @@ class CategoriesViewModelTest {
     fun editPreselectsTheSavedValuesAndIconOnlyAndColorOnlyEditsSaveOnASeededCategory() = runTest {
         val vm = newViewModel()
         vm.startRename(TestCategories.FITNESS.id)
-        val opened = vm.uiState.dialog as CategoryDialog.Edit
+        val opened = vm.editor()
         assertEquals(CategoryIcon.FITNESS to CategoryColor.PLUM, opened.icon to opened.color)
         assertEquals(CategoryIcon.FITNESS.key to "plum", opened.initialIconKey to opened.initialColorKey)
 
         vm.selectIcon(CategoryIcon.SPARKLE)
         vm.save()
         runCurrent()
-        assertNull(vm.uiState.dialog)
+        assertNull(vm.uiState.editor)
         assertEquals("Saved Fitness", vm.uiState.announcement?.text)
         assertEquals(CategoryIcon.SPARKLE, categories.categories.single { it.id == TestCategories.FITNESS.id }.icon)
 
@@ -133,7 +143,7 @@ class CategoriesViewModelTest {
         vm.save()
         runCurrent()
 
-        assertNull(vm.uiState.dialog)
+        assertNull(vm.uiState.editor)
         assertNull(vm.uiState.announcement)
         assertEquals(before, categories.categories)
     }
@@ -144,7 +154,7 @@ class CategoriesViewModelTest {
         val vm = newViewModel()
 
         vm.startRename(TestCategories.EVENTS.id)
-        val opened = vm.uiState.dialog as CategoryDialog.Edit
+        val opened = vm.editor()
         assertNull(opened.color, "no swatch is selected")
         assertEquals(CategoryColor.PLUM, opened.shownColor, "it previews as Plum")
         assertEquals("magenta", opened.initialColorKey)
@@ -175,14 +185,14 @@ class CategoriesViewModelTest {
         val before = categories.categories
 
         vm.startRename(events)
-        val opened = vm.uiState.dialog as CategoryDialog.Edit
+        val opened = vm.editor()
         assertNull(opened.icon, "no icon is selected")
         assertEquals(CategoryIcon.LABEL, opened.shownIcon, "it previews as Label")
         assertEquals("sparkles", opened.initialIconKey)
 
         vm.save()
         runCurrent()
-        assertNull(vm.uiState.dialog)
+        assertNull(vm.uiState.editor)
         assertNull(vm.uiState.announcement, "an untouched save is Unchanged and announces nothing")
         assertEquals(before, categories.categories)
         assertEquals(listOf("update events Events - plum"), categories.writes, "no icon is sent")
@@ -215,18 +225,18 @@ class CategoriesViewModelTest {
         vm.save()
         runCurrent()
 
-        val kept = vm.uiState.dialog as CategoryDialog.Edit
+        val kept = vm.editor()
         assertEquals(CategoryNameError.SaveFailed, kept.error)
         assertEquals(Triple("Groceries", CategoryIcon.LABEL, CategoryColor.AMBER), Triple(kept.name, kept.icon, kept.color))
         assertEquals(TestCategories.SHOPPING, categories.categories.single { it.id == TestCategories.SHOPPING.id })
 
         val writes = categories.writes.size
-        vm.dismissDialog()
+        vm.cancelEditor()
         vm.startRename(TestCategories.SHOPPING.id)
         vm.selectColor(CategoryColor.BLUE)
-        vm.dismissDialog()
+        vm.cancelEditor()
         runCurrent()
-        assertNull(vm.uiState.dialog)
+        assertNull(vm.uiState.editor)
         assertEquals(writes, categories.writes.size, "Cancel writes nothing")
         assertEquals(TestCategories.SHOPPING, categories.categories.single { it.id == TestCategories.SHOPPING.id })
     }
@@ -243,7 +253,7 @@ class CategoriesViewModelTest {
 
         vm.selectIcon(CategoryIcon.EVENT)
         vm.selectColor(CategoryColor.BLUE)
-        val saving = vm.uiState.dialog as CategoryDialog.Edit
+        val saving = vm.editor()
         assertEquals(CategoryIcon.WORK to CategoryColor.SLATE, saving.icon to saving.color)
 
         gate.complete(Unit)
@@ -321,6 +331,152 @@ class CategoriesViewModelTest {
             "Deleted ${TestCategories.SHOPPING.name}. Moved 2 tasks to ${TestCategories.RANDOM.name}.",
             vm.uiState.message?.text,
         )
+    }
+
+    // V2.1 (D-187): the full-screen editor's state, discard question, ordered Back and delete from its top bar.
+
+    @Test
+    fun theEditorOpensForCreateAndEditAndAnUnchangedEditorClosesAtOnce() = runTest {
+        val vm = newViewModel()
+        vm.startCreate()
+        val create = vm.editor()
+        assertNull(create.id)
+        assertFalse(create.isChanged, "a fresh Create editor is unchanged")
+        vm.requestCloseEditor()
+        assertNull(vm.uiState.editor, "Cancel on an unchanged editor closes it at once")
+
+        vm.startRename(TestCategories.FITNESS.id)
+        assertEquals(TestCategories.FITNESS.id, vm.editor().id)
+        vm.selectColor(CategoryColor.CORAL)
+        assertTrue(vm.editor().isChanged)
+        vm.selectColor(CategoryColor.PLUM)
+        assertFalse(vm.editor().isChanged, "a change put back is unchanged")
+        assertTrue(vm.back(), "Back closes the unchanged editor")
+        assertNull(vm.uiState.editor)
+        assertFalse(vm.back(), "nothing is open, so the caller leaves Categories")
+        assertEquals(emptyList(), categories.writes)
+    }
+
+    @Test
+    fun aChangedEditorAsksToDiscardAndKeepEditingKeepsEveryValue() = runTest {
+        val vm = newViewModel()
+        vm.startRename(TestCategories.SHOPPING.id)
+        vm.updateName("Groceries")
+        vm.selectIcon(CategoryIcon.SOUP_KITCHEN)
+        vm.selectColor(CategoryColor.MOCHA)
+
+        vm.requestCloseEditor()
+        assertTrue(vm.editor().confirmingDiscard)
+        vm.updateName("Ignored while the question shows")
+        vm.keepEditing()
+        val kept = vm.editor()
+        assertFalse(kept.confirmingDiscard)
+        assertEquals(Triple("Groceries", CategoryIcon.SOUP_KITCHEN, CategoryColor.MOCHA), Triple(kept.name, kept.icon, kept.color))
+
+        // System Back: the question first (as Keep editing), then the editor asks again.
+        assertTrue(vm.back())
+        assertTrue(vm.editor().confirmingDiscard)
+        assertTrue(vm.back())
+        assertFalse(vm.editor().confirmingDiscard)
+        vm.requestCloseEditor()
+        vm.confirmDiscard()
+        assertNull(vm.uiState.editor)
+        assertEquals(emptyList(), categories.writes, "Discard writes nothing")
+        assertEquals(TestCategories.SHOPPING, categories.categories.single { it.id == TestCategories.SHOPPING.id })
+    }
+
+    @Test
+    fun aCategoryCreatedWithV21KeysStoresThemAndAnUntouchedEditKeepsThem() = runTest {
+        val vm = newViewModel()
+        vm.startCreate()
+        vm.updateName("Cooking")
+        vm.selectIcon(CategoryIcon.SOUP_KITCHEN)
+        vm.selectColor(CategoryColor.MOCHA)
+        vm.save()
+        runCurrent()
+        val created = categories.categories.last()
+        assertEquals("soup_kitchen" to "mocha", created.iconKey to created.colorKey)
+
+        vm.startRename(created.id)
+        val opened = vm.editor()
+        assertEquals(CategoryIcon.SOUP_KITCHEN to CategoryColor.MOCHA, opened.icon to opened.color)
+        vm.save()
+        runCurrent()
+        assertNull(vm.uiState.editor)
+        val after = categories.categories.single { it.id == created.id }
+        assertEquals("soup_kitchen" to "mocha", after.iconKey to after.colorKey)
+    }
+
+    @Test
+    fun deletingFromTheEditorRunsTheDeleteFlowAndClosesTheEditor() = runTest {
+        val vm = newViewModel()
+        vm.startCreate()
+        vm.requestDeleteEdited()
+        runCurrent()
+        assertNull(vm.uiState.dialog, "Create has no delete")
+
+        vm.startRename(TestCategories.EVENTS.id)
+        vm.updateName("Parties")
+        vm.requestDeleteEdited()
+        runCurrent()
+        assertIs<CategoryDialog.Delete>(vm.uiState.dialog)
+        vm.updateName("Ignored under the dialog")
+        // Back closes the dialog first and keeps the edits.
+        assertTrue(vm.back())
+        assertNull(vm.uiState.dialog)
+        assertEquals("Parties", vm.editor().name)
+
+        vm.requestDeleteEdited()
+        runCurrent()
+        vm.confirmDelete()
+        runCurrent()
+        assertNull(vm.uiState.dialog)
+        assertNull(vm.uiState.editor, "a successful delete of the edited category closes the editor")
+        assertEquals("Deleted ${TestCategories.EVENTS.name}.", vm.uiState.message?.text)
+        assertTrue(categories.categories.none { it.id == TestCategories.EVENTS.id })
+    }
+
+    @Test
+    fun deletingAUsedCategoryFromTheEditorNeedsAReplacementAndCancelKeepsTheEditor() = runTest {
+        tasks.seed(testTask("a", category = TestCategories.SHOPPING, weekStart = null))
+        val vm = newViewModel()
+        vm.startRename(TestCategories.SHOPPING.id)
+        vm.selectColor(CategoryColor.ROSE)
+        vm.requestDeleteEdited()
+        runCurrent()
+        assertTrue(assertIs<CategoryDialog.Delete>(vm.uiState.dialog).usage.isUsed)
+        vm.dismissDialog()
+        assertEquals(CategoryColor.ROSE, vm.editor().color, "Cancel returns to the editor with its edits")
+
+        vm.requestDeleteEdited()
+        runCurrent()
+        vm.selectReplacement(TestCategories.RANDOM.id)
+        vm.confirmDelete()
+        runCurrent()
+        assertNull(vm.uiState.editor)
+        assertTrue(tasks.tasks.all { it.categoryId == TestCategories.RANDOM.id })
+    }
+
+    @Test
+    fun deletingTheLastCategoryFromTheEditorShowsLastCategoryOverIt() = runTest {
+        categories.setCategories(listOf(TestCategories.WORK_TASKS))
+        val vm = newViewModel()
+        vm.startRename(TestCategories.WORK_TASKS.id)
+        vm.requestDeleteEdited()
+        assertEquals(CategoryDialog.LastCategory, vm.uiState.dialog)
+        assertTrue(vm.back())
+        assertNull(vm.uiState.dialog)
+        assertEquals(TestCategories.WORK_TASKS.id, vm.editor().id, "the editor stays open")
+    }
+
+    @Test
+    fun theEditorClosesWhenItsCategoryIsDeletedElsewhere() = runTest {
+        val vm = newViewModel()
+        vm.startRename(TestCategories.EVENTS.id)
+        categories.setCategories(TestCategories.all.filter { it.id != TestCategories.EVENTS.id })
+        runCurrent()
+        assertNull(vm.uiState.editor)
+        assertEquals(PlannerText.CATEGORY_GONE_SHORT, vm.uiState.message?.text)
     }
 
     @Test

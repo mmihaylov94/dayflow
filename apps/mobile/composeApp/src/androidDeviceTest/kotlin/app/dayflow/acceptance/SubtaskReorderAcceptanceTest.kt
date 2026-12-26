@@ -1,6 +1,7 @@
 package app.dayflow.acceptance
 
 import app.dayflow.testing.TestCategories
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -28,6 +29,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
 import app.dayflow.planner.ReorderLifted
+import app.dayflow.planner.WeeklyPlannerViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.CreationExtras
+import kotlin.reflect.KClass
 import app.dayflow.task.Category
 import app.dayflow.testing.FakeTaskOperations
 import kotlin.test.assertEquals
@@ -459,6 +465,221 @@ class SubtaskReorderAcceptanceTest {
         rule.onNodeWithText(PlannerText.UNDO).performClick()
         rule.waitForIdle()
         assertEquals(listOf("Bravo", "Charlie", "Alpha"), order(), "Undo puts the removed row back after a held drag")
+    }
+
+    // V2.1 subtask reorder (AC5.1 to AC5.3): the preview model, one draft write per changed drop.
+
+    private fun dropSlotShown() =
+        rule.onAllNodes(hasTestTag(PlannerTestTags.SUBTASK_DROP_SLOT)).fetchSemanticsNodes().isNotEmpty()
+
+    /** Lifts the row titled [title] and moves it [dyPx] without lifting the finger. */
+    private fun holdAndMove(title: String, dyPx: Float) {
+        handleOf(title).performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + LIFT_MARGIN_MS)
+            moveBy(Offset(0f, 1f))
+        }
+        rule.waitUntil(5_000) { isLiftedRow(title) }
+        handleOf(title).performTouchInput { repeat(12) { moveBy(Offset(0f, dyPx / 12)) } }
+        rule.waitForIdle()
+    }
+
+    private fun release(title: String) {
+        handleOf(title).performTouchInput { up() }
+        rule.waitForIdle()
+    }
+
+    /**
+     * Records every change of the editor's draft subtask order (the ViewModel's `editor.fields.subtasks`, which
+     * `moveSubtask` writes) from now on, by observing each applied global snapshot. [writes] counts the changes it sees:
+     * every write still visible when the assertions check (0 mid-drag, 1 after a changed drop, 0 after a cancel or a
+     * no-op drop). A write and its revert applied within one frame could count as 0. Close it at the end of the test.
+     */
+    private inner class DraftOrderWrites : AutoCloseable {
+        private val viewModel = ViewModelProvider.create(
+            rule.activity,
+            object : ViewModelProvider.Factory {
+                override fun <T : ViewModel> create(modelClass: KClass<T>, extras: CreationExtras): T =
+                    error("the app's WeeklyPlannerViewModel exists already")
+            },
+        )[WeeklyPlannerViewModel::class]
+
+        private fun draftOrder() = viewModel.uiState.editor?.fields?.subtasks?.map { it.title }
+
+        private val seen = mutableListOf<List<String>?>(rule.runOnIdle { draftOrder() })
+
+        private val handle = Snapshot.registerApplyObserver { _, _ ->
+            val now = draftOrder()
+            if (now != seen.last()) seen += now
+        }
+
+        val writes: Int get() = rule.runOnIdle { seen.size - 1 }
+
+        val last: List<String>? get() = rule.runOnIdle { seen.last() }
+
+        override fun close() = handle.dispose()
+    }
+
+    @Test
+    fun theDraftIsUnchangedDuringTheDragAndChangesOnceOnTheDrop() {
+        openWith("Alpha", "Bravo", "Charlie")
+        val distance = rowHeightPx() * 2.2f
+        val draft = DraftOrderWrites()
+
+        holdAndMove("Alpha", distance)
+
+        assertEquals(0, draft.writes, "no draft write while the row is dragged")
+        assertTrue(dropSlotShown(), "the landing slot shows while the row is lifted")
+        // Move up and Move down follow the draft order (the ViewModel's): Alpha is still first there.
+        assertEquals(listOf(PlannerText.MOVE_DOWN), actionLabels(handleOf("Alpha")), "the draft is unchanged mid-drag")
+        assertEquals(listOf(PlannerText.MOVE_UP, PlannerText.MOVE_DOWN), actionLabels(handleOf("Bravo")))
+        assertEquals(listOf(PlannerText.MOVE_UP), actionLabels(handleOf("Charlie")), "Charlie is still last in the draft")
+
+        release("Alpha")
+
+        assertEquals(listOf("Bravo", "Charlie", "Alpha"), order())
+        assertEquals(listOf(PlannerText.MOVE_UP), actionLabels(handleOf("Alpha")), "the drop wrote the draft")
+        assertTrue(!dropSlotShown(), "no landing slot after the drop")
+        rule.waitUntil(5_000) { announced(PlannerText.subtaskMoved("Alpha", 3, 3)) }
+        assertEquals(1, draft.writes, "exactly one draft write for the changed drop")
+        assertEquals(listOf("Bravo", "Charlie", "Alpha"), draft.last)
+        draft.close()
+    }
+
+    @Test
+    fun aDropBackAtTheStartWritesNothing() {
+        openWith("Alpha", "Bravo", "Charlie")
+        val row = rowHeightPx()
+        val draft = DraftOrderWrites()
+
+        // Past Bravo's midpoint and back, away from the edge zones (the keyboard is open, so the bottom edge is near).
+        holdAndMove("Alpha", row * 1.2f)
+        // A little past the start point: the dragged row's own height is the hysteresis, so exactly back would stay.
+        handleOf("Alpha").performTouchInput { repeat(12) { moveBy(Offset(0f, -row * 1.4f / 12)) } }
+        rule.waitForIdle()
+        release("Alpha")
+
+        assertEquals(listOf("Alpha", "Bravo", "Charlie"), order())
+        assertEquals(listOf(PlannerText.MOVE_DOWN), actionLabels(handle(0)))
+        assertTrue(!announced(PlannerText.subtaskMoved("Alpha", 1, 3)), "a no-op drop announces no move")
+        assertEquals(0, draft.writes, "a no-op drop writes nothing, not even a move and its revert")
+        draft.close()
+    }
+
+    @Test
+    fun aCancelledDragWritesNothingEvenAfterCrossingRows() {
+        openWith("Alpha", "Bravo", "Charlie", "Delta")
+        val draft = DraftOrderWrites()
+
+        holdAndMove("Alpha", rowHeightPx() * 2.5f)
+        assertEquals(0, draft.writes, "no draft write while the row is dragged")
+        assertEquals(listOf(PlannerText.MOVE_DOWN), actionLabels(handleOf("Alpha")))
+        handleOf("Alpha").performTouchInput {
+            down(1, center + Offset(0f, 60f))
+            advanceEventTime(100)
+            up(1)
+            up(0)
+        }
+        rule.waitForIdle()
+
+        assertEquals(listOf("Alpha", "Bravo", "Charlie", "Delta"), order())
+        assertEquals(listOf(PlannerText.MOVE_DOWN), actionLabels(handle(0)))
+        assertEquals(0, draft.writes, "a cancelled drag writes nothing, not even a move and its revert")
+        draft.close()
+    }
+
+    @Test
+    fun theLastRowMovesToTheFirstPosition() {
+        openWith("Alpha", "Bravo", "Charlie")
+
+        dragHandle(2, -rowHeightPx() * 2.4f)
+
+        assertEquals(listOf("Charlie", "Alpha", "Bravo"), order())
+    }
+
+    @Test
+    fun oneDragCrossesSeveralNeighboursBothWays() {
+        openWith("A1", "B2", "C3", "D4", "E5")
+        val row = rowHeightPx()
+
+        dragHandle(1, row * 3.2f)
+        assertEquals(listOf("A1", "C3", "D4", "E5", "B2"), order())
+
+        dragHandle(3, -row * 3.2f)
+        assertEquals(listOf("E5", "A1", "C3", "D4", "B2"), order())
+    }
+
+    @Test
+    fun unsavedTextAndFocusSurviveAHeldDragAndTheTrailingRowStaysLast() {
+        openWith("Alpha", "Bravo", "Charlie")
+        val bravo = rule.onNode(SemanticsMatcher("Bravo field") {
+            it.config.getOrNull(SemanticsProperties.EditableText)?.text == "Bravo"
+        })
+        bravo.performClick()
+        bravo.performTextInput(" and more")
+        rule.waitForIdle()
+
+        dragHandle(1, -rowHeightPx() * 1.4f)
+
+        assertEquals(listOf("Bravo and more", "Alpha", "Charlie"), order())
+        val fields = rule.onAllNodes(isSubtaskField()).fetchSemanticsNodes()
+        assertEquals("", fields.last().config[SemanticsProperties.EditableText].text, "the trailing row is still last")
+        assertEquals(PlannerText.subtaskLabel(4), fields.last().config[SemanticsProperties.HintText])
+        rule.onNode(SemanticsMatcher("Bravo field") {
+            it.config.getOrNull(SemanticsProperties.EditableText)?.text == "Bravo and more"
+        }).assertIsFocused()
+    }
+
+    @Test
+    fun aTallRowWithAnErrorIsPassedByItsOwnMidpoint() {
+        val long = "B".repeat(app.dayflow.task.TASK_TITLE_MAX_CODE_POINTS + 1)
+        openWith("Alpha", long, "Charlie")
+        val row = rowHeightPx()
+        rule.onNodeWithText(PlannerText.SAVE).performClick()
+        rule.waitForIdle()
+        // The too-long subtask shows its error under the field, so its row is taller than the others.
+        val alphaY = handleOf("Alpha").windowBounds().center.y
+        val charlieY = handleOf("Charlie").windowBounds().center.y
+        assertTrue(charlieY - alphaY > row * 2.2f, "the middle row is taller ($alphaY, $charlieY, $row)")
+
+        dragHandle(0, charlieY - alphaY + row * 0.2f)
+
+        assertEquals(listOf(long, "Charlie", "Alpha"), order())
+    }
+
+    @Test
+    fun aCompletedSubtaskMovesWithItsTickAndTheOrderSurvivesSaveAndReopen() {
+        fake = FakeTaskOperations().apply {
+            seedChecklistTask(
+                app.dayflow.testing.testTask("pack", title = "Pack bag", category = TestCategories.WORK_TASKS, weekStart = currentWeek()),
+                listOf(
+                    app.dayflow.testing.testChecklistItem("x1", "Passport", checkedAt = kotlin.time.Instant.parse("2026-12-08T10:00:00Z")),
+                    app.dayflow.testing.testChecklistItem("x2", "Charger", position = 1),
+                    app.dayflow.testing.testChecklistItem("x3", "Socks", position = 2),
+                ),
+            )
+        }
+        rule.startApp(fake)
+        rule.waitForIdle()
+        rule.openEditorFromRow("Pack bag")
+        rule.onNode(SemanticsMatcher("Passport field") {
+            it.config.getOrNull(SemanticsProperties.EditableText)?.text == "Passport"
+        }).performScrollTo()
+        assertEquals(listOf("Passport", "Charger", "Socks"), order())
+
+        dragHandle(0, rowHeightPx() * 2.2f)
+        assertEquals(listOf("Charger", "Socks", "Passport"), order())
+
+        rule.onNodeWithText(PlannerText.SAVE).performClick()
+        rule.waitForIdle()
+        rule.awaitNoText(PlannerText.SAVE)
+        val items = rule.onFake(fake) { checklistOf(app.dayflow.task.TaskId("pack")) }
+        assertEquals(listOf("x2", "x3", "x1"), items.map { it.id.value }, "ids kept, one move")
+        assertTrue(items.single { it.id.value == "x1" }.checkedAt != null, "the tick moved with the subtask")
+        assertTrue(items.filter { it.id.value != "x1" }.all { it.checkedAt == null })
+
+        rule.openEditorFromRow("Pack bag")
+        assertEquals(listOf("Charger", "Socks", "Passport"), order(), "the reopened editor shows the saved order")
     }
 }
 

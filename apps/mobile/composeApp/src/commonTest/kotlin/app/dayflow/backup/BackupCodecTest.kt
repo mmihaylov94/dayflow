@@ -319,6 +319,19 @@ class BackupCodecTest {
         assertIs<BackupValidation.Valid>(validateBackup(decoded.snapshot))
     }
 
+    /** V2.1 (D-188, D-189): icon and color keys added in V2.1 are plain strings that round-trip and validate as is. */
+    @Test
+    fun iconAndColorKeysAddedInV21RoundTripAndValidate() {
+        val snapshot = populatedSnapshot().let { s ->
+            s.copy(categories = s.categories.map { if (it.id == "user-1") it.copy(icon = "soup_kitchen", color = "mocha") else it })
+        }
+        val decoded = assertIs<BackupDecodeResult.Decoded>(decode(BackupCodec.encode(snapshot, testMetadata, FakeDigest)))
+        assertEquals(snapshot, decoded.snapshot)
+        val row = decoded.snapshot.categories.single { it.id == "user-1" }
+        assertEquals("soup_kitchen" to "mocha", row.icon to row.color)
+        assertIs<BackupValidation.Valid>(validateBackup(decoded.snapshot))
+    }
+
     @Test
     fun aPayloadThatIsNotJsonIsCorrupt() {
         val envelope = envelopeOf(file)

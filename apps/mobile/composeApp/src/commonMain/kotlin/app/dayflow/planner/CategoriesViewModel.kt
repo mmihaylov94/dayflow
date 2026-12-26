@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlin.coroutines.EmptyCoroutineContext
 import app.dayflow.data.DataEpoch
 
-/** A name error in the create or rename dialog (AC-CS3, AC-CS4). */
+/** A name error in the Create or Edit category editor (AC-CS3, AC-CS4). */
 sealed interface CategoryNameError {
     /** "Enter a name." (on Save). */
     data object Blank : CategoryNameError
@@ -42,33 +42,45 @@ sealed interface CategoryNameError {
     data object SaveFailed : CategoryNameError
 }
 
-/** The dialog open over Categories, if any. */
-sealed interface CategoryDialog {
+/**
+ * The full-screen Create or Edit category editor (V2.1, D-187), held here so it survives rotation: Create ([id] null,
+ * "Create category", Label and Plum) or Edit ("Edit category", the saved values preselected). [icon] and [color] are the
+ * current choices; [color] is null while the stored key ([initialColorKey]) is not in the vocabulary and no swatch has
+ * been picked, so no swatch shows as selected, the preview renders Plum and Save keeps the stored key (AC3.10). [icon]
+ * follows the same rule for an unknown stored icon key ([initialIconKey]): null until an icon is picked, the preview
+ * renders Label, and Save keeps the stored key (repair R1 M1). [initialName], [initialIconKey] and [initialColorKey] are
+ * what the editor opened with. [confirmingDiscard] shows "Discard changes?" over the editor.
+ */
+data class CategoryEditorState(
+    val id: CategoryId?,
+    val name: String,
+    val icon: CategoryIcon? = CategoryIcon.DEFAULT,
+    val color: CategoryColor? = CategoryColor.DEFAULT,
+    val initialName: String = name,
+    val initialIconKey: String = icon?.key ?: CategoryIcon.DEFAULT.key,
+    val initialColorKey: String = color?.key ?: CategoryColor.DEFAULT.key,
+    val error: CategoryNameError? = null,
+    val isSaving: Boolean = false,
+    val confirmingDiscard: Boolean = false,
+) {
+    /** The icon the preview renders: [icon], or Label while none is selected. */
+    val shownIcon: CategoryIcon get() = icon ?: CategoryIcon.DEFAULT
+
+    /** The color the preview and the icon choices render: [color], or Plum while none is selected. */
+    val shownColor: CategoryColor get() = color ?: CategoryColor.DEFAULT
+
     /**
-     * Create ([id] null, "New category", Label and Plum) or Edit ("Edit category", the saved values preselected). [icon]
-     * and [color] are the current choices; [color] is null while the stored key ([initialColorKey]) is not one of the
-     * eight and no swatch has been picked, so no swatch shows as selected, the preview renders Plum and Save keeps the
-     * stored key (AC3.10). [icon] follows the same rule for an unknown stored icon key ([initialIconKey]): null until an
-     * icon is picked, the preview renders Label, and Save keeps the stored key (repair R1 M1). [initialIconKey] and
-     * [initialColorKey] are what the dialog opened with.
+     * Whether Cancel or Back asks "Discard changes?": the name differs from [initialName], or an icon or color other than
+     * the one the editor opened with is picked. A change put back counts as unchanged.
      */
-    data class Edit(
-        val id: CategoryId?,
-        val name: String,
-        val icon: CategoryIcon? = CategoryIcon.DEFAULT,
-        val color: CategoryColor? = CategoryColor.DEFAULT,
-        val initialIconKey: String = icon?.key ?: CategoryIcon.DEFAULT.key,
-        val initialColorKey: String = color?.key ?: CategoryColor.DEFAULT.key,
-        val error: CategoryNameError? = null,
-        val isSaving: Boolean = false,
-    ) : CategoryDialog {
-        /** The icon the preview renders: [icon], or Label while none is selected. */
-        val shownIcon: CategoryIcon get() = icon ?: CategoryIcon.DEFAULT
+    val isChanged: Boolean
+        get() = name != initialName ||
+            icon != CategoryIcon.knownOrNull(initialIconKey) ||
+            color != CategoryColor.knownOrNull(initialColorKey)
+}
 
-        /** The color the preview and the icon choices render: [color], or Plum while none is selected. */
-        val shownColor: CategoryColor get() = color ?: CategoryColor.DEFAULT
-    }
-
+/** The dialog open over Categories or over the category editor, if any. */
+sealed interface CategoryDialog {
     /** "Keep at least one category." with OK (AC-CS7). */
     data object LastCategory : CategoryDialog
 
@@ -97,6 +109,8 @@ data class CategoriesUiState(
     val categories: List<Category>? = null,
     val loadFailed: Boolean = false,
     val dialog: CategoryDialog? = null,
+    /** The full-screen Create or Edit category editor, shown instead of the list while not null (V2.1, D-187). */
+    val editor: CategoryEditorState? = null,
     val message: CategoriesMessage? = null,
     val announcement: CategoriesMessage? = null,
     val isMoving: Boolean = false,
@@ -105,13 +119,14 @@ data class CategoriesUiState(
 )
 
 /** The live counter and typing-time error of the name field: "n/40", or the too-long error while typing (decisions/003). */
-fun CategoryDialog.Edit.liveError(): CategoryNameError? =
+fun CategoryEditorState.liveError(): CategoryNameError? =
     error ?: if (countCodePoints(name.trim()) > CATEGORY_NAME_MAX_CODE_POINTS) CategoryNameError.TooLong else null
 
 /**
  * The Categories screen's state holder (V2 section 3, AC-CS1 to AC-CS13): the ordered catalog from [categories], the
- * Create and Edit dialog (name, icon and color; local validation, then one storage write that also checks duplicates,
- * AC3.1 to AC3.3), one write per
+ * full-screen Create and Edit category editor (name, icon and color; local validation, then one storage write that also
+ * checks duplicates, AC3.1 to AC3.3; "Discard changes?" for a changed editor; delete from its top bar, V2.1 D-187), one
+ * write per
  * reorder (drag drop, Move up or Move down, AC-CS5) with its polite announcement, and the delete flow (last category,
  * unused, used with a required replacement; one storage call, AC-CS6 to AC-CS10).
  */
@@ -146,7 +161,7 @@ class CategoriesViewModel(
     private fun launchWrite(block: suspend CoroutineScope.() -> Unit): Job =
         viewModelScope.launch(if (dataEpoch != null) DataEpoch(viewEpoch) else EmptyCoroutineContext, block = block)
 
-    /** A restore committed: the dialogs (with a delete impact confirmed against the old data) and messages are reset (they pointed at the old data), then the new epoch is adopted. */
+    /** A restore committed: the editor, the dialogs (with a delete impact confirmed against the old data) and messages are reset (they pointed at the old data), then the new epoch is adopted. */
     private fun observeDataEpoch() {
         val epochs = dataEpoch ?: return
         viewModelScope.launch {
@@ -162,7 +177,7 @@ class CategoriesViewModel(
     private fun resetForReplacedData() {
         stopUsageWatch()
         latestUsage = null
-        uiState = uiState.copy(dialog = null, message = null, announcement = null)
+        uiState = uiState.copy(dialog = null, editor = null, message = null, announcement = null)
     }
 
     init {
@@ -176,16 +191,20 @@ class CategoriesViewModel(
             try {
                 categories.observeCategories().collect { catalog ->
                     uiState = uiState.copy(categories = catalog, loadFailed = false)
-                    // A category deleted elsewhere closes its rename or delete dialog.
+                    // A category deleted elsewhere closes its editor or delete dialog. The editor's own delete, while it
+                    // runs, is left to its answer, which closes the editor and reports it.
                     val dialog = uiState.dialog
-                    val gone = when (dialog) {
-                        is CategoryDialog.Edit -> dialog.id != null && catalog.none { it.id == dialog.id }
-                        is CategoryDialog.Delete -> !dialog.isDeleting && catalog.none { it.id == dialog.category.id }
-                        else -> false
-                    }
-                    if (gone) {
-                        uiState = uiState.copy(dialog = null)
-                        stopUsageWatch()
+                    val deleting = (dialog as? CategoryDialog.Delete)?.takeIf { it.isDeleting }?.category?.id
+                    val dialogGone = dialog is CategoryDialog.Delete && !dialog.isDeleting &&
+                        catalog.none { it.id == dialog.category.id }
+                    val editorId = uiState.editor?.id
+                    val editorGone = editorId != null && editorId != deleting && catalog.none { it.id == editorId }
+                    if (dialogGone || editorGone) {
+                        uiState = uiState.copy(
+                            dialog = if (dialogGone || (editorGone && dialog !is CategoryDialog.Delete)) null else dialog,
+                            editor = if (editorGone) null else uiState.editor,
+                        )
+                        if (dialogGone) stopUsageWatch()
                         post(PlannerText.CATEGORY_GONE_SHORT)
                     }
                 }
@@ -203,24 +222,26 @@ class CategoriesViewModel(
         observe()
     }
 
-    /** "New category": an empty name, Label and Plum (AC3.1). */
+    /** "Add category": the Create category editor with an empty name, Label and Plum (AC3.1). */
     fun startCreate() {
         stopUsageWatch()
         uiState = uiState.copy(
-            dialog = CategoryDialog.Edit(id = null, name = "", icon = CategoryIcon.DEFAULT, color = CategoryColor.DEFAULT),
+            dialog = null,
+            editor = CategoryEditorState(id = null, name = "", icon = CategoryIcon.DEFAULT, color = CategoryColor.DEFAULT),
         )
     }
 
     /**
-     * "Edit category" for [id] (the menu item "Edit"; the name is kept for its callers): the saved name, icon and color
-     * preselected. A stored color key that is not one of the eight selects no swatch (AC3.10), and an unknown stored icon
-     * key selects no icon (repair R1 M1).
+     * The Edit category editor for [id] (the menu item "Edit"; the name is kept for its callers): the saved name, icon
+     * and color preselected. A stored color key that is not in the vocabulary selects no swatch (AC3.10), and an unknown
+     * stored icon key selects no icon (repair R1 M1).
      */
     fun startRename(id: CategoryId) {
         val category = uiState.categories?.firstOrNull { it.id == id } ?: return
         stopUsageWatch()
         uiState = uiState.copy(
-            dialog = CategoryDialog.Edit(
+            dialog = null,
+            editor = CategoryEditorState(
                 id = id,
                 name = category.name,
                 icon = category.knownIcon,
@@ -231,87 +252,136 @@ class CategoriesViewModel(
         )
     }
 
+    /** The open editor, when it takes input: not saving, no discard question and no delete dialog over it. */
+    private fun editableEditor(): CategoryEditorState? =
+        uiState.editor?.takeIf { !it.isSaving && !it.confirmingDiscard && uiState.dialog == null }
+
     /** Typing clears a Save-time error; the too-long error shows live ([liveError]). */
     fun updateName(name: String) {
-        val dialog = uiState.dialog as? CategoryDialog.Edit ?: return
-        if (dialog.isSaving) return
-        uiState = uiState.copy(dialog = dialog.copy(name = name, error = null))
+        val editor = editableEditor() ?: return
+        uiState = uiState.copy(editor = editor.copy(name = name, error = null))
     }
 
-    /** Picks [icon] in the open Create or Edit dialog (single select); ignored while saving. */
+    /** Picks [icon] in the open editor (single select); ignored while saving. */
     fun selectIcon(icon: CategoryIcon) {
-        val dialog = uiState.dialog as? CategoryDialog.Edit ?: return
-        if (dialog.isSaving) return
-        uiState = uiState.copy(dialog = dialog.copy(icon = icon))
+        val editor = editableEditor() ?: return
+        uiState = uiState.copy(editor = editor.copy(icon = icon))
     }
 
-    /** Picks [color] in the open Create or Edit dialog (single select; replaces an unknown stored key on Save). */
+    /** Picks [color] in the open editor (single select; replaces an unknown stored key on Save). */
     fun selectColor(color: CategoryColor) {
-        val dialog = uiState.dialog as? CategoryDialog.Edit ?: return
-        if (dialog.isSaving) return
-        uiState = uiState.copy(dialog = dialog.copy(color = color))
+        val editor = editableEditor() ?: return
+        uiState = uiState.copy(editor = editor.copy(color = color))
     }
 
+    /** Closes the dialog over the list or the editor (Cancel, OK, Back or a tap outside); never while a delete runs. */
     fun dismissDialog() {
-        val dialog = uiState.dialog
-        if ((dialog as? CategoryDialog.Edit)?.isSaving == true || (dialog as? CategoryDialog.Delete)?.isDeleting == true) return
+        val dialog = uiState.dialog ?: return
+        if ((dialog as? CategoryDialog.Delete)?.isDeleting == true) return
         uiState = uiState.copy(dialog = null)
         stopUsageWatch()
     }
 
     /**
-     * Save (or IME Done): local validation first, then one write of the name, icon and color together; storage checks
-     * duplicates (AC-CS3, AC-CS4, AC3.2). An edit with no swatch picked passes no color, so the stored key stays
-     * (AC3.10); likewise an edit with no icon picked passes no icon (repair R1 M1). A failure keeps every input in the dialog (AC3.3).
+     * Cancel or the top bar's Back on the editor: an unchanged editor (including one changed and then put back) closes
+     * at once; a changed one asks "Discard changes?" instead. Nothing happens while it saves, while the question shows
+     * or while a dialog is over it.
+     */
+    fun requestCloseEditor() {
+        val editor = editableEditor() ?: return
+        uiState = if (editor.isChanged) {
+            uiState.copy(editor = editor.copy(confirmingDiscard = true))
+        } else {
+            uiState.copy(editor = null)
+        }
+    }
+
+    /** "Keep editing" (or Back or a tap outside the question): the editor again with every value kept. */
+    fun keepEditing() {
+        val editor = uiState.editor ?: return
+        if (editor.confirmingDiscard) uiState = uiState.copy(editor = editor.copy(confirmingDiscard = false))
+    }
+
+    /** "Discard": closes the editor and saves nothing. */
+    fun confirmDiscard() {
+        val editor = uiState.editor ?: return
+        if (editor.confirmingDiscard && !editor.isSaving) uiState = uiState.copy(editor = null)
+    }
+
+    /**
+     * System Back inside Categories, in order: the dialog (the delete or last-category dialog; nothing while a delete
+     * runs), then "Discard changes?" (as Keep editing), then the editor ([requestCloseEditor]). Returns false when none
+     * was open, so the caller leaves Categories.
+     */
+    fun back(): Boolean {
+        val editor = uiState.editor
+        when {
+            uiState.dialog != null -> dismissDialog()
+            editor?.confirmingDiscard == true -> keepEditing()
+            editor != null -> requestCloseEditor()
+            else -> return false
+        }
+        return true
+    }
+
+    /** The Edit category editor's top-bar delete: the usual delete flow for the edited category ([requestDelete]). */
+    fun requestDeleteEdited() {
+        val editor = editableEditor() ?: return
+        requestDelete(editor.id ?: return)
+    }
+
+    /**
+     * Save: local validation first, then one write of the name, icon and color together; storage checks duplicates
+     * (AC-CS3, AC-CS4, AC3.2). An edit with no swatch picked passes no color, so the stored key stays (AC3.10); likewise
+     * an edit with no icon picked passes no icon (repair R1 M1). A failure keeps every input in the editor (AC3.3).
      */
     fun save() {
-        val dialog = uiState.dialog as? CategoryDialog.Edit ?: return
-        if (dialog.isSaving) return
-        when (validateCategoryName(dialog.name)) {
+        val editor = editableEditor() ?: return
+        when (validateCategoryName(editor.name)) {
             CategoryNameValidation.Blank -> {
-                uiState = uiState.copy(dialog = dialog.copy(error = CategoryNameError.Blank))
+                uiState = uiState.copy(editor = editor.copy(error = CategoryNameError.Blank))
                 return
             }
             is CategoryNameValidation.TooLong -> {
-                uiState = uiState.copy(dialog = dialog.copy(error = CategoryNameError.TooLong))
+                uiState = uiState.copy(editor = editor.copy(error = CategoryNameError.TooLong))
                 return
             }
             is CategoryNameValidation.Valid -> Unit
         }
-        uiState = uiState.copy(dialog = dialog.copy(isSaving = true, error = null))
+        uiState = uiState.copy(editor = editor.copy(isSaving = true, error = null))
         launchWrite {
             val result = try {
-                if (dialog.id == null) {
-                    categories.createCategory(CategoryId.random(), dialog.name, dialog.shownIcon, dialog.shownColor)
+                if (editor.id == null) {
+                    categories.createCategory(CategoryId.random(), editor.name, editor.shownIcon, editor.shownColor)
                 } else {
-                    categories.updateCategory(dialog.id, dialog.name, dialog.icon, dialog.color)
+                    categories.updateCategory(editor.id, editor.name, editor.icon, editor.color)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 null
             }
-            val current = uiState.dialog as? CategoryDialog.Edit
+            val current = uiState.editor
             fun fail(error: CategoryNameError) {
-                uiState = uiState.copy(dialog = (current ?: dialog).copy(isSaving = false, error = error))
+                uiState = uiState.copy(editor = (current ?: editor).copy(isSaving = false, error = error))
             }
             when (result) {
                 null -> fail(CategoryNameError.SaveFailed)
                 is CategoryWriteResult.Saved -> {
-                    uiState = uiState.copy(dialog = null)
-                    if (dialog.id == null) {
+                    uiState = uiState.copy(editor = null)
+                    if (editor.id == null) {
                         val count = (uiState.categories?.size ?: 0).coerceAtLeast(result.category.position + 1)
                         announce(PlannerText.categoryAdded(result.category.name, result.category.position + 1, count))
                     } else {
                         announce(CategoryText.categorySaved(result.category.name))
                     }
                 }
-                is CategoryWriteResult.Unchanged -> uiState = uiState.copy(dialog = null)
+                is CategoryWriteResult.Unchanged -> uiState = uiState.copy(editor = null)
                 CategoryWriteResult.NameBlank -> fail(CategoryNameError.Blank)
                 is CategoryWriteResult.NameTooLong -> fail(CategoryNameError.TooLong)
                 is CategoryWriteResult.NameDuplicate -> fail(CategoryNameError.Duplicate(result.existingName))
                 CategoryWriteResult.NotFound -> {
-                    uiState = uiState.copy(dialog = null)
+                    uiState = uiState.copy(editor = null)
                     post(PlannerText.CATEGORY_GONE_SHORT)
                 }
             }
@@ -351,7 +421,10 @@ class CategoriesViewModel(
         }
     }
 
-    /** Delete from the row menu: the last category is kept (AC-CS7); otherwise its usage decides the dialog. */
+    /**
+     * Delete from the row menu or the Edit category editor ([requestDeleteEdited]): the last category is kept (AC-CS7);
+     * otherwise its usage decides the dialog, which shows over the list or the editor.
+     */
     fun requestDelete(id: CategoryId) {
         val list = uiState.categories ?: return
         val category = list.firstOrNull { it.id == id } ?: return
@@ -466,7 +539,8 @@ class CategoriesViewModel(
             when (result) {
                 null -> uiState = uiState.copy(dialog = settleAfterDelete(dialog, failed = true))
                 is DeleteCategoryResult.CategoryDeleted -> {
-                    uiState = uiState.copy(dialog = null)
+                    // Deleting the edited category closes its editor (D-187).
+                    uiState = uiState.copy(dialog = null, editor = uiState.editor?.takeIf { it.id != dialog.category.id })
                     stopUsageWatch()
                     post(
                         PlannerText.categoryDeleted(
@@ -497,7 +571,7 @@ class CategoriesViewModel(
                 DeleteCategoryResult.ReplacementInvalid ->
                     uiState = uiState.copy(dialog = settleAfterDelete(dialog.copy(replacement = null), failed = true))
                 DeleteCategoryResult.NotFound -> {
-                    uiState = uiState.copy(dialog = null)
+                    uiState = uiState.copy(dialog = null, editor = uiState.editor?.takeIf { it.id != dialog.category.id })
                     stopUsageWatch()
                     post(PlannerText.CATEGORY_GONE_SHORT)
                 }

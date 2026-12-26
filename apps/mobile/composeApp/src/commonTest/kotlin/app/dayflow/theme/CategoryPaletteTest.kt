@@ -27,10 +27,39 @@ class CategoryPaletteTest {
         CategoryColor.SLATE to (0xFF4F6170 to 0xFFB6C8D8),
     )
 
+    /** The 24 tints added in V2.1 (D-188), typed from the plan's table. */
+    private val added = mapOf(
+        CategoryColor.RED to (0xFFC0192C to 0xFFFF8C8F),
+        CategoryColor.ORANGE to (0xFFA14400 to 0xFFFFA260),
+        CategoryColor.GOLD to (0xFF765C00 to 0xFFE8D24E),
+        CategoryColor.OLIVE to (0xFF5C6300 to 0xFFC8CF7A),
+        CategoryColor.LIME to (0xFF476A00 to 0xFFADD96A),
+        CategoryColor.MOSS to (0xFF55613F to 0xFFBDC9A3),
+        CategoryColor.EMERALD to (0xFF006C47 to 0xFF6FDBA8),
+        CategoryColor.SAGE to (0xFF4D6553 to 0xFFB4CDB9),
+        CategoryColor.CYAN to (0xFF00677F to 0xFF4FD8EB),
+        CategoryColor.SKY to (0xFF00639B to 0xFF8DD0FF),
+        CategoryColor.NAVY to (0xFF2B4578 to 0xFFB0BEEA),
+        CategoryColor.INDIGO to (0xFF4352A6 to 0xFFBAC3FF),
+        CategoryColor.LAVENDER to (0xFF655A86 to 0xFFD1C2EE),
+        CategoryColor.PURPLE to (0xFF7B2F95 to 0xFFE8B2FF),
+        CategoryColor.ORCHID to (0xFF8E2F8A to 0xFFFFADF5),
+        CategoryColor.MAUVE to (0xFF7A5865 to 0xFFD9BFC8),
+        CategoryColor.PINK to (0xFF9C2A7A to 0xFFFFAEE4),
+        CategoryColor.ROSE to (0xFFA4285A to 0xFFFFB1C8),
+        CategoryColor.TERRACOTTA to (0xFF8F4A36 to 0xFFE2B9A8),
+        CategoryColor.BROWN to (0xFF6D4C33 to 0xFFDDC0A6),
+        CategoryColor.MOCHA to (0xFF5D4A44 to 0xFFD2BFB9),
+        CategoryColor.KHAKI to (0xFF65603C to 0xFFD6CCA0),
+        CategoryColor.STONE to (0xFF5E5B57 to 0xFFCCC6BF),
+        CategoryColor.GRAPHITE to (0xFF4A4C50 to 0xFFC4C6CA),
+    )
+
     @Test
     fun everyColorHasTheDesignedLightAndDarkTint() {
         assertEquals(CategoryColor.entries.toSet(), CategoryPalette.keys)
-        expected.forEach { (color, values) ->
+        assertEquals(CategoryColor.entries.toSet(), (expected + added).keys)
+        (expected + added).forEach { (color, values) ->
             assertEquals(Color(values.first), categoryTint(color, dark = false), "$color light")
             assertEquals(Color(values.second), categoryTint(color, dark = true), "$color dark")
         }
@@ -54,12 +83,33 @@ class CategoryPaletteTest {
         }
     }
 
+    /** V2.1 (D-188): every added tint reaches 4.5:1 on every surface of its theme (the original eight keep the 3:1 floor). */
+    @Test
+    fun everyAddedTintReachesFourPointFiveToOneOnEverySurfaceOfItsTheme() {
+        added.keys.forEach { color ->
+            CategorySurfaces.light.forEach { atLeast(4.5, categoryTint(color, false), it, "$color light on $it") }
+            CategorySurfaces.dark.forEach { atLeast(4.5, categoryTint(color, true), it, "$color dark on $it") }
+        }
+    }
+
     @Test
     fun everySwatchAndIconChoiceHasADistinctSpokenName() {
+        val original = mapOf(
+            CategoryColor.PLUM to "Plum", CategoryColor.BLUE to "Blue", CategoryColor.TEAL to "Teal",
+            CategoryColor.GREEN to "Green", CategoryColor.AMBER to "Amber", CategoryColor.CORAL to "Coral",
+            CategoryColor.VIOLET to "Violet", CategoryColor.SLATE to "Slate",
+        )
+        original.forEach { (color, name) -> assertEquals(name, CategoryText.colorName(color)) }
         val colors = CategoryColor.entries.map(CategoryText::colorName)
-        assertEquals(listOf("Plum", "Blue", "Teal", "Green", "Amber", "Coral", "Violet", "Slate"), colors)
+        assertEquals(32, colors.toSet().size)
+        assertTrue(colors.all { it.isNotBlank() })
+        val originalIcons = mapOf(
+            CategoryIcon.WORK to "Briefcase", CategoryIcon.ECO to "Leaf", CategoryIcon.FITNESS to "Dumbbell",
+            CategoryIcon.EVENT to "Calendar", CategoryIcon.SHOPPING to "Shopping cart", CategoryIcon.SPARKLE to "Sparkles",
+            CategoryIcon.LABEL to "Label",
+        )
+        originalIcons.forEach { (icon, name) -> assertEquals(name, CategoryText.iconName(icon)) }
         val icons = CategoryIcon.entries.map(CategoryText::iconName)
-        assertEquals(listOf("Briefcase", "Leaf", "Dumbbell", "Calendar", "Shopping cart", "Sparkles", "Label"), icons)
         assertEquals(icons.size, icons.toSet().size)
     }
 

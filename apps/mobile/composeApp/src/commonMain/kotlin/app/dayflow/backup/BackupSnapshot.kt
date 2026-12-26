@@ -196,7 +196,7 @@ data class DraftRemovedItemRecord(
 
 /**
  * A `categories` row without its derived `name_key`. [icon] is the stored icon key (an unknown key reads as the
- * default icon). [color] (format version 3) is the stored color key: a well-typed key that is not one of the eight is
+ * default icon). [color] (format version 3) is the stored color key: a well-typed key that is not one of the 32 is
  * kept and renders as Plum (Q1, AC3.10); a missing or non-string `color` is refused by the codec. A format 1 or 2 file
  * gets Plum on upgrade. The Kotlin default only keeps existing constructor calls compiling.
  */

@@ -171,7 +171,7 @@
     "group": {
       "kind": "edit",
       "changes": [
-        {"entity":"categories","id":"work_tasks","action":"update","values":{"icon":"star"}}
+        {"entity":"categories","id":"work_tasks","action":"update","values":{"icon":"sparkles"}}
       ]
     },
     "expected": {"code":"invalid"}
@@ -182,7 +182,7 @@
     "group": {
       "kind": "edit",
       "changes": [
-        {"entity":"categories","id":"work_tasks","action":"update","values":{"color":"red"}}
+        {"entity":"categories","id":"work_tasks","action":"update","values":{"color":"magenta"}}
       ]
     },
     "expected": {"code":"invalid"}
@@ -421,14 +421,14 @@
   {
     "area": "C6",
     "name": "Unknown legacy color survives a name edit",
-    "before": {"categories":[{"id":"work_tasks","color":"gold"}]},
+    "before": {"categories":[{"id":"work_tasks","color":"ultraviolet"}]},
     "group": {
       "kind": "edit",
       "changes": [
         {"entity":"categories","id":"work_tasks","action":"update","values":{"name":"Work"}}
       ]
     },
-    "expected": {"rows":{"categories":[{"id":"work_tasks","name_key":"work","color":"gold"}]}}
+    "expected": {"rows":{"categories":[{"id":"work_tasks","name_key":"work","color":"ultraviolet"}]}}
   },
   {
     "area": "G1",

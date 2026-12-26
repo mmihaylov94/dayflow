@@ -85,7 +85,12 @@ class BackupV3FixtureTest {
             assertEquals(CategoryColor.CORAL, catalog.getValue("events").color)
             val odd = catalog.getValue("v2-cat-reading")
             assertEquals("ultraviolet" to CategoryColor.PLUM, odd.colorKey to odd.color)
-            assertEquals(CategoryColor.entries.toSet(), catalog.values.map { it.color }.toSet())
+            // The fixture carries the eight original keys (V2.1 added 24 more; the committed fixture is unchanged).
+            val originalEight = setOf(
+                CategoryColor.PLUM, CategoryColor.BLUE, CategoryColor.TEAL, CategoryColor.GREEN,
+                CategoryColor.AMBER, CategoryColor.CORAL, CategoryColor.VIOLET, CategoryColor.SLATE,
+            )
+            assertEquals(originalEight, catalog.values.map { it.color }.toSet())
             assertEquals(CategoryId("v2-cat-reading"), odd.id)
         }
     }

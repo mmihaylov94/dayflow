@@ -262,6 +262,27 @@ class OtherViewModelsEpochResetTest {
         }
     }
 
+    /** V2.1 (D-187): an open category editor belongs to the old data, so a committed restore closes it. */
+    @Test
+    fun categoriesResetsAnOpenEditorOnAnEpochChange() = runTest(timeout = 30.seconds) {
+        realTime {
+            val database = databases.open(databases.newName())
+            val vm = newCategories(database)
+            awaitOn({ vm.uiState.categories }) { it != null }
+            onMain {
+                vm.startRename(TestCategories.FITNESS.id)
+                vm.updateName("Gym")
+            }
+            awaitOn({ vm.uiState.editor }) { it?.name == "Gym" }
+
+            restoreNow(database)
+
+            val state = awaitOn({ vm.uiState }) { it.editor == null }
+            assertNull(state.dialog)
+            assertNull(state.message)
+        }
+    }
+
     @Test
     fun aStaleCategoryDeleteWritesNothing() = runTest(timeout = 30.seconds) {
         realTime {
@@ -310,7 +331,8 @@ class OtherViewModelsEpochResetTest {
             restoreGate.release.complete(Unit)
             restore.await()
 
-            val state = awaitOn({ vm.uiState }) { it.dialog == null }
+            // The restore's data-epoch reset closes the editor (V2.1: it is no longer a dialog).
+            val state = awaitOn({ vm.uiState }) { it.editor == null && it.dialog == null }
             assertNull(state.message, "a superseded write shows no error")
             delay(300.milliseconds)
             val fitness = database.backupDao().categories().single { it.id == TestCategories.FITNESS.id.value }

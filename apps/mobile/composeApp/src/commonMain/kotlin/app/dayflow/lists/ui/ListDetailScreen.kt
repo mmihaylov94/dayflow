@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
@@ -63,6 +62,7 @@ import app.dayflow.planner.PlannerIcons
 import app.dayflow.planner.PlannerText
 import app.dayflow.planner.SwipeActionRow
 import app.dayflow.planner.WeekChooserSheet
+import app.dayflow.planner.sentenceKeyboard
 import app.dayflow.task.CategoryId
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
@@ -436,7 +436,7 @@ internal fun EntryField(entry: TextEntry, label: String, onValueChange: (String)
         isError = message != null,
         supportingText = message?.let { { Text(it) } },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardOptions = sentenceKeyboard(ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onSubmit() }),
         trailingIcon = {
             IconButton(onClick = onSubmit, enabled = !entry.isSaving) {

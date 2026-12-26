@@ -337,6 +337,37 @@ class CategoryRepositoryTest {
         assertEquals(before, rows(), "nothing was written, not even updated_at")
     }
 
+    /**
+     * V2.1 (D-188, D-189): a create and an edit with keys added in V2.1 store them as is, and they survive reopening and
+     * a version 3 backup round trip (Room, export, encode, decode, validate, restore into a clean database).
+     */
+    @Test
+    fun keysAddedInV21AreStoredAndSurviveReopeningAndABackupRoundTrip() = runTest {
+        val cooking = CategoryId("v21-cooking")
+        val events = TestCategories.EVENTS.id
+        assertIs<CategoryWriteResult.Saved>(categories.createCategory(cooking, "Cooking", CategoryIcon.SOUP_KITCHEN, CategoryColor.MOCHA))
+        assertIs<CategoryWriteResult.Saved>(categories.updateCategory(events, "Events", CategoryIcon.CELEBRATION, CategoryColor.TERRACOTTA))
+        assertEquals(listOf("Cooking", "cooking", "soup_kitchen", "mocha"), stored(cooking).take(4))
+        assertEquals(listOf("Events", "events", "celebration", "terracotta"), stored(events).take(4))
+
+        reopen()
+        val reopened = catalog().associateBy { it.id }
+        assertEquals(CategoryIcon.SOUP_KITCHEN to CategoryColor.MOCHA, reopened.getValue(cooking).let { it.knownIcon to it.color })
+        assertEquals(CategoryIcon.CELEBRATION to CategoryColor.TERRACOTTA, reopened.getValue(events).let { it.knownIcon to it.color })
+
+        val snapshot = RoomBackupStore(database).readSnapshot()
+        val bytes = app.dayflow.backup.BackupCodec.encode(snapshot, app.dayflow.backup.v3FixtureMetadata, app.dayflow.backup.Sha256BackupDigest)
+        val decoded = assertIs<app.dayflow.backup.BackupDecodeResult.Decoded>(
+            app.dayflow.backup.BackupCodec.decode(bytes, app.dayflow.backup.Sha256BackupDigest),
+        )
+        assertIs<app.dayflow.backup.BackupValidation.Valid>(app.dayflow.backup.validateBackup(decoded.snapshot))
+        val restoredDatabase = databases.open(databases.newName())
+        RoomBackupStore(restoredDatabase).replaceAll(decoded.snapshot, 1L)
+        val restored = CategoryRepository(restoredDatabase, clock).observeCategories().first().associateBy { it.id }
+        assertEquals(Triple("Cooking", "soup_kitchen", "mocha"), restored.getValue(cooking).let { Triple(it.name, it.iconKey, it.colorKey) })
+        assertEquals(Triple("Events", "celebration", "terracotta"), restored.getValue(events).let { Triple(it.name, it.iconKey, it.colorKey) })
+    }
+
     /** AC3.10: an unknown stored key stays on a name-only, icon-only or rename write, and a picked color replaces it. */
     @Test
     fun anUnknownStoredColorKeyIsKeptUntilAColorIsPicked() = runTest {

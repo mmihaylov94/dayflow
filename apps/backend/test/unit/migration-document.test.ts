@@ -128,6 +128,14 @@ describe('evaluateWhole (initial and replace)', () => {
     assert.equal(state.categories[0]?.['color'], 'magenta');
   });
 
+  test('V2.1: a category with an icon and a color added in V2.1 is accepted and stored unchanged; an unknown icon is refused', () => {
+    const state = evaluateWhole(parseDocument(doc({ category: [{ ...category, values: { ...category.values, icon: 'soup_kitchen', color: 'mocha' } }] })));
+    matches(state.categories[0], { icon: 'soup_kitchen', color: 'mocha' });
+    const kept = evaluateWhole(parseDocument(doc({ category: [{ ...category, values: { ...category.values, icon: 'pets', color: 'magenta' } }] })));
+    matches(kept.categories[0], { icon: 'pets', color: 'magenta' });
+    assert.ok(refused(() => evaluateWhole(parseDocument(doc({ category: [{ ...category, values: { ...category.values, icon: 'sparkles' } }] })))).length > 0);
+  });
+
   test('decision 004: an unparseable value is still refused', () => {
     assert.deepEqual(refused(() => evaluateWhole(parseDocument(doc({ task: [task(T1, { priority: 'urgent' })] })))), [{ field: 'sections.task[0]', code: 'invalid' }]);
   });

@@ -216,3 +216,29 @@ test('F002 · link_taken names the kept link: null for an item that had none, it
   assert.deepEqual(kept.adjustments, [{ entity: 'list_items', id: id(12), code: 'link_taken', field: 'linked_task_id', value: id(2) }]);
   assert.equal(kept.after.list_items.find((r) => r.id === id(12))?.linked_task_id, id(2));
 });
+
+// V2.1 (D-188, D-189): the catalog vocabulary grew to 96 icons and 32 colors; the backend reads it from the generated
+// catalog, so a create and an update with a new key are accepted and an unknown key is still refused.
+test('V2.1 · categories accept the expanded icon and color vocabulary and still refuse unknown keys', () => {
+  assert.equal(catalog.vocabulary.icon.length, 96);
+  assert.equal(catalog.vocabulary.color.length, 32);
+  assert.deepEqual(catalog.vocabulary.icon.slice(0, 7), ['work', 'eco', 'fitness_center', 'event', 'shopping_cart', 'auto_awesome', 'label']);
+  assert.deepEqual(catalog.vocabulary.color.slice(0, 8), ['plum', 'blue', 'teal', 'green', 'amber', 'coral', 'violet', 'slate']);
+  const id = '10000000-0000-4000-8000-000000000031';
+  const write = (action: 'create' | 'update', target: string, values: Record<string, unknown>) =>
+    evaluate(initialState(undefined), { kind: 'edit', changes: [{ entity: 'categories', id: target, action, values }] } as unknown as Group);
+
+  const created = write('create', id, { created_at: '2027-01-01T22:15:00.000Z', name: 'Cooking', icon: 'soup_kitchen', color: 'mocha', sort_key: 'w' });
+  assert.ok(created.ok, created.ok ? undefined : `${created.code} ${created.rule ?? ''}`);
+  assert.partialDeepStrictEqual(created.after.categories.find((r) => r.id === id), { icon: 'soup_kitchen', color: 'mocha' });
+
+  const updated = write('update', 'work_tasks', { icon: 'groups', color: 'terracotta' });
+  assert.ok(updated.ok, updated.ok ? undefined : `${updated.code} ${updated.rule ?? ''}`);
+  assert.partialDeepStrictEqual(updated.after.categories.find((r) => r.id === 'work_tasks'), { icon: 'groups', color: 'terracotta' });
+
+  for (const values of [{ icon: 'sparkles' }, { color: 'magenta' }, { color: 'ultraviolet' }, { icon: 'Star' }]) {
+    const refused = write('update', 'work_tasks', values);
+    assert.ok(!refused.ok, JSON.stringify(values));
+    assert.equal(refused.code, 'invalid', JSON.stringify(values));
+  }
+});

@@ -36,7 +36,13 @@ class CategoriesManagementViewModelTest {
 
     private fun TestScope.newViewModel() = CategoriesViewModel(categories, backgroundScope).also { runCurrent() }
 
-    private fun CategoriesViewModel.edit() = assertIs<CategoryDialog.Edit>(uiState.dialog)
+    private fun CategoriesViewModel.edit(): CategoryEditorState = assertNotNull(uiState.editor, "the editor is open")
+
+    /** Cancel on the editor, confirming "Discard changes?" when it asks. */
+    private fun CategoriesViewModel.cancelEditor() {
+        requestCloseEditor()
+        confirmDiscard()
+    }
 
     private fun CategoriesViewModel.delete() = assertIs<CategoryDialog.Delete>(uiState.dialog)
 
@@ -62,7 +68,7 @@ class CategoriesManagementViewModelTest {
         runCurrent()
         assertEquals(CategoryNameError.Blank, vm.edit().error)
 
-        vm.dismissDialog()
+        vm.cancelEditor()
         vm.startRename(TestCategories.EVENTS.id)
         vm.updateName("\t ")
         vm.save()
@@ -90,7 +96,7 @@ class CategoriesManagementViewModelTest {
         assertNull(vm.edit().liveError())
         vm.save()
         runCurrent()
-        assertNull(vm.uiState.dialog)
+        assertNull(vm.uiState.editor)
         assertEquals("y".repeat(40), categories.categories.last().name)
     }
 
@@ -121,13 +127,13 @@ class CategoriesManagementViewModelTest {
         val vm = newViewModel()
         vm.create("Работа")
         runCurrent()
-        assertNull(vm.uiState.dialog)
+        assertNull(vm.uiState.editor)
 
         vm.create("РАБОТА")
         runCurrent()
 
         assertEquals(CategoryNameError.Duplicate("Работа"), vm.edit().error)
-        vm.dismissDialog()
+        vm.cancelEditor()
         vm.startRename(TestCategories.RANDOM.id)
         vm.updateName("работа")
         vm.save()
@@ -144,7 +150,7 @@ class CategoriesManagementViewModelTest {
         vm.save()
         runCurrent()
 
-        assertNull(vm.uiState.dialog)
+        assertNull(vm.uiState.editor)
         assertEquals("FITNESS", categories.categories.single { it.id == TestCategories.FITNESS.id }.name)
         assertEquals("Saved FITNESS", vm.uiState.announcement?.text)
     }
@@ -153,12 +159,12 @@ class CategoriesManagementViewModelTest {
     fun renamingToTheSameNameClosesWithoutAnAnnouncement() = runTest {
         val vm = newViewModel()
         vm.startRename(TestCategories.FITNESS.id)
-        assertEquals("Fitness", vm.edit().name, "the dialog starts with the current name")
+        assertEquals("Fitness", vm.edit().name, "the editor starts with the current name")
 
         vm.save()
         runCurrent()
 
-        assertNull(vm.uiState.dialog)
+        assertNull(vm.uiState.editor)
         assertNull(vm.uiState.announcement)
     }
 
@@ -173,7 +179,7 @@ class CategoriesManagementViewModelTest {
 
         vm.save()
         vm.updateName("Other")
-        vm.dismissDialog()
+        vm.requestCloseEditor()
         gate.complete(Unit)
         runCurrent()
 
@@ -182,7 +188,7 @@ class CategoriesManagementViewModelTest {
     }
 
     @Test
-    fun aFailedSaveCanBeRetriedFromTheSameDialog() = runTest {
+    fun aFailedSaveCanBeRetriedFromTheSameEditor() = runTest {
         val vm = newViewModel()
         categories.writeFailures += IllegalStateException("disk")
         vm.create("Garden")
@@ -193,7 +199,7 @@ class CategoriesManagementViewModelTest {
         vm.save()
         runCurrent()
 
-        assertNull(vm.uiState.dialog)
+        assertNull(vm.uiState.editor)
         assertEquals("Garden", categories.categories.last().name)
     }
 
@@ -297,14 +303,14 @@ class CategoriesManagementViewModelTest {
     }
 
     @Test
-    fun aCategoryDeletedElsewhereClosesItsDialogWithAMessage() = runTest {
+    fun aCategoryDeletedElsewhereClosesItsEditorWithAMessage() = runTest {
         val vm = newViewModel()
         vm.startRename(TestCategories.RANDOM.id)
 
         categories.setCategories(TestCategories.all.filter { it != TestCategories.RANDOM })
         runCurrent()
 
-        assertNull(vm.uiState.dialog)
+        assertNull(vm.uiState.editor)
         assertEquals("This category no longer exists.", vm.uiState.message?.text)
     }
 
@@ -607,7 +613,7 @@ class CategoriesManagementViewModelTest {
         runCurrent()
         assertEquals(0, probe.activeWatches)
 
-        vm.dismissDialog()
+        vm.cancelEditor()
         vm.requestDelete(TestCategories.EVENTS.id)
         runCurrent()
         assertEquals(1, probe.activeWatches)
