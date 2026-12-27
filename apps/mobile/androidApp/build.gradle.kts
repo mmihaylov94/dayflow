@@ -47,6 +47,8 @@ android {
         create("dev") {
             dimension = "channel"
             applicationIdSuffix = ".dev"
+            // The version is written into backups, so the restore preview tells dev's from everyday's.
+            versionNameSuffix = "-dev"
             buildConfigField("String", "BUILD_CHANNEL", "\"dev\"")
             buildConfigField("boolean", "ACCOUNTS_ENABLED", "true")
         }
@@ -151,6 +153,10 @@ abstract class CheckMergedManifest : DefaultTask() {
         if (manifest.hasAndroid("sharedUserId")) {
             add("android:sharedUserId is set. Remove it: the two apps must not share data access.")
         }
+        val versionName = manifest.android("versionName")
+        if (!everyday && !versionName.endsWith("-dev")) {
+            add("Version name is '$versionName', expected the suffix '-dev'. Keep versionNameSuffix: it marks dev's backups.")
+        }
         val expectedLabel = if (everyday) "Dayflow" else "Dayflow Dev"
         val label = application.android("label")
         val labels = resolveLabel(label)
@@ -184,12 +190,33 @@ abstract class CheckMergedManifest : DefaultTask() {
 
     private fun componentViolations(application: Element, everyday: Boolean) = buildList {
         val components = application.children().filter { it.tagName in COMPONENT_TAGS }
-        val found = components.associate { "${it.tagName} ${it.android("name")}" to (it.android("exported") == "true") }
-        APPROVED_COMPONENTS.forEach { (component, exported) ->
-            when (found[component]) {
-                null -> add("Approved component $component is missing. Restore its declaration or dependency.")
-                exported -> Unit
-                else -> add("Component $component has android:exported=\"${!exported}\", approved \"$exported\". Restore it.")
+        val found = components.associateBy { "${it.tagName} ${it.android("name")}" }
+        APPROVED_COMPONENTS.forEach { (component, approved) ->
+            val element = found[component]
+            if (element == null) {
+                add("Approved component $component is missing. Restore its declaration or dependency.")
+                return@forEach
+            }
+            val exported = element.android("exported") == "true"
+            if (exported != approved.exported) {
+                add("Component $component has android:exported=\"$exported\", approved \"${approved.exported}\". Restore it.")
+            }
+            val permission = element.android("permission")
+            if (permission != approved.permission) {
+                add(
+                    "Component $component has android:permission ${permission.ifEmpty { "(none)" }}, " +
+                        "approved ${approved.permission.ifEmpty { "(none)" }}. Restore it.",
+                )
+            }
+            val filters = element.children().filter { it.tagName == "intent-filter" }.map { it.filterEntries() }.toSet()
+            (approved.filters - filters).forEach {
+                add("Component $component lacks the approved intent filter ${it.sorted()}. Restore it.")
+            }
+            // Dev may add filters: a later sign-in link is declared there first.
+            if (everyday) {
+                (filters - approved.filters).forEach {
+                    add("Component $component has an unapproved intent filter ${it.sorted()}. Move it to the dev manifest. $BASELINE")
+                }
             }
         }
         val initializers = components.filter { it.android("name") == "androidx.startup.InitializationProvider" }
@@ -253,6 +280,14 @@ abstract class CheckMergedManifest : DefaultTask() {
         return if ("values" in texts) texts else emptyMap()
     }
 
+    /** The filter's entries, for example "action android.intent.action.VIEW" or "data host=a scheme=b". */
+    private fun Element.filterEntries(): Set<String> = children().map { entry ->
+        val attributes = (0 until entry.attributes.length).map { entry.attributes.item(it) }
+            .filter { it.namespaceURI == ANDROID }
+            .map { if (it.localName == "name") it.nodeValue else "${it.localName}=${it.nodeValue}" }
+        "${entry.tagName} ${attributes.sorted().joinToString(" ")}"
+    }.toSet()
+
     private fun parse(file: File): Element =
         DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(file).documentElement
 
@@ -263,11 +298,15 @@ abstract class CheckMergedManifest : DefaultTask() {
 
     private fun Element.hasAndroid(name: String): Boolean = hasAttributeNS(ANDROID, name)
 
+    /** What is approved for one component. Each filter is the set of its entries, so their order does not matter. */
+    private class Approved(val exported: Boolean, val permission: String = "", val filters: Set<Set<String>> = emptySet())
+
     private companion object {
         const val ANDROID = "http://schemas.android.com/apk/res/android"
         const val INTERNET = "android.permission.INTERNET"
+        const val BASELINE = "Extending the approved baseline needs the owner's approval."
         const val HOW_TO_REMOVE = "Declare the dependency that adds it with devImplementation, or remove it in the " +
-            "everyday manifest with tools:node=\"remove\". Extending the approved baseline needs the owner's approval."
+            "everyday manifest with tools:node=\"remove\". $BASELINE"
         val COMPONENT_TAGS = setOf("activity", "activity-alias", "service", "receiver", "provider")
         val EVERYDAY_NAMESPACE = Regex("""app\.dayflow(?!\.dev(\.|$))(\..*)?""")
 
@@ -279,14 +318,36 @@ abstract class CheckMergedManifest : DefaultTask() {
             "app.dayflow.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
         )
 
-        /** Component to its approved exported state. */
         val APPROVED_COMPONENTS = mapOf(
-            "activity app.dayflow.MainActivity" to true,
-            "receiver app.dayflow.reminder.ReminderAlarmReceiver" to false,
-            "receiver app.dayflow.reminder.ReminderRescheduleReceiver" to true,
-            "receiver androidx.profileinstaller.ProfileInstallReceiver" to true,
-            "service androidx.room.MultiInstanceInvalidationService" to false,
-            "provider androidx.startup.InitializationProvider" to false,
+            "activity app.dayflow.MainActivity" to Approved(
+                exported = true,
+                filters = setOf(setOf("action android.intent.action.MAIN", "category android.intent.category.LAUNCHER")),
+            ),
+            "receiver app.dayflow.reminder.ReminderAlarmReceiver" to Approved(exported = false),
+            "receiver app.dayflow.reminder.ReminderRescheduleReceiver" to Approved(
+                exported = true,
+                filters = setOf(
+                    setOf(
+                        "action android.intent.action.BOOT_COMPLETED",
+                        "action android.intent.action.MY_PACKAGE_REPLACED",
+                        "action android.intent.action.TIMEZONE_CHANGED",
+                        "action android.intent.action.TIME_SET",
+                        "action android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
+                    ),
+                ),
+            ),
+            "receiver androidx.profileinstaller.ProfileInstallReceiver" to Approved(
+                exported = true,
+                permission = "android.permission.DUMP",
+                filters = setOf(
+                    setOf("action androidx.profileinstaller.action.INSTALL_PROFILE"),
+                    setOf("action androidx.profileinstaller.action.SKIP_FILE"),
+                    setOf("action androidx.profileinstaller.action.SAVE_PROFILE"),
+                    setOf("action androidx.profileinstaller.action.BENCHMARK_OPERATION"),
+                ),
+            ),
+            "service androidx.room.MultiInstanceInvalidationService" to Approved(exported = false),
+            "provider androidx.startup.InitializationProvider" to Approved(exported = false),
         )
         val APPROVED_INITIALIZERS = setOf(
             "androidx.emoji2.text.EmojiCompatInitializer",
@@ -300,7 +361,8 @@ val checkMergedManifests = tasks.register("checkMergedManifests") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Checks the merged manifest and channel configuration of every variant."
 }
-tasks.named("check") { dependsOn(checkMergedManifests) }
+// `lint` covers only the default variant (everydayDebug); dev has its own sources and manifest.
+tasks.named("check") { dependsOn(checkMergedManifests, "lintDevDebug") }
 
 androidComponents.onVariants { variant ->
     val buildConfigFields = checkNotNull(variant.buildConfigFields) { "buildConfig must stay enabled" }

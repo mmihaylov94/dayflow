@@ -147,7 +147,7 @@ The flavor and manifest mechanics for Android are summarized in [Android sync an
 
 ## 9. Acceptance criteria
 
-Each criterion has a stable ID, used by [V3_TASKS](V3_TASKS.md), and a tag (see the top of this document). A criterion tagged only with a P-number applies once that proposal is approved (P-55, P-56, P-57, P-58, P-60, P-61, P-62, P-88 and P-89 are approved, and P-63 only for the PostgreSQL major); if the owner changes the proposal, the criterion changes with it.
+Each criterion has a stable ID, used by [V3_TASKS](V3_TASKS.md), and a tag (see the top of this document). A criterion tagged only with a P-number applies once that proposal is approved (P-55, P-56, P-57, P-58, P-60, P-61, P-62, P-87 (D-194), P-88 and P-89 are approved, and P-63 only for the PostgreSQL major); if the owner changes the proposal, the criterion changes with it.
 
 ### AC-MR Monorepo and CI
 

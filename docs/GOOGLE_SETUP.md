@@ -1,6 +1,6 @@
 # Google sign-in setup and account deletion operations
 
-V3-05 implements server authentication. The owner creates the OAuth clients. Credential Manager and the dev build come later. No changes to the current Android installation are needed for backend tests.
+V3-05 implements server authentication. The owner creates the OAuth clients. The `dev` build (`app.dayflow.dev`) exists since V3-10; Credential Manager comes with V3-14. No changes to the current Android installation are needed for backend tests.
 
 ## Configure Google Cloud
 

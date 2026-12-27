@@ -182,7 +182,7 @@ gradlew.bat :androidApp:checkMergedManifests
 gradlew.bat :composeApp:checkSharedSources
 ```
 
-`build` runs lint, assembles every variant, checks the merged manifests and the shared code, runs the host tests and compiles the device-test APK. The last two commands run one check on its own. Install and launch commands for each app are in [Commands for Windows Command Prompt](#commands-for-windows-command-prompt).
+`build` runs lint on both debug variants, assembles every variant, checks the merged manifests and the shared code, runs the host tests and compiles the device-test APK. The last two commands run one check on its own. Install and launch commands for each app are in [Commands for Windows Command Prompt](#commands-for-windows-command-prompt).
 
 `./gradlew :composeApp:testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric database tests on the JVM host; results are written to `composeApp/build/test-results/testAndroidHostTest/`. See [Running the database tests](#running-the-database-tests). `build`, which runs this command, was last verified on 2026-12-06 on Windows 11 with the JDK 21 daemon toolchain (958 host tests across 63 suites, 0 failures, 0 skipped, [2026-12-06-trial-readiness/follow-ups/F001/evidence/002-host-check.md](https://github.com/mmihaylov94/dayflow/blob/fa2cb1dfca34626ac69db0d066b44aa349f39076/docs/tasks/2026-12-06-trial-readiness/follow-ups/F001/evidence/002-host-check.md); lint 0 errors with 3 warnings: OldTargetApi, and VectorPath and VectorRaster on the supplied splash mark; verified on the trial-readiness snapshot, together with `assembleAndroidDeviceTest`).
 
@@ -194,6 +194,7 @@ gradlew.bat :composeApp:checkSharedSources
 | --- | --- | --- |
 | Application ID | `app.dayflow` | `app.dayflow.dev` |
 | Name and icon | Dayflow, existing icon | Dayflow Dev, existing icon with a DEV badge |
+| Version name | `0.1.0` | `0.1.0-dev`, also shown for its backups in the restore preview |
 | Accounts flag (`ACCOUNTS_ENABLED`) | off until V3-19 (D-166) | on |
 | `INTERNET` permission | no | yes |
 | Backend URL (`BACKEND_BASE_URL`) | empty | `dayflow.dev.backendUrl` |
@@ -204,7 +205,7 @@ Release APKs are unsigned, because no release signing is configured. Both debug 
 
 **Backend URL.** Nothing connects to a backend yet: the accounts flag and the URL are build configuration for later v3 tasks, and both apps work offline. The default is `http://10.0.2.2:3000`, the development machine's port 3000 as an Android emulator reaches it. Set another absolute `http` or `https` URL, without credentials, with `-Pdayflow.dev.backendUrl=...` or a `dayflow.dev.backendUrl=...` line in `%USERPROFILE%\.gradle\gradle.properties` (not in the repository). An invalid URL fails dev builds only. Android blocks cleartext `http` by default; whether dev permits it is decided in V3-14.
 
-**Manifest check.** `checkMergedManifests` reads the final merged manifest of every variant, including what dependencies add. Everyday fails on `INTERNET`, on a changed application ID and on any permission, runnable component, exported state or startup initializer that differs from the approved baseline in `androidApp/build.gradle.kts`. Dev must have its own ID, name and `INTERNET`, and must not declare names in the everyday namespace. The check runs in `build` and before an APK is packaged, so a violating APK is not produced.
+**Manifest check.** `checkMergedManifests` reads the final merged manifest of every variant, including what dependencies add. Everyday fails on `INTERNET`, on a changed application ID and on any permission, runnable component or startup initializer that differs from the approved baseline in `androidApp/build.gradle.kts`. For each component, the baseline also holds the exported state, permission and intent filters. Dev must have its own ID, name, version suffix and `INTERNET`, must keep the approved components, and must not declare names in the everyday namespace. The check runs in `build` and before an APK is packaged, so a violating APK is not produced.
 
 ### Commands for Windows Command Prompt
 
@@ -255,7 +256,7 @@ APKs left in `androidApp\build\outputs\apk\debug` are from before the build chan
 
 ### Android Studio
 
-Open `apps/mobile`, not the repository root, and run the `androidApp` configuration. Android Studio Panda and later read the daemon JVM criteria file. The Gradle JDK setting (Settings > Build, Execution, Deployment > Build Tools > Gradle) should show the daemon toolchain, so the IDE and the terminal use the same JDK 21.
+Open `apps/mobile`, not the repository root, and run the `androidApp` configuration. The default build variant is `everydayDebug`, so Run installs or updates the everyday app; to run Dayflow Dev, choose `devDebug` under Build > Select Build Variant first. Android Studio Panda and later read the daemon JVM criteria file. The Gradle JDK setting (Settings > Build, Execution, Deployment > Build Tools > Gradle) should show the daemon toolchain, so the IDE and the terminal use the same JDK 21.
 
 ### JDK alignment
 

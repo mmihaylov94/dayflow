@@ -26,7 +26,7 @@
   "commands": {
     "$comment": "The configuration loader and runtime render these commands; they do not execute them. Gradle commands share one exclusive group because Gradle must not run concurrently in one checkout. The pnpm commands share the pnpm group because pnpm-install rewrites node_modules while the others read it. backend-test and backend-test-integration also share it because both recompile into apps/backend/dist-test. No local command uses Docker: integration tests run against the external PostgreSQL test database, and CI runs them with Testcontainers. The Kordrun command backend-lint (ESLint) is not the CI job backend-lint (Backend workflow lint, actionlint).",
     "android-build": {
-      "description": "Lint, assembly of the everyday and dev variants, merged-manifest check, shared-code check, host tests and device-test APK compilation (assembleAndroidDeviceTest); does not run device tests.",
+      "description": "Lint of everydayDebug and devDebug, assembly of the everyday and dev variants, merged-manifest check, shared-code check, host tests and device-test APK compilation (assembleAndroidDeviceTest); does not run device tests.",
       "cwd": "apps/mobile",
       "platforms": {
         "windows": { "argv": ["./gradlew.bat", "build"] },
