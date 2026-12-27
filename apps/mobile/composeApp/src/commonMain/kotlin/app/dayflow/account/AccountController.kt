@@ -27,7 +27,8 @@ private val EMAIL_SHAPE = Regex("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")
  *
  * - Only a verified session (HTTP 200) signs in, and only after it is stored.
  * - While a session is stored, [signOut] is the only action; nothing else sends a request.
- * - A device whose session ended still belongs to its account: another account ID is refused until Sign out.
+ * - A device whose session ended still belongs to its account: another account ID is refused until Sign out, and every
+ *   account is while the device's own cannot be read.
  * - One request at a time. Leaving a page cancels its request, and a late answer changes nothing.
  * - The planner is never gated and nothing is uploaded: `sync_state.binding_state` stays `none`.
  */
@@ -44,7 +45,7 @@ class AccountController(
 
     private var session: StoredSession? = null
 
-    /** The account this device belongs to while no session is stored, if it is known. */
+    /** The account this device belongs to while no session is stored, if it is known; see [isOwnerUnreadable]. */
     private var owner: String? = null
 
     /** The open page's request. */
@@ -58,25 +59,40 @@ class AccountController(
 
     private val loading: Job = scope.launch { load() }
 
+    /** The device belongs to an account that nothing readable names. */
+    private val isOwnerUnreadable: Boolean get() = (uiState.status as? AccountStatus.Ended)?.isAccountReadable == false
+
     private suspend fun load() {
-        val credential = attempt { store.load() } ?: StoredCredential.Ended(accountId = null, email = null, deleted = false)
+        val credential = storedCredential()
         val binding = attempt { bindings.read() }
-        val status = when (credential) {
-            is StoredCredential.Active -> {
-                session = credential.session
-                AccountStatus.SignedIn(credential.session.email)
-            }
-            is StoredCredential.Ended -> {
-                owner = credential.accountId ?: binding?.accountId
-                val email = credential.email ?: binding?.email
-                if (credential.deleted) AccountStatus.Deleted(email) else AccountStatus.Ended(email)
-            }
-            StoredCredential.None -> {
-                owner = binding?.accountId
-                if (owner == null) AccountStatus.NotSignedIn else AccountStatus.Ended(binding?.email)
-            }
+        val status = if (credential is StoredCredential.Active) {
+            session = credential.session
+            AccountStatus.SignedIn(credential.session.email)
+        } else {
+            findOwner(credential, binding)
         }
         uiState = uiState.copy(status = status)
+    }
+
+    /** What is stored. A store that fails may still hold an account. */
+    private suspend fun storedCredential(): StoredCredential =
+        attempt { store.load() } ?: StoredCredential.Ended(accountId = null, email = null, deleted = false)
+
+    /** Sets [owner] from what is stored, while no session is held, and returns the status that follows. */
+    private fun findOwner(credential: StoredCredential, binding: AccountBinding?): AccountStatus {
+        val (storedId, storedEmail) = when (credential) {
+            is StoredCredential.Active -> credential.session.accountId to credential.session.email
+            is StoredCredential.Ended -> credential.accountId to credential.email
+            StoredCredential.None -> null to null
+        }
+        val email = storedEmail ?: binding?.email
+        owner = storedId ?: binding?.accountId
+        return when {
+            owner == null && credential == StoredCredential.None -> AccountStatus.NotSignedIn
+            owner == null -> AccountStatus.Ended(email = null, isAccountReadable = false)
+            credential is StoredCredential.Ended && credential.deleted -> AccountStatus.Deleted(email)
+            else -> AccountStatus.Ended(email)
+        }
     }
 
     // ---- The account ----
@@ -109,7 +125,7 @@ class AccountController(
         val updated = StoredSession(current.token, current.accountId, email)
         session = updated
         // Not stored: the email is asked for again next time.
-        attempt { store.save(updated) }
+        attempt { store.save(updated, current.accountId) }
     }
 
     private suspend fun endSession(current: StoredSession, deleted: Boolean) {
@@ -117,7 +133,7 @@ class AccountController(
         owner = current.accountId
         uiState = uiState.copy(status = if (deleted) AccountStatus.Deleted(current.email) else AccountStatus.Ended(current.email))
         // Not stored: the next start asks the server again and gets the same answer.
-        withContext(NonCancellable) { attempt { store.end(deleted) } }
+        withContext(NonCancellable) { attempt { store.end(current, deleted) } }
     }
 
     /**
@@ -482,22 +498,34 @@ class AccountController(
         currentCoroutineContext().ensureActive()
         if (acceptance == Acceptance.SIGNED_IN) return
         val form = uiState.form ?: return
+        // Asked again, the store knew the account, and that it is being deleted: only Sign out is left, on Profile.
+        if (uiState.status is AccountStatus.Deleted) {
+            uiState = uiState.copy(form = null)
+            return
+        }
         val back = if (acceptance == Acceptance.REFUSED && form.page == AccountPage.WELCOME) AccountPage.WELCOME else AccountPage.SIGN_IN
         replace(form.next(back))
     }
 
     private suspend fun commit(verified: Session): Acceptance {
         val binding = attempt { bindings.read() }
-        val expected = owner ?: binding?.accountId
-        if (expected != null && expected != verified.accountId) {
+        // What failed at the start may be readable by now.
+        if (isOwnerUnreadable) uiState = uiState.copy(status = findOwner(storedCredential(), binding))
+        val owners = listOfNotNull(owner, binding?.accountId)
+        val refusal = when {
+            owners.any { it != verified.accountId } -> AccountNotice.REFUSED
+            isOwnerUnreadable -> AccountNotice.ACCOUNT_UNREADABLE
+            else -> null
+        }
+        if (refusal != null) {
             giveBack(verified)
-            owner = expected
-            val status = uiState.status as? AccountStatus.Ended ?: AccountStatus.Ended(binding?.email)
-            uiState = uiState.copy(status = status, notice = AccountNotice.REFUSED)
+            owner = owners.firstOrNull()
+            val status = uiState.status.takeUnless { it == AccountStatus.NotSignedIn } ?: AccountStatus.Ended(binding?.email)
+            uiState = uiState.copy(status = status, notice = refusal)
             return Acceptance.REFUSED
         }
         val stored = StoredSession(verified.token, verified.accountId, email = null)
-        if (attempt { store.save(stored) } == null) {
+        if (attempt { store.save(stored, owners.firstOrNull()) } == null) {
             giveBack(verified)
             uiState = uiState.copy(notice = AccountNotice.UNSAVED)
             return Acceptance.UNSAVED

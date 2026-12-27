@@ -23,8 +23,11 @@ sealed interface AccountStatus {
     /** A stored session. [email] is null until the server told it; [isOffline]: the server could not be asked. */
     data class SignedIn(val email: String?, val isOffline: Boolean = false) : AccountStatus
 
-    /** The session is over; the device still belongs to its account until Sign out. */
-    data class Ended(val email: String?) : AccountStatus
+    /**
+     * The session is over; the device still belongs to its account until Sign out. Without [isAccountReadable] nobody can
+     * tell which one that is, so no account may sign in.
+     */
+    data class Ended(val email: String?, val isAccountReadable: Boolean = true) : AccountStatus
 
     /** The server said that the account is being deleted. */
     data class Deleted(val email: String?) : AccountStatus
@@ -33,6 +36,9 @@ sealed interface AccountStatus {
 enum class AccountNotice {
     /** Another account than the device's signed in; its session was given back. */
     REFUSED,
+
+    /** The device's account cannot be read, so nobody could be let in; the session was given back. */
+    ACCOUNT_UNREADABLE,
 
     /** The session could not be stored on this device; it was given back. */
     UNSAVED,

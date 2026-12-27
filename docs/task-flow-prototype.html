@@ -1931,7 +1931,7 @@ function handleBackupAction(a,id){
 // - Next server answer: what the next account request gets, once; then it returns to Accepted.
 // The same settings work as URL parameters: ?build=dev&theme=dark&state=signin
 const simKey=dataKey+'-sim';
-const blankAccount=()=>({session:'none',email:'',offline:false,notice:''});
+const blankAccount=()=>({session:'none',email:'',unreadable:false,offline:false,notice:''});
 const simParams=new URLSearchParams(location.search);
 const sim={build:'everyday',theme:'light',account:blankAccount(),...(read(simKey)||{})};
 if(['everyday','dev'].includes(simParams.get('build')))sim.build=simParams.get('build');
@@ -2094,7 +2094,8 @@ function saveKeptDraft(){
 
 // ---- V3-14: accounts in the dev build ----
 // `sim.account` is what the device knows: session none, in (a verified session), ended (revoked, expired or unreadable) or
-// deleted; the email, which may still be unknown; and one notice about the last attempt. `auth` is the flow in memory: the
+// deleted; the email, which may still be unknown; `unreadable` after a session ended whose account can't be read any more, so
+// that nobody can sign in until Sign out; and one notice about the last attempt. `auth` is the flow in memory: the
 // password, the code and Google's challenge are never stored and go when the pages are left. The planner never waits for any
 // of this. Every address here is synthetic.
 const authTitles={welcome:'Dayflow account',register:'Create an account',code:'Enter the code',signin:'Sign in',forgot:'Forgot password',reset:'Set a new password',deletion:'Account deletion'};
@@ -2122,6 +2123,9 @@ const authCopy={
   resetDone:'Your password was changed and every device was signed out. Sign in with the new password.',
   refused:'That’s a different account from the one on this device, so you’re not signed in. Use the same account as before, or sign out on Profile first.',
   refusedProfile:'You tried a different Dayflow account, so you weren’t signed in. To use it, sign out here first.',
+  unreadableHelp:'You can keep planning. Dayflow can’t read which account this device used. If signing in again doesn’t work, sign out first, then sign in.',
+  unreadable:'This device’s account can’t be read, so you’re not signed in. Sign out on Profile first, then sign in. You can keep planning, and your tasks stay as they are.',
+  unreadableProfile:'This device’s account can’t be read, so you weren’t signed in. Sign out here first, then sign in. Your tasks stay as they are.',
   unsaved:'Your sign-in couldn’t be saved on this device, so you’re not signed in. Try again.'
 };
 const googleRows=[['ok','sam@example.invalid','Signs in'],['code','alex@club.example.invalid','Needs a code sent to the mailbox'],['conflict','kim@example.invalid','The email has a password account, or an unfinished sign-up'],
@@ -2172,7 +2176,7 @@ function authPage(){
   const wrap=html=>'<div class="backup-step auth-page">'+head+html+'</div>';
   switch(page){
     case 'welcome':return wrap('<h3 id="auth-heading" tabindex="-1">'+(known?'Sign in again':'Welcome to Dayflow')+'</h3>'+
-      '<p>'+(known?'Use the same account as before'+(sim.account.email?', '+esc(sim.account.email):'')+'. Your tasks stay as they are.':'Sign in or create your account. You can keep planning without one for now, and nothing is synchronized yet.')+'</p>'+
+      '<p>'+(sim.account.unreadable?authCopy.unreadableHelp:known?'Use the same account as before'+(sim.account.email?', '+esc(sim.account.email):'')+'. Your tasks stay as they are.':'Sign in or create your account. You can keep planning without one for now, and nothing is synchronized yet.')+'</p>'+
       cmd('google-start','Continue with Google','','pill primary',off)+'<div class="auth-or" aria-hidden="true">or</div>'+
       (known?'':cmd('auth-go','Create an account with email','register','pill',off))+cmd('auth-go','Sign in with email','signin','pill',off));
     case 'register':return wrap('<p>We’ll check your email with a 6-digit code.</p>'+emailField()+newPasswordField('Password')+
@@ -2207,11 +2211,11 @@ function accountCard(){
   const [title,lines,buttons]={
     none:['Not signed in',['You can keep planning without an account. '+nothing],[['account-start','Sign in or create an account','primary']]],
     in:[a.email?'Signed in as '+named:'Signed in',[a.email?'':'Your email will appear here once it has loaded.',a.offline?'You’re offline. You stay signed in, and planning works as usual.':'',nothing],[['account-signout','Sign out','']]],
-    ended:['Your session has ended',['You can keep planning. Sign in again with '+(named||'the same account')+'.',nothing],[['account-start','Sign in again','primary'],['account-signout','Sign out','']]],
+    ended:['Your session has ended',[a.unreadable?authCopy.unreadableHelp:'You can keep planning. Sign in again with '+(named||'the same account')+'.',nothing],[['account-start','Sign in again','primary'],['account-signout','Sign out','']]],
     deleted:['This account is scheduled for deletion',['You’re not signed in, but you can keep planning on this device. Cancelling the deletion isn’t available in this version of Dayflow.',nothing],[['account-signout','Sign out','']]]
   }[a.session];
   return '<section class="backup-card account-card" aria-labelledby="account-label account-title"><h4 id="account-label">Dayflow account</h4><strong id="account-title" tabindex="-1">'+title+'</strong>'+
-    (a.notice?alertCard(authCopy[a.notice==='refused'?'refusedProfile':a.notice],'account-alert'):'')+lines.filter(Boolean).map(l=>'<p>'+l+'</p>').join('')+
+    (a.notice?alertCard(authCopy[{refused:'refusedProfile',unreadable:'unreadableProfile'}[a.notice]||a.notice],'account-alert'):'')+lines.filter(Boolean).map(l=>'<p>'+l+'</p>').join('')+
     (auth.busy?busyCard(auth.busy):'')+buttons.map(([act,label,cls])=>cmd(act,label,'','pill '+cls,auth.busy?'disabled':'')).join('')+'</section>';
 }
 function signOut(){
@@ -2263,14 +2267,15 @@ function authAnswer(kind,answer){
     default:signedIn(answer==='noEmail'?'':kind==='google'||!auth.email?'sam@example.invalid':auth.email);
   }
 }
-// A device whose session ended still belongs to its account: only that account may return, until Sign out.
+// A device whose session ended still belongs to its account: only that account may return, until Sign out. If the account
+// can't be read, nobody may.
 function refuseAccount(){
   if(sim.account.session==='none')sim.account={...blankAccount(),session:'ended',email:'sam@example.invalid'};
-  sim.account.notice='refused';saveSim();goAuth(page==='welcome'?'welcome':'signin');
+  sim.account.notice=sim.account.unreadable?'unreadable':'refused';saveSim();goAuth(page==='welcome'?'welcome':'signin');
 }
 function signedIn(email){
   const old=sim.account;
-  if(old.session!=='none'&&old.email&&email&&email!==old.email){refuseAccount();return}
+  if(old.unreadable||old.session!=='none'&&old.email&&email&&email!==old.email){refuseAccount();return}
   sim.account={...blankAccount(),session:'in',email};saveSim();resetAuth();show('profile');focusAccount();notice('Signed in');
 }
 // Google: the picker, then one request. From the code page it asks for a new mailbox code: the earlier one stays usable.
@@ -2402,15 +2407,15 @@ const sam='sam@example.invalid';
 const onAuth=(to,fields={},then)=>()=>{if(['register','signin','forgot'].includes(to)&&sim.account.session==='in'||to==='welcome'||to==='code')sim.account=blankAccount();resetAuth();goAuth(to,{email:to==='welcome'?'':sam,...fields});then?.()};
 const accountStates=[
   ['profile-none','Profile: not signed in',onProfile({})],['profile-in','Profile: signed in',onProfile({session:'in',email:sam})],['profile-no-email','Profile: signed in, email unknown',onProfile({session:'in'})],['profile-offline','Profile: signed in, offline',onProfile({session:'in',email:sam,offline:true})],
-  ['profile-ended','Profile: session ended',onProfile({session:'ended',email:sam})],['profile-refused','Profile: different account refused',onProfile({session:'ended',email:sam,notice:'refused'})],['profile-unsaved','Profile: sign-in not saved',onProfile({notice:'unsaved'})],['profile-deleted','Profile: deletion reported by the server',onProfile({session:'deleted',email:sam})],
-  ['welcome','Welcome',onAuth('welcome')],['welcome-again','Welcome: sign in again',()=>{onProfile({session:'ended',email:sam})();goAuth('welcome')}],
+  ['profile-ended','Profile: session ended',onProfile({session:'ended',email:sam})],['profile-refused','Profile: different account refused',onProfile({session:'ended',email:sam,notice:'refused'})],['profile-unreadable','Profile: account can’t be read',onProfile({session:'ended',unreadable:true})],['profile-unreadable-refused','Profile: refused, account can’t be read',onProfile({session:'ended',unreadable:true,notice:'unreadable'})],['profile-unsaved','Profile: sign-in not saved',onProfile({notice:'unsaved'})],['profile-deleted','Profile: deletion reported by the server',onProfile({session:'deleted',email:sam})],
+  ['welcome','Welcome',onAuth('welcome')],['welcome-again','Welcome: sign in again',()=>{onProfile({session:'ended',email:sam})();goAuth('welcome')}],['welcome-unreadable','Welcome: account can’t be read',()=>{onProfile({session:'ended',unreadable:true})();goAuth('welcome')}],
   ['google-running','Google: running',onAuth('welcome',{busy:'Signing in…'})],['google-picker','Google: account picker',onAuth('welcome',{},googleStart)],
   ...[['cancelled','cancelled'],['unavailable','unavailable'],['unconfigured','not set up'],['unconfirmed','proof refused']].map(([k,label])=>['google-'+k,'Google: '+label,onAuth('welcome',k==='cancelled'?{info:authCopy.cancelled}:{form:authCopy[k]})]),
   ['google-conflict','Google: email needs its password first',onAuth('welcome',{form:authCopy.conflict,link:'signin'})],
   ['google-code','Google: mailbox code',onAuth('code',{mode:'google',email:''})],['google-code-resent','Google: new code requested',onAuth('code',{mode:'google',email:'',hasEarlier:true,info:authCopy.resentGoogle})],['google-code-earlier','Google: earlier code',onAuth('code',{mode:'google',email:'',hasEarlier:true,earlier:true})],
   ['register','Register',onAuth('register',{email:''})],['register-errors','Register: field errors',onAuth('register',{email:'sam@',password:'short'},authSubmit)],['register-closed','Register: invite-only',onAuth('register',{email:'guest@example.invalid',password:'twelve letters',form:authCopy.closed})],
   ['code','Code',onAuth('code')],['code-wrong','Code: wrong or expired',onAuth('code',{code:'123456',errors:{code:authCopy.code}})],['code-resent','Code: new code requested',onAuth('code',{info:authCopy.resent})],
-  ['signin','Sign in',onAuth('signin',{email:''})],['signin-wrong','Sign in: wrong email or password',onAuth('signin',{errors:{password:authCopy.credentials}})],['signin-unsaved','Sign in: couldn’t be saved',()=>{onProfile({notice:'unsaved'})();goAuth('signin',{email:sam})}],['signin-refused','Sign in: different account refused',()=>{onProfile({session:'ended',email:sam,notice:'refused'})();goAuth('signin',{email:'other@example.invalid'})}],
+  ['signin','Sign in',onAuth('signin',{email:''})],['signin-wrong','Sign in: wrong email or password',onAuth('signin',{errors:{password:authCopy.credentials}})],['signin-unsaved','Sign in: couldn’t be saved',()=>{onProfile({notice:'unsaved'})();goAuth('signin',{email:sam})}],['signin-refused','Sign in: different account refused',()=>{onProfile({session:'ended',email:sam,notice:'refused'})();goAuth('signin',{email:'other@example.invalid'})}],['signin-unreadable','Sign in: refused, account can’t be read',()=>{onProfile({session:'ended',unreadable:true,notice:'unreadable'})();goAuth('signin',{email:sam})}],
   ['rate','Too many attempts',onAuth('signin',{form:authCopy.rate})],['rate-timed','Too many attempts, known wait',onAuth('signin',{},()=>authAnswer('signin','rateTimed'))],['offline','No connection',onAuth('signin',{form:authCopy.offline})],['unexpected','Unexpected error',onAuth('signin',{form:authCopy.unexpected})],
   ['forgot','Forgot password',onAuth('forgot',{email:''})],['reset','New password with a code',onAuth('reset',{mode:'reset'})],['reset-done','Password changed',onAuth('signin',{info:authCopy.resetDone})],
   ['deletion','Deletion pending',onAuth('deletion',{purgeAt:addDays(today,23)+'T14:20:00'})]];

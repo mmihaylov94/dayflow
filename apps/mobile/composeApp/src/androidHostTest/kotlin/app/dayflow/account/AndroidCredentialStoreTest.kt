@@ -24,7 +24,7 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.runBlocking
 
 /** AES-GCM as [KeystoreTokenCipher] uses it, with a key in memory: the host has no Android Keystore. */
-private class MemoryCipher(var key: SecretKey = newKey()) : TokenCipher {
+internal class MemoryCipher(var key: SecretKey = newKey()) : TokenCipher {
     var fails = false
 
     /** The next [decrypt] fails as a Keystore that does not answer. */
@@ -67,15 +67,19 @@ class AndroidCredentialStoreTest {
     private val cipher = MemoryCipher()
     private val session = StoredSession("T".repeat(43), ACCOUNT_A, "sam@example.invalid")
 
+    private val other = StoredSession("U".repeat(43), ACCOUNT_B, "alex@example.invalid")
+
     private fun store() = AndroidCredentialStore(directory, cipher)
 
     private fun load() = runBlocking { store().load() }
 
     private fun saved() = runBlocking { store().save(session) }
 
-    private fun assertEnded(accountId: String? = ACCOUNT_A) {
+    private fun files() = directory.listFiles().orEmpty().associate { it.name to it.readBytes().toList() }
+
+    private fun assertEnded() {
         val ended = assertIs<StoredCredential.Ended>(load())
-        assertEquals(accountId, ended.accountId)
+        assertEquals(ACCOUNT_A, ended.accountId)
         assertFalse(ended.deleted)
         assertFalse(sessionFile.exists())
         assertIs<StoredCredential.Ended>(load(), "also after the next start")
@@ -86,6 +90,16 @@ class AndroidCredentialStoreTest {
         val ended = assertIs<StoredCredential.Ended>(load())
         assertEquals(listOf(session.accountId, session.email, false), listOf(ended.accountId, ended.email, ended.deleted))
         assertTrue(sessionFile.exists())
+    }
+
+    /** The device belongs to an account that cannot be read: nobody is let in, and no file changes. */
+    private suspend fun assertUnreadableOwner(what: String) {
+        val before = files()
+        val ended = assertIs<StoredCredential.Ended>(store().load(), what)
+        assertNull(ended.accountId, what)
+        listOf(session, other).forEach { assertFails(what) { store().save(it) } }
+        assertFails(what) { store().save(other, ownerId = ACCOUNT_A) }
+        assertEquals(before, files(), what)
     }
 
     @AfterTest
@@ -166,19 +180,6 @@ class AndroidCredentialStoreTest {
     }
 
     @Test
-    fun aFailedAccountRewriteKeepsTheAccountAndTheSessionFile() {
-        saved()
-        cipher.key = MemoryCipher.newKey()
-        // A directory in the way of the partial file makes the write fail.
-        val blocked = File(directory, "account.json.tmp")
-        assertTrue(File(blocked, "blocker").mkdirs())
-        assertEndedForNow()
-
-        assertTrue(blocked.deleteRecursively())
-        assertEnded()
-    }
-
-    @Test
     fun endingASessionThatCannotBeDecryptedForgetsTheTokenAndKeepsTheAccount() = runBlocking<Unit> {
         saved()
         cipher.failsToDecryptOnce = true
@@ -189,11 +190,103 @@ class AndroidCredentialStoreTest {
     }
 
     @Test
-    fun nothingReadableLeftIsStillAnEndedSession() {
+    fun nothingReadableLeftIsStillAnEndedSession() = runBlocking<Unit> {
         saved()
         File(directory, "account.json").writeText("{")
         sessionFile.writeBytes(ByteArray(0))
-        assertEnded(accountId = null)
+        assertUnreadableOwner("both damaged")
+        // The lost session alone still shows that the device belongs to somebody.
+        assertTrue(File(directory, "account.json").delete())
+        assertUnreadableOwner("only a damaged session")
+
+        store().clear()
+        assertIs<StoredCredential.None>(load())
+        store().save(other)
+        assertEquals(ACCOUNT_B, assertIs<StoredCredential.Active>(load()).session.accountId)
+    }
+
+    @Test
+    fun anAccountFileWithoutAValidAccountLetsNobodyInUntilClear() = runBlocking<Unit> {
+        saved()
+        store().end(deleted = false)
+        val accountFile = File(directory, "account.json")
+        val whole = accountFile.readText()
+        val damaged = listOf(
+            "", "{", whole.dropLast(1), whole.take(whole.length / 2), "{}", "[]", """{"accountId":null,"email":null}""",
+            """{"accountId":"","email":"sam@example.invalid"}""", whole.replace(ACCOUNT_A, ACCOUNT_A.dropLast(1)),
+        )
+        damaged.forEach {
+            accountFile.writeText(it)
+            assertUnreadableOwner(it)
+        }
+
+        store().clear()
+        store().save(other)
+        assertEquals(ACCOUNT_B, assertIs<StoredCredential.Active>(load()).session.accountId)
+    }
+
+    @Test
+    fun aKnownOwnerMayReturnOverADamagedFile() = runBlocking<Unit> {
+        saved()
+        store().end(deleted = false)
+        File(directory, "account.json").writeText("{")
+        store().save(session, ownerId = ACCOUNT_A)
+        assertEquals(ACCOUNT_A, assertIs<StoredCredential.Active>(load()).session.accountId)
+        store().end(deleted = false)
+        assertEquals(ACCOUNT_A, assertIs<StoredCredential.Ended>(load()).accountId, "the damaged file was replaced")
+    }
+
+    @Test
+    fun aReadableSessionNamesTheOwnerOverADamagedAccountFile() = runBlocking<Unit> {
+        saved()
+        File(directory, "account.json").writeText("{")
+        assertEquals(session.token, assertIs<StoredCredential.Active>(load()).session.token)
+        val before = files()
+        assertFails { store().save(other) }
+        assertFails { store().save(other, ownerId = ACCOUNT_B) }
+        assertEquals(before, files())
+
+        store().save(StoredSession(session.token, ACCOUNT_A, "new@example.invalid"))
+        assertEquals("new@example.invalid", assertIs<StoredCredential.Active>(load()).session.email)
+        store().end(deleted = false)
+        assertEquals(ACCOUNT_A, assertIs<StoredCredential.Ended>(load()).accountId)
+    }
+
+    @Test
+    fun endingDuringAReadErrorKeepsTheAccount() = runBlocking<Unit> {
+        // The caller does not name the account: the file that could not be read is left alone.
+        saved()
+        val accountFile = File(directory, "account.json")
+        val bytes = accountFile.readBytes()
+        assertTrue(accountFile.delete() && accountFile.mkdir())
+        cipher.failsToDecryptOnce = true
+        store().end(deleted = false)
+        assertFalse(sessionFile.exists())
+        assertTrue(accountFile.isDirectory && accountFile.delete())
+        accountFile.writeBytes(bytes)
+        assertEquals(ACCOUNT_A, assertIs<StoredCredential.Ended>(load()).accountId)
+
+        // The caller names it, so it does not matter that nothing can be read.
+        saved()
+        accountFile.writeText("{")
+        cipher.failsToDecryptOnce = true
+        store().end(session, deleted = true)
+        assertFalse(sessionFile.exists())
+        val ended = assertIs<StoredCredential.Ended>(load())
+        assertEquals(listOf(ACCOUNT_A, session.email, true), listOf(ended.accountId, ended.email, ended.deleted))
+    }
+
+    @Test
+    fun endingALostSessionWithoutAnAccountFileStillShowsAnOwner() = runBlocking<Unit> {
+        store().end(deleted = false)
+        assertIs<StoredCredential.None>(load(), "nobody was there")
+
+        saved()
+        assertTrue(File(directory, "account.json").delete())
+        cipher.key = MemoryCipher.newKey()
+        store().end(deleted = false)
+        assertFalse(sessionFile.exists())
+        assertUnreadableOwner("ended")
     }
 
     @Test
@@ -211,8 +304,6 @@ class AndroidCredentialStoreTest {
 
     @Test
     fun anotherAccountIsSavedOnlyAfterClear() = runBlocking<Unit> {
-        fun files() = directory.listFiles().orEmpty().associate { it.name to it.readBytes().toList() }
-        val other = StoredSession("U".repeat(43), ACCOUNT_B, "alex@example.invalid")
         suspend fun assertRefused() {
             val before = files()
             val message = assertFails { store().save(other) }.message.orEmpty()
@@ -240,14 +331,6 @@ class AndroidCredentialStoreTest {
         assertEquals(setOf("account.json"), directory.list().orEmpty().toSet(), "nothing was written")
 
         store().clear()
-        saved()
-        assertIs<StoredCredential.Active>(load())
-    }
-
-    @Test
-    fun aDamagedAccountFileDoesNotBlockSaving() {
-        saved()
-        File(directory, "account.json").writeText("{")
         saved()
         assertIs<StoredCredential.Active>(load())
     }

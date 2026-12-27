@@ -27,6 +27,8 @@ internal object AccountText {
     const val SIGNING_OUT = "Signing out…"
     const val SESSION_ENDED = "Your session has ended"
     const val SIGN_IN_AGAIN = "Sign in again"
+    const val ACCOUNT_UNREADABLE = "You can keep planning. Dayflow can't read which account this device used. " +
+        "If signing in again doesn't work, sign out first, then sign in."
     const val DELETION_SCHEDULED = "This account is scheduled for deletion"
     const val DELETED_BODY = "You're not signed in, but you can keep planning on this device. " +
         "Cancelling the deletion isn't available in this version of Dayflow."
@@ -70,8 +72,12 @@ internal object AccountText {
 
     fun signInAgainWith(email: String?): String = "You can keep planning. Sign in again with ${email ?: "the same account"}."
 
-    fun welcomeAgain(email: String?): String =
-        "Use the same account as before${email?.let { ", $it" }.orEmpty()}. Your tasks stay as they are."
+    /** What the first page says under its title. */
+    fun welcomeBody(status: AccountStatus): String = when {
+        status !is AccountStatus.Ended -> WELCOME_BODY
+        status.isAccountReadable -> "Use the same account as before${status.email?.let { ", $it" }.orEmpty()}. Your tasks stay as they are."
+        else -> ACCOUNT_UNREADABLE
+    }
 
     fun codeSent(email: String): String =
         "If $email can be registered, a 6-digit code is on its way to it. The code works for 10 minutes."
@@ -153,11 +159,15 @@ internal object AccountText {
     fun noticeOnPage(notice: AccountNotice): String = when (notice) {
         AccountNotice.REFUSED -> "That's a different account from the one on this device, so you're not signed in. " +
             "Use the same account as before, or sign out on Profile first."
+        AccountNotice.ACCOUNT_UNREADABLE -> "This device's account can't be read, so you're not signed in. " +
+            "Sign out on Profile first, then sign in. You can keep planning, and your tasks stay as they are."
         AccountNotice.UNSAVED -> UNSAVED
     }
 
     fun noticeOnProfile(notice: AccountNotice): String = when (notice) {
         AccountNotice.REFUSED -> "You tried a different Dayflow account, so you weren't signed in. To use it, sign out here first."
+        AccountNotice.ACCOUNT_UNREADABLE -> "This device's account can't be read, so you weren't signed in. " +
+            "Sign out here first, then sign in. Your tasks stay as they are."
         AccountNotice.UNSAVED -> UNSAVED
     }
 
@@ -177,7 +187,8 @@ internal object AccountText {
         AccountStatus.NotSignedIn -> NOT_SIGNED_IN to listOf(PLAN_WITHOUT)
         is AccountStatus.SignedIn -> (status.email?.let(::signedInAs) ?: SIGNED_IN) to
             listOfNotNull(EMAIL_UNKNOWN.takeIf { status.email == null }, OFFLINE_SIGNED_IN.takeIf { status.isOffline })
-        is AccountStatus.Ended -> SESSION_ENDED to listOf(signInAgainWith(status.email))
+        is AccountStatus.Ended -> SESSION_ENDED to
+            listOf(if (status.isAccountReadable) signInAgainWith(status.email) else ACCOUNT_UNREADABLE)
         is AccountStatus.Deleted -> DELETION_SCHEDULED to listOf(DELETED_BODY)
     }
 }

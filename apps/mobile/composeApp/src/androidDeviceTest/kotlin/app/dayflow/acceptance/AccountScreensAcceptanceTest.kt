@@ -21,9 +21,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.dayflow.account.AccountController
+import app.dayflow.account.AccountNotice
 import app.dayflow.account.AuthProblem
 import app.dayflow.account.AuthResult
 import app.dayflow.account.SignInOutcome
+import app.dayflow.account.StoredCredential
 import app.dayflow.account.ui.AccountText
 import app.dayflow.planner.PlannerText
 import app.dayflow.testing.ACCOUNT_A
@@ -69,7 +71,7 @@ class AccountScreensAcceptanceTest {
     @After
     fun tearDown() = scope.cancel()
 
-    private fun openProfile() {
+    private fun openProfile(accounts: AccountController = this.accounts) {
         rule.startApp(tasks, accounts = accounts)
         rule.onNode(isSelectable() and hasText(PlannerText.PROFILE)).performClick()
         rule.awaitText(AccountText.ACCOUNT)
@@ -185,6 +187,24 @@ class AccountScreensAcceptanceTest {
             field(AccountText.PASSWORD).fetchSemanticsNode().config.contains(SemanticsProperties.Error)
         }
         assertEquals(EMAIL, editable(AccountText.EMAIL))
+    }
+
+    @Test
+    fun anAccountThatCannotBeReadIsExplainedOnTheCardAndTheFirstPage() {
+        // Its own controller: the shared one may already have read the empty store.
+        val unreadable = FakeCredentialStore(StoredCredential.Ended(accountId = null, email = null, deleted = false))
+        openProfile(AccountController(api, unreadable, FakeAccountBindings(), FakeGoogle(), scope))
+        rule.awaitText(AccountText.ACCOUNT_UNREADABLE)
+        button(AccountText.SIGN_OUT).performScrollTo().assertIsDisplayed()
+        button(AccountText.SIGN_IN_AGAIN).performScrollTo().performClick()
+
+        rule.awaitText(AccountText.CONTINUE_WITH_GOOGLE)
+        rule.onNodeWithText(AccountText.ACCOUNT_UNREADABLE).performScrollTo().assertIsDisplayed()
+        button(AccountText.CONTINUE_WITH_GOOGLE).performScrollTo().performClick()
+        rule.awaitText(AccountText.noticeOnPage(AccountNotice.ACCOUNT_UNREADABLE))
+        rule.onNodeWithText(AccountText.ACCOUNT_UNREADABLE).performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("Use the same account as before", substring = true).assertCountEquals(0)
+        captureScreen("account-unreadable")
     }
 
     @Test

@@ -176,7 +176,7 @@ private fun ColumnScope.PageContent(form: AccountForm, status: AccountStatus, ac
         AccountPage.WELCOME -> {
             val ended = status as? AccountStatus.Ended
             Heading(if (ended != null) AccountText.SIGN_IN_AGAIN else AccountText.WELCOME)
-            Body(if (ended != null) AccountText.welcomeAgain(ended.email) else AccountText.WELCOME_BODY)
+            Body(AccountText.welcomeBody(status))
             Button(
                 onClick = accounts::continueWithGoogle,
                 enabled = form.canSend,

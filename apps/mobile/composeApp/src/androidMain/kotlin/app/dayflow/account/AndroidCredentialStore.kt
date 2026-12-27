@@ -5,6 +5,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import kotlin.uuid.Uuid
@@ -26,7 +27,9 @@ import kotlinx.serialization.json.Json
  * - `account.json`: the account ID and email in plain text, neither of them a credential. It outlives the session, so a
  *   device whose key was lost still knows which account it belongs to.
  *
- * `account.json` without a readable `session.bin` means that the session ended. The planner's data is never touched.
+ * `account.json` without a readable `session.bin` means that the session ended. The device belongs to nobody only while
+ * neither file exists: one that exists and cannot be read stands for an unknown account and stays until [clear]. The
+ * planner's data is never touched.
  */
 class AndroidCredentialStore(
     private val directory: File,
@@ -41,45 +44,57 @@ class AndroidCredentialStore(
     override suspend fun installationId(): String = locked { readOrCreateInstallationId() }
 
     override suspend fun load(): StoredCredential = locked {
-        try {
-            if (sessionFile.exists()) {
-                readSession()?.let { return@locked StoredCredential.Active(it) }
-                // Unreadable for good: remember that there was a session before its file goes.
-                write(accountFile, encode(readAccount() ?: AccountFile()))
+        val stored = readSession()
+        stored.value?.let { return@locked StoredCredential.Active(it) }
+        val account = readAccount()
+        if (stored == Reading.Absent && account == Reading.Absent) return@locked StoredCredential.None
+        val known = account.value
+        // Without a known account, even a session that is lost for good shows that the device belongs to somebody.
+        if (known != null && stored is Reading.Unreadable && stored.isFinal) {
+            try {
                 delete(sessionFile)
+            } catch (_: IOException) {
+                // The next start tries again.
             }
-            if (!accountFile.exists()) return@locked StoredCredential.None
-        } catch (_: Exception) {
-            // Keystore or the disk failed, which may pass: the session's file stays for a later start. Nothing here
-            // suspends, so this is no cancellation.
         }
-        val account = knownAccount()
-        StoredCredential.Ended(account.accountId, account.email, account.deleted)
+        StoredCredential.Ended(known?.accountId, known?.email, known?.deleted ?: false)
     }
 
-    override suspend fun save(session: StoredSession) = locked {
-        // The caller may not know the account, if reading it failed at the start. Only [clear] gives the device to another.
-        val known = readAccount()?.accountId
-        check(known == null || known == session.accountId) { "This device belongs to another account" }
-        val replaces = sessionFile.exists()
+    override suspend fun save(session: StoredSession) {
+        save(session, ownerId = null)
+    }
+
+    override suspend fun save(session: StoredSession, ownerId: String?) = locked {
+        val stored = readSession()
+        val account = readAccount()
+        val owners = listOfNotNull(ownerId, stored.value?.accountId, account.value?.accountId)
+        val isFree = stored == Reading.Absent && account == Reading.Absent
+        check(owners.all { it == session.accountId }) { "This device belongs to another account" }
+        check(isFree || owners.isNotEmpty()) { "This device belongs to an account that cannot be read" }
         val plain = Json.encodeToString(SessionFile(session.token, session.accountId, session.email)).encodeToByteArray()
         write(sessionFile, cipher.encrypt(plain, readOrCreateInstallationId().encodeToByteArray()))
         try {
             write(accountFile, encode(AccountFile(session.accountId, session.email)))
         } catch (e: Exception) {
-            if (!replaces) sessionFile.delete()
+            if (stored == Reading.Absent) sessionFile.delete()
             throw e
         }
     }
 
     override suspend fun end(deleted: Boolean) = locked {
-        val session = try {
-            readSession()
-        } catch (_: Exception) {
-            null
+        val stored = readSession()
+        val account = readAccount()
+        val known = stored.value?.let { AccountFile(it.accountId, it.email) } ?: account.value
+        when {
+            known != null -> write(accountFile, encode(known.copy(deleted = deleted)))
+            // The lost session was all that showed that the device belongs to somebody.
+            stored != Reading.Absent && account == Reading.Absent -> write(accountFile, encode(AccountFile()))
         }
-        val known = if (session != null) AccountFile(session.accountId, session.email) else knownAccount()
-        write(accountFile, encode(known.copy(deleted = deleted)))
+        delete(sessionFile)
+    }
+
+    override suspend fun end(session: StoredSession, deleted: Boolean) = locked {
+        write(accountFile, encode(AccountFile(session.accountId, session.email, deleted)))
         delete(sessionFile)
     }
 
@@ -91,25 +106,35 @@ class AndroidCredentialStore(
 
     private suspend fun <T> locked(block: () -> T): T = mutex.withLock { withContext(io) { block() } }
 
-    /** Null when the session is unreadable for good; throws when reading it failed and may work later. */
-    private fun readSession(): StoredSession? {
-        val blob = readBytes(sessionFile) ?: return null
-        // Without its installation ID the file belongs to no installation; do not create one just to read it.
-        val aad = readInstallationId()?.encodeToByteArray() ?: return null
-        val plain = cipher.decrypt(blob, aad) ?: return null
-        return decode<SessionFile>(plain)?.let { StoredSession(it.token, it.accountId, it.email) }
+    /** What a file holds. */
+    private sealed interface Reading<out T : Any> {
+        val value: T? get() = null
+
+        data object Absent : Reading<Nothing>
+        class Found<out T : Any>(override val value: T) : Reading<T>
+
+        /** There is something, but not readable: damaged for good if [isFinal], otherwise a failure that may pass. */
+        class Unreadable(val isFinal: Boolean) : Reading<Nothing>
     }
 
-    private fun readAccount(): AccountFile? = readBytes(accountFile)?.let { decode<AccountFile>(it) }
+    /** Reads [file]; [parse] returns null for content that is damaged for good. */
+    private inline fun <T : Any> read(file: File, parse: (ByteArray) -> T?): Reading<T> = try {
+        val bytes = readBytes(file)
+        val value = bytes?.let(parse)
+        if (bytes == null) Reading.Absent else if (value == null) Reading.Unreadable(isFinal = true) else Reading.Found(value)
+    } catch (_: Exception) {
+        // Keystore or the disk failed. Nothing here suspends, so this is no cancellation.
+        Reading.Unreadable(isFinal = false)
+    }
 
-    /** What can be read of the account now, without failing. */
-    private fun knownAccount(): AccountFile {
-        val account = try {
-            readAccount()
-        } catch (_: IOException) {
-            null
-        }
-        return account ?: AccountFile()
+    private fun readSession(): Reading<StoredSession> = read(sessionFile) { blob ->
+        // Without its installation ID the file belongs to no installation; do not create one just to read it.
+        val plain = readInstallationId()?.let { cipher.decrypt(blob, it.encodeToByteArray()) }
+        plain?.let { decode<SessionFile>(it) }?.let { StoredSession(it.token, it.accountId, it.email) }
+    }
+
+    private fun readAccount(): Reading<AccountFile> = read(accountFile) { bytes ->
+        decode<AccountFile>(bytes)?.takeIf { it.accountId?.let(Uuid::parseHexDashOrNull) != null }
     }
 
     private fun encode(account: AccountFile): ByteArray = Json.encodeToString(account).encodeToByteArray()
@@ -126,8 +151,12 @@ class AndroidCredentialStore(
     private fun readOrCreateInstallationId(): String =
         readInstallationId() ?: Uuid.random().toString().also { write(installationFile, it.encodeToByteArray()) }
 
-    /** Null only when there is no [file]; a failed read throws. */
-    private fun readBytes(file: File): ByteArray? = if (file.exists()) file.readBytes() else null
+    /** Null only when there is no [file]; a failed read throws. `File.exists()` would also be false for some failures. */
+    private fun readBytes(file: File): ByteArray? = try {
+        Files.readAllBytes(file.toPath())
+    } catch (_: NoSuchFileException) {
+        null
+    }
 
     /** Replaces [file] completely or throws and leaves it as it was. */
     private fun write(file: File, bytes: ByteArray) {

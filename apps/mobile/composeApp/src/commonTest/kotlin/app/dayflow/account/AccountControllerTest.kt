@@ -506,7 +506,76 @@ class AccountControllerTest {
     @Test
     fun anUnreadableSessionIsAnEndedOne() = runTest {
         store.credential = ended(id = null)
-        assertIs<AccountStatus.Ended>(controller().uiState.status)
+        assertEquals(AccountStatus.Ended(email = null, isAccountReadable = false), controller().uiState.status)
+    }
+
+    @Test
+    fun anOwnerThatCannotBeReadLetsNobodyInUntilSignOut() = runTest {
+        store.credential = ended(id = null)
+        val accounts = at(AccountPage.SIGN_IN)
+        for (id in listOf(ACCOUNT_A, ACCOUNT_B)) {
+            api.signIn = AuthResult.Ok(SignInOutcome.Verified(FakeAuthApi.session(id, "token-$id")))
+            accounts.setPassword(password)
+            submit(accounts)
+            assertEquals("sign-out token-$id", api.calls.last())
+            assertEquals(AccountStatus.Ended(null, isAccountReadable = false), accounts.uiState.status)
+            assertEquals(AccountNotice.ACCOUNT_UNREADABLE, accounts.uiState.notice)
+            assertEquals(AccountPage.SIGN_IN, accounts.form.page)
+        }
+        assertIs<StoredCredential.Ended>(store.credential)
+
+        accounts.signOut()
+        runCurrent()
+        assertNull(accounts.uiState.notice)
+        at(AccountPage.SIGN_IN, accounts)
+        submit(accounts)
+        assertEquals(ACCOUNT_B, store.session?.accountId)
+    }
+
+    @Test
+    fun aFailedSignOutLeavesTheRefusalInPlace() = runTest {
+        store.credential = ended(id = null)
+        store.failsToClear = true
+        val accounts = controller()
+        accounts.signOut()
+        runCurrent()
+        assertEquals(AccountMessage.Kind.SIGN_OUT_FAILED, accounts.uiState.message?.kind)
+        assertEquals(AccountStatus.Ended(null, isAccountReadable = false), accounts.uiState.status)
+
+        at(AccountPage.SIGN_IN, accounts)
+        submit(accounts)
+        assertEquals(AccountNotice.ACCOUNT_UNREADABLE, accounts.uiState.notice)
+        assertNull(store.session)
+    }
+
+    @Test
+    fun aStoreThatFailedAtTheStartIsAskedAgainBeforeASessionIsTaken() = runTest {
+        var fails = true
+        val failing = object : CredentialStore by store {
+            override suspend fun load() = if (fails) throw IllegalStateException("read error") else store.load()
+        }
+        fun start() = AccountController(api, failing, bindings, google, backgroundScope, clock).also { runCurrent() }
+        val accounts = at(AccountPage.SIGN_IN, start())
+        assertEquals(AccountStatus.Ended(null, isAccountReadable = false), accounts.uiState.status)
+        submit(accounts)
+        assertEquals(AccountNotice.ACCOUNT_UNREADABLE, accounts.uiState.notice, "still failing")
+
+        // It was a fresh installation after all.
+        fails = false
+        accounts.setPassword(password)
+        submit(accounts)
+        assertIs<AccountStatus.SignedIn>(accounts.uiState.status)
+    }
+
+    @Test
+    fun anAccountFoundToBeDeletedLeavesOnlySignOut() = runTest {
+        store.credential = ended(id = null)
+        val accounts = at(AccountPage.SIGN_IN)
+        store.credential = StoredCredential.Ended(ACCOUNT_B, email, deleted = true)
+        submit(accounts)
+        assertEquals(AccountStatus.Deleted(email), accounts.uiState.status)
+        assertEquals(AccountNotice.REFUSED, accounts.uiState.notice)
+        assertNull(accounts.uiState.form)
     }
 
     @Test

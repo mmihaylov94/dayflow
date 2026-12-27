@@ -25,7 +25,42 @@ class AccountTextTest {
         assertEquals(listOf(AccountText.OFFLINE_SIGNED_IN), AccountText.card(AccountStatus.SignedIn(email, isOffline = true)).second)
         assertEquals(listOf("You can keep planning. Sign in again with $email."), AccountText.card(AccountStatus.Ended(email)).second)
         assertEquals(listOf("You can keep planning. Sign in again with the same account."), AccountText.card(AccountStatus.Ended(null)).second)
+        assertEquals(
+            "Your session has ended" to listOf(
+                "You can keep planning. Dayflow can't read which account this device used. " +
+                    "If signing in again doesn't work, sign out first, then sign in.",
+            ),
+            AccountText.card(AccountStatus.Ended(null, isAccountReadable = false)),
+        )
         assertEquals("This account is scheduled for deletion", AccountText.card(AccountStatus.Deleted(email)).first)
+    }
+
+    @Test
+    fun theFirstPageAsksForTheSameAccountOnlyWhenItIsKnown() {
+        assertEquals(AccountText.WELCOME_BODY, AccountText.welcomeBody(AccountStatus.NotSignedIn))
+        assertEquals(
+            "Use the same account as before, sam@example.invalid. Your tasks stay as they are.",
+            AccountText.welcomeBody(AccountStatus.Ended("sam@example.invalid")),
+        )
+        assertEquals("Use the same account as before. Your tasks stay as they are.", AccountText.welcomeBody(AccountStatus.Ended(null)))
+        assertEquals(
+            "You can keep planning. Dayflow can't read which account this device used. " +
+                "If signing in again doesn't work, sign out first, then sign in.",
+            AccountText.welcomeBody(AccountStatus.Ended(null, isAccountReadable = false)),
+        )
+    }
+
+    @Test
+    fun aRefusalWithoutAReadableAccountSaysWhatToDo() {
+        assertEquals(
+            "This device's account can't be read, so you're not signed in. Sign out on Profile first, then sign in. " +
+                "You can keep planning, and your tasks stay as they are.",
+            AccountText.noticeOnPage(AccountNotice.ACCOUNT_UNREADABLE),
+        )
+        assertEquals(
+            "This device's account can't be read, so you weren't signed in. Sign out here first, then sign in. Your tasks stay as they are.",
+            AccountText.noticeOnProfile(AccountNotice.ACCOUNT_UNREADABLE),
+        )
     }
 
     @Test

@@ -14,8 +14,9 @@ sealed interface StoredCredential {
 
     /**
      * There was a session and it is over: revoked, expired, or unreadable because its key or file is gone. The planner's
-     * data is unaffected. [accountId] is the only account that may sign in again until the user signs out; it is null
-     * when nothing readable is left. [deleted]: the server said the account is being deleted.
+     * data is unaffected. [accountId] is the only account that may sign in again until the user signs out. It is null when
+     * the device belongs to an account that cannot be read, now or for good: then nobody may, unless something else names
+     * the account. [deleted]: the server said the account is being deleted.
      */
     class Ended(val accountId: String?, val email: String?, val deleted: Boolean) : StoredCredential
 }
@@ -27,11 +28,25 @@ interface CredentialStore {
 
     suspend fun load(): StoredCredential
 
-    /** Stores [session] completely, or throws and leaves no part of a new one behind. */
+    /**
+     * Stores [session] completely, or throws and leaves no part of a new one behind. It throws before it writes anything
+     * when the device belongs to another account, or to one that cannot be read.
+     */
     suspend fun save(session: StoredSession)
 
-    /** Forgets the token and keeps which account the device belongs to. */
+    /** The same for a caller that knows by itself that the device belongs to [ownerId]; null when it does not know. */
+    suspend fun save(session: StoredSession, ownerId: String?) {
+        check(ownerId == null || ownerId == session.accountId) { "The device belongs to another account" }
+        save(session)
+    }
+
+    /** Forgets the token and keeps which account the device belongs to, as far as that can be read. */
     suspend fun end(deleted: Boolean)
+
+    /** The same for a caller that still holds the ended [session], which names the account. */
+    suspend fun end(session: StoredSession, deleted: Boolean) {
+        end(deleted)
+    }
 
     /** Forgets the token and the account (a sign-out). */
     suspend fun clear()
