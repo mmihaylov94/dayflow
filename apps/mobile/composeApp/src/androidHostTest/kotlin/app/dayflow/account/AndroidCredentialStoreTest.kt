@@ -1,0 +1,171 @@
+package app.dayflow.account
+
+import app.dayflow.testing.ACCOUNT_A
+import java.io.File
+import java.nio.file.Files
+import java.security.GeneralSecurityException
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFails
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.uuid.Uuid
+import kotlinx.coroutines.runBlocking
+
+/** AES-GCM as [KeystoreTokenCipher] uses it, with a key in memory: the host has no Android Keystore. */
+private class MemoryCipher(var key: SecretKey = newKey()) : TokenCipher {
+    var fails = false
+
+    override fun encrypt(plain: ByteArray, aad: ByteArray): ByteArray {
+        if (fails) throw GeneralSecurityException("no key")
+        val iv = ByteArray(12).also(SecureRandom()::nextBytes)
+        return TokenBlob.join(iv, cipher(Cipher.ENCRYPT_MODE, iv, aad).doFinal(plain))
+    }
+
+    override fun decrypt(blob: ByteArray, aad: ByteArray): ByteArray? {
+        val (iv, encrypted) = TokenBlob.split(blob) ?: return null
+        return try {
+            cipher(Cipher.DECRYPT_MODE, iv, aad).doFinal(encrypted)
+        } catch (_: GeneralSecurityException) {
+            null
+        }
+    }
+
+    private fun cipher(mode: Int, iv: ByteArray, aad: ByteArray) = Cipher.getInstance("AES/GCM/NoPadding").apply {
+        init(mode, key, GCMParameterSpec(128, iv))
+        updateAAD(aad)
+    }
+
+    companion object {
+        fun newKey(): SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    }
+}
+
+/** [AndroidCredentialStore]'s files and failure cases. The Keystore key itself is in `CredentialStoreDeviceTest`. */
+class AndroidCredentialStoreTest {
+    private val root = Files.createTempDirectory("credentials").toFile()
+    private val directory = File(root, "account")
+    private val sessionFile = File(directory, "session.bin")
+    private val cipher = MemoryCipher()
+    private val session = StoredSession("T".repeat(43), ACCOUNT_A, "sam@example.invalid")
+
+    private fun store() = AndroidCredentialStore(directory, cipher)
+
+    private fun load() = runBlocking { store().load() }
+
+    private fun saved() = runBlocking { store().save(session) }
+
+    private fun assertEnded(accountId: String? = ACCOUNT_A) {
+        val ended = assertIs<StoredCredential.Ended>(load())
+        assertEquals(accountId, ended.accountId)
+        assertFalse(ended.deleted)
+        assertFalse(sessionFile.exists())
+        assertIs<StoredCredential.Ended>(load(), "also after the next start")
+    }
+
+    @AfterTest
+    fun tearDown() {
+        root.deleteRecursively()
+    }
+
+    @Test
+    fun aSavedSessionReturnsAfterARestartAndIsNotReadableOnDisk() {
+        assertIs<StoredCredential.None>(load())
+        saved()
+        val loaded = assertIs<StoredCredential.Active>(load()).session
+        assertEquals(listOf(session.token, session.accountId, session.email), listOf(loaded.token, loaded.accountId, loaded.email))
+        directory.listFiles().orEmpty().forEach { assertFalse(session.token in it.readText(Charsets.ISO_8859_1), it.name) }
+        assertEquals(setOf("installation-id", "session.bin", "account.json"), directory.list().orEmpty().toSet(), "no partial file stays")
+    }
+
+    @Test
+    fun theInstallationIdIsRandomAndSurvivesSignOut() = runBlocking<Unit> {
+        val id = store().installationId()
+        assertEquals(id, Uuid.parse(id).toString())
+        saved()
+        store().clear()
+        assertIs<StoredCredential.None>(load())
+        assertEquals(id, store().installationId())
+        assertNotEquals(id, AndroidCredentialStore(File(root, "other"), cipher).installationId())
+    }
+
+    @Test
+    fun aLostKeyEndsTheSessionAndKeepsTheAccount() {
+        saved()
+        cipher.key = MemoryCipher.newKey()
+        assertEnded()
+    }
+
+    @Test
+    fun aChangedOrTruncatedFileEndsTheSession() {
+        saved()
+        val bytes = sessionFile.readBytes()
+        for (length in listOf(0, 1, 2, 13, 14, 20, bytes.size - 1)) {
+            sessionFile.writeBytes(bytes.copyOf(length))
+            assertEnded()
+        }
+        for (index in listOf(0, 1, 5, bytes.size / 2, bytes.lastIndex)) {
+            sessionFile.writeBytes(bytes.copyOf().also { it[index] = (it[index].toInt() xor 1).toByte() })
+            assertEnded()
+        }
+    }
+
+    @Test
+    fun theInstallationIdIsAuthenticated() {
+        saved()
+        File(directory, "installation-id").writeText(Uuid.random().toString())
+        assertEnded()
+    }
+
+    @Test
+    fun nothingReadableLeftIsStillAnEndedSession() {
+        saved()
+        File(directory, "account.json").writeText("{")
+        sessionFile.writeBytes(ByteArray(0))
+        assertEnded(accountId = null)
+    }
+
+    @Test
+    fun aFailedSaveLeavesNoPart() {
+        cipher.fails = true
+        assertFails { saved() }
+        assertIs<StoredCredential.None>(load())
+
+        cipher.fails = false
+        // A directory in the way makes the second file's write fail after the first succeeded.
+        File(directory, "account.json/blocker").mkdirs()
+        assertFails { saved() }
+        assertFalse(sessionFile.exists())
+        assertTrue(directory.list().orEmpty().none { it.endsWith(".tmp") })
+    }
+
+    @Test
+    fun anEndedSessionForgetsTheTokenAndRemembersWhy() = runBlocking<Unit> {
+        saved()
+        store().end(deleted = true)
+        assertFalse(sessionFile.exists())
+        val ended = assertIs<StoredCredential.Ended>(load())
+        assertTrue(ended.deleted)
+        assertEquals(session.email, ended.email)
+        saved()
+        assertIs<StoredCredential.Active>(load())
+    }
+
+    @Test
+    fun aBlobIsSplitOnlyWhenComplete() {
+        assertNull(TokenBlob.split(byteArrayOf(1, 12)))
+        assertNull(TokenBlob.split(byteArrayOf(2, 1, 0, 0)))
+        assertNull(TokenBlob.split(byteArrayOf(1, -1, 0, 0)))
+        val (iv, text) = checkNotNull(TokenBlob.split(TokenBlob.join(byteArrayOf(3, 4), byteArrayOf(5))))
+        assertEquals(listOf<Byte>(3, 4) to listOf<Byte>(5), iv.toList() to text.toList())
+    }
+}

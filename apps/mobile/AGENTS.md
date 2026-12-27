@@ -21,6 +21,7 @@ For Android UI/UX work, also read the relevant sections of [docs/DESIGN.md](../.
 - Everyday has no `INTERNET`, no accounts and no new runnable component until V3-19 (D-166). Declare a dependency that adds any of them with `devImplementation`, and put its components in `androidApp/src/dev`.
 - `:androidApp:checkMergedManifests` enforces this for every variant, in `check` and before an APK is packaged. Extending its everyday baseline needs the owner's approval.
 - Build authorities, permissions and other device-wide names from `${applicationId}` or `packageName`, so both apps can be installed together.
+- Accounts (V3-14) are dev only: `androidApp/src/dev` wires the HTTP engine, the Keystore store and Google through `createAccounts`, and `src/everyday` returns null. The manifest check also compares dev's network security config and backup rules with the approved list; change both together. The Google double exists only in `src/devDebug`; never reference it elsewhere.
 - Channel configuration is `BuildChannelConfig` in `androidApp`; shared code must not read it directly.
 
 ## Verification

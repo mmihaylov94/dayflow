@@ -1,5 +1,6 @@
 package app.dayflow.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Query
 
@@ -63,4 +64,20 @@ interface SyncDao {
 
     @Query("UPDATE editor_draft_baseline SET field_values = :fieldValues WHERE id = 1")
     suspend fun updateBaselineFields(fieldValues: String): Int
+
+    /** The account binding; the row exists since schema 16 was created. */
+    @Query("SELECT binding_state, account_id, email, installation_id FROM sync_state WHERE id = 1")
+    suspend fun findBinding(): SyncBindingRow?
+
+    /** Only while nothing is bound: a bound database keeps the ID that detects an operating-system restore. */
+    @Query("UPDATE sync_state SET installation_id = :installationId WHERE id = 1 AND binding_state = 'none'")
+    suspend fun recordInstallation(installationId: String): Int
 }
+
+/** The account columns of `sync_state`. */
+data class SyncBindingRow(
+    @ColumnInfo(name = "binding_state") val bindingState: String,
+    @ColumnInfo(name = "account_id") val accountId: String?,
+    val email: String?,
+    @ColumnInfo(name = "installation_id") val installationId: String?,
+)

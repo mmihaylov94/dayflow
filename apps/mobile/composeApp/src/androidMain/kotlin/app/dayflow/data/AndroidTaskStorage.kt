@@ -3,6 +3,7 @@ package app.dayflow.data
 import android.content.Context
 import androidx.room.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
+import app.dayflow.account.AccountBindingStore
 import app.dayflow.backup.BackupStore
 import app.dayflow.backup.PendingRestoreMarker
 import kotlin.time.Clock
@@ -56,6 +57,8 @@ class DayflowStorage internal constructor(
     val backup: BackupStore,
     val pendingRestore: PendingRestoreMarker,
     val dataEpoch: DataEpochCounter,
+    /** Used by the account client of the dev channel only. */
+    val accountBinding: AccountBindingStore,
 )
 
 /**
@@ -77,5 +80,6 @@ fun createDayflowStorage(context: Context, clock: Clock = Clock.System): Dayflow
         backup = backup,
         pendingRestore = backup,
         dataEpoch = epoch,
+        accountBinding = RoomAccountBinding(database, epoch),
     )
 }

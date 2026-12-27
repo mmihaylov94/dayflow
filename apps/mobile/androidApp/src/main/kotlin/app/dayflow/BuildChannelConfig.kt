@@ -5,7 +5,7 @@ enum class BuildChannel { Everyday, Dev }
 
 /**
  * This build's channel configuration, fixed at build time by the `channel` flavor in `androidApp/build.gradle.kts`.
- * Nothing uses it yet: accounts and networking arrive with later v3 tasks.
+ * [DayflowApplication] hands it to the channel's `createAccounts` (V3-14).
  *
  * @property accountsEnabled false in everyday until the activation gate V3-19 (D-166).
  * @property backendBaseUrl null when the channel has no backend (everyday).

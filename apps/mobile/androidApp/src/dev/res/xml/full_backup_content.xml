@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dayflow Dev only (P-90, V3-14): the rules of data_extraction_rules.xml for Android 11 and earlier. -->
+<full-backup-content>
+    <!-- The database, preferences and files as a whole. -->
+    <exclude domain="database" path="." />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="file" path="." />
+    <!-- Also inside the above: the upload snapshot. -->
+    <exclude domain="file" path="sync/" />
+    <!-- Android already leaves no_backup out; listed in case that changes: credentials and the restore payload. -->
+    <exclude domain="root" path="no_backup/" />
+    <exclude domain="root" path="no_backup/account/" />
+    <exclude domain="root" path="no_backup/restore/" />
+</full-backup-content>

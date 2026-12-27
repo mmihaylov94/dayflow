@@ -105,9 +105,11 @@ class CaptureModeTest {
         val listed = CaptureOnSuite::class.java.getAnnotation(Suite.SuiteClasses::class.java)!!.value.map { it.simpleName }.toSet()
         val tests = File("src/androidHostTest/kotlin/app/dayflow/data").listFiles { file -> file.name.endsWith("Test.kt") }.orEmpty()
             .map { it.name.removeSuffix(".kt") }
-        // Not repository behavior: files of older schemas, and the tests of schema 16 that turn capture on themselves.
+        // Not repository behavior: files of older schemas, the account binding (which needs capture off and nothing bound),
+        // and the tests of schema 16 that turn capture on themselves.
         val others = tests.filter { "Migration" in it }.toSet() + setOf(
-            "CaptureOffParityTest", "CategorySeedTest", "GeneratedIdsTest", "SyncCaptureTest", "SyncStatementsTest", "WriteGroupsTest", "WriteHelperGateTest",
+            "CaptureOffParityTest", "CategorySeedTest", "GeneratedIdsTest", "RoomAccountBindingTest", "SyncCaptureTest", "SyncStatementsTest", "WriteGroupsTest",
+            "WriteHelperGateTest",
         )
         assertEquals(tests.toSet() - others, listed - "CaptureModeTest")
     }

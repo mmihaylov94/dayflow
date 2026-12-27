@@ -60,6 +60,8 @@ class PlannerIconsTest {
             PlannerIcons.DragIndicator,
             PlannerIcons.PriorityHigh,
             PlannerIcons.PriorityLow,
+            PlannerIcons.ErrorOutline,
+            PlannerIcons.InfoOutline,
         ).forEach {
             assertEquals(24.dp, it.defaultWidth, "${it.name} width")
             assertEquals(24.dp, it.defaultHeight, "${it.name} height")

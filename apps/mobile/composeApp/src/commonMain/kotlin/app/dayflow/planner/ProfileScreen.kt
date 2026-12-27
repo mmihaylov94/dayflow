@@ -52,6 +52,7 @@ private val RowShape = RoundedCornerShape(12.dp)
  * chevron), Profile settings (disabled visually and semantically, with no click action), and Log out at the bottom
  * (disabled). The bottom bar shows Profile selected; there is no Add button. The toolbar arrow and system Back call
  * [onBack] (to the last of Weekly and Inbox). Stateless; the app stays offline.
+ * [accountCard] is the Dayflow account of V3-14, shown under the profile card; null in the everyday app.
  */
 @Composable
 fun ProfileScreen(
@@ -65,6 +66,7 @@ fun ProfileScreen(
     onOpenGoals: () -> Unit,
     onOpenCategories: () -> Unit = {},
     onOpenBackup: (() -> Unit)? = null,
+    accountCard: (@Composable () -> Unit)? = null,
 ) {
     ListScreen(
         title = PlannerText.PROFILE,
@@ -86,6 +88,11 @@ fun ProfileScreen(
                     .padding(horizontal = 16.dp, vertical = 16.dp),
             ) {
                 ProfileCard(PlannerText.PROFILE_NAME_FALLBACK)
+                // V3-14: only where the host supplies accounts (the dev channel).
+                if (accountCard != null) {
+                    Spacer(Modifier.height(14.dp))
+                    accountCard()
+                }
                 Column(
                     modifier = Modifier.padding(top = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),

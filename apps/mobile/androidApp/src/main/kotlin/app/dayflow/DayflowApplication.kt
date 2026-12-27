@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.pm.PackageInfoCompat
+import app.dayflow.account.AccountController
 import app.dayflow.backup.AndroidBackupFileIo
 import app.dayflow.backup.BackupAppVersion
 import app.dayflow.backup.BackupController
@@ -89,6 +90,11 @@ class DayflowApplication : Application(), ReminderHost {
             platform = ReminderBackupPlatform(reminderReconciler, appVersion()),
             coordinator = restoreCoordinator,
         )
+    }
+
+    /** The channel's accounts (V3-14): null in everyday, whose Profile then has no account card. */
+    val accounts: AccountController? by lazy {
+        createAccounts(AccountsHost(this, buildChannelConfig, storage.accountBinding))
     }
 
     override val reminderReconciler: ReminderReconciler by lazy {

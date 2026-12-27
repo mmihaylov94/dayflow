@@ -185,7 +185,7 @@ Designed first in the prototype. The preview controls below the phone canvas swi
 
 ### Accounts in the dev app (V3-14, D-197, D-199)
 
-Designed first in the prototype, for `app.dayflow.dev` only. The everyday Profile is unchanged. Until V3-15b the planner stays open without an account.
+Designed first in the prototype and implemented in V3-14, for `app.dayflow.dev` only. The everyday Profile is unchanged. Until V3-15b the planner stays open without an account.
 
 - **Account card.** Profile shows a "Dayflow account" card above the rows. It always says that nothing is synchronized yet. Signed in, it offers only Sign out. After a session ends it offers "Sign in again" and Sign out. Profile settings and Log out stay disabled.
 - **Pages.** Welcome, Create an account, Enter the code, Sign in, Forgot password, Set a new password and Account deletion, each with one filled action at the bottom. The code is a single field that keeps digits only and never submits by itself, because every try counts.

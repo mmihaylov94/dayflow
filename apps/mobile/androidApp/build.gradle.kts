@@ -3,6 +3,9 @@ import com.android.build.api.variant.BuildConfigField
 import java.net.URI
 import java.net.URISyntaxException
 import javax.xml.parsers.DocumentBuilderFactory
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.w3c.dom.Element
 
 plugins {
@@ -64,7 +67,20 @@ dependencies {
     implementation(project(":composeApp"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.splashscreen)
+    // Accounts (V3-14), dev only: the HTTP engine and Google sign-in. checkEveryday*MergedManifest rejects them there.
+    "devImplementation"(libs.ktor.client.android)
+    "devImplementation"(libs.androidx.credentials)
+    "devImplementation"(libs.androidx.credentials.play.services)
+    "devImplementation"(libs.googleid)
+    constraints {
+        "devImplementation"(libs.androidx.fragment) {
+            because("The dev app contains it; without this, compilation and lint see 1.2.5, which breaks registerForActivityResult")
+        }
+    }
 }
+
+/** The only host the dev app may reach without TLS: this machine, as an Android emulator sees it. */
+val emulatorHost = "10.0.2.2"
 
 /** Returns [value] if it is a usable backend base URL. The messages never repeat the value: it may hold credentials. */
 fun requireBackendUrl(value: String): String {
@@ -80,6 +96,9 @@ fun requireBackendUrl(value: String): String {
     if (uri.scheme?.lowercase() !in setOf("http", "https")) reject("it must start with http:// or https://")
     if (uri.rawAuthority.orEmpty().contains('@')) reject("it must not contain a user name or password")
     if (uri.host.isNullOrEmpty()) reject("it has no valid host")
+    if (uri.scheme.lowercase() == "http" && uri.host != emulatorHost) {
+        reject("http is allowed only for the emulator host $emulatorHost; use https for any other host")
+    }
     if (uri.rawQuery != null || uri.rawFragment != null) reject("it must not contain a query or fragment")
     return value
 }
@@ -88,6 +107,15 @@ fun requireBackendUrl(value: String): String {
 val devBackendUrl: Provider<String> = providers.gradleProperty("dayflow.dev.backendUrl")
     .orElse("http://10.0.2.2:3000")
     .map { requireBackendUrl(it) }
+
+// The Google web client ID the dev app asks tokens for (docs/GOOGLE_SETUP.md). It is not a secret, but none is committed:
+// without one the app says that Google sign-in is not set up.
+val devGoogleClientId: Provider<String> = providers.gradleProperty("dayflow.dev.googleServerClientId").orElse("").map {
+    if (!Regex("([A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com)?").matches(it)) {
+        throw GradleException("Invalid dayflow.dev.googleServerClientId: use the web client ID ending in .apps.googleusercontent.com.")
+    }
+    it
+}
 
 /**
  * Checks one variant's final merged manifest, dependencies included, and its channel configuration (AC-DS5, D-166).
@@ -111,6 +139,10 @@ abstract class CheckMergedManifest : DefaultTask() {
     @get:Input
     abstract val buildConfigValues: MapProperty<String, String>
 
+    /** The resolved modules of the variant's runtime classpath, as `group:name:version`. */
+    @get:Input
+    abstract val runtimeModules: SetProperty<String>
+
     @get:OutputFile
     abstract val marker: RegularFileProperty
 
@@ -127,7 +159,13 @@ abstract class CheckMergedManifest : DefaultTask() {
             addAll(identityViolations(manifest, application, everyday))
             addAll(permissionViolations(manifest, everyday))
             addAll(componentViolations(application, everyday))
-            if (everyday) addAll(networkConfigViolations(application)) else addAll(namespaceViolations(manifest, application))
+            if (everyday) {
+                addAll(connectedAttributeViolations(application))
+                addAll(dependencyViolations())
+            } else {
+                addAll(namespaceViolations(manifest, application))
+                addAll(connectedResourceViolations(application))
+            }
             addAll(buildConfigViolations(everyday))
         }
         if (violations.isNotEmpty()) {
@@ -246,10 +284,54 @@ abstract class CheckMergedManifest : DefaultTask() {
         }
     }
 
-    private fun networkConfigViolations(application: Element) =
+    private fun connectedAttributeViolations(application: Element) =
         listOf("usesCleartextTraffic", "networkSecurityConfig").filter { application.hasAndroid(it) }.map {
             "android:$it is set. The everyday app has no network until V3-19 (P-87, D-166); move it to the dev manifest."
+        } + listOf("dataExtractionRules", "fullBackupContent", "allowBackup").filter { application.hasAndroid(it) }.map {
+            "android:$it is set. The everyday backup policy changes only at V3-19 (P-90, D-198); move it to the dev manifest."
         }
+
+    /** Everyday may hold the shared account client, which cannot connect without an engine, and nothing else of it. */
+    private fun dependencyViolations() = runtimeModules.get().filter { CONNECTED_MODULE.containsMatchIn(it) }.sorted().map {
+        "The runtime classpath holds $it, an HTTP engine or a Google sign-in library. Declare what adds it with devImplementation (D-166)."
+    }
+
+    /** Dev's network and backup rules are exactly the approved ones, in the files that end up in the app. */
+    private fun connectedResourceViolations(application: Element) = buildList {
+        if (application.hasAndroid("usesCleartextTraffic")) add("android:usesCleartextTraffic is set. The network security config decides that.")
+        if (application.android("allowBackup") == "false") add("android:allowBackup is false. Device transfer ignores it; keep the extraction rules.")
+        mapOf(
+            "networkSecurityConfig" to NETWORK_CONFIG,
+            "dataExtractionRules" to setOf(EXCLUDED.map { "cloud-backup $it" }, EXCLUDED.map { "device-transfer $it" }).flatten().toSet(),
+            "fullBackupContent" to EXCLUDED,
+        ).forEach { (attribute, approved) ->
+            val reference = application.android(attribute)
+            val files = xmlResources(reference)
+            if (files.isEmpty()) add("android:$attribute is '$reference', which is no XML resource of this app. Restore it in androidApp/src/dev.")
+            files.forEach { file ->
+                val found = parse(file).leaves()
+                (approved - found).forEach { add("$file lacks the approved rule '$it'. Restore it.") }
+                (found - approved).forEach { add("$file has the unapproved rule '$it'. Remove it.") }
+            }
+        }
+    }
+
+    /** Every version of the `@xml/` resource [reference], also for qualified directories such as `xml-v31`. */
+    private fun xmlResources(reference: String): List<File> {
+        if (!reference.startsWith("@xml/")) return emptyList()
+        return resources.get().flatten().map { it.asFile }.flatMap { it.listFiles().orEmpty().toList() }
+            .filter { it.isDirectory && (it.name == "xml" || it.name.startsWith("xml-")) }
+            .map { File(it, reference.removePrefix("@xml/") + ".xml") }.filter { it.isFile }
+    }
+
+    /** Each innermost element as the elements above it, its name, its attributes and its text, without the root. */
+    private fun Element.leaves(path: String = ""): Set<String> = children().flatMap { child ->
+        val attributes = (0 until child.attributes.length).map { child.attributes.item(it) }
+            .map { "${it.nodeName}=${it.nodeValue}" }.sorted()
+        val text = child.textContent.trim().takeIf { child.children().isEmpty() }.orEmpty()
+        val name = (listOf(path, child.tagName) + attributes + text).filter { it.isNotEmpty() }.joinToString(" ")
+        child.leaves(name).ifEmpty { setOf(name) }
+    }.toSet()
 
     /** An authority or permission that everyday could own would block one of the two installations. */
     private fun namespaceViolations(manifest: Element, application: Element): List<String> {
@@ -272,8 +354,9 @@ abstract class CheckMergedManifest : DefaultTask() {
         expect("ACCOUNTS_ENABLED", if (everyday) "false" else "true")
         if (everyday) {
             expect("BACKEND_BASE_URL", "\"\"")
-        } else if (values["BACKEND_BASE_URL"].orEmpty().trim('"').isEmpty()) {
-            add("BuildConfig.BACKEND_BASE_URL is empty, expected the dev backend URL (dayflow.dev.backendUrl).")
+            if ("GOOGLE_SERVER_CLIENT_ID" in values) add("BuildConfig.GOOGLE_SERVER_CLIENT_ID exists. It belongs to dev only.")
+        } else if (!DEV_BACKEND.containsMatchIn(values["BACKEND_BASE_URL"].orEmpty().trim('"'))) {
+            add("BuildConfig.BACKEND_BASE_URL is neither https nor http to the emulator host (dayflow.dev.backendUrl).")
         }
     }
 
@@ -322,6 +405,28 @@ abstract class CheckMergedManifest : DefaultTask() {
             "everyday manifest with tools:node=\"remove\". $BASELINE"
         val COMPONENT_TAGS = setOf("activity", "activity-alias", "service", "receiver", "provider")
         val EVERYDAY_NAMESPACE = Regex("""app\.dayflow(?!\.dev(\.|$))(\..*)?""")
+
+        /** Any Ktor client engine, and every library of Google sign-in. */
+        val CONNECTED_MODULE = Regex(
+            "^(io\\.ktor:ktor-client-(android|okhttp|cio|java|jetty|apache|curl|darwin|winhttp|mock)|com\\.squareup\\.okhttp|" +
+                "androidx\\.credentials:|com\\.google\\.android\\.gms:|com\\.google\\.android\\.libraries\\.identity)",
+        )
+        val DEV_BACKEND = Regex("^(https://|http://10\\.0\\.2\\.2(:\\d+)?(/|$))")
+
+        // Dev's approved rules (V3-14, P-90), as leaves() reads them.
+        val NETWORK_CONFIG = setOf(
+            "base-config cleartextTrafficPermitted=false trust-anchors certificates src=system",
+            "domain-config cleartextTrafficPermitted=true domain includeSubdomains=false 10.0.2.2",
+        )
+        val EXCLUDED = setOf(
+            "exclude domain=database path=.",
+            "exclude domain=sharedpref path=.",
+            "exclude domain=file path=.",
+            "exclude domain=file path=sync/",
+            "exclude domain=root path=no_backup/",
+            "exclude domain=root path=no_backup/account/",
+            "exclude domain=root path=no_backup/restore/",
+        )
 
         // The approved everyday baseline: the merged manifest before the build channels (2026-12-27).
         val APPROVED_PERMISSIONS = setOf(
@@ -382,6 +487,7 @@ androidComponents.onVariants { variant ->
     if (variant.flavorName == "dev") {
         // Lazy, so an invalid URL fails dev builds only and the value never reaches everyday.
         buildConfigFields.put("BACKEND_BASE_URL", devBackendUrl.map { BuildConfigField("String", "\"$it\"", null) })
+        buildConfigFields.put("GOOGLE_SERVER_CLIENT_ID", devGoogleClientId.map { BuildConfigField("String", "\"$it\"", null) })
     }
 
     val variantName = variant.name.replaceFirstChar { it.uppercase() }
@@ -392,6 +498,19 @@ androidComponents.onVariants { variant ->
         mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
         variant.sources.res?.let { resources.set(it.all) }
         buildConfigValues.set(buildConfigFields.map { fields -> fields.mapValues { it.value.value.toString() } })
+        runtimeModules.set(
+            variant.runtimeConfiguration.incoming.resolutionResult.rootComponent.map { root ->
+                val seen = linkedSetOf<ResolvedComponentResult>()
+                val queue = ArrayDeque(listOf(root))
+                while (queue.isNotEmpty()) {
+                    val component = queue.removeFirst()
+                    if (seen.add(component)) {
+                        component.dependencies.filterIsInstance<ResolvedDependencyResult>().forEach { queue.add(it.selected) }
+                    }
+                }
+                seen.mapNotNull { (it.id as? ModuleComponentIdentifier)?.displayName }.toSet()
+            },
+        )
         marker.set(layout.buildDirectory.file("reports/checkMergedManifest/${variant.name}.txt"))
     }
     checkMergedManifests.configure { dependsOn(checkManifest) }

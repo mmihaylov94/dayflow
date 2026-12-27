@@ -75,6 +75,7 @@ class WriteHelperGateTest {
                 "CategoryRepository.kt" to listOf("writer.write(block = block)"),
                 "GoalRepository.kt" to listOf("writer.write(block = block)"),
                 "ListRepository.kt" to listOf("writer.write(block = block)"),
+                "RoomAccountBinding.kt" to emptyList(), // calls the writer itself
                 "RoomEditorDraftStore.kt" to emptyList(), // calls the writer itself
                 "RoomPlannerPreferences.kt" to listOf("writer.write(block = block)"),
                 "TaskRepository.kt" to listOf("writer.write(origin, block)"),
@@ -91,7 +92,7 @@ class WriteHelperGateTest {
     fun noRepositoryWritesOutsideAHelperLambda() {
         val writes = daoWriteMethods() + setOf("complete", "reopen", "writeTicks") // TaskCompletionWriter
         assertTrue(writes.size >= 10, "the DAO scan found the write methods: $writes")
-        assertEquals(6, writingFiles().size)
+        assertEquals(7, writingFiles().size)
         val violations = writingFiles().flatMap { file -> unguardedWrites(file.name, withoutComments(code(file)), writes) }
         assertEquals(emptyList(), violations)
     }
@@ -234,6 +235,6 @@ class WriteHelperGateTest {
     }
 
     private companion object {
-        val DELEGATING_STORES = setOf("RoomPlannerPreferences.kt", "RoomEditorDraftStore.kt")
+        val DELEGATING_STORES = setOf("RoomPlannerPreferences.kt", "RoomEditorDraftStore.kt", "RoomAccountBinding.kt")
     }
 }
