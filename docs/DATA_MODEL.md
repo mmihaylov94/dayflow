@@ -112,7 +112,7 @@ Domain: `app.dayflow.task.TaskChecklist.kt`. Storage: `app.dayflow.data.TaskChec
 
 | Table | Columns | Rules |
 | --- | --- | --- |
-| `task_checklist_items` | `id` TEXT PK; `task_id` TEXT NOT NULL; `title` TEXT NOT NULL; `position` INTEGER NOT NULL; `checked_at` INTEGER NULL; `checked_by_completion` INTEGER NOT NULL DEFAULT 0; `source_list_id`, `source_item_id` TEXT NULL; `created_at`, `updated_at` INTEGER NOT NULL | Index (`task_id`, `position`). `id` is client-generated, so a retried save never duplicates an item; inserts abort on a reused id. `checked_by_completion` records that a completion ticked the item, so a reopen unticks exactly those items (D-53). Source ids record the template an item came from and are read only by the editor of an existing checklist task |
+| `task_checklist_items` | `id` TEXT PK; `task_id` TEXT NOT NULL; `title` TEXT NOT NULL; `sort_key` TEXT NOT NULL; `checked_at` INTEGER NULL; `checked_by_completion` INTEGER NOT NULL DEFAULT 0; `source_list_id`, `source_item_id` TEXT NULL; `created_at`, `updated_at` INTEGER NOT NULL | Index (`task_id`, `sort_key`). `id` is client-generated, so a retried save never duplicates an item; inserts abort on a reused id. `checked_by_completion` records that a completion ticked the item, so a reopen unticks exactly those items (D-53). Source ids record the template an item came from and are read only by the editor of an existing checklist task |
 | `series_checklist_items` | `id` TEXT PK; `series_id` TEXT NOT NULL; `title`; `sort_key` TEXT NOT NULL; `source_list_id`; `source_item_id`; `created_at`; `updated_at` | Index (`series_id`, `sort_key`). The series template; every generated occurrence gets its own unchecked copy with new ids. Series rows are never deleted, so these rows are never orphaned |
 
 - **Save.** `createTask` writes the task, its items and, for a repeat, the series and its items in one transaction; a failure writes nothing. An edit applies a diff by item id: new ids are inserted unchecked, missing ids deleted, existing ids get only `title` and `sort_key`, and only the fewest keys that give the new order are written. A save never writes `checked_at` or `checked_by_completion` for an existing id, so a tick made during the session survives it.
@@ -219,7 +219,7 @@ The manual backup ([BACKUP_FORMAT.md](BACKUP_FORMAT.md), final format version 3,
 version 1 files are still read, with every category Plum) covers all persisted data, copied row
 for row:
 
-- **Room schema v14, all 15 tables:** `tasks` (including completion history and `goal_id`), `task_series` (including
+- **The 15 planner tables of Room schema 16** (the 11 device-local sync tables are excluded; ordered tables are exported with ranks as positions): `tasks` (including completion history and `goal_id`), `task_series` (including
   `generated_through` and `end_count`), `task_checklist_items`, `series_checklist_items`, `lists`, `list_items`, the
   retained trip tables `checklist_trips` and `checklist_trip_items` (C-2), `editor_draft` with `editor_draft_items`
   and `editor_draft_removed_items`, `categories` (with its `color` key since format 3), `collapsed_categories`, `app_preferences` and `goals`.

@@ -93,7 +93,7 @@ Per-code limits alone would allow about 300 guesses an hour across resends; the 
 
 Approved P-66 realizing D-159. One flow registers a new user and signs in a returning one (AC-AU2).
 
-- **Android (planned).** [Credential Manager](https://developer.android.com/training/sign-in/credential-manager) (`androidx.credentials` 1.6.0 with `credentials-play-services-auth`) and `googleid` 1.2.x (**verify** 1.2.0 or 1.2.1). The app first requests `GetGoogleIdOption` with only previously authorized accounts, then with all accounts; the explicit Sign in with Google button uses `GetSignInWithGoogleOption`.
+- **Android (dev app, V3-14).** [Credential Manager](https://developer.android.com/training/sign-in/credential-manager) (`androidx.credentials` 1.6.0 with `credentials-play-services-auth`) and `googleid` 1.2.1. The Sign in with Google button uses `GetSignInWithGoogleOption`; there is no automatic request for previously authorized accounts.
 - **Nonce.** The app gets a single-use nonce from `POST /v1/auth/google/nonce` and passes it unchanged to the credential request. Specify `purpose` as `sign_in`, `link` or `deletion`. The latter two require a valid session and bind the proof to its token digest. Each 256-bit random challenge expires in five minutes. Present both `idToken` and `nonce`. After signature and nonce comparison, one conditional database delete consumes the digest for this purpose and session. A later account or password failure cannot roll that consumption back. Always fetch a fresh challenge for a retry.
 - **Server verification.** The backend verifies the ID token's signature against Google's keys, `aud` (the web client ID), `iss`, `exp` and the nonce, using [jose](https://github.com/panva/jose) with RS256 and Google’s rotating public keys from a fixed JWKS endpoint ([Verify the Google ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)). Require a non-future issue time, a single matching audience, a valid subject and a verified email on every proof. Invalid proofs return `invalid_credentials` without payload details. The identity key is (`google`, `sub`), never the email. `email_verified` and `hd` are read for linking ([section 6](#6-account-linking-and-duplicate-prevention)).
 - **New accounts.** Require a verified Google email and a current invitation. Verified Gmail and Workspace addresses can register directly. For other verified addresses, require [fresh mailbox proof](#third-party-mailbox-proof). Reject unverified claims. A returning linked subject skips mailbox proof.
@@ -164,7 +164,7 @@ P-69 with the device backup rules of P-90, both approved on 2026-12-27 (D-197, D
 
 - **Token.** Encrypted with a non-exportable Android Keystore AES-GCM key. The ciphertext and a random **installation ID** are stored in app-private `noBackupFilesDir`. The token is never logged (AC-AU10). As implemented (V3-14, dev only), `noBackupFilesDir/account/` holds `session.bin` (the token, account ID and email, encrypted, with the installation ID as associated data), `installation-id`, and `account.json`, which keeps the account ID and email in plain text so that the device still knows its account after the key is lost.
 - **Not used:** `EncryptedSharedPreferences`, which is deprecated ([reference](https://developer.android.com/reference/androidx/security/crypto/EncryptedSharedPreferences)), and plain preferences.
-- **Key loss.** If the key is gone or decryption fails, the user signs in again; local data and the account binding are kept, so the same account resumes ([section 9](#9-offline-access-and-revocation)).
+- **Key loss.** If the key is gone or decryption fails, the user signs in again; local data and the account binding are kept, so the same account resumes ([section 9](#9-offline-access-and-revocation)). A failure that may pass (Keystore does not answer, or a file cannot be read or rewritten) also shows the session as ended, but keeps `session.bin` for the next start.
 - **Device backup and transfer (P-90).** Android Auto Backup and device transfer still apply to the whole everyday app, because its manifest sets no backup attributes. Explicit `dataExtractionRules` (API 31 and later) and `fullBackupContent` (API 30 and earlier) exclude `dayflow.db`, the automatic pre-migration backup, the upload snapshot (`files/sync/`), the restore payload directory (`noBackupFilesDir/restore/`, which Android already leaves out of both by location; listed as defence in depth, [Restore payload](SYNC_PROTOCOL.md#restore-payload)), the credential files and the sync preferences from cloud backup and device transfer. They apply to the dev flavor since V3-14 and to everyday at V3-19 (AC-DS4).
 - **OS-restored database.** If a database bound to an account has a missing or different installation ID, the operating system restored it from another device: sync is disabled and the user gets the migration choice ([Failure modes](SYNC_PROTOCOL.md#17-failure-modes)).
 
@@ -300,7 +300,7 @@ Other sources: [Better Auth 1.6](https://better-auth.com/blog/1-6), [Better Auth
 
 ## 15. Flows
 
-The participants are the user, the Android app (dev flavor until the gate), the backend and the mail provider (Mailpit locally). The Android interactions are planned. See [section 13](#13-endpoints) for the backend contract.
+The participants are the user, the Android app (dev flavor until the gate), the backend and the mail provider (Mailpit locally). V3-14 implements registration, sign-in, password reset and Google sign-in in the dev app; the other Android interactions are planned. See [section 13](#13-endpoints) for the backend contract.
 
 ### Registration with email verification
 
@@ -343,7 +343,7 @@ sequenceDiagram
     U->>A: Sign in with Google
     A->>B: POST /v1/auth/google/nonce
     B-->>A: Single-use nonce
-    A->>C: GetGoogleIdOption, authorized accounts first, with nonce
+    A->>C: GetSignInWithGoogleOption, with nonce
     C-->>A: Google ID token
     A->>B: POST /v1/auth/google with ID token, nonce and installation ID
     B->>B: Verify signature, aud, iss, exp, nonce
