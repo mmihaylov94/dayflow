@@ -41,15 +41,19 @@ class AndroidCredentialStore(
     override suspend fun installationId(): String = locked { readOrCreateInstallationId() }
 
     override suspend fun load(): StoredCredential = locked {
-        if (sessionFile.exists()) {
-            readSession()?.let { return@locked StoredCredential.Active(it) }
-            // Unreadable for good: remember that there was a session before its file goes.
-            val known = readAccount()
-            write(accountFile, encode(known ?: AccountFile()))
-            delete(sessionFile)
+        try {
+            if (sessionFile.exists()) {
+                readSession()?.let { return@locked StoredCredential.Active(it) }
+                // Unreadable for good: remember that there was a session before its file goes.
+                write(accountFile, encode(readAccount() ?: AccountFile()))
+                delete(sessionFile)
+            }
+            if (!accountFile.exists()) return@locked StoredCredential.None
+        } catch (_: Exception) {
+            // Keystore or the disk failed, which may pass: the session's file stays for a later start. Nothing here
+            // suspends, so this is no cancellation.
         }
-        if (!accountFile.exists()) return@locked StoredCredential.None
-        val account = readAccount() ?: AccountFile()
+        val account = knownAccount()
         StoredCredential.Ended(account.accountId, account.email, account.deleted)
     }
 
@@ -66,8 +70,12 @@ class AndroidCredentialStore(
     }
 
     override suspend fun end(deleted: Boolean) = locked {
-        val session = readSession()
-        val known = if (session != null) AccountFile(session.accountId, session.email) else readAccount() ?: AccountFile()
+        val session = try {
+            readSession()
+        } catch (_: Exception) {
+            null
+        }
+        val known = if (session != null) AccountFile(session.accountId, session.email) else knownAccount()
         write(accountFile, encode(known.copy(deleted = deleted)))
         delete(sessionFile)
     }
@@ -80,6 +88,7 @@ class AndroidCredentialStore(
 
     private suspend fun <T> locked(block: () -> T): T = mutex.withLock { withContext(io) { block() } }
 
+    /** Null when the session is unreadable for good; throws when reading it failed and may work later. */
     private fun readSession(): StoredSession? {
         val blob = readBytes(sessionFile) ?: return null
         // Without its installation ID the file belongs to no installation; do not create one just to read it.
@@ -89,6 +98,16 @@ class AndroidCredentialStore(
     }
 
     private fun readAccount(): AccountFile? = readBytes(accountFile)?.let { decode<AccountFile>(it) }
+
+    /** What can be read of the account now, without failing. */
+    private fun knownAccount(): AccountFile {
+        val account = try {
+            readAccount()
+        } catch (_: IOException) {
+            null
+        }
+        return account ?: AccountFile()
+    }
 
     private fun encode(account: AccountFile): ByteArray = Json.encodeToString(account).encodeToByteArray()
 
@@ -104,11 +123,8 @@ class AndroidCredentialStore(
     private fun readOrCreateInstallationId(): String =
         readInstallationId() ?: Uuid.random().toString().also { write(installationFile, it.encodeToByteArray()) }
 
-    private fun readBytes(file: File): ByteArray? = try {
-        file.readBytes()
-    } catch (_: IOException) {
-        null
-    }
+    /** Null only when there is no [file]; a failed read throws. */
+    private fun readBytes(file: File): ByteArray? = if (file.exists()) file.readBytes() else null
 
     /** Replaces [file] completely or throws and leaves it as it was. */
     private fun write(file: File, bytes: ByteArray) {

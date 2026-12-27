@@ -14,7 +14,10 @@ interface TokenCipher {
     /** Throws when it cannot encrypt. */
     fun encrypt(plain: ByteArray, aad: ByteArray): ByteArray
 
-    /** Null when [blob] cannot be read any more: another key, other [aad], or changed or truncated bytes. */
+    /**
+     * Null when [blob] cannot be read any more: another key, other [aad], or changed or truncated bytes. Throws when the
+     * attempt itself failed, such as Keystore's unchecked `ProviderException`; a later one may work.
+     */
     fun decrypt(blob: ByteArray, aad: ByteArray): ByteArray?
 }
 

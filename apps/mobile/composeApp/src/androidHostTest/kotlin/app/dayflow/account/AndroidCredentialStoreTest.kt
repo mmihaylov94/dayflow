@@ -4,6 +4,7 @@ import app.dayflow.testing.ACCOUNT_A
 import java.io.File
 import java.nio.file.Files
 import java.security.GeneralSecurityException
+import java.security.ProviderException
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -25,6 +26,9 @@ import kotlinx.coroutines.runBlocking
 private class MemoryCipher(var key: SecretKey = newKey()) : TokenCipher {
     var fails = false
 
+    /** The next [decrypt] fails as a Keystore that does not answer. */
+    var failsToDecryptOnce = false
+
     override fun encrypt(plain: ByteArray, aad: ByteArray): ByteArray {
         if (fails) throw GeneralSecurityException("no key")
         val iv = ByteArray(12).also(SecureRandom()::nextBytes)
@@ -32,6 +36,10 @@ private class MemoryCipher(var key: SecretKey = newKey()) : TokenCipher {
     }
 
     override fun decrypt(blob: ByteArray, aad: ByteArray): ByteArray? {
+        if (failsToDecryptOnce) {
+            failsToDecryptOnce = false
+            throw ProviderException("Keystore does not answer")
+        }
         val (iv, encrypted) = TokenBlob.split(blob) ?: return null
         return try {
             cipher(Cipher.DECRYPT_MODE, iv, aad).doFinal(encrypted)
@@ -70,6 +78,13 @@ class AndroidCredentialStoreTest {
         assertFalse(ended.deleted)
         assertFalse(sessionFile.exists())
         assertIs<StoredCredential.Ended>(load(), "also after the next start")
+    }
+
+    /** The session cannot be read now, but its file and the account stay. */
+    private fun assertEndedForNow() {
+        val ended = assertIs<StoredCredential.Ended>(load())
+        assertEquals(listOf(session.accountId, session.email, false), listOf(ended.accountId, ended.email, ended.deleted))
+        assertTrue(sessionFile.exists())
     }
 
     @AfterTest
@@ -124,6 +139,52 @@ class AndroidCredentialStoreTest {
         saved()
         File(directory, "installation-id").writeText(Uuid.random().toString())
         assertEnded()
+    }
+
+    @Test
+    fun aKeystoreFailureKeepsTheSessionForALaterStart() {
+        saved()
+        cipher.failsToDecryptOnce = true
+        assertEndedForNow()
+        assertEquals(session.token, assertIs<StoredCredential.Active>(load()).session.token)
+    }
+
+    @Test
+    fun aFailedReadKeepsTheSessionForALaterStart() {
+        saved()
+        for (name in listOf("session.bin", "installation-id")) {
+            // A directory in its place exists but cannot be read.
+            val file = File(directory, name)
+            val bytes = file.readBytes()
+            assertTrue(file.delete() && file.mkdir())
+            assertEndedForNow()
+            assertTrue(file.delete())
+            file.writeBytes(bytes)
+            assertEquals(session.token, assertIs<StoredCredential.Active>(load(), name).session.token)
+        }
+    }
+
+    @Test
+    fun aFailedAccountRewriteKeepsTheAccountAndTheSessionFile() {
+        saved()
+        cipher.key = MemoryCipher.newKey()
+        // A directory in the way of the partial file makes the write fail.
+        val blocked = File(directory, "account.json.tmp")
+        assertTrue(File(blocked, "blocker").mkdirs())
+        assertEndedForNow()
+
+        assertTrue(blocked.deleteRecursively())
+        assertEnded()
+    }
+
+    @Test
+    fun endingASessionThatCannotBeDecryptedForgetsTheTokenAndKeepsTheAccount() = runBlocking<Unit> {
+        saved()
+        cipher.failsToDecryptOnce = true
+        store().end(deleted = true)
+        assertFalse(sessionFile.exists())
+        val ended = assertIs<StoredCredential.Ended>(load())
+        assertEquals(listOf(session.accountId, session.email, true), listOf(ended.accountId, ended.email, ended.deleted))
     }
 
     @Test
