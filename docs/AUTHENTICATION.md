@@ -1,6 +1,6 @@
 # Dayflow accounts and authentication
 
-V3-04 implements backend email accounts and sessions. V3-05 adds server-side Google sign-in, linking, deletion and recovery. Android accounts and synchronization remain planned.
+V3-04 implements backend email accounts and sessions. V3-05 adds server-side Google sign-in, linking, deletion and recovery. V3-14 adds accounts and sign-in to the Android dev app. The everyday app has no accounts until V3-19, and Android synchronization remains planned.
 
 ## 1. Status and scope
 
