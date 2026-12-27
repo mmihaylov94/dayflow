@@ -26,7 +26,7 @@
   "commands": {
     "$comment": "The configuration loader and runtime render these commands; they do not execute them. Gradle commands share one exclusive group because Gradle must not run concurrently in one checkout. The pnpm commands share the pnpm group because pnpm-install rewrites node_modules while the others read it. backend-test and backend-test-integration also share it because both recompile into apps/backend/dist-test. No local command uses Docker: integration tests run against the external PostgreSQL test database, and CI runs them with Testcontainers. The Kordrun command backend-lint (ESLint) is not the CI job backend-lint (Backend workflow lint, actionlint).",
     "android-build": {
-      "description": "Lint, release assemble, shared-code check, host tests and device-test APK compilation (assembleAndroidDeviceTest); does not run device tests.",
+      "description": "Lint of everydayDebug and devDebug, assembly of the everyday and dev variants, merged-manifest check, shared-code check, host tests and device-test APK compilation (assembleAndroidDeviceTest); does not run device tests.",
       "cwd": "apps/mobile",
       "platforms": {
         "windows": { "argv": ["./gradlew.bat", "build"] },
@@ -53,21 +53,39 @@
       },
       "exclusive_group": "gradle"
     },
-    "android-assemble-debug": {
-      "description": "Builds the debug APK.",
+    "android-manifest-check": {
+      "description": "Checks the merged manifest and channel configuration of all four androidApp variants (everyday: app.dayflow, no INTERNET, approved components only); android-build includes it.",
       "cwd": "apps/mobile",
       "platforms": {
-        "windows": { "argv": ["./gradlew.bat", ":androidApp:assembleDebug"] },
-        "linux": { "argv": ["./gradlew", ":androidApp:assembleDebug"] }
+        "windows": { "argv": ["./gradlew.bat", ":androidApp:checkMergedManifests"] },
+        "linux": { "argv": ["./gradlew", ":androidApp:checkMergedManifests"] }
       },
       "exclusive_group": "gradle"
     },
-    "android-install-debug": {
-      "description": "Installs the debug APK on the selected device; the device serial is chosen per run, not configured.",
+    "android-assemble-debug": {
+      "description": "Builds the everyday (app.dayflow) and dev (app.dayflow.dev) debug APKs.",
       "cwd": "apps/mobile",
       "platforms": {
-        "windows": { "argv": ["./gradlew.bat", ":androidApp:installDebug"] },
-        "linux": { "argv": ["./gradlew", ":androidApp:installDebug"] }
+        "windows": { "argv": ["./gradlew.bat", ":androidApp:assembleEverydayDebug", ":androidApp:assembleDevDebug"] },
+        "linux": { "argv": ["./gradlew", ":androidApp:assembleEverydayDebug", ":androidApp:assembleDevDebug"] }
+      },
+      "exclusive_group": "gradle"
+    },
+    "android-install-everyday-debug": {
+      "description": "Installs the everyday debug APK (app.dayflow) over the existing installation on the selected device; the device serial is chosen per run, not configured.",
+      "cwd": "apps/mobile",
+      "platforms": {
+        "windows": { "argv": ["./gradlew.bat", ":androidApp:installEverydayDebug"] },
+        "linux": { "argv": ["./gradlew", ":androidApp:installEverydayDebug"] }
+      },
+      "exclusive_group": "gradle"
+    },
+    "android-install-dev-debug": {
+      "description": "Installs the dev debug APK (app.dayflow.dev, Dayflow Dev) beside everyday on the selected device; the device serial is chosen per run, not configured.",
+      "cwd": "apps/mobile",
+      "platforms": {
+        "windows": { "argv": ["./gradlew.bat", ":androidApp:installDevDebug"] },
+        "linux": { "argv": ["./gradlew", ":androidApp:installDevDebug"] }
       },
       "exclusive_group": "gradle"
     },

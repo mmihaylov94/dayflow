@@ -71,8 +71,9 @@ installed SDK Platform 37.1 / Build Tools 36.0.0. It first runs `.github/ci/mobi
 ~~~
 
 This runs shared `commonTest` and Robolectric/Room host tests, the shared-source Android-import
-check, Android lint, debug/release assembly and compilation of the device-test APK
-(`assembleAndroidDeviceTest`). CI does not run the device tests, which need an emulator and are run
+check, Android lint of the `everyday` and `dev` debug variants, the merged-manifest check of all four
+variants (`checkMergedManifests`, AC-DS5), debug/release assembly of both channels and compilation of
+the device-test APK (`assembleAndroidDeviceTest`). CI does not run the device tests, which need an emulator and are run
 manually (see the README). Gradle continues independent work after a failure
 to expose more diagnostics, but a failed required task still fails the job. The job also fails if
 Room regenerates changed or new schema files that were not committed with the source change. It uses

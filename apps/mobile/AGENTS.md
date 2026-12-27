@@ -15,9 +15,17 @@ For Android UI/UX work, also read the relevant sections of [docs/DESIGN.md](../.
 - Launch ViewModel writes that may carry pre-restore state with the data epoch (`DataEpoch`, D-147); every repository write helper checks it inside its own transaction.
 - The root rules on stable IDs (never persist category enum ordinals), dates versus instants, data preservation through schema changes and minimal abstractions apply here too.
 
+## Build channels
+
+- Product flavors exist only in `androidApp` (D-194): `everyday` (`app.dayflow`, the owner's installed planner) and `dev` (`app.dayflow.dev`, "Dayflow Dev"). Never change the everyday application ID, name, icon or signing.
+- Everyday has no `INTERNET`, no accounts and no new runnable component until V3-19 (D-166). Declare a dependency that adds any of them with `devImplementation`, and put its components in `androidApp/src/dev`.
+- `:androidApp:checkMergedManifests` enforces this for every variant, in `check` and before an APK is packaged. Extending its everyday baseline needs the owner's approval.
+- Build authorities, permissions and other device-wide names from `${applicationId}` or `packageName`, so both apps can be installed together.
+- Channel configuration is `BuildChannelConfig` in `androidApp`; shared code must not read it directly.
+
 ## Verification
 
-- Run the relevant checks from `apps/mobile` and report what actually ran, including limitations. Kordrun command IDs ([kordrun.config.json](../../kordrun.config.json)): `android-build` (`./gradlew build`: lint, release assemble, shared-code check, host tests, device-test APK compile), `android-host-tests` (`:composeApp:testAndroidHostTest`), `android-shared-check` (`:composeApp:checkSharedSources`), `android-assemble-debug` (`:androidApp:assembleDebug`) and `android-install-debug` (`:androidApp:installDebug`). Use [docs/V1_SPEC.md](../../docs/V1_SPEC.md) acceptance criteria and [docs/IMPLEMENTATION_PLAN.md](../../docs/IMPLEMENTATION_PLAN.md) verification guidance.
+- Run the relevant checks from `apps/mobile` and report what actually ran, including limitations. Kordrun command IDs ([kordrun.config.json](../../kordrun.config.json)): `android-build` (`./gradlew build`: lint and assembly of both channels, merged-manifest check, shared-code check, host tests, device-test APK compile), `android-host-tests` (`:composeApp:testAndroidHostTest`), `android-shared-check` (`:composeApp:checkSharedSources`), `android-manifest-check` (`:androidApp:checkMergedManifests`), `android-assemble-debug` (`:androidApp:assembleEverydayDebug` and `:androidApp:assembleDevDebug`), `android-install-everyday-debug` (`:androidApp:installEverydayDebug`) and `android-install-dev-debug` (`:androidApp:installDevDebug`). Use [docs/V1_SPEC.md](../../docs/V1_SPEC.md) acceptance criteria and [docs/IMPLEMENTATION_PLAN.md](../../docs/IMPLEMENTATION_PLAN.md) verification guidance.
 - Exercise UI changes on an emulator or authorized device using the [Android UI verification procedure](../../docs/ANDROID_UI_VERIFICATION.md). Builds and unit tests do not establish visible, usable or accessible UI.
 - The Room schema is exported to `composeApp/schemas`, and the build regenerates it. After a build, `git status --porcelain --untracked-files=all -- composeApp/schemas` (run from `apps/mobile`) must be empty; CI fails the build on any difference, so review and commit intended schema exports.
 - A change under `apps/mobile` runs the **Android checks** gate; see the [CI guide](../../docs/CI.md). The build and Room schema check run on draft PRs and every new source commit.

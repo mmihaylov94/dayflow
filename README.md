@@ -1,6 +1,6 @@
 # Dayflow
 
-**Next release (planned)** — [v3](docs/ROADMAP.md) adds a backend, required accounts with Google sign-in, and synchronization while preserving offline planning after sign-in. It is specified in the [v3 specification](docs/V3_SPEC.md) and split into [nineteen tasks](docs/V3_TASKS.md) (V3-15 in two parts). V3-01 (the specification), V3-02 (tooling) and V3-03 (backend foundation) are delivered: the pnpm workspace, the [contracts package](packages/contracts/README.md) (the OpenAPI contract with the health endpoints, problem details and the request ID header), a boundary check, path-aware CI, the [backend](apps/backend/AGENTS.md) foundation (NestJS, Prisma and PostgreSQL 18, health probes and a minimal `accounts` table) and the [local stack](infrastructure/local/README.md). V3-04 adds [backend email accounts](docs/AUTHENTICATION.md), verified registrations, password recovery and revocable device sessions. V3-05 implements backend Google sign-in, linking, deletion and recovery. New registrations with third-party addresses outside Google authority require [fresh mailbox verification](docs/AUTHENTICATION.md#third-party-mailbox-proof). Drain older backend writers before upgrading and follow the [cutover checks](apps/backend/AGENTS.md). See [Google Cloud setup, Windows signing commands and purge operations](docs/GOOGLE_SETUP.md). V3-06 adds the [backend planner model](docs/DATA_MODEL.md#backend-planner-v3-06), with eight account-scoped tables, tombstones and validation of atomic changes. Android sign-in and sync remain planned. The current Android app implements the [v2 requirements](docs/V2_SPEC.md) across [five tasks](docs/V2_TASKS.md).
+**Next release (planned)** — [v3](docs/ROADMAP.md) adds a backend, required accounts with Google sign-in, and synchronization while preserving offline planning after sign-in. It is specified in the [v3 specification](docs/V3_SPEC.md) and split into [nineteen tasks](docs/V3_TASKS.md) (V3-15 in two parts). V3-01 (the specification), V3-02 (tooling) and V3-03 (backend foundation) are delivered: the pnpm workspace, the [contracts package](packages/contracts/README.md) (the OpenAPI contract with the health endpoints, problem details and the request ID header), a boundary check, path-aware CI, the [backend](apps/backend/AGENTS.md) foundation (NestJS, Prisma and PostgreSQL 18, health probes and a minimal `accounts` table) and the [local stack](infrastructure/local/README.md). V3-04 adds [backend email accounts](docs/AUTHENTICATION.md), verified registrations, password recovery and revocable device sessions. V3-05 implements backend Google sign-in, linking, deletion and recovery. New registrations with third-party addresses outside Google authority require [fresh mailbox verification](docs/AUTHENTICATION.md#third-party-mailbox-proof). Drain older backend writers before upgrading and follow the [cutover checks](apps/backend/AGENTS.md). See [Google Cloud setup, Windows signing commands and purge operations](docs/GOOGLE_SETUP.md). V3-06 adds the [backend planner model](docs/DATA_MODEL.md#backend-planner-v3-06), with eight account-scoped tables, tombstones and validation of atomic changes. V3-10 adds the Android [build channels](#build-channels): the everyday app and a separate Dayflow Dev. Android sign-in and sync remain planned. The current Android app implements the [v2 requirements](docs/V2_SPEC.md) across [five tasks](docs/V2_TASKS.md).
 
 Dayflow is a personal weekly task planner. The first release is a small, offline Android app: choose a week, organize tasks by category, and mark them complete.
 
@@ -173,23 +173,90 @@ You don't need to install JDK 21 separately. The build itself always runs on JDK
 
 ### Build, install and launch
 
-Run these from `apps/mobile`. PowerShell is shown; in Git Bash, use `./gradlew`.
+Run these from `apps/mobile` in Command Prompt. In Git Bash, use `./gradlew`.
 
-```powershell
-.\gradlew.bat :androidApp:assembleDebug     # APK: androidApp/build/outputs/apk/debug/androidApp-debug.apk
-.\gradlew.bat :androidApp:installDebug      # installs on the connected device or emulator
-adb shell am start -n app.dayflow/.MainActivity
-.\gradlew.bat build                         # lint, release assemble, shared-code check, host tests, device-test APK compile
-.\gradlew.bat :composeApp:checkSharedSources  # shared-code check on its own
+```bat
+.\gradlew.bat :androidApp:assembleEverydayDebug :androidApp:assembleDevDebug
+.\gradlew.bat build
+.\gradlew.bat :androidApp:checkMergedManifests
+.\gradlew.bat :composeApp:checkSharedSources
 ```
+
+`build` runs lint on both debug variants, assembles every variant, checks the merged manifests and the shared code, runs the host tests and compiles the device-test APK. The last two commands run one check on its own. Install and launch commands for each app are in [Commands for Windows Command Prompt](#commands-for-windows-command-prompt).
 
 `./gradlew :composeApp:testAndroidHostTest` runs the shared `commonTest` tests and the Robolectric database tests on the JVM host; results are written to `composeApp/build/test-results/testAndroidHostTest/`. See [Running the database tests](#running-the-database-tests). `build`, which runs this command, was last verified on 2026-12-06 on Windows 11 with the JDK 21 daemon toolchain (958 host tests across 63 suites, 0 failures, 0 skipped, [2026-12-06-trial-readiness/follow-ups/F001/evidence/002-host-check.md](https://github.com/mmihaylov94/dayflow/blob/fa2cb1dfca34626ac69db0d066b44aa349f39076/docs/tasks/2026-12-06-trial-readiness/follow-ups/F001/evidence/002-host-check.md); lint 0 errors with 3 warnings: OldTargetApi, and VectorPath and VectorRaster on the supplied splash mark; verified on the trial-readiness snapshot, together with `assembleAndroidDeviceTest`).
 
-If more than one device is connected, add `-s <serial>` to `adb`. For Gradle, set the `ANDROID_SERIAL` environment variable.
+### Build channels
+
+`androidApp` builds two apps from the same code (D-194, [V3_SPEC](docs/V3_SPEC.md#8-development-safety-and-activation)). They install side by side, and Android keeps their databases, preferences, alarms and notifications apart.
+
+| | everyday | dev |
+| --- | --- | --- |
+| Application ID | `app.dayflow` | `app.dayflow.dev` |
+| Name and icon | Dayflow, existing icon | Dayflow Dev, existing icon with a DEV badge |
+| Version name | `0.1.0` | `0.1.0-dev`, also shown for its backups in the restore preview |
+| Accounts flag (`ACCOUNTS_ENABLED`) | off until V3-19 (D-166) | on |
+| `INTERNET` permission | no | yes |
+| Backend URL (`BACKEND_BASE_URL`) | empty | `dayflow.dev.backendUrl` |
+| Variants | `everydayDebug`, `everydayRelease` | `devDebug`, `devRelease` |
+| Debug APK (under `apps/mobile`) | `androidApp/build/outputs/apk/everyday/debug/androidApp-everyday-debug.apk` | `androidApp/build/outputs/apk/dev/debug/androidApp-dev-debug.apk` |
+
+Release APKs are unsigned, because no release signing is configured. Both debug APKs use the machine's debug key, so an everyday debug build updates an existing `app.dayflow` debug installation from the same machine in place. Dev starts empty and never reads the everyday data.
+
+**Backend URL.** Nothing connects to a backend yet: the accounts flag and the URL are build configuration for later v3 tasks, and both apps work offline. The default is `http://10.0.2.2:3000`, the development machine's port 3000 as an Android emulator reaches it. Set another absolute `http` or `https` URL, without credentials, with `-Pdayflow.dev.backendUrl=...` or a `dayflow.dev.backendUrl=...` line in `%USERPROFILE%\.gradle\gradle.properties` (not in the repository). An invalid URL fails dev builds only. Android blocks cleartext `http` by default; whether dev permits it is decided in V3-14.
+
+**Manifest check.** `checkMergedManifests` reads the final merged manifest of every variant, including what dependencies add. Everyday fails on `INTERNET`, on a changed application ID and on any permission, runnable component or startup initializer that differs from the approved baseline in `androidApp/build.gradle.kts`. For each component, the baseline also holds the exported state, permission and intent filters. Dev must have its own ID, name, version suffix and `INTERNET`, must keep the approved components and Android permissions, and must not declare names in the everyday namespace. The check runs in `build` and before an APK is packaged, so a violating APK is not produced.
+
+### Commands for Windows Command Prompt
+
+Start in the repository folder. `adb` is in the Android SDK's `platform-tools` folder. List the devices, then set the serial of the one to use; Gradle reads `ANDROID_SERIAL` too.
+
+```bat
+cd apps\mobile
+adb devices
+set "ANDROID_SERIAL=YOUR_SERIAL"
+```
+
+**Everyday (Dayflow).** Before updating it, open Dayflow and [export a backup](#backing-up-and-restoring-your-data). The install replaces the app and keeps its data. If it fails with a signature error, stop: do not uninstall the app, because that deletes its data.
+
+```bat
+.\gradlew.bat :androidApp:assembleEverydayDebug
+adb -s %ANDROID_SERIAL% install -r androidApp\build\outputs\apk\everyday\debug\androidApp-everyday-debug.apk
+adb -s %ANDROID_SERIAL% shell am start -n app.dayflow/app.dayflow.MainActivity
+```
+
+**Dev (Dayflow Dev).** The launch component keeps the `app.dayflow` class name.
+
+```bat
+.\gradlew.bat :androidApp:assembleDevDebug
+adb -s %ANDROID_SERIAL% install -r androidApp\build\outputs\apk\dev\debug\androidApp-dev-debug.apk
+adb -s %ANDROID_SERIAL% shell am start -n app.dayflow.dev/app.dayflow.MainActivity
+```
+
+**Both side by side.** This builds and installs both; the second command lists the two packages.
+
+```bat
+.\gradlew.bat :androidApp:installEverydayDebug :androidApp:installDevDebug
+adb -s %ANDROID_SERIAL% shell pm list packages app.dayflow
+```
+
+**Remove only dev.** Name `app.dayflow.dev` in full. Never uninstall `app.dayflow`: that deletes your planner data.
+
+```bat
+adb -s %ANDROID_SERIAL% uninstall app.dayflow.dev
+```
+
+**Another dev backend URL.** Build with the property, then install dev as above.
+
+```bat
+.\gradlew.bat :androidApp:assembleDevDebug -Pdayflow.dev.backendUrl=https://dev.example.com
+```
+
+APKs left in `androidApp\build\outputs\apk\debug` are from before the build channels; do not install them.
 
 ### Android Studio
 
-Open `apps/mobile`, not the repository root, and run the `androidApp` configuration. Android Studio Panda and later read the daemon JVM criteria file. The Gradle JDK setting (Settings > Build, Execution, Deployment > Build Tools > Gradle) should show the daemon toolchain, so the IDE and the terminal use the same JDK 21.
+Open `apps/mobile`, not the repository root, and run the `androidApp` configuration. The default build variant is `everydayDebug`, so Run installs or updates the everyday app; to run Dayflow Dev, choose `devDebug` under Build > Select Build Variant first. Android Studio Panda and later read the daemon JVM criteria file. The Gradle JDK setting (Settings > Build, Execution, Deployment > Build Tools > Gradle) should show the daemon toolchain, so the IDE and the terminal use the same JDK 21.
 
 ### JDK alignment
 
@@ -232,7 +299,7 @@ Gradle 9.9.x and AGP 9.5.x were newer than these versions but outside Kotlin 2.5
 ### Project layout
 
 - `composeApp`: a Kotlin Multiplatform library (`com.android.kotlin.multiplatform.library`) that contains the shared Compose UI in `src/commonMain`. Test-only device acceptance tests are in `src/androidDeviceTest`.
-- `androidApp`: the Android application module. It holds `MainActivity` (splash, reminder permissions, open-task intents), `DayflowApplication`, the launcher icon and splash resources, and uses AGP 9's built-in Kotlin.
+- `androidApp`: the Android application module. It holds `MainActivity` (splash, reminder permissions, open-task intents), `DayflowApplication`, the [build channels](#build-channels), the launcher icon and splash resources, and uses AGP 9's built-in Kotlin. Dev-only files are in `src/dev`.
 - The reminder runtime (alarms, notifications, receivers) is in `composeApp/src/androidMain/.../reminder`.
 - `composeApp/schemas`: the exported Room schema JSON, committed. The build regenerates it, so a schema change shows up in `git status`.
 

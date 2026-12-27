@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Dayflow Dev only, for the connected v3 work. The everyday app stays offline until V3-19 (D-166), which
+         checkEverydayDebugMergedManifest and checkEverydayReleaseMergedManifest enforce. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+</manifest>
