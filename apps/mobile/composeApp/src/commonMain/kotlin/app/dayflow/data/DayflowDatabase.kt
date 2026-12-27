@@ -86,6 +86,11 @@ import androidx.sqlite.execSQL
  *   `ALTER TABLE categories ADD COLUMN`, so every existing category keeps every value (its icon key included) and reads
  *   as Plum; no other table or row changes and nothing is seeded again. A new file is seeded by
  *   [DayflowDatabaseCallback] with Plum. Version 13 was published, so its schema is never changed in place.
+ * - Version 15 (v3 ordering, P-78): `sort_key` (TEXT NOT NULL, a [app.dayflow.task.SortKeys] key) replaces `position` on
+ *   `categories`, `list_items`, `task_checklist_items` and `series_checklist_items`, and in their order indexes. The
+ *   hand-written [Migration14To15], registered in `buildDayflowDatabase`, rebuilds the four tables and derives every key
+ *   from the version 14 order, which an auto-migration cannot do. Every row and every other column stays, orphans
+ *   included. Version 14 was published, so its schema is never changed in place.
  */
 @Database(
     entities = [
@@ -105,7 +110,7 @@ import androidx.sqlite.execSQL
         AppPreferenceEntity::class,
         GoalEntity::class,
     ],
-    version = 14,
+    version = 15,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),

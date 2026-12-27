@@ -236,8 +236,8 @@ class ListMigrationV5Test {
         database.rawExecute("INSERT INTO lists (id, name, kind, created_at, updated_at) VALUES ('l1', 'Ideas', 'list', 1, 1)")
         database.rawExecute("INSERT INTO lists (id, name, kind, created_at, updated_at) VALUES ('l2', 'Shop', 'shopping', 1, 1)")
         fun item(id: String, link: String?) =
-            "INSERT INTO list_items (id, list_id, title, position, checked_at, linked_task_id, created_at, updated_at) " +
-                "VALUES ('$id', 'l1', '$id', 0, NULL, ${link?.let { "'$it'" } ?: "NULL"}, 1, 1)"
+            "INSERT INTO list_items (id, list_id, title, sort_key, checked_at, linked_task_id, created_at, updated_at) " +
+                "VALUES ('$id', 'l1', '$id', 'V', NULL, ${link?.let { "'$it'" } ?: "NULL"}, 1, 1)"
 
         database.rawExecute(item("a", null))
         database.rawExecute(item("b", null))
@@ -298,8 +298,8 @@ class ListMigrationV5Test {
         val list = assertIs<ListCreated>(lists.createList("Keep me", ListKind.CHECKLIST)).list
         lists.addItem(list.id, "Passport")
         databases.close(first)
-        // current schema version (14) + 1: a file written by a newer app version than this build knows
-        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 15") }
+        // current schema version (15) + 1: a file written by a newer app version than this build knows
+        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 16") }
 
         val newer = databases.open(name)
         val failure = assertFailsWith<IllegalStateException> { ListRepository(newer, clock).observeLists().let { awaitMatching(it) { true } } }
@@ -307,8 +307,8 @@ class ListMigrationV5Test {
 
         val reasons = generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.toList()
         assertTrue(
-            reasons.any { it.contains("from 15 to 14") && it.contains("migration", ignoreCase = true) },
-            "expected Room's missing-migration failure from 15 to 14 but got $reasons",
+            reasons.any { it.contains("from 16 to 15") && it.contains("migration", ignoreCase = true) },
+            "expected Room's missing-migration failure from 16 to 15 but got $reasons",
         )
         AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { connection ->
             fun count(sql: String) = connection.prepare(sql).use { statement ->
@@ -318,7 +318,7 @@ class ListMigrationV5Test {
             assertEquals(taskRows.size.toLong(), count("SELECT COUNT(*) FROM tasks"))
             assertEquals(1L, count("SELECT COUNT(*) FROM lists"))
             assertEquals(1L, count("SELECT COUNT(*) FROM list_items"))
-            assertEquals(15L, count("PRAGMA user_version"), "the newer file keeps its version")
+            assertEquals(16L, count("PRAGMA user_version"), "the newer file keeps its version")
         }
     }
 }

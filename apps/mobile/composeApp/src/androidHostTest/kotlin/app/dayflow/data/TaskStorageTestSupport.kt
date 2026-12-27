@@ -18,7 +18,29 @@ import kotlinx.coroutines.withTimeout
  * The current schema version (`DayflowDatabase` `version`): every upgrade test expects a migrated file to end here, so a
  * schema bump changes this one constant.
  */
-internal const val LATEST_SCHEMA_VERSION: Long = 14L
+internal const val LATEST_SCHEMA_VERSION: Long = 15L
+
+/** The ordered tables and the parent column their order is scoped to (null: the whole table). */
+internal val ORDERED_TABLES = mapOf(
+    "categories" to null,
+    "list_items" to "list_id",
+    "task_checklist_items" to "task_id",
+    "series_checklist_items" to "series_id",
+)
+
+/**
+ * SQL for a row's visible position in the ordered [table], named `position`: how many rows of its parent sort before it
+ * by (`sort_key`, `id`). Since schema 15 stores no `position`, assertions about positions select this instead.
+ */
+internal fun positionSql(table: String): String {
+    val parent = ORDERED_TABLES.getValue(table)?.let { "earlier.$it = $table.$it AND " }.orEmpty()
+    return "(SELECT COUNT(*) FROM $table AS earlier WHERE $parent(earlier.sort_key < $table.sort_key OR " +
+        "(earlier.sort_key = $table.sort_key AND earlier.id < $table.id))) AS position"
+}
+
+/** A select on [table] as an older schema has it, with `position` read as [positionSql] where schema 15 dropped it. */
+internal fun String.withVisiblePosition(table: String): String =
+    if (table in ORDERED_TABLES) replaceFirst(Regex("`?\\bposition\\b`?"), positionSql(table)) else this
 
 /**
  * Opens real file-backed Room databases in the Robolectric app context and cleans them up: [closeAndDeleteAll]

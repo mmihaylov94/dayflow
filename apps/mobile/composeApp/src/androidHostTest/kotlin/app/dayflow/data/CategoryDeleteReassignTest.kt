@@ -397,18 +397,31 @@ class CategoryDeleteReassignTest {
     }
 
     @Test
-    fun aFailureWhileRenumberingRollsEverythingBackToo() = runTest {
+    fun aFailureAfterTheCategoryRowIsDeletedRollsEverythingBackToo() = runTest {
         populate()
         val before = dumpAll()
         val categoriesBefore = database.rawRows("SELECT * FROM categories ORDER BY id")
         database.rawExecute(
-            "CREATE TRIGGER fail_position BEFORE UPDATE OF position ON categories BEGIN SELECT RAISE(ABORT, 'forced failure'); END",
+            "CREATE TRIGGER fail_after_delete AFTER DELETE ON categories BEGIN SELECT RAISE(ABORT, 'forced failure'); END",
         )
 
         assertFails { categories.deleteCategoryAsShown(fitness, random) }
 
         assertEquals(before, dumpAll())
         assertEquals(categoriesBefore, database.rawRows("SELECT * FROM categories ORDER BY id"))
+    }
+
+    /** Schema 15: a delete renumbers nothing, so an update of any other category would abort it here. */
+    @Test
+    fun aDeleteWritesNoOtherCategory() = runTest {
+        val others = database.rawRows("SELECT * FROM categories WHERE id != 'shopping' ORDER BY id")
+        database.rawExecute(
+            "CREATE TRIGGER no_update BEFORE UPDATE ON categories BEGIN SELECT RAISE(ABORT, 'a category was updated'); END",
+        )
+
+        assertIs<DeleteCategoryResult.CategoryDeleted>(categories.deleteCategoryAsShown(CategoryId("shopping"), null))
+
+        assertEquals(others, database.rawRows("SELECT * FROM categories ORDER BY id"))
     }
 
     @Test

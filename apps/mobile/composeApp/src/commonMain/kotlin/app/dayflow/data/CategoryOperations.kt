@@ -82,8 +82,8 @@ interface CategoryOperations {
      * ([DeleteCategoryResult.ImpactChanged] with the current usage); something refers to it and [replacement] is null
      * ([DeleteCategoryResult.ReplacementRequired]); [replacement] is [id] or unknown
      * ([DeleteCategoryResult.ReplacementInvalid]). Otherwise every task, series and stored draft reference (current and
-     * initial category) moves to [replacement], its collapse row is removed, the category is deleted and the positions
-     * are renumbered 0..n-1; a failure rolls everything back.
+     * initial category) moves to [replacement], its collapse row is removed, the category is deleted and the later
+     * ones move up; a failure rolls everything back.
      */
     suspend fun deleteCategory(id: CategoryId, confirmed: CategoryUsage, replacement: CategoryId?): DeleteCategoryResult
 }

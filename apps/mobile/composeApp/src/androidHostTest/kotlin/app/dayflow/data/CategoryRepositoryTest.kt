@@ -5,6 +5,7 @@ import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
 import app.dayflow.task.CategoryWriteResult
+import app.dayflow.task.SortKeys
 import app.dayflow.testing.TestCategories
 import app.dayflow.testing.TestClock
 import kotlin.test.AfterTest
@@ -46,7 +47,7 @@ class CategoryRepositoryTest {
 
     private suspend fun names() = catalog().map { it.name }
 
-    private suspend fun rows() = database.rawRows("SELECT * FROM categories ORDER BY position, id")
+    private suspend fun rows() = database.rawRows("SELECT * FROM categories ORDER BY sort_key, id")
 
     private suspend fun create(name: String, id: CategoryId = CategoryId.random()): CategoryWriteResult = categories.createCategory(id, name)
 
@@ -61,7 +62,7 @@ class CategoryRepositoryTest {
         assertEquals(saved.category, categories.getCategory(id))
         assertEquals(
             listOf(id.value, "Garden", "garden", "label", "6"),
-            database.rawRows("SELECT id, name, name_key, icon, position FROM categories WHERE id = '${id.value}'").single(),
+            database.rawRows("SELECT id, name, name_key, icon, ${positionSql("categories")} FROM categories WHERE id = '${id.value}'").single(),
         )
     }
 
@@ -149,18 +150,18 @@ class CategoryRepositoryTest {
         assertEquals(Category(CategoryId("fitness"), "FITNESS", CategoryIcon.FITNESS, 2), saved.category)
         assertEquals(
             listOf("FITNESS", "fitness", "2"),
-            database.rawRows("SELECT name, name_key, position FROM categories WHERE id = 'fitness'").single(),
+            database.rawRows("SELECT name, name_key, ${positionSql("categories")} FROM categories WHERE id = 'fitness'").single(),
         )
     }
 
     @Test
     fun renameKeepsTheIdIconPositionAndCreationTimeAndMovesTheUpdateTime() = runTest {
-        val before = database.rawRows("SELECT id, icon, position, created_at, updated_at FROM categories WHERE id = 'events'").single()
+        val before = database.rawRows("SELECT id, icon, sort_key, created_at, updated_at FROM categories WHERE id = 'events'").single()
         clock.advanceBy(5.minutes)
 
         assertIs<CategoryWriteResult.Saved>(categories.renameCategory(CategoryId("events"), "  Parties "))
 
-        val after = database.rawRows("SELECT id, icon, position, created_at, updated_at, name FROM categories WHERE id = 'events'").single()
+        val after = database.rawRows("SELECT id, icon, sort_key, created_at, updated_at, name FROM categories WHERE id = 'events'").single()
         assertEquals(before.take(4), after.take(4))
         assertEquals((clock.now.toEpochMilliseconds()).toString(), after[4])
         assertEquals("Parties", after[5])
@@ -217,7 +218,7 @@ class CategoryRepositoryTest {
             listOf("personal_development", "fitness", "events", "shopping", "random", "work_tasks"),
             catalog().map { it.id.value },
         )
-        assertEquals((0..5).toList(), rows().map { it[4].orEmpty().toInt() })
+        assertEquals((0..5).toList(), catalog().map { it.position })
     }
 
     @Test
@@ -266,8 +267,8 @@ class CategoryRepositoryTest {
         // insert proves the index exists and rejects a second row with the same key.
         val failure = runCatching {
             database.rawExecute(
-                "INSERT INTO categories (id, name, name_key, icon, position, created_at, updated_at) " +
-                    "VALUES ('x', 'fitness', 'fitness', 'label', 9, 1, 1)",
+                "INSERT INTO categories (id, name, name_key, icon, sort_key, created_at, updated_at) " +
+                    "VALUES ('x', 'fitness', 'fitness', 'label', 'z', 1, 1)",
             )
         }
 
@@ -290,7 +291,7 @@ class CategoryRepositoryTest {
     // Post-v2 smoke fixes: icon and color (AC3.1, AC3.2, AC3.3, AC3.10).
 
     private suspend fun stored(id: CategoryId) =
-        database.rawRows("SELECT name, name_key, icon, color, position, updated_at FROM categories WHERE id = '${id.value}'").single()
+        database.rawRows("SELECT name, name_key, icon, color, ${positionSql("categories")}, updated_at FROM categories WHERE id = '${id.value}'").single()
 
     @Test
     fun aCreatedCategoryStoresTheChosenIconAndColorAndDefaultsToLabelAndPlum() = runTest {
@@ -375,7 +376,7 @@ class CategoryRepositoryTest {
         database.backupDao().deleteCategories()
         database.backupDao().insertCategories(
             TestCategories.all.map {
-                CategoryEntity(it.id.value, it.name, app.dayflow.task.categoryNameKey(it.name), it.icon.key, it.position, 1, 1,
+                CategoryEntity(it.id.value, it.name, app.dayflow.task.categoryNameKey(it.name), it.icon.key, SortKeys.initial(6)[it.position], 1, 1,
                     color = if (it.id == shopping) "magenta" else "plum")
             },
         )
@@ -403,7 +404,7 @@ class CategoryRepositoryTest {
         database.backupDao().insertCategories(
             TestCategories.all.map {
                 CategoryEntity(it.id.value, it.name, app.dayflow.task.categoryNameKey(it.name),
-                    if (it.id == shopping) "sparkles" else it.icon.key, it.position, 1, 1, color = "plum")
+                    if (it.id == shopping) "sparkles" else it.icon.key, SortKeys.initial(6)[it.position], 1, 1, color = "plum")
             },
         )
         val loaded = assertNotNull(categories.getCategory(shopping))

@@ -70,7 +70,7 @@ data class TaskNeedsSubtaskChoice(val task: Task, val open: Int, val total: Int)
 sealed interface DeleteChecklistItemResult
 
 /**
- * The item was deleted and the remaining positions renumbered; the task's completion is unchanged (AC-TA18). [task] is
+ * The item was deleted and later positions moved up; the task's completion is unchanged (AC-TA18). [task] is
  * the row as stored after it and [deleted] the Undo record.
  */
 data class ChecklistItemDeleted(val task: Task, val deleted: DeletedSubtask) : DeleteChecklistItemResult

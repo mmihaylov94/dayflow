@@ -43,7 +43,7 @@ import org.robolectric.RobolectricTestRunner
  * `tasks` by copying every column, so every column of every row is compared below. A populated
  * version 12 file is built from the committed `12.json`, which is the schema published on main (identity hash
  * [V12_IDENTITY_HASH]), and Room validates the upgraded file against `13.json` on open. The 11, 1 and fresh-install
- * paths and the newer-file (stamp 15) refusal are covered too. Method names stay short: Robolectric's temporary
+ * paths and the newer-file (stamp 16) refusal are covered too. Method names stay short: Robolectric's temporary
  * database paths hit the Windows path limit.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -226,7 +226,7 @@ class TaskMigrationV13Test {
         val (name, before, database) = upgraded()
 
         v12Columns.keys.forEach { table ->
-            assertEquals(before.getValue(table), database.rawRows(v12Select(table)), "every version 12 column of $table")
+            assertEquals(before.getValue(table), database.rawRows(v12Select(table).withVisiblePosition(table)), "every version 12 column of $table")
         }
         assertEquals(8, before.getValue("tasks").size, "the fixture is populated")
         assertEquals(6, before.getValue("categories").size)
@@ -240,7 +240,7 @@ class TaskMigrationV13Test {
         assertEquals(1, before.getValue("editor_draft_removed_items").size)
         databases.close(database)
         assertEquals(LATEST_SCHEMA_VERSION, userVersion(name))
-        assertEquals(14L, LATEST_SCHEMA_VERSION)
+        assertEquals(15L, LATEST_SCHEMA_VERSION)
     }
 
     @Test
@@ -417,8 +417,8 @@ class TaskMigrationV13Test {
         val migrated = databases.open(name)
         assertEquals(0, migrated.count("goals"), "the upgrade ran before the stamp is raised")
         databases.close(migrated)
-        withFile(name) { it.execSQL("PRAGMA user_version = 15") }
-        assertEquals(15L, userVersion(name))
+        withFile(name) { it.execSQL("PRAGMA user_version = 16") }
+        assertEquals(16L, userVersion(name))
 
         val newer = databases.open(name)
         val failure = assertFailsWith<IllegalStateException> {
@@ -428,10 +428,10 @@ class TaskMigrationV13Test {
 
         val reasons = generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.toList()
         assertTrue(
-            reasons.any { it.contains("from 15 to 14") && it.contains("migration", ignoreCase = true) },
-            "expected Room's missing-migration failure from 15 to 14 but got $reasons",
+            reasons.any { it.contains("from 16 to 15") && it.contains("migration", ignoreCase = true) },
+            "expected Room's missing-migration failure from 16 to 15 but got $reasons",
         )
-        assertEquals(15L, userVersion(name), "the stamp is untouched")
+        assertEquals(16L, userVersion(name), "the stamp is untouched")
         withFile(name) { connection ->
             assertEquals("8", connection.rows("SELECT COUNT(*) FROM tasks").single().single())
             assertEquals("6", connection.rows("SELECT COUNT(*) FROM categories").single().single())

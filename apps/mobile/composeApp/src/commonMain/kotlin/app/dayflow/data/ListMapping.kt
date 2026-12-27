@@ -25,9 +25,9 @@ internal fun ListSummaryRow.toSummary(): ListSummary = ListSummary(list.toItemLi
 
 /**
  * Maps an item read through its link. A linked item whose task exists takes its check state from the task; a link to
- * a missing task reads as unlinked and unchecked.
+ * a missing task reads as unlinked and unchecked. [position] is the item's rank in its list.
  */
-internal fun ListItemRow.toListItem(): ListItem {
+internal fun ListItemRow.toListItem(position: Int): ListItem {
     val link = if (item.linkedTaskId != null && taskId != null) {
         LinkedTask(
             taskId = TaskId(taskId),
@@ -40,7 +40,7 @@ internal fun ListItemRow.toListItem(): ListItem {
     return ListItem(
         id = ListItemId(item.id),
         title = item.title,
-        position = item.position,
+        position = position,
         checkedAt = if (item.linkedTaskId == null) item.checkedAt?.let(Instant::fromEpochMilliseconds) else null,
         link = link,
     )

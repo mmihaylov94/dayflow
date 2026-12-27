@@ -207,7 +207,7 @@ class TaskMigrationV12Test {
         val (name, before, database) = upgraded()
 
         v11Columns.keys.forEach { table ->
-            assertEquals(before.getValue(table), database.rawRows(v11Select(table)), "every version 11 column of $table")
+            assertEquals(before.getValue(table), database.rawRows(v11Select(table).withVisiblePosition(table)), "every version 11 column of $table")
         }
         assertEquals(8, before.getValue("tasks").size, "the fixture is populated")
         assertEquals(1, before.getValue("task_series").size)
@@ -229,7 +229,7 @@ class TaskMigrationV12Test {
                 listOf<String?>("shopping", "Shopping", "shopping", "shopping_cart", "4"),
                 listOf<String?>("random", "Random", "random", "auto_awesome", "5"),
             ),
-            database.rawRows("SELECT id, name, name_key, icon, position FROM categories ORDER BY position"),
+            database.rawRows("SELECT id, name, name_key, icon, ${positionSql("categories")} FROM categories ORDER BY position"),
         )
         assertEquals(TestCategories.all, CategoryRepository(database, clock).observeCategories().first())
         assertEquals(0, database.count("collapsed_categories"))
@@ -460,8 +460,8 @@ class TaskMigrationV12Test {
         val migrated = databases.open(name)
         assertEquals(6, migrated.count("categories"), "the upgrade ran before the stamp is raised")
         databases.close(migrated)
-        withFile(name) { it.execSQL("PRAGMA user_version = 15") }
-        assertEquals(15L, userVersion(name))
+        withFile(name) { it.execSQL("PRAGMA user_version = 16") }
+        assertEquals(16L, userVersion(name))
 
         val newer = databases.open(name)
         val failure = assertFailsWith<IllegalStateException> {
@@ -471,10 +471,10 @@ class TaskMigrationV12Test {
 
         val reasons = generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.toList()
         assertTrue(
-            reasons.any { it.contains("from 15 to 14") && it.contains("migration", ignoreCase = true) },
-            "expected Room's missing-migration failure from 15 to 14 but got $reasons",
+            reasons.any { it.contains("from 16 to 15") && it.contains("migration", ignoreCase = true) },
+            "expected Room's missing-migration failure from 16 to 15 but got $reasons",
         )
-        assertEquals(15L, userVersion(name), "the stamp is untouched")
+        assertEquals(16L, userVersion(name), "the stamp is untouched")
         withFile(name) { connection ->
             assertEquals("8", connection.rows("SELECT COUNT(*) FROM tasks").single().single())
             assertEquals("6", connection.rows("SELECT COUNT(*) FROM categories").single().single())

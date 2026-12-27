@@ -96,7 +96,7 @@ class TaskWeekdayScheduleTest {
 
         // Each row has its own copy of the checklist and completes on its own.
         val itemsByTask = rows.associate { row ->
-            row.id to h.database.rawRows("SELECT id, title FROM task_checklist_items WHERE task_id = '${row.id.value}' ORDER BY position")
+            row.id to h.database.rawRows("SELECT id, title FROM task_checklist_items WHERE task_id = '${row.id.value}' ORDER BY sort_key, id")
         }
         assertTrue(itemsByTask.values.all { items -> items.map { it[1] } == listOf("Warm up", "Stretch") })
         assertEquals(6, itemsByTask.values.flatten().map { it[0] }.distinct().size)

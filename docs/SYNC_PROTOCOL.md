@@ -4,7 +4,7 @@ Status: V3-06 delivers the [backend planner model](DATA_MODEL.md#backend-planner
 
 This document specifies how the Android app and the backend keep one account's planner data consistent across devices, how existing local data moves into an account, and what happens when something fails. It is the single home for the protocol and for proposals P-74 to P-86, P-93 to P-95 and the synchronization part of P-90 (see the [decision log](DECISIONS.md) for individual approvals). User-visible behavior is in [V3_SPEC](V3_SPEC.md#5-offline-planning-and-synchronization), sessions and sign-in in [AUTHENTICATION](AUTHENTICATION.md), API versioning and errors in [ARCHITECTURE](ARCHITECTURE.md#connected-architecture-v3-planned), and the local tables of schemas 15 and 16 in [DATA_MODEL](DATA_MODEL.md#planned-v3-changes-schemas-15-and-16). Acceptance criteria are cited by ID from [V3_SPEC](V3_SPEC.md#ac-sy-synchronization) (AC-SY, AC-MG).
 
-Everything below describes planned behavior. Statements about the current app say "currently" and refer to the v2 code (Room schema 14, backup format 3).
+Everything below describes planned behavior. Statements about the current app say "currently" and refer to the v2 code (backup format 3) with the Room schema 15 of V3-11.
 
 ## 1. Status and principles
 
@@ -40,7 +40,7 @@ Terms used below:
 
 ## 2. Data classification
 
-Every store of the current app (Room schema 14 has 15 tables; five SharedPreferences files) and every planned store is classified here (P-74). "Synced" tables have a server table with the same name and primary key (`account_id`, `id`); their columns are listed in [Captured columns](#captured-columns). Device-local stores never leave the device (AC-SY20).
+Every store of the current app (Room schema 15 has 15 tables; five SharedPreferences files) and every planned store is classified here (P-74). "Synced" tables have a server table with the same name and primary key (`account_id`, `id`); their columns are listed in [Captured columns](#captured-columns). Device-local stores never leave the device (AC-SY20).
 
 | Store | Class | ID source | Server | Rules |
 | --- | --- | --- | --- | --- |
@@ -138,7 +138,7 @@ Each write transaction declares where its changes come from:
 
 ### Captured columns
 
-The column list below was verified against the `@Entity` classes in `apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/` (schema 14) with the schema 15 change applied (`position` replaced by `sort_key`). `id` is the identity of every entry. AC-SY24 compares the triggers with this table on fresh and migrated databases.
+The column list below was verified against the `@Entity` classes in `apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/data/` (schema 15). `id` is the identity of every entry. AC-SY24 compares the triggers with this table on fresh and migrated databases.
 
 | Table | Captured on update | Create only | Never captured |
 | --- | --- | --- | --- |
@@ -676,12 +676,13 @@ P-80. Series operations are multi-row transactions that must apply together or n
 
 P-78. This changes how delivered v2 reorders are stored; the visible behavior is unchanged.
 
-- **Currently** `categories`, `list_items`, `task_checklist_items` and `series_checklist_items` hold a contiguous `position` (0..n−1), and one move or delete renumbers every following row.
-- **Schema 15 (V3-11)** replaces `position` with `sort_key` on those four tables and removes `position` by a table rebuild ([DATA_MODEL](DATA_MODEL.md#schema-15-ordering)). Reads order by (`sort_key`, `id`). Keys are therefore never stale and there is no dual write.
-- **Keys** are fractional keys over the alphabet `0-9A-Za-z`, compared as plain ASCII strings. A move or an insert writes one key strictly between its neighbors' keys (or before the first, or after the last); a delete writes nothing else. Keys are not rebalanced in v3.
+- **Before schema 15** `categories`, `list_items`, `task_checklist_items` and `series_checklist_items` held a contiguous `position` (0..n−1), and one move or delete renumbered every following row.
+- **Schema 15 (V3-11, implemented)** replaces `position` with `sort_key` on those four tables and removes `position` by a table rebuild ([DATA_MODEL](DATA_MODEL.md#schema-15-ordering)). Reads order by (`sort_key`, `id`). Keys are therefore never stale and there is no dual write.
+- **Keys** are fractional keys over the alphabet `0-9A-Za-z`, compared as plain ASCII strings. A move or an insert writes one key strictly between its neighbors' keys (or before the first, or after the last); a delete writes nothing else. The one exception is a row placed between two equal keys, which also re-keys the tied rows on the smaller side. Keys are not rebalanced in v3.
 - **Concurrency.** Moves of different rows converge on both devices (M9); two inserts at the same slot may produce equal keys and order by ID (M11); the same row moved on two devices is a `sort_key` conflict (M3, AC-SY13).
-- **Server (V3-06).** PostgreSQL compares both `sort_key` and its ID tie-breaker under `COLLATE "C"`. The TypeScript tests and PostgreSQL exercise the same [ordering vectors](../packages/contracts/conformance/ordering.json). Kotlin execution belongs to V3-11 (AC-BE9).
+- **Server (V3-06).** PostgreSQL compares both `sort_key` and its ID tie-breaker under `COLLATE "C"`. The TypeScript tests and PostgreSQL exercise the same [ordering vectors](../packages/contracts/conformance/ordering.json). Android host tests run the same vectors since V3-11 (AC-BE9).
 - **Encoding.** A persisted key is nonempty and cannot end in `0`, the minimum digit. Otherwise there could be no midpoint between `A` and `A0`. Treat a missing low digit as 0 and an open high bound as 62. Copy equal digits. For adjacent digits copy the lower one and open the high bound. At the first larger gap emit the floor of the mean and stop. A null neighbor is an open end. Equal neighbors have no strict interior, so concurrent ties retain ID order. The helper rejects equal or reversed bounds.
+- **Initial keys.** For n rows without keys, the row at index `floor(n / 2)` gets the key between the open bounds, and each half is then filled the same way between its neighbors. The migration, a restore and new checklists use this rule, and the shared vectors include it.
 - **Backup.** Format 3 is unchanged: export writes ranks as `position`, and restore derives keys ([BACKUP_FORMAT](BACKUP_FORMAT.md#accounts-and-synchronization-v3-planned)).
 
 ### Categories

@@ -157,7 +157,7 @@ interface TaskOperations {
 
     /**
      * The details page's subtask Clone (AC-TA15): inserts an unchecked, unflagged copy of item [id] titled as it, with
-     * [newId] and no template source, right after it, and renumbers the task's positions 0..n-1, in one write. Returns
+     * [newId] and no template source, right after it (later positions move down), in one write. Returns
      * [app.dayflow.task.ChecklistItemUpdated] with the copy, [app.dayflow.task.ChecklistItemNotFound] when [id] is gone,
      * or [app.dayflow.task.ChecklistItemUnchanged] with the existing item when [newId] already exists (a retry). Never
      * changes the task's completion (AC-TA19) and writes only `task_checklist_items` (AC-TA20).
@@ -165,7 +165,7 @@ interface TaskOperations {
     suspend fun cloneChecklistItem(id: ChecklistItemId, newId: ChecklistItemId): ChecklistItemResult
 
     /**
-     * The details page's subtask Delete (AC-TA16): deletes item [id] and renumbers the remaining positions in one write;
+     * The details page's subtask Delete (AC-TA16): deletes item [id] (later positions move up) in one write;
      * returns [app.dayflow.task.ChecklistItemDeleted] with the Undo record, or
      * [app.dayflow.task.ChecklistItemNotFound]. Never completes the task, even when every remaining item is checked
      * (AC-TA18), and writes only `task_checklist_items` (AC-TA20).
@@ -174,7 +174,7 @@ interface TaskOperations {
 
     /**
      * Undo of [deleteChecklistItem] (AC-TA17): puts [deleted]'s item back in its task with the same id, title, tick and
-     * template source at its old position (at most the current count), renumbering 0..n-1, in one write. Its completion
+     * template source at its old position (at most the current count), in one write. Its completion
      * flag comes back only while the task's `completed_at` is non-null and equals [DeletedSubtask.parentCompletedAt]
      * (M3). Returns [app.dayflow.task.ChecklistItemUpdated]; [app.dayflow.task.ChecklistItemNotFound] when the task is
      * gone; [app.dayflow.task.ChecklistItemUnchanged] when the id already exists. Never changes the task's completion
@@ -185,7 +185,7 @@ interface TaskOperations {
     /**
      * Saves a task converted from a subtask (AC-TA23 to AC-TA27): creates [draft] as [createTask] does, with [id], and in
      * the same write transaction deletes [source]'s item when it still belongs to [ConversionSource.parentTaskId],
-     * renumbering the parent's positions. Everything rolls back together. A task [id] that already exists returns
+     * moving the parent's later items up. Everything rolls back together. A task [id] that already exists returns
      * [app.dayflow.task.ConversionAlreadySaved] and writes nothing; invalid input returns
      * [app.dayflow.task.TaskInputRejected]. A source item that is gone or moved leaves everything else untouched
      * ([app.dayflow.task.SubtaskConverted] with `sourceRemoved` false). Never changes the parent's completion.

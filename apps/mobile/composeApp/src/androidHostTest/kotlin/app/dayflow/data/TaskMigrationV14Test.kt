@@ -147,13 +147,12 @@ class TaskMigrationV14Test {
         val (name, before, database) = upgraded()
 
         v13Columns.keys.forEach { table ->
-            assertEquals(before.getValue(table), database.rawRows(v13Select(table)), "every version 13 column of $table")
+            assertEquals(before.getValue(table), database.rawRows(v13Select(table).withVisiblePosition(table)), "every version 13 column of $table")
         }
         assertEquals(4, before.getValue("categories").size, "the fixture is populated")
         assertEquals(1, before.getValue("tasks").size)
         assertEquals(1, before.getValue("goals").size)
         databases.close(database)
-        assertEquals(14L, userVersion(name))
         assertEquals(LATEST_SCHEMA_VERSION, userVersion(name))
     }
 
@@ -201,7 +200,7 @@ class TaskMigrationV14Test {
 
         assertEquals(
             List(6) { listOf<String?>("plum") },
-            database.rawRows("SELECT color FROM categories ORDER BY position"),
+            database.rawRows("SELECT color FROM categories ORDER BY sort_key"),
             "the 11 to 12 step seeds without the column; the 13 to 14 default gives Plum",
         )
         databases.close(database)
@@ -217,7 +216,7 @@ class TaskMigrationV14Test {
         assertEquals(6, catalog.size)
         assertTrue(catalog.all { it.colorKey == "plum" })
         databases.close(database)
-        assertEquals(14L, userVersion(name))
+        assertEquals(LATEST_SCHEMA_VERSION, userVersion(name))
     }
 
     @Test

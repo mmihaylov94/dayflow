@@ -1,0 +1,14 @@
+package app.dayflow.contract
+
+import java.io.File
+
+/**
+ * The shared contract fixtures in `packages/contracts`, read from disk by host tests. The build passes the directory and
+ * declares `conformance` as a test input (`composeApp/build.gradle.kts`).
+ */
+internal object ContractFiles {
+    private val root = File(checkNotNull(System.getProperty("dayflow.contracts")) { "Run the tests through Gradle" })
+
+    /** The text of `conformance/[name]`. */
+    fun conformance(name: String): String = File(root, "conformance/$name").readText()
+}

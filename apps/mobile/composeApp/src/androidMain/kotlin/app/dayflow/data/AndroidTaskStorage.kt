@@ -14,8 +14,9 @@ internal const val DAYFLOW_DATABASE_NAME = "dayflow.db"
  * Builds the Room database in the app-private `databases/` directory (`/data/data/app.dayflow/databases/dayflow.db`
  * on a device), using the platform SQLite through [AndroidSQLiteDriver]. Room opens the file lazily on first use.
  *
- * No destructive fallback and no main-thread queries. Schema migrations are Room auto-migrations declared on
- * [DayflowDatabase], so Room applies them here without builder registration; a v1 file upgrades in place. The one
+ * No destructive fallback and no main-thread queries. Schema migrations up to 14 are Room auto-migrations declared on
+ * [DayflowDatabase], which Room applies without builder registration; [Migration14To15] is hand-written and registered
+ * here. A v1 file upgrades in place. The one
  * [DayflowDatabaseCallback] seeds the default categories when Room creates a new file (schema v12); an existing file is
  * never seeded at open, so a deleted default never returns. Host tests reach this builder too, so their fresh
  * databases are seeded exactly like a fresh install.
@@ -24,6 +25,7 @@ internal fun buildDayflowDatabase(context: Context, name: String = DAYFLOW_DATAB
     val appContext = context.applicationContext
     return Room.databaseBuilder<DayflowDatabase>(appContext, appContext.getDatabasePath(name).absolutePath)
         .setDriver(AndroidSQLiteDriver())
+        .addMigrations(Migration14To15)
         .addCallback(DayflowDatabaseCallback)
         .build()
 }

@@ -72,6 +72,14 @@ kotlin {
     }
 }
 
+// Host tests read the language-independent contract fixtures from disk (never through Node). Declared as an input, so a
+// changed fixture reruns them.
+val contracts = layout.projectDirectory.dir("../../../packages/contracts")
+tasks.withType<Test>().configureEach {
+    inputs.dir(contracts.dir("conformance")).withPropertyName("contractFixtures").withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("dayflow.contracts", contracts.asFile.canonicalPath)
+}
+
 // The exported schema JSON is committed so schema changes show up in review.
 room {
     schemaDirectory("$projectDir/schemas")

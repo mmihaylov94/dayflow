@@ -13,6 +13,8 @@ import app.dayflow.task.CategoryNameValidation
 import app.dayflow.task.CategoryUsage
 import app.dayflow.task.CategoryWriteResult
 import app.dayflow.task.DeleteCategoryResult
+import app.dayflow.task.Keyed
+import app.dayflow.task.SortKeys
 import app.dayflow.task.validateCategoryName
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
@@ -37,10 +39,10 @@ class CategoryRepository internal constructor(
 
     override fun observeCategories(): Flow<List<Category>> =
         database.invalidationTracker.createFlow("categories")
-            .map { read { dao.findAll().map { it.toCategory() } } }
+            .map { read { dao.findAll().mapIndexed { position, row -> row.toCategory(position) } } }
             .distinctUntilChanged()
 
-    override suspend fun getCategory(id: CategoryId): Category? = read { dao.find(id.value)?.toCategory() }
+    override suspend fun getCategory(id: CategoryId): Category? = read { readCategory(id.value) }
 
     override suspend fun createCategory(
         id: CategoryId,
@@ -54,21 +56,22 @@ class CategoryRepository internal constructor(
             is CategoryNameValidation.Valid -> result
         }
         return writeCatchingDuplicate(valid.name) {
-            dao.find(id.value)?.let { return@writeCatchingDuplicate CategoryWriteResult.Unchanged(it.toCategory()) }
+            readCategory(id.value)?.let { return@writeCatchingDuplicate CategoryWriteResult.Unchanged(it) }
             dao.findByNameKey(valid.key)?.let { return@writeCatchingDuplicate CategoryWriteResult.NameDuplicate(it.name) }
             val now = clock.nowForStorage().toStorage()
+            val all = dao.findAll()
             val row = CategoryEntity(
                 id = id.value,
                 name = valid.name,
                 nameKey = valid.key,
                 icon = icon.key,
-                position = dao.findAll().size,
+                sortKey = SortKeys.between(all.lastOrNull()?.sortKey, null),
                 createdAt = now,
                 updatedAt = now,
                 color = color.key,
             )
             dao.insert(row)
-            CategoryWriteResult.Saved(row.toCategory())
+            CategoryWriteResult.Saved(row.toCategory(position = all.size))
         }
     }
 
@@ -102,7 +105,7 @@ class CategoryRepository internal constructor(
                 color = color?.key ?: stored.color,
                 updatedAt = clock.nowForStorage().toStorage(),
             )
-            val after = checkNotNull(dao.find(id.value)).toCategory()
+            val after = checkNotNull(readCategory(id.value))
             if (changed > 0) CategoryWriteResult.Saved(after) else CategoryWriteResult.Unchanged(after)
         }
     }
@@ -121,7 +124,7 @@ class CategoryRepository internal constructor(
                 return@writeCatchingDuplicate CategoryWriteResult.NameDuplicate(other.name)
             }
             val changed = dao.updateName(id.value, valid.name, valid.key, clock.nowForStorage().toStorage())
-            val after = checkNotNull(dao.find(id.value)).toCategory()
+            val after = checkNotNull(readCategory(id.value))
             if (changed > 0) CategoryWriteResult.Saved(after) else CategoryWriteResult.Unchanged(after)
         }
     }
@@ -131,12 +134,11 @@ class CategoryRepository internal constructor(
         require(toIndex in all.indices) { "Category index $toIndex is outside 0 until ${all.size}" }
         val from = all.indexOfFirst { it.id == id.value }
         if (from < 0) return@write CategoryWriteResult.NotFound
-        if (from == toIndex && all.withIndex().all { (index, row) -> row.position == index }) {
-            return@write CategoryWriteResult.Unchanged(all[from].toCategory())
-        }
-        val reordered = all.toMutableList().apply { add(toIndex, removeAt(from)) }
-        renumber(reordered)
-        CategoryWriteResult.Saved(checkNotNull(dao.find(id.value)).toCategory())
+        if (from == toIndex) return@write CategoryWriteResult.Unchanged(all[from].toCategory(from))
+        val now = clock.nowForStorage().toStorage()
+        SortKeys.move(all.map { Keyed(it.id, it.sortKey) }, from, toIndex)
+            .forEach { (row, key) -> dao.updateSortKey(row, key, now) }
+        CategoryWriteResult.Saved(checkNotNull(readCategory(id.value)))
     }
 
     override suspend fun categoryUsage(id: CategoryId): CategoryUsage? = read {
@@ -171,7 +173,6 @@ class CategoryRepository internal constructor(
         }
         dao.deleteCollapsed(id.value)
         dao.delete(id.value)
-        renumber(dao.findAll())
         DeleteCategoryResult.CategoryDeleted(if (replacement != null) usage else CategoryUsage.NONE, replacement)
     }
 
@@ -183,11 +184,8 @@ class CategoryRepository internal constructor(
         drafts = dao.countDrafts(id),
     )
 
-    /** Writes positions 0..n-1 to [ordered], only where a position changed. */
-    private suspend fun renumber(ordered: List<CategoryEntity>) {
-        val now = clock.nowForStorage().toStorage()
-        ordered.forEachIndexed { position, row -> dao.updatePosition(row.id, position, now) }
-    }
+    /** The stored category with its visible position, read inside the caller's transaction; null when it is gone. */
+    private suspend fun readCategory(id: String): Category? = dao.find(id)?.toCategory(dao.rank(id))
 
     /** [write], mapping a unique-index violation on the name to [CategoryWriteResult.NameDuplicate] of [name]. */
     private suspend fun writeCatchingDuplicate(
@@ -210,10 +208,10 @@ class CategoryRepository internal constructor(
 private val USAGE_TABLES = arrayOf("tasks", "task_series", "editor_draft", "categories")
 
 /**
- * The stored row as the catalog lists it; an unknown icon key renders as the default icon, and both keys are kept as
- * stored ([Category.iconKey], [Category.colorKey]; [Category.color] renders an unknown color as Plum).
+ * The stored row as the catalog lists it at [position] (its rank); an unknown icon key renders as the default icon, and
+ * both keys are kept as stored ([Category.iconKey], [Category.colorKey]; [Category.color] renders an unknown color as Plum).
  */
-internal fun CategoryEntity.toCategory(): Category = Category(
+internal fun CategoryEntity.toCategory(position: Int): Category = Category(
     id = CategoryId(id),
     name = name,
     icon = CategoryIcon.fromKey(icon),

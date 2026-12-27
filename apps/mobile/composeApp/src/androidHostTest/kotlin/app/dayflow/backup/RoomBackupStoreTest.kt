@@ -231,7 +231,7 @@ class RoomBackupStoreTest {
                     connection.immediateTransaction {
                         dao.insertTasks(listOf(TaskEntity("w$n", "Written", "written", "work_tasks", null, null, null, 1, 1, null)))
                         dao.insertTaskChecklistItems(
-                            listOf(TaskChecklistItemEntity("wi$n", "w$n", "Item", "item", 0, null, false, null, null, 1, 1)),
+                            listOf(TaskChecklistItemEntity("wi$n", "w$n", "Item", "item", "V", null, false, null, null, 1, 1)),
                         )
                     }
                 }
@@ -281,36 +281,43 @@ class RoomBackupStoreTest {
         val pairs: List<Pair<Any, Any>> = buildList {
             dao.tasks().forEach { add(it to it.toRecord()) }
             dao.series().forEach { add(it to it.toRecord()) }
-            dao.taskChecklistItems().forEach { add(it to it.toRecord()) }
-            dao.seriesChecklistItems().forEach { add(it to it.toRecord()) }
+            dao.taskChecklistItems().forEach { add(it to it.toRecord(POSITION)) }
+            dao.seriesChecklistItems().forEach { add(it to it.toRecord(POSITION)) }
             dao.lists().forEach { add(it to it.toRecord()) }
-            dao.listItems().forEach { add(it to it.toRecord()) }
+            dao.listItems().forEach { add(it to it.toRecord(POSITION)) }
             dao.trips().forEach { add(it to it.toRecord()) }
             dao.tripItems().forEach { add(it to it.toRecord()) }
             dao.drafts().forEach { add(it to it.toRecord()) }
             dao.draftItems().forEach { add(it to it.toRecord()) }
             dao.draftRemovedItems().forEach { add(it to it.toRecord()) }
-            dao.categories().forEach { add(it to it.toRecord()) }
+            dao.categories().forEach { add(it to it.toRecord(POSITION)) }
             dao.goals().forEach { add(it to it.toRecord()) }
         }
         assertEquals(13, pairs.map { it.first.javaClass }.distinct().size)
         pairs.forEach { (entity, record) ->
             assertEquals(
-                fields(entity) - NOT_IN_RECORDS,
+                withPosition(fields(entity)) - NOT_IN_RECORDS,
                 fields(record),
                 "${entity.javaClass.simpleName} vs ${record.javaClass.simpleName}",
             )
         }
         // A synthetic row whose every value differs proves no two columns are swapped.
-        val distinct = ListItemEntity("id", "list", "title", 7, 8, "linked", 9, 10)
-        assertEquals(fields(distinct), fields(distinct.toRecord()))
-        assertEquals(distinct, distinct.toRecord().toEntity())
+        val distinct = ListItemEntity("id", "list", "title", "k", 8, "linked", 9, 10)
+        assertEquals(withPosition(fields(distinct)), fields(distinct.toRecord(POSITION)))
+        assertEquals(distinct, distinct.toRecord(POSITION).toEntity("k"))
     }
 
     private companion object {
         /** Derived entity columns a record does not carry: rebuilt on restore (D-146). */
         val NOT_IN_RECORDS = setOf("titleKey", "notesKey", "nameKey")
+
+        /** The rank passed for every ordered row, unlike any other value in it. */
+        const val POSITION = 77
     }
+
+    /** A record carries `position` where the ordered entities have `sortKey` (schema 15, format 3 unchanged). */
+    private fun withPosition(entity: Map<String, Any?>) =
+        if ("sortKey" in entity) entity - "sortKey" + ("position" to POSITION) else entity
 
     private fun fields(value: Any): Map<String, Any?> = value.javaClass.declaredFields
         .filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }

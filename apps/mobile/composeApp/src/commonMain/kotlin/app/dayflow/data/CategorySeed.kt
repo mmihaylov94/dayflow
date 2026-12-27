@@ -6,6 +6,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteStatement
 import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
+import app.dayflow.task.SortKeys
 import app.dayflow.task.categoryNameKey
 import app.dayflow.task.searchKey
 
@@ -30,17 +31,20 @@ internal object CategorySeed {
     val defaultColor: CategoryColor = CategoryColor.DEFAULT
 
     /**
-     * Inserts the defaults at positions 0 to 5 with [defaultColor] and the current time, on [connection] inside the
+     * Inserts the defaults in catalog order with [defaultColor] and the current time, on [connection] inside the
      * caller's transaction. `INSERT OR IGNORE`, so running it again (or over an existing id or name) changes nothing:
      * idempotent.
      *
      * The 11 -> 12 migration ([Migration11To12Spec]) runs this against the version 12 table, which has no `color`
-     * column yet (the 13 -> 14 step adds it with DEFAULT 'plum'), so the column is bound only when the table has it.
+     * column yet (the 13 -> 14 step adds it with DEFAULT 'plum') and orders by `position` 0 to 5, so both are chosen by the
+     * table's columns. A new file gets the sort keys the 14 -> 15 step gives a migrated default catalog.
      */
     fun insertDefaults(connection: SQLiteConnection) {
         val withColor = connection.hasColumn("categories", "color")
-        val columns = if (withColor) "id, name, name_key, icon, position, color, created_at, updated_at"
-        else "id, name, name_key, icon, position, created_at, updated_at"
+        val sortKeys = if (connection.hasColumn("categories", "sort_key")) SortKeys.initial(defaults.size) else null
+        val order = if (sortKeys != null) "sort_key" else "position"
+        val columns = if (withColor) "id, name, name_key, icon, $order, color, created_at, updated_at"
+        else "id, name, name_key, icon, $order, created_at, updated_at"
         val values = if (withColor) "?, ?, ?, ?, ?, ?" else "?, ?, ?, ?, ?"
         connection.prepare(
             """
@@ -53,7 +57,7 @@ internal object CategorySeed {
                 statement.bindText(2, name)
                 statement.bindText(3, categoryNameKey(name))
                 statement.bindText(4, icon.key)
-                statement.bindLong(5, position.toLong())
+                if (sortKeys != null) statement.bindText(5, sortKeys[position]) else statement.bindLong(5, position.toLong())
                 if (withColor) statement.bindText(6, defaultColor.key)
                 statement.step()
                 statement.reset()

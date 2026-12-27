@@ -251,7 +251,7 @@ class TaskMigrationV11Test {
         val (name, before, database) = upgraded()
 
         v10Columns.keys.forEach { table ->
-            assertEquals(before.getValue(table), database.rawRows(v10Select(table)), "every version 10 field of $table")
+            assertEquals(before.getValue(table), database.rawRows(v10Select(table).withVisiblePosition(table)), "every version 10 field of $table")
         }
         assertEquals(10, before.getValue("tasks").size, "the fixture is populated")
         assertEquals(3, before.getValue("task_checklist_items").size)

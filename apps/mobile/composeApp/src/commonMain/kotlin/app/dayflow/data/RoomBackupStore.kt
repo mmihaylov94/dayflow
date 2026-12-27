@@ -27,11 +27,15 @@ import app.dayflow.backup.TaskRecord
 import app.dayflow.backup.TripItemRecord
 import app.dayflow.backup.TripRecord
 import app.dayflow.backup.counts
+import app.dayflow.task.Keyed
+import app.dayflow.task.SortKeyOrder
+import app.dayflow.task.SortKeys
 import app.dayflow.task.categoryNameKey
+import app.dayflow.task.compareBytes
 import app.dayflow.task.searchKey
 
 /** The Room schema version a backup records ([DayflowDatabase] `version`); a host test keeps them equal. */
-internal const val BACKUP_ROOM_SCHEMA_VERSION: Int = 14
+internal const val BACKUP_ROOM_SCHEMA_VERSION: Int = 15
 
 /**
  * The `app_preferences` key of the pending-restore marker ([PendingRestoreMarker]); never exported, refused in files.
@@ -60,7 +64,10 @@ internal val BACKUP_EXCLUDED_TABLES: Set<String> = setOf("room_master_table", "s
  *   caller does not interrupt a running transaction, which then commits as a whole (`RoomBackupStoreTest` pins this).
  *   After the commit, still inside `useWriterConnection`, it advances [epoch], so no write can start between the
  *   commit and the advance (D-147). Room's invalidation tracker refreshes every observer once, after the commit. The
- *   open database instance shared by all repositories stays valid. Nothing is reseeded or renumbered.
+ *   open database instance shared by all repositories stays valid. Nothing is reseeded.
+ * - The four ordered tables store `sort_key` and the file carries `position` (format 3 is unchanged): an export writes
+ *   each row's rank within its parent ([ranks]) and a restore gives each parent's rows the initial keys in
+ *   (`position`, `id`) order ([sortKeys]), as the 14 to 15 migration does.
  *
  * It never calls `requireCurrent`: the restore and the marker clear carry no data epoch. [faultInjector] is a test
  * seam inside the transaction.
@@ -76,13 +83,19 @@ class RoomBackupStore internal constructor(
 
     override suspend fun readSnapshot(): BackupSnapshot = database.useReaderConnection { connection ->
         connection.deferredTransaction {
+            val taskItems = dao.taskChecklistItems()
+            val taskItemRanks = ranks(taskItems, { it.taskId }) { Keyed(it.id, it.sortKey) }
+            val seriesItems = dao.seriesChecklistItems()
+            val seriesItemRanks = ranks(seriesItems, { it.seriesId }) { Keyed(it.id, it.sortKey) }
+            val listItems = dao.listItems()
+            val listItemRanks = ranks(listItems, { it.listId }) { Keyed(it.id, it.sortKey) }
             BackupSnapshot(
                 tasks = dao.tasks().map { it.toRecord() },
                 taskSeries = dao.series().map { it.toRecord() },
-                taskChecklistItems = dao.taskChecklistItems().map { it.toRecord() },
-                seriesChecklistItems = dao.seriesChecklistItems().map { it.toRecord() },
+                taskChecklistItems = taskItems.map { it.toRecord(taskItemRanks.getValue(it.id)) },
+                seriesChecklistItems = seriesItems.map { it.toRecord(seriesItemRanks.getValue(it.id)) },
                 lists = dao.lists().map { it.toRecord() },
-                listItems = dao.listItems().map { it.toRecord() },
+                listItems = listItems.map { it.toRecord(listItemRanks.getValue(it.id)) },
                 legacyChecklistTrips = dao.trips().map { it.toRecord() },
                 legacyChecklistTripItems = dao.tripItems().map { it.toRecord() },
                 editorDraft = EditorDraftSection(
@@ -91,7 +104,7 @@ class RoomBackupStore internal constructor(
                     removedItems = dao.draftRemovedItems().map { it.toRecord() },
                 ),
                 reminderDelivery = emptyList(),
-                categories = dao.categories().map { it.toRecord() },
+                categories = dao.categories().mapIndexed { position, row -> row.toRecord(position) },
                 collapsedCategories = dao.collapsedCategories().map { CollapsedCategoryRecord(it.categoryId) },
                 appPreferences = dao.appPreferences()
                     .filter { it.key in BACKED_UP_PREFERENCE_KEYS }
@@ -129,13 +142,17 @@ class RoomBackupStore internal constructor(
                 }
                 insert(snapshot.taskSeries.map { it.toEntity() }) { dao.insertSeries(it) }
                 insert(snapshot.tasks.map { it.toEntity() }) { dao.insertTasks(it) }
-                insert(snapshot.taskChecklistItems.map { it.toEntity() }) { dao.insertTaskChecklistItems(it) }
-                insert(snapshot.seriesChecklistItems.map { it.toEntity() }) { dao.insertSeriesChecklistItems(it) }
+                val taskItemKeys = sortKeys(snapshot.taskChecklistItems, { it.taskId }, { it.position }) { it.id }
+                insert(snapshot.taskChecklistItems.map { it.toEntity(taskItemKeys.getValue(it.id)) }) { dao.insertTaskChecklistItems(it) }
+                val seriesItemKeys = sortKeys(snapshot.seriesChecklistItems, { it.seriesId }, { it.position }) { it.id }
+                insert(snapshot.seriesChecklistItems.map { it.toEntity(seriesItemKeys.getValue(it.id)) }) { dao.insertSeriesChecklistItems(it) }
                 insert(snapshot.lists.map { it.toEntity() }) { dao.insertLists(it) }
-                insert(snapshot.listItems.map { it.toEntity() }) { dao.insertListItems(it) }
+                val listItemKeys = sortKeys(snapshot.listItems, { it.listId }, { it.position }) { it.id }
+                insert(snapshot.listItems.map { it.toEntity(listItemKeys.getValue(it.id)) }) { dao.insertListItems(it) }
                 insert(snapshot.legacyChecklistTrips.map { it.toEntity() }) { dao.insertTrips(it) }
                 insert(snapshot.legacyChecklistTripItems.map { it.toEntity() }) { dao.insertTripItems(it) }
-                insert(snapshot.categories.map { it.toEntity() }) { dao.insertCategories(it) }
+                val categoryKeys = sortKeys(snapshot.categories, { }, { it.position }) { it.id }
+                insert(snapshot.categories.map { it.toEntity(categoryKeys.getValue(it.id)) }) { dao.insertCategories(it) }
                 insert(snapshot.collapsedCategories.map { CollapsedCategoryEntity(it.categoryId) }) {
                     dao.insertCollapsedCategories(it)
                 }
@@ -167,6 +184,29 @@ class RoomBackupStore internal constructor(
         database.useWriterConnection { connection ->
             connection.immediateTransaction { dao.deletePreference(PREFERENCE_PENDING_RESTORE, id.toString()) }
         }
+    }
+}
+
+/** Each row's rank 0..n-1 by [SortKeyOrder] within its [parent]: the `position` an export writes. Row id to rank. */
+private fun <T> ranks(rows: List<T>, parent: (T) -> Any, keyed: (T) -> Keyed): Map<String, Int> = buildMap {
+    rows.groupBy(parent, keyed).values.forEach { siblings ->
+        siblings.sortedWith(SortKeyOrder).forEachIndexed { rank, row -> put(row.id, rank) }
+    }
+}
+
+/** The sort key a restore gives each row, from its [position] (ties by id) within its [parent]. Row id to key. */
+private fun <T> sortKeys(
+    rows: List<T>,
+    parent: (T) -> Any,
+    position: (T) -> Int,
+    id: (T) -> String,
+): Map<String, String> = buildMap {
+    rows.groupBy(parent).values.forEach { siblings ->
+        val order = siblings.sortedWith { a, b ->
+            val byPosition = position(a).compareTo(position(b))
+            if (byPosition != 0) byPosition else compareBytes(id(a), id(b))
+        }
+        order.zip(SortKeys.initial(order.size)) { row, key -> put(id(row), key) }
     }
 }
 
@@ -241,7 +281,7 @@ internal fun SeriesRecord.toEntity() = TaskSeriesEntity(
     updatedAt, reminderOffsetDays, reminderTime, contentMode, weekdays, dueOffsetDays, priority, plannedTime, endCount,
 )
 
-internal fun TaskChecklistItemEntity.toRecord() = TaskChecklistItemRecord(
+internal fun TaskChecklistItemEntity.toRecord(position: Int) = TaskChecklistItemRecord(
     id = id,
     taskId = taskId,
     title = title,
@@ -255,12 +295,12 @@ internal fun TaskChecklistItemEntity.toRecord() = TaskChecklistItemRecord(
 )
 
 /** The derived search key is rebuilt, never read from a file. */
-internal fun TaskChecklistItemRecord.toEntity() = TaskChecklistItemEntity(
+internal fun TaskChecklistItemRecord.toEntity(sortKey: String) = TaskChecklistItemEntity(
     id = id,
     taskId = taskId,
     title = title,
     titleKey = searchKey(title),
-    position = position,
+    sortKey = sortKey,
     checkedAt = checkedAt,
     checkedByCompletion = checkedByCompletion,
     sourceListId = sourceListId,
@@ -269,24 +309,24 @@ internal fun TaskChecklistItemRecord.toEntity() = TaskChecklistItemEntity(
     updatedAt = updatedAt,
 )
 
-internal fun SeriesChecklistItemEntity.toRecord() = SeriesChecklistItemRecord(
+internal fun SeriesChecklistItemEntity.toRecord(position: Int) = SeriesChecklistItemRecord(
     id, seriesId, title, position, sourceListId, sourceItemId, createdAt, updatedAt,
 )
 
-internal fun SeriesChecklistItemRecord.toEntity() = SeriesChecklistItemEntity(
-    id, seriesId, title, position, sourceListId, sourceItemId, createdAt, updatedAt,
+internal fun SeriesChecklistItemRecord.toEntity(sortKey: String) = SeriesChecklistItemEntity(
+    id, seriesId, title, sortKey, sourceListId, sourceItemId, createdAt, updatedAt,
 )
 
 internal fun ListEntity.toRecord() = ListRecord(id, name, kind, createdAt, updatedAt)
 
 internal fun ListRecord.toEntity() = ListEntity(id, name, kind, createdAt, updatedAt)
 
-internal fun ListItemEntity.toRecord() = ListItemRecord(
+internal fun ListItemEntity.toRecord(position: Int) = ListItemRecord(
     id, listId, title, position, checkedAt, linkedTaskId, createdAt, updatedAt,
 )
 
-internal fun ListItemRecord.toEntity() = ListItemEntity(
-    id, listId, title, position, checkedAt, linkedTaskId, createdAt, updatedAt,
+internal fun ListItemRecord.toEntity(sortKey: String) = ListItemEntity(
+    id, listId, title, sortKey, checkedAt, linkedTaskId, createdAt, updatedAt,
 )
 
 internal fun ChecklistTripEntity.toRecord() = TripRecord(id, listId, phase, startedAt, updatedAt)
@@ -327,18 +367,18 @@ internal fun DraftRemovedItemRecord.toEntity() = EditorDraftRemovedItemEntity(
     itemId, stackPosition, originalIndex, title, sourceListId, sourceItemId,
 )
 
-internal fun CategoryEntity.toRecord() = CategoryRecord(id, name, icon, position, createdAt, updatedAt, color)
+internal fun CategoryEntity.toRecord(position: Int) = CategoryRecord(id, name, icon, position, createdAt, updatedAt, color)
 
 /**
  * The derived name key is rebuilt as the catalog writes it ([categoryNameKey]); the color key is stored as given (an
  * unknown key included, AC3.10).
  */
-internal fun CategoryRecord.toEntity() = CategoryEntity(
+internal fun CategoryRecord.toEntity(sortKey: String) = CategoryEntity(
     id = id,
     name = name,
     nameKey = categoryNameKey(name),
     icon = icon,
-    position = position,
+    sortKey = sortKey,
     createdAt = createdAt,
     updatedAt = updatedAt,
     color = color,

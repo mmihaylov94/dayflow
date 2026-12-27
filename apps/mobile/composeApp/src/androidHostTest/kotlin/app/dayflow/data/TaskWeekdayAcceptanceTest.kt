@@ -113,7 +113,7 @@ class TaskWeekdayAcceptanceTest {
 
         val rows = h.rows()
         assertEquals(6, rows.size)
-        val items = h.database.rawRows("SELECT id, task_id, title FROM task_checklist_items ORDER BY task_id, position")
+        val items = h.database.rawRows("SELECT id, task_id, title FROM task_checklist_items ORDER BY task_id, sort_key, id")
         assertEquals(12, items.map { it[0] }.distinct().size, "no item is shared between rows")
         assertEquals(rows.map { it.id.value }.toSet(), items.map { it[1] }.toSet())
         assertTrue(rows.all { row -> items.filter { it[1] == row.id.value }.map { it[2] } == listOf("Warm up", "Stretch") })

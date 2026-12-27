@@ -42,7 +42,7 @@ internal class TaskCompletionWriter(database: DayflowDatabase) {
 
     /** Applies [plan] to the task's items, writing only the items whose tick or flag it changes. */
     private suspend fun updateItems(taskId: String, now: Long, plan: (List<ChecklistItem>) -> List<ChecklistItem>) {
-        val before = checklistDao.findItems(taskId).map { it.toChecklistItem() }
+        val before = checklistDao.findItems(taskId).toChecklistItems()
         writeTicks(before, plan(before), now)
     }
 

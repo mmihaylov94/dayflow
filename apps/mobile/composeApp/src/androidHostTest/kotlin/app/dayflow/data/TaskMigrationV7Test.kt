@@ -207,7 +207,7 @@ class TaskMigrationV7Test {
         tables.forEach { table ->
             assertEquals(
                 table.rows.sortedBy { it[0] },
-                database.rawRows("SELECT ${table.columns.joinToString()} FROM ${table.name} ORDER BY id"),
+                database.rawRows("SELECT ${table.columns.joinToString()} FROM ${table.name} ORDER BY id".withVisiblePosition(table.name)),
                 "every ${table.name} row, every v6 column",
             )
         }
@@ -268,7 +268,7 @@ class TaskMigrationV7Test {
         val weeklyNew = database.rawRows("SELECT id FROM tasks WHERE series_id = '$weekly' AND occurrence_date = '2026-12-19'").single()[0]
         assertEquals(
             listOf(listOf<String?>("Ficus", "0", null, "0")),
-            database.rawRows("SELECT title, position, checked_at, checked_by_completion FROM task_checklist_items WHERE task_id = '$weeklyNew'"),
+            database.rawRows("SELECT title, ${positionSql("task_checklist_items")}, checked_at, checked_by_completion FROM task_checklist_items WHERE task_id = '$weeklyNew'"),
         )
         assertEquals(
             listOf(listOf<String?>(daily, "2026-12-20"), listOf(weekly, "2026-12-20"), listOf(splitNew, "2026-12-20")),

@@ -199,7 +199,12 @@ internal fun weekdaysFromStorage(value: String?, owner: String): Set<DayOfWeek> 
 internal fun TaskEntity.contentMode(): TaskContentMode = TaskContentMode.fromId(contentMode)
     ?: throw IllegalStateException("Task $id has unknown content mode '$contentMode'")
 
-internal fun TaskChecklistItemEntity.toChecklistItem(): ChecklistItem = ChecklistItem(
+/** One task's items, read in display order, as the app shows them at positions 0..n-1. */
+internal fun List<TaskChecklistItemEntity>.toChecklistItems(): List<ChecklistItem> =
+    mapIndexed { position, row -> row.toChecklistItem(position) }
+
+/** The stored item at its visible [position] (its rank within its task). */
+internal fun TaskChecklistItemEntity.toChecklistItem(position: Int): ChecklistItem = ChecklistItem(
     id = ChecklistItemId(id),
     title = title,
     position = position,

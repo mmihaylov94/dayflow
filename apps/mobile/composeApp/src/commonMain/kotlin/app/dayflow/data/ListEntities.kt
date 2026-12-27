@@ -21,8 +21,8 @@ data class ListEntity(
 )
 
 /**
- * Schema v5 row of the `list_items` table: a reusable item of [listId] at [position] (0..n-1 within its list,
- * rewritten in one transaction on move or delete).
+ * Schema v15 row of the `list_items` table (v5, [sortKey] in v15): a reusable item of [listId], ordered within its list
+ * by [sortKey] then id ([app.dayflow.task.SortKeys]). A move or an insert writes one row and a delete writes no other.
  *
  * - [checkedAt] is the direct check-off time of an unlinked item in a `list`-kind list, or null.
  * - [linkedTaskId] is the task the item was scheduled as (only in `list`-kind lists), or null. While it is set, the
@@ -34,7 +34,7 @@ data class ListEntity(
 @Entity(
     tableName = "list_items",
     indices = [
-        Index(value = ["list_id", "position"]),
+        Index(value = ["list_id", "sort_key"]),
         Index(value = ["linked_task_id"], unique = true),
     ],
 )
@@ -42,7 +42,7 @@ data class ListItemEntity(
     @PrimaryKey val id: String,
     @ColumnInfo(name = "list_id") val listId: String,
     val title: String,
-    val position: Int,
+    @ColumnInfo(name = "sort_key") val sortKey: String,
     @ColumnInfo(name = "checked_at") val checkedAt: Long?,
     @ColumnInfo(name = "linked_task_id") val linkedTaskId: String?,
     @ColumnInfo(name = "created_at") val createdAt: Long,

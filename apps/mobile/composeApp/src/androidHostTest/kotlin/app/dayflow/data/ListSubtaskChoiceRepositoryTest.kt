@@ -122,8 +122,8 @@ class ListSubtaskChoiceRepositoryTest {
     fun aDanglingLinkChecksLikeAPlainItem() = runTest {
         val (list, _) = harness.listWith(ListKind.LIST, "Plain")
         harness.database.rawExecute(
-            "INSERT INTO list_items (id, list_id, title, position, checked_at, linked_task_id, created_at, updated_at) " +
-                "VALUES ('22222222-0000-4000-8000-000000000009', '${list.id.value}', 'Orphan', 1, NULL, " +
+            "INSERT INTO list_items (id, list_id, title, sort_key, checked_at, linked_task_id, created_at, updated_at) " +
+                "VALUES ('22222222-0000-4000-8000-000000000009', '${list.id.value}', 'Orphan', 'k', NULL, " +
                 "'33333333-0000-4000-8000-0000000000ff', 1, 1)",
         )
 

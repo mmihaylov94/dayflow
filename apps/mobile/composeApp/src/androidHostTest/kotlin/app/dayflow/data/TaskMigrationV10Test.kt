@@ -261,7 +261,7 @@ class TaskMigrationV10Test {
         val (name, before, database) = upgraded()
 
         v9Columns.keys.forEach { table ->
-            assertEquals(before.getValue(table), database.rawRows(v9Select(table)), "every version 9 field of $table")
+            assertEquals(before.getValue(table), database.rawRows(v9Select(table).withVisiblePosition(table)), "every version 9 field of $table")
         }
         assertEquals(16, before.getValue("tasks").size, "the fixture is populated")
         assertEquals(

@@ -4,7 +4,9 @@ import androidx.room.useReaderConnection
 import app.dayflow.data.ChecklistTripEntity
 import app.dayflow.data.CollapsedCategoryEntity
 import app.dayflow.data.GoalRepository
+import app.dayflow.data.ORDERED_TABLES
 import app.dayflow.data.PREFERENCE_SHOW_COMPLETED
+import app.dayflow.data.positionSql
 import app.dayflow.data.toEntity
 import app.dayflow.goals.GoalId
 import app.dayflow.data.ChecklistTripItemEntity
@@ -61,17 +63,20 @@ internal val BACKUP_TABLES = listOf(
 
 /**
  * A full dump of every backed-up table: per table, every row as `column=value` text in primary-key order (null as
- * `NULL`). Two databases with equal dumps hold the same data, ids, positions and links.
+ * `NULL`), with the visible position in place of the sort key. Two databases with equal dumps hold the same data, ids, positions and links.
  */
 internal suspend fun DayflowDatabase.tableDump(): Map<String, List<String>> = useReaderConnection { connection ->
     BACKUP_TABLES.associate { (table, key) ->
         // The pending-restore marker is device state, not backed-up data; tests assert it separately.
         val where = if (table == "app_preferences") " WHERE `key` != 'backup.pending_restore'" else ""
-        table to connection.usePrepared("SELECT * FROM $table$where ORDER BY $key") { statement ->
+        // A restore derives new keys from the positions (format 3), so a dump compares the position a key gives, as `position`.
+        val ordered = table in ORDERED_TABLES
+        val columns = if (ordered) "*, ${positionSql(table)}" else "*"
+        table to connection.usePrepared("SELECT $columns FROM $table$where ORDER BY $key") { statement ->
             buildList {
                 while (statement.step()) {
                     add(
-                        (0 until statement.getColumnCount()).joinToString(", ") { i ->
+                        (0 until statement.getColumnCount()).filterNot { ordered && statement.getColumnName(it) == "sort_key" }.joinToString(", ") { i ->
                             val value = if (statement.isNull(i)) "NULL" else statement.getText(i)
                             "${statement.getColumnName(i)}=$value"
                         },
@@ -173,7 +178,7 @@ internal suspend fun seedPopulated(database: DayflowDatabase, clock: Clock, tag:
         ),
     )
     dao.insertLists(listOf(ListEntity("$tag-shopping", "Groceries 🛒", "shopping", 1_000, 2_000)))
-    dao.insertListItems(listOf(ListItemEntity("$tag-dangling", list.id.value, "Gone task", 1, null, "$tag-gone", 1, 2)))
+    dao.insertListItems(listOf(ListItemEntity("$tag-dangling", list.id.value, "Gone task", "k", null, "$tag-gone", 1, 2)))
     dao.insertTrips(listOf(ChecklistTripEntity("$tag-trip", "$tag-shopping", "in_progress", 1_000, 2_000)))
     dao.insertTripItems(
         listOf(
@@ -196,7 +201,7 @@ internal suspend fun seedPopulated(database: DayflowDatabase, clock: Clock, tag:
     dao.insertDraftRemovedItems(listOf(EditorDraftRemovedItemEntity("$tag-removed", 0, 1, "Removed", "l", "i")))
 
     // V2 sections: a user category, a collapsed category, the backed-up preference and two goals, one with a link.
-    dao.insertCategories(listOf(CategoryRecord("$tag-user", "Работа $tag", "label", 6, 1_500, 2_500).toEntity()))
+    dao.insertCategories(listOf(CategoryRecord("$tag-user", "Работа $tag", "label", 6, 1_500, 2_500).toEntity(sortKey = "z")))
     dao.insertCollapsedCategories(listOf(CollapsedCategoryEntity("fitness")))
     dao.putPreference(PREFERENCE_SHOW_COMPLETED, "false")
     dao.insertGoals(

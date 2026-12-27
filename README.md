@@ -32,7 +32,7 @@ Day-specific tasks can use title prefixes such as `[Mon]`. v1 has no separate da
 | [Authentication](docs/AUTHENTICATION.md) | Backend sign-in, linking, sessions, deletion and planned Android behavior |
 | [Synchronization protocol](docs/SYNC_PROTOCOL.md) | Planned offline-first sync, conflicts and existing-data migration |
 | [Architecture](docs/ARCHITECTURE.md) | Mobile foundation and later connected architecture |
-| [Data model](docs/DATA_MODEL.md) | Implemented local schema v14 and storage rules; schemas 15 and 16 planned for v3 |
+| [Data model](docs/DATA_MODEL.md) | Implemented local schema v15 and storage rules; schema 16 planned for v3 |
 | [Implementation plan](docs/IMPLEMENTATION_PLAN.md) | Small delivery steps and verification |
 | [Decision log](docs/DECISIONS.md) | Confirmed choices and proposed defaults |
 | [Agent guidance](AGENTS.md) | Product-wide scope and development conventions |

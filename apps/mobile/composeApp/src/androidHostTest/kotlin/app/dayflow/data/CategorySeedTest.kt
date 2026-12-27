@@ -32,7 +32,7 @@ class CategorySeedTest {
     }
 
     private suspend fun DayflowDatabase.categoryRows() =
-        rawRows("SELECT id, name, name_key, icon, position, color FROM categories ORDER BY position, id")
+        rawRows("SELECT id, name, name_key, icon, ${positionSql("categories")}, color FROM categories ORDER BY position, id")
 
     private val defaultRows = listOf(
         listOf("work_tasks", "Work Tasks", "work tasks", "work", "0", "plum"),

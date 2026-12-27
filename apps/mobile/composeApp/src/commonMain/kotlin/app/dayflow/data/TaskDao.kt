@@ -145,7 +145,9 @@ interface TaskDao {
                 OR (:undated = 1 AND tasks.due_date IS NULL)
             )
         ORDER BY (tasks.week_start IS NOT NULL), tasks.week_start DESC,
-            CASE WHEN tasks.week_start IS NULL THEN 0 ELSE ifnull(search_category.position, 2147483647) END,
+            CASE WHEN tasks.week_start IS NULL THEN 0 ELSE search_category.id IS NULL END,
+            CASE WHEN tasks.week_start IS NULL THEN NULL ELSE search_category.sort_key END,
+            CASE WHEN tasks.week_start IS NULL THEN NULL ELSE search_category.id END,
             (tasks.completed_at IS NOT NULL),
             (tasks.due_date IS NULL), tasks.due_date,
             CASE tasks.priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 1 END,

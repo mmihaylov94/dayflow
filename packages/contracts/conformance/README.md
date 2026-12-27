@@ -1,11 +1,12 @@
 # Planner conformance
 
-These JSON files are portable test inputs for AC-BE9, AC-BE10 and AC-SY15–17. They describe one account and one already-merged operation or atomic group. They do not specify HTTP payloads. Kotlin execution is future work.
+These JSON files are portable test inputs for AC-BE9, AC-BE10 and AC-SY15–17. They describe one account and one already-merged operation or atomic group. They do not specify HTTP payloads. The backend runs all of them. The Android host tests run `ordering.json` since V3-11; Kotlin execution of the other files is future work.
 
 - `catalog.json` lists all 21 identifiers, stable values, bounds and fields. Each independent field is a single-column unit. Supply every member of an updated multi-column unit. Omitted create values take the listed defaults. Row IDs and trusted server metadata are separate. Since V2.1 (D-188, D-189) the category vocabulary has 96 icon keys and 32 color keys; the original entries keep their positions and the new ones follow in picker order. `magenta` and `ultraviolet` (colors) and `sparkles` (icon) are the unknown-key examples that the references use; the keys `red`, `gold` and `star` are valid.
 - Start each case from a fresh copy of `baseline.json`. Patch the listed `before` rows by entity and ID, inserting missing rows. An explicit tombstone array replaces history. Dates, local times, wall datetimes and UTC instants are ISO strings. Goal amounts are integer hundredths.
 - Evaluate the complete `group`. A conversion includes `sourceTaskId`, the original parent ID. If the subtask moved or disappeared, save the new task and leave the source alone (AC-TA27). Check the expected code and rule on rejection, preserving both original state and intent. For success, compare each listed subset of fields by ID, absences, tombstones, adjustment and progress where given. No array order is implied for entities.
-- `ordering.json` specifies ordered IDs, insertion results, repeated insertions and invalid bounds. Use ordinal ASCII comparison of key then ID. A terminal zero would make a strict midpoint impossible for some prefixes.
+- `ordering.json` specifies ordered IDs, insertion results, initial keys, repeated insertions and invalid bounds. Use ordinal ASCII comparison of key then ID. A terminal zero would make a strict midpoint impossible for some prefixes.
+- Its `initial` section (V3-11) lists the ascending keys that `count` rows get when none has a key yet, such as the rows of one parent in the Room 14 to 15 migration. Assign them by bisection: the row at index `floor(count / 2)` gets the key between the two open bounds, then each half is filled the same way, with that key as its new bound. Every key comes from the same insertion function as `insertions`.
 
 | Cases | Primary coverage |
 | --- | --- |

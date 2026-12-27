@@ -20,21 +20,31 @@ interface TaskChecklistDao {
     @Query("SELECT * FROM task_checklist_items WHERE id = :id")
     suspend fun findItem(id: String): TaskChecklistItemEntity?
 
-    /** The items of [taskId] in position order. */
-    @Query("SELECT * FROM task_checklist_items WHERE task_id = :taskId ORDER BY position, id")
+    /** The items of [taskId] in display order. */
+    @Query("SELECT * FROM task_checklist_items WHERE task_id = :taskId ORDER BY sort_key, id")
     suspend fun findItems(taskId: String): List<TaskChecklistItemEntity>
 
+    /** The visible position of item [id]: how many items of its task sort before it. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM task_checklist_items AS own JOIN task_checklist_items AS other ON other.task_id = own.task_id
+            AND (other.sort_key < own.sort_key OR (other.sort_key = own.sort_key AND other.id < own.id))
+        WHERE own.id = :id
+        """,
+    )
+    suspend fun itemRank(id: String): Int
+
     /**
-     * A save's change to an existing item: only its title (with its search key [titleKey]) and position, never its tick
-     * or completion flag.
+     * A save's change to an existing item: only its title (with its search key [titleKey]) and sort key [sortKey], in one
+     * statement, never its tick or completion flag.
      */
     @Query(
         """
-        UPDATE task_checklist_items SET title = :title, title_key = :titleKey, position = :position, updated_at = :updatedAt
-        WHERE id = :id AND (title IS NOT :title OR position IS NOT :position)
+        UPDATE task_checklist_items SET title = :title, title_key = :titleKey, sort_key = :sortKey, updated_at = :updatedAt
+        WHERE id = :id AND (title IS NOT :title OR sort_key IS NOT :sortKey)
         """,
     )
-    suspend fun updateStructure(id: String, title: String, titleKey: String, position: Int, updatedAt: Long): Int
+    suspend fun updateStructure(id: String, title: String, titleKey: String, sortKey: String, updatedAt: Long): Int
 
     /** Ticks or unticks one item; a request that matches the stored tick writes nothing. */
     @Query(
@@ -63,7 +73,7 @@ interface TaskChecklistDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertSeriesItems(items: List<SeriesChecklistItemEntity>)
 
-    /** The template items of [seriesId] in position order. */
-    @Query("SELECT * FROM series_checklist_items WHERE series_id = :seriesId ORDER BY position, id")
+    /** The template items of [seriesId] in display order. */
+    @Query("SELECT * FROM series_checklist_items WHERE series_id = :seriesId ORDER BY sort_key, id")
     suspend fun findSeriesItems(seriesId: String): List<SeriesChecklistItemEntity>
 }
