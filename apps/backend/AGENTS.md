@@ -100,6 +100,37 @@ Two explicit modes run one suite, `defineDatabaseSuite` in `test/integration/sui
 
 **After-image check (test-only).** Push applies each kept savepoint's after-images to its batch state instead of re-reading the rows. `testConfig()` sets `syncCheckAfterImages`, so every test app re-reads each written entry and fails the push if it differs from the after-image (the error names entity, ID and field names, never values). Production never enables it and the benchmark turns it off.
 
+## Live backend for the emulator sign-in check
+
+`node scripts/integration.ts external --suite live [--minutes <1-14>]` in `apps/backend` (or `pnpm run live:emulator`) starts the real application for a manual check of the Android dev build (V3-14). It is test-only: `test/live/` is not part of the production build, and the application has no route or setting that leads to it.
+
+- **Database.** It uses the external integration lifecycle (`test/support/external-run.ts`) unchanged: the same URL, identity and separation checks, the shared lock, one run schema in `dayflow_test`, and the guarded drop at the end. It has no option for a target. It waits 60 s for the lock and then gives up; never run it beside an integration run or the benchmark, which would wait for it.
+- **Ports.** The application listens on `127.0.0.1:3000` only (the emulator reaches it as `http://10.0.2.2:3000`), the control server on `127.0.0.1:3001` only. A taken port ends the run with a message before the database is contacted.
+- **Doubles.** Mail is captured, never sent. Google ID tokens are signed and verified with a key made for the run. Only the personas can register: `user1` to `user8` (Google asks for a mailbox code), `workspace` (Google signs in directly) and `unverified` (refused by Google sign-in), all `<name>@example.invalid`. `uninvited` is not on the allow-list. The code limits apply (5 per hour and address), so change persona when one is used up; a new run starts empty.
+- **Codes.** The latest code per address is in `.dayflow/live/codes.json` (git-ignored, deleted at the end; a killed run leaves it until the next live run). The log on stdout is the normal access log, without codes, tokens, passwords or connection details.
+- **Stopping.** Ctrl+C, or create `.dayflow/live/stop`, or wait for the limit: 14 minutes from the start, less with `--minutes`. Wait for "Cleanup finished". If cleanup takes more than 50 s after the limit, the process ends and the next integration or live run drops the schema, as after a crash. In an unattended shell use the stop file; killing the process skips the cleanup.
+
+Control routes (JSON; errors are `{"error": "..."}`). Send POST bodies as `application/json`. `installationId` and `purpose` (`verification`, `reset`, `deletion`) are optional; without them the action covers every session or code of the address. A request that changes nothing is 404.
+
+| Route | Body or query | Effect |
+| --- | --- | --- |
+| `GET /status` | | Seconds left and the personas. |
+| `GET /codes/latest` | `?email=` | The latest message: `purpose`, `code` (null for a lock notice), `sentAt`. |
+| `POST /google/token` | `persona`, `nonce` | An ID token for a nonce from `POST /v1/auth/google/nonce`. |
+| `POST /sessions/expire` | `email`, `installationId` | Sets the session's expiry into the past (401 `session_revoked`). |
+| `POST /sessions/revoke` | `email`, `installationId` | Deletes the session (401 `session_revoked`). |
+| `POST /deletion/schedule` | `email` | Starts the 30-day deletion (401 `account_deleted`; the next sign-in is 202 with a cancellation token). |
+| `POST /codes/age` | `email`, `purpose` | Makes the current code expired (400 `invalid_code`). |
+
+```bash
+curl -s "http://127.0.0.1:3001/codes/latest?email=user1@example.invalid"
+curl -s -H "Content-Type: application/json" -d '{"persona":"user2","nonce":"<nonce>"}' http://127.0.0.1:3001/google/token
+curl -s -H "Content-Type: application/json" -d '{"email":"user1@example.invalid"}' http://127.0.0.1:3001/sessions/expire
+touch .dayflow/live/stop
+```
+
+The parts that need no database are tested in `test/unit/live-backend.test.ts`.
+
 ## Databases
 
 The external server holds exactly two databases, each owned by a role of the same name with no SUPERUSER, CREATEDB or CREATEROLE: `dayflow` (persistent development) and `dayflow_test` (integration tests only). `DATABASE_URL` names `dayflow`, `TEST_DATABASE_URL` names `dayflow_test`; both live only in the git-ignored `apps/backend/.env` of the main checkout (placeholders in `.env.example`). See [Mailpit](../../docs/MAILPIT.md) for the required authentication and SMTP settings. Run `pnpm run mail:probe` only with the capture tunnel active after building. Test mail stays isolated.

@@ -12,6 +12,7 @@
     "test:integration:external": "node scripts/integration.ts external",
     "test:integration:container": "node scripts/integration.ts container",
     "bench:sync": "node scripts/integration.ts external --suite bench",
+    "live:emulator": "node scripts/integration.ts external --suite live",
     "db:migrate": "node scripts/preflight.ts && node --env-file-if-exists=.env node_modules/prisma/build/index.js migrate deploy",
     "db:status": "node scripts/preflight.ts && node --env-file-if-exists=.env node_modules/prisma/build/index.js migrate status",
     "db:check": "node scripts/preflight.ts && node --env-file-if-exists=.env node_modules/prisma/build/index.js migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
