@@ -58,6 +58,9 @@ class AndroidCredentialStore(
     }
 
     override suspend fun save(session: StoredSession) = locked {
+        // The caller may not know the account, if reading it failed at the start. Only [clear] gives the device to another.
+        val known = readAccount()?.accountId
+        check(known == null || known == session.accountId) { "This device belongs to another account" }
         val replaces = sessionFile.exists()
         val plain = Json.encodeToString(SessionFile(session.token, session.accountId, session.email)).encodeToByteArray()
         write(sessionFile, cipher.encrypt(plain, readOrCreateInstallationId().encodeToByteArray()))

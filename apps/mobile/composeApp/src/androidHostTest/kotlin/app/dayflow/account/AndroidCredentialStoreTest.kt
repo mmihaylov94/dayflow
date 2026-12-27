@@ -1,6 +1,7 @@
 package app.dayflow.account
 
 import app.dayflow.testing.ACCOUNT_A
+import app.dayflow.testing.ACCOUNT_B
 import java.io.File
 import java.nio.file.Files
 import java.security.GeneralSecurityException
@@ -202,11 +203,53 @@ class AndroidCredentialStoreTest {
         assertIs<StoredCredential.None>(load())
 
         cipher.fails = false
-        // A directory in the way makes the second file's write fail after the first succeeded.
-        File(directory, "account.json/blocker").mkdirs()
+        // A directory in the way of the partial file makes the second file's write fail after the first succeeded.
+        assertTrue(File(directory, "account.json.tmp/blocker").mkdirs())
         assertFails { saved() }
-        assertFalse(sessionFile.exists())
-        assertTrue(directory.list().orEmpty().none { it.endsWith(".tmp") })
+        assertEquals(setOf("installation-id", "account.json.tmp"), directory.list().orEmpty().toSet())
+    }
+
+    @Test
+    fun anotherAccountIsSavedOnlyAfterClear() = runBlocking<Unit> {
+        fun files() = directory.listFiles().orEmpty().associate { it.name to it.readBytes().toList() }
+        val other = StoredSession("U".repeat(43), ACCOUNT_B, "alex@example.invalid")
+        suspend fun assertRefused() {
+            val before = files()
+            val message = assertFails { store().save(other) }.message.orEmpty()
+            assertEquals(before, files())
+            listOf(ACCOUNT_A, ACCOUNT_B, "example.invalid").forEach { assertFalse(it in message) }
+        }
+        saved()
+        assertRefused()
+        store().end(deleted = false)
+        assertRefused()
+
+        saved()
+        assertEquals(ACCOUNT_A, assertIs<StoredCredential.Active>(load()).session.accountId, "the same account signs in again")
+
+        store().clear()
+        store().save(other)
+        assertEquals(ACCOUNT_B, assertIs<StoredCredential.Active>(load()).session.accountId)
+    }
+
+    @Test
+    fun anAccountThatCannotBeReadBlocksSavingUntilClear() = runBlocking<Unit> {
+        // A directory in its place exists but cannot be read.
+        assertTrue(File(directory, "account.json").mkdirs())
+        assertFails { saved() }
+        assertEquals(setOf("account.json"), directory.list().orEmpty().toSet(), "nothing was written")
+
+        store().clear()
+        saved()
+        assertIs<StoredCredential.Active>(load())
+    }
+
+    @Test
+    fun aDamagedAccountFileDoesNotBlockSaving() {
+        saved()
+        File(directory, "account.json").writeText("{")
+        saved()
+        assertIs<StoredCredential.Active>(load())
     }
 
     @Test
