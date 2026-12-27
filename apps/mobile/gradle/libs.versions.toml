@@ -10,7 +10,8 @@ room = "2.8.5"
 # KSP2 is decoupled from the Kotlin version; it needs KGP 2.2.10 or newer.
 ksp = "2.3.14"
 sqlite = "2.7.1"
-kotlinxCoroutines = "1.9.0"
+# 1.11.0 is the version Ktor 3.6.3 requires (V3-14, D-199); raised first so that every v3 check runs on it.
+kotlinxCoroutines = "1.11.0"
 # Pin exactly: Maven metadata's "latest" may be a -0.6.x-compat artifact.
 kotlinxDatetime = "0.8.0"
 # Backup codec (v2 section 5). Pin exactly; 1.13.0 is built with Kotlin 2.4.10 and runs with the Kotlin 2.5.0 plugin.

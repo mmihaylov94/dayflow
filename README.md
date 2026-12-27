@@ -283,7 +283,7 @@ Versions are pinned in `gradle/libs.versions.toml`, plus the wrapper, which carr
 | Room (runtime, compiler, Gradle plugin) | 2.8.5 | Latest stable 2.x; needs compileSdk 34+ and AGP 8.4+. Room 3 was deferred (decision D-18) |
 | KSP | 2.3.14 | Runs the Room compiler (`kspAndroid`). KSP2 is decoupled from the Kotlin version and needs Kotlin Gradle plugin 2.2.10+ |
 | androidx.sqlite:sqlite-framework | 2.7.1 | Provides `AndroidSQLiteDriver` (platform SQLite, no native libraries); released with Room 2.8.5 |
-| kotlinx-coroutines (core, test) | 1.9.0 | The version Compose and activity already resolve for the app; Room 2.8.5 needs 1.8.1+ |
+| kotlinx-coroutines (core, test) | 1.11.0 | Required by Ktor 3.6.3, the HTTP client of the v3 accounts work (D-199); Room 2.8.5 needs 1.8.1+ |
 | kotlinx-datetime | 0.8.0 | Pinned exactly; works with the standard library's `kotlin.time.Instant`/`Clock` (Kotlin 2.1.20+) |
 | kotlinx-serialization-json (+ Kotlin serialization plugin) | 1.13.0 (plugin 2.5.0) | Backup codec (v2 section 5) in shared code. Pinned exactly; latest stable, built with Kotlin 2.4.10 and used with the Kotlin 2.5.0 compiler plugin, which shares the Kotlin version. No minification is configured, so no keep rules are needed |
 | Robolectric (test only) | 4.18.1 | Runs the real Room/SQLite tests on the JVM host; supports SDK 24–37 |
