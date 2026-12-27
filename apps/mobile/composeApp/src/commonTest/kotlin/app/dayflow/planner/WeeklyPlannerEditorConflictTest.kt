@@ -15,12 +15,15 @@ import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.EditUnit
 import app.dayflow.task.Keep
+import app.dayflow.task.MergeRule
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
+import app.dayflow.task.TaskInputError
+import app.dayflow.task.TaskInputField
 import app.dayflow.task.UnitRef
 import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.EnglishWeekRangeFormat
@@ -203,6 +206,36 @@ class WeeklyPlannerEditorConflictTest {
         runCurrent()
         assertNull(vm.uiState.editor)
         assertEquals(RepeatRule.DAILY, stored(water.id).occurrence?.rule)
+    }
+
+    /** The task became a series elsewhere, so it cannot leave its week: asked once, then said beside the week. */
+    @Test
+    fun keepingTheBacklogForATaskThatNowRepeatsShowsTheWeekError() = runTest {
+        val vm = editing(water)
+        elsewhere(water.id) { it.copy(repeat = RepeatSchedule(RepeatRule.WEEKLY)) }
+        val before = stored(water.id)
+        vm.updateTitle("Mine")
+        vm.moveEditorToInbox()
+        vm.save()
+        settle()
+        assertEquals(MergeRule.RepeatNeedsWeek, vm.question.rule)
+        assertEquals(listOf(EditUnit.SCHEDULE, EditUnit.REPEAT), vm.question.units.map { it.ref.unit })
+        assertFalse(vm.editor.moreExpanded)
+
+        vm.question.units.forEach { vm.answerConflict(it.ref, Keep.MINE) }
+        vm.saveWithAnswers()
+        assertEquals(ScopePrompt(allowThisOccurrence = false), vm.editor.scopePrompt)
+        vm.chooseSaveScope(ChangeScope.THIS_AND_FOLLOWING)
+        settle()
+
+        assertFalse(vm.question.isOpen)
+        assertFalse(vm.editor.isSaving)
+        assertEquals(TaskInputError.RepeatNeedsWeek, vm.editor.errorFor(TaskInputField.WEEK))
+        assertTrue(vm.editor.moreExpanded)
+        assertEquals(TaskInputField.WEEK, vm.editor.focusRequest?.field)
+        assertEquals("Mine" to null, vm.editor.fields.title to vm.editor.fields.week)
+        assertEquals("Mine" to null, assertNotNull(drafts.stored).let { it.title to it.weekStart })
+        assertEquals(before, stored(water.id), "nothing written")
     }
 
     @Test

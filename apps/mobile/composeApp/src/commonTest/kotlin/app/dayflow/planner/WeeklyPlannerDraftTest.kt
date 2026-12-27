@@ -903,7 +903,7 @@ class WeeklyPlannerDraftTest {
 
     @Test
     fun aStaleDraftFoundAfterAnEditorOpenedKeepsThatEditorsPendingWrite() = runTest {
-        val drafts = FakeEditorDraftStore(draft(targetTaskId = TaskId("gone")))
+        val drafts = FakeEditorDraftStore(draft(newTaskId = weekTask.id))
         drafts.loadGate = CompletableDeferred()
         val vm = viewModel(drafts)
         runCurrent()
@@ -920,8 +920,9 @@ class WeeklyPlannerDraftTest {
 
     @Test
     fun aStaleDraftFoundAfterAnEditorWroteKeepsThatDraft() = runTest {
-        val drafts = FakeEditorDraftStore(draft(targetTaskId = TaskId("gone")))
-        drafts.loadGate = CompletableDeferred()
+        val drafts = FakeEditorDraftStore(draft(newTaskId = weekTask.id))
+        // Held after the draft was read: a held load would read the editor's own draft.
+        tasks.getTaskGate = CompletableDeferred()
         val vm = viewModel(drafts)
         runCurrent()
         vm.startNewTask(TestCategories.FITNESS.id)
@@ -930,12 +931,29 @@ class WeeklyPlannerDraftTest {
         runCurrent()
         assertEquals(1, drafts.saveCalls)
 
-        drafts.loadGate?.complete(Unit)
+        tasks.getTaskGate?.complete(Unit)
         settle()
 
         assertEquals("Run", drafts.stored?.title)
         assertEquals(1, drafts.saveCalls, "the last written draft is still known, so nothing is rewritten")
         assertEquals(0, drafts.clearCalls)
+    }
+
+    @Test
+    fun theDraftOfAGoneTaskIsNotOfferedOverAnOpenEditor() = runTest {
+        val drafts = FakeEditorDraftStore(draft(targetTaskId = TaskId("gone")))
+        drafts.loadGate = CompletableDeferred()
+        val vm = viewModel(drafts)
+        runCurrent()
+        vm.startNewTask(TestCategories.FITNESS.id)
+        vm.updateTitle("Run")
+
+        drafts.loadGate?.complete(Unit)
+        settle()
+
+        assertFalse(vm.editor.showsDeletedPrompt)
+        assertEquals("Run", vm.editor.fields.title)
+        assertEquals("Run", drafts.stored?.title)
     }
 
     @Test

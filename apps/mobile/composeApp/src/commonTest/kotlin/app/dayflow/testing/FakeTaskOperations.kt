@@ -29,6 +29,7 @@ import app.dayflow.task.SubtaskConverted
 import app.dayflow.task.TaskBaseline
 import app.dayflow.task.TaskEditConflicts
 import app.dayflow.task.TaskNeedsSubtaskChoice
+import app.dayflow.task.keepsOwnScheduleAndRepeat
 import app.dayflow.task.mergeTaskEdit
 import app.dayflow.task.mergedScope
 import app.dayflow.task.openSubtaskCount
@@ -387,7 +388,13 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
     override fun observeCompleted(): Flow<List<Task>> =
         published.map { all -> all.filter { it.isCompleted }.sortedWith(TaskCompletedOrder) }.distinctUntilChanged()
 
-    override suspend fun getTask(id: TaskId): Task? = find(id)
+    /** When set, [getTask] waits for it before reading. */
+    var getTaskGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun getTask(id: TaskId): Task? {
+        getTaskGate?.await()
+        return find(id)
+    }
 
     override suspend fun moveTasks(
         ids: Set<TaskId>,
@@ -723,7 +730,7 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         val items = checklistOf(id)
         val merged = when (val outcome = mergeTaskEdit(edit, draft, stored, items)) {
             is MergeOutcome.Merged -> outcome.value
-            is MergeOutcome.Conflicts -> return conflicts(draft, scope, today) {
+            is MergeOutcome.Conflicts -> return unwritten(draft, scope, today) {
                 TaskEditConflicts(outcome.units, taskBaseline(draft), taskBaseline(stored, items), stored.isRecurring)
             }
         }
@@ -733,12 +740,15 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
             !reminderFitsSeriesBase(stored, merged, mergedScope, today) -> MergeRule.ReminderOutsideWindow
             else -> null
         }
-        rule?.let { ruleConflicts(it, draft, merged, stored, items) }?.let { return conflicts(draft, scope, today) { it } }
+        if (rule == MergeRule.RepeatNeedsWeek && keepsOwnScheduleAndRepeat(edit.resolutions, draft, merged, stored, items)) {
+            return unwritten(draft, scope, today) { TaskInputRejected(listOf(TaskInputError.RepeatNeedsWeek)) }
+        }
+        rule?.let { ruleConflicts(it, draft, merged, stored, items) }?.let { return unwritten(draft, scope, today) { it } }
         return editNow(id, merged, mergedScope, today)
     }
 
-    /** A save that ends in a question still counts, waits and fails as any other. */
-    private suspend fun conflicts(draft: TaskDraft, scope: ChangeScope, today: LocalDate, result: () -> TaskEditConflicts): EditTaskResult {
+    /** A save that ends in a question or a rejection still counts, waits and fails as any other. */
+    private suspend fun unwritten(draft: TaskDraft, scope: ChangeScope, today: LocalDate, result: () -> EditTaskResult): EditTaskResult {
         editCalls++
         savedDrafts += draft
         editScopes += scope
