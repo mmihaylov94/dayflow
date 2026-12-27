@@ -91,6 +91,13 @@ import androidx.sqlite.execSQL
  *   hand-written [Migration14To15], registered in `buildDayflowDatabase`, rebuilds the four tables and derives every key
  *   from the version 14 order, which an auto-migration cannot do. Every row and every other column stays, orphans
  *   included. Version 14 was published, so its schema is never changed in place.
+ * - Version 16 (v3 change capture, P-75): eleven device-local tables, the `sync_*` tables and `editor_draft_baseline`
+ *   ([SyncStateEntity] and its file), and the capture triggers on the eight synchronized tables ([SyncSchema]). Room
+ *   generates the 15 -> 16 migration ([AutoMigration]) as `CREATE TABLE` and `CREATE INDEX` statements only;
+ *   [Migration15To16Spec] then inserts the one `sync_state` row, with capture off, and creates the triggers. No existing
+ *   table or row changes. A new file gets the same triggers from [DayflowDatabaseCallback]. Room neither exports nor
+ *   validates triggers, so a later migration that rebuilds a synchronized table must create its triggers again.
+ *   Version 15 is never changed in place.
  */
 @Database(
     entities = [
@@ -109,8 +116,19 @@ import androidx.sqlite.execSQL
         CollapsedCategoryEntity::class,
         AppPreferenceEntity::class,
         GoalEntity::class,
+        SyncStateEntity::class,
+        SyncRowStateEntity::class,
+        SyncOutboxEntity::class,
+        SyncRowImageEntity::class,
+        SyncTxContextEntity::class,
+        SyncTombstoneEntity::class,
+        SyncConflictEntity::class,
+        SyncStageRowEntity::class,
+        SyncStageMetaEntity::class,
+        SyncReplaceJournalEntity::class,
+        EditorDraftBaselineEntity::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -126,6 +144,7 @@ import androidx.sqlite.execSQL
         AutoMigration(from = 11, to = 12, spec = Migration11To12Spec::class),
         AutoMigration(from = 12, to = 13),
         AutoMigration(from = 13, to = 14),
+        AutoMigration(from = 15, to = 16, spec = Migration15To16Spec::class),
     ],
 )
 @ConstructedBy(DayflowDatabaseConstructor::class)
@@ -146,6 +165,8 @@ abstract class DayflowDatabase : RoomDatabase() {
 
     /** Whole-table statements for backup and restore; a DAO is not part of the schema. */
     abstract fun backupDao(): BackupDao
+
+    abstract fun syncDao(): SyncDao
 }
 
 /**

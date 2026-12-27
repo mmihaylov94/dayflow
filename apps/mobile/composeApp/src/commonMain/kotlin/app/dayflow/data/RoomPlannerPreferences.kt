@@ -1,9 +1,7 @@
 package app.dayflow.data
 
 import androidx.room.deferredTransaction
-import androidx.room.immediateTransaction
 import androidx.room.useReaderConnection
-import androidx.room.useWriterConnection
 import app.dayflow.task.CategoryId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -16,9 +14,10 @@ import kotlinx.coroutines.flow.map
  */
 class RoomPlannerPreferences internal constructor(
     private val database: DayflowDatabase,
-    private val epoch: DataEpochCounter = DataEpochCounter(),
+    epoch: DataEpochCounter = DataEpochCounter(),
 ) : PlannerPreferences {
     private val dao = database.preferencesDao()
+    private val writer = PlannerWriter(database, epoch)
 
     override fun observeShowCompleted(): Flow<Boolean> =
         database.invalidationTracker.createFlow("app_preferences")
@@ -42,8 +41,7 @@ class RoomPlannerPreferences internal constructor(
     private suspend fun <R> read(block: suspend () -> R): R =
         database.useReaderConnection { connection -> connection.deferredTransaction { block() } }
 
-    private suspend fun <R> write(block: suspend () -> R): R =
-        database.useWriterConnection { connection -> connection.immediateTransaction { epoch.requireCurrent(); block() } }
+    private suspend fun <R> write(block: suspend WriteScope.() -> R): R = writer.write(block = block)
 
     private companion object {
         const val SHOW_COMPLETED_ON = "true"

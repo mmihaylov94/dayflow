@@ -1,9 +1,7 @@
 package app.dayflow.data
 
 import androidx.room.deferredTransaction
-import androidx.room.immediateTransaction
 import androidx.room.useReaderConnection
-import androidx.room.useWriterConnection
 import androidx.sqlite.SQLiteException
 import app.dayflow.task.Category
 import app.dayflow.task.CategoryColor
@@ -20,6 +18,12 @@ import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
 
 /**
  * The production [CategoryOperations] on the `categories` table (V2 section 3). Every write runs in one immediate write
@@ -27,15 +31,18 @@ import kotlinx.coroutines.flow.map
  * unique index on `name_key` is the backstop: a violation that still reaches it (another connection) is reported as
  * [CategoryWriteResult.NameDuplicate].
  *
- * There are no foreign keys (P-17): [deleteCategory] reassigns every reference in the same transaction, and task
+ * There are no foreign keys (P-17): [deleteCategory] reassigns every reference in the same transaction (the open draft
+ * and its baseline included), and task
  * writes check that their category exists ([TaskRepository], [ListRepository]).
  */
 class CategoryRepository internal constructor(
     private val database: DayflowDatabase,
     private val clock: Clock,
-    private val epoch: DataEpochCounter = DataEpochCounter(),
+    epoch: DataEpochCounter = DataEpochCounter(),
 ) : CategoryOperations {
+    private val writer = PlannerWriter(database, epoch)
     private val dao = database.categoryDao()
+    private val syncDao = database.syncDao()
 
     override fun observeCategories(): Flow<List<Category>> =
         database.invalidationTracker.createFlow("categories")
@@ -165,15 +172,37 @@ class CategoryRepository internal constructor(
         if (replacement != null && (replacement == id || all.none { it.id == replacement.value })) {
             return@write DeleteCategoryResult.ReplacementInvalid
         }
+        group(
+            WriteIntent(GroupKind.DELETE, "category_delete") {
+                put("categoryId", id.value)
+                put("replacementId", replacement?.value)
+            },
+        )
         if (replacement != null) {
             dao.reassignTasks(id.value, replacement.value)
             dao.reassignSeries(id.value, replacement.value)
             dao.reassignDraftCategory(id.value, replacement.value)
             dao.reassignDraftInitialCategory(id.value, replacement.value)
+            reassignBaselineCategory(id.value, replacement.value)
         }
         dao.deleteCollapsed(id.value)
         dao.delete(id.value)
         DeleteCategoryResult.CategoryDeleted(if (replacement != null) usage else CategoryUsage.NONE, replacement)
+    }
+
+    /**
+     * Moves the category an open editor started from, like the task's own, so the delete never looks like someone else's
+     * edit of the task (P-79). SQL cannot parse the JSON (no JSON1 on API 26); text that is not an object stays as it is.
+     */
+    private suspend fun reassignBaselineCategory(from: String, to: String) {
+        val stored = syncDao.findBaselineFields() ?: return
+        val fields = try {
+            Json.parseToJsonElement(stored) as? JsonObject ?: return
+        } catch (e: SerializationException) {
+            return
+        }
+        if ((fields[BASELINE_CATEGORY] as? JsonPrimitive)?.contentOrNull != from) return
+        syncDao.updateBaselineFields(JsonObject(fields + (BASELINE_CATEGORY to JsonPrimitive(to))).toString())
     }
 
     /** What refers to [id], read inside the caller's transaction; [USAGE_TABLES] lists the tables it reads. */
@@ -190,7 +219,7 @@ class CategoryRepository internal constructor(
     /** [write], mapping a unique-index violation on the name to [CategoryWriteResult.NameDuplicate] of [name]. */
     private suspend fun writeCatchingDuplicate(
         name: String,
-        block: suspend () -> CategoryWriteResult,
+        block: suspend WriteScope.() -> CategoryWriteResult,
     ): CategoryWriteResult = try {
         write(block)
     } catch (e: SQLiteException) {
@@ -200,8 +229,7 @@ class CategoryRepository internal constructor(
     private suspend fun <R> read(block: suspend () -> R): R =
         database.useReaderConnection { connection -> connection.deferredTransaction { block() } }
 
-    private suspend fun <R> write(block: suspend () -> R): R =
-        database.useWriterConnection { connection -> connection.immediateTransaction { epoch.requireCurrent(); block() } }
+    private suspend fun <R> write(block: suspend WriteScope.() -> R): R = writer.write(block = block)
 }
 
 /** The tables [CategoryRepository.observeCategoryUsage] watches: every table usage counts, plus the catalog. */

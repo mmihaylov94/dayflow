@@ -14,12 +14,12 @@ internal const val DAYFLOW_DATABASE_NAME = "dayflow.db"
  * Builds the Room database in the app-private `databases/` directory (`/data/data/app.dayflow/databases/dayflow.db`
  * on a device), using the platform SQLite through [AndroidSQLiteDriver]. Room opens the file lazily on first use.
  *
- * No destructive fallback and no main-thread queries. Schema migrations up to 14 are Room auto-migrations declared on
+ * No destructive fallback and no main-thread queries. Schema migrations, except 14 to 15, are Room auto-migrations declared on
  * [DayflowDatabase], which Room applies without builder registration; [Migration14To15] is hand-written and registered
  * here. A v1 file upgrades in place. The one
- * [DayflowDatabaseCallback] seeds the default categories when Room creates a new file (schema v12); an existing file is
- * never seeded at open, so a deleted default never returns. Host tests reach this builder too, so their fresh
- * databases are seeded exactly like a fresh install.
+ * [DayflowDatabaseCallback] installs change capture, switched off, and seeds the default categories when Room creates a
+ * new file; an existing file is never seeded at open, so a deleted default never returns. Host tests reach this builder
+ * too, so their fresh databases are exactly like a fresh install.
  */
 internal fun buildDayflowDatabase(context: Context, name: String = DAYFLOW_DATABASE_NAME): DayflowDatabase {
     val appContext = context.applicationContext
@@ -35,7 +35,7 @@ internal fun buildDayflowDatabase(context: Context, name: String = DAYFLOW_DATAB
  * lists share one instance; each call here opens a separate one.
  */
 fun createTaskRepository(context: Context, clock: Clock = Clock.System): TaskRepository =
-    TaskRepository(buildDayflowDatabase(context), clock)
+    TaskRepository(buildDayflowDatabase(context), clock, OccurrenceIds(AndroidSha1Digest))
 
 /**
  * The app's repositories, the task-editor draft store ([EditorDraftStore], plan revision 003 section D), the category
@@ -68,7 +68,7 @@ fun createDayflowStorage(context: Context, clock: Clock = Clock.System): Dayflow
     val epoch = DataEpochCounter()
     val backup = RoomBackupStore(database, epoch = epoch)
     return DayflowStorage(
-        tasks = TaskRepository(database, clock, epoch = epoch),
+        tasks = TaskRepository(database, clock, OccurrenceIds(AndroidSha1Digest), epoch),
         lists = ListRepository(database, clock, epoch = epoch),
         drafts = RoomEditorDraftStore(database, epoch),
         categories = CategoryRepository(database, clock, epoch),

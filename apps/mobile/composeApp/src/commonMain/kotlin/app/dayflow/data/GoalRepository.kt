@@ -1,9 +1,7 @@
 package app.dayflow.data
 
 import androidx.room.deferredTransaction
-import androidx.room.immediateTransaction
 import androidx.room.useReaderConnection
-import androidx.room.useWriterConnection
 import app.dayflow.goals.GoalDetail
 import app.dayflow.goals.GoalDraft
 import app.dayflow.goals.GoalId
@@ -27,6 +25,7 @@ import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.put
 
 /** The tables a goal read depends on: the goal rows and every table a linked task row reads. */
 private val GOAL_READ_TABLES = arrayOf("goals", *TASK_READ_TABLES)
@@ -43,8 +42,9 @@ private val GOAL_READ_TABLES = arrayOf("goals", *TASK_READ_TABLES)
 class GoalRepository internal constructor(
     private val database: DayflowDatabase,
     private val clock: Clock,
-    private val epoch: DataEpochCounter = DataEpochCounter(),
+    epoch: DataEpochCounter = DataEpochCounter(),
 ) : GoalOperations {
+    private val writer = PlannerWriter(database, epoch)
     private val goalDao = database.goalDao()
     private val taskDao = database.taskDao()
 
@@ -111,6 +111,7 @@ class GoalRepository internal constructor(
 
     override suspend fun deleteGoal(id: GoalId): Boolean = write {
         if (!goalDao.exists(id.value)) return@write false
+        group(WriteIntent(GroupKind.DELETE, "goal_delete") { put("goalId", id.value) })
         taskDao.clearGoal(id.value)
         goalDao.deleteById(id.value) > 0
     }
@@ -133,6 +134,5 @@ class GoalRepository internal constructor(
     private suspend fun <R> read(block: suspend () -> R): R =
         database.useReaderConnection { connection -> connection.deferredTransaction { block() } }
 
-    private suspend fun <R> write(block: suspend () -> R): R =
-        database.useWriterConnection { connection -> connection.immediateTransaction { epoch.requireCurrent(); block() } }
+    private suspend fun <R> write(block: suspend WriteScope.() -> R): R = writer.write(block = block)
 }

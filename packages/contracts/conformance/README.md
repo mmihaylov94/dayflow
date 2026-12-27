@@ -1,12 +1,13 @@
 # Planner conformance
 
-These JSON files are portable test inputs for AC-BE9, AC-BE10 and AC-SY15–17. They describe one account and one already-merged operation or atomic group. They do not specify HTTP payloads. The backend runs all of them. The Android host tests run `ordering.json` since V3-11; Kotlin execution of the other files is future work.
+These JSON files are portable test inputs for AC-BE9, AC-BE10 and AC-SY15–17. They describe one account and one already-merged operation or atomic group. They do not specify HTTP payloads. The backend runs all of them except `identifiers.json`, which only clients need. The Android host tests run `ordering.json` since V3-11 and, since V3-12, compare the change-capture columns with `catalog.json` and run `identifiers.json`; Kotlin execution of the other files is future work.
 
 - `catalog.json` lists all 21 identifiers, stable values, bounds and fields. Each independent field is a single-column unit. Supply every member of an updated multi-column unit. Omitted create values take the listed defaults. Row IDs and trusted server metadata are separate. Since V2.1 (D-188, D-189) the category vocabulary has 96 icon keys and 32 color keys; the original entries keep their positions and the new ones follow in picker order. `magenta` and `ultraviolet` (colors) and `sparkles` (icon) are the unknown-key examples that the references use; the keys `red`, `gold` and `star` are valid.
 - Start each case from a fresh copy of `baseline.json`. Patch the listed `before` rows by entity and ID, inserting missing rows. An explicit tombstone array replaces history. Dates, local times, wall datetimes and UTC instants are ISO strings. Goal amounts are integer hundredths.
 - Evaluate the complete `group`. A conversion includes `sourceTaskId`, the original parent ID. If the subtask moved or disappeared, save the new task and leave the source alone (AC-TA27). Check the expected code and rule on rejection, preserving both original state and intent. For success, compare each listed subset of fields by ID, absences, tombstones, adjustment and progress where given. No array order is implied for entities.
 - `ordering.json` specifies ordered IDs, insertion results, initial keys, repeated insertions and invalid bounds. Use ordinal ASCII comparison of key then ID. A terminal zero would make a strict midpoint impossible for some prefixes.
 - Its `initial` section (V3-11) lists the ascending keys that `count` rows get when none has a key yet, such as the rows of one parent in the Room 14 to 15 migration. Assign them by bisection: the row at index `floor(count / 2)` gets the key between the two open bounds, then each half is filled the same way, with that key as its new bound. Every key comes from the same insertion function as `insertions`.
+- `identifiers.json` (V3-12, P-77) fixes the IDs of generated occurrences and their copied checklist items, so every device derives the same ones. They are name-based UUIDs, version 5 (RFC 9562): the SHA-1 digest of the 16 bytes of `namespace` followed by the UTF-8 name, cut to 16 bytes, with the version and variant bits set, in lower case. `names` holds the two name formats: IDs are inserted exactly as stored and the date is ISO-8601. `published` is a reference vector from outside Dayflow with the DNS namespace; `occurrences` and `occurrenceItems` list the inputs, the name and the expected ID. The namespace, the formats and the vectors never change, because synchronized rows depend on them. Every other ID is random.
 
 | Cases | Primary coverage |
 | --- | --- |
@@ -15,6 +16,7 @@ These JSON files are portable test inputs for AC-BE9, AC-BE10 and AC-SY15–17. 
 | [Groups](groups.json) | C1–C3, child links, completion, conversion, scheduling and deletion |
 | [References](references.json) | C4–C6, G1–G3, replacement, goal unlinking, progress and create precedence |
 | [Ordering](ordering.json) | P-78, concurrent ties and PostgreSQL comparison |
+| [Identifiers](identifiers.json) | P-77, deterministic IDs of generated occurrences and their items (client only) |
 
 From the repository root in Windows Command Prompt, run the following checks. The external integration command requires the isolated test database described in the [setup guide](../../../README.md#local-development-database-external-postgresql-18).
 

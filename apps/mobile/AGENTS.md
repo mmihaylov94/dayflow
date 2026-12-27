@@ -12,7 +12,7 @@ For Android UI/UX work, also read the relevant sections of [docs/DESIGN.md](../.
 - Keep persistence behind a repository; screen code must not directly access database tables.
 - Keep reminder scheduling, alarms, notifications and permissions in Android code (`composeApp/src/androidMain/.../reminder` and `androidApp`); shared code holds only the pure planning rules and the access contract.
 - Format week ranges only through `WeekRangeFormat` (an Android ICU implementation supplied once by `App`, with no English fallback in production), and keep the recoverable editor draft behind `EditorDraftStore` (D-62, D-66).
-- Launch ViewModel writes that may carry pre-restore state with the data epoch (`DataEpoch`, D-147); every repository write helper checks it inside its own transaction.
+- Launch ViewModel writes that may carry pre-restore state with the data epoch (`DataEpoch`, D-147); `PlannerWriter` checks it inside the write transaction. It is the only way to write planner tables. Declare an all-or-nothing change with `group(...)` before its first write. Never use OR IGNORE, OR REPLACE or UPSERT on a synced table. A migration that rebuilds a synced table must recreate its triggers from `SyncSchema`.
 - The root rules on stable IDs (never persist category enum ordinals), dates versus instants, data preservation through schema changes and minimal abstractions apply here too.
 
 ## Build channels

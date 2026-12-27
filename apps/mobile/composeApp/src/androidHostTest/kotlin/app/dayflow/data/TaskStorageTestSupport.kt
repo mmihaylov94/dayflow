@@ -1,7 +1,11 @@
 package app.dayflow.data
 
 import android.content.Context
+import androidx.room.immediateTransaction
+import androidx.room.useWriterConnection
 import androidx.test.core.app.ApplicationProvider
+import kotlin.test.assertEquals
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineScope
@@ -11,6 +15,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
@@ -18,7 +23,7 @@ import kotlinx.coroutines.withTimeout
  * The current schema version (`DayflowDatabase` `version`): every upgrade test expects a migrated file to end here, so a
  * schema bump changes this one constant.
  */
-internal const val LATEST_SCHEMA_VERSION: Long = 15L
+internal const val LATEST_SCHEMA_VERSION: Long = 16L
 
 /** The ordered tables and the parent column their order is scoped to (null: the whole table). */
 internal val ORDERED_TABLES = mapOf(
@@ -43,6 +48,77 @@ internal fun String.withVisiblePosition(table: String): String =
     if (table in ORDERED_TABLES) replaceFirst(Regex("`?\\bposition\\b`?"), positionSql(table)) else this
 
 /**
+ * The repository the tests use: production ids. [onGenerate] runs before each occurrence that generation considers; a
+ * test makes it throw to fail the surrounding write transaction.
+ */
+internal fun TaskRepository(
+    database: DayflowDatabase,
+    clock: Clock,
+    epoch: DataEpochCounter = DataEpochCounter(),
+    onGenerate: () -> Unit = {},
+): TaskRepository = TaskRepository(
+    database,
+    clock,
+    OccurrenceIds { bytes ->
+        if (bytes.decodeToString(startIndex = 16).startsWith(OccurrenceIds.OCCURRENCE)) onGenerate()
+        AndroidSha1Digest.digest(bytes)
+    },
+    epoch,
+)
+
+/** Set to `on` by the capture suite: every database a test opens then captures changes ([enableCapture]). */
+internal const val CAPTURE_PROPERTY = "dayflow.test.capture"
+
+private val capturesByDefault: Boolean get() = System.getProperty(CAPTURE_PROPERTY) == "on"
+
+/** Turns change capture on, as a starting account binding will. No production code does this yet. */
+internal suspend fun DayflowDatabase.enableCapture() = setCapture(true)
+
+private suspend fun DayflowDatabase.setCapture(on: Boolean) = useWriterConnection { connection ->
+    connection.usePrepared(captureSql(on)) { it.step() }
+    Unit
+}
+
+private fun captureSql(on: Boolean): String =
+    "UPDATE sync_state SET capture_enabled = ${if (on) 1 else 0}, binding_state = '${if (on) "migrating" else "none"}' WHERE id = 1"
+
+/** Runs one statement that returns no rows. In the capture suite, capture pauses for it: a fixture is not a user's write. */
+internal suspend fun DayflowDatabase.rawExecute(sql: String) {
+    useWriterConnection { connection ->
+        connection.immediateTransaction {
+            if (capturesByDefault) usePrepared(captureSql(false)) { it.step() }
+            usePrepared(sql) { it.step() }
+            if (capturesByDefault) usePrepared(captureSql(true)) { it.step() }
+        }
+    }
+}
+
+/** Writes a fixture through the DAOs in one transaction that no capture sees, as the seed does. */
+internal suspend fun DayflowDatabase.writeFixture(block: suspend DayflowDatabase.() -> Unit) =
+    PlannerWriter(this, DataEpochCounter()).write(WriteOrigin.SEED) { block() }
+
+/**
+ * The rules every captured database keeps: no context outlives its transaction, each create and delete entry has an
+ * image, no image is without its entry, and a group holds every entry of its transaction.
+ */
+internal suspend fun DayflowDatabase.assertCaptureConsistent() {
+    fun none(rows: List<List<String?>>, message: String) = assertEquals(emptyList(), rows, message)
+    none(rawRows("SELECT * FROM sync_tx_context"), "the context is empty outside a transaction")
+    none(
+        rawRows("SELECT seq FROM sync_outbox WHERE kind IN ('create', 'delete') AND seq NOT IN (SELECT seq FROM sync_row_images)"),
+        "every create and delete has an image",
+    )
+    none(
+        rawRows("SELECT seq FROM sync_row_images WHERE seq NOT IN (SELECT seq FROM sync_outbox WHERE kind IN ('create', 'delete'))"),
+        "every image has its entry",
+    )
+    none(
+        rawRows("SELECT tx_seq FROM sync_outbox GROUP BY tx_seq HAVING COUNT(DISTINCT IFNULL(group_id, '')) > 1"),
+        "a transaction is one group or none",
+    )
+}
+
+/**
  * Opens real file-backed Room databases in the Robolectric app context and cleans them up: [closeAndDeleteAll]
  * closes every database it opened, then deletes their files. Call it from `@AfterTest`.
  */
@@ -54,9 +130,13 @@ internal class TestDatabases {
     /** A database file name unique to this test. */
     fun newName(): String = "test-${Uuid.random()}.db"
 
-    fun open(name: String): DayflowDatabase {
+    /** [refused] names a file Room must not open: nothing is written to it here, not even in the capture suite. */
+    fun open(name: String, refused: Boolean = false): DayflowDatabase {
         names += name
-        return buildDayflowDatabase(context, name).also { opened += it }
+        return buildDayflowDatabase(context, name).also {
+            opened += it
+            if (capturesByDefault && !refused) runBlocking { it.enableCapture() }
+        }
     }
 
     /** Registers a database file that was opened elsewhere, so it is deleted after the test. */
@@ -70,6 +150,7 @@ internal class TestDatabases {
     }
 
     fun closeAndDeleteAll() {
+        if (capturesByDefault) opened.forEach { runBlocking { it.assertCaptureConsistent() } }
         opened.forEach { it.close() }
         opened.clear()
         names.forEach { context.deleteDatabase(it) }

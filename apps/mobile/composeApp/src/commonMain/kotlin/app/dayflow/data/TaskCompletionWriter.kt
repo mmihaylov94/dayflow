@@ -5,6 +5,7 @@ import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.planCompletion
 import app.dayflow.task.planReopen
 import kotlin.time.Instant
+import kotlinx.serialization.json.put
 
 /**
  * The one writer of task completion, shared by [TaskRepository] (complete, reopen, a checklist tick) and
@@ -17,6 +18,9 @@ import kotlin.time.Instant
  * - a completion applies the caller's [OpenSubtaskChoice] (D-91, [planCompletion]): Complete all ticks every outstanding
  *   item and flags it as ticked by the completion (U-1); Keep subtasks open changes no item;
  * - a reopen unticks exactly the flagged items and clears every flag ([planReopen]).
+ *
+ * A completion or reopen that also changes items is one all-or-nothing group for the server ([GroupKind.COMPLETION]),
+ * declared here unless the caller already wrote the items; one that changes the task alone is an ordinary change.
  */
 internal class TaskCompletionWriter(database: DayflowDatabase) {
     private val taskDao = database.taskDao()
@@ -27,24 +31,33 @@ internal class TaskCompletionWriter(database: DayflowDatabase) {
      * already completed). The choice is required (m2): a caller with no open items, such as the last-tick path, passes
      * [OpenSubtaskChoice.COMPLETE_ALL], which then changes nothing.
      */
-    suspend fun complete(taskId: String, now: Long, choice: OpenSubtaskChoice): Int {
+    suspend fun complete(scope: WriteScope, taskId: String, now: Long, choice: OpenSubtaskChoice): Int {
+        val task = taskDao.findById(taskId) ?: return 0
+        if (task.completedAt != null) return 0
+        val before = checklistDao.findItems(taskId).toChecklistItems()
+        val after = planCompletion(before, Instant.fromEpochMilliseconds(now), choice)
+        if (after != before) declareGroup(scope, taskId, completed = true)
         val changed = taskDao.markCompleted(taskId, now)
-        if (changed > 0) updateItems(taskId, now) { planCompletion(it, Instant.fromEpochMilliseconds(now), choice) }
+        if (changed > 0) writeTicks(before, after, now)
         return changed
     }
 
     /** Reopens task [taskId] at [now]; returns the task rows changed (0 when missing or not completed). */
-    suspend fun reopen(taskId: String, now: Long): Int {
+    suspend fun reopen(scope: WriteScope, taskId: String, now: Long): Int {
+        val task = taskDao.findById(taskId) ?: return 0
+        if (task.completedAt == null) return 0
+        val before = checklistDao.findItems(taskId).toChecklistItems()
+        val after = planReopen(before)
+        if (after != before) declareGroup(scope, taskId, completed = false)
         val changed = taskDao.markIncomplete(taskId, now)
-        if (changed > 0) updateItems(taskId, now, ::planReopen)
+        if (changed > 0) writeTicks(before, after, now)
         return changed
     }
 
-    /** Applies [plan] to the task's items, writing only the items whose tick or flag it changes. */
-    private suspend fun updateItems(taskId: String, now: Long, plan: (List<ChecklistItem>) -> List<ChecklistItem>) {
-        val before = checklistDao.findItems(taskId).toChecklistItems()
-        writeTicks(before, plan(before), now)
-    }
+    /** Makes the transaction the completion (or reopening) of [taskId] with its items. */
+    suspend fun declareGroup(scope: WriteScope, taskId: String, completed: Boolean) = scope.group(
+        WriteIntent(GroupKind.COMPLETION, if (completed) "complete" else "reopen") { put("taskId", taskId) },
+    )
 
     /** Writes every item of [after] whose tick or flag differs from [before] (same items, same order). */
     suspend fun writeTicks(before: List<ChecklistItem>, after: List<ChecklistItem>, now: Long) {

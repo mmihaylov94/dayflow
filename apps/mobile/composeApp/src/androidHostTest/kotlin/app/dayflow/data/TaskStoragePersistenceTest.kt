@@ -149,20 +149,22 @@ class TaskStoragePersistenceTest {
         assertFalse(expected.exists())
 
         val database = databases.open(DAYFLOW_DATABASE_NAME)
-        database.taskDao().insert(
-            TaskEntity(
-                id = TaskId.random().value,
-                title = "Seed",
-                titleKey = "seed",
-                categoryId = TestCategories.RANDOM.id.value,
-                notes = null,
-                notesKey = null,
-                weekStart = "2026-12-07",
-                createdAt = 0L,
-                updatedAt = 0L,
-                completedAt = null,
-            ),
-        )
+        database.writeFixture {
+            taskDao().insert(
+                TaskEntity(
+                    id = TaskId.random().value,
+                    title = "Seed",
+                    titleKey = "seed",
+                    categoryId = TestCategories.RANDOM.id.value,
+                    notes = null,
+                    notesKey = null,
+                    weekStart = "2026-12-07",
+                    createdAt = 0L,
+                    updatedAt = 0L,
+                    completedAt = null,
+                ),
+            )
+        }
 
         assertTrue(expected.exists(), "expected database at $expected")
         assertTrue(expected.isInside(context.dataDir), "$expected is not under ${context.dataDir}")
@@ -197,7 +199,7 @@ class TaskStoragePersistenceTest {
 
         AndroidSQLiteDriver().open(path).use { connection -> connection.execSQL("PRAGMA user_version = 99") }
 
-        val reopenedDatabase = databases.open(name)
+        val reopenedDatabase = databases.open(name, refused = true)
         val reopened = TaskRepository(reopenedDatabase, clock)
         assertFailsWith<IllegalStateException> { reopened.getTask(task.id) }
         databases.close(reopenedDatabase)

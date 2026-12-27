@@ -1,0 +1,72 @@
+{
+  "namespace": "65772bad-bd17-4298-b030-f311372a6353",
+  "names": {
+    "occurrence": "dayflow:occurrence:<seriesId>:<yyyy-MM-dd>",
+    "occurrence_item": "dayflow:occurrence-item:<occurrenceId>:<seriesItemId>"
+  },
+  "published": [
+    {
+      "namespace": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+      "name": "www.example.com",
+      "id": "2ed6657d-e927-568b-95e1-2665a8aea6a2"
+    }
+  ],
+  "occurrences": [
+    {
+      "seriesId": "3f2b8c1e-5d47-4a90-9b6e-7c21d0a4e8f3",
+      "date": "2026-12-28",
+      "name": "dayflow:occurrence:3f2b8c1e-5d47-4a90-9b6e-7c21d0a4e8f3:2026-12-28",
+      "id": "1f34129e-4519-5afc-b066-ba74e54bdc0b"
+    },
+    {
+      "seriesId": "3f2b8c1e-5d47-4a90-9b6e-7c21d0a4e8f3",
+      "date": "2026-12-29",
+      "name": "dayflow:occurrence:3f2b8c1e-5d47-4a90-9b6e-7c21d0a4e8f3:2026-12-29",
+      "id": "7731383f-ad11-5115-b487-9945a79eaea6"
+    },
+    {
+      "seriesId": "c81d4e2a-0b7f-4f36-8a15-92e6b3d7f040",
+      "date": "2026-12-28",
+      "name": "dayflow:occurrence:c81d4e2a-0b7f-4f36-8a15-92e6b3d7f040:2026-12-28",
+      "id": "9207e650-ab4e-51e3-92b2-132ef37e4c92"
+    },
+    {
+      "seriesId": "3f2b8c1e-5d47-4a90-9b6e-7c21d0a4e8f3",
+      "date": "2028-02-29",
+      "name": "dayflow:occurrence:3f2b8c1e-5d47-4a90-9b6e-7c21d0a4e8f3:2028-02-29",
+      "id": "272efeab-c4a1-54f0-86fd-b84d46267f02"
+    },
+    {
+      "seriesId": "s-1",
+      "date": "2027-01-01",
+      "name": "dayflow:occurrence:s-1:2027-01-01",
+      "id": "2a8684b5-bb41-5684-aabe-20d1eaa94836"
+    }
+  ],
+  "occurrenceItems": [
+    {
+      "occurrenceId": "1f34129e-4519-5afc-b066-ba74e54bdc0b",
+      "seriesItemId": "0a9e7d64-1c3b-4852-b7f0-6e5d4c3b2a19",
+      "name": "dayflow:occurrence-item:1f34129e-4519-5afc-b066-ba74e54bdc0b:0a9e7d64-1c3b-4852-b7f0-6e5d4c3b2a19",
+      "id": "0dfb2259-8363-5d96-a416-45b87523f3ce"
+    },
+    {
+      "occurrenceId": "1f34129e-4519-5afc-b066-ba74e54bdc0b",
+      "seriesItemId": "f4c6b2a8-97e5-4d13-8c0b-1a2b3c4d5e6f",
+      "name": "dayflow:occurrence-item:1f34129e-4519-5afc-b066-ba74e54bdc0b:f4c6b2a8-97e5-4d13-8c0b-1a2b3c4d5e6f",
+      "id": "af3a5f93-b2ac-54fa-b0ff-c7c73f1c05c4"
+    },
+    {
+      "occurrenceId": "7731383f-ad11-5115-b487-9945a79eaea6",
+      "seriesItemId": "0a9e7d64-1c3b-4852-b7f0-6e5d4c3b2a19",
+      "name": "dayflow:occurrence-item:7731383f-ad11-5115-b487-9945a79eaea6:0a9e7d64-1c3b-4852-b7f0-6e5d4c3b2a19",
+      "id": "7880755d-c153-5c0b-9257-b470ef5cbe0f"
+    },
+    {
+      "occurrenceId": "t-1",
+      "seriesItemId": "item-1",
+      "name": "dayflow:occurrence-item:t-1:item-1",
+      "id": "73716c33-20e8-54ed-ae22-bfbc8adf803d"
+    }
+  ]
+}

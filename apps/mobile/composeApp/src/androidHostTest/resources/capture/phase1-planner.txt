@@ -1,0 +1,120 @@
+create category: 1
+edit category: 1
+move category: 1
+create goal: 1
+create second goal: 1
+edit goal: 1
+create task: 1
+create checklist task: 4
+create backlog task: 1
+edit title: 1
+edit nothing: 0
+edit planned time: 1
+switch to checklist: 3
+edit checklist: 4
+move week: 2
+move with day: 1
+tick: 1
+clone subtask: 1
+delete subtask: 1
+restore subtask: 1
+complete all: 4
+untick reopens: 5
+complete keeping open: 1
+reopen task only: 1
+complete all again: 2
+reopen with subtasks: 2
+tick first of two: 1
+last tick completes: 2
+convert subtask: 2
+convert a vanished subtask: 1
+create series: 24
+generate: 22
+generate again: 0
+link goal: 1
+unlink goal: 1
+complete occurrence: 3
+delete occurrence: 3
+split series: 45
+stop series: 7
+restart series: 3
+generate the restarted series: 8
+delete following: 6
+add a repeat: 2
+create list: 1
+add item: 1
+add second item: 1
+rename list: 1
+edit item: 1
+move item: 1
+check item: 1
+schedule item: 2
+check linked item: 1
+import titles: 2
+delete linked task: 2
+delete item: 1
+delete task with subtasks: 4
+delete list: 4
+hide completed: 1
+collapse category: 1
+delete goal: 2
+delete unused category: 1
+delete category: 25
+tasks: id=#, title=Vitamins and tea, title_key=vitamins and tea, category_id=random, notes=Now notes, notes_key=now notes, week_start=2026-12-14, created_at=1796636280000, updated_at=1796636400000, completed_at=null, due_date=2026-12-19, series_id=#, occurrence_date=2026-12-19, reminder_at=2026-12-19T08:00, reopened_at=null, content_mode=notes, priority=medium, planned_time=null, goal_id=null
+tasks: id=#, title=Vitamins and tea, title_key=vitamins and tea, category_id=random, notes=Now notes, notes_key=now notes, week_start=2026-12-14, created_at=1796636400000, updated_at=1796636400000, completed_at=null, due_date=2026-12-20, series_id=#, occurrence_date=2026-12-20, reminder_at=2026-12-20T08:00, reopened_at=null, content_mode=notes, priority=medium, planned_time=null, goal_id=null
+tasks: id=#, title=Vitamins and tea, title_key=vitamins and tea, category_id=random, notes=Now notes, notes_key=now notes, week_start=2026-12-21, created_at=1796636460000, updated_at=1796636460000, completed_at=null, due_date=2026-12-21, series_id=#, occurrence_date=2026-12-21, reminder_at=2026-12-21T08:00, reopened_at=null, content_mode=notes, priority=medium, planned_time=null, goal_id=null
+tasks: id=#, title=Vitamins and tea, title_key=vitamins and tea, category_id=random, notes=Now notes, notes_key=now notes, week_start=2026-12-21, created_at=1796636460000, updated_at=1796636460000, completed_at=null, due_date=2026-12-22, series_id=#, occurrence_date=2026-12-22, reminder_at=2026-12-22T08:00, reopened_at=null, content_mode=notes, priority=medium, planned_time=null, goal_id=null
+tasks: id=#, title=Vitamins and tea, title_key=vitamins and tea, category_id=random, notes=null, notes_key=null, week_start=2026-12-14, created_at=1796635920000, updated_at=1796636280000, completed_at=null, due_date=2026-12-14, series_id=#, occurrence_date=2026-12-14, reminder_at=2026-12-14T08:00, reopened_at=null, content_mode=checklist, priority=low, planned_time=null, goal_id=null
+tasks: id=#, title=Vitamins and tea, title_key=vitamins and tea, category_id=random, notes=null, notes_key=null, week_start=2026-12-14, created_at=1796636280000, updated_at=1796636280000, completed_at=null, due_date=2026-12-15, series_id=#, occurrence_date=2026-12-15, reminder_at=2026-12-15T08:00, reopened_at=null, content_mode=checklist, priority=low, planned_time=null, goal_id=null
+tasks: id=#, title=Vitamins and tea, title_key=vitamins and tea, category_id=random, notes=null, notes_key=null, week_start=2026-12-14, created_at=1796636280000, updated_at=1796636280000, completed_at=null, due_date=2026-12-16, series_id=#, occurrence_date=2026-12-16, reminder_at=2026-12-16T08:00, reopened_at=null, content_mode=checklist, priority=low, planned_time=null, goal_id=null
+tasks: id=#, title=Vitamins and tea, title_key=vitamins and tea, category_id=random, notes=null, notes_key=null, week_start=2026-12-14, created_at=1796636280000, updated_at=1796636280000, completed_at=null, due_date=2026-12-17, series_id=#, occurrence_date=2026-12-17, reminder_at=2026-12-17T08:00, reopened_at=null, content_mode=checklist, priority=low, planned_time=null, goal_id=null
+tasks: id=#, title=Vitamins and tea, title_key=vitamins and tea, category_id=random, notes=null, notes_key=null, week_start=2026-12-14, created_at=1796636280000, updated_at=1796636280000, completed_at=null, due_date=2026-12-18, series_id=#, occurrence_date=2026-12-18, reminder_at=2026-12-18T08:00, reopened_at=null, content_mode=checklist, priority=low, planned_time=null, goal_id=null
+tasks: id=#, title=Vitamins, title_key=vitamins, category_id=random, notes=null, notes_key=null, week_start=2026-12-07, created_at=1796635860000, updated_at=1796635860000, completed_at=null, due_date=2026-12-08, series_id=#, occurrence_date=2026-12-08, reminder_at=2026-12-08T08:00, reopened_at=null, content_mode=checklist, priority=high, planned_time=null, goal_id=null
+tasks: id=#, title=Vitamins, title_key=vitamins, category_id=random, notes=null, notes_key=null, week_start=2026-12-07, created_at=1796635860000, updated_at=1796635860000, completed_at=null, due_date=2026-12-11, series_id=#, occurrence_date=2026-12-11, reminder_at=2026-12-11T08:00, reopened_at=null, content_mode=checklist, priority=high, planned_time=null, goal_id=null
+tasks: id=#, title=Vitamins, title_key=vitamins, category_id=random, notes=null, notes_key=null, week_start=2026-12-07, created_at=1796635860000, updated_at=1796635860000, completed_at=null, due_date=2026-12-12, series_id=#, occurrence_date=2026-12-12, reminder_at=2026-12-12T08:00, reopened_at=null, content_mode=checklist, priority=high, planned_time=null, goal_id=null
+tasks: id=#, title=Vitamins, title_key=vitamins, category_id=random, notes=null, notes_key=null, week_start=2026-12-07, created_at=1796635860000, updated_at=1796635860000, completed_at=null, due_date=2026-12-13, series_id=#, occurrence_date=2026-12-13, reminder_at=2026-12-13T08:00, reopened_at=null, content_mode=checklist, priority=high, planned_time=null, goal_id=null
+tasks: id=#, title=Vitamins, title_key=vitamins, category_id=random, notes=null, notes_key=null, week_start=2026-12-07, created_at=1796635860000, updated_at=1796636160000, completed_at=1796636160000, due_date=2026-12-09, series_id=#, occurrence_date=2026-12-09, reminder_at=2026-12-09T08:00, reopened_at=null, content_mode=checklist, priority=high, planned_time=null, goal_id=null
+tasks: id=t-again, title=Snacks again, title_key=snacks again, category_id=random, notes=null, notes_key=null, week_start=2026-12-07, created_at=1796635800000, updated_at=1796635800000, completed_at=null, due_date=null, series_id=null, occurrence_date=null, reminder_at=null, reopened_at=null, content_mode=notes, priority=medium, planned_time=null, goal_id=null
+tasks: id=t-rent, title=Pay rent, title_key=pay rent, category_id=random, notes=Bank, notes_key=bank, week_start=2026-12-14, created_at=1796634420000, updated_at=1796636100000, completed_at=null, due_date=2026-12-15, series_id=null, occurrence_date=null, reminder_at=null, reopened_at=null, content_mode=notes, priority=medium, planned_time=09:00, goal_id=null
+tasks: id=t-snacks, title=Snacks, title_key=snacks, category_id=random, notes=null, notes_key=null, week_start=2026-12-07, created_at=1796635740000, updated_at=1796636580000, completed_at=null, due_date=2026-12-08, series_id=#, occurrence_date=2026-12-08, reminder_at=null, reopened_at=null, content_mode=notes, priority=medium, planned_time=null, goal_id=null
+tasks: id=t-some, title=Some day, title_key=some day, category_id=random, notes=null, notes_key=null, week_start=2026-12-14, created_at=1796634540000, updated_at=1796635680000, completed_at=1796635680000, due_date=null, series_id=null, occurrence_date=null, reminder_at=null, reopened_at=null, content_mode=checklist, priority=medium, planned_time=null, goal_id=null
+tasks: id=t-vit, title=Vitamins, title_key=vitamins, category_id=random, notes=null, notes_key=null, week_start=2026-12-07, created_at=1796635860000, updated_at=1796635860000, completed_at=null, due_date=2026-12-07, series_id=#, occurrence_date=2026-12-07, reminder_at=2026-12-07T08:00, reopened_at=null, content_mode=checklist, priority=high, planned_time=null, goal_id=null
+task_series: id=#, chain_id=#, title=Snacks, category_id=random, notes=null, repeat_rule=weekly, anchor_date=2026-12-08, start_date=2026-12-08, until_date=null, generated_through=2026-12-08, created_at=1796636580000, updated_at=1796636580000, reminder_offset_days=null, reminder_time=null, content_mode=notes, weekdays=null, due_offset_days=0, priority=medium, planned_time=null, end_count=null
+task_series: id=#, chain_id=#, title=Vitamins and tea, category_id=random, notes=Now notes, repeat_rule=daily, anchor_date=2026-12-19, start_date=2026-12-19, until_date=2026-12-22, generated_through=2026-12-27, created_at=1796636400000, updated_at=1796636520000, reminder_offset_days=0, reminder_time=08:00, content_mode=notes, weekdays=null, due_offset_days=0, priority=medium, planned_time=null, end_count=null
+task_series: id=#, chain_id=#, title=Vitamins and tea, category_id=random, notes=null, repeat_rule=daily, anchor_date=2026-12-14, start_date=2026-12-14, until_date=2026-12-19, generated_through=2026-12-20, created_at=1796636280000, updated_at=1796636340000, reminder_offset_days=0, reminder_time=08:00, content_mode=checklist, weekdays=null, due_offset_days=0, priority=low, planned_time=null, end_count=null
+task_series: id=#, chain_id=#, title=Vitamins, category_id=random, notes=null, repeat_rule=daily, anchor_date=2026-12-07, start_date=2026-12-07, until_date=2026-12-13, generated_through=2026-12-20, created_at=1796635860000, updated_at=1796636280000, reminder_offset_days=0, reminder_time=08:00, content_mode=checklist, weekdays=null, due_offset_days=0, priority=high, planned_time=null, end_count=null
+task_checklist_items: id=#, task_id=#, title=D3, title_key=d3, sort_key=F, checked_at=1796636160000, checked_by_completion=1, source_list_id=null, source_item_id=null, created_at=1796635860000, updated_at=1796636160000
+task_checklist_items: id=#, task_id=#, title=D3, title_key=d3, sort_key=F, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796635860000, updated_at=1796635860000
+task_checklist_items: id=#, task_id=#, title=D3, title_key=d3, sort_key=F, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796635860000, updated_at=1796635860000
+task_checklist_items: id=#, task_id=#, title=D3, title_key=d3, sort_key=F, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796635860000, updated_at=1796635860000
+task_checklist_items: id=#, task_id=#, title=D3, title_key=d3, sort_key=F, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796635860000, updated_at=1796635860000
+task_checklist_items: id=#, task_id=#, title=D3, title_key=d3, sort_key=F, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796636280000, updated_at=1796636280000
+task_checklist_items: id=#, task_id=#, title=D3, title_key=d3, sort_key=F, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796636280000, updated_at=1796636280000
+task_checklist_items: id=#, task_id=#, title=D3, title_key=d3, sort_key=F, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796636280000, updated_at=1796636280000
+task_checklist_items: id=#, task_id=#, title=D3, title_key=d3, sort_key=F, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796636280000, updated_at=1796636280000
+task_checklist_items: id=#, task_id=#, title=Tea, title_key=tea, sort_key=V, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796636280000, updated_at=1796636280000
+task_checklist_items: id=#, task_id=#, title=Tea, title_key=tea, sort_key=V, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796636280000, updated_at=1796636280000
+task_checklist_items: id=#, task_id=#, title=Tea, title_key=tea, sort_key=V, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796636280000, updated_at=1796636280000
+task_checklist_items: id=#, task_id=#, title=Tea, title_key=tea, sort_key=V, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796636280000, updated_at=1796636280000
+task_checklist_items: id=#, task_id=#, title=Zinc, title_key=zinc, sort_key=V, checked_at=1796636160000, checked_by_completion=1, source_list_id=null, source_item_id=null, created_at=1796635860000, updated_at=1796636160000
+task_checklist_items: id=#, task_id=#, title=Zinc, title_key=zinc, sort_key=V, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796635860000, updated_at=1796635860000
+task_checklist_items: id=#, task_id=#, title=Zinc, title_key=zinc, sort_key=V, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796635860000, updated_at=1796635860000
+task_checklist_items: id=#, task_id=#, title=Zinc, title_key=zinc, sort_key=V, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796635860000, updated_at=1796635860000
+task_checklist_items: id=#, task_id=#, title=Zinc, title_key=zinc, sort_key=V, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796635860000, updated_at=1796635860000
+task_checklist_items: id=s-One, task_id=t-some, title=One, title_key=one, sort_key=F, checked_at=1796635620000, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796634780000, updated_at=1796635620000
+task_checklist_items: id=s-Two, task_id=t-some, title=Two, title_key=two, sort_key=V, checked_at=1796635680000, checked_by_completion=1, source_list_id=null, source_item_id=null, created_at=1796634780000, updated_at=1796635680000
+task_checklist_items: id=v-D3, task_id=t-vit, title=D3, title_key=d3, sort_key=F, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796635860000, updated_at=1796635860000
+task_checklist_items: id=v-Zinc, task_id=t-vit, title=Zinc, title_key=zinc, sort_key=V, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796635860000, updated_at=1796635860000
+task_checklist_items: id=w-D3, task_id=#, title=D3, title_key=d3, sort_key=F, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796636280000, updated_at=1796636280000
+task_checklist_items: id=w-Tea, task_id=#, title=Tea, title_key=tea, sort_key=V, checked_at=null, checked_by_completion=0, source_list_id=null, source_item_id=null, created_at=1796636280000, updated_at=1796636280000
+series_checklist_items: id=#, series_id=#, title=D3, sort_key=F, source_list_id=null, source_item_id=null, created_at=1796635860000, updated_at=1796635860000
+series_checklist_items: id=#, series_id=#, title=D3, sort_key=F, source_list_id=null, source_item_id=null, created_at=1796636280000, updated_at=1796636280000
+series_checklist_items: id=#, series_id=#, title=Tea, sort_key=V, source_list_id=null, source_item_id=null, created_at=1796636280000, updated_at=1796636280000
+series_checklist_items: id=#, series_id=#, title=Zinc, sort_key=V, source_list_id=null, source_item_id=null, created_at=1796635860000, updated_at=1796635860000
+categories: id=fitness, name=Fitness, name_key=fitness, icon=fitness_center, sort_key=N, color=plum
+categories: id=personal_development, name=Personal Development, name_key=personal development, icon=eco, sort_key=F, color=plum
+categories: id=random, name=Random, name_key=random, icon=auto_awesome, sort_key=k, color=plum
+categories: id=shopping, name=Shopping, name_key=shopping, icon=shopping_cart, sort_key=c, color=plum
+categories: id=work_tasks, name=Work Tasks, name_key=work tasks, icon=work, sort_key=7, color=plum
+goals: id=g-run, name=Run, kind=numeric, target_hundredths=6000, current_hundredths=750, unit=km, created_at=1796634240000, updated_at=1796634360000
+app_preferences: key=show_completed, value=false

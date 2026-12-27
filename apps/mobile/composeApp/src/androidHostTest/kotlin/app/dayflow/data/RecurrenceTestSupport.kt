@@ -42,8 +42,8 @@ internal data class SeriesRow(
  * A real file-backed repository for the recurrence tests, driven only through [TaskOperations] plus one raw
  * read of the series table. [clock] is the repository's clock; "today" is always passed to the repository explicitly.
  *
- * [idFactory] gives the ids of created tasks ([create]) and of generated occurrences; it can be replaced to make id
- * generation fail, which fails the surrounding write transaction.
+ * [idFactory] gives the ids of created tasks ([create]). Generation derives its own ids but calls it once per occurrence
+ * it considers, so a replacement that throws fails the surrounding write transaction.
  */
 internal class RepositoryHarness(start: Instant = Instant.parse("2026-12-05T09:00:00Z")) {
     val databases = TestDatabases()
@@ -62,7 +62,7 @@ internal class RepositoryHarness(start: Instant = Instant.parse("2026-12-05T09:0
 
     private fun open() {
         database = databases.open(name)
-        repository = TaskRepository(database, clock) { idFactory() }
+        repository = TaskRepository(database, clock) { idFactory(); Unit }
     }
 
     /** Closes and reopens the same database file, as a process restart would. */

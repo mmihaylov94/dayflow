@@ -73,10 +73,6 @@ interface TaskDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(task: TaskEntity)
 
-    /** Skips the row when its (series, occurrence date) already exists; returns -1 when skipped. */
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertOrIgnore(task: TaskEntity): Long
-
     @Query("SELECT * FROM tasks WHERE id = :id")
     suspend fun findById(id: String): TaskEntity?
 
@@ -387,7 +383,8 @@ interface TaskDao {
     )
     suspend fun findReminderSeriesToGenerate(through: String): List<TaskSeriesEntity>
 
-    @Query("UPDATE task_series SET generated_through = :generatedThrough WHERE id = :id")
+    /** Only moves the high-water mark forward (P-77): a date at or before it is never generated again. */
+    @Query("UPDATE task_series SET generated_through = :generatedThrough WHERE id = :id AND generated_through < :generatedThrough")
     suspend fun updateGeneratedThrough(id: String, generatedThrough: String): Int
 
     /**

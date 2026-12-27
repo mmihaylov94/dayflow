@@ -6,9 +6,9 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 
 /**
- * Whole-table statements for backup and restore (v2 section 5) over all 15 tables: read every row, delete
+ * Whole-table statements for backup and restore (v2 section 5) over the 15 backed-up tables: read every row, delete
  * every row, insert rows without replacing, write and clear the pending-restore marker, and count. [RoomBackupStore] runs them in one transaction. A DAO is not part of the exported schema, so
- * adding it changes neither the schema file nor the identity hash. Every table is listed in [RoomBackupStore]'s inventory.
+ * adding it changes neither the schema file nor the identity hash. Every other table is in [BACKUP_EXCLUDED_TABLES]; both are checked by [RoomBackupStore]'s inventory.
  */
 @Dao
 interface BackupDao {
@@ -122,6 +122,10 @@ interface BackupDao {
 
     @Query("DELETE FROM editor_draft_removed_items")
     suspend fun deleteDraftRemovedItems(): Int
+
+    /** Not a backup table: the baseline belongs to the draft a restore replaces. */
+    @Query("DELETE FROM editor_draft_baseline")
+    suspend fun deleteDraftBaseline(): Int
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertTasks(rows: List<TaskEntity>)

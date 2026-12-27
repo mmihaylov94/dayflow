@@ -1,9 +1,7 @@
 package app.dayflow.data
 
 import androidx.room.deferredTransaction
-import androidx.room.immediateTransaction
 import androidx.room.useReaderConnection
-import androidx.room.useWriterConnection
 import app.dayflow.goals.GoalId
 import app.dayflow.lists.ListId
 import app.dayflow.task.CategoryId
@@ -48,9 +46,10 @@ import kotlinx.datetime.LocalTime
  */
 class RoomEditorDraftStore internal constructor(
     private val database: DayflowDatabase,
-    private val epoch: DataEpochCounter = DataEpochCounter(),
+    epoch: DataEpochCounter = DataEpochCounter(),
 ) : EditorDraftStore {
     private val dao = database.editorDraftDao()
+    private val writer = PlannerWriter(database, epoch)
     private val mutex = Mutex()
 
     override suspend fun load(): EditorDraft? = database.useReaderConnection { connection ->
@@ -61,40 +60,34 @@ class RoomEditorDraftStore internal constructor(
     }
 
     override suspend fun save(draft: EditorDraft) = mutex.withLock {
-        database.useWriterConnection { connection ->
-            connection.immediateTransaction {
-                epoch.requireCurrent()
-                dao.deleteItems()
-                dao.deleteRemovedItems()
-                dao.replaceDraft(draft.toEntity())
-                val items = draft.items.mapIndexed { position, item ->
-                    EditorDraftItemEntity(item.id.value, position, item.title, item.sourceListId, item.sourceItemId)
-                }
-                if (items.isNotEmpty()) dao.insertItems(items)
-                val removed = draft.removedItems.mapIndexed { stackPosition, removal ->
-                    val item = removal.item
-                    EditorDraftRemovedItemEntity(
-                        item.id.value,
-                        stackPosition,
-                        removal.index,
-                        item.title,
-                        item.sourceListId,
-                        item.sourceItemId,
-                    )
-                }
-                if (removed.isNotEmpty()) dao.insertRemovedItems(removed)
+        writer.write {
+            dao.deleteItems()
+            dao.deleteRemovedItems()
+            dao.replaceDraft(draft.toEntity())
+            val items = draft.items.mapIndexed { position, item ->
+                EditorDraftItemEntity(item.id.value, position, item.title, item.sourceListId, item.sourceItemId)
             }
+            if (items.isNotEmpty()) dao.insertItems(items)
+            val removed = draft.removedItems.mapIndexed { stackPosition, removal ->
+                val item = removal.item
+                EditorDraftRemovedItemEntity(
+                    item.id.value,
+                    stackPosition,
+                    removal.index,
+                    item.title,
+                    item.sourceListId,
+                    item.sourceItemId,
+                )
+            }
+            if (removed.isNotEmpty()) dao.insertRemovedItems(removed)
         }
     }
 
     override suspend fun clear() = mutex.withLock {
-        database.useWriterConnection { connection ->
-            connection.immediateTransaction {
-                epoch.requireCurrent()
-                dao.deleteItems()
-                dao.deleteRemovedItems()
-                dao.deleteDraft()
-            }
+        writer.write {
+            dao.deleteItems()
+            dao.deleteRemovedItems()
+            dao.deleteDraft()
         }
         Unit
     }

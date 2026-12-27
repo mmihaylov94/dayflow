@@ -35,7 +35,7 @@ import app.dayflow.task.compareBytes
 import app.dayflow.task.searchKey
 
 /** The Room schema version a backup records ([DayflowDatabase] `version`); a host test keeps them equal. */
-internal const val BACKUP_ROOM_SCHEMA_VERSION: Int = 15
+internal const val BACKUP_ROOM_SCHEMA_VERSION: Int = 16
 
 /**
  * The `app_preferences` key of the pending-restore marker ([PendingRestoreMarker]); never exported, refused in files.
@@ -46,18 +46,35 @@ internal const val PREFERENCE_PENDING_RESTORE = "backup.pending_restore"
 internal val BACKED_UP_PREFERENCE_KEYS: Set<String> = setOf(PREFERENCE_SHOW_COMPLETED)
 
 /**
- * The tables Room keeps for itself and SQLite or Android create; the inventory guard ignores them. Every other table
- * in the database is a backup section.
+ * The tables no backup carries: the ones Room keeps for itself and SQLite or Android create, and the device-local tables
+ * of schema 16, which describe this installation's synchronization and open editor and mean nothing on another one. The
+ * inventory guard checks that every other table in the database is a backup section.
  */
-internal val BACKUP_EXCLUDED_TABLES: Set<String> = setOf("room_master_table", "sqlite_sequence", "android_metadata")
+internal val BACKUP_EXCLUDED_TABLES: Set<String> = setOf(
+    "room_master_table",
+    "sqlite_sequence",
+    "android_metadata",
+    "sync_state",
+    "sync_row_state",
+    "sync_outbox",
+    "sync_row_images",
+    "sync_tx_context",
+    "sync_tombstones",
+    "sync_conflicts",
+    "sync_stage_rows",
+    "sync_stage_meta",
+    "sync_replace_journal",
+    "editor_draft_baseline",
+)
 
 /**
  * The production [BackupStore] on [DayflowDatabase] (v2 section 5), and the [PendingRestoreMarker].
  *
- * - [readSnapshot] reads all 15 tables in one deferred read transaction, so the snapshot is consistent while other
+ * - [readSnapshot] reads all 15 backed-up tables in one deferred read transaction, so the snapshot is consistent while other
  *   writes run (each table in primary-key order); `app_preferences` is filtered to [BACKED_UP_PREFERENCE_KEYS].
- * - [replaceAll] runs one immediate write transaction (the repositories' `useWriterConnection { immediateTransaction }`
- *   pattern): it deletes every table's rows, inserts the snapshot's without replacing (search keys and the category
+ * - [replaceAll] runs one immediate write transaction of its own, one of the two that do not go through
+ *   [PlannerWriter]. Its changes have origin [WriteOrigin.REPLACE], so they are never captured. It deletes every backed-up
+ *   table's rows and the draft's baseline, inserts the snapshot's without replacing (search keys and the category
  *   name key rebuilt, as the repositories write them), writes the marker and checks every table's count. SQLite's
  *   journal rolls everything back on any exception thrown inside (a `CancellationException` included), and on process
  *   death the next open recovers the old data. As observed in host tests (Robolectric) with Room 2.8.5, cancelling the
@@ -78,6 +95,7 @@ class RoomBackupStore internal constructor(
     private val faultInjector: RestoreFaultInjector = RestoreFaultInjector.None,
 ) : BackupStore, PendingRestoreMarker {
     private val dao = database.backupDao()
+    private val syncContext = SyncWriteContext(database)
 
     override val schemaVersion: Int = BACKUP_ROOM_SCHEMA_VERSION
 
@@ -117,58 +135,61 @@ class RoomBackupStore internal constructor(
     override suspend fun replaceAll(snapshot: BackupSnapshot, restoreId: Long): Long =
         database.useWriterConnection { connection ->
             connection.immediateTransaction {
-                dao.deleteTasks()
-                dao.deleteSeries()
-                dao.deleteTaskChecklistItems()
-                dao.deleteSeriesChecklistItems()
-                dao.deleteLists()
-                dao.deleteListItems()
-                dao.deleteTrips()
-                dao.deleteTripItems()
-                dao.deleteDrafts()
-                dao.deleteDraftItems()
-                dao.deleteDraftRemovedItems()
-                dao.deleteCategories()
-                dao.deleteCollapsedCategories()
-                dao.deleteAppPreferences()
-                dao.deleteGoals()
-                faultInjector.reached(RestorePhase.DELETED, 0)
+                syncContext.run(WriteOrigin.REPLACE) {
+                    dao.deleteTasks()
+                    dao.deleteSeries()
+                    dao.deleteTaskChecklistItems()
+                    dao.deleteSeriesChecklistItems()
+                    dao.deleteLists()
+                    dao.deleteListItems()
+                    dao.deleteTrips()
+                    dao.deleteTripItems()
+                    dao.deleteDrafts()
+                    dao.deleteDraftItems()
+                    dao.deleteDraftRemovedItems()
+                    dao.deleteDraftBaseline()
+                    dao.deleteCategories()
+                    dao.deleteCollapsedCategories()
+                    dao.deleteAppPreferences()
+                    dao.deleteGoals()
+                    faultInjector.reached(RestorePhase.DELETED, 0)
 
-                var inserted = 0
-                suspend fun <T> insert(rows: List<T>, write: suspend (List<T>) -> Unit) {
-                    if (rows.isNotEmpty()) write(rows)
-                    inserted += rows.size
-                    faultInjector.reached(RestorePhase.INSERTING, inserted)
-                }
-                insert(snapshot.taskSeries.map { it.toEntity() }) { dao.insertSeries(it) }
-                insert(snapshot.tasks.map { it.toEntity() }) { dao.insertTasks(it) }
-                val taskItemKeys = sortKeys(snapshot.taskChecklistItems, { it.taskId }, { it.position }) { it.id }
-                insert(snapshot.taskChecklistItems.map { it.toEntity(taskItemKeys.getValue(it.id)) }) { dao.insertTaskChecklistItems(it) }
-                val seriesItemKeys = sortKeys(snapshot.seriesChecklistItems, { it.seriesId }, { it.position }) { it.id }
-                insert(snapshot.seriesChecklistItems.map { it.toEntity(seriesItemKeys.getValue(it.id)) }) { dao.insertSeriesChecklistItems(it) }
-                insert(snapshot.lists.map { it.toEntity() }) { dao.insertLists(it) }
-                val listItemKeys = sortKeys(snapshot.listItems, { it.listId }, { it.position }) { it.id }
-                insert(snapshot.listItems.map { it.toEntity(listItemKeys.getValue(it.id)) }) { dao.insertListItems(it) }
-                insert(snapshot.legacyChecklistTrips.map { it.toEntity() }) { dao.insertTrips(it) }
-                insert(snapshot.legacyChecklistTripItems.map { it.toEntity() }) { dao.insertTripItems(it) }
-                val categoryKeys = sortKeys(snapshot.categories, { }, { it.position }) { it.id }
-                insert(snapshot.categories.map { it.toEntity(categoryKeys.getValue(it.id)) }) { dao.insertCategories(it) }
-                insert(snapshot.collapsedCategories.map { CollapsedCategoryEntity(it.categoryId) }) {
-                    dao.insertCollapsedCategories(it)
-                }
-                insert(snapshot.appPreferences.map { AppPreferenceEntity(it.key, it.value) }) {
-                    dao.insertAppPreferences(it)
-                }
-                insert(snapshot.goals.map { it.toEntity() }) { dao.insertGoals(it) }
-                insert(listOfNotNull(snapshot.editorDraft.draft?.toEntity())) { dao.insertDrafts(it) }
-                insert(snapshot.editorDraft.items.map { it.toEntity() }) { dao.insertDraftItems(it) }
-                insert(snapshot.editorDraft.removedItems.map { it.toEntity() }) { dao.insertDraftRemovedItems(it) }
-                dao.putPreference(PREFERENCE_PENDING_RESTORE, restoreId.toString())
+                    var inserted = 0
+                    suspend fun <T> insert(rows: List<T>, write: suspend (List<T>) -> Unit) {
+                        if (rows.isNotEmpty()) write(rows)
+                        inserted += rows.size
+                        faultInjector.reached(RestorePhase.INSERTING, inserted)
+                    }
+                    insert(snapshot.taskSeries.map { it.toEntity() }) { dao.insertSeries(it) }
+                    insert(snapshot.tasks.map { it.toEntity() }) { dao.insertTasks(it) }
+                    val taskItemKeys = sortKeys(snapshot.taskChecklistItems, { it.taskId }, { it.position }) { it.id }
+                    insert(snapshot.taskChecklistItems.map { it.toEntity(taskItemKeys.getValue(it.id)) }) { dao.insertTaskChecklistItems(it) }
+                    val seriesItemKeys = sortKeys(snapshot.seriesChecklistItems, { it.seriesId }, { it.position }) { it.id }
+                    insert(snapshot.seriesChecklistItems.map { it.toEntity(seriesItemKeys.getValue(it.id)) }) { dao.insertSeriesChecklistItems(it) }
+                    insert(snapshot.lists.map { it.toEntity() }) { dao.insertLists(it) }
+                    val listItemKeys = sortKeys(snapshot.listItems, { it.listId }, { it.position }) { it.id }
+                    insert(snapshot.listItems.map { it.toEntity(listItemKeys.getValue(it.id)) }) { dao.insertListItems(it) }
+                    insert(snapshot.legacyChecklistTrips.map { it.toEntity() }) { dao.insertTrips(it) }
+                    insert(snapshot.legacyChecklistTripItems.map { it.toEntity() }) { dao.insertTripItems(it) }
+                    val categoryKeys = sortKeys(snapshot.categories, { }, { it.position }) { it.id }
+                    insert(snapshot.categories.map { it.toEntity(categoryKeys.getValue(it.id)) }) { dao.insertCategories(it) }
+                    insert(snapshot.collapsedCategories.map { CollapsedCategoryEntity(it.categoryId) }) {
+                        dao.insertCollapsedCategories(it)
+                    }
+                    insert(snapshot.appPreferences.map { AppPreferenceEntity(it.key, it.value) }) {
+                        dao.insertAppPreferences(it)
+                    }
+                    insert(snapshot.goals.map { it.toEntity() }) { dao.insertGoals(it) }
+                    insert(listOfNotNull(snapshot.editorDraft.draft?.toEntity())) { dao.insertDrafts(it) }
+                    insert(snapshot.editorDraft.items.map { it.toEntity() }) { dao.insertDraftItems(it) }
+                    insert(snapshot.editorDraft.removedItems.map { it.toEntity() }) { dao.insertDraftRemovedItems(it) }
+                    dao.putPreference(PREFERENCE_PENDING_RESTORE, restoreId.toString())
 
-                val expected = snapshot.tableCounts(markerRows = 1)
-                val actual = dao.countRows()
-                check(actual == expected) { "Restored row counts $actual differ from the backup's $expected" }
-                faultInjector.reached(RestorePhase.VERIFIED, inserted)
+                    val expected = snapshot.tableCounts(markerRows = 1)
+                    val actual = dao.countRows()
+                    check(actual == expected) { "Restored row counts $actual differ from the backup's $expected" }
+                    faultInjector.reached(RestorePhase.VERIFIED, inserted)
+                }
             }
             // Committed; the writer is still held, so no write starts between the commit and the advance.
             epoch.advance()

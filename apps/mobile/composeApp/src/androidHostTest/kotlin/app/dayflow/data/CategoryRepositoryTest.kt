@@ -373,13 +373,15 @@ class CategoryRepositoryTest {
     @Test
     fun anUnknownStoredColorKeyIsKeptUntilAColorIsPicked() = runTest {
         val shopping = TestCategories.SHOPPING.id
-        database.backupDao().deleteCategories()
-        database.backupDao().insertCategories(
-            TestCategories.all.map {
-                CategoryEntity(it.id.value, it.name, app.dayflow.task.categoryNameKey(it.name), it.icon.key, SortKeys.initial(6)[it.position], 1, 1,
-                    color = if (it.id == shopping) "magenta" else "plum")
-            },
-        )
+        database.writeFixture {
+            backupDao().deleteCategories()
+            backupDao().insertCategories(
+                TestCategories.all.map {
+                    CategoryEntity(it.id.value, it.name, app.dayflow.task.categoryNameKey(it.name), it.icon.key, SortKeys.initial(6)[it.position], 1, 1,
+                        color = if (it.id == shopping) "magenta" else "plum")
+                },
+            )
+        }
         val loaded = assertNotNull(categories.getCategory(shopping))
         assertEquals("magenta" to CategoryColor.PLUM, loaded.colorKey to loaded.color)
 
@@ -400,13 +402,15 @@ class CategoryRepositoryTest {
     @Test
     fun anUnknownStoredIconKeyIsKeptUntilAnIconIsPicked() = runTest {
         val shopping = TestCategories.SHOPPING.id
-        database.backupDao().deleteCategories()
-        database.backupDao().insertCategories(
-            TestCategories.all.map {
-                CategoryEntity(it.id.value, it.name, app.dayflow.task.categoryNameKey(it.name),
-                    if (it.id == shopping) "sparkles" else it.icon.key, SortKeys.initial(6)[it.position], 1, 1, color = "plum")
-            },
-        )
+        database.writeFixture {
+            backupDao().deleteCategories()
+            backupDao().insertCategories(
+                TestCategories.all.map {
+                    CategoryEntity(it.id.value, it.name, app.dayflow.task.categoryNameKey(it.name),
+                        if (it.id == shopping) "sparkles" else it.icon.key, SortKeys.initial(6)[it.position], 1, 1, color = "plum")
+                },
+            )
+        }
         val loaded = assertNotNull(categories.getCategory(shopping))
         assertEquals(Triple("sparkles", CategoryIcon.LABEL, null), Triple(loaded.iconKey, loaded.icon, loaded.knownIcon))
         val before = rows()

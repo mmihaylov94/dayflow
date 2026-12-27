@@ -32,8 +32,9 @@ internal object CategorySeed {
 
     /**
      * Inserts the defaults in catalog order with [defaultColor] and the current time, on [connection] inside the
-     * caller's transaction. `INSERT OR IGNORE`, so running it again (or over an existing id or name) changes nothing:
-     * idempotent.
+     * caller's transaction. A default whose id or name exists is skipped, so running it again changes nothing: idempotent.
+     * The statement checks that itself instead of `INSERT OR IGNORE`, which no statement on a synchronized table uses
+     * ([SyncSchema]). Capture is off in both callers: a new file was just created with it off, and version 12 has none.
      *
      * The 11 -> 12 migration ([Migration11To12Spec]) runs this against the version 12 table, which has no `color`
      * column yet (the 13 -> 14 step adds it with DEFAULT 'plum') and orders by `position` 0 to 5, so both are chosen by the
@@ -45,11 +46,12 @@ internal object CategorySeed {
         val order = if (sortKeys != null) "sort_key" else "position"
         val columns = if (withColor) "id, name, name_key, icon, $order, color, created_at, updated_at"
         else "id, name, name_key, icon, $order, created_at, updated_at"
-        val values = if (withColor) "?, ?, ?, ?, ?, ?" else "?, ?, ?, ?, ?"
+        val values = if (withColor) "?1, ?2, ?3, ?4, ?5, ?6" else "?1, ?2, ?3, ?4, ?5"
         connection.prepare(
             """
-            INSERT OR IGNORE INTO categories ($columns)
-            VALUES ($values, strftime('%s','now') * 1000, strftime('%s','now') * 1000)
+            INSERT INTO categories ($columns)
+            SELECT $values, strftime('%s','now') * 1000, strftime('%s','now') * 1000
+            WHERE NOT EXISTS (SELECT 1 FROM categories WHERE id = ?1 OR name_key = ?3)
             """.trimIndent(),
         ).use { statement ->
             defaults.forEachIndexed { position, (id, name, icon) ->
@@ -75,12 +77,13 @@ internal object CategorySeed {
 }
 
 /**
- * Seeds the default categories when Room creates a new database file (a fresh install, or a test database). Registered
- * once, in `buildDayflowDatabase`. Room calls [onCreate] after creating the tables, before the first use; it never runs
- * for an existing file, so an ordinary start writes nothing.
+ * Installs change capture ([SyncSchema.install]) and then seeds the default categories when Room creates a new database
+ * file (a fresh install, or a test database). Registered once, in `buildDayflowDatabase`. Room calls [onCreate] after
+ * creating the tables, before the first use; it never runs for an existing file, so an ordinary start writes nothing.
  */
 internal object DayflowDatabaseCallback : RoomDatabase.Callback() {
     override fun onCreate(connection: SQLiteConnection) {
+        SyncSchema.install(connection)
         CategorySeed.insertDefaults(connection)
     }
 }

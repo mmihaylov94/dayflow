@@ -146,9 +146,9 @@ code and only file access, hashing and reminders in Android code.
   open. A `RestoreFaultInjector` test seam sits inside the transaction. The restore adds no schema change (the schema is version 14, from the category color).
 - **Data epoch.** `data/DataEpoch.kt`: `DataEpochCounter` (one per `DayflowStorage`, exposed as `dataEpoch`, shared by
   every repository and `RoomBackupStore`), the `DataEpoch(value)` coroutine context element and
-  `DataSupersededException` (a `CancellationException`). The first statement inside every write helper's immediate
-  transaction (`TaskRepository`, `ListRepository`, `CategoryRepository`, `GoalRepository`, `RoomPlannerPreferences`,
-  `RoomEditorDraftStore.save` and `clear`) is `epoch.requireCurrent()`: a write tagged with an older epoch throws and
+  `DataSupersededException` (a `CancellationException`). `TaskRepository`, `ListRepository`, `CategoryRepository`, `GoalRepository`,
+  `RoomPlannerPreferences` and `RoomEditorDraftStore` write only through `PlannerWriter.write` (V3-12). The first
+  statement of its immediate transaction is `epoch.requireCurrent()`, and the second opens the change-capture context: a write tagged with an older epoch throws and
   writes nothing, and an untagged write always runs. `RoomBackupStore.replaceAll` advances the epoch right after its
   commit while still holding the writer connection. `WriteHelperGateTest` scans the sources so a write cannot bypass
   the check. ViewModels tag only leaf launches (`launchWrite`), never collectors.

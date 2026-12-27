@@ -2,7 +2,6 @@ package app.dayflow.data
 
 import app.dayflow.testing.TestCategories
 import androidx.room.useReaderConnection
-import androidx.room.useWriterConnection
 import app.dayflow.task.Category
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItem
@@ -48,11 +47,6 @@ internal suspend fun DayflowDatabase.rawRows(sql: String): List<List<String?>> =
             }
         }
     }
-}
-
-/** Runs one statement that returns no rows, such as a trigger definition. */
-internal suspend fun DayflowDatabase.rawExecute(sql: String) {
-    useWriterConnection { connection -> connection.usePrepared(sql) { it.step() } }
 }
 
 /** Every stored task keyed by id. */

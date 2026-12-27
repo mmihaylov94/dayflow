@@ -5,9 +5,13 @@ import app.dayflow.data.BACKUP_EXCLUDED_TABLES
 import app.dayflow.data.BACKUP_ROOM_SCHEMA_VERSION
 import app.dayflow.data.RoomBackupStore
 import app.dayflow.data.TestDatabases
+import app.dayflow.data.enableCapture
+import app.dayflow.data.exec
+import app.dayflow.data.rawRows
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.junit.runner.RunWith
@@ -43,6 +47,58 @@ class BackupInventoryTest {
 
         val empty = database.tableDump().filterValues { it.isEmpty() }.keys
         assertTrue(empty.isEmpty(), "tables the populated restore left empty: $empty")
+    }
+
+    /** Schema 16's tables hold device state: a backup reads none of them, and a restore clears only the draft baseline. */
+    @Test
+    fun aBackupIgnoresTheSyncTablesAndARestoreClearsTheDraftBaseline() = runBlocking<Unit> {
+        val database = databases.open(databases.newName())
+        val store = RoomBackupStore(database)
+        store.replaceAll(populatedSnapshot(), 1L)
+        val before = store.readSnapshot()
+        val fill = listOf(
+            "UPDATE sync_state SET email = 'sentinel', account_id = 'sentinel', installation_id = 'sentinel', cursor = 5, last_tx_seq = 7",
+            "INSERT INTO sync_row_state (entity, id, known_revision) VALUES ('task', 'sentinel', 1)",
+            "INSERT INTO sync_outbox (tx_seq, entity, entity_id, kind, origin) VALUES (7, 'task', 'sentinel', 'create', 'user')",
+            "INSERT INTO sync_row_images (seq, column_name, value) VALUES (1, 'title', 'sentinel')",
+            "INSERT INTO sync_tombstones (entity, id, revision, reason, stored_at) VALUES ('task', 'sentinel', 1, 'deleted', 1)",
+            "INSERT INTO sync_conflicts (id, kind, entity, entity_id, created_at) VALUES ('sentinel', 'field', 'task', 'sentinel', 1)",
+            "INSERT INTO sync_stage_rows (entity, id, revision, deleted) VALUES ('task', 'sentinel', 1, 0)",
+            "INSERT INTO sync_stage_meta (id, kind) VALUES (1, 'pull')",
+            "INSERT INTO sync_replace_journal (restore_id, phase, cutoff_tx_seq, payload_sha256, payload_size, upload_sha256, upload_size, " +
+                "draft_fingerprint, collapsed_fingerprint, preferences_fingerprint, created_at) VALUES ('sentinel', 'uploading', 1, '', 0, '', 0, '', '', '', 1)",
+            "INSERT INTO editor_draft_baseline (id, target_task_id, field_values, items) VALUES (1, 'sentinel', '{}', '[]')",
+        )
+        fill.forEach { database.exec(it) }
+        val local = BACKUP_EXCLUDED_TABLES.filter { it.startsWith("sync_") && it != "sync_tx_context" }
+        suspend fun localRows() = local.associateWith { database.rawRows("SELECT * FROM $it") }
+        val stored = localRows()
+        assertTrue(stored.values.all { it.isNotEmpty() })
+
+        assertEquals(before, store.readSnapshot())
+        assertTrue("sentinel" !in before.toString())
+        store.replaceAll(before, 2L)
+        assertEquals(emptyList(), database.rawRows("SELECT * FROM editor_draft_baseline"), "the baseline goes with the draft it belonged to")
+        assertEquals(stored, localRows(), "a signed-out restore leaves the other device state alone")
+    }
+
+    /** With capture on, a restore is a replacement: it passes the guards and leaves nothing in the outbox. */
+    @Test
+    fun aRestoreIsNotCaptured() = runBlocking<Unit> {
+        val database = databases.open(databases.newName())
+        database.enableCapture()
+        val store = RoomBackupStore(database)
+        store.replaceAll(populatedSnapshot(), 1L)
+        store.replaceAll(populatedSnapshot(), 2L)
+        store.clearPendingRestore(2L)
+        assertEquals(emptyList(), database.rawRows("SELECT * FROM sync_outbox"))
+        assertEquals(emptyList(), database.rawRows("SELECT * FROM sync_tx_context"))
+
+        val failing = RoomBackupStore(database, faultInjector = { phase, _ -> if (phase == RestorePhase.VERIFIED) error("fault") })
+        val dump = database.tableDump()
+        assertFailsWith<IllegalStateException> { failing.replaceAll(store.readSnapshot(), 3L) }
+        assertEquals(dump, database.tableDump())
+        assertEquals(emptyList(), database.rawRows("SELECT * FROM sync_tx_context"))
     }
 
     @Test

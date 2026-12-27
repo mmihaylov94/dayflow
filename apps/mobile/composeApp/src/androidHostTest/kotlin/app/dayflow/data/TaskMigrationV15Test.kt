@@ -204,7 +204,6 @@ class TaskMigrationV15Test {
         }
         assertEquals(listOf(4, 71, 8, 3), ORDERED_TABLES.keys.map { before.getValue(it).size }, "the fixture is populated")
         databases.close(database)
-        assertEquals(15L, userVersion(name))
         assertEquals(LATEST_SCHEMA_VERSION, userVersion(name))
         assertEquals("ok", withFile(name) { it.rows("PRAGMA integrity_check").single().single() })
     }
@@ -332,7 +331,7 @@ class TaskMigrationV15Test {
     fun newerFileRefused() = runTest {
         val name = populated()
         databases.open(name).also { it.count("tasks") }.let(databases::close)
-        withFile(name) { it.execSQL("PRAGMA user_version = 16") }
+        withFile(name) { it.execSQL("PRAGMA user_version = 17") }
 
         val newer = databases.open(name)
         val failure = assertFailsWith<IllegalStateException> { newer.count("tasks") }
@@ -340,10 +339,10 @@ class TaskMigrationV15Test {
 
         val reasons = generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.toList()
         assertTrue(
-            reasons.any { it.contains("from 16 to 15") && it.contains("migration", ignoreCase = true) },
-            "expected Room's missing-migration failure from 16 to 15 but got $reasons",
+            reasons.any { it.contains("from 17 to 16") && it.contains("migration", ignoreCase = true) },
+            "expected Room's missing-migration failure from 17 to 16 but got $reasons",
         )
-        assertEquals(16L, userVersion(name), "the stamp is untouched")
+        assertEquals(17L, userVersion(name), "the stamp is untouched")
         withFile(name) { connection ->
             assertEquals("2", connection.rows("SELECT COUNT(*) FROM tasks").single().single())
             assertEquals("71", connection.rows("SELECT COUNT(*) FROM list_items").single().single())

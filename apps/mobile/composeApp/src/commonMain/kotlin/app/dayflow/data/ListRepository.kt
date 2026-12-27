@@ -1,9 +1,7 @@
 package app.dayflow.data
 
 import androidx.room.deferredTransaction
-import androidx.room.immediateTransaction
 import androidx.room.useReaderConnection
-import androidx.room.useWriterConnection
 import app.dayflow.lists.AlreadyScheduled
 import app.dayflow.lists.CategoryUnknown
 import app.dayflow.lists.ImportCandidateOrder
@@ -49,6 +47,7 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.put
 
 /**
  * The only entry point to stored lists and items. Screens use it through [ListOperations] and never query database
@@ -68,9 +67,10 @@ import kotlinx.coroutines.flow.map
 class ListRepository internal constructor(
     private val database: DayflowDatabase,
     private val clock: Clock,
-    private val epoch: DataEpochCounter = DataEpochCounter(),
+    epoch: DataEpochCounter = DataEpochCounter(),
     private val newId: () -> String = { Uuid.random().toString() },
 ) : ListOperations {
+    private val writer = PlannerWriter(database, epoch)
     private val dao = database.listDao()
     private val taskDao = database.taskDao()
     private val categoryDao = database.categoryDao()
@@ -139,6 +139,7 @@ class ListRepository internal constructor(
         if (dao.findList(id.value) == null) {
             ListNotFound(id)
         } else {
+            group(WriteIntent(GroupKind.DELETE, "list_delete") { put("listId", id.value) })
             dao.deleteItemsOfList(id.value)
             dao.deleteList(id.value)
             ListDeleted(id)
@@ -229,9 +230,9 @@ class ListRepository internal constructor(
                         if (open > 0) return@writeTransaction ItemNeedsSubtaskChoice(item, linkedTask, open, items.size)
                     }
                     val changed = if (checked) {
-                        completion.complete(linkedTask.value, now, choice ?: OpenSubtaskChoice.COMPLETE_ALL)
+                        completion.complete(this, linkedTask.value, now, choice ?: OpenSubtaskChoice.COMPLETE_ALL)
                     } else {
-                        completion.reopen(linkedTask.value, now)
+                        completion.reopen(this, linkedTask.value, now)
                     }
                     itemOutcome(id, changed)
                 }
@@ -273,6 +274,15 @@ class ListRepository internal constructor(
                         createdAt = now,
                         updatedAt = now,
                         completedAt = null,
+                    )
+                    group(
+                        WriteIntent(GroupKind.SCHEDULE, "item_schedule") {
+                            put("itemId", id.value)
+                            put("taskId", task.id)
+                            put("title", task.title)
+                            put("categoryId", task.categoryId)
+                            put("weekStart", task.weekStart)
+                        },
                     )
                     taskDao.insert(task)
                     dao.linkItem(id.value, task.id, now)
@@ -349,8 +359,7 @@ class ListRepository internal constructor(
         require(list.toItemList().kind == kind, message)
     }
 
-    private suspend fun <R> writeTransaction(block: suspend () -> R): R =
-        database.useWriterConnection { connection -> connection.immediateTransaction { epoch.requireCurrent(); block() } }
+    private suspend fun <R> writeTransaction(block: suspend WriteScope.() -> R): R = writer.write(block = block)
 
     private companion object {
         /** Every table a [ListDetail] reads, including `tasks` for linked items. */
