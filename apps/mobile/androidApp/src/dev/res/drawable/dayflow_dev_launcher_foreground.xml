@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dayflow Dev launcher foreground: the mark of dayflow_launcher_foreground, moved up and scaled to 92%, above a DEV
+     badge. Everything stays inside the adaptive-icon safe zone (radius 55 around 90,90). The letters are holes in the
+     badge, so the same drawable also works as the themed (monochrome) icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="180"
+    android:viewportHeight="180">
+    <group
+        android:scaleX="0.92"
+        android:scaleY="0.92"
+        android:translateX="90"
+        android:translateY="78">
+        <path
+            android:pathData="M-42,-21 H42 M-42,0 H7 M-42,21 H-15 M9,13 L19,23 L42,-2"
+            android:strokeWidth="10"
+            android:strokeColor="#FFF8EEF3"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+    <!-- Badge, D with its counter, E, V. -->
+    <path
+        android:fillColor="#FFFFD27A"
+        android:fillType="evenOdd"
+        android:pathData="M69,111 H111 A13,13 0 0 1 111,137 H69 A13,13 0 0 1 69,111 Z M67,116 H72 A8,8 0 0 1 72,132 H67 Z M71,120 H72 A4,4 0 0 1 72,128 H71 Z M83,116 H94 V119.6 H87 V122.2 H93 V125.8 H87 V128.4 H94 V132 H83 Z M97,116 H101.6 L105,126.2 L108.4,116 H113 L107.2,132 H102.8 Z" />
+</vector>

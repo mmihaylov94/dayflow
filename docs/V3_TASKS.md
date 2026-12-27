@@ -1,10 +1,10 @@
 # Dayflow v3 · Kordrun task prompts
 
-Status: V3-01 through V3-09 are implemented. V3-10 to V3-19 remain planned.
+Status: V3-01 through V3-10 are implemented. V3-11 to V3-19 remain planned.
 
 Run one block at a time with the user-level Kordrun plugin. The workflow starts from `origin/main`. Land the [specification](V3_SPEC.md) and this plan there first (V3-01), then review and merge each task's PR before starting any task that depends on it. Use `/kordrun:follow-up` for corrections to an existing task. Each prompt authorizes only its own V3 slice beyond the v2 baseline.
 
-**Approval before start.** Every task lists the proposals it needs under "Requires owner approval of". A task starts only after the owner has approved those proposals in the [decision log](DECISIONS.md); each prompt's first step checks this and stops to ask the owner if one is still pending. The headline decisions and the batch are in [V3_SPEC section 10](V3_SPEC.md#10-decisions-for-owner-review). The owner approved P-55, P-56, P-88 and P-89 on 2026-12-17 (V3-02), and P-57, P-58 (subject to its spike, which passed), P-60, P-61, P-62 and the PostgreSQL major of P-63 on 2026-12-17 (V3-03). The owner approved P-64, P-65, P-68 and P-73 on 2026-12-18. The owner approved P-66, P-67 and P-72 on 2026-12-19 (V3-05). The owner approved P-74, P-77, P-78, P-81, P-95 and P-96 on 2026-12-20 (V3-06). All other proposals and the rest of P-63 remain pending.
+**Approval before start.** Every task lists the proposals it needs under "Requires owner approval of". A task starts only after the owner has approved those proposals in the [decision log](DECISIONS.md); each prompt's first step checks this and stops to ask the owner if one is still pending. The headline decisions and the batch are in [V3_SPEC section 10](V3_SPEC.md#10-decisions-for-owner-review). The owner approved P-55, P-56, P-88 and P-89 on 2026-12-17 (V3-02), and P-57, P-58 (subject to its spike, which passed), P-60, P-61, P-62 and the PostgreSQL major of P-63 on 2026-12-17 (V3-03). The owner approved P-64, P-65, P-68 and P-73 on 2026-12-18. The owner approved P-66, P-67 and P-72 on 2026-12-19 (V3-05). The owner approved P-74, P-77, P-78, P-81, P-95 and P-96 on 2026-12-20 (V3-06). The owner approved P-87 on 2026-12-27 (V3-10, D-194). All other proposals and the rest of P-63 remain pending.
 
 **Task count.** There are 19 tasks, V3-01 to V3-19; V3-15 runs as two parts, V3-15a and V3-15b, each with its own prompt and PR.
 
@@ -188,7 +188,8 @@ Acceptance IDs are defined in [V3_SPEC section 9](V3_SPEC.md#9-acceptance-criter
 - **Scope.** Product flavors `everyday` and `dev` in `androidApp` only, an accounts flag, `INTERNET` only in the dev manifest, a backend URL per build, dependencies that add manifest components declared per flavor, and a merged-manifest check in `build`. The Kordrun Gradle commands and README build commands are updated for the flavor task names.
 - **Depends on.** [V3-01](#v3-01--architecture-and-specifications).
 - **Parallel with.** V3-02 to V3-09, V3-11.
-- **Requires owner approval of.** P-87.
+- **Requires owner approval of.** P-87. Approved 2026-12-27 (D-194).
+- **Implemented.** The `channel` flavors in `androidApp`, `BuildChannelConfig`, the Gradle property `dayflow.dev.backendUrl`, the "Dayflow Dev" name and DEV icon badge, and `checkMergedManifests` ([README](../README.md#build-channels)). Nothing reads the accounts flag or the URL yet.
 - **Acceptance.** [AC-MR](V3_SPEC.md#ac-mr-monorepo-and-ci): AC-MR1. [AC-DS](V3_SPEC.md#ac-ds-development-safety): AC-DS1, AC-DS3, AC-DS5.
 - **Verification.** Rule `gradle-config` (`android-build`). Both variants installed side by side on an emulator, the everyday data untouched. Required check: Android checks.
 
@@ -201,7 +202,7 @@ Acceptance IDs are defined in [V3_SPEC section 9](V3_SPEC.md#9-acceptance-criter
 - **Scope.** Room schema 15: `sort_key` on `categories`, `list_items`, `task_checklist_items` and `series_checklist_items`, backfilled from the current order; `position` removed with a table rebuild; repositories and UI move to the keys (one row written per move); backup export writes ranks as `position` and restore derives keys. Safe for the everyday build.
 - **Depends on.** [V3-01](#v3-01--architecture-and-specifications).
 - **Parallel with.** V3-02 to V3-10.
-- **Requires owner approval of.** P-78, P-87.
+- **Requires owner approval of.** P-78, P-87. P-87 was approved 2026-12-27 (D-194).
 - **Acceptance.** [AC-MG](V3_SPEC.md#ac-mg-migration-and-backup): AC-MG1, AC-MG7. [AC-SY](V3_SPEC.md#ac-sy-synchronization): AC-SY13 (local). [AC-DS](V3_SPEC.md#ac-ds-development-safety): AC-DS6.
 - **Verification.** Rules `storage` and `shared-ui`; 14 → 15 migration tests; an in-place device upgrade with populated data; the reorder device acceptance classes (`CategoryManagementAcceptanceTest`, `SubtaskReorderAcceptanceTest`) and the backup fixtures. Manual acceptance `android-ui`. Required check: Android checks.
 
@@ -214,7 +215,7 @@ Acceptance IDs are defined in [V3_SPEC section 9](V3_SPEC.md#9-acceptance-criter
 - **Scope.** Room schema 16: the sync tables, staging, the replace journal and the editor baseline table; capture triggers using only SQLite 3.18 features; the fail-closed transaction context; UUIDv5 IDs for generated occurrences and their items, with generation skipping any occurrence ID that has a pending delete entry in the outbox (P-94); `generated_through` captured with the `max` rule; tests banning REPLACE and UPSERT on synced tables and comparing the trigger set with the synced-table list. Row images (P-94): create triggers store the full captured-column image (NEW) and delete triggers the old image (OLD) in schema 16 image storage, in the writing transaction. Merge units (P-95): triggers capture each unit as one entry with `from` and `to` for every column of the unit. The replace journal holds the restore ID (which names the restore payload directory), the phase, `cutoff_tx_seq`, `payload_sha256`, `payload_size`, `upload_sha256`, `upload_size`, the nullable INTEGER `local_restore_id` and the device-local section fingerprints (P-93, amended in F002). Capture stays dormant until a binding starts (`migrating`).
 - **Depends on.** [V3-11](#v3-11--android-ordering-by-sort-keys).
 - **Parallel with.** V3-03 to V3-09.
-- **Requires owner approval of.** P-75, P-77, P-87, P-93, P-94, P-95.
+- **Requires owner approval of.** P-75, P-77, P-87, P-93, P-94, P-95. P-87 was approved 2026-12-27 (D-194).
 - **Acceptance.** [AC-SY](V3_SPEC.md#ac-sy-synchronization): AC-SY2, AC-SY9, AC-SY10 (local), AC-SY20, AC-SY22, AC-SY23, AC-SY24, AC-SY29, AC-SY30 (capture), AC-SY32 (local), AC-SY33 (capture). [AC-MG](V3_SPEC.md#ac-mg-migration-and-backup): AC-MG7, AC-MG10. [AC-DS](V3_SPEC.md#ac-ds-development-safety): AC-DS6.
 - **Verification.** Rule `storage`; 15 → 16 migration tests; an in-place device upgrade; the extended `WriteHelperGateTest` and `BackupInventoryTest`; trigger tests that a create stores its image and a delete its old image in the writing transaction, that a write rejected by the epoch leaves neither entry nor image, that a generated occurrence's image holds the values as generated, that generation skips an occurrence with a pending delete entry, and that a change to one column of a unit (for example only the planned time) is captured as the whole unit. Required check: Android checks.
 
@@ -227,7 +228,7 @@ Acceptance IDs are defined in [V3_SPEC section 9](V3_SPEC.md#9-acceptance-criter
 - **Scope.** Baselines for the task, goal, category, list and list-item editors; saves that write only changed merge units, each changed unit written whole (P-95); the checklist diff against the baseline item set; a local conflict prompt; a kept draft when its task was deleted elsewhere. Designed in the prototype first.
 - **Depends on.** [V3-12](#v3-12--android-sync-metadata-and-change-capture).
 - **Parallel with.** V3-04 to V3-09, V3-14.
-- **Requires owner approval of.** P-79 (revises how D-20 writes), P-87, P-95.
+- **Requires owner approval of.** P-79 (revises how D-20 writes), P-87, P-95. P-87 was approved 2026-12-27 (D-194).
 - **Acceptance.** [AC-SY](V3_SPEC.md#ac-sy-synchronization): AC-SY12, AC-SY33 (editor saves). [AC-DS](V3_SPEC.md#ac-ds-development-safety): AC-DS6.
 - **Verification.** Rules `storage` and `shared-ui`; the editor device acceptance classes; host tests that changing only the planned time writes the whole scheduling unit, that a unit changed in storage since the baseline asks, and that an unrelated field changed in storage does not; manual acceptance `android-ui`. Required check: Android checks.
 

@@ -12,12 +12,12 @@ V3-05 implements server authentication. The owner creates the OAuth clients. Cre
 
 | Environment | Application ID | Signing certificate |
 | --- | --- | --- |
-| Development | `app.dayflow.dev` | Owner debug certificate for the planned dev flavor. Check the variant report again at V3-10. |
+| Development | `app.dayflow.dev` | Owner debug certificate of the `dev` flavor (variant `devDebug` in the signing report). |
 | Everyday | `app.dayflow` | Current owner debug certificate for a debug APK. Register the actual release certificate if signing changes. Activation waits for V3-19. |
 
 ### Windows Command Prompt
 
-The current [Android application module](../apps/mobile/androidApp/build.gradle.kts) declares only `app.dayflow`, without a custom signing configuration or flavors. Keep a secure backup of the existing debug keystore before upgrades. Do not recreate it. Run on the machine that signed the installed build.
+The current [Android application module](../apps/mobile/androidApp/build.gradle.kts) declares the `everyday` (`app.dayflow`) and `dev` (`app.dayflow.dev`) flavors without a custom signing configuration, so both debug builds use the same debug certificate. Each application ID still needs its own Android client. Keep a secure backup of the existing debug keystore before upgrades. Do not recreate it. Run on the machine that signed the installed build.
 
 ```bat
 cd /d "%USERPROFILE%\Programming\Dayflow\apps\mobile"

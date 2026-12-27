@@ -50,6 +50,9 @@ import kotlinx.coroutines.launch
  * storage error is logged and observed again ([runReminderChecks]). The database opens there, not on the main thread.
  */
 class DayflowApplication : Application(), ReminderHost {
+    /** This build's channel, accounts flag and backend URL (V3-10). */
+    val buildChannelConfig: BuildChannelConfig by lazy { BuildChannelConfig.fromBuildConfig() }
+
     private val storage: DayflowStorage by lazy { createDayflowStorage(this) }
 
     val taskRepository: TaskRepository get() = storage.tasks
