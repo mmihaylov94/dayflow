@@ -176,10 +176,10 @@ You don't need to install JDK 21 separately. The build itself always runs on JDK
 Run these from `apps/mobile` in Command Prompt. In Git Bash, use `./gradlew`.
 
 ```bat
-gradlew.bat :androidApp:assembleEverydayDebug :androidApp:assembleDevDebug
-gradlew.bat build
-gradlew.bat :androidApp:checkMergedManifests
-gradlew.bat :composeApp:checkSharedSources
+.\gradlew.bat :androidApp:assembleEverydayDebug :androidApp:assembleDevDebug
+.\gradlew.bat build
+.\gradlew.bat :androidApp:checkMergedManifests
+.\gradlew.bat :composeApp:checkSharedSources
 ```
 
 `build` runs lint on both debug variants, assembles every variant, checks the merged manifests and the shared code, runs the host tests and compiles the device-test APK. The last two commands run one check on its own. Install and launch commands for each app are in [Commands for Windows Command Prompt](#commands-for-windows-command-prompt).
@@ -205,7 +205,7 @@ Release APKs are unsigned, because no release signing is configured. Both debug 
 
 **Backend URL.** Nothing connects to a backend yet: the accounts flag and the URL are build configuration for later v3 tasks, and both apps work offline. The default is `http://10.0.2.2:3000`, the development machine's port 3000 as an Android emulator reaches it. Set another absolute `http` or `https` URL, without credentials, with `-Pdayflow.dev.backendUrl=...` or a `dayflow.dev.backendUrl=...` line in `%USERPROFILE%\.gradle\gradle.properties` (not in the repository). An invalid URL fails dev builds only. Android blocks cleartext `http` by default; whether dev permits it is decided in V3-14.
 
-**Manifest check.** `checkMergedManifests` reads the final merged manifest of every variant, including what dependencies add. Everyday fails on `INTERNET`, on a changed application ID and on any permission, runnable component or startup initializer that differs from the approved baseline in `androidApp/build.gradle.kts`. For each component, the baseline also holds the exported state, permission and intent filters. Dev must have its own ID, name, version suffix and `INTERNET`, must keep the approved components, and must not declare names in the everyday namespace. The check runs in `build` and before an APK is packaged, so a violating APK is not produced.
+**Manifest check.** `checkMergedManifests` reads the final merged manifest of every variant, including what dependencies add. Everyday fails on `INTERNET`, on a changed application ID and on any permission, runnable component or startup initializer that differs from the approved baseline in `androidApp/build.gradle.kts`. For each component, the baseline also holds the exported state, permission and intent filters. Dev must have its own ID, name, version suffix and `INTERNET`, must keep the approved components and Android permissions, and must not declare names in the everyday namespace. The check runs in `build` and before an APK is packaged, so a violating APK is not produced.
 
 ### Commands for Windows Command Prompt
 
@@ -220,7 +220,7 @@ set "ANDROID_SERIAL=YOUR_SERIAL"
 **Everyday (Dayflow).** Before updating it, open Dayflow and [export a backup](#backing-up-and-restoring-your-data). The install replaces the app and keeps its data. If it fails with a signature error, stop: do not uninstall the app, because that deletes its data.
 
 ```bat
-gradlew.bat :androidApp:assembleEverydayDebug
+.\gradlew.bat :androidApp:assembleEverydayDebug
 adb -s %ANDROID_SERIAL% install -r androidApp\build\outputs\apk\everyday\debug\androidApp-everyday-debug.apk
 adb -s %ANDROID_SERIAL% shell am start -n app.dayflow/app.dayflow.MainActivity
 ```
@@ -228,7 +228,7 @@ adb -s %ANDROID_SERIAL% shell am start -n app.dayflow/app.dayflow.MainActivity
 **Dev (Dayflow Dev).** The launch component keeps the `app.dayflow` class name.
 
 ```bat
-gradlew.bat :androidApp:assembleDevDebug
+.\gradlew.bat :androidApp:assembleDevDebug
 adb -s %ANDROID_SERIAL% install -r androidApp\build\outputs\apk\dev\debug\androidApp-dev-debug.apk
 adb -s %ANDROID_SERIAL% shell am start -n app.dayflow.dev/app.dayflow.MainActivity
 ```
@@ -236,7 +236,7 @@ adb -s %ANDROID_SERIAL% shell am start -n app.dayflow.dev/app.dayflow.MainActivi
 **Both side by side.** This builds and installs both; the second command lists the two packages.
 
 ```bat
-gradlew.bat :androidApp:installEverydayDebug :androidApp:installDevDebug
+.\gradlew.bat :androidApp:installEverydayDebug :androidApp:installDevDebug
 adb -s %ANDROID_SERIAL% shell pm list packages app.dayflow
 ```
 
@@ -249,7 +249,7 @@ adb -s %ANDROID_SERIAL% uninstall app.dayflow.dev
 **Another dev backend URL.** Build with the property, then install dev as above.
 
 ```bat
-gradlew.bat :androidApp:assembleDevDebug -Pdayflow.dev.backendUrl=https://dev.example.com
+.\gradlew.bat :androidApp:assembleDevDebug -Pdayflow.dev.backendUrl=https://dev.example.com
 ```
 
 APKs left in `androidApp\build\outputs\apk\debug` are from before the build channels; do not install them.
