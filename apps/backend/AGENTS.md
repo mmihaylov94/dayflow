@@ -96,9 +96,40 @@ Two explicit modes run one suite, `defineDatabaseSuite` in `test/integration/sui
 - A template and a noise account are seeded with set-based SQL; every run clones the template into a fresh account and deletes it afterwards. The ladder is breadth-first, with 1 warm-up and `DAYFLOW_BENCH_RUNS` measured runs per size; a workload stops climbing after a failed warm-up or a run over 25 s. After any 503 or client abort (90 s) it checks that nothing was committed. Then 2, 3 and 4 concurrent pushes, W3 and W7, at N_max.
 - Output: `bench-<run id>.json` and `.md` in `DAYFLOW_BENCH_OUT`, else `dist-test/bench` (which `pnpm run test` wipes). Neither is tracked.
 - Settings: `DAYFLOW_BENCH_MAX_MINUTES` (90), `DAYFLOW_BENCH_RUNS` (5), `DAYFLOW_BENCH_SIZES` (`100,500,1000,2500,5000,10000`), `DAYFLOW_BENCH_MAX_SIZE` (no limit), `DAYFLOW_BENCH_WORKLOADS` (W1 to W11; the row-heavy W12, one title edit on each of `size` tasks with 1,000 checklist items, and W13, 10 chained edits on each of `size`/10 tasks with 10,000 items, run only when named, and never in the smoke), `DAYFLOW_BENCH_ITEMS` (checklist items per task of W12 and W13, 1 to 100000; defaults 1,000 and 10,000), `DAYFLOW_BENCH_CONCURRENCY` (1; 0 skips the concurrency run), `DAYFLOW_BENCH_VIA` (`direct`: timed runs direct plus one proxied run per workload and size for the counts; `proxy`; `both`), `DAYFLOW_BENCH_LATENCY` (200 `SELECT 1` per latency probe; 0 skips it), `DAYFLOW_BENCH_SUBXACT` (`0,64,500`, the subtransaction probe; `none` skips it), `DAYFLOW_BENCH_CONTROL` (`W2:50`, a control push before every workload that makes machine noise visible; `none` skips it), `DAYFLOW_BENCH_ANALYZE` (on; `0` keeps the planner statistics stale after an account is prepared, the stale-statistics case), `DAYFLOW_BENCH_STATEMENTS` (off; `1` times every statement shape in the proxy, SQL text only, and reports the top shapes by server time), `DAYFLOW_BENCH_EXPLAIN` (off; `1` also runs EXPLAIN (ANALYZE, BUFFERS) on the costliest data statements in rolled-back transactions, with literals redacted; implies `DAYFLOW_BENCH_STATEMENTS`).
-- Run it on a quiet machine: timings under load are not comparable (the control push shows it). The limits were measured on the owner's laptop; measure again on the EC2 deployment (D-182). Timing never becomes a CI assertion; both integration modes run only the deterministic smoke (`test/integration/sync-bench-smoke.ts`).
+- Run it on a quiet machine: timings under load are not comparable (the control push shows it). The limits were measured on the owner's laptop and are kept. Do not run the benchmark: the owner ended benchmarking and tuning, including the planned repeat on EC2 (D-204). This section documents how the recorded numbers were made. Timing never becomes a CI assertion; both integration modes run only the deterministic smoke (`test/integration/sync-bench-smoke.ts`).
 
 **After-image check (test-only).** Push applies each kept savepoint's after-images to its batch state instead of re-reading the rows. `testConfig()` sets `syncCheckAfterImages`, so every test app re-reads each written entry and fails the push if it differs from the after-image (the error names entity, ID and field names, never values). Production never enables it and the benchmark turns it off.
+
+## Live backend for the emulator sign-in check
+
+`node scripts/integration.ts external --suite live [--minutes <1-14>]` in `apps/backend` (or `pnpm run live:emulator`) starts the real application for a manual check of the Android dev build (V3-14). It is test-only: `test/live/` is not part of the production build, and the application has no route or setting that leads to it.
+
+- **Database.** It uses the external integration lifecycle (`test/support/external-run.ts`) unchanged: the same URL, identity and separation checks, the shared lock, one run schema in `dayflow_test`, and the guarded drop at the end. It has no option for a target. It waits 60 s for the lock and then gives up; never run it beside an integration run or the benchmark, which would wait for it.
+- **Ports.** The application listens on `127.0.0.1:3000` only (the emulator reaches it as `http://10.0.2.2:3000`), the control server on `127.0.0.1:3001` only. A taken port ends the run with a message before the database is contacted.
+- **Doubles.** Mail is captured, never sent. Google ID tokens are signed and verified with a key made for the run. Only the personas can register: `user1` to `user8` (Google asks for a mailbox code), `workspace` (Google signs in directly) and `unverified` (refused by Google sign-in), all `<name>@example.invalid`. `uninvited` is not on the allow-list. The code limits apply (5 per hour and address), so change persona when one is used up; a new run starts empty.
+- **Codes.** The latest code per address is in `.dayflow/live/codes.json` (git-ignored, deleted at the end; a killed run leaves it until the next live run). The log on stdout is the normal access log, without codes, tokens, passwords or connection details.
+- **Stopping.** Ctrl+C, or create `.dayflow/live/stop`, or wait for the limit: 14 minutes from the start, less with `--minutes`. Wait for "Cleanup finished". If cleanup takes more than 50 s after the limit, the process ends and the next integration or live run drops the schema, as after a crash. In an unattended shell use the stop file; killing the process skips the cleanup.
+
+Control routes (JSON; errors are `{"error": "..."}`). Send POST bodies as `application/json`. `installationId` and `purpose` (`verification`, `reset`, `deletion`) are optional; without them the action covers every session or code of the address. A request that changes nothing is 404.
+
+| Route | Body or query | Effect |
+| --- | --- | --- |
+| `GET /status` | | Seconds left and the personas. |
+| `GET /codes/latest` | `?email=` | The latest message: `purpose`, `code` (null for a lock notice), `sentAt`. |
+| `POST /google/token` | `persona`, `nonce` | An ID token for a nonce from `POST /v1/auth/google/nonce`. |
+| `POST /sessions/expire` | `email`, `installationId` | Sets the session's expiry into the past (401 `session_revoked`). |
+| `POST /sessions/revoke` | `email`, `installationId` | Deletes the session (401 `session_revoked`). |
+| `POST /deletion/schedule` | `email` | Starts the 30-day deletion (401 `account_deleted`; the next sign-in is 202 with a cancellation token). |
+| `POST /codes/age` | `email`, `purpose` | Makes the current code expired (400 `invalid_code`). |
+
+```bash
+curl -s "http://127.0.0.1:3001/codes/latest?email=user1@example.invalid"
+curl -s -H "Content-Type: application/json" -d '{"persona":"user2","nonce":"<nonce>"}' http://127.0.0.1:3001/google/token
+curl -s -H "Content-Type: application/json" -d '{"email":"user1@example.invalid"}' http://127.0.0.1:3001/sessions/expire
+touch .dayflow/live/stop
+```
+
+The parts that need no database are tested in `test/unit/live-backend.test.ts`.
 
 ## Databases
 
@@ -135,7 +166,7 @@ A nonzero first count after the migration means it did not run as committed; inv
 
 **V3-09.** `20261223120000_migration_upload` adds `migration_uploads` and `migration_upload_chunks` (expand only, no change to existing tables, no backfill). Apply it after `20261220120000_sync_push` with the procedure below (`db:status`, `db:migrate` twice, `db:status`, `db:check`), then confirm read-only that `_prisma_migrations` lists it as finished and both tables exist and are empty. **Staging cleanup operations.** The job runs inside the backend: first 15 minutes after start, then every `MIGRATION_CLEANUP_INTERVAL_MINUTES` after the previous run ended (0 disables it). Per account, one transaction under the account lock with a 1 s lock wait (a busy account is skipped until the next run) marks open sessions past their 7-day expiry `expired` and deletes their chunks, and deletes ended sessions older than `SYNC_RETENTION_DAYS`, except committed `replace` sessions, which keep answering for their restore ID indefinitely. Logs carry counts and the error class only. ANALYZE after large commits relies on the application role owning the planner tables (D-169).
 
-**Persistent development deployment is deferred (D-182).** The owner deferred deploying to a persistent development database until the backend and PostgreSQL run together in Docker containers on EC2. Until then never reset the persistent `dayflow` database and never apply an unmerged migration to it; verification uses only the disposable `dayflow_test` database. The post-merge procedures in this section, including the V3-07 checks above, are for that deployment.
+**Persistent development deployment is deferred (D-182).** The owner deferred deploying to a persistent development database until the backend and PostgreSQL run together in Docker containers on EC2, which is now the private staging environment of the release stage (D-202, D-203). Until then never reset the persistent `dayflow` database and never apply an unmerged migration to it; verification uses only the disposable `dayflow_test` database. The post-merge procedures in this section, including the V3-07 checks above, are for that deployment.
 
 **Development database after a migration merges** (Kordrun manual acceptance `dev-database-after-merge`). Never apply a migration from a task branch: before the merge, the evidence is the `dayflow_test` integration runs. After the merge, from the main checkout in Command Prompt:
 

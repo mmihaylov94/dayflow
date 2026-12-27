@@ -22,6 +22,9 @@ sealed interface CategoryWriteResult {
 
     /** No category has the id (rename, move); nothing written. */
     data object NotFound : CategoryWriteResult
+
+    /** Another writer changed the same [units] as this edit; nothing written. [mine] and [stored] show both values. */
+    data class Conflicts(val units: List<UnitConflict>, val mine: Category, val stored: Category) : CategoryWriteResult
 }
 
 /**

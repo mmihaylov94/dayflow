@@ -53,6 +53,16 @@ class EditorScopeTest {
     private fun choice(edited: EditorFields, occurrence: Occurrence? = occurrence()) =
         saveScopeChoice(occurrence, initial, edited)
 
+    // D022-2: a confirmed repeat kept over the stored one
+
+    @Test
+    fun aKeptRepeatAnswerLeavesOnlyThisAndFollowingWhereBothWereOffered() {
+        val renamed = initial.copy(title = "Other")
+        assertEquals(ScopeChoice.BOTH, saveScopeChoice(occurrence(), initial, renamed))
+        assertEquals(ScopeChoice.FOLLOWING_ONLY, saveScopeChoice(occurrence(), initial, renamed, replacesRepeat = true))
+        assertEquals(ScopeChoice.NONE, saveScopeChoice(occurrence(), initial, initial, replacesRepeat = true), "confirmed before: not asked twice")
+    }
+
     // saveScopeChoice: NONE
 
     @Test

@@ -763,8 +763,8 @@ class TaskChecklistRepositoryTest {
         val survivor = checklistTask("Milk", title = "Survivor")
         val doomed = checklistTask("Bread", title = "Doomed")
         harness.database.rawExecute(
-            "INSERT INTO task_checklist_items (id, task_id, title, position, checked_at, checked_by_completion, source_list_id, source_item_id, created_at, updated_at) " +
-                "VALUES ('orphan-1', 'ghost-task', 'Orphan', 0, NULL, 0, NULL, NULL, 1, 1)",
+            "INSERT INTO task_checklist_items (id, task_id, title, sort_key, checked_at, checked_by_completion, source_list_id, source_item_id, created_at, updated_at) " +
+                "VALUES ('orphan-1', 'ghost-task', 'Orphan', 'V', NULL, 0, NULL, NULL, 1, 1)",
         )
         assertEquals(listOf("orphan-1"), harness.database.orphanedChecklistItems())
 

@@ -2,7 +2,6 @@ package app.dayflow.data
 
 import app.dayflow.testing.TestCategories
 import androidx.room.useReaderConnection
-import androidx.room.useWriterConnection
 import app.dayflow.task.Category
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItem
@@ -48,11 +47,6 @@ internal suspend fun DayflowDatabase.rawRows(sql: String): List<List<String?>> =
             }
         }
     }
-}
-
-/** Runs one statement that returns no rows, such as a trigger definition. */
-internal suspend fun DayflowDatabase.rawExecute(sql: String) {
-    useWriterConnection { connection -> connection.usePrepared(sql) { it.step() } }
 }
 
 /** Every stored task keyed by id. */
@@ -203,7 +197,7 @@ internal data class RawChecklistItem(
 
 /** Every stored task checklist item, ordered by task then position. */
 internal suspend fun DayflowDatabase.rawChecklistItems(): List<RawChecklistItem> = rawRows(
-    "SELECT id, task_id, title, position, checked_at, checked_by_completion, source_list_id, source_item_id " +
+    "SELECT id, task_id, title, ${positionSql("task_checklist_items")}, checked_at, checked_by_completion, source_list_id, source_item_id " +
         "FROM task_checklist_items ORDER BY task_id, position, id",
 ).map {
     RawChecklistItem(it[0]!!, it[1]!!, it[2]!!, it[3]!!.toInt(), it[4]?.toLong(), it[5] == "1", it[6], it[7])
@@ -217,7 +211,7 @@ internal suspend fun DayflowDatabase.rawItemTitles(task: TaskId): List<String> =
 internal data class RawSeriesItem(val seriesId: String, val title: String, val position: Int, val sourceListId: String?, val sourceItemId: String?)
 
 internal suspend fun DayflowDatabase.rawSeriesChecklistItems(): List<RawSeriesItem> = rawRows(
-    "SELECT series_id, title, position, source_list_id, source_item_id FROM series_checklist_items ORDER BY series_id, position, id",
+    "SELECT series_id, title, ${positionSql("series_checklist_items")}, source_list_id, source_item_id FROM series_checklist_items ORDER BY series_id, position, id",
 ).map { RawSeriesItem(it[0]!!, it[1]!!, it[2]!!.toInt(), it[3], it[4]) }
 
 /** Stored `content_mode` of every task and series, keyed by id. */

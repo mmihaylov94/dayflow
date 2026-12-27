@@ -377,10 +377,44 @@ class CategoryDeleteReassignTest {
         assertEquals(0, database.count("collapsed_categories"))
     }
 
+    private suspend fun storeBaseline(fields: String) = database.rawExecute(
+        "INSERT OR REPLACE INTO editor_draft_baseline (id, target_task_id, field_values, items) VALUES (1, 't', '$fields', '[\"fitness\"]')",
+    )
+
+    private suspend fun baseline() = database.rawRows("SELECT field_values, items FROM editor_draft_baseline").single()
+
+    /** C-11: the values an open editor started from follow the task's own category, so the delete is no foreign edit. */
+    @Test
+    fun aDeleteMovesTheCategoryOfTheDraftBaseline() = runTest {
+        storeBaseline("""{"title":"fitness","category_id":"fitness","notes":null,"due_date":"2026-12-08"}""")
+        assertIs<DeleteCategoryResult.CategoryDeleted>(categories.deleteCategoryAsShown(events, random))
+        assertEquals("""{"title":"fitness","category_id":"fitness","notes":null,"due_date":"2026-12-08"}""", baseline()[0], "another category")
+
+        assertIs<DeleteCategoryResult.CategoryDeleted>(categories.deleteCategoryAsShown(fitness, random))
+        assertEquals("""{"title":"fitness","category_id":"random","notes":null,"due_date":"2026-12-08"}""", baseline()[0])
+        assertEquals("""["fitness"]""", baseline()[1], "only the category field moves")
+    }
+
+    @Test
+    fun anUnreadableBaselineStaysAndNeverBlocksADelete() = runTest {
+        listOf("not json", "[1]", """{"category_id":{"id":"fitness"}}""", """{"category_id":null}""", "{}").forEach { fields ->
+            storeBaseline(fields)
+            val name = CategoryId("c")
+            categories.createCategory(name, "C", app.dayflow.task.CategoryIcon.LABEL, app.dayflow.task.CategoryColor.TEAL)
+            assertIs<DeleteCategoryResult.CategoryDeleted>(categories.deleteCategoryAsShown(name, random))
+            assertEquals(fields, baseline()[0])
+        }
+        storeBaseline("not json")
+        assertIs<DeleteCategoryResult.CategoryDeleted>(categories.deleteCategoryAsShown(fitness, random))
+        assertEquals("not json", baseline()[0])
+    }
+
     @Test
     fun aFailureInsideTheDeleteRollsEverythingBack() = runTest {
         val tasks = populate()
         RoomEditorDraftStore(database).save(editDraft(tasks.getValue("weekly")))
+        // After the draft: its save replaces the baseline (V3-13).
+        storeBaseline("""{"category_id":"fitness"}""")
         RoomPlannerPreferences(database).setCategoryCollapsed(fitness, true)
         val before = dumpAll()
         val categoriesBefore = database.rawRows("SELECT * FROM categories ORDER BY id")
@@ -394,21 +428,35 @@ class CategoryDeleteReassignTest {
         assertEquals(before, dumpAll(), "the reassignments before the failing delete were rolled back")
         assertEquals(categoriesBefore, database.rawRows("SELECT * FROM categories ORDER BY id"))
         assertEquals(collapsedBefore, database.rawRows("SELECT * FROM collapsed_categories"))
+        assertEquals("""{"category_id":"fitness"}""", baseline()[0])
     }
 
     @Test
-    fun aFailureWhileRenumberingRollsEverythingBackToo() = runTest {
+    fun aFailureAfterTheCategoryRowIsDeletedRollsEverythingBackToo() = runTest {
         populate()
         val before = dumpAll()
         val categoriesBefore = database.rawRows("SELECT * FROM categories ORDER BY id")
         database.rawExecute(
-            "CREATE TRIGGER fail_position BEFORE UPDATE OF position ON categories BEGIN SELECT RAISE(ABORT, 'forced failure'); END",
+            "CREATE TRIGGER fail_after_delete AFTER DELETE ON categories BEGIN SELECT RAISE(ABORT, 'forced failure'); END",
         )
 
         assertFails { categories.deleteCategoryAsShown(fitness, random) }
 
         assertEquals(before, dumpAll())
         assertEquals(categoriesBefore, database.rawRows("SELECT * FROM categories ORDER BY id"))
+    }
+
+    /** Schema 15: a delete renumbers nothing, so an update of any other category would abort it here. */
+    @Test
+    fun aDeleteWritesNoOtherCategory() = runTest {
+        val others = database.rawRows("SELECT * FROM categories WHERE id != 'shopping' ORDER BY id")
+        database.rawExecute(
+            "CREATE TRIGGER no_update BEFORE UPDATE ON categories BEGIN SELECT RAISE(ABORT, 'a category was updated'); END",
+        )
+
+        assertIs<DeleteCategoryResult.CategoryDeleted>(categories.deleteCategoryAsShown(CategoryId("shopping"), null))
+
+        assertEquals(others, database.rawRows("SELECT * FROM categories ORDER BY id"))
     }
 
     @Test

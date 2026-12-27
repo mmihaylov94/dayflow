@@ -156,8 +156,8 @@ small.catmeta{display:flex;min-width:0;white-space:nowrap}.catmeta .metacat{min-
 .spinner{width:20px;height:20px;flex:none;border:2.5px solid #e3d3dc;border-top-color:var(--primary);border-radius:50%;animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spinner{animation-duration:2.4s}}
-/* Post-v2 smoke fixes (2026-12-15), designed here before Compose (D-59). The prototype draws the light theme only; the
-   dark values of every new color are listed next to the light ones in `categoryColors` and `priorityColors` below.
+/* Post-v2 smoke fixes (2026-12-15), designed here before Compose (D-59). The dark values of every
+   new color are listed next to the light ones in `categoryColors` and `priorityColors` below.
    - Priority glyphs: an 18 px marker after the title, top-aligned with its first line, 6 px from the title. Medium draws
      nothing and leaves no gap. The title shrinks first, so the marker stays visible on long and wrapped titles. */
 .titleline{display:flex;align-items:flex-start;min-width:0}.titleline .titletext{min-width:0}
@@ -178,8 +178,46 @@ small.catmeta{display:flex;min-width:0;white-space:nowrap}.catmeta .metacat{min-
 .catselect{display:flex;align-items:center;gap:10px}.catselect select{flex:1}
 /* - Task editor and Edit goal: a trash action at the top right of the plum header (48 px target, light red). */
 .topdelete{color:#FFB4AB;margin-left:auto}.top .topdelete:hover{background:#ffffff1a}.topdelete:disabled{color:#ffb4ab80}
+/* V3 development run 1 (V3-13 and V3-14), designed here before Compose (P-92). Both themes are drawn: the light values are
+   the ones above, the dark ones are the app's (DESIGN.md, "Color, type and dimensions"). */
+.simbox{display:grid;gap:10px;margin-top:-14px;padding-top:16px;border-top:1px solid #e5dfdf}.simbox h2{font-size:14px;font-weight:650}
+.simbox label{display:grid;gap:3px;font-size:13px;color:var(--muted);min-width:0}.simbox select{width:100%;min-height:36px;padding:4px 6px;border:1px solid var(--outline);border-radius:8px;background:#fff;color:var(--ink);font-size:14px}
+.simgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.simbox p{margin:0;font-size:13px;min-height:19px}
+/* The preview controls scroll inside the rail, so a short window never pushes the phone down. */
+@media(min-width:681px){.rail{position:sticky;top:0;height:100svh;overflow-y:auto}.rail>*{flex:none}}
+/* The account pages and the Profile account card (dev build only) reuse the Backup page's steps and cards. */
+.auth-page{gap:14px}.auth-page>p{font-size:15px}.auth-page .pill,.account-card .pill{flex:none;width:100%}
+.auth-page .backup-status.fail>svg,.account-card .backup-status.fail>svg{color:var(--error)}.auth-page [tabindex="-1"]:focus,.account-card [tabindex="-1"]:focus{outline:none}
+.auth-or{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:14px}.auth-or:before,.auth-or:after{content:"";flex:1;border-top:1px solid var(--rule)}
+.auth-page .field{margin:0}.auth-page .field input{min-height:48px}.auth-page .field input[aria-invalid=true]{border:2px solid var(--error);padding:9px 11px}
+.passfield{position:relative;display:block}.passfield input{padding-right:56px!important}.passfield .iconbtn{position:absolute;right:2px;top:0;color:var(--muted)}
+.fielderror{display:flex;align-items:flex-start;gap:6px;color:var(--error);font-size:14px;font-weight:400}.fielderror svg{width:18px;height:18px;margin-top:1px}
+.fieldhelp{font-size:13px;font-weight:400}.codeinput{font-size:22px!important;letter-spacing:.3em;font-variant-numeric:tabular-nums}
+.auth-links{display:flex;flex-wrap:wrap;gap:0 20px}.auth-links .textbtn{text-align:left}
+.account-card{display:grid;gap:8px;overflow-wrap:anywhere}.account-card h4{margin:0;color:var(--muted);font-size:13px;font-weight:600}.account-card strong{font-size:16px;font-weight:650}
+.backup-card.account-card p+p{margin-top:0}.account-card .backup-status{margin:0;background:var(--paper)}
+/* The editor conflict prompt: one group per changed unit, two native radio choices with their values. */
+.unit{min-width:0;margin:0 0 12px;padding:4px 14px 2px;border:1px solid var(--rule);border-radius:12px}.unit legend{padding:0 6px;margin-left:-6px;font-size:14px;font-weight:650}
+.unit .radiorow{align-items:flex-start;padding:10px 0}.unit .radiorow:last-of-type{border-bottom:0}.unit .radiorow input{margin:2px 0 0}
+.unit .radiorow>span{min-width:0;flex:1}.unit .choicename{display:block;font-size:13px;color:var(--muted)}
+.unitvalue{display:block;white-space:pre-wrap;overflow-wrap:anywhere}.unitvalue svg{width:18px;height:18px;margin:-3px 6px 0 0}.unitvalue.long{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.unit .textbtn{min-height:48px}.unit .again{font-size:13px;margin:4px 0 0}.sheet .chosen{margin:0;font-size:14px}
+/* Dark preview. Only the phone changes; everything is scoped to the theme, so the light drawing above is untouched. */
+.device[data-theme=dark]{--damson:#412838;--primary:#eeb7d3;--ink:#f8eef3;--muted:#d3c3cd;--rule:#443a41;--outline:#a698a1;--tint:#2b242a;--paper:#201c20;--error:#ffb4ab;--prio-high:#ffb95c;--prio-low:#9fc5ff;color-scheme:dark}
+.device[data-theme=dark] :where(.surface,.tabs,.footer,.sysnav,.pill,.sheet,.subinput,.choice button,.days button,.field input,.field select,.field textarea,.plaininput,#quick-title){background:var(--paper)}
+.device[data-theme=dark] :is(.primary,.fab,.tick.on,.choice [aria-pressed=true],.days [aria-pressed=true],.calendar button[aria-pressed=true],.week-option[aria-pressed=true],.linkbar .badge){background:var(--primary);color:#401b31}.device[data-theme=dark] .pill.primary:disabled{background:#51434c;border-color:#51434c;color:#a698a1}
+.device[data-theme=dark] .week-option[aria-pressed=true] .week-number{border-color:#401b3160}
+.device[data-theme=dark] :is(.segments,.linkbar .searchfield,.meter,.subinput:last-child,.subinput:focus,#rows .subrow:has([data-sub=""])){background:#352d33}.device[data-theme=dark] #rows .subinput{background:transparent}
+.device[data-theme=dark] .segments [aria-pressed=true]{background:#51434c}.device[data-theme=dark] .meter i{background:var(--primary)}
+.device[data-theme=dark] :is(.tabs,.backup-card,.profile-card){border-color:var(--rule)}.device[data-theme=dark] :is(.profile-row,.goalcard){border-color:#5d5058}
+.device[data-theme=dark] :where(.profile-row,.menurow,button):disabled{color:#978a92}.device[data-theme=dark] .profile-row:disabled{background:#262126;border-color:var(--rule)}
+.device[data-theme=dark] :is(.backup-card.warn,.backup-status.fail){background:#3a2427;border-color:#74474b}
+.device[data-theme=dark] :is(.chip[aria-pressed=true],.iconopt[aria-checked=true]){background:#51434c;border-color:#51434c;color:var(--ink)}
+.device[data-theme=dark] :is(#rows .subrow.lifted,.catrow.lifted){background:#413a3e}.device[data-theme=dark] #rows .subrow.lifted .subhandle{background:#574a52}
+.device[data-theme=dark] .swatch .dot{color:#201c20}.device[data-theme=dark] .topdelete{color:#ffb4ab}.device[data-theme=dark] .overlay:not(.menuscrim){background:#0009}
+.device[data-theme=dark] .searchhead .badge{color:#412838}.device[data-theme=dark] .popmenu{background:#2b242a}.device[data-theme=dark] .popitem:enabled:hover,.device[data-theme=dark] .popitem:focus-visible{background:#3a3138}
 </style></head>
-<body><main class="workspace"><aside class="rail"><div class="brand"><svg viewBox="0 0 160 160" aria-hidden="true"><rect width="160" height="160" fill="#553249"/><path transform="translate(80 80)" d="M-42,-21 H42 M-42,0 H7 M-42,21 H-15 M9,13 L19,23 L42,-2" fill="none" stroke="#f8eef3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>Dayflow</div><div><h1>Task flows</h1><p id="guide"></p></div><nav class="screenlinks" aria-label="Prototype starting screens" id="shortcuts"></nav><button class="reset" data-act="reset"></button><label class="simfail"><input type="checkbox" id="sim-goal-fail">Fail the next goal save</label><button type="button" class="simbtn" id="sim-recreate" data-act="sim-recreate" hidden>Recreate the activity</button></aside>
+<body><main class="workspace"><aside class="rail"><div class="brand"><svg viewBox="0 0 160 160" aria-hidden="true"><rect width="160" height="160" fill="#553249"/><path transform="translate(80 80)" d="M-42,-21 H42 M-42,0 H7 M-42,21 H-15 M9,13 L19,23 L42,-2" fill="none" stroke="#f8eef3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>Dayflow</div><div><h1>Task flows</h1><p id="guide"></p></div><nav class="screenlinks" aria-label="Prototype starting screens" id="shortcuts"></nav><button class="reset" data-act="reset"></button><label class="simfail"><input type="checkbox" id="sim-goal-fail">Fail the next goal save</label><button type="button" class="simbtn" id="sim-recreate" data-act="sim-recreate" hidden>Recreate the activity</button><section class="simbox" aria-labelledby="sim-title"><h2 id="sim-title">Preview controls</h2><div class="simgrid"><label>Build<select id="sim-build"><option value="everyday">Everyday</option><option value="dev">Dev</option></select></label><label>Theme<select id="sim-theme"><option value="light">Light</option><option value="dark">Dark</option></select></label></div><label>Open a state<select id="sim-state"></select></label><label id="sim-other-row">Another device<select id="sim-other"></select></label><label id="sim-answer-row">Next server answer<select id="sim-answer"></select></label><p id="sim-note" role="status"></p></section></aside>
 <section class="stage" aria-label="Interactive Android preview"><div class="device" id="device"><div class="status" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 44 14"><path d="M1 3Q7 -1 13 3L7 11Z M16 11L26 2V11Z M33 3h8v9h-8z M35 1h4v2h-4z"/></svg></div><header class="top" id="top"></header><div class="surface" id="surface"><div class="body" id="body"></div><div class="bottom-controls"><div id="feedback" role="status" hidden></div><div id="actions"></div></div></div><div class="sysnav" aria-hidden="true"></div><div id="modal"></div><span class="sr" id="announce" aria-live="polite"></span></div></section></main>
 <script>
 'use strict';
@@ -229,7 +267,7 @@ const categoryColors=[['plum','Plum','#673952','#EEB7D3'],['blue','Blue','#2F5EA
 const priorityColors={high:['#8F4E00','#FFB95C'],low:['#2D5FA6','#9FC5FF']};
 const DEFAULT_COLOR='plum';
 const knownColor=key=>categoryColors.find(([k])=>k===key);
-const colorHex=key=>(knownColor(key)||knownColor(DEFAULT_COLOR))[2];
+const colorHex=key=>(knownColor(key)||knownColor(DEFAULT_COLOR))[darkTheme()?3:2];
 const UNKNOWN_CATEGORY='Unknown category', CATEGORY_MAX=40;
 // The app seeds the first six (AC-CS2), all Plum. The seventh, long-named entry is a prototype-only sample for the
 // long-name check; it is Teal so a non-default tint shows without editing anything.
@@ -507,6 +545,7 @@ const currentTask=()=>db.tasks.find(t=>t.id===active);
 const announce=s=>{$('announce').textContent=s};
 function draftCache(){if(draft)write(draftKey,{draft,editingId,before,editingFrom,origin,tab,week,more,listId,removedSubtasks,conversion})}
 function begin(t=null,cat=null,openMore=false){
+  resetMerge();
   removedSubtasks=[];conversion=null;
   editingFrom=page;
   editingId=t?.id||null;
@@ -539,12 +578,13 @@ function convertSubtask(id){
   const f=baseTask(uid(),sub.title,t.cat,t.week);f.priority=t.priority||'medium';
   beginPrefilled(f,{itemId:sub.id,parentTaskId:t.id});
 }
-function endDraft(){draft=null;editingId=null;removedSubtasks=[];conversion=null;before='';write(draftKey,null)}
+function endDraft(){resetMerge();draft=null;editingId=null;removedSubtasks=[];conversion=null;before='';write(draftKey,null)}
 function cancelEdit(){
   if(JSON.stringify(draft)!==before){openModal({type:'discard'});return}
   discard();
 }
-function discard(){const dest=editingFrom;endDraft();show(dest)}
+// The details page of a task that is gone has nothing to show, so its editor closes to where the details came from.
+function discard(){const dest=editingFrom==='detail'&&!taskById(active)?(origin==='detail'?'weekly':origin):editingFrom;endDraft();show(dest)}
 function show(p){
   page=p;modal=null;error='';errorAt='';toast=null;
   if(p==='weekly'||p==='inbox'){tab=p;origin=p;if(p==='weekly')ensureWeek(week)}
@@ -553,6 +593,8 @@ function show(p){
   // Any page change closes the Goals link sheet, which resets its search; leaving the goal form drops it.
   resetLinkSearch();
   if(p!=='goalform')goalForm=null;
+  // Leaving the account pages drops the password, the code and any request in flight.
+  if(!authTitles[p])resetAuth();
   render();
   if(p==='search')($('body').querySelector('[data-act="open"][data-id="'+CSS.escape(active||'')+'"]')||$('search-input'))?.focus({preventScroll:true});
 }
@@ -577,6 +619,7 @@ function closePage(){
   if(page==='goal'){show('goals');return}
   if(page==='goalform'){closeGoalForm();return}
   if(page==='backup'){backupBack();return}
+  if(authTitles[page]){authBack();return}
   if(['lists','history','review','goals'].includes(page)){show('profile');return}
   if(page==='profile'){show(tab);return}
   if(page==='inbox')show('weekly');
@@ -639,7 +682,9 @@ function checkItem(id){
   announce(i.title+(i.checked?' checked':' unchecked')+(was!==done?(done?'. Task completed':'. Task reopened'):''));
 }
 function commit(confirmed=false,scope=null){
-  const t=clone(draft);t.title=t.title.trim();t.items=t.items.filter(i=>i.title.trim()).map(i=>({...i,title:i.title.trim()}));
+  // V3-13: the edited task was deleted elsewhere. Its draft is kept and the user decides.
+  if(draftOrphaned()){askKeptDraft();return}
+  let t=clone(draft);t.title=t.title.trim();t.items=t.items.filter(i=>i.title.trim()).map(i=>({...i,title:i.title.trim()}));
   if(!t.due)t.time='';
   if(t.repeat==='None')t.end={kind:'never'};
   const stored=taskById(editingId);
@@ -660,6 +705,12 @@ function commit(confirmed=false,scope=null){
   else if(!invalid&&t.repeat!=='None'&&t.due&&t.reminder&&Math.abs(offsetDays(t.due,t.reminder.slice(0,10)))>6){invalid='reminder';error='Choose a reminder within six days of the planned day.'}
   if(invalid){if(!['title','cat'].includes(invalid))more=true;render();$(invalid)?.focus();return}
   if(t.end.kind==='count')t.end.count=String(Number(t.end.count));
+  // V3-13: save only what changed here; a unit also changed elsewhere asks first. Checked again on every Save.
+  if(editingId){
+    const merged=mergeTask(t);
+    if(merged.units.length){askConflicts('task',merged.units,{rule:merged.rule,confirmed,scope});return}
+    t=merged.value;
+  }
   if(!confirmed && ((t.mode==='notes'&&t.items.length)||(t.mode==='subtasks'&&t.notes.trim()))){openModal({type:'switch'});return}
   if(t.mode==='notes')t.items=[];else t.notes='';
   // v2 (D-91, Q1 default): saving open subtasks into a completed task keeps it completed with those items open.
@@ -965,7 +1016,7 @@ function profile() {
   const card = '<header class="profile-card">'+avatar+'<h3>Mihail Mihaylov</h3></header>';
   const rows = profileEntries.map(entry=>profileRow(...entry)).join('');
   const logout = profileRow('Log out','M10 4H4v16h6M9 12h12m-5-5 5 5-5 5');
-  return '<div class="profile-page">'+card+'<nav class="profile-links" aria-label="Profile options">'+rows+'</nav><div class="profile-logout">'+logout+'</div></div>';
+  return '<div class="profile-page">'+card+(isDev()?accountCard():'')+'<nav class="profile-links" aria-label="Profile options">'+rows+'</nav><div class="profile-logout">'+logout+'</div></div>';
 }
 function section(title,count){return '<div class="duehead"><strong class="sectiontitle">'+esc(title)+'</strong><span class="count">'+count+'</span></div>'}
 function empty(text){return '<p class="empty">'+esc(text)+'</p>'}
@@ -1064,20 +1115,26 @@ function categorySupport(){
 // Post-v2 smoke fixes: Create and Edit save the name, icon and color in one write. `m.color` is null when the stored key
 // is not one of the eight and no swatch has been picked: the stored key is then kept (an icon-only or name-only edit
 // never changes it). A save that changes nothing writes nothing.
+const categoryLook=c=>({icon:categoryIconPaths[c.icon]?c.icon:'label',color:knownColor(c.color)?c.color:null});
 function openCategoryDialog(id){
-  const c=id?catById(id):null;
+  const c=id?catById(id):null;resetMerge();
   if(!c){openModal({type:'cat-edit',id:null,icon:'label',color:DEFAULT_COLOR});return}
-  openModal({type:'cat-edit',id,icon:categoryIconPaths[c.icon]?c.icon:'label',color:knownColor(c.color)?c.color:null});
+  openModal({type:'cat-edit',id,...categoryLook(c),base:{name:c.name,...categoryLook(c)}});
 }
 function saveCategory(){
   const m=modal,input=$('cat-name');if(!input)return;
   const err=categoryNameError(input.value,m.id);
   if(err){m.error=err;categorySupport();input.focus();announce(err);return}
-  const name=input.value.trim();let focusId=m.id;
+  let name=input.value.trim(),focusId=m.id;
   if(m.id){
     const c=catById(m.id);
-    if(c&&(c.name!==name||c.icon!==m.icon||m.color&&c.color!==m.color)){
-      c.name=name;c.icon=m.icon;if(m.color)c.color=m.color;persist();announce('Saved '+name);
+    if(!c){modal=null;notice(goneMessage('category'));return}
+    m.value=input.value;
+    const look=mergeSimple('category',m.base,{name,icon:m.icon,color:m.color},{name:c.name,...categoryLook(c)},categoryUnitValue,{parent:m});
+    if(!look)return;
+    name=look.name;
+    if(c.name!==name||categoryLook(c).icon!==look.icon||look.color&&c.color!==look.color){
+      c.name=name;c.icon=look.icon;if(look.color)c.color=look.color;persist();announce('Saved '+name);
     }
   }else{
     const c={id:uid(),name,icon:m.icon,color:m.color||DEFAULT_COLOR,position:cats().length};
@@ -1314,7 +1371,7 @@ function readGoalForm(m){if(page!=='goalform')return;for(const k of ['name','tar
 let goalForm=null;
 const GOAL_FIELDS=['name','kind','target','unit','current'];
 function openGoalForm(values,id){
-  goalForm={values,initial:{...values},from:page,scroll:$('body').scrollTop};if(id)goalForm.id=id;
+  resetMerge();goalForm={values,initial:{...values},from:page,scroll:$('body').scrollTop};if(id)goalForm.id=id;
   show('goalform');
   if(!id)$('goal-name')?.focus();
 }
@@ -1362,8 +1419,18 @@ function saveGoal(){
   if(isNaN(current))errors.current='Enter a number with up to 2 decimal places.';
   else if(current<0)errors.current='Enter a current value of 0 or more.';
   if(Object.keys(errors).length){m.errors=errors;render(true);$('goal-'+Object.keys(errors)[0])?.focus();return}
-  m.errors=null;m.saving=true;render(true);
-  setTimeout(()=>finishGoalSave(m,name,target,current),600);
+  m.errors=null;
+  let saved=[name,target,current];
+  if(m.id){
+    const g=goalById(m.id);if(!g){leaveGoalForm('goals',goneMessage('goal'));return}
+    const units=mergeSimple('goal',goalUnits(m.initial),goalUnits(v),goalUnits(goalValues(g)),goalUnitValue);
+    if(!units)return;
+    Object.assign(v,{name:units.name,kind:units.measure.kind,target:units.measure.target,current:units.current});
+    if(v.kind==='numeric')v.unit=units.measure.unit;
+    saved=[v.name,Number(v.target),v.kind==='numeric'?Number(v.current):0];
+  }
+  m.saving=true;render(true);
+  setTimeout(()=>finishGoalSave(m,...saved),600);
 }
 function finishGoalSave(m,name,target,current){
   const v=m.values,fail=$('sim-goal-fail');m.saving=false;
@@ -1475,7 +1542,7 @@ function handleGoalAction(a,id,b){
   switch(a){
     case 'goal-open':goalId=id;show('goal');break;
     case 'goal-new':openGoalForm({name:'',kind:'numeric',target:'',unit:'',current:''});break;
-    case 'goal-edit':{const g=goalById(goalId);if(g)openGoalForm({name:g.name,kind:g.kind,target:goalNumber(g.target),unit:g.unit||'',current:goalNumber(g.current||0)},g.id);break}
+    case 'goal-edit':{const g=goalById(goalId);if(g)openGoalForm(goalValues(g),g.id);break}
     case 'goal-discard-confirm':leaveGoalForm();break;
     case 'goal-kind':if(!goalForm)break;readGoalForm(goalForm);goalForm.values.kind=b.dataset.value;goalForm.errors=null;render(true);$('body').querySelector('[data-act="goal-kind"][aria-pressed="true"]')?.focus();break;
     case 'goal-save':saveGoal();break;
@@ -1805,7 +1872,7 @@ function backupDone(){
   const reopen=acknowledgeRestore();
   backupReset();week=current;tab='weekly';origin='weekly';
   show('weekly');
-  if(reopen&&restoreDraft(read(draftKey)))render();
+  if(reopen&&restoreDraft(read(draftKey))){render();askKeptDraft()}
 }
 function backupBack(){
   if(restore.state==='restoring')return;
@@ -1855,6 +1922,526 @@ function handleBackupAction(a,id){
   return true;
 }
 
+// ==== V3 development run 1: editor conflicts (V3-13) and dev accounts (V3-14), designed here before Compose (P-92) ====
+// Preview controls (the box at the bottom left; they belong to this tool, not to the app):
+// - Build: Everyday (the default, unchanged) or Dev, which adds the account card on Profile and the account pages.
+// - Theme: the phone in light or dark.
+// - Open a state: jumps straight to one conflict or account state. Account states switch the build to Dev.
+// - Another device: while an editor is open, changes or deletes the stored item behind it.
+// - Next server answer: what the next account request gets, once; then it returns to Accepted.
+// The same settings work as URL parameters: ?build=dev&theme=dark&state=signin
+const simKey=dataKey+'-sim';
+const blankAccount=()=>({session:'none',email:'',unreadable:false,offline:false,notice:''});
+const simParams=new URLSearchParams(location.search);
+const sim={build:'everyday',theme:'light',account:blankAccount(),...(read(simKey)||{})};
+if(['everyday','dev'].includes(simParams.get('build')))sim.build=simParams.get('build');
+if(['light','dark'].includes(simParams.get('theme')))sim.theme=simParams.get('theme');
+const isDev=()=>sim.build==='dev', darkTheme=()=>sim.theme==='dark';
+function saveSim(){write(simKey,sim)}
+
+// ---- V3-13: save only what changed, and ask when both sides changed the same unit (P-79, P-95) ----
+// `before` (the values the editor opened with) is the baseline and travels with the recoverable draft. Per unit: not changed
+// here takes the stored value; changed only here, or to the same value, takes the editor's; changed on both sides asks. A
+// unit is one value: the planned day and time (with the week) is a single choice.
+// An answer counts only while both values are still the ones the user saw: a newer stored value brings the prompt back,
+// and editing the field again after answering asks again instead of silently dropping that edit.
+let resolutions=[],lastAsked=[],simStale=false,simCount=0;
+const sameValue=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function resetMerge(){resolutions=[];lastAsked=[]}
+function mergeUnits(base,mine,stored){
+  const side={},open=[];
+  for(const key of new Set([...Object.keys(base),...Object.keys(mine),...Object.keys(stored)])){
+    const b=base[key],d=mine[key],s=stored[key],answer=answerFor(key,d,s);
+    if(answer)side[key]=answer;
+    else if(sameValue(d,b))side[key]='stored';
+    else if(sameValue(s,b)||sameValue(s,d))side[key]='mine';
+    else{side[key]='mine';open.push(key)}
+  }
+  return {side,open};
+}
+const answerFor=(key,mine,seen)=>resolutions.find(r=>r.key===key&&sameValue(r.mine,mine)&&sameValue(r.seen,seen))?.keep;
+const asEdited=t=>{const c=normalizeTask(clone(t));if(c.series)c.end=endAsSeen(t);return c};
+const keptItems=t=>t.items.filter(i=>i.title.trim());
+// With subtasks on all three sides each subtask title and the order are units of their own. Otherwise the content is one
+// unit, so a switch to notes never deletes subtasks that another device added or renamed.
+function taskUnits(t,itemwise,common){
+  const u={title:t.title.trim(),cat:t.cat,priority:t.priority||'medium',goal:t.goal||'',schedule:{week:t.week||null,due:t.due,time:t.due?t.time:''},reminder:t.reminder||'',
+    repeat:t.repeat==='None'?'None':{repeat:t.repeat,days:t.repeat==='Weekly'&&t.weekly==='days'?t.days:null,end:endKey(t.end)},
+    content:itemwise?'subtasks':t.mode==='notes'?{notes:t.notes.trim()}:{items:keptItems(t).map(i=>[i.id,i.title.trim()])}};
+  if(itemwise){for(const i of keptItems(t))u['sub:'+i.id]=i.title.trim();u.order=keptItems(t).map(i=>i.id).filter(id=>common.has(id))}
+  return u;
+}
+// Merges the validated draft `t` into the stored task. Returns {value}, or {units, rule} when the user has to choose.
+function mergeTask(t){
+  const raw=taskById(editingId),stored=asEdited(raw),base=JSON.parse(before);
+  if(JSON.stringify(stored)===before)return {value:t,units:[]};
+  const itemwise=[base,t,stored].every(x=>x.mode==='subtasks');
+  const common=new Set(keptItems(base).map(i=>i.id).filter(id=>[t,stored].every(x=>keptItems(x).some(i=>i.id===id))));
+  const B=taskUnits(base,itemwise,common),D=taskUnits(t,itemwise,common),S=taskUnits(stored,itemwise,common);
+  const {side,open}=mergeUnits(B,D,S),from=key=>side[key]==='mine'?t:stored;
+  const describe=keys=>keys.map(key=>({key,label:taskUnitLabel(key,base),mine:taskUnitValue(key,t,stored),theirs:taskUnitValue(key,stored,t),mineValue:D[key],seen:S[key]}));
+  if(open.length)return {units:describe(open)};
+  // Everything the editor doesn't own (completion, the series link, checks) stays as stored.
+  const r=clone(stored);
+  for(const key of ['title','cat','priority','reminder'])r[key]=from(key)[key];
+  if(from('goal').goal)r.goal=from('goal').goal;else delete r.goal;
+  for(const key of ['week','due','time'])r[key]=from('schedule')[key];
+  for(const key of ['repeat','weekly','days','end'])r[key]=clone(from('repeat')[key]);
+  if(!itemwise)for(const key of ['mode','notes','items'])r[key]=clone(from('content')[key]);
+  else{
+    const ids=x=>keptItems(x).map(i=>i.id),lead=ids(from('order')),rest=ids(from('order')===t?stored:t);
+    rest.forEach((id,at)=>{
+      if(lead.includes(id))return;
+      const previous=rest.slice(0,at).reverse().find(p=>lead.includes(p));
+      lead.splice(previous?lead.indexOf(previous)+1:0,0,id);
+    });
+    const title=id=>(side['sub:'+id]==='mine'?D:S)['sub:'+id];
+    r.items=lead.filter(id=>title(id)!==undefined).map(id=>({...(stored.items.find(i=>i.id===id)||t.items.find(i=>i.id===id)),title:title(id)}));
+  }
+  // The same rules as any save, on the combined result. A rule that only the combination breaks asks about both units.
+  const noWeek=r.repeat!=='None'&&!r.week,farReminder=r.repeat!=='None'&&r.due&&r.reminder&&Math.abs(offsetDays(r.due,r.reminder.slice(0,10)))>6;
+  if(noWeek||farReminder)return {rule:noWeek?'Choose a week for this repeating task.':'Choose a reminder within six days of the planned day.',
+    units:describe((noWeek?['repeat','schedule']:['reminder','schedule']).filter(key=>!sameValue(D[key],S[key])))};
+  return {value:r,units:[]};
+}
+const UNIT_LABELS={title:'Title',cat:'Category',priority:'Priority',goal:'Goal',schedule:'Planned day and time',reminder:'Reminder',content:'Notes or subtasks',repeat:'Repeat',order:'Subtask order',
+  name:'Name',measure:'Type and target',current:'Current value',icon:'Icon',color:'Color'};
+const taskUnitLabel=(key,base)=>key.startsWith('sub:')?'Subtask “'+(base.items.find(i=>i.id===key.slice(4))?.title||'')+'”':UNIT_LABELS[key];
+function repeatText(t){
+  if(t.repeat==='None')return 'None';
+  const e=t.end,end=e.kind==='until'?' · ends '+fmt(e.until,{dateStyle:'medium'}):e.kind==='count'?' · ends after '+countOf(Number(e.count),'occurrence'):'';
+  return (t.repeat==='Daily'?'Every day':t.weekly==='days'?'Weekly · '+t.days.map(i=>weekdays[i]).join(', '):'Once per week')+end;
+}
+function taskUnitValue(key,t,other){
+  const text=v=>({text:v});
+  if(key.startsWith('sub:')){const i=keptItems(t).find(i=>i.id===key.slice(4));return text(i?i.title.trim():'Removed')}
+  switch(key){
+    case 'title':return text(t.title.trim());
+    case 'cat':return {glyph:catGlyph(t.cat),text:catName(t.cat)};
+    case 'priority':return {glyph:priorityGlyph(t.priority),text:priorities.find(([v])=>v===(t.priority||'medium'))[1]};
+    case 'goal':return text(goalById(t.goal)?.name||'None');
+    // The week shows when it differs, or when there is no planned day to tell the two apart.
+    case 'schedule':return text([!t.week?'Backlog':t.week!==other.week||!t.due?range(t.week):'',t.due?fmt(t.due,{weekday:'short',day:'numeric',month:'short'}):'No planned day',t.due?t.time?clock(t.time):'No time':''].filter(Boolean).join(' · '));
+    case 'reminder':return text(t.reminder?new Date(t.reminder).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'None');
+    case 'repeat':return text(repeatText(t));
+    case 'order':return text(keptItems(t).map((i,at)=>(at+1)+'. '+i.title.trim()).join('\n'));
+    default:return text(t.mode==='notes'?t.notes.trim()?'Notes: '+t.notes.trim():'No notes':keptItems(t).length?'Subtasks: '+keptItems(t).map(i=>i.title.trim()).join(', '):'No subtasks');
+  }
+}
+// The simple editors (goal, category, list and list item) keep their baseline in memory. Returns the merged unit values, or
+// null when the prompt opened.
+function mergeSimple(kind,base,mine,stored,show,props={}){
+  const {side,open}=mergeUnits(base,mine,stored);
+  if(open.length){askConflicts(kind,open.map(key=>({key,label:key==='name'&&kind==='item'?'Title':UNIT_LABELS[key],mine:show(key,mine[key]),theirs:show(key,stored[key]),mineValue:mine[key],seen:stored[key]})),props);return null}
+  return Object.fromEntries(Object.keys(mine).map(key=>[key,side[key]==='mine'?mine[key]:stored[key]]));
+}
+const goalValues=g=>({name:g.name,kind:g.kind,target:goalNumber(g.target),unit:g.unit||'',current:goalNumber(g.current||0)});
+const goalAmount=v=>{const n=parseGoalNumber(String(v).trim()||'0');return isNaN(n)?String(v):goalNumber(n)};
+const goalUnits=v=>({name:v.name.trim(),measure:{kind:v.kind,target:goalAmount(v.target),unit:v.kind==='numeric'?v.unit.trim():''},current:goalAmount(v.current)});
+const goalUnitValue=(key,v)=>({text:key!=='measure'?v:v.kind==='tasks'?'Completed tasks · '+v.target:'Numeric target · '+v.target+(v.unit?' '+v.unit:'')});
+const categoryUnitValue=(key,v)=>key==='color'?{glyph:icon('Label','','color:'+colorHex(v)),text:knownColor(v)?.[1]||'Saved color'}:key==='icon'?{glyph:icon(categoryIconPaths[v]||'Label'),text:categoryIconNames[v]||'Label'}:{text:v};
+const itemNames={task:'task',goal:'goal',category:'category',list:'list',item:'item'};
+const goneMessage=kind=>'This '+itemNames[kind]+' was deleted on another device. Your changes weren’t saved.';
+
+function askConflicts(kind,units,props={}){
+  const again=units.filter(u=>lastAsked.some(p=>p.key===u.key&&!sameValue(p.seen,u.seen))).map(u=>u.key);
+  const choices={};for(const u of units){const keep=answerFor(u.key,u.mineValue,u.seen);if(keep)choices[u.key]=keep}
+  lastAsked=units.map(u=>({key:u.key,seen:u.seen}));
+  openModal({type:'edit-conflicts',kind,units,choices,again,...props});
+  if(again.length)announce('Changed again on the other device. Choose again.');else if(props.rule&&Object.keys(choices).length)announce(props.rule);
+}
+const chosenText=m=>Object.keys(m.choices).length+' of '+m.units.length+' chosen';
+function v3Sheet(m){
+  if(m.type==='edit-conflicts'){
+    const value=v=>'<span class="unitvalue'+(v.text.length>160&&!m.full?' long':'')+'">'+(v.glyph||'')+esc(v.text)+'</span>';
+    const option=(u,i,keep,label,v)=>'<label class="radiorow"><input type="radio" name="keep-'+i+'" data-unit="'+esc(u.key)+'" value="'+keep+'"'+(m.choices[u.key]===keep?' checked':'')+'><span><span class="choicename">'+label+'</span>'+value(v)+'</span></label>';
+    return {title:'This '+itemNames[m.kind]+' changed on another device',
+      body:'<p>'+(m.rule?'These changes don’t fit together. '+esc(m.rule):'You changed the same details here. Choose what to keep.')+' Nothing is saved until you tap Save.</p>'+
+        m.units.map((u,i)=>'<fieldset class="unit"><legend>'+esc(u.label)+'</legend>'+(m.again.includes(u.key)?'<p class="again">Changed again on the other device. Choose again.</p>':'')+
+          option(u,i,'mine','Keep mine',u.mine)+option(u,i,'theirs','Use the other device’s',u.theirs)+
+          (!m.full&&Math.max(u.mine.text.length,u.theirs.text.length)>160?cmd('conflict-full','Show full text',u.key):'')+'</fieldset>').join('')+
+        '<p class="chosen" id="conflict-count" aria-live="polite">'+chosenText(m)+'</p>',
+      buttons:cmd('dismiss','Keep editing','','pill')+cmd('conflict-save','Save','','pill primary',Object.keys(m.choices).length===m.units.length?'':'disabled')};
+  }
+  if(m.type==='kept-draft'){
+    const lines=[draft?.series?'It will be a single task, without the repeat.':'',draft?.items.some(i=>i.checked)&&draft.mode==='subtasks'?'Its subtasks will start unchecked.':''].filter(Boolean).join(' ');
+    return {title:'This task was deleted on another device',stack:true,
+      body:'<p>Your version is still here. Save it as a new task, or discard it.</p>'+(lines?'<p>'+lines+'</p>':''),
+      buttons:confirmButton('kept-save','Save as a new task')+cmd('kept-discard','Discard','','pill')+cmd('dismiss','Keep editing','','pill')};
+  }
+  if(m.type==='google-account'){
+    const row=([id,label,detail])=>action('google-pick',label+', '+detail,'<span>'+esc(label)+'<small class="meta">'+esc(detail)+'</small></span>','menurow','data-id="'+id+'"');
+    return {title:'Choose an account',body:'<p>Prototype stand-in for the Google account picker. Cancel here to cancel Google sign-in.</p>'+googleRows.map(row).join(''),buttons:cancelButton()};
+  }
+  return null;
+}
+function saveConflicts(){
+  const m=modal;if(m.units.some(u=>!m.choices[u.key]))return;
+  for(const u of m.units){resolutions=resolutions.filter(r=>r.key!==u.key);resolutions.push({key:u.key,mine:u.mineValue,seen:u.seen,keep:m.choices[u.key]})}
+  modal=m.parent||null;renderModal();
+  if(m.kind==='task')commit(m.confirmed,m.scope);else if(m.kind==='goal')saveGoal();else if(m.kind==='category')saveCategory();else saveEntry();
+}
+// The edited task is gone. The draft is kept until the user decides; closing the dialog returns to the editor.
+const draftOrphaned=()=>page==='editor'&&!!editingId&&!taskById(editingId);
+function askKeptDraft(){if(draftOrphaned())openModal({type:'kept-draft'})}
+function saveKeptDraft(){
+  if(draft.series)Object.assign(draft,{repeat:'None',weekly:'any',days:[],end:{kind:'never'}});
+  Object.assign(draft,{id:uid(),done:false,completed:'',series:null,slot:null,items:draft.items.map(i=>({...i,id:uid(),checked:false,auto:false}))});
+  delete draft.occurrence;
+  editingId=null;removedSubtasks=[];resetMerge();before=JSON.stringify(baseTask(draft.id,'',null,draft.week));
+  modal=null;draftCache();render(true);commit();
+}
+
+// ---- V3-14: accounts in the dev build ----
+// `sim.account` is what the device knows: session none, in (a verified session), ended (revoked, expired or unreadable) or
+// deleted; the email, which may still be unknown; `unreadable` after a session ended whose account can't be read any more, so
+// that nobody can sign in until Sign out; and one notice about the last attempt. `auth` is the flow in memory: the
+// password, the code and Google's challenge are never stored and go when the pages are left. The planner never waits for any
+// of this. Every address here is synthetic.
+const authTitles={welcome:'Dayflow account',register:'Create an account',code:'Enter the code',signin:'Sign in',forgot:'Forgot password',reset:'Set a new password',deletion:'Account deletion'};
+const authParents={welcome:'profile',register:'welcome',signin:'welcome',forgot:'signin',reset:'forgot',deletion:'profile'};
+const blankAuth=()=>({mode:'registration',email:'',password:'',code:'',errors:{},form:'',info:'',busy:'',link:'',earlier:false,hasEarlier:false,purgeAt:''});
+let auth=blankAuth(),authToken=0,authWaitUntil=0;
+paths.ErrorOutline="M11,15h2v2h-2zM11,7h2v6h-2zM11.99,2C6.47,2 2,6.48 2,12s4.47,10 9.99,10C17.52,22 22,17.52 22,12S17.52,2 11.99,2zM12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8 8,3.58 8,8 -3.58,8 -8,8z";
+paths.InfoOutline="M11,7h2v2h-2zM11,11h2v6h-2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8z";
+const authCopy={
+  closed:'Dayflow registration is invite-only for now.',
+  rate:'Too many attempts. Wait a few minutes, then try again.',
+  rateTimed:'Too many attempts.',
+  offline:'Dayflow can’t be reached. Check your connection, then try again.',
+  unexpected:'Something went wrong. Try again.',
+  credentials:'The email or password is incorrect. If you never entered your sign-up code, create the account again.',
+  code:'This code is wrong or has expired. Check it, or request a new one.',
+  resent:'If a new code was due, it is on its way. Use the newest code you have.',
+  resentGoogle:'If a new code was due, it is on its way. If none arrives, use the earlier code.',
+  cancelled:'Google sign-in was cancelled. Nothing has changed.',
+  cancelledResend:'Google sign-in was cancelled. You can still use the code you have.',
+  unavailable:'Google sign-in isn’t available right now. Try again later, or use your email.',
+  unconfigured:'Google sign-in isn’t set up in this version. Use your email instead.',
+  unconfirmed:'Google couldn’t confirm this account. Try again, or use your email.',
+  conflict:'Google can’t be used with this email yet. If you have a Dayflow password, sign in with it first. If you started signing up with a code, finish that first.',
+  resetDone:'Your password was changed and every device was signed out. Sign in with the new password.',
+  refused:'That’s a different account from the one on this device, so you’re not signed in. Use the same account as before, or sign out on Profile first.',
+  refusedProfile:'You tried a different Dayflow account, so you weren’t signed in. To use it, sign out here first.',
+  unreadableHelp:'You can keep planning. Dayflow can’t read which account this device used. If signing in again doesn’t work, sign out first, then sign in.',
+  unreadable:'This device’s account can’t be read, so you’re not signed in. Sign out on Profile first, then sign in. You can keep planning, and your tasks stay as they are.',
+  unreadableProfile:'This device’s account can’t be read, so you weren’t signed in. Sign out here first, then sign in. Your tasks stay as they are.',
+  unsaved:'Your sign-in couldn’t be saved on this device, so you’re not signed in. Try again.'
+};
+const googleRows=[['ok','sam@example.invalid','Signs in'],['code','alex@club.example.invalid','Needs a code sent to the mailbox'],['conflict','kim@example.invalid','The email has a password account, or an unfinished sign-up'],
+  ['closed','guest@example.invalid','Not invited'],['deletion','old@example.invalid','The account is scheduled for deletion'],['refused','other@example.invalid','A different account than this device’s'],
+  ['unsaved','sam@example.invalid','Accepted, but the device can’t save the sign-in'],['unavailable','Google unavailable','Simulated problem'],['unconfigured','Google not set up','No client ID in this build'],['unconfirmed','Google proof refused','Simulated problem'],['offline','No connection','Simulated problem']];
+const simAnswers=[['ok','Accepted'],['code','Wrong or expired code'],['credentials','Wrong email or password'],['closed','Registration is closed'],['rate','Too many attempts, wait unknown'],['rateTimed','Too many attempts, 20-second wait'],['offline','No connection'],['unexpected','Unexpected error'],
+  ['deletion','Deletion pending'],['refused','A different account'],['unsaved','Sign-in can’t be saved'],['noEmail','Signed in, email not loaded']];
+const passwordLength=s=>[...s].length;
+function resetAuth(){authToken++;auth=blankAuth();authWaitUntil=0}
+function authLater(ms,fn){const token=++authToken;setTimeout(()=>{if(token===authToken)fn()},ms)}
+function goAuth(to,keep={}){
+  const {email,mode,earlier,hasEarlier}=auth;resetAuth();
+  auth={...auth,email,mode,earlier,hasEarlier,...keep};show(to);focusAuth();
+}
+// Focus: the message, else the first field in error, else the first empty field, else the heading.
+function focusAuth(){
+  const wrong=Object.keys(auth.errors)[0],fields=[...$('body').querySelectorAll('.auth-page input')];
+  (wrong?$('auth-'+wrong):auth.form||sim.account.notice&&$('auth-alert')?$('auth-alert'):auth.info?$('auth-info'):fields.find(f=>!f.value)||$('auth-heading')||fields[0])?.focus({preventScroll:true});
+}
+const alertCard=(text,id='auth-alert')=>'<div class="backup-status fail" role="alert">'+icon('ErrorOutline')+'<span id="'+id+'" tabindex="-1" aria-describedby="auth-wait">'+esc(text)+'</span></div>';
+// A plain note, except the password change, which is a success.
+const infoCard=text=>'<div class="backup-status" role="status">'+icon(text===authCopy.resetDone?'Check':'InfoOutline')+'<span id="auth-info" tabindex="-1">'+esc(text)+'</span></div>';
+const busyCard=text=>'<div class="backup-status" role="status"><span class="spinner" aria-hidden="true"></span><span>'+esc(text)+'</span></div>';
+function authField(key,label,attrs,help=''){
+  const wrong=auth.errors[key],described=[help?'auth-'+key+'-help':'',wrong?'auth-'+key+'-error':''].filter(Boolean).join(' ');
+  const input='<input id="auth-'+key+'" value="'+esc(auth[key])+'" '+attrs+(described?' aria-describedby="'+described+'"':'')+' aria-invalid="'+!!wrong+'"'+(auth.busy?' disabled':'')+'>';
+  return '<div class="field"><label for="auth-'+key+'">'+label+'</label>'+(key==='password'?'<span class="passfield">'+input+action('auth-show','Show password',icon('Visibility'),'iconbtn','aria-pressed="false"'+(auth.busy?' disabled':''))+'</span>':input)+
+    (help?'<span class="fieldhelp" id="auth-'+key+'-help">'+help+'</span>':'')+(wrong?'<span class="fielderror" id="auth-'+key+'-error">'+icon('ErrorOutline')+'<span>'+esc(wrong)+'</span></span>':'')+'</div>';
+}
+const emailField=()=>authField('email','Email','type="email" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" enterkeyhint="next"');
+const newPasswordField=label=>authField('password',label,'type="password" autocomplete="new-password" enterkeyhint="done"','Use 12 to 128 characters.');
+const codeField=()=>authField('code',auth.earlier?'Earlier 6-digit code':'6-digit code','class="codeinput" type="text" inputmode="numeric" autocomplete="one-time-code" enterkeyhint="done"');
+const waiting=()=>authWaitUntil>Date.now();
+const waitText=()=>{const left=Math.max(1,Math.ceil((authWaitUntil-Date.now())/1000));return 'You can try again in '+(left<60?countOf(left,'second'):countOf(Math.ceil(left/60),'minute'))+'.'};
+function tickWait(){
+  if(!authWaitUntil||!authTitles[page])return;
+  if(!waiting()){authWaitUntil=0;auth.form='';render(true);focusAuth();return}
+  const line=$('auth-wait');if(line)line.textContent=waitText();
+  setTimeout(tickWait,1000);
+}
+function authPage(){
+  const a=auth,off=a.busy?'disabled':'',known=sim.account.session!=='none',link=(act,label,id='')=>cmd(act,label,id,'textbtn',off);
+  const resend=()=>cmd('auth-resend','Request a new code','','textbtn',a.busy||waiting()?'disabled':'');
+  // What happened comes first, under the title; field errors sit beside their field.
+  const head=(['welcome','signin'].includes(page)&&sim.account.notice?alertCard(authCopy[sim.account.notice]):'')+
+    (a.form?alertCard(a.form)+(waiting()?'<p id="auth-wait">'+waitText()+'</p>':'')+(a.link==='signin'?cmd('auth-go','Sign in with your password','signin','pill',off):''):'')+
+    (a.info?infoCard(a.info):'')+(a.busy?busyCard(a.busy):'');
+  const wrap=html=>'<div class="backup-step auth-page">'+head+html+'</div>';
+  switch(page){
+    case 'welcome':return wrap('<h3 id="auth-heading" tabindex="-1">'+(known?'Sign in again':'Welcome to Dayflow')+'</h3>'+
+      '<p>'+(sim.account.unreadable?authCopy.unreadableHelp:known?'Use the same account as before'+(sim.account.email?', '+esc(sim.account.email):'')+'. Your tasks stay as they are.':'Sign in or create your account. You can keep planning without one for now, and nothing is synchronized yet.')+'</p>'+
+      cmd('google-start','Continue with Google','','pill primary',off)+'<div class="auth-or" aria-hidden="true">or</div>'+
+      (known?'':cmd('auth-go','Create an account with email','register','pill',off))+cmd('auth-go','Sign in with email','signin','pill',off));
+    case 'register':return wrap('<p>We’ll check your email with a 6-digit code.</p>'+emailField()+newPasswordField('Password')+
+      '<div class="auth-links">'+link('auth-go','Already have an account? Sign in','signin')+'</div>');
+    case 'code':return wrap(a.mode==='google'?
+      '<p>One more step: confirm that your Google email is yours. If a code was due, it is on its way there. The code works for 10 minutes.</p>'+codeField()+
+        '<p class="small">To request a new code, you choose your Google account again.</p>'+
+        '<div class="auth-links">'+resend()+(a.hasEarlier?link('auth-earlier',a.earlier?'Use the newest code':'Use the earlier code'):'')+'</div>':
+      '<p>If '+esc(a.email)+' can be registered, a 6-digit code is on its way to it. The code works for 10 minutes.</p>'+codeField()+
+        '<p class="small">No code? Check the address and your spam folder. If you already have an account, sign in instead.</p>'+
+        '<div class="auth-links">'+resend()+link('auth-go','Change the email','register')+link('auth-go','Sign in','signin')+'</div>');
+    case 'signin':return wrap(emailField()+authField('password','Password','type="password" autocomplete="off" enterkeyhint="done"')+
+      '<div class="auth-links">'+link('auth-go','Forgot your password?','forgot')+(known?'':link('auth-go','Create an account','register'))+'</div>');
+    case 'forgot':return wrap('<p>Enter your email. If it has a Dayflow password, we’ll send a 6-digit code to it.</p>'+emailField());
+    case 'reset':return wrap('<p>If '+esc(a.email)+' has a Dayflow password, a 6-digit code is on its way to it. The code works for 10 minutes.</p>'+codeField()+newPasswordField('New password')+
+      '<p class="small">A new password signs out every device.</p><div class="auth-links">'+resend()+link('auth-go','Change the email','forgot')+'</div>');
+    default:return wrap('<h3 id="auth-heading" tabindex="-1">This account is scheduled for deletion</h3><p>It will be permanently deleted on '+esc(new Date(a.purgeAt).toLocaleString(undefined,{dateStyle:'long',timeStyle:'short'}))+'.</p>'+
+      '<p>You’re not signed in. The tasks on this device haven’t changed.</p><p>Cancelling the deletion isn’t available in this version of Dayflow.</p>');
+  }
+}
+function authFooter(){
+  if(page==='welcome')return '';
+  if(page==='deletion')return cmd('back','Back to Profile','','pill primary');
+  const label={register:'Create account',code:auth.mode==='google'?'Finish signing in':'Verify email',signin:'Sign in',forgot:'Send code',reset:'Set new password'}[page];
+  return cmd('auth-submit',label,'','pill primary',auth.busy||waiting()?'disabled':'');
+}
+function authBack(){goAuth(page==='code'?auth.mode==='google'?'welcome':'register':authParents[page]);if(page==='profile')focusAccount()}
+const focusAccount=()=>$('account-title')?.focus({preventScroll:true});
+// The dev build's card on Profile. Signed in, Sign out is the only action.
+function accountCard(){
+  const a=sim.account,named=esc(a.email),nothing='Nothing is synchronized yet. Your tasks stay only on this device.';
+  const [title,lines,buttons]={
+    none:['Not signed in',['You can keep planning without an account. '+nothing],[['account-start','Sign in or create an account','primary']]],
+    in:[a.email?'Signed in as '+named:'Signed in',[a.email?'':'Your email will appear here once it has loaded.',a.offline?'You’re offline. You stay signed in, and planning works as usual.':'',nothing],[['account-signout','Sign out','']]],
+    ended:['Your session has ended',[a.unreadable?authCopy.unreadableHelp:'You can keep planning. Sign in again with '+(named||'the same account')+'.',nothing],[['account-start','Sign in again','primary'],['account-signout','Sign out','']]],
+    deleted:['This account is scheduled for deletion',['You’re not signed in, but you can keep planning on this device. Cancelling the deletion isn’t available in this version of Dayflow.',nothing],[['account-signout','Sign out','']]]
+  }[a.session];
+  return '<section class="backup-card account-card" aria-labelledby="account-label account-title"><h4 id="account-label">Dayflow account</h4><strong id="account-title" tabindex="-1">'+title+'</strong>'+
+    (a.notice?alertCard(authCopy[{refused:'refusedProfile',unreadable:'unreadableProfile'}[a.notice]||a.notice],'account-alert'):'')+lines.filter(Boolean).map(l=>'<p>'+l+'</p>').join('')+
+    (auth.busy?busyCard(auth.busy):'')+buttons.map(([act,label,cls])=>cmd(act,label,'','pill '+cls,auth.busy?'disabled':'')).join('')+'</section>';
+}
+function signOut(){
+  const offline=sim.account.offline;auth.busy='Signing out…';render(true);
+  authLater(600,()=>{
+    sim.account=blankAccount();saveSim();resetAuth();show('profile');focusAccount();
+    notice(offline?'Signed out on this device. Dayflow couldn’t be reached, so the server may keep the old session until it expires.':'Signed out. Your tasks are still on this device.');
+  });
+}
+// Field checks before anything is sent; the server's rules are the same.
+function authErrors(){
+  const e={},email=auth.email.trim().toLowerCase(),length=passwordLength(auth.password);
+  if(['register','signin','forgot'].includes(page)){auth.email=email;if(!email)e.email='Enter your email.';else if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))e.email='Enter a valid email address.'}
+  if(['code','reset'].includes(page)&&!/^\d{6}$/.test(auth.code))e.code='Enter all 6 digits of the code.';
+  if(['register','signin','reset'].includes(page)){
+    if(!length)e.password='Enter a password.';
+    else if(page!=='signin'&&length<12)e.password='Use at least 12 characters.';
+    else if(page!=='signin'&&length>128)e.password='Use 128 characters or fewer.';
+  }
+  return e;
+}
+// One request at a time. `kind` is the page, or 'resend'. The answer comes from "Next server answer".
+function authSend(kind,busy){
+  Object.assign(auth,{errors:{},form:'',info:'',link:'',busy});sim.account.notice='';saveSim();render(true);announce(busy);
+  authLater(700,()=>{const pick=$('sim-answer'),answer=pick.value;pick.value='ok';auth.busy='';authAnswer(kind,answer)});
+}
+function authSubmit(){
+  if(auth.busy||waiting())return;
+  auth.errors=authErrors();
+  if(Object.keys(auth.errors).length){auth.form='';auth.info='';render(true);focusAuth();return}
+  authSend(page,{register:'Creating your account…',code:'Checking the code…',signin:'Signing in…',forgot:'Sending…',reset:'Changing your password…'}[page]);
+}
+function authFail(text,link=''){auth.form=text;auth.link=link;render(true);focusAuth()}
+const authLogin=kind=>['code','signin','google'].includes(kind);
+function authAnswer(kind,answer){
+  if(['offline','unexpected','rate'].includes(answer)){authFail(authCopy[answer]);return}
+  if(answer==='rateTimed'){authWaitUntil=Date.now()+20000;authFail(authCopy.rateTimed);setTimeout(tickWait,1000);return}
+  if(answer==='closed'&&['register','code','google'].includes(kind)){authFail(authCopy.closed);return}
+  if(answer==='code'&&['code','reset'].includes(kind)){auth.errors={code:authCopy.code};render(true);focusAuth();return}
+  if(answer==='credentials'&&kind==='signin'){auth.password='';auth.errors={password:authCopy.credentials};render(true);focusAuth();return}
+  if(answer==='deletion'&&['signin','google'].includes(kind)){goAuth('deletion',{purgeAt:addDays(today,23)+'T14:20:00'});return}
+  if(authLogin(kind)&&answer==='refused'){refuseAccount();return}
+  if(authLogin(kind)&&answer==='unsaved'){sim.account.notice='unsaved';saveSim();goAuth('signin');return}
+  switch(kind){
+    case 'register':{const password=auth.password;goAuth('code',{mode:'registration',password});break}
+    case 'forgot':goAuth('reset',{mode:'reset'});break;
+    case 'reset':goAuth('signin',{info:authCopy.resetDone});break;
+    case 'resend':auth.code='';auth.info=authCopy.resent;render(true);focusAuth();break;
+    default:signedIn(answer==='noEmail'?'':kind==='google'||!auth.email?'sam@example.invalid':auth.email);
+  }
+}
+// A device whose session ended still belongs to its account: only that account may return, until Sign out. If the account
+// can't be read, nobody may.
+function refuseAccount(){
+  if(sim.account.session==='none')sim.account={...blankAccount(),session:'ended',email:'sam@example.invalid'};
+  sim.account.notice=sim.account.unreadable?'unreadable':'refused';saveSim();goAuth(page==='welcome'?'welcome':'signin');
+}
+function signedIn(email){
+  const old=sim.account;
+  if(old.unreadable||old.session!=='none'&&old.email&&email&&email!==old.email){refuseAccount();return}
+  sim.account={...blankAccount(),session:'in',email};saveSim();resetAuth();show('profile');focusAccount();notice('Signed in');
+}
+// Google: the picker, then one request. From the code page it asks for a new mailbox code: the earlier one stays usable.
+function googleStart(){
+  Object.assign(auth,{errors:{},form:'',info:'',link:'',busy:'Waiting for Google…'});sim.account.notice='';saveSim();render(true);
+  openModal({type:'google-account'});
+}
+function googleResult(result){
+  modal=null;focusAfterModal=null;renderModal();
+  const again=page==='code';
+  if(['cancelled','unavailable','unconfigured'].includes(result)){
+    auth.busy='';
+    if(result==='cancelled'){auth.info=again?authCopy.cancelledResend:authCopy.cancelled;render(true);focusAuth()}else authFail(authCopy[result]);
+    return;
+  }
+  auth.busy=again?'Requesting a new code…':'Signing in…';render(true);announce(auth.busy);
+  authLater(700,()=>{
+    auth.busy='';
+    if(result==='code'&&again){Object.assign(auth,{code:'',hasEarlier:true,earlier:false,info:authCopy.resentGoogle});render(true);focusAuth()}
+    else if(result==='code')goAuth('code',{mode:'google',email:'',earlier:false,hasEarlier:false});
+    else if(result==='conflict')authFail(authCopy.conflict,'signin');
+    else if(result==='unconfirmed')authFail(authCopy.unconfirmed);
+    else authAnswer('google',result);
+  });
+}
+function handleV3Action(a,id){
+  switch(a){
+    case 'conflict-save':saveConflicts();break;
+    case 'conflict-full':{const m=modal,top=$('modal').querySelector('.sheet').scrollTop;m.full=true;renderModal();$('modal').querySelector('.sheet').scrollTop=top;
+      $('modal').querySelector('input[data-unit="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});break}
+    case 'kept-save':saveKeptDraft();break;
+    case 'kept-discard':discard();break;
+    case 'account-start':resetAuth();auth.email=sim.account.email;goAuth('welcome');break;
+    case 'account-signout':signOut();break;
+    case 'auth-go':goAuth(id);break;
+    case 'auth-submit':authSubmit();break;
+    case 'auth-resend':if(auth.mode==='google')googleStart();else authSend('resend','Requesting a new code…');break;
+    case 'auth-earlier':Object.assign(auth,{earlier:!auth.earlier,code:'',errors:{},form:'',info:''});render(true);focusAuth();break;
+    case 'auth-show':{const input=$('auth-password'),on=input.type==='password';input.type=on?'text':'password';
+      const b=$('body').querySelector('[data-act="auth-show"]');b.setAttribute('aria-pressed',String(on));b.innerHTML=icon(on?'VisibilityOff':'Visibility');break}
+    case 'google-start':googleStart();break;
+    case 'google-pick':googleResult(id);break;
+    default:return false;
+  }
+  return true;
+}
+
+// ---- The preview controls themselves ----
+const otherOptions={
+  task:[['title','Change the title'],['schedule','Change the planned day and time'],['backlog','Move it to the Backlog'],['cat','Change the category'],['priority','Change the priority'],['goal','Change the goal'],['reminder','Change the reminder'],['notes','Write notes'],['repeat','Repeat it every day'],
+    ['sub-add','Add a subtask'],['sub-rename','Rename a subtask'],['sub-order','Reorder the subtasks'],['delete','Delete the task']],
+  goal:[['name','Change the name'],['measure','Change the target'],['current','Change the current value'],['delete','Delete the goal']],
+  category:[['name','Change the name'],['icon','Change the icon'],['color','Change the color'],['delete','Delete the category']],
+  list:[['name','Change the name'],['delete','Delete the list']],item:[['name','Change the title'],['delete','Delete the item']]};
+function otherTarget(){
+  const m=modal?.type==='edit-conflicts'&&modal.parent||modal;
+  if(m?.type==='cat-edit'&&m.id)return {kind:'category',m};
+  if(m?.type==='list-rename')return {kind:'list',m};
+  if(m?.type==='item-edit')return {kind:'item',m};
+  if(page==='editor'&&editingId&&taskById(editingId))return {kind:'task'};
+  if(page==='goalform'&&goalForm?.id)return {kind:'goal'};
+  return null;
+}
+const tabletText=s=>s.replace(/ \(tablet( \d+)?\)$/,'')+' (tablet'+(++simCount>1?' '+simCount:'')+')';
+const nextOf=(all,...used)=>all.find(v=>!used.includes(v))??all[0];
+// A second writer changes the stored rows; the open editor is not told, as in the app.
+function otherDevice(change){
+  const at=otherTarget();if(!at)return;
+  const del=change==='delete';
+  if(at.kind==='goal'){
+    const g=goalById(goalForm.id);if(!g)return;
+    if(del){for(const t of db.tasks)if(t.goal===g.id)delete t.goal;db.goals=goals().filter(x=>x!==g)}
+    else if(change==='name')g.name=tabletText(g.name);else if(change==='measure')g.target+=10;else g.current=(g.current||0)+5;
+  }else if(at.kind==='category'){
+    const c=catById(at.m.id);if(!c)return;
+    if(del){const to=cats().find(x=>x!==c);for(const t of db.tasks)if(t.cat===c.id)t.cat=to.id;for(const r of db.series)if(r.blueprint?.cat===c.id)r.blueprint.cat=to.id;db.categories=cats().filter(x=>x!==c);renumberCategories()}
+    else if(change==='name')c.name=tabletText(c.name).slice(-CATEGORY_MAX);else if(change==='icon')c.icon=nextOf(Object.keys(categoryIconPaths),c.icon,at.m.icon);else c.color=nextOf(categoryColors.map(([k])=>k),c.color,at.m.color);
+  }else if(at.kind==='list'||at.kind==='item'){
+    const l=selectedList(),row=l?.items.find(i=>i.id===at.m.item);if(!l||at.kind==='item'&&!row)return;
+    if(at.kind==='list'){if(del)db.lists=db.lists.filter(x=>x!==l);else l.name=tabletText(l.name)}
+    else if(del)l.items=l.items.filter(i=>i!==row);else row.title=tabletText(row.title);
+  }else{
+    const t=taskById(editingId),day=t.week||current;
+    if(del){db.tasks=db.tasks.filter(x=>x!==t);for(const rule of db.series)if(rule.id===t.series)(rule.skipped??=[]).push(t.id);for(const l of db.lists)for(const i of l.items)if(i.taskId===t.id)delete i.taskId}
+    else if(change==='title')t.title=tabletText(t.title);
+    else if(change==='schedule'){t.week=day;t.due=nextOf([4,5,3,2].map(n=>addDays(day,n)),t.due,draft.due);t.time=nextOf(['14:00','15:30','08:15'],t.time,draft.time)}
+    else if(change==='backlog'){t.week=null;t.due='';t.time=''}
+    else if(change==='cat')t.cat=nextOf(cats().map(c=>c.id),t.cat,draft.cat);
+    else if(change==='priority')t.priority=nextOf(['low','high','medium'],t.priority,draft.priority);
+    else if(change==='goal')t.goal=nextOf(goals().map(g=>g.id),t.goal,draft.goal);
+    else if(change==='reminder')t.reminder=addDays(today,2)+'T'+(t.reminder.endsWith('08:30')?'09:45':'08:30');
+    else if(change==='notes')Object.assign(t,{mode:'notes',notes:tabletText(t.notes||'Notes'),items:[]});
+    else if(change==='repeat'){if(!t.series&&t.week)saveTask({...clone(t),repeat:'Daily',end:{kind:'never'}},null)}
+    else{
+      if(t.mode==='notes')Object.assign(t,{mode:'subtasks',notes:'',items:[item('Bread'),item('Eggs')]});
+      if(change==='sub-add')t.items.splice(1,0,item('Olive oil'));
+      else if(change==='sub-order')t.items.reverse();
+      else{const row=t.items.find(i=>draft.items.find(d=>d.id===i.id)?.title!==i.title)||t.items[0];if(row)row.title=tabletText(row.title)}
+    }
+  }
+  simStale=at.kind!=='task'&&at.kind!=='goal';persist();
+  $('sim-note').textContent='Other device: '+otherOptions[at.kind].find(([k])=>k===change)[1].toLowerCase()+'.';updateSim();
+}
+// Opens a sample in its editor with its seeded values, so each state looks the same every time.
+function editSample(id){
+  const fresh=seed().tasks.find(t=>t.id===id);db.tasks=db.tasks.filter(t=>t.id!==id&&!t.series);db.series=[];db.tasks.push(fresh);goals();if(id==='brief')fresh.goal=goals()[0]?.id;
+  persist();endDraft();week=current;tab='weekly';show('weekly');openTask(id);begin(fresh);
+}
+const editDraft=fields=>{Object.assign(draft,fields);draftCache();render(true)};
+function editBrief(){editSample('brief');editDraft({title:'Review the brief with Kim',time:'10:00'});otherDevice('title');otherDevice('schedule')}
+const conflictStates=[
+  ['conflict','Conflict: title, day and time',()=>{editBrief();commit()}],
+  ['conflict-fields','Conflict: every field',()=>{
+    editSample('brief');const other=goals()[1]?.id;
+    editDraft({title:'Review the brief with Kim',cat:'events',priority:'low',goal:other,time:'10:00',reminder:addDays(today,1)+'T18:00',notes:'Ask about the budget, the launch date and who signs off. Bring the printed version with the comments from the last meeting, and leave ten minutes for questions at the end of the call.',repeat:'Weekly'});
+    for(const change of ['title','cat','priority','schedule','reminder','notes'])otherDevice(change);delete taskById('brief').goal;persist();otherDevice('repeat');commit()}],
+  ['conflict-subtasks','Conflict: subtask and order',()=>{editSample('shop');const [a,b,c]=draft.items;editDraft({items:[b,{...a,title:'Rye bread'},c]});otherDevice('sub-rename');otherDevice('sub-order');otherDevice('sub-add');commit()}],
+  ['conflict-content','Conflict: notes or subtasks',()=>{editSample('shop');editDraft({mode:'notes',notes:'Buy whatever looks good.',items:[]});otherDevice('sub-add');commit()}],
+  ['conflict-again','Conflict: changed again',()=>{editBrief();commit();modal.choices={title:'mine',schedule:'theirs'};otherDevice('title');saveConflicts()}],
+  ['conflict-rule','Conflict: changes that don’t fit',()=>{editSample('stretch');editDraft({repeat:'Weekly'});otherDevice('backlog');commit()}],
+  ['conflict-goal','Conflict: goal',()=>{show('goals');if(!goals().length){db.goals=null;goals()}goalId=goals()[0].id;show('goal');openGoalForm(goalValues(goals()[0]),goalId);Object.assign(goalForm.values,{target:'70',current:'20'});render();otherDevice('measure');otherDevice('current');saveGoal()}],
+  ['conflict-category','Conflict: category',()=>{show('categories');openCategoryDialog(cats()[0].id);Object.assign(modal,{value:'Work',icon:'event',color:'teal'});renderModal();otherDevice('name');otherDevice('icon');otherDevice('color');saveCategory()}],
+  ['conflict-list','Conflict: list name',()=>{if(!db.lists.length)db.lists=defaultLists();show('lists');listId=db.lists[0].id;openModal({type:'list-rename',base:selectedList().name,value:'Weekly groceries'});otherDevice('name');saveEntry()}],
+  ['conflict-item','Conflict: list item',()=>{if(!db.lists[0]?.items.length)db.lists=defaultLists();listId=db.lists[0].id;show('list');const row=selectedList().items[0];openModal({type:'item-edit',item:row.id,base:row.title,value:'Rye bread'});otherDevice('name');saveEntry()}],
+  ['kept-save','Deleted task: on Save',()=>{editSample('shop');editDraft({title:'Friday shop'});otherDevice('delete');commit()}],
+  ['kept-start','Deleted task: at the next start',()=>{editSample('brief');editDraft({title:'Review the brief with Kim'});otherDevice('delete');restoreDraft(read(draftKey));render();askKeptDraft()}]];
+const onProfile=account=>()=>{sim.account={...blankAccount(),...account};show('profile')};
+const sam='sam@example.invalid';
+const onAuth=(to,fields={},then)=>()=>{if(['register','signin','forgot'].includes(to)&&sim.account.session==='in'||to==='welcome'||to==='code')sim.account=blankAccount();resetAuth();goAuth(to,{email:to==='welcome'?'':sam,...fields});then?.()};
+const accountStates=[
+  ['profile-none','Profile: not signed in',onProfile({})],['profile-in','Profile: signed in',onProfile({session:'in',email:sam})],['profile-no-email','Profile: signed in, email unknown',onProfile({session:'in'})],['profile-offline','Profile: signed in, offline',onProfile({session:'in',email:sam,offline:true})],
+  ['profile-ended','Profile: session ended',onProfile({session:'ended',email:sam})],['profile-refused','Profile: different account refused',onProfile({session:'ended',email:sam,notice:'refused'})],['profile-unreadable','Profile: account can’t be read',onProfile({session:'ended',unreadable:true})],['profile-unreadable-refused','Profile: refused, account can’t be read',onProfile({session:'ended',unreadable:true,notice:'unreadable'})],['profile-unsaved','Profile: sign-in not saved',onProfile({notice:'unsaved'})],['profile-deleted','Profile: deletion reported by the server',onProfile({session:'deleted',email:sam})],
+  ['welcome','Welcome',onAuth('welcome')],['welcome-again','Welcome: sign in again',()=>{onProfile({session:'ended',email:sam})();goAuth('welcome')}],['welcome-unreadable','Welcome: account can’t be read',()=>{onProfile({session:'ended',unreadable:true})();goAuth('welcome')}],
+  ['google-running','Google: running',onAuth('welcome',{busy:'Signing in…'})],['google-picker','Google: account picker',onAuth('welcome',{},googleStart)],
+  ...[['cancelled','cancelled'],['unavailable','unavailable'],['unconfigured','not set up'],['unconfirmed','proof refused']].map(([k,label])=>['google-'+k,'Google: '+label,onAuth('welcome',k==='cancelled'?{info:authCopy.cancelled}:{form:authCopy[k]})]),
+  ['google-conflict','Google: email needs its password first',onAuth('welcome',{form:authCopy.conflict,link:'signin'})],
+  ['google-code','Google: mailbox code',onAuth('code',{mode:'google',email:''})],['google-code-resent','Google: new code requested',onAuth('code',{mode:'google',email:'',hasEarlier:true,info:authCopy.resentGoogle})],['google-code-earlier','Google: earlier code',onAuth('code',{mode:'google',email:'',hasEarlier:true,earlier:true})],
+  ['register','Register',onAuth('register',{email:''})],['register-errors','Register: field errors',onAuth('register',{email:'sam@',password:'short'},authSubmit)],['register-closed','Register: invite-only',onAuth('register',{email:'guest@example.invalid',password:'twelve letters',form:authCopy.closed})],
+  ['code','Code',onAuth('code')],['code-wrong','Code: wrong or expired',onAuth('code',{code:'123456',errors:{code:authCopy.code}})],['code-resent','Code: new code requested',onAuth('code',{info:authCopy.resent})],
+  ['signin','Sign in',onAuth('signin',{email:''})],['signin-wrong','Sign in: wrong email or password',onAuth('signin',{errors:{password:authCopy.credentials}})],['signin-unsaved','Sign in: couldn’t be saved',()=>{onProfile({notice:'unsaved'})();goAuth('signin',{email:sam})}],['signin-refused','Sign in: different account refused',()=>{onProfile({session:'ended',email:sam,notice:'refused'})();goAuth('signin',{email:'other@example.invalid'})}],['signin-unreadable','Sign in: refused, account can’t be read',()=>{onProfile({session:'ended',unreadable:true,notice:'unreadable'})();goAuth('signin',{email:sam})}],
+  ['rate','Too many attempts',onAuth('signin',{form:authCopy.rate})],['rate-timed','Too many attempts, known wait',onAuth('signin',{},()=>authAnswer('signin','rateTimed'))],['offline','No connection',onAuth('signin',{form:authCopy.offline})],['unexpected','Unexpected error',onAuth('signin',{form:authCopy.unexpected})],
+  ['forgot','Forgot password',onAuth('forgot',{email:''})],['reset','New password with a code',onAuth('reset',{mode:'reset'})],['reset-done','Password changed',onAuth('signin',{info:authCopy.resetDone})],
+  ['deletion','Deletion pending',onAuth('deletion',{purgeAt:addDays(today,23)+'T14:20:00'})]];
+function openState(id){
+  if(restoreActive())return;
+  const inAccounts=accountStates.find(([k])=>k===id),state=inAccounts||conflictStates.find(([k])=>k===id);if(!state)return;
+  if(inAccounts)sim.build='dev';
+  modal=null;endDraft();goalForm=null;$('sim-note').textContent='';state[2]();saveSim();updateSim();
+}
+const optionList=(list,first)=>(first?'<option value="">'+first+'</option>':'')+list.map(([k,label])=>'<option value="'+k+'">'+esc(label)+'</option>').join('');
+function updateSim(){
+  $('device').dataset.theme=sim.theme;$('sim-build').value=sim.build;$('sim-theme').value=sim.theme;
+  const target=otherTarget()?.kind||'',other=$('sim-other');
+  $('sim-other-row').hidden=!target;$('sim-answer-row').hidden=!isDev();
+  if(other.dataset.kind!==target){other.dataset.kind=target;other.innerHTML=optionList(otherOptions[target]||[],'Choose a change…')}
+}
+$('sim-state').innerHTML='<option value="">Choose a state…</option><optgroup label="Editing on two devices">'+optionList(conflictStates)+'</optgroup><optgroup label="Accounts (dev build)">'+optionList(accountStates)+'</optgroup>';
+$('sim-answer').innerHTML=optionList(simAnswers);
+document.querySelector('.simbox').addEventListener('change',e=>{
+  const el=e.target;e.stopPropagation();
+  if(el.id==='sim-state'){const id=el.value;el.value='';openState(id)}
+  else if(el.id==='sim-other'){const change=el.value;el.value='';if(change)otherDevice(change)}
+  else if(el.id==='sim-theme'){sim.theme=el.value;saveSim();render(true)}
+  else if(el.id==='sim-build'){sim.build=el.value;saveSim();if(authTitles[page])show('profile');else render(true)}
+});
+
 const startScreens=[['weekly','Weekly planner','Weekly'],['search','Search','Search'],['detail','Task details','Check'],['new','New task','Add'],['edit','Edit subtasks','ShoppingCart'],['repeat','Weekly repeat','Event'],['categories','Categories','Label'],['profile','Profile','Profile'],['goals','Goals','Flag'],['backup','Backup and restore','ImportExport']];
 const tips={
   weekly:'Drag the date header or a category heading to change weeks, or tap the date range to choose any week. High priority shows an amber warning triangle and Low a blue double chevron. Press and hold a task (or use the context-menu key) for Clone and Delete. Completing Thursday shop asks about its open subtasks. The eye hides completed tasks; collapsed categories stay collapsed on every week.',
@@ -1866,13 +2453,19 @@ const tips={
   repeat:'Try Monday, Wednesday and Friday with the planned day empty, then end it after 4 occurrences.',profile:'Open Lists, completion history, or tasks left in earlier weeks.',inbox:'Capture a task here and assign it to a week later.',lists:'Manage lists and reusable checklist templates.',list:'Use the row menu for item actions.',import:'Choose task titles to copy into this list.',history:'Open a completed task to see its details.',review:'Select unfinished tasks and move them into a week together.',
   goals:'Create a numeric goal (such as 50 km) or a goal that counts completed linked tasks.',
   goalform:'Create goal and Edit goal are full-screen, like the task editor. Back or Cancel with changes asks first. Edit goal has Delete goal at the top right; it names the saved goal and keeps the linked tasks.',goal:'Link task opens the search, empty until you type or filter: try “stretch” (linked to Run 50 km, so linking it asks first) or “счетоводител”. Only completed linked tasks count, and Unlink keeps the task.',
-  backup:'Export opens a stand-in for the Save screen, with simulated failures. Restore offers sample files: a backup shows the preview, confirmation and result; the simulated ones show a slow restore (try Recreate the activity while it runs), a failed write with Try again, pending reminders, and Dayflow closing after the restore; problem files show their messages. Reload the page to relaunch Dayflow. The reminder-update line and “Backup restored” are owner-approved; the rest is an agent default.'
+  backup:'Export opens a stand-in for the Save screen, with simulated failures. Restore offers sample files: a backup shows the preview, confirmation and result; the simulated ones show a slow restore (try Recreate the activity while it runs), a failed write with Try again, pending reminders, and Dayflow closing after the restore; problem files show their messages. Reload the page to relaunch Dayflow. The reminder-update line and “Backup restored” are owner-approved; the rest is an agent default.',
+  welcome:'Dev build only. Google opens a stand-in for its account picker, where each row is one outcome. “Next server answer” decides what the next email request gets.',
+  register:'Any email and a password of 12 to 128 characters continue to the code. Choose “Registration is closed” as the next server answer for the invite-only message.',
+  code:'Any six digits are accepted, unless the next server answer says otherwise. Nothing here tells whether an email has an account.',
+  signin:'Any email and password sign in, unless the next server answer says otherwise.',
+  forgot:'The next page looks the same whether or not the email has a password.',reset:'A new password signs out every device, so signing in comes next.',
+  deletion:'Signing in to an account that is scheduled for deletion ends here. No session is created.'
 };
 function render(keepScroll=false){
   const body=$('body'), offset=keepScroll?body.scrollTop:page==='search'?search.scroll:0;
   const isList=page==='weekly'||page==='inbox';
   const hasTabs=isList||page==='profile';
-  const title={profile:'Profile',detail:'Task',editor:editingId?'Edit task':'New task',inbox:'Backlog',history:'Completion history',review:'Review unfinished tasks',backup:'Backup and restore',lists:'Lists',list:selectedList()?.name||'List',import:'Add from tasks',categories:'Categories',goals:'Goals',goal:'Goal',goalform:goalForm?.id?'Edit goal':'Create goal'}[page];
+  const title={profile:'Profile',detail:'Task',editor:editingId?'Edit task':'New task',inbox:'Backlog',history:'Completion history',review:'Review unfinished tasks',backup:'Backup and restore',lists:'Lists',list:selectedList()?.name||'List',import:'Add from tasks',categories:'Categories',goals:'Goals',goal:'Goal',goalform:goalForm?.id?'Edit goal':'Create goal',...authTitles}[page];
   $('top').className='top'+(page==='weekly'?' weekhead':page==='search'?' searchhead':'');$('top').innerHTML=page==='weekly'?weekHeader():page==='search'?searchBar():toolbar(title);
   if(backupLocked())$('top').querySelector('[data-act="back"]').disabled=true;
   $('surface').classList.toggle('round',isList);body.className='body '+(page==='weekly'?'planner':page==='search'?'searchlist':'pad');
@@ -1884,6 +2477,7 @@ function render(keepScroll=false){
   else if(page==='editor')content=editor();
   else if(page==='profile')content=profile();
   else if(page==='backup')content=backupPage();
+  else if(authTitles[page])content=authPage();
   else content=secondary();
   body.innerHTML=content;
   let footer='';
@@ -1898,6 +2492,7 @@ function render(keepScroll=false){
   else if(page==='review')footer=cmd('review-move','Move '+reviewSelection.size+' to…','','pill primary',reviewSelection.size?'':'disabled');
   else if(page==='detail')footer=action('edit','Edit task','Edit task','pill primary');
   else if(page==='backup')footer=backupFooter();
+  else if(authTitles[page])footer=authFooter();
   else if(page==='editor')footer=action('cancel','Cancel','Cancel','pill')+action('save','Save','Save','pill primary');
   $('actions').className=footer&&!hasTabs?'footer'+(page==='backup'?' backup-footer':''):'';$('actions').innerHTML=footer;body.scrollTop=offset;
   guideKey=page==='editor'?more&&draft.repeat==='Weekly'?'repeat':editingId?'edit':'new':page;
@@ -1912,10 +2507,10 @@ function render(keepScroll=false){
     removed?'<span>Subtask removed</span>'+cmd('undo-subtask','Undo',''):
     deletedSub?'<span>Subtask deleted</span>'+cmd('undo-delete','Undo',''):
     toast?'<span>'+esc(toast.message)+'</span>'+(toast.target?cmd('reveal','Show',toast.target):'')+cmd('hide-notice','Dismiss',''):'';
-  renderModal();
+  renderModal();updateSim();
 }
 
-function openModal(value){focusAfterModal=document.activeElement;modal=value;renderModal();$('modal').querySelector('select,button,input')?.focus()}
+function openModal(value){focusAfterModal=document.activeElement;modal=value;renderModal();updateSim();$('modal').querySelector('select,button,input')?.focus()}
 function closeModal(){
   const was=modal;modal=null;renderModal();
   // Closing the link sheet resets its search (the next opening starts on the hint again) and returns focus to Link
@@ -1925,6 +2520,8 @@ function closeModal(){
   if(focusAfterModal?.isConnected)focusAfterModal.focus();
   else if(was?.type==='search-filters')$('top').querySelector('[data-act="search-filter"]')?.focus();
   focusAfterModal=null;
+  // Another device changed the page behind this dialog (preview control).
+  if(simStale){simStale=false;render(true)}else updateSim();
 }
 const rowMenus=['task-menu','sub-menu','move-menu','cat-menu','cat-move'];
 // An anchored menu at the press point (or below the focused control), kept inside the phone. Items are 48 px with a
@@ -1972,7 +2569,7 @@ function renderModal(){
   if(!modal)return;
   if(rowMenus.includes(modal.type)){target.innerHTML=rowMenu(modal);placeMenu(modal);return}
   let title='',body='',buttons='',stack=false,linkSheet=false;
-  const extra=flowSheet(modal)||backupSheet(modal);
+  const extra=flowSheet(modal)||backupSheet(modal)||v3Sheet(modal);
   if(extra){
     ({title,body='',buttons='',stack=false,linkSheet=false}=extra);
     // The link sheet: its title with Done on one line above the search bar, so Done stays in reach over long results.
@@ -1994,7 +2591,7 @@ function renderModal(){
 
     buttons=action('dismiss','Cancel','Cancel','pill')+action('use-items','Use selected items','Use '+modal.selected.length+' item'+(modal.selected.length===1?'':'s'),'pill primary',modal.selected.length?'':'disabled');
   }else{
-    const labels={discard:['Discard changes?',editingId?'The saved task will keep its previous contents.':'Discard this new task and its draft.','Discard'],switch:[draft?.mode==='notes'?'Remove the subtasks? '+draft.items.filter(i=>i.checked).length+' of '+draft.items.filter(i=>i.title.trim()).length+' checked.':'Remove the notes?','Only the selected content type will be saved.','Remove and save'],delete:['Are you sure you want to delete?','','Delete'],reset:['Reset the demo?','Restore the sample tasks and clear changes made in this browser.','Reset']};
+    const labels={discard:['Discard changes?',draftOrphaned()?'This task was deleted on another device, so your changes will be lost.':editingId?'The saved task will keep its previous contents.':'Discard this new task and its draft.','Discard'],switch:[draft?.mode==='notes'?'Remove the subtasks? '+draft.items.filter(i=>i.checked).length+' of '+draft.items.filter(i=>i.title.trim()).length+' checked.':'Remove the notes?','Only the selected content type will be saved.','Remove and save'],delete:['Are you sure you want to delete?','','Delete'],reset:['Reset the demo?','Restore the sample tasks and clear changes made in this browser.','Reset']};
     const copy=labels[modal.type];title=copy[0];body=copy[1]?'<p>'+copy[1]+'</p>':'';
     const cancelLabel=modal.type==='reset'||modal.type==='delete'?'Cancel':'Keep editing';
     buttons=action('dismiss',cancelLabel,cancelLabel,'pill')+action('confirm',copy[2],copy[2],'pill primary');
@@ -2042,7 +2639,7 @@ function confirmModal(){
   if(m.type==='switch'){commit(true);return}
   if(m.type==='delete'){removeTask(m.taskId);return}
   if(m.type==='discard'){discard();if(m.jump)jump(m.jump);return}
-  if(m.type==='reset'){endDraft();write(restoreMarkerKey,null);db=seed();db.lists=defaultLists();reviewSelection.clear();listId=null;inboxDoneOpen=false;prefs.showCompleted=true;collapsed.clear();savePrefs();persist();expanded={};active=null;week=current;show('weekly')}
+  if(m.type==='reset'){endDraft();write(restoreMarkerKey,null);sim.account=blankAccount();saveSim();db=seed();db.lists=defaultLists();reviewSelection.clear();listId=null;inboxDoneOpen=false;prefs.showCompleted=true;collapsed.clear();savePrefs();persist();expanded={};active=null;week=current;show('weekly')}
 }
 function openWeek(purpose,props={}){
   const chosen=purpose==='editor'?(draft.week||week):purpose==='browse'?week:purpose==='filter'?(searchFor(props.parent).sched.week||week):current;
@@ -2109,7 +2706,7 @@ function flowSheet(m){
     case 'list-new':case 'list-rename':case 'item-edit':{
       const fresh=m.type==='list-new',editItem=m.type==='item-edit';
       title=fresh?'New list':editItem?'Edit item':'Rename list';
-      const value=fresh?'':editItem?row.title:l.name;
+      const value=m.value??(fresh?'':editItem?row?.title:l?.name);
       body=field(editItem?'Title':'Name','entry-name','<input id="entry-name" maxlength="200" value="'+esc(value)+'">')+
         (fresh?field('Kind','entry-kind','<select id="entry-kind"><option>List</option><option>Checklist</option></select>'):'')+
         '<p class="error" id="entry-error" role="alert"></p>';
@@ -2138,8 +2735,8 @@ function flowSheet(m){
         '<div class="iconpicks" role="radiogroup" aria-labelledby="cat-icon-label">'+Object.keys(categoryIconPaths).map(k=>
           action('cat-icon',categoryIconNames[k],icon(categoryIconPaths[k],'','color:'+hex),'iconopt','role="radio" aria-checked="'+(m.icon===k)+'" data-id="'+k+'"')).join('')+'</div>'+
         '<div class="pickhead"><span class="fieldname" id="cat-color-label">Color</span><small aria-hidden="true">'+esc(chosen?chosen[1]:'None selected')+'</small></div>'+
-        '<div class="swatches" role="radiogroup" aria-labelledby="cat-color-label">'+categoryColors.map(([k,name,light])=>
-          action('cat-color',name,'<span class="dot" style="background:'+light+'">'+(m.color===k?icon('Check'):'')+'</span>','swatch','role="radio" aria-checked="'+(m.color===k)+'" data-id="'+k+'"')).join('')+'</div>'+
+        '<div class="swatches" role="radiogroup" aria-labelledby="cat-color-label">'+categoryColors.map(([k,name])=>
+          action('cat-color',name,'<span class="dot" style="background:'+colorHex(k)+'">'+(m.color===k?icon('Check'):'')+'</span>','swatch','role="radio" aria-checked="'+(m.color===k)+'" data-id="'+k+'"')).join('')+'</div>'+
         (c&&!m.color?'<p class="help">The saved color isn’t one of these, so it shows as Plum. Choose a color to replace it.</p>':'');
       buttons=cancelButton()+confirmButton('cat-save',c?'Save':'Create');break;
     }
@@ -2252,9 +2849,16 @@ function reveal(id){
 function saveEntry(){
   const m=modal,l=selectedList(),name=$('entry-name').value.trim(),kind=$('entry-kind')?.value;
   if(!name){$('entry-error').textContent='Enter a name.';$('entry-name').focus();return}
-  if(m.type==='list-new'){const entry={id:uid(),name,kind,items:[]};db.lists.push(entry);listId=entry.id;listDone=false;persist();show('list');return}
-  if(m.type==='list-rename')l.name=name;else l.items.find(i=>i.id===m.item).title=name;
-  modal=null;persist();render(true);
+  if(m.type!=='list-new'){
+    const renaming=m.type==='list-rename',row=l?.items.find(i=>i.id===m.item),what=renaming?'list':'item';
+    if(!(renaming?l:row)){modal=null;show(l?'list':'lists');notice(goneMessage(what));return}
+    m.value=$('entry-name').value;
+    const units=mergeSimple(what,{name:m.base},{name},{name:renaming?l.name:row.title},(key,v)=>({text:v}),{parent:m});
+    if(!units)return;
+    if(renaming)l.name=units.name;else row.title=units.name;
+    modal=null;persist();render(true);return;
+  }
+  const entry={id:uid(),name,kind,items:[]};db.lists.push(entry);listId=entry.id;listDone=false;persist();show('list');
 }
 function quickAdd(){
   const input=$('quick-title'),name=input.value.trim();if(!name){input.focus();return}
@@ -2283,8 +2887,8 @@ function handleFlowAction(a,id,b=null){
   switch(a){
     case 'list-open':listId=id;listDone=false;show('list');break;
     case 'list-new':openModal({type:'list-new'});break;
-    case 'list-menu':case 'list-rename':case 'list-remove':listId=id;openModal({type:a});break;
-    case 'item-menu':case 'item-edit':case 'item-remove':openModal({type:a,item:id});break;
+    case 'list-menu':case 'list-rename':case 'list-remove':listId=id;resetMerge();openModal({type:a,base:selectedList()?.name});break;
+    case 'item-menu':case 'item-edit':case 'item-remove':resetMerge();openModal({type:a,item:id,base:l?.items.find(i=>i.id===id)?.title});break;
     case 'entry-save':saveEntry();break;
     case 'entry-delete':
       if(m.type==='list-remove'){db.lists=db.lists.filter(x=>x.id!==l.id);listId=null;show('lists')}
@@ -2676,6 +3280,7 @@ document.addEventListener('click',e=>{
 function dismissFlow(){
   if(modal?.type==='backup-save'||modal?.type==='backup-open'){backupPickerCancelled();return}
   if(modal?.type==='backup-permission'){answerNotificationRequest(false);return}
+  if(modal?.type==='google-account'){googleResult('cancelled');return}
   if(modal?.type==='goal-discard'){modal=null;focusAfterModal=null;renderModal();$('goal-name')?.focus();return}
   if(modal?.parent?.type==='goal-link'){const from=modal;openLinkSheet(from.parent,from.type==='goal-replace'?from.taskId:'filter');return}
   if(modal?.parent){openModal(modal.parent);return}
@@ -2688,6 +3293,7 @@ document.addEventListener('click',e=>{
   const a=b.dataset.act,i=Number(b.dataset.i),id=b.dataset.id;
   if(modal&&!b.closest('#modal'))return;
   if(handleBackupAction(a,id))return;
+  if(handleV3Action(a,id))return;
   if(handleFlowAction(a,id,b))return;
   switch(a){
     case 'jump':jump(b.dataset.to);break;
@@ -2728,7 +3334,7 @@ document.addEventListener('click',e=>{
     case 'use-items':applyTemplate();break;
     case 'save':commit();break;
     case 'cancel':cancelEdit();break;
-    case 'delete':requestDelete(editingId);break;
+    case 'delete':if(draftOrphaned())askKeptDraft();else requestDelete(editingId);break;
     case 'dismiss':dismissFlow();break;
     case 'confirm':confirmModal();break;
   }
@@ -2750,6 +3356,11 @@ document.addEventListener('input',e=>{
     const preview=$('cat-preview-name');
     if(preview){preview.textContent=el.value.trim()||'Category name';preview.className=el.value.trim()?'':'placeholder'}
     return;
+  }
+  if(authTitles[page]&&/^auth-(email|password|code)$/.test(el.id)){
+    // Exactly six digits: anything else typed or pasted (spaces, a dash) is dropped.
+    if(el.id==='auth-code'){const digits=el.value.replace(/\D/g,'').slice(0,6);if(digits!==el.value)el.value=digits}
+    auth[el.id.slice(5)]=el.value;return;
   }
   if(!draft)return;
   if(el.matches('[data-sub]')){
@@ -2776,6 +3387,10 @@ document.addEventListener('change',e=>{
   }
   if(el.name==='replacement'&&modal?.type==='cat-delete'){
     modal.replacement=el.value;$('modal').querySelector('[data-act="cat-remove"]').disabled=false;return;
+  }
+  if(el.dataset.unit&&modal?.type==='edit-conflicts'){
+    modal.choices[el.dataset.unit]=el.value;$('conflict-count').textContent=chosenText(modal);
+    $('modal').querySelector('[data-act="conflict-save"]').disabled=Object.keys(modal.choices).length<modal.units.length;return;
   }
   if(el.matches('[data-choice]')){
     const i=el.dataset.choice;
@@ -2810,6 +3425,7 @@ document.addEventListener('keydown',e=>{
     moveCategory(at,at+(e.key==='ArrowUp'?-1:1));
     $('body').querySelector('.cathandle[data-id="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});return;
   }
+  if(e.key==='Enter'&&/^auth-/.test(e.target.id)){e.preventDefault();const next=e.target.id==='auth-email'&&$('auth-password');if(next)next.focus();else authSubmit();return}
   if(e.key==='Enter'&&e.target.id==='cat-name'){e.preventDefault();saveCategory();return}
   // IME Search closes the keyboard and searches at once.
   if(e.key==='Enter'&&e.target.id==='search-input'){
@@ -2820,8 +3436,10 @@ document.addEventListener('keydown',e=>{
   }
   if(modal&&e.key==='Tab'){
     const focusable=[...$('modal').querySelectorAll('input,select,button:not(:disabled)')];
-    if(e.shiftKey&&document.activeElement===focusable[0]){e.preventDefault();focusable.at(-1)?.focus()}
-    else if(!e.shiftKey&&document.activeElement===focusable.at(-1)){e.preventDefault();focusable[0]?.focus()}
+    // A radio group is one Tab stop, so any of its choices counts as the first or last stop.
+    const at=document.activeElement,stop=el=>at===el||at?.type==='radio'&&el?.type==='radio'&&at.name===el.name;
+    if(e.shiftKey&&stop(focusable[0])){e.preventDefault();focusable.at(-1)?.focus()}
+    else if(!e.shiftKey&&stop(focusable.at(-1))){e.preventDefault();focusable[0]?.focus()}
   }
   if(e.key==='Enter'&&e.target.matches('[data-sub]')){e.preventDefault();e.target.closest('.subrow').nextElementSibling?.querySelector('input').focus()}
   if(e.key==='Enter'&&e.target.id==='title'){e.preventDefault();$('cat')?.focus()}
@@ -2829,10 +3447,10 @@ document.addEventListener('keydown',e=>{
 $('shortcuts').nextElementSibling.innerHTML=icon('Reopen')+'Reset demo';
 ensureWeek(week);
 // Reopens a stored draft in the editor (on load, and on Done after a restore). Returns whether it did.
-// An edit draft needs its task; a new-task draft (including Clone and Convert to task) is dropped once its own task
+// V3-13: an edit draft whose task was deleted elsewhere is kept, and the user decides; a new-task draft (including Clone and Convert to task) is dropped once its own task
 // exists, for example after a conversion that saved just before the page closed.
 function restoreDraft(cached){
-  if(!(cached?.draft&&(cached.editingId?db.tasks.some(t=>t.id===cached.editingId):!taskById(cached.draft.id))))return false;
+  if(!(cached?.draft&&(cached.editingId||!taskById(cached.draft.id))))return false;
   ({draft,editingId,before,editingFrom,origin,tab,week,more}=cached);listId=cached.listId||null;
   // A draft saved before v2 inherits the stored task's priority, time and repeat end (Medium, none, Never when new).
   const inherit=d=>{
@@ -2849,7 +3467,7 @@ function restoreDraft(cached){
   // A draft restored after the page closed returns to Weekly or the Backlog, never to Search.
   if(editingFrom==='search')editingFrom=tab;
   if(origin==='search')origin=tab;
-  removedSubtasks=cached.removedSubtasks||[];
+  removedSubtasks=cached.removedSubtasks||[];resetMerge();
   // A restored conversion still converts on Save and returns to its parent's details, or to the details origin.
   conversion=cached.conversion||null;
   if(origin==='list'&&!selectedList())origin='lists';
@@ -2863,6 +3481,7 @@ const restoredOnStart=!!read(restoreMarkerKey);
 if(restoredOnStart)write(restoreMarkerKey,null);
 restoreDraft(read(draftKey));
 if(restoredOnStart)toast={message:'Backup restored',target:null};
-render();
+render();askKeptDraft();
 if(restoredOnStart)announce('Backup restored');
+if(simParams.get('state'))openState(simParams.get('state'));
 </script></body></html>

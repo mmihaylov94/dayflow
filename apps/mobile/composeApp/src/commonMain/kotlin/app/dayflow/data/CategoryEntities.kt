@@ -6,7 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Schema v14 row of the `categories` table (v12, plus [color] in v14): one user-managed category (V2 section 3).
+ * Schema v15 row of the `categories` table (v12, plus [color] in v14 and [sortKey] in v15): one user-managed category (V2 section 3).
  *
  * - [id] is the stable `CategoryId`: the six seeded categories keep their v1 ids, a created one gets a UUID.
  * - [name] is stored trimmed; [nameKey] is its `categoryNameKey` (trimmed, Unicode lowercase). The unique index
@@ -16,8 +16,8 @@ import androidx.room.PrimaryKey
  * - [color] is a `CategoryColor.key` (32 since V2.1, among them the original `plum`, `blue`, `teal`, `green`, `amber`,
  *   `coral`, `violet`, `slate`), TEXT NOT NULL DEFAULT 'plum' so the 13 -> 14 auto-migration gives every existing category Plum. A restored unknown key is
  *   stored as is and renders as Plum. Every insert passes it explicitly (no Kotlin default).
- * - [position] is the 0-based catalog order; every write that changes the set renumbers 0..n-1. Not unique, so a
- *   renumbering can pass through equal values inside its transaction.
+ * - [sortKey] is the catalog order ([app.dayflow.task.SortKeys], ordered by key then id). A create or a move writes the
+ *   one row it is about and a delete renumbers nothing; the visible position is the row's rank in that order.
  * - Instants are epoch milliseconds UTC.
  *
  * Tasks, series and drafts refer to [id] without a foreign key (P-17): the repository checks existence on every write
@@ -25,14 +25,14 @@ import androidx.room.PrimaryKey
  */
 @Entity(
     tableName = "categories",
-    indices = [Index(value = ["name_key"], unique = true), Index("position")],
+    indices = [Index(value = ["name_key"], unique = true), Index("sort_key")],
 )
 data class CategoryEntity(
     @PrimaryKey val id: String,
     val name: String,
     @ColumnInfo(name = "name_key") val nameKey: String,
     val icon: String,
-    val position: Int,
+    @ColumnInfo(name = "sort_key") val sortKey: String,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     @ColumnInfo(defaultValue = "'plum'") val color: String,

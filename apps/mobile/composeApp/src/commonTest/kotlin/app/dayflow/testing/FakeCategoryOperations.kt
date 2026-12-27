@@ -9,7 +9,11 @@ import app.dayflow.task.CategoryNameValidation
 import app.dayflow.task.CategoryUsage
 import app.dayflow.task.CategoryWriteResult
 import app.dayflow.task.DeleteCategoryResult
+import app.dayflow.task.EditContext
+import app.dayflow.task.MergeOutcome
+import app.dayflow.task.categoryFrom
 import app.dayflow.task.categoryNameKey
+import app.dayflow.task.mergeCategoryEdit
 import app.dayflow.task.validateCategoryName
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
@@ -95,6 +99,7 @@ class FakeCategoryOperations(
         name: String,
         icon: CategoryIcon?,
         color: CategoryColor?,
+        edit: EditContext<Category>?,
     ): CategoryWriteResult {
         writes += "update $id $name ${icon?.key ?: "-"} ${color?.key ?: "-"}"
         beforeWrite()
@@ -105,14 +110,17 @@ class FakeCategoryOperations(
             is CategoryNameValidation.TooLong ->
                 return CategoryWriteResult.NameTooLong(result.codePoints, result.maxCodePoints)
         }
-        store.value.firstOrNull { it.id != id && categoryNameKey(it.name) == valid.key }
+        val updated = if (edit == null) {
+            categoryFrom(current, valid.name, icon, color)
+        } else {
+            val mine = categoryFrom(edit.baseline, valid.name, icon, color)
+            when (val merge = mergeCategoryEdit(edit, mine, current)) {
+                is MergeOutcome.Merged -> merge.value
+                is MergeOutcome.Conflicts -> return CategoryWriteResult.Conflicts(merge.units, mine, current)
+            }
+        }
+        store.value.firstOrNull { it.id != id && categoryNameKey(it.name) == categoryNameKey(updated.name) }
             ?.let { return CategoryWriteResult.NameDuplicate(it.name) }
-        val updated = current.copy(
-            name = valid.name,
-            icon = icon ?: current.icon,
-            iconKey = icon?.key ?: current.iconKey,
-            colorKey = color?.key ?: current.colorKey,
-        )
         if (updated == current) return CategoryWriteResult.Unchanged(current)
         store.value = store.value.map { if (it.id == id) updated else it }
         return CategoryWriteResult.Saved(updated)

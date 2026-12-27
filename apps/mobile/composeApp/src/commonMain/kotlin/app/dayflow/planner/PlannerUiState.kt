@@ -14,6 +14,8 @@ import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.ConversionSource
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeletedSubtask
+import app.dayflow.task.EditorConflict
+import app.dayflow.task.Keep
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.MAX_REPEAT_COUNT
 import app.dayflow.task.MIN_REPEAT_COUNT
@@ -23,7 +25,9 @@ import app.dayflow.task.RepeatEnd
 import app.dayflow.task.RepeatEndKind
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
+import app.dayflow.task.Resolution
 import app.dayflow.task.Task
+import app.dayflow.task.TaskBaseline
 import app.dayflow.task.TaskChecklist
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskDraft
@@ -34,6 +38,7 @@ import app.dayflow.task.TaskInputValidationResult
 import app.dayflow.task.TaskPriority
 import app.dayflow.task.WeekStart
 import app.dayflow.task.contains
+import app.dayflow.task.movesBehind
 import app.dayflow.task.validateTaskDraft
 import app.dayflow.task.validateTaskInput
 import kotlinx.datetime.DayOfWeek
@@ -419,6 +424,9 @@ data class FieldFocusRequest(val id: Long, val field: TaskInputField)
  * V2 section 4: [goalId] is the goal chosen in the Goal row (More), or null. It applies to this task only: a clone
  * starts without it, and a recurring save never copies it to other occurrences. A goal change alone never asks the save
  * scope ([saveScopeChoice] ignores it).
+ *
+ * [movedSubtasks] are all rows the user moved, latest last ([app.dayflow.task.recordMove]): how [subtasks] came to their
+ * order, not a value of its own, so it never counts as a change. [TaskEditorState.toDraft] keeps those that still matter.
  */
 data class EditorFields(
     val title: String,
@@ -437,6 +445,7 @@ data class EditorFields(
     val repeatUntil: LocalDate? = null,
     val repeatCountText: String = "",
     val goalId: GoalId? = null,
+    val movedSubtasks: List<ChecklistItemId> = emptyList(),
 ) {
     /**
      * The "After N" count typed, or null while it is empty. The editor keeps at most [MAX_COUNT_DIGITS] digits, so it
@@ -484,6 +493,7 @@ data class EditorFields(
             repeatEndKind = kind,
             repeatUntil = repeatUntil.takeIf { kind == RepeatEndKind.UNTIL },
             repeatCountText = if (kind == RepeatEndKind.COUNT) repeatCountText.trim() else "",
+            movedSubtasks = emptyList(),
         )
     }
 }
@@ -574,6 +584,14 @@ enum class SaveFailure {
     /** The edited task no longer exists; retrying cannot succeed. */
     TASK_MISSING,
 }
+
+/** The task editor's conflict question with both sides, for showing their values. [storedRepeats]: the task repeats now. */
+data class TaskConflict(
+    val question: EditorConflict,
+    val mine: TaskBaseline,
+    val stored: TaskBaseline,
+    val storedRepeats: Boolean,
+)
 
 data class TaskEditorState(
     val target: EditorTarget,
@@ -674,7 +692,27 @@ data class TaskEditorState(
     val clearedCategory: CategoryId? = null,
     /** Whether the Goal row's chooser sheet shows (V2 section 4). Not an unsaved change and not kept in the draft. */
     val isChoosingGoal: Boolean = false,
+    /**
+     * What the edited task held when the editor opened, kept in the recoverable draft: Save writes only the units that
+     * differ from it. Null for a new task. Its subtasks are null until the stored checklist has loaded.
+     */
+    val baseline: TaskBaseline? = null,
+    /** The question about units another device changed too; kept while closed, so its answers come back. */
+    val conflict: TaskConflict? = null,
+    /**
+     * The user's confirmed answer about the repeat, sent with every save until the editor closes and kept in the
+     * recoverable draft: without it, a save refused for another field would let the next one take the stored repeat
+     * unseen. Voided ([Resolution.voided]) once the repeat is asked again. Other answers count for one save only.
+     */
+    val repeatAnswer: Resolution? = null,
+    /** The scope of the last save, used again once its question is answered. */
+    val saveScope: ChangeScope = ChangeScope.THIS_OCCURRENCE,
+    /** Whether "This task was deleted on another device" shows. */
+    val showsDeletedPrompt: Boolean = false,
 ) {
+    /** The last save, or the restore, found the edited task gone. */
+    val isTaskGone: Boolean get() = failure == SaveFailure.TASK_MISSING
+
     /**
      * Whether the "Subtask removed" bar with Undo shows (AC-TF57): something was removed, the checklist has loaded and the
      * editor shows Subtasks. Driven by state, not a timer.
@@ -688,6 +726,16 @@ data class TaskEditorState(
      */
     val isChecklistUnknown: Boolean
         get() = target is EditorTarget.Existing && !isChecklistLoaded && !subtasksFromDraft
+
+    /** The subtasks the editor opened with, in order: what a move is measured against. None for a new task. */
+    val openedSubtasks: List<ChecklistItemId> get() = baseline?.items.orEmpty().map { it.id }
+
+    /**
+     * Whether a save keeps the user's own repeat over the one stored now, as confirmed before ([repeatAnswer], not
+     * voided). It can then only apply to this and the following occurrences.
+     */
+    val replacesStoredRepeat: Boolean
+        get() = repeatAnswer?.let { it.keep == Keep.MINE && !it.isVoided && it.storedSeen != null } == true
 
     /** Unsaved changes: the fields differ from those the editor opened with, cleared rows aside. */
     val hasUnsavedChanges: Boolean get() = fields.comparable() != initial.comparable()
@@ -722,6 +770,7 @@ data class TaskEditorState(
     /** The draft as Save sends it: only the selected mode's content (U-2), the nonblank subtasks trimmed. */
     fun toDraft(): TaskDraft {
         val isChecklist = fields.contentMode == TaskContentMode.CHECKLIST
+        val subtasks = if (isChecklist) fields.savedSubtasks else emptyList()
         return TaskDraft(
             title = fields.title,
             categoryId = fields.category,
@@ -731,11 +780,12 @@ data class TaskEditorState(
             repeat = fields.schedule,
             reminderAt = fields.reminderAt,
             contentMode = fields.contentMode,
-            checklist = if (isChecklist) fields.savedSubtasks else emptyList(),
+            checklist = subtasks,
             priority = fields.priority,
             plannedTime = fields.plannedTime.takeIf { fields.dueDate != null },
             repeatEnd = fields.repeatEnd,
             goalId = fields.goalId,
+            movedItems = if (isChecklist) movesBehind(openedSubtasks, subtasks.map { it.id }, fields.movedSubtasks) else emptyList(),
         )
     }
 

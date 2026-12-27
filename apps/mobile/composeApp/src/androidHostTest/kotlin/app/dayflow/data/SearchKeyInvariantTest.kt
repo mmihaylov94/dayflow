@@ -82,7 +82,7 @@ class SearchKeyInvariantTest {
         assertEquals(4, assertKeys("create checklist"))
         assertEquals(
             listOf("хляб", "milk 2%", "яйца"),
-            harness.database.rawRows("SELECT title_key FROM task_checklist_items WHERE task_id = '${task.id.value}' ORDER BY position").map { it.single() },
+            harness.database.rawRows("SELECT title_key FROM task_checklist_items WHERE task_id = '${task.id.value}' ORDER BY sort_key, id").map { it.single() },
         )
     }
 
@@ -131,7 +131,7 @@ class SearchKeyInvariantTest {
         val renamed = base.copy(checklist = base.checklist.mapIndexed { i, item -> if (i == 1) item.copy(title = "ДВЕ Преименувано") else item })
         assertIs<TaskUpdated>(repository.editTask(task.id, renamed, today = today))
         assertKeys("rename")
-        assertEquals("две преименувано", harness.database.rawRows("SELECT title_key FROM task_checklist_items WHERE position = 1").single().single())
+        assertEquals("две преименувано", harness.database.rawRows("SELECT title_key, ${positionSql("task_checklist_items")} FROM task_checklist_items WHERE position = 1").single().first())
 
         val reordered = harness.checklistDraftOf(checkNotNull(repository.getTask(task.id))).let { it.copy(checklist = it.checklist.reversed()) }
         assertIs<TaskUpdated>(repository.editTask(task.id, reordered, today = today))

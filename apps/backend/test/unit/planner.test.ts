@@ -147,6 +147,7 @@ const order = fixture<{
   rows: { id: string; sort_key: string }[];
   expected: string[];
   insertions: (Bounds & { key: string })[];
+  initial: { count: number; keys: string[] }[];
   repeated: { left: string; right: string; count: number };
   invalid: Bounds[];
 }>('ordering');
@@ -169,6 +170,21 @@ test('P-78 · insertions, concurrent equal keys and inseparable intervals', () =
   }
   for (const { left, right } of order.invalid) {
     assert.throws(() => between(left, right), RangeError);
+  }
+});
+
+test('P-78 · initial keys come from bisection with the same insertion function', () => {
+  const spread = (left: string | null, right: string | null, count: number): string[] => {
+    if (count === 0) return [];
+    const middle = Math.floor(count / 2);
+    const key = between(left, right);
+    return [...spread(left, key, middle), key, ...spread(key, right, count - middle - 1)];
+  };
+  assert.ok(order.initial.length > 0);
+  for (const { count, keys } of order.initial) {
+    assert.equal(keys.length, count);
+    assert.deepEqual(spread(null, null, count), keys);
+    assert.ok(keys.every((key, i) => validKey(key) && (keys[i - 1] ?? '') < key));
   }
 });
 

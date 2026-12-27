@@ -327,6 +327,125 @@ class WeeklyPlannerSubtaskReorderTest {
         assertEquals(listOf("c", "a", "d", "b"), second.rows(), "remove, reorder, restart, Undo at the recorded index")
     }
 
+    // Which row was moved (F001-1): the save tells storage, so only that row is written
+
+    private fun WeeklyPlannerViewModel.moved() = editor.toDraft().movedItems.map { it.value.removePrefix("id-") }
+
+    @Test
+    fun theSaveNamesTheMovedRowNotTheOneThatMadeRoom() = runTest {
+        val task = seed()
+        val vm = vm()
+        for ((title, to) in listOf("Charger" to 0, "Charger" to 1, "Passport" to 1)) {
+            vm.startEditing(task)
+            runCurrent()
+            vm.moveSubtask(id(title), to)
+            vm.save()
+            runCurrent()
+            assertNull(vm.uiState.editor)
+            assertEquals(listOf(id(title)), tasks.savedDrafts.last().movedItems)
+            assertEquals(title, tasks.checklistOf(task.id)[to].title)
+        }
+    }
+
+    @Test
+    fun aNoOpAMoveBackAndANewRowAreNoMoves() = runTest {
+        val vm = editing()
+        vm.moveSubtask(id("Charger"), 1)
+        assertEquals(emptyList(), vm.moved())
+        vm.moveSubtask(id("Charger"), 0)
+        vm.moveSubtask(id("Charger"), 1)
+        assertEquals(emptyList(), vm.moved())
+        val new = vm.editor.trailingSubtaskId
+        vm.updateSubtask(new, "Socks")
+        vm.moveSubtask(new, 0)
+        assertEquals(listOf("Socks", "Passport", "Charger", "Adapter"), vm.rows())
+        assertEquals(emptyList(), vm.moved())
+        vm.selectContentMode(TaskContentMode.NOTES)
+        assertEquals(emptyList(), vm.editor.toDraft().movedItems)
+    }
+
+    @Test
+    fun anUndoInAnotherPlaceIsAMoveOfThatRow() = runTest {
+        val vm = editing()
+        vm.removeSubtask(id("Charger"))
+        vm.undoSubtaskRemoval()
+        assertEquals(emptyList(), vm.moved())
+
+        vm.removeSubtask(id("Charger")) // recorded index 1
+        vm.moveSubtask(id("Adapter"), 0)
+        assertEquals(listOf("Adapter"), vm.moved())
+        vm.undoSubtaskRemoval()
+        assertEquals(listOf("Adapter", "Charger", "Passport"), vm.rows())
+        assertEquals(listOf("Adapter", "Charger"), vm.moved())
+    }
+
+    /** D022-3: Passport passed Charger; moving it about while Charger was removed must not make Charger the moved row. */
+    @Test
+    fun undoOfARowThatWasPassedKeepsTheRowThatPassedIt() = runTest {
+        val vm = editing()
+        vm.moveSubtask(id("Passport"), 1)
+        vm.removeSubtask(id("Charger"))
+        vm.moveSubtask(id("Passport"), 1)
+        vm.moveSubtask(id("Passport"), 0)
+        vm.undoSubtaskRemoval()
+        assertEquals(listOf("Charger", "Passport", "Adapter"), vm.rows())
+        vm.save()
+        runCurrent()
+        assertEquals(listOf(id("Passport")), tasks.savedDrafts.last().movedItems)
+    }
+
+    @Test
+    fun aMoveBackAfterADraftRecoveryIsNoMove() = runTest {
+        val task = seed()
+        val drafts = FakeEditorDraftStore()
+        val first = childScope()
+        val vm = vm(drafts, first)
+        vm.startEditing(task)
+        runCurrent()
+        vm.moveSubtask(id("Charger"), 0)
+        settle()
+        first.cancel()
+
+        val mid = childScope()
+        val restarted = vm(drafts, mid)
+        settle()
+        restarted.moveSubtask(id("Charger"), 1)
+        settle()
+        mid.cancel()
+
+        val last = vm(drafts)
+        settle()
+        assertEquals(listOf("Passport", "Charger", "Adapter"), last.rows())
+        assertFalse(last.editor.hasUnsavedChanges)
+        assertEquals(emptyList(), last.moved())
+    }
+
+    @Test
+    fun aRestoredDraftAndAFailedSaveKeepTheMovedRow() = runTest {
+        val task = seed()
+        val drafts = FakeEditorDraftStore()
+        val first = childScope()
+        val vm = vm(drafts, first)
+        vm.startEditing(task)
+        runCurrent()
+        vm.moveSubtask(id("Charger"), 0)
+        settle()
+        assertEquals(listOf(id("Charger")), drafts.stored?.movedItems)
+        first.cancel()
+
+        val restarted = vm(drafts)
+        settle()
+        assertEquals(listOf("Charger"), restarted.moved())
+        tasks.saveFailures.add(RuntimeException("disk"))
+        restarted.save()
+        runCurrent()
+        assertEquals(SaveFailure.STORAGE_ERROR, restarted.editor.failure)
+        restarted.save()
+        runCurrent()
+        assertNull(restarted.uiState.editor)
+        assertEquals(listOf(listOf(id("Charger")), listOf(id("Charger"))), tasks.savedDrafts.takeLast(2).map { it.movedItems })
+    }
+
     @Test
     fun aMovedRowKeepsItsStoredTickWhenARemovedStoredRowComesBack() = runTest {
         val vm = editing()

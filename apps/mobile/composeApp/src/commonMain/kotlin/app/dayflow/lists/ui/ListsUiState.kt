@@ -7,8 +7,10 @@ import app.dayflow.lists.ListItemId
 import app.dayflow.lists.ListKind
 import app.dayflow.lists.ListSummary
 import app.dayflow.lists.ListTextError
+import app.dayflow.planner.EditorKind
 import app.dayflow.task.Category
 import app.dayflow.task.CategoryId
+import app.dayflow.task.EditorConflict
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
@@ -153,6 +155,10 @@ data class RenameListDialog(
     val name: String,
     val problem: EntryProblem? = null,
     val isSaving: Boolean = false,
+    /** The name the dialog opened with. */
+    val baseline: String = name,
+    /** The question when another device renamed the list too; kept while closed, so its answer comes back. */
+    val conflict: EditorConflict? = null,
 )
 
 /** The list delete question; only a [ListKind.LIST] (the only kind with scheduled tasks) says scheduled tasks stay. */
@@ -163,6 +169,10 @@ data class ItemEditDialog(
     val title: String,
     val problem: EntryProblem? = null,
     val isSaving: Boolean = false,
+    /** The title the dialog opened with. */
+    val baseline: String = title,
+    /** The question when another device changed the title too; kept while closed, so its answer comes back. */
+    val conflict: EditorConflict? = null,
 )
 
 /** The item delete question; [isLinked] adds that the scheduled task stays in the planner. */
@@ -242,6 +252,9 @@ sealed interface ListsMessage {
         val repeatedInSelection: Int,
         val missing: Int,
     ) : ListsMessage
+
+    /** The edited list or list item ([kind]) was deleted on another device; its dialog closed without saving. */
+    data class EditedGone(override val id: Long, val kind: EditorKind) : ListsMessage
 
     /** "This item no longer exists." */
     data class ItemMissing(override val id: Long) : ListsMessage

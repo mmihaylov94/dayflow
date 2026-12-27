@@ -226,7 +226,7 @@ class GoalSeriesLinkTest {
     // Only that half is tested. The other half of the plan's case, a row deleted on the same date with another goal
     // whose link must not override the stray's, is unreachable through the public API: here no row is deleted on
     // 18 Dec. It is guarded in the code instead: adoptFromChain runs before generate, so the stray already holds the
-    // date, and insertOrIgnore then returns -1, so no row is inserted and no goal is carried there.
+    // date, and insertOccurrence then skips it, so no row is inserted and no goal is carried there.
 
     @Test
     fun strayKeepsOwnGoal() = runTest {

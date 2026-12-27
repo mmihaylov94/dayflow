@@ -56,11 +56,22 @@ interface ListDao {
     @Query("$ITEM_WITH_TASK WHERE list_items.id = :id")
     suspend fun findItem(id: String): ListItemRow?
 
-    @Query("$ITEM_WITH_TASK WHERE list_items.list_id = :listId ORDER BY list_items.position, list_items.id")
+    @Query("$ITEM_WITH_TASK WHERE list_items.list_id = :listId ORDER BY list_items.sort_key, list_items.id")
     suspend fun findItems(listId: String): List<ListItemRow>
 
-    @Query("SELECT COUNT(*) FROM list_items WHERE list_id = :listId")
-    suspend fun countItems(listId: String): Int
+    /** The visible position of item [id]: how many items of its list sort before it. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM list_items AS own JOIN list_items AS other ON other.list_id = own.list_id
+            AND (other.sort_key < own.sort_key OR (other.sort_key = own.sort_key AND other.id < own.id))
+        WHERE own.id = :id
+        """,
+    )
+    suspend fun itemRank(id: String): Int
+
+    /** The largest sort key in [listId], after which a new item is added; null when the list is empty. */
+    @Query("SELECT MAX(sort_key) FROM list_items WHERE list_id = :listId")
+    suspend fun lastItemKey(listId: String): String?
 
     @Query("SELECT title FROM list_items WHERE list_id = :listId")
     suspend fun findItemTitles(listId: String): List<String>
@@ -75,17 +86,8 @@ interface ListDao {
     @Query("UPDATE list_items SET linked_task_id = :taskId, checked_at = NULL, updated_at = :updatedAt WHERE id = :id")
     suspend fun linkItem(id: String, taskId: String, updatedAt: Long): Int
 
-    @Query("UPDATE list_items SET position = :position, updated_at = :updatedAt WHERE id = :id")
-    suspend fun updateItemPosition(id: String, position: Int, updatedAt: Long): Int
-
-    /** Adds [delta] to the position of every item of [listId] whose position is in [from]..[to]. */
-    @Query(
-        """
-        UPDATE list_items SET position = position + :delta, updated_at = :updatedAt
-        WHERE list_id = :listId AND position BETWEEN :from AND :to
-        """,
-    )
-    suspend fun shiftItems(listId: String, from: Int, to: Int, delta: Int, updatedAt: Long): Int
+    @Query("UPDATE list_items SET sort_key = :sortKey, updated_at = :updatedAt WHERE id = :id AND sort_key IS NOT :sortKey")
+    suspend fun updateItemSortKey(id: String, sortKey: String, updatedAt: Long): Int
 
     @Query("DELETE FROM list_items WHERE id = :id")
     suspend fun deleteItem(id: String): Int

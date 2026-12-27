@@ -50,6 +50,8 @@ kotlin {
             implementation(libs.kotlinx.datetime)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.jetbrains.lifecycle.viewmodel.compose)
+            // The account client without an engine: an engine comes from the app, in the dev channel only (V3-14).
+            implementation(libs.ktor.client.core)
         }
         androidMain.dependencies {
             implementation(libs.androidx.sqlite.framework)
@@ -62,6 +64,7 @@ kotlin {
         getByName("androidHostTest").dependencies {
             implementation(libs.robolectric)
             implementation(libs.androidx.test.core)
+            implementation(libs.ktor.client.mock)
         }
         getByName("androidDeviceTest").dependencies {
             implementation(libs.androidx.test.runner)
@@ -70,6 +73,15 @@ kotlin {
             implementation(libs.androidx.activity.compose)
         }
     }
+}
+
+// Host tests read the language-independent contract fixtures from disk (never through Node). Declared as an input, so a
+// changed fixture reruns them.
+val contracts = layout.projectDirectory.dir("../../../packages/contracts")
+tasks.withType<Test>().configureEach {
+    inputs.dir(contracts.dir("conformance")).withPropertyName("contractFixtures").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(contracts.dir("examples")).withPropertyName("contractExamples").withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("dayflow.contracts", contracts.asFile.canonicalPath)
 }
 
 // The exported schema JSON is committed so schema changes show up in review.

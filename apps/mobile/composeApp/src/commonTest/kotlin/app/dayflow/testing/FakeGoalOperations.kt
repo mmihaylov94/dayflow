@@ -4,6 +4,7 @@ import app.dayflow.data.GoalOperations
 import app.dayflow.goals.Goal
 import app.dayflow.goals.GoalDetail
 import app.dayflow.goals.GoalDraft
+import app.dayflow.goals.GoalEditConflicts
 import app.dayflow.goals.GoalId
 import app.dayflow.goals.GoalKind
 import app.dayflow.goals.GoalLinkChanged
@@ -18,7 +19,11 @@ import app.dayflow.goals.GoalSummary
 import app.dayflow.goals.GoalUnchanged
 import app.dayflow.goals.GoalValidation
 import app.dayflow.goals.GoalWriteResult
+import app.dayflow.goals.goalFrom
+import app.dayflow.goals.mergeGoalEdit
 import app.dayflow.goals.validateGoalDraft
+import app.dayflow.task.EditContext
+import app.dayflow.task.MergeOutcome
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInboxOrder
@@ -95,21 +100,18 @@ class FakeGoalOperations(
         return GoalSaved(goal)
     }
 
-    override suspend fun editGoal(id: GoalId, draft: GoalDraft): GoalWriteResult {
+    override suspend fun editGoal(id: GoalId, draft: GoalDraft, edit: EditContext<Goal>?): GoalWriteResult {
         val valid = when (val result = validateGoalDraft(draft)) {
             is GoalValidation.Invalid -> return GoalRejected(result.errors)
             is GoalValidation.Valid -> result
         }
         beforeWrite()
         val stored = goals.value.firstOrNull { it.id == id } ?: return GoalNotFound(id)
-        val numeric = valid.kind == GoalKind.NUMERIC
-        val edited = stored.copy(
-            name = valid.name,
-            kind = valid.kind,
-            target = valid.target,
-            current = if (numeric) valid.current else stored.current,
-            unit = if (numeric) valid.unit else stored.unit,
-        )
+        val edited = when (val merge = edit?.let { mergeGoalEdit(it, valid, stored) }) {
+            null -> goalFrom(stored, valid)
+            is MergeOutcome.Merged -> merge.value
+            is MergeOutcome.Conflicts -> return GoalEditConflicts(merge.units, goalFrom(edit.baseline, valid), stored)
+        }
         if (edited == stored) return GoalUnchanged(stored)
         val saved = edited.copy(updatedAt = clock.now())
         goals.value = goals.value.map { if (it.id == id) saved else it }

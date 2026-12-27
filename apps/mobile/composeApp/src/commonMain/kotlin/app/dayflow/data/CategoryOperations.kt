@@ -7,6 +7,7 @@ import app.dayflow.task.CategoryId
 import app.dayflow.task.CategoryUsage
 import app.dayflow.task.CategoryWriteResult
 import app.dayflow.task.DeleteCategoryResult
+import app.dayflow.task.EditContext
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -50,8 +51,17 @@ interface CategoryOperations {
      * (repair R1 M1). Changing only the case of its own name is allowed;
      * a request equal to the stored name, icon and color returns [CategoryWriteResult.Unchanged] and writes nothing. The
      * id, position, task associations and collapse state stay.
+     *
+     * With [edit], the category the editor opened with, only what the user changed is saved
+     * ([app.dayflow.task.mergeCategoryEdit]); a unit changed on both sides returns [CategoryWriteResult.Conflicts].
      */
-    suspend fun updateCategory(id: CategoryId, name: String, icon: CategoryIcon?, color: CategoryColor?): CategoryWriteResult
+    suspend fun updateCategory(
+        id: CategoryId,
+        name: String,
+        icon: CategoryIcon?,
+        color: CategoryColor?,
+        edit: EditContext<Category>? = null,
+    ): CategoryWriteResult
 
     /**
      * Renames [id] to [name] (trimmed), keeping its stored icon and color. Changing only the case of its own name is
@@ -82,8 +92,8 @@ interface CategoryOperations {
      * ([DeleteCategoryResult.ImpactChanged] with the current usage); something refers to it and [replacement] is null
      * ([DeleteCategoryResult.ReplacementRequired]); [replacement] is [id] or unknown
      * ([DeleteCategoryResult.ReplacementInvalid]). Otherwise every task, series and stored draft reference (current and
-     * initial category) moves to [replacement], its collapse row is removed, the category is deleted and the positions
-     * are renumbered 0..n-1; a failure rolls everything back.
+     * initial category) moves to [replacement], its collapse row is removed, the category is deleted and the later
+     * ones move up; a failure rolls everything back.
      */
     suspend fun deleteCategory(id: CategoryId, confirmed: CategoryUsage, replacement: CategoryId?): DeleteCategoryResult
 }

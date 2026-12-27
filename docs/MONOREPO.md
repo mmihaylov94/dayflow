@@ -1,12 +1,12 @@
 # Dayflow monorepo
 
-Status: the workspace, contracts package, boundary check and path-aware CI are delivered by V3-02; the backend foundation (`apps/backend`), the local stack (`infrastructure/local`) and their CI jobs and Kordrun wiring are delivered by V3-03; V3-04 adds email accounts and generated API types. V3-05 implements backend Google sign-in, linking, deletion and recovery. V3-06 adds the backend planner and shared domain fixtures. V3-07 onward is planned.
+Status: the workspace, contracts package, boundary check and path-aware CI are delivered by V3-02; the backend foundation (`apps/backend`), the local stack (`infrastructure/local`) and their CI jobs and Kordrun wiring are delivered by V3-03; V3-04 adds email accounts and generated API types. V3-05 implements backend Google sign-in, linking, deletion and recovery. V3-06 adds the backend planner and shared domain fixtures. V3-07 to V3-09 add the server sync push, pull, snapshot, retention and migration uploads. V3-10 adds the Android build channels, and V3-11 to V3-14 the Android storage for sync, safe editing and dev sign-in. V3-15a onward is planned.
 
 How the `mmihaylov94/dayflow` repository is organized as a monorepo from v3: layout, boundaries, tooling, the API contract, versions, CI, deployment and Kordrun. The product scope is in [V3_SPEC](V3_SPEC.md); the backend design is in [ARCHITECTURE](ARCHITECTURE.md#connected-architecture-v3-planned).
 
 ## 1. Status
 
-The repository holds the Android app in `apps/mobile`, the documentation in `docs`, the pnpm workspace (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.node-version`), the contracts package `packages/contracts`, the boundary check in `tools/boundaries`, the local stack checks in `tools/infra`, the backend in `apps/backend`, the local stack in `infrastructure/local`, the CI helper scripts in `.github/ci`, two workflows (`.github/workflows/android-ci.yml`, required check **Android checks**, and `.github/workflows/backend-ci.yml`, required check **Backend checks**) and the root `AGENTS.md`, `CLAUDE.md`, `README.md` and `kordrun.config.json`. Both checks are required by the Protect main ruleset (the owner completed and verified it on 2026-12-17). The backend serves authentication but no sync or planner endpoints, and `infrastructure/production` arrives with V3-18.
+The repository holds the Android app in `apps/mobile`, the documentation in `docs`, the pnpm workspace (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.node-version`), the contracts package `packages/contracts`, the boundary check in `tools/boundaries`, the local stack checks in `tools/infra`, the backend in `apps/backend`, the local stack in `infrastructure/local`, the CI helper scripts in `.github/ci`, two workflows (`.github/workflows/android-ci.yml`, required check **Android checks**, and `.github/workflows/backend-ci.yml`, required check **Backend checks**) and the root `AGENTS.md`, `CLAUDE.md`, `README.md` and `kordrun.config.json`. Both checks are required by the Protect main ruleset (the owner completed and verified it on 2026-12-17). The backend serves authentication, synchronization and migration upload endpoints but no per-resource planner API, and `infrastructure/staging` arrives with V3-18.
 
 | Item | Kind | Status |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ dayflow/
 │   └── infra/               static checks of the local stack definition (V3-03)
 ├── infrastructure/
 │   ├── local/               optional Docker Compose stack: PostgreSQL 18 and Mailpit, used by CI (V3-03)
-│   └── production/          production definitions for the chosen host (V3-18, planned)
+│   └── staging/             private staging definitions (V3-18, planned)
 ├── docs/                    authoritative product-wide documentation
 ├── .github/
 │   ├── workflows/           android-ci.yml, backend-ci.yml (V3-02)
@@ -47,7 +47,7 @@ dayflow/
 └── AGENTS.md, CLAUDE.md, README.md
 ```
 
-`infrastructure/production` and network sync scenarios remain planned.
+`infrastructure/staging` and network sync scenarios remain planned.
 
 | Path | Status in v3 |
 | --- | --- |
@@ -59,7 +59,7 @@ dayflow/
 | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.node-version` | Exist (V3-02). The private workspace root and the Node pin. |
 | `tools/infra` | Exists (V3-03). The checker for `infrastructure/local/compose.yaml` and its tests; workspace tooling like `tools/boundaries`. |
 | `infrastructure/local` | Exists (V3-03). An optional Compose stack (PostgreSQL 18 and Mailpit) and its README. CI's Local stack smoke runs it, and a machine with Docker can use it for isolated development; the primary local database is an external PostgreSQL 18 server ([ARCHITECTURE](ARCHITECTURE.md#local-development)). Never deployed. |
-| `infrastructure/production` | Created by V3-18. |
+| `infrastructure/staging` | Created by V3-18 for private staging (D-202). A production directory waits for the Play Store release. |
 | `apps/web` | Planned for v5. Not created in v3. |
 | `apps/mcp` | Planned for v4. Not created in v3. |
 | `packages/api-client` | Not in v3 (below). |
@@ -73,7 +73,7 @@ dayflow/
 | `apps/mobile` | The Android app, its Room database, its Gradle build | `packages/contracts` examples and conformance files as test resources read from disk | Depend on Node or pnpm to build (AC-MR1); import backend code |
 | `apps/backend` | The backend, the PostgreSQL schema and its migrations | `packages/contracts` (the OpenAPI document for its contract tests; generated types and request validation from V3-04) | Import another application's internals |
 | `packages/contracts` | The API contract, examples, conformance scenarios and invariant catalog fixtures | Its own tooling | Import any application |
-| `infrastructure` | Local and production definitions | The backend's container image and configuration names | Hold application code or real secrets |
+| `infrastructure` | Local and staging definitions, later production | The backend's container image and configuration names | Hold application code or real secrets |
 | `docs` | Product-wide specifications and decisions | — | Duplicate a specification that has a home elsewhere |
 
 Rules:
@@ -107,9 +107,9 @@ Proposal P-56, approved by the owner on 2026-12-17 without modifications. V3-02 
 - **`externalValue` convention.** An example's payload lives in its own JSON file under `examples/` and the OpenAPI document references it with `externalValue`, so the Android tests can read the same file from disk. The validator checks each referenced file against the schema with Ajv 2020-12 in strict mode plus ajv-formats. The validator covers the Example Objects of media types, parameters and headers. An external file must exist, be referenced and validate against its schema; inline example values are not allowed. An unreferenced file, a missing file, a reference that escapes `examples/` and a package with zero examples all fail.
 - **Source of truth.** One OpenAPI **3.1** document in `packages/contracts/openapi/`, written spec-first. It may be split into several files that the tooling bundles and lints. OpenAPI 3.2 is published, but code generators and type packages lag behind it ([Upgrading OpenAPI 3.1 to 3.2](https://learn.openapis.org/upgrading/v3.1-to-v3.2)), so v3 uses 3.1.
 - **Backend.** Delivered by V3-03: contract tests that fail when a served route is missing from the document or a response (body or headers) does not match it, in both directions (AC-MR5). V3-04 generates TypeScript and validates authentication inputs and outputs from the document. V3-05 covers both `/v1/auth/` and `/v1/account/`, including the cancellation response alternative.
-- **Android.** Kotlin DTO and example tests arrive with the tasks that add DTOs. V3-06 delivers [shared planner fixtures](../packages/contracts/conformance) and a catalog of merge units, vocabulary and bounds. The backend generates constants from this catalog and runs its TypeScript implementation against the fixtures. Android host tests will read the same JSON files as resources without depending on Node (P-95, AC-BE10).
+- **Android.** Kotlin DTO and example tests arrive with the tasks that add DTOs: the authentication bodies are tested against [the examples](../packages/contracts/examples) since V3-14. V3-06 delivers [shared planner fixtures](../packages/contracts/conformance) and a catalog of merge units, vocabulary and bounds. The backend generates constants from this catalog and runs its TypeScript implementation against the fixtures. Android host tests read the same JSON files without depending on Node (P-95, AC-BE10): `ordering.json` since V3-11, the others as their Kotlin code arrives.
 - **Why not code-first.** Generating the document from NestJS decorators would make the backend the source, and a drift would be invisible to the Kotlin client. A Kotlin generator would add a Gradle plugin for a handful of endpoints.
-- **Changes.** A contract change lands with its backend implementation and updated examples. Because `packages/contracts` is in both CI path maps, it runs Backend checks and the whole Android build, including every host test (AC-MR7). No Android test reads the contract examples yet, so the dedicated fixture tests are still to come.
+- **Changes.** A contract change lands with its backend implementation and updated examples. Because `packages/contracts` is in both CI path maps, it runs Backend checks and the whole Android build, including every host test (AC-MR7). Android host tests read the authentication examples since V3-14; fixture tests for the other DTOs arrive with their tasks.
 - **Versioning and compatibility** of the API are specified once, in [API versioning and compatibility](ARCHITECTURE.md#api-versioning-and-compatibility); the sync-specific rules are in [Sync protocol compatibility](SYNC_PROTOCOL.md#15-sync-protocol-compatibility).
 
 ## 6. Versioning and releases
@@ -159,7 +159,7 @@ Prefixes match whole path segments (`apps/mobile/` matches `apps/mobile/x`, neve
 
 Naming note: the CI job `backend-lint` (**Backend workflow lint**, actionlint) is not the Kordrun command `backend-lint` (ESLint over `apps/backend`).
 
-- **Shared contracts.** `packages/contracts` is in both maps, so a contract change runs the backend jobs and the whole Android build with every host test (AC-MR7). No Android test reads the contract examples yet. `.gitattributes` is in the Android map because the backup fixtures depend on its `-text` rule.
+- **Shared contracts.** `packages/contracts` is in both maps, so a contract change runs the backend jobs and the whole Android build with every host test (AC-MR7). Android host tests read the authentication examples since V3-14. `.gitattributes` is in the Android map because the backup fixtures depend on its `-text` rule.
 - **Backend jobs.** V3-02 delivered `workspace` (frozen-lockfile install and the boundary check) and `contracts` (`pnpm --dir packages/contracts run check`). V3-03 added `backend-app` (backend lint, typecheck, build, and the unit and contract tests, which need no database), `backend-integration` (`test:integration:container`: the shared integration suite plus the production-layout tests on a Testcontainers PostgreSQL 18.7, using the runner's Docker; locally the same suite runs with `test:integration:external` against the owner's `dayflow_test` database, with no Docker) and `local-stack` (`infra:validate --require-docker`, then `.github/ci/local-stack-smoke.sh`, which takes its database URL from `check-local.ts --compose-database-url` and runs Compose, migrations, both probes and Mailpit). All use `pnpm/action-setup` (reads `packageManager`) and `actions/setup-node` with `.node-version`, none caches dependencies and none uses secrets. The gate's `needs` and `--conditional` list include every job. The [CI guide](CI.md) describes each job and the smoke script's limits.
 - **Android job.** Its build steps are unchanged (Java 21, the Gradle wrapper build, the Room schema check, reports); V3-02 adds a `mobile-boundary.sh` step. It uses no Node or pnpm (AC-MR1).
 - **Lint jobs.** Each workflow has a conditional workflow-lint job. It downloads actionlint 1.7.12, verifies its SHA-256 and lints the workflow's own file (with shellcheck and pyflakes off, so results do not depend on runner-image tools), then runs `.github/ci/tests/run.sh`: simulated cases covering the selection maps, the guard, the gate matrix, structural checks of both workflows and the boundary cases. The gate job also runs the quick self-test (`run.sh --quick`) before `gate.sh`, so a broken gate script fails its own check.
@@ -174,7 +174,7 @@ Naming note: the CI job `backend-lint` (**Backend workflow lint**, actionlint) i
 
 ## 8. Deployment
 
-The backend's production requirements (one container image, TLS, managed PostgreSQL with point-in-time recovery, migrations as a release step, secrets, health checks, monitoring) are specified in [Production requirements](ARCHITECTURE.md#production-requirements) and delivered by [V3-18](V3_TASKS.md#v3-18--production-infrastructure) into `infrastructure/production`. `infrastructure/local` is an optional development and CI stack and is never deployed. The mobile app has no deployment pipeline in v3 ([section 6](#6-versioning-and-releases)).
+The backend's [staging and production requirements](ARCHITECTURE.md#staging-and-production-requirements) are specified in ARCHITECTURE. [V3-18](V3_TASKS.md#v3-18--private-staging-infrastructure) prepares private staging in `infrastructure/staging`, and the release stage deploys it by hand after the owner's go-ahead (D-202, D-203). Public production is deferred to the Play Store release. `infrastructure/local` is an optional development and CI stack and is never deployed. The mobile app has no deployment pipeline in v3 ([section 6](#6-versioning-and-releases)).
 
 ## 9. Kordrun
 

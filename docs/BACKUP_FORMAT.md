@@ -27,7 +27,7 @@ classes in `v2/`) with the Room side in `data/RoomBackupStore.kt` and `data/Back
   "provisional": false,
   "createdAt": "2026-12-13T10:15:00Z",
   "app": { "versionName": "1.0", "versionCode": 1 },
-  "roomSchemaVersion": 14,
+  "roomSchemaVersion": 16,
   "counts": { "tasks": 0, "taskSeries": 0, "taskChecklistItems": 0, "seriesChecklistItems": 0, "lists": 0,
     "listItems": 0, "legacyChecklistTrips": 0, "legacyChecklistTripItems": 0, "editorDraft": 0,
     "editorDraftItems": 0, "editorDraftRemovedItems": 0, "reminderDelivery": 0, "categories": 6,
@@ -66,7 +66,7 @@ classes in `v2/`) with the Room side in `data/RoomBackupStore.kt` and `data/Back
 
 Task and draft rows also carry `goalId` (null when unlinked).
 
-Rows are column-faithful copies of the Room schema v14 rows, with camelCase names and the stored primitive values:
+Rows are column-faithful copies of the Room schema v15 rows, with camelCase names and the stored primitive values, except that the four ordered tables write `position`, the rank of each row within its parent, instead of `sort_key`:
 strings as stored (dates `yyyy-MM-dd`, reminders `yyyy-MM-ddTHH:mm`, times `HH:mm`, stable catalog ids), instants as
 epoch milliseconds, booleans as stored. Copying rows rather than domain objects keeps legacy values lossless.
 Derived columns (the search keys `titleKey`, `notesKey` and the category `nameKey`) are not written; a restore
@@ -81,8 +81,8 @@ rebuilds them with the app's own key function.
 - In-memory screen state (expansion choices, the collapsed overview, the selected week).
 - Derived state: checklist progress counts, display order, occurrences beyond `generatedThrough`, the reminder plan.
 - Preferences other than the backed-up keys, and the pending-restore marker and journal (device state).
-- Planned for v3 (not implemented): the account and synchronization state. Schema 15 adds no table; the ten
-  device-local tables of schema 16 (`sync_state`, `sync_row_state`, `sync_outbox`, `sync_tx_context`,
+- The account and synchronization state (v3). Schema 15 adds no table; the eleven device-local tables of
+  schema 16 (`sync_state`, `sync_row_state`, `sync_outbox`, `sync_row_images`, `sync_tx_context`,
   `sync_tombstones`, `sync_conflicts`, `sync_stage_rows`, `sync_stage_meta`, `sync_replace_journal` and
   `editor_draft_baseline`) are never written and are listed in the backup inventory exclusions, and neither are the
   session token, the installation ID, the upload snapshot file or the restore payload. See
@@ -297,7 +297,8 @@ the Android part below remains planned (V3-17). Backup format 3 is unchanged. Th
 
 - **The format stays 3.** No section, field or rule above changes, and the [version rule](#version-rule) is
   unchanged: a format change would still need a new version and an owner decision. Formats 1 to 3 keep restoring, and
-  the three fixtures do not change (AC-MG7). `roomSchemaVersion` will read 15 or 16; it stays informational.
+  the three fixtures do not change (AC-MG7). `roomSchemaVersion` reads 16; it stays informational. A restore also
+  clears `editor_draft_baseline`, which belongs to the draft it replaces.
 - **Positions from sort keys.** From schema 15 the four ordered tables store `sort_key` instead of `position`
   ([DATA_MODEL](DATA_MODEL.md#schema-15-ordering)). Export still writes `position`: the rank 0..n-1 of each row in
   (`sort_key`, `id`) order within its parent (the catalog, a list, a task, a series). Restore derives the keys from the

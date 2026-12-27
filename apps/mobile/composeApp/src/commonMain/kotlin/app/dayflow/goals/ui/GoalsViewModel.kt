@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.dayflow.data.GoalOperations
+import app.dayflow.goals.GoalEditConflicts
 import app.dayflow.goals.GoalId
 import app.dayflow.goals.GoalKind
 import app.dayflow.goals.GoalLinkChanged
@@ -19,8 +20,13 @@ import app.dayflow.goals.GoalSaved
 import app.dayflow.goals.GoalUnchanged
 import app.dayflow.goals.GoalValidation
 import app.dayflow.goals.validateGoalDraft
+import app.dayflow.task.EditContext
+import app.dayflow.task.EditorConflict
+import app.dayflow.task.Keep
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
+import app.dayflow.task.UnitRef
+import app.dayflow.task.nextConflict
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -117,6 +123,7 @@ class GoalsViewModel(
             state.picker != null -> dismissPicker()
             state.deleteConfirmation != null -> dismissDelete()
             state.form?.confirmingDiscard == true -> keepEditing()
+            state.form?.conflict?.question?.isOpen == true -> dismissConflict()
             state.form != null -> requestCloseForm()
             state.openGoalId != null -> closeGoal()
             else -> return false
@@ -170,7 +177,7 @@ class GoalsViewModel(
             unit = goal.unit.orEmpty(),
             currentText = goal.current.format(),
         )
-        uiState = uiState.copy(form = stored.copy(initial = stored.toDraft()), focusFormOpener = false)
+        uiState = uiState.copy(form = stored.copy(initial = stored.toDraft(), baseline = goal), focusFormOpener = false)
     }
 
     fun updateName(name: String) = updateForm { it.copy(name = name) }
@@ -228,7 +235,26 @@ class GoalsViewModel(
      * failure keeps the form open with its values and [GoalFormState.failed], and moves focus to Save; closing it
      * afterwards still asks while the values differ. Ignored while the delete confirmation shows or a delete runs.
      */
-    fun saveForm() {
+    fun saveForm() = saveForm(confirmed = false)
+
+    /** An answer in the conflict question; nothing is written yet. */
+    fun answerConflict(ref: UnitRef, keep: Keep) = updateQuestion { it.answer(ref, keep) }
+
+    /** "Keep editing", Back or a tap outside the question: the form again, nothing written. */
+    fun dismissConflict() = updateQuestion { it.copy(isOpen = false) }
+
+    /** The question's Save, once every unit is answered. */
+    fun saveWithAnswers() {
+        val question = uiState.form?.conflict?.question ?: return
+        if (question.isOpen && question.isComplete) saveForm(confirmed = true)
+    }
+
+    private inline fun updateQuestion(change: (EditorConflict) -> EditorConflict) = updateForm { form ->
+        form.copy(conflict = form.conflict?.let { it.copy(question = change(it.question)) })
+    }
+
+    private fun saveForm(confirmed: Boolean) {
+        updateQuestion { it.copy(isConfirmed = confirmed, isOpen = false) }
         val form = uiState.form ?: return
         if (form.isSaving || form.confirmingDiscard || deleteInProgress()) return
         if (validateGoalDraft(form.toDraft()) is GoalValidation.Invalid) {
@@ -241,7 +267,12 @@ class GoalsViewModel(
         launchWrite {
             val result = try {
                 val editing = form.goalId
-                if (editing == null) goals.createGoal(form.toDraft(), form.newGoalId) else goals.editGoal(editing, form.toDraft())
+                if (editing == null) {
+                    goals.createGoal(form.toDraft(), form.newGoalId)
+                } else {
+                    val answers = form.conflict?.question?.resolutions.orEmpty()
+                    goals.editGoal(editing, form.toDraft(), form.baseline?.let { EditContext(it, answers) })
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -255,7 +286,11 @@ class GoalsViewModel(
                     if (form.goalId == null && result is GoalSaved) openGoal(result.goal.id)
                     uiState = uiState.copy(focusFormOpener = uiState.openGoalId != null)
                 }
-                is GoalNotFound -> uiState = uiState.copy(form = null)
+                is GoalNotFound -> uiState = uiState.copy(form = null, message = GoalsMessage.EditedGoalGone(nextMessageId()))
+                is GoalEditConflicts -> updateForm(allowWhileSaving = true) {
+                    val question = nextConflict(it.conflict?.question, result.units)
+                    it.copy(isSaving = false, conflict = GoalConflict(question, result.mine, result.stored))
+                }
             }
         }
     }

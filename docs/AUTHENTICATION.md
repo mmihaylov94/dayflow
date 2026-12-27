@@ -1,12 +1,12 @@
 # Dayflow accounts and authentication
 
-V3-04 implements backend email accounts and sessions. V3-05 adds server-side Google sign-in, linking, deletion and recovery. Android accounts and synchronization remain planned.
+V3-04 implements backend email accounts and sessions. V3-05 adds server-side Google sign-in, linking, deletion and recovery. V3-14 adds accounts and sign-in to the Android dev app. The everyday app has no accounts until V3-19, and Android synchronization remains planned.
 
 ## 1. Status and scope
 
 This document specifies Dayflow accounts for v3: registration and sign-in, Google sign-in, linking, sessions, credential storage on Android, offline access and revocation, sign-out, deletion, the registration restriction, the planned endpoints, threats and the main flows. The user-visible behavior and acceptance criteria are in [V3_SPEC](V3_SPEC.md#4-accounts-and-authentication); the synchronization protocol, including the account binding's role in migration, is in [SYNC_PROTOCOL](SYNC_PROTOCOL.md).
 
-The everyday Android application stays offline. The owner approved P-64, P-65, P-68 and P-73 on 2026-12-18. P-66, P-67 and P-72 were approved on 2026-12-19. Other authentication proposals remain pending.
+The everyday Android application stays offline. The owner approved P-64, P-65, P-68 and P-73 on 2026-12-18. P-66, P-67 and P-72 were approved on 2026-12-19, P-96 on 2026-12-20, and P-69, P-70, P-71 and P-90 on 2026-12-27. The [decision log](DECISIONS.md) records every approval.
 
 ## 2. Requirements and defaults
 
@@ -93,7 +93,7 @@ Per-code limits alone would allow about 300 guesses an hour across resends; the 
 
 Approved P-66 realizing D-159. One flow registers a new user and signs in a returning one (AC-AU2).
 
-- **Android (planned).** [Credential Manager](https://developer.android.com/training/sign-in/credential-manager) (`androidx.credentials` 1.6.0 with `credentials-play-services-auth`) and `googleid` 1.2.x (**verify** 1.2.0 or 1.2.1). The app first requests `GetGoogleIdOption` with only previously authorized accounts, then with all accounts; the explicit Sign in with Google button uses `GetSignInWithGoogleOption`.
+- **Android (dev app, V3-14).** [Credential Manager](https://developer.android.com/training/sign-in/credential-manager) (`androidx.credentials` 1.6.0 with `credentials-play-services-auth`) and `googleid` 1.2.1. The Sign in with Google button uses `GetSignInWithGoogleOption`; there is no automatic request for previously authorized accounts.
 - **Nonce.** The app gets a single-use nonce from `POST /v1/auth/google/nonce` and passes it unchanged to the credential request. Specify `purpose` as `sign_in`, `link` or `deletion`. The latter two require a valid session and bind the proof to its token digest. Each 256-bit random challenge expires in five minutes. Present both `idToken` and `nonce`. After signature and nonce comparison, one conditional database delete consumes the digest for this purpose and session. A later account or password failure cannot roll that consumption back. Always fetch a fresh challenge for a retry.
 - **Server verification.** The backend verifies the ID token's signature against Google's keys, `aud` (the web client ID), `iss`, `exp` and the nonce, using [jose](https://github.com/panva/jose) with RS256 and Google’s rotating public keys from a fixed JWKS endpoint ([Verify the Google ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)). Require a non-future issue time, a single matching audience, a valid subject and a verified email on every proof. Invalid proofs return `invalid_credentials` without payload details. The identity key is (`google`, `sub`), never the email. `email_verified` and `hd` are read for linking ([section 6](#6-account-linking-and-duplicate-prevention)).
 - **New accounts.** Require a verified Google email and a current invitation. Verified Gmail and Workspace addresses can register directly. For other verified addresses, require [fresh mailbox proof](#third-party-mailbox-proof). Reject unverified claims. A returning linked subject skips mailbox proof.
@@ -160,21 +160,21 @@ Password, Google and linked accounts share the same session table and canonical 
 
 ## 8. Credential storage on Android
 
-Proposal P-69, with the device backup rules of P-90.
+P-69 with the device backup rules of P-90, both approved on 2026-12-27 (D-197, D-198).
 
-- **Token.** Encrypted with a non-exportable Android Keystore AES-GCM key. The ciphertext and a random **installation ID** are stored in app-private `noBackupFilesDir`. The token is never logged (AC-AU10).
+- **Token.** Encrypted with a non-exportable Android Keystore AES-GCM key. The ciphertext and a random **installation ID** are stored in app-private `noBackupFilesDir`. The token is never logged (AC-AU10). As implemented (V3-14, dev only), `noBackupFilesDir/account/` holds `session.bin` (the token, account ID and email, encrypted, with the installation ID as associated data), `installation-id`, and `account.json`, which keeps the account ID and email in plain text so that the device still knows its account after the key is lost.
 - **Not used:** `EncryptedSharedPreferences`, which is deprecated ([reference](https://developer.android.com/reference/androidx/security/crypto/EncryptedSharedPreferences)), and plain preferences.
-- **Key loss.** If the key is gone or decryption fails, the user signs in again; local data and the account binding are kept, so the same account resumes ([section 9](#9-offline-access-and-revocation)).
-- **Device backup and transfer (P-90).** Android Auto Backup and device transfer currently apply to the whole app, because the manifest sets no backup attributes. Explicit `dataExtractionRules` (API 31 and later) and `fullBackupContent` (API 30 and earlier) exclude `dayflow.db`, the automatic pre-migration backup, the upload snapshot (`files/sync/`), the restore payload directory (`noBackupFilesDir/restore/`, which Android already leaves out of both by location; listed as defence in depth, [Restore payload](SYNC_PROTOCOL.md#restore-payload)), the credential files and the sync preferences from cloud backup and device transfer. They apply to the dev flavor from V3-14 and to everyday at V3-19 (AC-DS4).
+- **Key loss.** If the key is gone or decryption fails, the user signs in again; local data and the account binding are kept, so the same account resumes ([section 9](#9-offline-access-and-revocation)). A failure that may pass (Keystore does not answer, or a file cannot be read) also shows the session as ended, but keeps `session.bin` for the next start. The store never replaces the record of another account; only signing out removes it. A `session.bin` that is lost for good is deleted only when `account.json` names its account.
+- **Device backup and transfer (P-90).** Android Auto Backup and device transfer still apply to the whole everyday app, because its manifest sets no backup attributes. Explicit `dataExtractionRules` (API 31 and later) and `fullBackupContent` (API 30 and earlier) exclude `dayflow.db`, the automatic pre-migration backup, the upload snapshot (`files/sync/`), the restore payload directory (`noBackupFilesDir/restore/`, which Android already leaves out of both by location; listed as defence in depth, [Restore payload](SYNC_PROTOCOL.md#restore-payload)), the credential files and the sync preferences from cloud backup and device transfer. They apply to the dev flavor since V3-14 and to everyday at V3-19 (AC-DS4).
 - **OS-restored database.** If a database bound to an account has a missing or different installation ID, the operating system restored it from another device: sync is disabled and the user gets the migration choice ([Failure modes](SYNC_PROTOCOL.md#17-failure-modes)).
 
 ## 9. Offline access and revocation
 
-Proposal P-70 realizing D-159 and D-165.
+P-70, approved on 2026-12-27 (D-197), realizing D-159 and D-165.
 
 - **Offline use is gated by the local account binding, not by the token.** The binding (`sync_state`: account ID, email, `binding_state`) has the states `none`, `migrating` (an upload or bootstrap in progress) and `bound`. Only `bound` counts as signed in. A verified session alone leaves the binding `none`. Every path to `bound`, the fresh-install bootstrap included, starts with a transaction that sets `migrating` and turns capture on, so writes made meanwhile are captured; `bound` is set only when that upload or bootstrap commits. There is no direct step from `none` to `bound` ([Existing data migration protocol](SYNC_PROTOCOL.md#14-existing-data-migration-protocol)).
 - **Planner gate.** The planner opens when the binding is `bound`. It also opens while the binding is `migrating` on a device that has user data: that device's upload or bootstrap is in progress and its edits are captured (AC-MG13). A fresh install, one with no user data, waits until its bootstrap commits.
-- **Development order.** V3-14 delivers sign-in with a verified session while the binding stays `none`; until V3-15b's bootstrap binds the account, the dev flavor's planner is not gated. The everyday flavor has no accounts until V3-19.
+- **Development order.** V3-14 delivers sign-in with a verified session while the binding stays `none`; until V3-15b's bootstrap binds the account, the dev flavor's planner is not gated. Until then Sign out ends the session and forgets the account, and leaves the planner's data on the device. The everyday flavor has no accounts until V3-19.
 - **Offline.** A bound installation opens the planner, reads and writes without a connection and across restarts, including during a backend outage (AC-AU3).
 - **Revocation** is learned at the next server contact (401 `session_revoked`). A positive `account_deleted` signal follows section 11. The planner stays usable, sync pauses, and a banner asks the user to sign in. Signing in to the **same** account resumes with the outbox intact (AC-AU11). An expired session behaves the same way.
 - **A deleted account** follows [section 11](#11-account-deletion-and-recovery).
@@ -184,9 +184,9 @@ The sync status values for these cases are in [Scheduling and status](SYNC_PROTO
 
 ## 10. Sign-out, switching and isolation
 
-Proposals P-70 and P-71.
+P-70 and P-71, approved on 2026-12-27 (D-197, D-200). Logout is implemented in development run 2.
 
-**One account per installation.** Signing in to a different account is refused until the user signs out (AC-AU13). Per-account database files were rejected: they would rewrite the single storage in `DayflowApplication`, the reminders and the backup.
+**One account per installation.** Signing in to a different account is refused until the user signs out (AC-AU13). A device belongs to nobody only while neither `session.bin` nor `account.json` exists and the binding names no account. If one of the files exists but nothing readable names the account (a malformed or truncated `account.json`, one without a valid account ID, or a read error), every sign-in is refused, also the same account's, and the new session is ended on the server. The app says that this device's account can't be read and offers Sign out. What names the account is a decrypted `session.bin`, a valid `account.json`, the account binding, or the session in memory; they must all agree with the new session. After a read error the store is asked again before a session is taken, so an error that has passed lets the same account return and still refuses another one. Per-account database files were rejected: they would rewrite the single storage in `DayflowApplication`, the reminders and the backup.
 
 **Isolation on the server.**
 
@@ -204,7 +204,7 @@ Proposals P-70 and P-71.
 
 If the server cannot be reached, the local wipe still happens; that session then stays valid on the server until it expires or the user chooses Sign out other devices elsewhere. Keeping local data after logout was rejected, because it would leak into the next account.
 
-**Logout during a signed-in restore (P-93, approved 2026-12-23 as D-186; the logout flow it extends, P-71, is still pending owner review).** This section is the single home of this rule; the [account replace journal](SYNC_PROTOCOL.md#account-replace-journal) points here. While a journal exists, the logout warning also says that a restore is unfinished, and logout first resolves the restore by its phase, then continues at step 1, so it syncs and warns about anything still pending:
+**Logout during a signed-in restore (P-93, approved 2026-12-23 as D-186; the logout flow it extends is P-71, D-200).** This section is the single home of this rule; the [account replace journal](SYNC_PROTOCOL.md#account-replace-journal) points here. While a journal exists, the logout warning also says that a restore is unfinished, and logout first resolves the restore by its phase, then continues at step 1, so it syncs and warns about anything still pending:
 
 - **`uploading`** (the commit was not sent): the restore is cancelled locally. The journal is removed in its own transaction, then the restore payload directory is deleted; every outbox entry is kept, and the upload session is left to expire.
 - **`committing`, online** (the commit was sent and its outcome is unknown): logout sends the abort. `aborted` ends the restore as a cancel and keeps every outbox entry; `already_committed` means the account was replaced, and the restore finishes as in `server-replaced`.
@@ -300,7 +300,7 @@ Other sources: [Better Auth 1.6](https://better-auth.com/blog/1-6), [Better Auth
 
 ## 15. Flows
 
-The participants are the user, the Android app (dev flavor until the gate), the backend and the mail provider (Mailpit locally). The Android interactions are planned. See [section 13](#13-endpoints) for the backend contract.
+The participants are the user, the Android app (dev flavor until the gate), the backend and the mail provider (Mailpit locally). V3-14 implements registration, sign-in, password reset and Google sign-in in the dev app; the other Android interactions are planned. See [section 13](#13-endpoints) for the backend contract.
 
 ### Registration with email verification
 
@@ -343,7 +343,7 @@ sequenceDiagram
     U->>A: Sign in with Google
     A->>B: POST /v1/auth/google/nonce
     B-->>A: Single-use nonce
-    A->>C: GetGoogleIdOption, authorized accounts first, with nonce
+    A->>C: GetSignInWithGoogleOption, with nonce
     C-->>A: Google ID token
     A->>B: POST /v1/auth/google with ID token, nonce and installation ID
     B->>B: Verify signature, aud, iss, exp, nonce

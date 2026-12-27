@@ -1,5 +1,6 @@
 package app.dayflow.goals.ui
 
+import app.dayflow.goals.Goal
 import app.dayflow.goals.GoalDetail
 import app.dayflow.goals.GoalDraft
 import app.dayflow.goals.GoalId
@@ -9,6 +10,7 @@ import app.dayflow.goals.GoalKind
 import app.dayflow.goals.GoalSummary
 import app.dayflow.goals.GoalValidation
 import app.dayflow.goals.validateGoalDraft
+import app.dayflow.task.EditorConflict
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 
@@ -84,6 +86,10 @@ data class GoalFormState(
     val confirmingDiscard: Boolean = false,
     /** A one-shot focus move inside the form; cleared once handled ([GoalsViewModel.formFocusHandled]). */
     val focus: GoalFormFocus? = null,
+    /** The goal the form opened with; null for New goal. */
+    val baseline: Goal? = null,
+    /** The question about units another device changed too; kept while closed, so its answers come back. */
+    val conflict: GoalConflict? = null,
 ) {
     fun toDraft(): GoalDraft = GoalDraft(name, kind, targetText, unit, currentText)
 
@@ -104,6 +110,9 @@ data class GoalFormState(
 
     fun errorFor(field: GoalInputField): GoalInputError? = errors.firstOrNull { it.field == field }
 }
+
+/** The goal form's conflict question with both sides, for showing their values. */
+data class GoalConflict(val question: EditorConflict, val mine: Goal, val stored: Goal)
 
 /** Where focus moves inside the goal form: Name after Keep editing, Save after a failed save. */
 enum class GoalFormFocus { NAME, SAVE }
@@ -154,6 +163,9 @@ sealed interface GoalsMessage {
      */
     data class WriteFailed(override val id: Long, val write: GoalWrite, val retryable: Boolean = true) : GoalsMessage
 
+    /** The edited goal was deleted on another device; the editor closed without saving. */
+    data class EditedGoalGone(override val id: Long) : GoalsMessage
+
     /** "Goal deleted." after a confirmed delete. */
     data class GoalDeleted(override val id: Long) : GoalsMessage
 
@@ -198,5 +210,5 @@ fun GoalsMessage.concerns(taskId: TaskId): Boolean = when (this) {
     }
     is GoalsMessage.LinkTargetMissing -> this.taskId == taskId
     is GoalsMessage.LinkFailedElsewhere -> this.taskId == taskId
-    is GoalsMessage.GoalDeleted -> false
+    is GoalsMessage.GoalDeleted, is GoalsMessage.EditedGoalGone -> false
 }

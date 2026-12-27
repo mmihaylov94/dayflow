@@ -688,10 +688,11 @@ class ListLinkedTaskTest {
 
     // AC-65: a link whose task row does not exist (tolerant read), seeded directly in the database
 
+    /** [position] is after every item the test added: a key of one more digit than theirs. */
     private suspend fun seedDanglingItem(listId: ListId, id: String, position: Int, taskId: String) {
         harness.database.rawExecute(
-            "INSERT INTO list_items (id, list_id, title, position, checked_at, linked_task_id, created_at, updated_at) " +
-                "VALUES ('$id', '${listId.value}', 'Orphan $position', $position, NULL, '$taskId', 1, 1)",
+            "INSERT INTO list_items (id, list_id, title, sort_key, checked_at, linked_task_id, created_at, updated_at) " +
+                "VALUES ('$id', '${listId.value}', 'Orphan $position', 'z\$position', NULL, '$taskId', 1, 1)",
         )
     }
 

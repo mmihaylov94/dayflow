@@ -1,9 +1,7 @@
 package app.dayflow.data
 
 import androidx.room.deferredTransaction
-import androidx.room.immediateTransaction
 import androidx.room.useReaderConnection
-import androidx.room.useWriterConnection
 import app.dayflow.lists.AlreadyScheduled
 import app.dayflow.lists.CategoryUnknown
 import app.dayflow.lists.ImportCandidateOrder
@@ -20,6 +18,7 @@ import app.dayflow.lists.ItemsImported
 import app.dayflow.lists.ListCreated
 import app.dayflow.lists.ListDeleted
 import app.dayflow.lists.ListDetail
+import app.dayflow.lists.ListEditConflicts
 import app.dayflow.lists.ListId
 import app.dayflow.lists.ListItem
 import app.dayflow.lists.ListItemId
@@ -34,8 +33,14 @@ import app.dayflow.lists.ListUpdated
 import app.dayflow.lists.ScheduleResult
 import app.dayflow.lists.validateListText
 import app.dayflow.task.CategoryId
+import app.dayflow.task.EditContext
+import app.dayflow.task.EditUnit
+import app.dayflow.task.Keyed
+import app.dayflow.task.MergeOutcome
+import app.dayflow.task.mergeText
 import app.dayflow.task.searchKey
 import app.dayflow.task.OpenSubtaskChoice
+import app.dayflow.task.SortKeys
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputValidationResult
@@ -47,6 +52,7 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.put
 
 /**
  * The only entry point to stored lists and items. Screens use it through [ListOperations] and never query database
@@ -66,9 +72,10 @@ import kotlinx.coroutines.flow.map
 class ListRepository internal constructor(
     private val database: DayflowDatabase,
     private val clock: Clock,
-    private val epoch: DataEpochCounter = DataEpochCounter(),
+    epoch: DataEpochCounter = DataEpochCounter(),
     private val newId: () -> String = { Uuid.random().toString() },
 ) : ListOperations {
+    private val writer = PlannerWriter(database, epoch)
     private val dao = database.listDao()
     private val taskDao = database.taskDao()
     private val categoryDao = database.categoryDao()
@@ -117,16 +124,21 @@ class ListRepository internal constructor(
         return ListCreated(entity.toItemList())
     }
 
-    override suspend fun renameList(id: ListId, name: String): ListResult {
+    override suspend fun renameList(id: ListId, name: String, edit: EditContext<String>?): ListResult {
         val text = when (val result = validateListText(name)) {
             is ListTextValidationResult.Invalid -> return ListTextRejected(result.error)
             is ListTextValidationResult.Valid -> result.text
         }
         return writeTransaction {
-            if (dao.findList(id.value) == null) {
+            val before = dao.findList(id.value)
+            val merge = if (before == null || edit == null) null else mergeText(EditUnit.NAME, edit, text, before.name)
+            if (before == null) {
                 ListNotFound(id)
+            } else if (merge is MergeOutcome.Conflicts) {
+                ListEditConflicts(merge.units)
             } else {
-                val changed = dao.updateListName(id.value, text, clock.nowForStorage().toStorage())
+                val name = (merge as? MergeOutcome.Merged)?.value ?: text
+                val changed = dao.updateListName(id.value, name, clock.nowForStorage().toStorage())
                 val stored = checkNotNull(dao.findList(id.value)).toItemList()
                 if (changed > 0) ListUpdated(stored) else ListUnchanged(stored)
             }
@@ -137,6 +149,7 @@ class ListRepository internal constructor(
         if (dao.findList(id.value) == null) {
             ListNotFound(id)
         } else {
+            group(WriteIntent(GroupKind.DELETE, "list_delete") { put("listId", id.value) })
             dao.deleteItemsOfList(id.value)
             dao.deleteList(id.value)
             ListDeleted(id)
@@ -151,22 +164,27 @@ class ListRepository internal constructor(
                 ListNotFound(listId)
             } else {
                 val now = clock.nowForStorage().toStorage()
-                val entity = newItem(list.id, result.text, dao.countItems(list.id), now)
+                val entity = newItem(list.id, result.text, SortKeys.between(dao.lastItemKey(list.id), null), now)
                 dao.insertItems(listOf(entity))
                 ItemAdded(readItem(entity.id))
             }
         }
     }
 
-    override suspend fun editItem(id: ListItemId, title: String): ItemResult = writeTransaction {
+    override suspend fun editItem(id: ListItemId, title: String, edit: EditContext<String>?): ItemResult = writeTransaction {
         val row = dao.findItem(id.value)
         when (val result = validateListText(title)) {
             is ListTextValidationResult.Invalid -> ListTextRejected(result.error)
             is ListTextValidationResult.Valid -> if (row == null) {
                 ItemNotFound(id)
             } else {
-                val changed = dao.updateItemTitle(id.value, result.text, clock.nowForStorage().toStorage())
-                itemOutcome(id, changed)
+                when (val merge = edit?.let { mergeText(EditUnit.TITLE, it, result.text, row.item.title) }) {
+                    is MergeOutcome.Conflicts -> ListEditConflicts(merge.units)
+                    else -> {
+                        val text = (merge as? MergeOutcome.Merged)?.value ?: result.text
+                        itemOutcome(id, dao.updateItemTitle(id.value, text, clock.nowForStorage().toStorage()))
+                    }
+                }
             }
         }
     }
@@ -177,13 +195,6 @@ class ListRepository internal constructor(
             ItemNotFound(id)
         } else {
             dao.deleteItem(id.value)
-            dao.shiftItems(
-                listId = row.item.listId,
-                from = row.item.position + 1,
-                to = Int.MAX_VALUE,
-                delta = -1,
-                updatedAt = clock.nowForStorage().toStorage(),
-            )
             ItemDeleted(id)
         }
     }
@@ -193,20 +204,15 @@ class ListRepository internal constructor(
         if (row == null) {
             ItemNotFound(id)
         } else {
-            val listId = row.item.listId
-            val count = dao.countItems(listId)
-            require(toIndex in 0 until count) { "Index $toIndex is outside 0 until $count" }
-            val from = row.item.position
+            val items = dao.findItems(row.item.listId).map { it.item }
+            require(toIndex in items.indices) { "Index $toIndex is outside 0 until ${items.size}" }
+            val from = items.indexOfFirst { it.id == id.value }
             if (from == toIndex) {
-                ItemUnchanged(row.toListItem())
+                ItemUnchanged(row.toListItem(from))
             } else {
                 val now = clock.nowForStorage().toStorage()
-                if (from < toIndex) {
-                    dao.shiftItems(listId, from + 1, toIndex, delta = -1, updatedAt = now)
-                } else {
-                    dao.shiftItems(listId, toIndex, from - 1, delta = 1, updatedAt = now)
-                }
-                dao.updateItemPosition(id.value, toIndex, now)
+                SortKeys.move(items.map { Keyed(it.id, it.sortKey) }, from, toIndex)
+                    .forEach { (item, key) -> dao.updateItemSortKey(item, key, now) }
                 ItemUpdated(readItem(id.value))
             }
         }
@@ -229,19 +235,19 @@ class ListRepository internal constructor(
         } else {
             requireKind(row.item.listId, ListKind.LIST) { "Only a List supports check-off" }
             val now = clock.nowForStorage().toStorage()
-            val item = row.toListItem()
+            val item = row.toListItem(dao.itemRank(row.item.id))
             val linkedTask = item.link?.taskId
             when {
                 linkedTask != null -> {
                     if (checked && choice == null && item.link?.completedAt == null) {
-                        val items = checklistDao.findItems(linkedTask.value).map { it.toChecklistItem() }
+                        val items = checklistDao.findItems(linkedTask.value).toChecklistItems()
                         val open = openSubtaskCount(items)
                         if (open > 0) return@writeTransaction ItemNeedsSubtaskChoice(item, linkedTask, open, items.size)
                     }
                     val changed = if (checked) {
-                        completion.complete(linkedTask.value, now, choice ?: OpenSubtaskChoice.COMPLETE_ALL)
+                        completion.complete(this, linkedTask.value, now, choice ?: OpenSubtaskChoice.COMPLETE_ALL)
                     } else {
-                        completion.reopen(linkedTask.value, now)
+                        completion.reopen(this, linkedTask.value, now)
                     }
                     itemOutcome(id, changed)
                 }
@@ -262,7 +268,7 @@ class ListRepository internal constructor(
                 ItemNotFound(id)
             } else {
                 requireKind(row.item.listId, ListKind.LIST) { "Only a List supports scheduling" }
-                val item = row.toListItem()
+                val item = row.toListItem(dao.itemRank(row.item.id))
                 val linked = item.link?.let { taskDao.findTaskWithEnd(it.taskId.value) }
                 if (linked != null) {
                     AlreadyScheduled(item, linked)
@@ -283,6 +289,15 @@ class ListRepository internal constructor(
                         createdAt = now,
                         updatedAt = now,
                         completedAt = null,
+                    )
+                    group(
+                        WriteIntent(GroupKind.SCHEDULE, "item_schedule") {
+                            put("itemId", id.value)
+                            put("taskId", task.id)
+                            put("title", task.title)
+                            put("categoryId", task.categoryId)
+                            put("weekStart", task.weekStart)
+                        },
                     )
                     taskDao.insert(task)
                     dao.linkItem(id.value, task.id, now)
@@ -312,11 +327,16 @@ class ListRepository internal constructor(
                 }
             }
             val now = clock.nowForStorage().toStorage()
-            val start = dao.countItems(list.id)
-            val entities = toAdd.mapIndexed { index, title -> newItem(list.id, title, start + index, now) }
+            var last = dao.lastItemKey(list.id)
+            val entities = toAdd.map { title ->
+                val key = SortKeys.between(last, null)
+                last = key
+                newItem(list.id, title, key, now)
+            }
             if (entities.isNotEmpty()) dao.insertItems(entities)
+            val addedIds = entities.mapTo(mutableSetOf()) { it.id }
             ItemsImported(
-                added = entities.map { readItem(it.id) },
+                added = checkNotNull(readDetail(listId)).items.filter { it.id.value in addedIds },
                 skippedAlreadyOnList = alreadyOnList,
                 skippedRepeatedInSelection = repeated,
                 missing = taskIds - found.mapTo(mutableSetOf()) { it.id },
@@ -327,14 +347,14 @@ class ListRepository internal constructor(
     /** Reads the list and its items inside the caller's transaction; null when the list is gone. */
     private suspend fun readDetail(id: ListId): ListDetail? {
         val list = dao.findList(id.value) ?: return null
-        return ListDetail(list = list.toItemList(), items = dao.findItems(list.id).map { it.toListItem() })
+        return ListDetail(list = list.toItemList(), items = dao.findItems(list.id).mapIndexed { i, row -> row.toListItem(i) })
     }
 
-    private fun newItem(listId: String, title: String, position: Int, now: Long) = ListItemEntity(
+    private fun newItem(listId: String, title: String, sortKey: String, now: Long) = ListItemEntity(
         id = newId(),
         listId = listId,
         title = title,
-        position = position,
+        sortKey = sortKey,
         checkedAt = null,
         linkedTaskId = null,
         createdAt = now,
@@ -342,7 +362,7 @@ class ListRepository internal constructor(
     )
 
     /** Reads the item back inside the caller's transaction; it exists because the caller found or wrote it there. */
-    private suspend fun readItem(id: String): ListItem = checkNotNull(dao.findItem(id)).toListItem()
+    private suspend fun readItem(id: String): ListItem = checkNotNull(dao.findItem(id)).toListItem(dao.itemRank(id))
 
     private suspend fun itemOutcome(id: ListItemId, changedRows: Int): ItemResult {
         val item = readItem(id.value)
@@ -354,8 +374,7 @@ class ListRepository internal constructor(
         require(list.toItemList().kind == kind, message)
     }
 
-    private suspend fun <R> writeTransaction(block: suspend () -> R): R =
-        database.useWriterConnection { connection -> connection.immediateTransaction { epoch.requireCurrent(); block() } }
+    private suspend fun <R> writeTransaction(block: suspend WriteScope.() -> R): R = writer.write(block = block)
 
     private companion object {
         /** Every table a [ListDetail] reads, including `tasks` for linked items. */

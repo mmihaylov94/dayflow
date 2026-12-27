@@ -14,7 +14,7 @@ import androidx.room.Query
 interface CategoryDao {
 
     /** The catalog in display order. */
-    @Query("SELECT * FROM categories ORDER BY position, id")
+    @Query("SELECT * FROM categories ORDER BY sort_key, id")
     suspend fun findAll(): List<CategoryEntity>
 
     @Query("SELECT * FROM categories WHERE id = :id")
@@ -47,8 +47,18 @@ interface CategoryDao {
     )
     suspend fun updateCategory(id: String, name: String, nameKey: String, icon: String, color: String, updatedAt: Long): Int
 
-    @Query("UPDATE categories SET position = :position, updated_at = :updatedAt WHERE id = :id AND position != :position")
-    suspend fun updatePosition(id: String, position: Int, updatedAt: Long): Int
+    /** The visible position of [id]: how many categories sort before it. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM categories AS own JOIN categories AS other
+            ON other.sort_key < own.sort_key OR (other.sort_key = own.sort_key AND other.id < own.id)
+        WHERE own.id = :id
+        """,
+    )
+    suspend fun rank(id: String): Int
+
+    @Query("UPDATE categories SET sort_key = :sortKey, updated_at = :updatedAt WHERE id = :id AND sort_key IS NOT :sortKey")
+    suspend fun updateSortKey(id: String, sortKey: String, updatedAt: Long): Int
 
     @Query("DELETE FROM categories WHERE id = :id")
     suspend fun delete(id: String): Int

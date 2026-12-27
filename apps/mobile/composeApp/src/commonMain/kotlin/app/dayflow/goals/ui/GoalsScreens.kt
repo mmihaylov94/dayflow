@@ -91,6 +91,8 @@ import app.dayflow.goals.GoalProgress
 import app.dayflow.goals.GoalSummary
 import app.dayflow.planner.CompactTopBar
 import app.dayflow.planner.EditorActions
+import app.dayflow.planner.EditorConflictPrompt
+import app.dayflow.planner.EditorKind
 import app.dayflow.planner.FailedBody
 import app.dayflow.planner.ListMaxContentWidth
 import app.dayflow.planner.ListScreen
@@ -101,6 +103,7 @@ import app.dayflow.planner.PlannerIcons
 import app.dayflow.planner.PlannerText
 import app.dayflow.planner.TaskSearchUiState
 import app.dayflow.planner.TopBarDeleteAction
+import app.dayflow.planner.goalConflictRows
 import app.dayflow.planner.rememberIs24HourFormat
 import app.dayflow.planner.rememberWeekdayNames
 import app.dayflow.task.Task
@@ -215,6 +218,16 @@ fun GoalsDestination(
                     Text(PlannerText.KEEP_EDITING)
                 }
             },
+        )
+    }
+    form?.conflict?.takeIf { it.question.isOpen }?.let { conflict ->
+        EditorConflictPrompt(
+            kind = EditorKind.GOAL,
+            conflict = conflict.question,
+            rows = goalConflictRows(conflict),
+            onAnswer = viewModel::answerConflict,
+            onSave = viewModel::saveWithAnswers,
+            onDismiss = viewModel::dismissConflict,
         )
     }
     state.deleteConfirmation?.let { confirmation ->

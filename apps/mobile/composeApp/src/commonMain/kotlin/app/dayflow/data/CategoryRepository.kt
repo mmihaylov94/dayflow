@@ -1,9 +1,7 @@
 package app.dayflow.data
 
 import androidx.room.deferredTransaction
-import androidx.room.immediateTransaction
 import androidx.room.useReaderConnection
-import androidx.room.useWriterConnection
 import androidx.sqlite.SQLiteException
 import app.dayflow.task.Category
 import app.dayflow.task.CategoryColor
@@ -13,11 +11,24 @@ import app.dayflow.task.CategoryNameValidation
 import app.dayflow.task.CategoryUsage
 import app.dayflow.task.CategoryWriteResult
 import app.dayflow.task.DeleteCategoryResult
+import app.dayflow.task.EditContext
+import app.dayflow.task.Keyed
+import app.dayflow.task.MergeOutcome
+import app.dayflow.task.SortKeys
+import app.dayflow.task.categoryFrom
+import app.dayflow.task.categoryNameKey
+import app.dayflow.task.mergeCategoryEdit
 import app.dayflow.task.validateCategoryName
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
 
 /**
  * The production [CategoryOperations] on the `categories` table (V2 section 3). Every write runs in one immediate write
@@ -25,22 +36,25 @@ import kotlinx.coroutines.flow.map
  * unique index on `name_key` is the backstop: a violation that still reaches it (another connection) is reported as
  * [CategoryWriteResult.NameDuplicate].
  *
- * There are no foreign keys (P-17): [deleteCategory] reassigns every reference in the same transaction, and task
+ * There are no foreign keys (P-17): [deleteCategory] reassigns every reference in the same transaction (the open draft
+ * and its baseline included), and task
  * writes check that their category exists ([TaskRepository], [ListRepository]).
  */
 class CategoryRepository internal constructor(
     private val database: DayflowDatabase,
     private val clock: Clock,
-    private val epoch: DataEpochCounter = DataEpochCounter(),
+    epoch: DataEpochCounter = DataEpochCounter(),
 ) : CategoryOperations {
+    private val writer = PlannerWriter(database, epoch)
     private val dao = database.categoryDao()
+    private val syncDao = database.syncDao()
 
     override fun observeCategories(): Flow<List<Category>> =
         database.invalidationTracker.createFlow("categories")
-            .map { read { dao.findAll().map { it.toCategory() } } }
+            .map { read { dao.findAll().mapIndexed { position, row -> row.toCategory(position) } } }
             .distinctUntilChanged()
 
-    override suspend fun getCategory(id: CategoryId): Category? = read { dao.find(id.value)?.toCategory() }
+    override suspend fun getCategory(id: CategoryId): Category? = read { readCategory(id.value) }
 
     override suspend fun createCategory(
         id: CategoryId,
@@ -54,21 +68,22 @@ class CategoryRepository internal constructor(
             is CategoryNameValidation.Valid -> result
         }
         return writeCatchingDuplicate(valid.name) {
-            dao.find(id.value)?.let { return@writeCatchingDuplicate CategoryWriteResult.Unchanged(it.toCategory()) }
+            readCategory(id.value)?.let { return@writeCatchingDuplicate CategoryWriteResult.Unchanged(it) }
             dao.findByNameKey(valid.key)?.let { return@writeCatchingDuplicate CategoryWriteResult.NameDuplicate(it.name) }
             val now = clock.nowForStorage().toStorage()
+            val all = dao.findAll()
             val row = CategoryEntity(
                 id = id.value,
                 name = valid.name,
                 nameKey = valid.key,
                 icon = icon.key,
-                position = dao.findAll().size,
+                sortKey = SortKeys.between(all.lastOrNull()?.sortKey, null),
                 createdAt = now,
                 updatedAt = now,
                 color = color.key,
             )
             dao.insert(row)
-            CategoryWriteResult.Saved(row.toCategory())
+            CategoryWriteResult.Saved(row.toCategory(position = all.size))
         }
     }
 
@@ -82,6 +97,7 @@ class CategoryRepository internal constructor(
         name: String,
         icon: CategoryIcon?,
         color: CategoryColor?,
+        edit: EditContext<Category>?,
     ): CategoryWriteResult {
         val valid = when (val result = validateCategoryName(name)) {
             CategoryNameValidation.Blank -> return CategoryWriteResult.NameBlank
@@ -89,20 +105,31 @@ class CategoryRepository internal constructor(
             is CategoryNameValidation.Valid -> result
         }
         return writeCatchingDuplicate(valid.name) {
-            val stored = dao.find(id.value) ?: return@writeCatchingDuplicate CategoryWriteResult.NotFound
-            val other = dao.findByNameKey(valid.key)
-            if (other != null && other.id != stored.id) {
+            val stored = readCategory(id.value) ?: return@writeCatchingDuplicate CategoryWriteResult.NotFound
+            val edited = if (edit == null) {
+                categoryFrom(stored, valid.name, icon, color)
+            } else {
+                val mine = categoryFrom(edit.baseline, valid.name, icon, color)
+                when (val merge = mergeCategoryEdit(edit, mine, stored)) {
+                    is MergeOutcome.Merged -> merge.value
+                    is MergeOutcome.Conflicts ->
+                        return@writeCatchingDuplicate CategoryWriteResult.Conflicts(merge.units, mine, stored)
+                }
+            }
+            val nameKey = categoryNameKey(edited.name)
+            val other = dao.findByNameKey(nameKey)
+            if (other != null && other.id != id.value) {
                 return@writeCatchingDuplicate CategoryWriteResult.NameDuplicate(other.name)
             }
             val changed = dao.updateCategory(
                 id = id.value,
-                name = valid.name,
-                nameKey = valid.key,
-                icon = icon?.key ?: stored.icon,
-                color = color?.key ?: stored.color,
+                name = edited.name,
+                nameKey = nameKey,
+                icon = edited.iconKey,
+                color = edited.colorKey,
                 updatedAt = clock.nowForStorage().toStorage(),
             )
-            val after = checkNotNull(dao.find(id.value)).toCategory()
+            val after = checkNotNull(readCategory(id.value))
             if (changed > 0) CategoryWriteResult.Saved(after) else CategoryWriteResult.Unchanged(after)
         }
     }
@@ -121,7 +148,7 @@ class CategoryRepository internal constructor(
                 return@writeCatchingDuplicate CategoryWriteResult.NameDuplicate(other.name)
             }
             val changed = dao.updateName(id.value, valid.name, valid.key, clock.nowForStorage().toStorage())
-            val after = checkNotNull(dao.find(id.value)).toCategory()
+            val after = checkNotNull(readCategory(id.value))
             if (changed > 0) CategoryWriteResult.Saved(after) else CategoryWriteResult.Unchanged(after)
         }
     }
@@ -131,12 +158,11 @@ class CategoryRepository internal constructor(
         require(toIndex in all.indices) { "Category index $toIndex is outside 0 until ${all.size}" }
         val from = all.indexOfFirst { it.id == id.value }
         if (from < 0) return@write CategoryWriteResult.NotFound
-        if (from == toIndex && all.withIndex().all { (index, row) -> row.position == index }) {
-            return@write CategoryWriteResult.Unchanged(all[from].toCategory())
-        }
-        val reordered = all.toMutableList().apply { add(toIndex, removeAt(from)) }
-        renumber(reordered)
-        CategoryWriteResult.Saved(checkNotNull(dao.find(id.value)).toCategory())
+        if (from == toIndex) return@write CategoryWriteResult.Unchanged(all[from].toCategory(from))
+        val now = clock.nowForStorage().toStorage()
+        SortKeys.move(all.map { Keyed(it.id, it.sortKey) }, from, toIndex)
+            .forEach { (row, key) -> dao.updateSortKey(row, key, now) }
+        CategoryWriteResult.Saved(checkNotNull(readCategory(id.value)))
     }
 
     override suspend fun categoryUsage(id: CategoryId): CategoryUsage? = read {
@@ -163,16 +189,37 @@ class CategoryRepository internal constructor(
         if (replacement != null && (replacement == id || all.none { it.id == replacement.value })) {
             return@write DeleteCategoryResult.ReplacementInvalid
         }
+        group(
+            WriteIntent(GroupKind.DELETE, "category_delete") {
+                put("categoryId", id.value)
+                put("replacementId", replacement?.value)
+            },
+        )
         if (replacement != null) {
             dao.reassignTasks(id.value, replacement.value)
             dao.reassignSeries(id.value, replacement.value)
             dao.reassignDraftCategory(id.value, replacement.value)
             dao.reassignDraftInitialCategory(id.value, replacement.value)
+            reassignBaselineCategory(id.value, replacement.value)
         }
         dao.deleteCollapsed(id.value)
         dao.delete(id.value)
-        renumber(dao.findAll())
         DeleteCategoryResult.CategoryDeleted(if (replacement != null) usage else CategoryUsage.NONE, replacement)
+    }
+
+    /**
+     * Moves the category an open editor started from, like the task's own, so the delete never looks like someone else's
+     * edit of the task (P-79). SQL cannot parse the JSON (no JSON1 on API 26); text that is not an object stays as it is.
+     */
+    private suspend fun reassignBaselineCategory(from: String, to: String) {
+        val stored = syncDao.findBaselineFields() ?: return
+        val fields = try {
+            Json.parseToJsonElement(stored) as? JsonObject ?: return
+        } catch (e: SerializationException) {
+            return
+        }
+        if ((fields[BASELINE_CATEGORY] as? JsonPrimitive)?.contentOrNull != from) return
+        syncDao.updateBaselineFields(JsonObject(fields + (BASELINE_CATEGORY to JsonPrimitive(to))).toString())
     }
 
     /** What refers to [id], read inside the caller's transaction; [USAGE_TABLES] lists the tables it reads. */
@@ -183,16 +230,13 @@ class CategoryRepository internal constructor(
         drafts = dao.countDrafts(id),
     )
 
-    /** Writes positions 0..n-1 to [ordered], only where a position changed. */
-    private suspend fun renumber(ordered: List<CategoryEntity>) {
-        val now = clock.nowForStorage().toStorage()
-        ordered.forEachIndexed { position, row -> dao.updatePosition(row.id, position, now) }
-    }
+    /** The stored category with its visible position, read inside the caller's transaction; null when it is gone. */
+    private suspend fun readCategory(id: String): Category? = dao.find(id)?.toCategory(dao.rank(id))
 
     /** [write], mapping a unique-index violation on the name to [CategoryWriteResult.NameDuplicate] of [name]. */
     private suspend fun writeCatchingDuplicate(
         name: String,
-        block: suspend () -> CategoryWriteResult,
+        block: suspend WriteScope.() -> CategoryWriteResult,
     ): CategoryWriteResult = try {
         write(block)
     } catch (e: SQLiteException) {
@@ -202,18 +246,17 @@ class CategoryRepository internal constructor(
     private suspend fun <R> read(block: suspend () -> R): R =
         database.useReaderConnection { connection -> connection.deferredTransaction { block() } }
 
-    private suspend fun <R> write(block: suspend () -> R): R =
-        database.useWriterConnection { connection -> connection.immediateTransaction { epoch.requireCurrent(); block() } }
+    private suspend fun <R> write(block: suspend WriteScope.() -> R): R = writer.write(block = block)
 }
 
 /** The tables [CategoryRepository.observeCategoryUsage] watches: every table usage counts, plus the catalog. */
 private val USAGE_TABLES = arrayOf("tasks", "task_series", "editor_draft", "categories")
 
 /**
- * The stored row as the catalog lists it; an unknown icon key renders as the default icon, and both keys are kept as
- * stored ([Category.iconKey], [Category.colorKey]; [Category.color] renders an unknown color as Plum).
+ * The stored row as the catalog lists it at [position] (its rank); an unknown icon key renders as the default icon, and
+ * both keys are kept as stored ([Category.iconKey], [Category.colorKey]; [Category.color] renders an unknown color as Plum).
  */
-internal fun CategoryEntity.toCategory(): Category = Category(
+internal fun CategoryEntity.toCategory(position: Int): Category = Category(
     id = CategoryId(id),
     name = name,
     icon = CategoryIcon.fromKey(icon),

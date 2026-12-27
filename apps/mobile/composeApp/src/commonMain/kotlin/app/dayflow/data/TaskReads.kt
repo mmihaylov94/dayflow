@@ -15,7 +15,7 @@ internal val TASK_READ_TABLES = arrayOf("tasks", "task_series", "task_checklist_
  * an id not in the catalog sorts last ([Int.MAX_VALUE]).
  */
 internal suspend fun CategoryDao.readPositions(): (CategoryId) -> Int {
-    val positions = findAll().associate { it.id to it.position }
+    val positions = findAll().withIndex().associate { (position, row) -> row.id to position }
     return { id -> positions[id.value] ?: Int.MAX_VALUE }
 }
 

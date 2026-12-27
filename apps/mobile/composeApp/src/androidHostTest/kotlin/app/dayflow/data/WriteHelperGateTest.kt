@@ -6,10 +6,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * A source scan that keeps the data epoch check total (rev 002 section 6.2): the writer connection is used only at the
- * seven epoch-checked write helpers and in [RoomBackupStore], each helper checks the epoch first inside its
- * transaction, and no repository calls a DAO write outside a helper's lambda (directly, or through a private function
- * that is only called from inside one).
+ * A source scan that keeps every planner write on one path (rev 002 section 6.2, P-75, AC-SY22): the writer connection is
+ * used only by [PlannerWriter], which checks the data epoch and then opens the change context, and by the two named
+ * transactions of [RoomBackupStore]; every other write helper only delegates to it; no repository or store calls a DAO
+ * write outside a helper's lambda (directly, or through a private function that is only called from inside one); and
+ * nothing turns capture on.
  */
 class WriteHelperGateTest {
     private val mainSources = listOf(File("src/commonMain/kotlin"), File("src/androidMain/kotlin"))
@@ -22,36 +23,68 @@ class WriteHelperGateTest {
         text.replace(Regex("/\\*[\\s\\S]*?\\*/")) { " ".repeat(it.value.length) }
             .replace(Regex("//[^\n]*")) { " ".repeat(it.value.length) }
 
-    @Test
-    fun theWriterIsUsedOnlyAtTheEpochCheckedHelpersAndTheBackupStore() {
-        val uses = mainSources.flatMap { root -> root.walk().filter { it.extension == "kt" }.toList() }
-            .associate { it.name to Regex("\\buseWriterConnection\\s*\\{").findAll(withoutComments(code(it))).count() }
-            .filterValues { it > 0 }
+    private fun mainCode(): Map<String, String> = mainSources.flatMap { root -> root.walk().filter { it.extension == "kt" }.toList() }
+        .associate { it.name to withoutComments(code(it)) }
 
+    private fun data(name: String): String = withoutComments(code(File(dataDir, name)))
+
+    private fun compact(text: String): String = text.replace(Regex("\\s+"), " ")
+
+    /** The repositories and stores that write planner data. */
+    private fun writingFiles(): List<File> =
+        dataDir.listFiles { file -> file.name.endsWith("Repository.kt") || file.name in DELEGATING_STORES }.orEmpty().sortedBy { it.name }
+
+    @Test
+    fun onlyThePlannerWriterAndTheBackupStoreUseTheWriter() {
+        val uses = mainCode().mapValues { (_, text) -> Regex("(?<!import androidx\\.room\\.)\\buseWriterConnection\\b").findAll(text).count() }
+            .filterValues { it > 0 }
+        assertEquals(mapOf("PlannerWriter.kt" to 1, "RoomBackupStore.kt" to 2), uses)
+    }
+
+    @Test
+    fun theWriterChecksTheEpochAndOpensTheContextFirst() {
+        val writer = compact(data("PlannerWriter.kt"))
+        assertTrue(
+            "database.useWriterConnection { connection -> connection.immediateTransaction { epoch.requireCurrent() context.run(origin, block) } }" in writer,
+            "the epoch check is the first statement and the context the second and last",
+        )
+        val run = writer.substringAfter("suspend fun <R> run(").substringBefore("private object")
+        val steps = listOf("dao.captureEnabled()", "dao.advanceTxSeq()", "dao.openContext(origin.id)", ".block() dao.closeContext()", "return result")
+        assertEquals(steps, steps.sortedBy { run.indexOf(it).also { at -> assertTrue(at >= 0, "$run") } })
+    }
+
+    /** The two exceptions: a restore, whose changes are a replacement, and the removal of its device-local marker. */
+    @Test
+    fun theBackupStoresTransactionsAreTheNamedExceptions() {
+        val store = compact(data("RoomBackupStore.kt"))
+        val transactions = Regex("connection\\.immediateTransaction \\{ (.{60})").findAll(store).map { it.groupValues[1] }.toList()
+        assertEquals(2, transactions.size)
+        assertTrue(transactions[0].startsWith("syncContext.run(WriteOrigin.REPLACE) { dao.deleteTasks()"), transactions[0])
+        assertTrue("connection.immediateTransaction { dao.deletePreference(PREFERENCE_PENDING_RESTORE, id.toString()) }" in store)
+        assertTrue(store.indexOf("syncContext.run") > store.indexOf("suspend fun replaceAll("))
+    }
+
+    @Test
+    fun everyWriteHelperOnlyDelegates() {
+        val helpers = writingFiles().associate { file ->
+            file.name to Regex("\\bfun <R> write(?:Transaction)?\\([^=]*(?:= WriteOrigin\\.USER[^=]*)?\\): R = ?([^\\n]*?\\))(?= (?:private|}|/|suspend|override|internal))")
+                .findAll(compact(withoutComments(code(file))) + " }").map { it.groupValues[1] }.toList()
+        }
         assertEquals(
             mapOf(
-                "CategoryRepository.kt" to 1,
-                "GoalRepository.kt" to 1,
-                "ListRepository.kt" to 1,
-                "TaskRepository.kt" to 1,
-                "RoomPlannerPreferences.kt" to 1,
-                "RoomEditorDraftStore.kt" to 2,
-                "RoomBackupStore.kt" to 2,
+                "CategoryRepository.kt" to listOf("writer.write(block = block)"),
+                "GoalRepository.kt" to listOf("writer.write(block = block)"),
+                "ListRepository.kt" to listOf("writer.write(block = block)"),
+                "RoomAccountBinding.kt" to emptyList(), // calls the writer itself
+                "RoomEditorDraftStore.kt" to emptyList(), // calls the writer itself
+                "RoomPlannerPreferences.kt" to listOf("writer.write(block = block)"),
+                "TaskRepository.kt" to listOf("writer.write(origin, block)"),
             ),
-            uses,
+            helpers,
         )
-        val epochChecked = uses.keys - "RoomBackupStore.kt"
-        assertEquals(7, epochChecked.sumOf { uses.getValue(it) }, "seven epoch-checked sites")
-        for (name in epochChecked) {
-            val text = withoutComments(code(File(dataDir, name)))
-            val sites = Regex("useWriterConnection\\s*\\{[^{]*immediateTransaction\\s*\\{(\\s*)([^\\n;]*)").findAll(text).toList()
-            assertEquals(uses.getValue(name), sites.size, "$name: every writer use opens an immediate transaction")
-            sites.forEach { site ->
-                assertTrue(
-                    site.groupValues[2].startsWith("epoch.requireCurrent()"),
-                    "$name: the transaction's first statement is the epoch check, found '${site.groupValues[2]}'",
-                )
-            }
+        writingFiles().forEach { file ->
+            val declared = Regex("\\bfun\\s+(?:<[^>]*>\\s+)?write(?:Transaction)?\\s*\\(").findAll(withoutComments(code(file))).count()
+            assertEquals(helpers.getValue(file.name).size, declared, "${file.name} declares no other write helper")
         }
     }
 
@@ -59,9 +92,18 @@ class WriteHelperGateTest {
     fun noRepositoryWritesOutsideAHelperLambda() {
         val writes = daoWriteMethods() + setOf("complete", "reopen", "writeTicks") // TaskCompletionWriter
         assertTrue(writes.size >= 10, "the DAO scan found the write methods: $writes")
-        val violations = dataDir.listFiles { file -> file.name.endsWith("Repository.kt") }.orEmpty().sortedBy { it.name }
-            .flatMap { file -> unguardedWrites(file.name, withoutComments(code(file)), writes) }
+        assertEquals(7, writingFiles().size)
+        val violations = writingFiles().flatMap { file -> unguardedWrites(file.name, withoutComments(code(file)), writes) }
         assertEquals(emptyList(), violations)
+    }
+
+    /** Capture is dormant: binding an account will turn it on, and no code does that yet. */
+    @Test
+    fun nothingTurnsCaptureOn() {
+        val setters = mainCode().filterValues { text ->
+            Regex("\\bSET\\b[^\"]*\\bcapture_enabled\\s*=|\\bINTO\\s+`?sync_state`?\\s*\\([^)]*capture_enabled|(?<!class )\\bSyncStateEntity\\(").containsMatchIn(text)
+        }
+        assertEquals(emptySet(), setters.keys)
     }
 
     /** The scan itself: a write in a helper lambda or in a private function called only from one passes; others fail. */
@@ -75,7 +117,11 @@ class WriteHelperGateTest {
             |        dao.insertTask(id)
             |    }
             |
-            |    private suspend fun helper(id: String) {
+            |    private suspend fun WriteScope.helper(id: String) {
+            |        dao.updateTask(id)
+            |    }
+            |
+            |    private suspend fun WriteScope.loose(id: String) {
             |        dao.updateTask(id)
             |    }
             |
@@ -83,7 +129,7 @@ class WriteHelperGateTest {
             |}
         """.trimMargin()
         assertEquals(
-            listOf("SampleRepository.kt: bad -> dao.insertTask("),
+            listOf("SampleRepository.kt: bad -> dao.insertTask(", "SampleRepository.kt: loose -> dao.updateTask("),
             unguardedWrites("SampleRepository.kt", sample, setOf("insertTask", "updateTask")),
         )
     }
@@ -119,7 +165,7 @@ class WriteHelperGateTest {
 
     /** "File: function -> call" for every DAO write in [text] outside a write helper's lambda. */
     private fun unguardedWrites(name: String, text: String, writes: Set<String>): List<String> {
-        val members = Regex("(?m)^    (?:(?:private|internal|override|public|protected)\\s+)*(?:suspend\\s+)?fun\\s+(?:<[^>]*>\\s+)?(\\w+)\\s*\\(")
+        val members = Regex("(?m)^    (?:(?:private|internal|override|public|protected)\\s+)*(?:suspend\\s+)?fun\\s+(?:<[^>]*>\\s+)?(?:\\w+\\.)?(\\w+)\\s*\\(")
             .findAll(text).toList()
         val spans = members.mapIndexed { i, match ->
             match.groupValues[1] to (match.range.first until (members.getOrNull(i + 1)?.range?.first ?: text.length))
@@ -186,5 +232,9 @@ class WriteHelperGateTest {
             }
         }
         error("unbalanced braces")
+    }
+
+    private companion object {
+        val DELEGATING_STORES = setOf("RoomPlannerPreferences.kt", "RoomEditorDraftStore.kt", "RoomAccountBinding.kt")
     }
 }

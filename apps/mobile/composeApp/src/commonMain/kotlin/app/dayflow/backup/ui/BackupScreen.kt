@@ -387,8 +387,9 @@ private fun StatusRow(title: String, body: String?, takeFocus: Boolean = false) 
     }
 }
 
+/** The bordered status card, announced politely; also used by the account pages. */
 @Composable
-private fun StatusSurface(error: Boolean, content: @Composable () -> Unit) {
+internal fun StatusSurface(error: Boolean, content: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Surface(
         shape = StatusShape,

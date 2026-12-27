@@ -20,6 +20,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.dayflow.account.AccountController
+import app.dayflow.account.ui.AccountCard
+import app.dayflow.account.ui.AccountEffects
+import app.dayflow.account.ui.AccountPages
 import app.dayflow.data.CategoryOperations
 import app.dayflow.data.GoalOperations
 import app.dayflow.data.ListOperations
@@ -49,6 +53,7 @@ import app.dayflow.planner.rememberShortcutGestureGuard
 import app.dayflow.planner.shortcutGestureGuard
 import app.dayflow.planner.LocalWeekRangeFormat
 import app.dayflow.planner.PlannerDestination
+import app.dayflow.planner.PlannerTab
 import app.dayflow.planner.PlannerText
 import app.dayflow.planner.ProfileScreen
 import app.dayflow.planner.ReviewScreen
@@ -131,6 +136,9 @@ typealias PlatformStopEffect = @Composable (onStop: () -> Unit) -> Unit
  * independent of Search's and never shown to the planner; it is reset whenever the sheet closes or Goals is left, and
  * keeps its state while the sheet shows (rotation, the filter sheet). Nothing of it is restored after process death.
  *
+ * [accounts] adds the account card and pages to Profile (V3-14); null, as in the everyday channel, leaves Profile as it
+ * is. The planner never waits for an account.
+ *
  * Week ranges everywhere come from the platform's locale formatter ([rememberWeekRangeFormat]), provided once here as
  * [LocalWeekRangeFormat]; snackbar text uses the same instance. Task dates and reminder times come from
  * [rememberTaskDateFormat], provided as [LocalTaskDateFormat] (F001 FU3).
@@ -156,6 +164,7 @@ fun App(
     onBackupFileResultHandled: () -> Unit = {},
     restoreCoordinator: RestoreCoordinator? = null,
     postRestoreNotice: PostRestoreNotice? = null,
+    accounts: AccountController? = null,
 ) {
     DayflowTheme {
         // The window's second-pointer guard for the planner shortcuts (F001 G2); dialogs and sheets install their own.
@@ -174,6 +183,7 @@ fun App(
                         backup, backupFilePicker, backupFileResult, onBackupFileResultHandled, restoreCoordinator,
                         postRestoreNotice,
                     ),
+                    accounts,
                 )
             }
         }
@@ -207,6 +217,7 @@ private fun PlannerRoot(
     openTaskRequest: TaskId?,
     onOpenTaskRequestHandled: () -> Unit,
     backupHost: BackupHost,
+    accounts: AccountController?,
 ) {
     val ranges = LocalWeekRangeFormat.current
     val viewModel = viewModel {
@@ -426,6 +437,15 @@ private fun PlannerRoot(
         if (isEditorOpen) snackbarHostState.currentSnackbarData?.dismiss()
     }
 
+    if (accounts != null) {
+        AccountEffects(
+            accounts = accounts,
+            isOnProfile = state.destination == PlannerDestination.Profile,
+            onOpenProfile = { viewModel.selectTab(PlannerTab.Profile) },
+            snackbarHostState = snackbarHostState,
+        )
+    }
+
     val editor = state.editor
     val detail = state.detail
     if (editor != null) {
@@ -507,6 +527,11 @@ private fun PlannerRoot(
                 onOpenGoalChooser = viewModel::openGoalChooser,
                 onSelectGoal = viewModel::selectGoal,
                 onDismissGoalChooser = viewModel::dismissGoalChooser,
+                onAnswerConflict = viewModel::answerConflict,
+                onSaveWithAnswers = viewModel::saveWithAnswers,
+                onDismissConflict = viewModel::dismissConflict,
+                onSaveAsNewTask = viewModel::saveAsNewTask,
+                onDismissDeletedTask = viewModel::dismissDeletedTask,
             ),
         )
     } else if (detail != null) {
@@ -526,6 +551,8 @@ private fun PlannerRoot(
             onDeleteSubtask = viewModel::deleteSubtask,
             onUndoSubtaskDelete = viewModel::undoSubtaskDelete,
         )
+    } else if (accounts?.uiState?.form != null && restoreIdle && state.destination == PlannerDestination.Profile) {
+        AccountPages(accounts, snackbarHostState, backHandler)
     } else {
         when (state.destination) {
             PlannerDestination.Week -> WeeklyPlannerScreen(
@@ -613,6 +640,7 @@ private fun PlannerRoot(
                 onOpenCategories = viewModel::openCategories,
                 onOpenGoals = viewModel::openGoals,
                 onOpenBackup = if (backupViewModel != null) viewModel::openBackup else null,
+                accountCard = accounts?.let { { AccountCard(it) } },
             )
             PlannerDestination.Review -> ReviewScreen(
                 state = state,
@@ -726,6 +754,9 @@ private fun PlannerRoot(
                 onSelectIcon = categoriesViewModel::selectIcon,
                 onSelectColor = categoriesViewModel::selectColor,
                 onSave = categoriesViewModel::save,
+                onAnswerConflict = categoriesViewModel::answerConflict,
+                onSaveWithAnswers = categoriesViewModel::saveWithAnswers,
+                onDismissConflict = categoriesViewModel::dismissConflict,
                 onSelectReplacement = categoriesViewModel::selectReplacement,
                 onConfirmDelete = categoriesViewModel::confirmDelete,
                 onDismissDialog = categoriesViewModel::dismissDialog,

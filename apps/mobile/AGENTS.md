@@ -12,7 +12,7 @@ For Android UI/UX work, also read the relevant sections of [docs/DESIGN.md](../.
 - Keep persistence behind a repository; screen code must not directly access database tables.
 - Keep reminder scheduling, alarms, notifications and permissions in Android code (`composeApp/src/androidMain/.../reminder` and `androidApp`); shared code holds only the pure planning rules and the access contract.
 - Format week ranges only through `WeekRangeFormat` (an Android ICU implementation supplied once by `App`, with no English fallback in production), and keep the recoverable editor draft behind `EditorDraftStore` (D-62, D-66).
-- Launch ViewModel writes that may carry pre-restore state with the data epoch (`DataEpoch`, D-147); every repository write helper checks it inside its own transaction.
+- Launch ViewModel writes that may carry pre-restore state with the data epoch (`DataEpoch`, D-147); `PlannerWriter` checks it inside the write transaction. It is the only way to write planner tables. Declare an all-or-nothing change with `group(...)` before its first write. Never use OR IGNORE, OR REPLACE or UPSERT on a synced table. A migration that rebuilds a synced table must recreate its triggers from `SyncSchema`.
 - The root rules on stable IDs (never persist category enum ordinals), dates versus instants, data preservation through schema changes and minimal abstractions apply here too.
 
 ## Build channels
@@ -21,6 +21,7 @@ For Android UI/UX work, also read the relevant sections of [docs/DESIGN.md](../.
 - Everyday has no `INTERNET`, no accounts and no new runnable component until V3-19 (D-166). Declare a dependency that adds any of them with `devImplementation`, and put its components in `androidApp/src/dev`.
 - `:androidApp:checkMergedManifests` enforces this for every variant, in `check` and before an APK is packaged. Extending its everyday baseline needs the owner's approval.
 - Build authorities, permissions and other device-wide names from `${applicationId}` or `packageName`, so both apps can be installed together.
+- Accounts (V3-14) are dev only: `androidApp/src/dev` wires the HTTP engine, the Keystore store and Google through `createAccounts`, and `src/everyday` returns null. The manifest check also compares dev's network security config and backup rules with the approved list; change both together. The Google double exists only in `src/devDebug`; never reference it elsewhere.
 - Channel configuration is `BuildChannelConfig` in `androidApp`; shared code must not read it directly.
 
 ## Verification

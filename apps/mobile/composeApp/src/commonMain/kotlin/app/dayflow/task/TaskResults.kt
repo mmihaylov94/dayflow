@@ -26,6 +26,19 @@ data class TaskUnchanged(val task: Task) : EditTaskResult, TaskChangeResult
  */
 data class TaskInputRejected(val errors: List<TaskInputError>) : CreateTaskResult, EditTaskResult, ConvertSubtaskResult
 
+/**
+ * Another writer changed the same [units] as this edit; nothing was written. [mine] and [stored] are both sides in full,
+ * to show their values, and [storedRepeats] is whether the task repeats now. [rule] is set when no unit changed twice but
+ * the merged values cannot be saved together.
+ */
+data class TaskEditConflicts(
+    val units: List<UnitConflict>,
+    val mine: TaskBaseline,
+    val stored: TaskBaseline,
+    val storedRepeats: Boolean,
+    val rule: MergeRule? = null,
+) : EditTaskResult
+
 /** No task with [id] exists. Nothing was created. */
 data class TaskNotFound(val id: TaskId) : EditTaskResult, TaskChangeResult, DeleteTaskResult
 
@@ -70,7 +83,7 @@ data class TaskNeedsSubtaskChoice(val task: Task, val open: Int, val total: Int)
 sealed interface DeleteChecklistItemResult
 
 /**
- * The item was deleted and the remaining positions renumbered; the task's completion is unchanged (AC-TA18). [task] is
+ * The item was deleted and later positions moved up; the task's completion is unchanged (AC-TA18). [task] is
  * the row as stored after it and [deleted] the Undo record.
  */
 data class ChecklistItemDeleted(val task: Task, val deleted: DeletedSubtask) : DeleteChecklistItemResult

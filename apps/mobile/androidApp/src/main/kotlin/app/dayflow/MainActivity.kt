@@ -127,6 +127,8 @@ class MainActivity : ComponentActivity() {
         // Both screens draw the plum Damson header behind the status bar, so its icons are light in both themes; the
         // navigation bar follows the system theme over the content surface.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
+        // Before this activity starts, so the account client can follow it.
+        val accounts = (application as DayflowApplication).accounts
         super.onCreate(savedInstanceState)
         lastBackupResultId = savedInstanceState?.getLong(STATE_BACKUP_RESULT_ID) ?: 0L
         openTaskRequest = savedInstanceState?.getString(STATE_OPEN_TASK)?.let(::TaskId)
@@ -164,6 +166,7 @@ class MainActivity : ComponentActivity() {
                 onBackupFileResultHandled = { backupFileResult = null },
                 restoreCoordinator = (application as DayflowApplication).restoreCoordinator,
                 postRestoreNotice = (application as DayflowApplication).postRestoreNotice,
+                accounts = accounts,
             )
         }
     }
