@@ -168,11 +168,25 @@ abstract class CheckMergedManifest : DefaultTask() {
             val actual = application.android(name)
             if (actual != expected) add("android:$name is '$actual', expected '$expected'. Override the resource, not the reference.")
         }
+        // The launcher prefers a name or icon set on its activity, or on that activity's filter, to the application's.
+        application.children().filter { it.tagName == "activity" && it.android("name") == "app.dayflow.MainActivity" }
+            .flatMap { activity -> listOf(activity) + activity.children().filter { it.tagName == "intent-filter" } }
+            .forEach { element ->
+                listOf("label", "icon", "roundIcon").filter { element.hasAndroid(it) }.forEach {
+                    add(
+                        "MainActivity's ${element.tagName} sets android:$it to '${element.android(it)}', which the launcher " +
+                            "would show instead of the approved application name or icon. Remove it.",
+                    )
+                }
+            }
     }
 
     private fun permissionViolations(manifest: Element, everyday: Boolean) = buildList {
         // uses-permission and uses-permission-sdk-23.
         val used = manifest.children().filter { it.tagName.startsWith("uses-permission") }.map { it.android("name") }.toSet()
+        // Permissions named after the application ID differ in dev, which may also add permissions.
+        APPROVED_PERMISSIONS.filter { it !in used && (everyday || it.startsWith("android.permission.")) }
+            .forEach { add("Approved permission $it is missing. Restore its declaration or dependency.") }
         if (!everyday) {
             if (INTERNET !in used) add("$INTERNET is missing. Declare it in androidApp/src/dev/AndroidManifest.xml.")
             return@buildList
@@ -185,7 +199,6 @@ abstract class CheckMergedManifest : DefaultTask() {
             )
         }
         (used - APPROVED_PERMISSIONS - INTERNET).forEach { add("Unapproved permission $it. $HOW_TO_REMOVE") }
-        (APPROVED_PERMISSIONS - used).forEach { add("Approved permission $it is missing. Restore its declaration or dependency.") }
     }
 
     private fun componentViolations(application: Element, everyday: Boolean) = buildList {
