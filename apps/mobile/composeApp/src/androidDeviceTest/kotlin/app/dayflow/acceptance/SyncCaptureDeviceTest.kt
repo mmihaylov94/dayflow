@@ -76,6 +76,8 @@ class SyncCaptureDeviceTest {
 
     private suspend fun enableCapture() = execute("UPDATE sync_state SET capture_enabled = 1, binding_state = 'migrating' WHERE id = 1")
 
+    private suspend fun untouched() = rows("SELECT id FROM sync_row_state WHERE generated_untouched = 1")
+
     private suspend fun triggers() =
         rows("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'sync_%'").associate { it[0]!! to it[1]!! }
 
@@ -103,6 +105,8 @@ class SyncCaptureDeviceTest {
         val edit = draft("Coffee", "Beans").copy(weekStart = week, dueDate = LocalDate(2026, 12, 10))
         assertIs<TaskUpdated>(tasks.editTask(split, edit, ChangeScope.THIS_AND_FOLLOWING, today))
         assertIs<TaskDeleted>(tasks.deleteTask(on("2026-12-12")))
+        assertTrue(untouched().isNotEmpty())
+        // The user moves every generated task to another category, so none stays untouched.
         assertIs<DeleteCategoryResult.CategoryDeleted>(CategoryRepository(database, clock).deleteCategoryAsShown(garden, CategoryId("random")))
 
         assertEquals(emptyList(), rows("SELECT * FROM sync_tx_context"))
@@ -121,7 +125,7 @@ class SyncCaptureDeviceTest {
                     "AND c.entity_id = t.id AND c.kind = 'create' AND i.column_name = 'title')) FROM tasks t ORDER BY t.id",
             ),
         )
-        assertTrue(rows("SELECT id FROM sync_row_state WHERE generated_untouched = 1").isNotEmpty())
+        assertEquals(emptyList(), untouched())
 
         val entries = rows("SELECT COUNT(*) FROM sync_outbox")
         val store = RoomBackupStore(database)
