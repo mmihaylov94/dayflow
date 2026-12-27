@@ -1,6 +1,6 @@
 # Optional Compose stack
 
-PostgreSQL 18 and Mailpit in containers, defined in [compose.yaml](compose.yaml) (Compose project `dayflow-local`). The stack is never deployed; production infrastructure is planned in `infrastructure/production` ([V3-18](../../docs/V3_TASKS.md#v3-18--production-infrastructure)).
+PostgreSQL 18 and Mailpit in containers, defined in [compose.yaml](compose.yaml) (Compose project `dayflow-local`). The stack is never deployed; private staging is planned in `infrastructure/staging` ([V3-18](../../docs/V3_TASKS.md#v3-18--private-staging-infrastructure)).
 
 **This stack is optional.** The primary local workflow uses an external PostgreSQL 18 server with the `dayflow` development database and the `dayflow_test` integration test database, and needs no Docker. It is documented in [apps/backend/AGENTS.md](../../apps/backend/AGENTS.md) and the [README](../../README.md). Use this stack only:
 

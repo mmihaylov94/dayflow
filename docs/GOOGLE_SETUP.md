@@ -4,16 +4,16 @@ V3-05 implements server authentication. The owner creates the OAuth clients. The
 
 ## Configure Google Cloud
 
-1. Open [Google Cloud Console](https://console.cloud.google.com/). In the project selector choose **New project**, name it Dayflow development, select the appropriate organization or location if requested, create it and switch to that project. Keep the Web and Android clients for one environment together. Repeat in a separate production project before everyday activation.
-2. Open **Google Auth Platform**. On Overview or Branding choose **Get started** if prompted. Supply the Dayflow app name, support address, **External** audience for personal accounts, and a monitored developer contact. Review and accept the user data policy, then create the configuration. For production, complete branding, domain and policy information and any verification Google requests. See [consent configuration](https://developers.google.com/workspace/guides/configure-oauth-consent).
-3. Keep development in **Testing**. In **Data Access** use only basic OpenID Connect identity scopes (`openid`, `email`, `profile`). Under **Audience → Test users → Add users**, enter authorized accounts and save when applicable. [Basic sign-in is exempt from the usual tester restriction](https://support.google.com/cloud/answer/15549945?hl=en). Dayflow still enforces its own registration list. No Gmail API, service account or browser redirect is involved.
+1. Open [Google Cloud Console](https://console.cloud.google.com/). In the project selector choose **New project**, name it Dayflow development, select the appropriate organization or location if requested, create it and switch to that project. Keep the Web and Android clients for one environment together. Create a second project for private staging before the release stage (D-202), and a third for public production before a Play Store release.
+2. Open **Google Auth Platform**. On Overview or Branding choose **Get started** if prompted. Supply the Dayflow app name, support address, **External** audience for personal accounts, and a monitored developer contact. Review and accept the user data policy, then create the configuration. For public production, complete branding, domain and policy information and any verification Google requests. See [consent configuration](https://developers.google.com/workspace/guides/configure-oauth-consent).
+3. Keep development and private staging in **Testing**. In **Data Access** use only basic OpenID Connect identity scopes (`openid`, `email`, `profile`). Under **Audience → Test users → Add users**, enter authorized accounts and save when applicable. [Basic sign-in is exempt from the usual tester restriction](https://support.google.com/cloud/answer/15549945?hl=en). Dayflow still enforces its own registration list. No Gmail API, service account or browser redirect is involved.
 4. Under **Clients → Create client**, choose **Web application**, name it for the environment and leave JavaScript origins and redirect URLs empty. Click **Create**. Copy just the Web client ID. This is both the future Credential Manager server client ID and the backend's sole expected audience. Do not copy a secret or download a credentials file. See [Google's Android walkthrough](https://codelabs.developers.google.com/sign-in-with-google-android).
 5. Obtain the signing SHA-1 below. In **Clients → Create client → Android**, give the client a distinct name, enter the exact application ID and corresponding SHA-1, and create it. Repeat for every signing certificate actually used with that ID. [Android OAuth clients](https://developers.google.com/workspace/guides/create-credentials) register the app and signer pair. Never substitute their IDs for the Web audience.
 
 | Environment | Application ID | Signing certificate |
 | --- | --- | --- |
 | Development | `app.dayflow.dev` | Owner debug certificate of the `dev` flavor (variant `devDebug` in the signing report). |
-| Everyday | `app.dayflow` | Current owner debug certificate for a debug APK. Register the actual release certificate if signing changes. Activation waits for V3-19. |
+| Everyday | `app.dayflow` | Current owner debug certificate for a debug APK. Register the actual release certificate if signing changes. Private activation uses the staging project and waits for V3-19 and the owner's go-ahead (D-203). |
 
 ### Windows Command Prompt
 
@@ -33,6 +33,10 @@ Read the **SHA1** for the relevant variant and compare it with the keytool outpu
 ```
 
 For Play App Signing use the **app signing** SHA-1 in Play Console's App integrity page. The upload key can differ. See [Google's fingerprint instructions](https://developers.google.com/android/guides/client-auth).
+
+## Staging clients
+
+Private staging has its own Web client and its own Android clients for `app.dayflow.dev` and, at activation, `app.dayflow`. Google allows one Android client per application ID and SHA-1 pair, so a pair that is already registered in the development project must be moved, not duplicated; check this before activation. Set staging's `GOOGLE_WEB_CLIENT_ID` through its secret store, never in the repository. The live check below against staging belongs to the release stage.
 
 ## Configure and verify the backend
 

@@ -6,7 +6,7 @@ V3-04 implements backend email accounts and sessions. V3-05 adds server-side Goo
 
 This document specifies Dayflow accounts for v3: registration and sign-in, Google sign-in, linking, sessions, credential storage on Android, offline access and revocation, sign-out, deletion, the registration restriction, the planned endpoints, threats and the main flows. The user-visible behavior and acceptance criteria are in [V3_SPEC](V3_SPEC.md#4-accounts-and-authentication); the synchronization protocol, including the account binding's role in migration, is in [SYNC_PROTOCOL](SYNC_PROTOCOL.md).
 
-The everyday Android application stays offline. The owner approved P-64, P-65, P-68 and P-73 on 2026-12-18. P-66, P-67 and P-72 were approved on 2026-12-19. Other authentication proposals remain pending.
+The everyday Android application stays offline. The owner approved P-64, P-65, P-68 and P-73 on 2026-12-18. P-66, P-67 and P-72 were approved on 2026-12-19, P-96 on 2026-12-20, and P-69, P-70, P-71 and P-90 on 2026-12-27. The [decision log](DECISIONS.md) records every approval.
 
 ## 2. Requirements and defaults
 
@@ -160,7 +160,7 @@ Password, Google and linked accounts share the same session table and canonical 
 
 ## 8. Credential storage on Android
 
-Proposal P-69, with the device backup rules of P-90.
+P-69 with the device backup rules of P-90, both approved on 2026-12-27 (D-197, D-198).
 
 - **Token.** Encrypted with a non-exportable Android Keystore AES-GCM key. The ciphertext and a random **installation ID** are stored in app-private `noBackupFilesDir`. The token is never logged (AC-AU10).
 - **Not used:** `EncryptedSharedPreferences`, which is deprecated ([reference](https://developer.android.com/reference/androidx/security/crypto/EncryptedSharedPreferences)), and plain preferences.
@@ -170,7 +170,7 @@ Proposal P-69, with the device backup rules of P-90.
 
 ## 9. Offline access and revocation
 
-Proposal P-70 realizing D-159 and D-165.
+P-70, approved on 2026-12-27 (D-197), realizing D-159 and D-165.
 
 - **Offline use is gated by the local account binding, not by the token.** The binding (`sync_state`: account ID, email, `binding_state`) has the states `none`, `migrating` (an upload or bootstrap in progress) and `bound`. Only `bound` counts as signed in. A verified session alone leaves the binding `none`. Every path to `bound`, the fresh-install bootstrap included, starts with a transaction that sets `migrating` and turns capture on, so writes made meanwhile are captured; `bound` is set only when that upload or bootstrap commits. There is no direct step from `none` to `bound` ([Existing data migration protocol](SYNC_PROTOCOL.md#14-existing-data-migration-protocol)).
 - **Planner gate.** The planner opens when the binding is `bound`. It also opens while the binding is `migrating` on a device that has user data: that device's upload or bootstrap is in progress and its edits are captured (AC-MG13). A fresh install, one with no user data, waits until its bootstrap commits.
@@ -184,7 +184,7 @@ The sync status values for these cases are in [Scheduling and status](SYNC_PROTO
 
 ## 10. Sign-out, switching and isolation
 
-Proposals P-70 and P-71.
+P-70 and P-71, approved on 2026-12-27 (D-197, D-200). Logout is implemented in development run 2.
 
 **One account per installation.** Signing in to a different account is refused until the user signs out (AC-AU13). Per-account database files were rejected: they would rewrite the single storage in `DayflowApplication`, the reminders and the backup.
 
@@ -204,7 +204,7 @@ Proposals P-70 and P-71.
 
 If the server cannot be reached, the local wipe still happens; that session then stays valid on the server until it expires or the user chooses Sign out other devices elsewhere. Keeping local data after logout was rejected, because it would leak into the next account.
 
-**Logout during a signed-in restore (P-93, approved 2026-12-23 as D-186; the logout flow it extends, P-71, is still pending owner review).** This section is the single home of this rule; the [account replace journal](SYNC_PROTOCOL.md#account-replace-journal) points here. While a journal exists, the logout warning also says that a restore is unfinished, and logout first resolves the restore by its phase, then continues at step 1, so it syncs and warns about anything still pending:
+**Logout during a signed-in restore (P-93, approved 2026-12-23 as D-186; the logout flow it extends is P-71, D-200).** This section is the single home of this rule; the [account replace journal](SYNC_PROTOCOL.md#account-replace-journal) points here. While a journal exists, the logout warning also says that a restore is unfinished, and logout first resolves the restore by its phase, then continues at step 1, so it syncs and warns about anything still pending:
 
 - **`uploading`** (the commit was not sent): the restore is cancelled locally. The journal is removed in its own transaction, then the restore payload directory is deleted; every outbox entry is kept, and the upload session is left to expire.
 - **`committing`, online** (the commit was sent and its outcome is unknown): logout sends the abort. `aborted` ends the restore as a cancel and keeps every outbox entry; `already_committed` means the account was replaced, and the restore finishes as in `server-replaced`.

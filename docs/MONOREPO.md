@@ -6,7 +6,7 @@ How the `mmihaylov94/dayflow` repository is organized as a monorepo from v3: lay
 
 ## 1. Status
 
-The repository holds the Android app in `apps/mobile`, the documentation in `docs`, the pnpm workspace (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.node-version`), the contracts package `packages/contracts`, the boundary check in `tools/boundaries`, the local stack checks in `tools/infra`, the backend in `apps/backend`, the local stack in `infrastructure/local`, the CI helper scripts in `.github/ci`, two workflows (`.github/workflows/android-ci.yml`, required check **Android checks**, and `.github/workflows/backend-ci.yml`, required check **Backend checks**) and the root `AGENTS.md`, `CLAUDE.md`, `README.md` and `kordrun.config.json`. Both checks are required by the Protect main ruleset (the owner completed and verified it on 2026-12-17). The backend serves authentication but no sync or planner endpoints, and `infrastructure/production` arrives with V3-18.
+The repository holds the Android app in `apps/mobile`, the documentation in `docs`, the pnpm workspace (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.node-version`), the contracts package `packages/contracts`, the boundary check in `tools/boundaries`, the local stack checks in `tools/infra`, the backend in `apps/backend`, the local stack in `infrastructure/local`, the CI helper scripts in `.github/ci`, two workflows (`.github/workflows/android-ci.yml`, required check **Android checks**, and `.github/workflows/backend-ci.yml`, required check **Backend checks**) and the root `AGENTS.md`, `CLAUDE.md`, `README.md` and `kordrun.config.json`. Both checks are required by the Protect main ruleset (the owner completed and verified it on 2026-12-17). The backend serves authentication but no sync or planner endpoints, and `infrastructure/staging` arrives with V3-18.
 
 | Item | Kind | Status |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ dayflow/
 │   └── infra/               static checks of the local stack definition (V3-03)
 ├── infrastructure/
 │   ├── local/               optional Docker Compose stack: PostgreSQL 18 and Mailpit, used by CI (V3-03)
-│   └── production/          production definitions for the chosen host (V3-18, planned)
+│   └── staging/             private staging definitions (V3-18, planned)
 ├── docs/                    authoritative product-wide documentation
 ├── .github/
 │   ├── workflows/           android-ci.yml, backend-ci.yml (V3-02)
@@ -47,7 +47,7 @@ dayflow/
 └── AGENTS.md, CLAUDE.md, README.md
 ```
 
-`infrastructure/production` and network sync scenarios remain planned.
+`infrastructure/staging` and network sync scenarios remain planned.
 
 | Path | Status in v3 |
 | --- | --- |
@@ -59,7 +59,7 @@ dayflow/
 | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.node-version` | Exist (V3-02). The private workspace root and the Node pin. |
 | `tools/infra` | Exists (V3-03). The checker for `infrastructure/local/compose.yaml` and its tests; workspace tooling like `tools/boundaries`. |
 | `infrastructure/local` | Exists (V3-03). An optional Compose stack (PostgreSQL 18 and Mailpit) and its README. CI's Local stack smoke runs it, and a machine with Docker can use it for isolated development; the primary local database is an external PostgreSQL 18 server ([ARCHITECTURE](ARCHITECTURE.md#local-development)). Never deployed. |
-| `infrastructure/production` | Created by V3-18. |
+| `infrastructure/staging` | Created by V3-18 for private staging (D-202). A production directory waits for the Play Store release. |
 | `apps/web` | Planned for v5. Not created in v3. |
 | `apps/mcp` | Planned for v4. Not created in v3. |
 | `packages/api-client` | Not in v3 (below). |
@@ -73,7 +73,7 @@ dayflow/
 | `apps/mobile` | The Android app, its Room database, its Gradle build | `packages/contracts` examples and conformance files as test resources read from disk | Depend on Node or pnpm to build (AC-MR1); import backend code |
 | `apps/backend` | The backend, the PostgreSQL schema and its migrations | `packages/contracts` (the OpenAPI document for its contract tests; generated types and request validation from V3-04) | Import another application's internals |
 | `packages/contracts` | The API contract, examples, conformance scenarios and invariant catalog fixtures | Its own tooling | Import any application |
-| `infrastructure` | Local and production definitions | The backend's container image and configuration names | Hold application code or real secrets |
+| `infrastructure` | Local and staging definitions, later production | The backend's container image and configuration names | Hold application code or real secrets |
 | `docs` | Product-wide specifications and decisions | — | Duplicate a specification that has a home elsewhere |
 
 Rules:
@@ -174,7 +174,7 @@ Naming note: the CI job `backend-lint` (**Backend workflow lint**, actionlint) i
 
 ## 8. Deployment
 
-The backend's production requirements (one container image, TLS, managed PostgreSQL with point-in-time recovery, migrations as a release step, secrets, health checks, monitoring) are specified in [Production requirements](ARCHITECTURE.md#production-requirements) and delivered by [V3-18](V3_TASKS.md#v3-18--production-infrastructure) into `infrastructure/production`. `infrastructure/local` is an optional development and CI stack and is never deployed. The mobile app has no deployment pipeline in v3 ([section 6](#6-versioning-and-releases)).
+The backend's [staging and production requirements](ARCHITECTURE.md#staging-and-production-requirements) are specified in ARCHITECTURE. [V3-18](V3_TASKS.md#v3-18--private-staging-infrastructure) prepares private staging in `infrastructure/staging`, and the release stage deploys it by hand after the owner's go-ahead (D-202, D-203). Public production is deferred to the Play Store release. `infrastructure/local` is an optional development and CI stack and is never deployed. The mobile app has no deployment pipeline in v3 ([section 6](#6-versioning-and-releases)).
 
 ## 9. Kordrun
 
