@@ -173,6 +173,26 @@ The prototype covers v2 section 5 (Profile → Backup and restore, simulated pic
   - The Details text is whatever the validator reports; the prototype's ids are samples.
   - The prototype's "Recreate the activity" control and its "Backups with a simulated restore problem" files are review aids, not app UI.
 
+### Editor conflicts and kept drafts (V3-13, D-196)
+
+Designed first in the prototype. The preview controls below the phone canvas switch between everyday and dev and between light and dark, and "Open a state" reaches every state listed here. The prototype holds the approved copy. These prompts appear only when something other than the open editor changed the data, so an installation that does not synchronize never shows them.
+
+- **Conflict prompt.** Save opens one sheet that lists every unit changed on both sides, with both values and the choices "Keep mine" and "Use the other device's". Nothing is preselected. Save stays disabled until each unit is answered. "Keep editing", Back or a tap outside closes the sheet and writes nothing. If the stored value changes again, the unit returns unanswered with the note "Changed again on the other device. Choose again." Editing a field after answering also clears its answer.
+- **Changes that do not fit together.** When only the combination of both sides breaks a rule (for example a repeat with no week), the prompt asks about both units and names the rule.
+- **Units.** Planned day and time are one choice, and so are the notes or subtasks as a whole, the repeat rule and a goal's type and target. Each changed subtask title and the subtask order are separate choices.
+- **Deleted task.** "This task was deleted on another device" offers "Save as a new task", "Discard" and "Keep editing", both on Save and when a kept draft reopens at start. The new task has no repeat, and its subtasks start unchecked.
+- **Deleted goal, category, list or list item.** Its editor closes with a notice.
+
+### Accounts in the dev app (V3-14, D-197, D-199)
+
+Designed first in the prototype, for `app.dayflow.dev` only. The everyday Profile is unchanged. Until V3-15b the planner stays open without an account.
+
+- **Account card.** Profile shows a "Dayflow account" card above the rows. It always says that nothing is synchronized yet. Signed in, it offers only Sign out. After a session ends it offers "Sign in again" and Sign out. Profile settings and Log out stay disabled.
+- **Pages.** Welcome, Create an account, Enter the code, Sign in, Forgot password, Set a new password and Account deletion, each with one filled action at the bottom. The code is a single field that keeps digits only and never submits by itself, because every try counts.
+- **Copy.** It never confirms whether an email has an account or that an email was sent. Errors are text beside the field, or a message above the form that is not told apart by color alone.
+- **Google code.** Asking for a new code means choosing the Google account again. The earlier code stays usable.
+- **Account deletion.** The page shows the date and says that cancelling is not available in this version.
+
 ## Android implementation baseline
 
 The sections below describe the shipped baseline, its design tokens and the device checks performed before this prototype. Use them for existing behavior and requirements outside the changes above. New Android verification belongs in the implementation task audit.
