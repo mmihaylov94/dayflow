@@ -4,10 +4,12 @@ import app.dayflow.goals.GoalId
 import app.dayflow.lists.ListId
 import app.dayflow.task.CategoryId
 import app.dayflow.task.ChecklistDraftItem
+import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.ConversionSource
 import app.dayflow.task.RemovedSubtask
 import app.dayflow.task.RepeatEndKind
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.Resolution
 import app.dayflow.task.TaskBaseline
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskId
@@ -110,6 +112,9 @@ enum class EditorDraftTab(val id: String) {
  * - [baseline] (schema v16) is what the edited task held when its editor opened, so a restored editor still knows which
  *   units the user changed. Null for a new task and for a draft written before it was kept; the current task then stands
  *   in for it.
+ * - [movedItems] are the rows of [items] the user moved since the editor opened, latest last ([app.dayflow.task.recordMove]), and [repeatAnswer]
+ *   the confirmed answer about the repeat that every later save sends again. Both are stored with the [baseline] they
+ *   refer to, so a draft without one keeps neither.
  */
 data class EditorDraft(
     val targetTaskId: TaskId?,
@@ -143,6 +148,8 @@ data class EditorDraft(
     val conversion: ConversionSource? = null,
     val goalId: GoalId? = null,
     val baseline: TaskBaseline? = null,
+    val movedItems: List<ChecklistItemId> = emptyList(),
+    val repeatAnswer: Resolution? = null,
 ) {
     init {
         require(conversion == null || newTaskId != null) { "Only a new-task draft converts a subtask" }

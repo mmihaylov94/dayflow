@@ -55,10 +55,18 @@ val RepeatEnd.kind: RepeatEndKind
  * series template, V2 B5; a reminder is shared by the series through its template, so a changed reminder asks like the
  * other series fields). Ticks are not part of the structure and never ask (section 8).
  *
+ * [replacesRepeat] ([TaskEditorState.replacesStoredRepeat]) offers only "This and following" where both would be offered:
+ * the save replaces the stored repeat although the editor's own repeat did not change.
+ *
  * A repeat or end change wins over other changes, because "This occurrence" cannot change either. Title and notes are
  * compared as they would be saved (C-6): the title trimmed, blank notes as absent, so whitespace-only edits ask nothing.
  */
-fun saveScopeChoice(occurrence: Occurrence?, initial: EditorFields, edited: EditorFields): ScopeChoice = when {
+fun saveScopeChoice(
+    occurrence: Occurrence?,
+    initial: EditorFields,
+    edited: EditorFields,
+    replacesRepeat: Boolean = false,
+): ScopeChoice = when {
     occurrence == null -> ScopeChoice.NONE
     !occurrence.repeatsAfter ->
         if (occurrence.chainActiveAfter && edited.repeat != null) ScopeChoice.FOLLOWING_ONLY else ScopeChoice.NONE
@@ -70,7 +78,7 @@ fun saveScopeChoice(occurrence: Occurrence?, initial: EditorFields, edited: Edit
         storedContent(edited) != storedContent(initial) ||
         edited.dueDate != initial.dueDate ||
         edited.comparable().plannedTime != initial.comparable().plannedTime ||
-        edited.reminderAt != initial.reminderAt -> ScopeChoice.BOTH
+        edited.reminderAt != initial.reminderAt -> if (replacesRepeat) ScopeChoice.FOLLOWING_ONLY else ScopeChoice.BOTH
     else -> ScopeChoice.NONE
 }
 

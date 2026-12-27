@@ -22,6 +22,71 @@ class SubtaskListPlanTest {
     private fun List<ChecklistItem>.state() =
         map { "${it.id.value}:${if (it.isChecked) "x" else "-"}${if (it.checkedByCompletion) "!" else ""}" }
 
+    // Which rows were moved (F001-1)
+
+    /** Moves [steps] (id to index) in a to d, as the editor records them: the order and the moves a save counts. */
+    private fun moves(vararg steps: Pair<String, Int>, opened: List<String> = listOf("a", "b", "c", "d")): Pair<String, List<String>> =
+        steps.fold(opened to emptyList<String>()) { (order, moved), (id, to) ->
+            val next = moveSubtask(order, order.indexOf(id), to)
+            next to recordMove(moved, id)
+        }.let { (order, moved) -> order.joinToString("") to movesBehind(opened, order, moved) }
+
+    @Test
+    fun aSaveCountsOnlyTheMovesTheOthersDoNotExplain() {
+        assertEquals("bacd" to listOf("b"), moves("b" to 0))
+        assertEquals("bacd" to listOf("a"), moves("a" to 1))
+        assertEquals("abcd" to emptyList<String>(), moves("b" to 0, "b" to 1))
+        assertEquals("abcd" to emptyList<String>(), moves("b" to 0, "a" to 0), "the other row put the order back")
+        assertEquals("bacd" to listOf("b"), moves("a" to 1, "a" to 0, "b" to 0))
+        assertEquals("bcda" to listOf("a"), moves("b" to 0, "a" to 3), "the older move no longer matters")
+        assertEquals("dbac" to listOf("b", "d"), moves("b" to 0, "d" to 0))
+        assertEquals("dbac" to listOf("d", "b"), moves("d" to 0, "b" to 1))
+        assertEquals("dabc" to listOf("a", "b", "c"), moves("a" to 3, "b" to 3, "c" to 3), "the moved rows, not the fewest")
+    }
+
+    @Test
+    fun rowsOutsideTheRecordedOnesAlwaysStandInTheirOpenedOrder() {
+        val random = kotlin.random.Random(20261227)
+        val opened = ('a'..'f').map { it.toString() }
+        repeat(500) {
+            var order = opened + "new"
+            var moved = emptyList<String>()
+            repeat(random.nextInt(1, 8)) {
+                val id = order.random(random)
+                val next = moveSubtask(order, order.indexOf(id), random.nextInt(order.size))
+                if (next != order) moved = recordMove(moved, id)
+                order = next
+                val counted = movesBehind(opened, order, moved)
+                assertEquals(opened - counted.toSet(), order - "new" - counted.toSet(), "$order, moved $moved")
+                assertTrue(moved.containsAll(counted))
+                assertFalse("new" in counted, "a new row has no opened place")
+                if (order - "new" == opened) assertEquals(emptyList(), counted)
+            }
+        }
+    }
+
+    @Test
+    fun aRestoredRowCountsAsMovedOnlyInAnotherPlace() {
+        val opened = listOf("a", "b", "c", "d")
+        assertEquals(emptyList(), recordRestore(opened, listOf("a", "b", "c", "d"), emptyList(), "b"))
+        assertEquals(listOf("d"), recordRestore(opened, listOf("d", "a", "b", "c"), listOf("d"), "b"))
+        assertEquals(listOf("d", "b"), recordRestore(opened, listOf("d", "b", "a", "c"), listOf("d"), "b"))
+    }
+
+    /** D022-3: b is removed after a moved past it. Its Undo must not make b the moved row, whatever a did meanwhile. */
+    @Test
+    fun undoOfARowThatWasPassedStillBlamesTheRowThatPassedIt() {
+        val opened = listOf("a", "b", "c", "d")
+        // a down: b a c d. Remove b, then a down and up again among a c d. Undo: b a c d.
+        val away = recordMove(recordMove(recordMove(emptyList(), "a"), "a"), "a")
+        val back = listOf("b", "a", "c", "d")
+        assertEquals(listOf("a"), movesBehind(opened, back, recordRestore(opened, back, away, "b")))
+        // a down, remove b, d to the front: d a c. Undo at index 0: b d a c.
+        val both = recordMove(recordMove(emptyList(), "a"), "d")
+        val front = listOf("b", "d", "a", "c")
+        assertEquals(listOf("a", "d"), movesBehind(opened, front, recordRestore(opened, front, both, "b")))
+    }
+
     @Test
     fun completeAllKeepsEarlierTicksAndFlagsAndFlagsOnlyTheNewOnes() {
         val start = items("a", "b", "c").mapIndexed { i, item ->

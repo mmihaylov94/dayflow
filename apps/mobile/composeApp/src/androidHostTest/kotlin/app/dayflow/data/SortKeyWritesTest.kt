@@ -121,6 +121,50 @@ class SortKeyWritesTest {
         assertEquals(listOf("A", "C", "D", "E", "B"), task.titles())
     }
 
+    /** F001-1: the same order from two different moves writes two different rows, also with other edits in the save. */
+    @Test
+    fun aSubtaskMoveWritesTheRowTheUserMoved() = runTest {
+        for (moved in listOf(0, 1)) {
+            val task = checklistTask("A", "B", "C", "D")
+            val rows = harness.checklist(task.id).map { it.id }
+            val draft = harness.checklistDraftOf(task).let { it.copy(checklist = listOf(1, 0, 2, 3).map(it.checklist::get), movedItems = listOf(rows[moved])) }
+            assertEquals(
+                listOf("task_checklist_items UPDATE ${rows[moved]}"),
+                writesOf { assertIs<TaskUpdated>(tasks.editTask(task.id, draft, today = harness.clock.today())) },
+            )
+            assertEquals(listOf("B", "A", "C", "D"), task.titles())
+        }
+        val task = checklistTask("A", "B", "C", "D")
+        val (_, b, c) = harness.checklist(task.id).map { it.id }
+        val new = checklistDraftItem("New")
+        val several = harness.checklistDraftOf(task).let {
+            it.copy(checklist = listOf(it.checklist[1], it.checklist[0], new, it.checklist[3]), movedItems = listOf(b, c))
+        }
+        assertEquals(
+            listOf("DELETE $c", "UPDATE $b", "INSERT ${new.id}").map { "task_checklist_items $it" },
+            writesOf { assertIs<TaskUpdated>(tasks.editTask(task.id, several, today = harness.clock.today())) },
+        )
+        assertEquals(listOf("B", "A", "New", "D"), task.titles())
+    }
+
+    /** A merge of two devices left A, B and C with one key: the moved row is written, and no tied row it can spare. */
+    @Test
+    fun aMoveAmongTiedSubtasksGivesTheWantedOrder() = runTest {
+        for ((order, expected) in listOf(listOf(2, 0, 1, 3) to 1, listOf(0, 3, 1, 2) to 2)) {
+            val task = checklistTask("A", "B", "C", "D")
+            database.rawExecute("UPDATE task_checklist_items SET sort_key = 'V' WHERE task_id = '${task.id}' AND title <> 'D'")
+            database.rawExecute("UPDATE task_checklist_items SET sort_key = 'k' WHERE task_id = '${task.id}' AND title = 'D'")
+            // The tied rows stand in id order.
+            val opened = harness.checklistDraftOf(task)
+            val moved = opened.checklist[if (expected == 1) 2 else 3]
+            val draft = opened.copy(checklist = order.map(opened.checklist::get), movedItems = listOf(moved.id))
+            val writes = writesOf { assertIs<TaskUpdated>(tasks.editTask(task.id, draft, today = harness.clock.today())) }
+            assertEquals(expected, writes.size, "$writes")
+            assertEquals(true, "task_checklist_items UPDATE ${moved.id}" in writes)
+            assertEquals(draft.checklist.map { it.id }, harness.checklist(task.id).map { it.id })
+        }
+    }
+
     @Test
     fun anEditorSaveWritesTheFewestRows() = runTest {
         val task = checklistTask("A", "B", "C", "D", "E")

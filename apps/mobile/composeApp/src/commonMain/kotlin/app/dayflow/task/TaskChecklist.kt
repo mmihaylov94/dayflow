@@ -149,6 +149,32 @@ fun <T> moveSubtask(items: List<T>, from: Int, to: Int): List<T> {
 }
 
 /**
+ * The rows the user moved, latest last, after row [id] moved too. Every one stays listed while the editor is open, also
+ * when it stands in its old place again: a row it passed may only be removed for now, and Undo brings that one back.
+ * The save takes the list through [movesBehind].
+ */
+fun <T> recordMove(moved: List<T>, id: T): List<T> = moved - id + id
+
+/** [recordMove] for a removed row [id] that Undo put back: it counts only when the rows moved so far do not explain [order]. */
+fun <T> recordRestore(opened: List<T>, order: List<T>, moved: List<T>, id: T): List<T> =
+    if (inOpenedOrder(opened, order, moved)) moved else recordMove(moved, id)
+
+/**
+ * The rows of [moved] that a save of [order] counts as moved. Different moves can give the same order, so the save needs
+ * to know which rows the user moved ([SortKeys.assign]). A row leaves the list, oldest first, once the others explain
+ * the order: without it, the rows not listed still stand in their [opened] order. So a move back leaves nothing. A row
+ * added since has no opened place and never stays.
+ */
+fun <T> movesBehind(opened: List<T>, order: List<T>, moved: List<T>): List<T> =
+    moved.fold(moved) { list, candidate -> (list - candidate).takeIf { inOpenedOrder(opened, order, it) } ?: list }
+
+/** Whether the rows of [order] that are not in [moved] stand in the same relative order as in [opened]. */
+private fun <T> inOpenedOrder(opened: List<T>, order: List<T>, moved: List<T>): Boolean {
+    val places = opened.withIndex().associate { (place, id) -> id to place }
+    return order.filter { it !in moved }.mapNotNull { places[it] }.zipWithNext().all { (a, b) -> a < b }
+}
+
+/**
  * Ticks or unticks item [id] at [now]. A request that matches the item's state, or an unknown [id], changes nothing.
  *
  * - A tick that leaves every item checked [TickPlan.completes]; that completing item is flagged (I1).

@@ -6,6 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -116,13 +118,18 @@ class EditorConflictAcceptanceTest {
         checklist = items.map { ChecklistDraftItem(ChecklistItemId("item-$it"), it) },
     )
 
-    /** Creates the task and opens its editor from the details page. */
+    /** Creates the task and opens its editor from the details page, with its subtasks loaded: Save does nothing before. */
     private fun openEditor(vararg items: String) {
         runBlocking { assertIs<TaskCreated>(app.createTask(draft("Shopping", *items), today, id)) }
         rule.setContent { Content() }
         rule.awaitText(PlannerText.EDIT_TASK)
         rule.onNodeWithText(PlannerText.EDIT_TASK).performClick()
         rule.awaitText(PlannerText.CANCEL)
+        items.forEachIndexed { index, title ->
+            // The editor's own field: the details page shows the same titles as text.
+            val field = SemanticsMatcher.expectValue(SemanticsProperties.HintText, PlannerText.subtaskLabel(index + 1)) and hasText(title)
+            rule.waitUntil(10_000) { rule.onAllNodes(field).fetchSemanticsNodes().isNotEmpty() }
+        }
     }
 
     private fun stored(): Task? = runBlocking { app.getTask(id) }

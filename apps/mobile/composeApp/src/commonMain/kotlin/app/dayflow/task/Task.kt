@@ -218,6 +218,9 @@ data class Task(
  * exception is the same-date carry-over of a deleted occurrence's own link (D-114). A goal that no longer exists is
  * stored as no goal.
  *
+ * [movedItems] are the [checklist] rows the user moved in the editor, latest last ([movesBehind]). Only the choice of the
+ * sort keys a save writes depends on them; the order itself is always the one of [checklist].
+ *
  * Preconditions, checked by every [app.dayflow.data.TaskOperations] implementation before any write:
  * - a non-null [repeat] requires a non-null [weekStart];
  * - when the save takes the series reminder template from the draft ([takesReminderTemplateFromDraft]), [reminderAt]
@@ -241,6 +244,7 @@ data class TaskDraft(
     val plannedTime: LocalTime? = null,
     val repeatEnd: RepeatEnd = RepeatEnd.Never,
     val goalId: GoalId? = null,
+    val movedItems: List<ChecklistItemId> = emptyList(),
 )
 
 /**

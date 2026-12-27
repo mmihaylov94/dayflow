@@ -75,6 +75,8 @@ import app.dayflow.task.draftReminderFitsTemplate
 import app.dayflow.task.durationUntilNextLocalMidnight
 import app.dayflow.task.generationThrough
 import app.dayflow.task.nextConflict
+import app.dayflow.task.recordMove
+import app.dayflow.task.recordRestore
 import app.dayflow.task.reminderFitsSeriesBase
 import app.dayflow.task.resolveReminderInstant
 import app.dayflow.task.splitsRecurringSeries
@@ -1252,8 +1254,8 @@ class WeeklyPlannerViewModel(
      * number of rows) with the same id, title and template source, and moves focus to its trash button with a
      * "restored" announcement. Repeated Undo restores earlier removals in reverse order. A restored stored item shows
      * its tick from the stored checklist; one deleted elsewhere meanwhile comes back as a new item (AC-TF59), so it
-     * leaves the baseline and the save adds it. Ignored while saving or deleting, until the checklist has loaded, and
-     * when nothing was removed.
+     * leaves the baseline and the save adds it. The row counts as moved only when the moves made so far do not explain
+     * the order it lands in. Ignored while saving or deleting, until the checklist has loaded, and when nothing was removed.
      */
     fun undoSubtaskRemoval() {
         val editor = uiState.editor ?: return
@@ -1274,7 +1276,10 @@ class WeeklyPlannerViewModel(
                 ),
             ),
         )
-        updateFields { it.copy(subtasks = restored) }
+        updateFields {
+            val moved = recordRestore(opened.openedSubtasks, restored.map { row -> row.id }, it.movedSubtasks, removal.item.id)
+            it.copy(subtasks = restored, movedSubtasks = moved)
+        }
     }
 
     /** Clears the subtask focus request if [id] is still the current one; a stale id is ignored. */
@@ -1510,8 +1515,8 @@ class WeeklyPlannerViewModel(
     /**
      * A drag drop or "Move up" / "Move down" in the editor: moves row [id] to [toIndex] (limited to the rows) in the draft
      * only, keeping its id, title and template source; Save writes the order, Cancel drops it (AC-TA33). A removal's Undo
-     * index is not adjusted (m5). Ignored while saving or deleting, until an existing task's checklist has loaded, and for
-     * the trailing row or an unknown id.
+     * index is not adjusted (m5). The draft remembers which row was moved ([recordMove]). Ignored while saving or
+     * deleting, until an existing task's checklist has loaded, and for the trailing row or an unknown id.
      */
     fun moveSubtask(id: ChecklistItemId, toIndex: Int) {
         val editor = uiState.editor ?: return
@@ -1519,7 +1524,11 @@ class WeeklyPlannerViewModel(
         val rows = editor.fields.subtasks
         val from = rows.indexOfFirst { it.id == id }
         if (from < 0) return
-        updateFields { it.copy(subtasks = app.dayflow.task.moveSubtask(it.subtasks, from, toIndex)) }
+        val order = app.dayflow.task.moveSubtask(rows, from, toIndex)
+        if (order == rows) return
+        updateFields {
+            it.copy(subtasks = order, movedSubtasks = recordMove(it.movedSubtasks, id))
+        }
     }
 
     /** Re-reads the open task's stored checklist after a load failure. */
@@ -1778,16 +1787,24 @@ class WeeklyPlannerViewModel(
     /**
      * The question's Save, once every unit is answered: saves again with the answers, which count only while both values
      * are still the ones shown. Keeping one's own repeat over a task that repeats now can only apply to this and the
-     * following ones, so that is confirmed first, as for any repeat change.
+     * following ones, so that is confirmed first, as for any repeat change. Until then the answer is kept voided, also in
+     * the stored draft: without the confirmation the next Save asks about the repeat again.
      */
     fun saveWithAnswers() {
         val editor = uiState.editor ?: return
         val conflict = editor.conflict ?: return
         if (editor.isBusy || !conflict.question.isOpen || !conflict.question.isComplete) return
         updateQuestion { it.copy(isOpen = false, isConfirmed = true) }
-        val replacesRepeat = conflict.storedRepeats && conflict.question.keepOf(UnitRef(EditUnit.REPEAT)) == Keep.MINE
+        val repeat = UnitRef(EditUnit.REPEAT)
+        val replacesRepeat = conflict.storedRepeats && conflict.question.keepOf(repeat) == Keep.MINE
         if (replacesRepeat && editor.saveScope == ChangeScope.THIS_OCCURRENCE) {
-            updateEditor { it.copy(scopePrompt = ScopePrompt(allowThisOccurrence = false)) }
+            updateEditor {
+                it.copy(
+                    scopePrompt = ScopePrompt(allowThisOccurrence = false),
+                    repeatAnswer = conflict.question.answers[repeat]?.voided(),
+                )
+            }
+            scheduleDraftWrite()
         } else {
             startSave(editor.saveScope)
         }
@@ -1815,6 +1832,7 @@ class WeeklyPlannerViewModel(
             repeatEndKind = RepeatEndKind.NEVER,
             repeatUntil = null,
             repeatCountText = "",
+            movedSubtasks = emptyList(),
         )
         checklistJob?.cancel()
         checklistJob = null
@@ -1830,6 +1848,7 @@ class WeeklyPlannerViewModel(
                 isRecurring = false,
                 baseline = null,
                 conflict = null,
+                repeatAnswer = null,
                 failure = null,
                 showsDeletedPrompt = false,
                 storedChecklist = null,
@@ -1895,7 +1914,7 @@ class WeeklyPlannerViewModel(
         }
         val choice = when (editor.target) {
             EditorTarget.New -> ScopeChoice.NONE
-            is EditorTarget.Existing -> saveScopeChoice(editor.occurrence, editor.initial, fields)
+            is EditorTarget.Existing -> saveScopeChoice(editor.occurrence, editor.initial, fields, editor.replacesStoredRepeat)
         }
         when (choice) {
             ScopeChoice.NONE -> startSave(ChangeScope.THIS_OCCURRENCE)
@@ -1916,10 +1935,20 @@ class WeeklyPlannerViewModel(
      *
      * The pending draft write is cancelled and joined before the task write, and the draft is cleared only after the
      * save succeeded, so a debounced write never re-creates it (AC-TF23a); a failed save keeps it.
+     *
+     * Confirmed answers go with this save only, except the one about the repeat ([TaskEditorState.repeatAnswer]), which
+     * is stored with the draft before the task is written.
      */
     private fun startSave(scope: ChangeScope) {
         val editor = uiState.editor ?: return
         if (editor.isBusy) return
+        val repeat = UnitRef(EditUnit.REPEAT)
+        val question = editor.conflict?.question
+        val confirmed = question?.resolutions.orEmpty()
+        // The question also carries answers to earlier ones; the one about the repeat is already kept.
+        val repeatAnswer = confirmed.firstOrNull { it.ref == repeat && question?.keepOf(repeat) != null } ?: editor.repeatAnswer
+        val isNewAnswer = repeatAnswer != editor.repeatAnswer
+        if (isNewAnswer) updateEditor { it.copy(repeatAnswer = repeatAnswer) }
         syncToday()
         val today = uiState.today
         val draft = editor.toDraft().withKnownGoal()
@@ -1942,6 +1971,7 @@ class WeeklyPlannerViewModel(
                         focusRequest = FieldFocusRequest(nextRequestId(), TaskInputField.REMINDER),
                     )
                 }
+                if (isNewAnswer) scheduleDraftWrite()
                 return
             }
         }
@@ -1959,7 +1989,7 @@ class WeeklyPlannerViewModel(
             )
         }
         val target = editor.target
-        val edit = editor.baseline?.let { EditContext(it, editor.conflict?.question?.resolutions.orEmpty()) }
+        val edit = editor.baseline?.let { EditContext(it, confirmed.filter { answer -> answer.ref != repeat } + listOfNotNull(repeatAnswer)) }
         val initialWeek = editor.initial.week
         val newTaskId = editor.newTaskId
         val fromDetail = editor.fromDetail
@@ -1968,6 +1998,7 @@ class WeeklyPlannerViewModel(
         draftJob = null
         launchWrite {
             pendingDraft?.cancelAndJoin()
+            if (isNewAnswer) writeDraft()
             var sourceGone = false
             val saved = try {
                 when {
@@ -1994,7 +2025,6 @@ class WeeklyPlannerViewModel(
                             // Its details page, under the editor, says so too and offers no Edit.
                             updateDetailFor(target.id) { detail -> detail.copy(isMissing = true) }
                             updateEditor { it.copy(showsDeletedPrompt = true) }
-                            scheduleDraftWrite() // The pending write was cancelled above; the kept draft needs it.
                         }
                         is TaskEditConflicts -> null.also {
                             updateEditor {
@@ -2002,6 +2032,10 @@ class WeeklyPlannerViewModel(
                                 it.copy(
                                     isSaving = false,
                                     conflict = TaskConflict(question, result.mine, result.stored, result.storedRepeats),
+                                    // Asked again: the old answer no longer counts, and the stored repeat is not taken unseen.
+                                    repeatAnswer = it.repeatAnswer?.let { answer ->
+                                        if (result.units.any { unit -> unit.ref == repeat }) answer.voided() else answer
+                                    },
                                 )
                             }
                             scheduleDraftWrite()
@@ -3282,18 +3316,24 @@ class WeeklyPlannerViewModel(
         )
     }
 
-    private fun onRejected(errors: List<TaskInputError>) = updateEditor {
-        val focus = focusRequestFor(errors)
-        it.copy(
-            isSaving = false,
-            showValidation = true,
-            rejectedErrors = errors,
-            focusRequest = focus,
-            moreExpanded = it.moreExpanded || errors.any { e -> e.field.isInMore },
-        )
+    private fun onRejected(errors: List<TaskInputError>) {
+        updateEditor {
+            val focus = focusRequestFor(errors)
+            it.copy(
+                isSaving = false,
+                showValidation = true,
+                rejectedErrors = errors,
+                focusRequest = focus,
+                moreExpanded = it.moreExpanded || errors.any { e -> e.field.isInMore },
+            )
+        }
+        scheduleDraftWrite() // The save cancelled the pending write; the kept draft needs it.
     }
 
-    private fun onSaveFailed(failure: SaveFailure) = updateEditor { it.copy(isSaving = false, failure = failure) }
+    private fun onSaveFailed(failure: SaveFailure) {
+        updateEditor { it.copy(isSaving = false, failure = failure) }
+        scheduleDraftWrite() // As in [onRejected].
+    }
 
     /** Targets the first field with an error, in [TaskInputField] order (AC-TF17); null when there is none. */
     private fun focusRequestFor(errors: List<TaskInputError>): FieldFocusRequest? =
@@ -3448,6 +3488,8 @@ class WeeklyPlannerViewModel(
             conversion = editor.conversion,
             goalId = fields.goalId,
             baseline = editor.baseline,
+            movedItems = if (checklistPending) emptyList() else fields.movedSubtasks,
+            repeatAnswer = editor.repeatAnswer,
         )
     }
 
@@ -3590,6 +3632,7 @@ class WeeklyPlannerViewModel(
             removedSubtasks = draft.removedItems,
             baseline = baseline,
         )
+        updateEditor { it.copy(repeatAnswer = draft.repeatAnswer) }
         // A draft written while the checklist was unknown has no rows of its own: they come from the stored checklist
         // when it loads, and stay unknown (not empty) until then (F001 FU2). A draft that held rows keeps them.
         if (task.contentMode == TaskContentMode.CHECKLIST || draft.checklistPending) {
@@ -3614,7 +3657,14 @@ class WeeklyPlannerViewModel(
             removedSubtasks = draft.removedItems,
             baseline = draft.baseline,
         )
-        updateEditor { it.copy(failure = SaveFailure.TASK_MISSING, showsDeletedPrompt = true, subtasksFromDraft = true) }
+        updateEditor {
+            it.copy(
+                failure = SaveFailure.TASK_MISSING,
+                showsDeletedPrompt = true,
+                subtasksFromDraft = true,
+                repeatAnswer = draft.repeatAnswer,
+            )
+        }
     }
 
     /** The values the editor opened with: [baseline]'s, its subtasks with the sources the draft's rows still know. */
@@ -3665,6 +3715,7 @@ class WeeklyPlannerViewModel(
             subtasks = draft.items,
             weekdays = draft.weekdays,
             goalId = draft.goalId,
+            movedSubtasks = draft.movedItems,
         ).withV2From(draft, task)
 }
 

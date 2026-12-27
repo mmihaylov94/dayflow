@@ -240,6 +240,47 @@ class EditorMergeRepositoryTest {
         }
     }
 
+    /**
+     * F001-3: after a refusal for the week, the save with a valid week sends only the confirmed answer about the repeat.
+     * It counts until a value it was given for changes, and nothing that ends in a question or a refusal writes anything.
+     */
+    @Test
+    fun theKeptRepeatAnswerCountsUntilAValueChanges() = runTest {
+        val task = notesTask()
+        val editor = open(task)
+        writeElsewhere(task) { it.copy(repeat = RepeatSchedule(RepeatRule.WEEKLY)) }
+        harness.database.enableCapture()
+        suspend fun <T : EditTaskResult> unwritten(save: suspend () -> T): T {
+            val before = harness.database.liveRows() to harness.database.outbox()
+            return save().also { assertEquals(before, harness.database.liveRows() to harness.database.outbox(), "nothing written") }
+        }
+        val toBacklog = { d: TaskDraft -> d.copy(title = "Mine", weekStart = null, dueDate = null) }
+        val nextWeek = { d: TaskDraft -> d.copy(title = "Mine", weekStart = app.dayflow.planner.week("2026-12-14"), dueDate = date("2026-12-15")) }
+
+        val asked = assertIs<TaskEditConflicts>(unwritten { editor.save(change = toBacklog) })
+        val answers = asked.units.map { Resolution(it.ref, it.mine, it.stored, Keep.MINE) }
+        val refused = assertIs<TaskInputRejected>(unwritten { editor.save(answers, ChangeScope.THIS_AND_FOLLOWING, toBacklog) })
+        assertEquals(listOf<TaskInputError>(TaskInputError.RepeatNeedsWeek), refused.errors)
+        val kept = answers.filter { it.ref.unit == EditUnit.REPEAT }
+
+        // The stored repeat changed before the retry: asked again. A voided answer asks too, so it is never taken unseen.
+        writeElsewhere(task, ChangeScope.THIS_AND_FOLLOWING) { it.copy(repeat = RepeatSchedule(RepeatRule.DAILY)) }
+        for (stale in listOf(kept, kept.map { it.voided() })) {
+            val again = assertIs<TaskEditConflicts>(unwritten { editor.save(stale, change = nextWeek) })
+            assertEquals(listOf(EditUnit.REPEAT), again.units.map { it.ref.unit })
+        }
+
+        // The stored day changed instead: only the schedule is asked, and the repeat answer still applies beside it.
+        writeElsewhere(task, ChangeScope.THIS_AND_FOLLOWING) { it.copy(repeat = RepeatSchedule(RepeatRule.WEEKLY)) }
+        writeElsewhere(task) { it.copy(plannedTime = LocalTime(18, 0)) }
+        val schedule = assertIs<TaskEditConflicts>(unwritten { editor.save(kept, change = nextWeek) }).units.single()
+        assertEquals(EditUnit.SCHEDULE, schedule.ref.unit)
+        val mine = Resolution(schedule.ref, schedule.mine, schedule.stored, Keep.MINE)
+        val saved = assertIs<TaskUpdated>(editor.save(kept + mine, change = nextWeek)).task
+        assertEquals(listOf("Mine", app.dayflow.planner.week("2026-12-14"), date("2026-12-15")), listOf<Any?>(saved.title, saved.weekStart, saved.dueDate))
+        assertEquals(false, saved.isRecurring, "the confirmed repeat, none")
+    }
+
     @Test
     fun aReminderFarFromTheDayAsksInsteadOfFailing() = runTest {
         val task = harness.create(harness.draft(due = "2026-12-20", week = app.dayflow.planner.week("2026-12-14")))
@@ -376,6 +417,37 @@ class EditorMergeRepositoryTest {
         drafts.save(draft)
         drafts.clear()
         assertEquals("0", harness.database.rawRows("SELECT COUNT(*) FROM editor_draft_baseline").single().single())
+    }
+
+    /** F001: optional keys of the baseline JSON. A row written before them reads as none, and a category delete keeps them. */
+    @Test
+    fun theMovedRowsAndTheRepeatAnswerAreStoredWithTheBaseline() = runTest {
+        val task = listTask()
+        val drafts = RoomEditorDraftStore(harness.database)
+        suspend fun json() = harness.database.rawRows("SELECT field_values FROM editor_draft_baseline").single().single()!!
+        val plain = editorDraft(task, open(task).baseline)
+        drafts.save(plain)
+        val older = json()
+        assertTrue("moved_items" !in older && "repeat_answer" !in older, older)
+        assertEquals(plain, drafts.load())
+
+        for ((mine, stored) in listOf(null to "weekly|[]|Never", "daily|[]|Never" to null, "" to "")) for (keep in Keep.entries) {
+            val draft = plain.copy(
+                movedItems = listOf(ChecklistItemId("x3"), ChecklistItemId("x1")),
+                repeatAnswer = Resolution(UnitRef(EditUnit.REPEAT), mine, stored, keep),
+            )
+            drafts.save(draft)
+            assertEquals(draft, drafts.load())
+        }
+        val categories = CategoryRepository(harness.database, harness.clock)
+        val before = assertNotNull(drafts.load())
+        categories.deleteCategory(task.categoryId, assertNotNull(categories.categoryUsage(task.categoryId)), TestCategories.EVENTS.id)
+        val after = assertNotNull(drafts.load())
+        assertEquals(before.movedItems to before.repeatAnswer, after.movedItems to after.repeatAnswer)
+
+        // They refer to the baseline: without one, or with one that cannot be read, there is neither.
+        harness.database.rawExecute("UPDATE editor_draft_baseline SET field_values = replace(field_values, '\"moved_items\":[', '\"moved_items\":[{},')")
+        assertEquals(after.copy(baseline = null, movedItems = emptyList(), repeatAnswer = null), drafts.load())
     }
 
     @Test

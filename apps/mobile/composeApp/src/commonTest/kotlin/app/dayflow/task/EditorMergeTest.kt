@@ -92,6 +92,49 @@ class EditorMergeTest {
         assertEquals(listOf("n", "x1", "x2", "x3"), mergeLists(three, items("n" to "New", "x1" to "Bread", "x2" to "Eggs", "x3" to "Milk")).rows().map { it.first })
     }
 
+    /** F001-1: which row was moved goes with the editor's order, through a question and its answer, and only with it. */
+    @Test
+    fun theMovedRowsStayWithTheEditorsOwnOrder() {
+        val x3 = ChecklistItemId("x3")
+        val mine = draftOf(list, items("x3" to "Milk", "x1" to "Bread", "x2" to "Eggs")).copy(movedItems = listOf(x3))
+        fun save(stored: List<ChecklistItem>, vararg answers: Resolution, known: List<ChecklistItem>? = three) =
+            mergeTaskEdit(EditContext(taskBaseline(list, known), answers.toList()), mine, list, stored)
+
+        assertEquals(mine, save(three).value())
+        val renamed = save(items("x1" to "Rye", "x2" to "Eggs", "x3" to "Milk")).value()
+        assertEquals(listOf("x3" to "Milk", "x1" to "Rye", "x2" to "Eggs"), renamed.checklist.map { it.id.value to it.title })
+        assertEquals(listOf(x3), renamed.movedItems)
+
+        val reordered = items("x2" to "Eggs", "x1" to "Bread", "x3" to "Milk")
+        val asked = save(reordered).units().single()
+        val kept = save(reordered, Resolution(asked.ref, asked.mine, asked.stored, Keep.MINE)).value()
+        assertEquals(listOf("x3", "x1", "x2") to listOf(x3), kept.checklist.map { it.id.value } to kept.movedItems)
+        val theirs = save(reordered, Resolution(asked.ref, asked.mine, asked.stored, Keep.STORED)).value()
+        assertEquals(listOf("x2", "x1", "x3") to emptyList<ChecklistItemId>(), theirs.checklist.map { it.id.value } to theirs.movedItems)
+        assertEquals(emptyList(), save(three, known = null).value().movedItems, "the stored content stayed")
+    }
+
+    /** A subtask added elsewhere follows a neighbor the user left alone, so the moved row is the only one written. */
+    @Test
+    fun aSubtaskAddedElsewhereDoesNotFollowAMovedRow() {
+        val added = items("x1" to "Bread", "x2" to "Eggs", "n" to "New", "x3" to "Milk")
+        val mine = draftOf(list, items("x2" to "Eggs", "x1" to "Bread", "x3" to "Milk")).copy(movedItems = listOf(ChecklistItemId("x2")))
+        val merged = mergeTaskEdit(EditContext(taskBaseline(list, three)), mine, list, added).value()
+        assertEquals(listOf("x2", "x1", "n", "x3"), merged.checklist.map { it.id.value })
+        val keys = added.zip(SortKeys.initial(4)) { item, key -> item.id.value to key }.toMap()
+        assertEquals(setOf("x2"), SortKeys.assign(merged.checklist.map { Keyed(it.id.value, keys[it.id.value]) }, setOf("x2")).keys)
+    }
+
+    @Test
+    fun aVoidedAnswerAsksAgainInsteadOfTakingTheStoredValue() {
+        val stored = task.copy(title = "Theirs")
+        val answer = Resolution(UnitRef(EditUnit.TITLE), "Shop", "Theirs", Keep.MINE)
+        assertEquals("Theirs", merge(draftOf(task), stored).value().title, "without an answer the untouched title follows storage")
+        assertEquals("Shop", merge(draftOf(task), stored, answer).value().title)
+        assertEquals(listOf(answer.ref), merge(draftOf(task), stored, answer.voided()).units().map { it.ref })
+        assertEquals("Shop", merge(draftOf(task), task, answer.voided()).value().title, "equal values never ask")
+    }
+
     @Test
     fun theSameSubtaskRenamedRemovedOrMovedOnBothSidesAsks() {
         val renamed = items("x1" to "Rye", "x2" to "Eggs", "x3" to "Milk")
@@ -172,5 +215,21 @@ class EditorMergeTest {
         assertNull(edited.keepOf(title.ref))
         assertEquals(emptySet(), edited.changedAgain)
         assertNull(nextConflict(answered, listOf(title), MergeRule.RepeatNeedsWeek).keepOf(title.ref), "those answers led to the rule")
+    }
+
+    @Test
+    fun anAnswerToAUnitNoLongerAskedStaysOnlyAfterAConfirmedQuestion() {
+        val title = UnitConflict(UnitRef(EditUnit.TITLE), "Mine", "Theirs")
+        val notes = UnitConflict(UnitRef(EditUnit.CONTENT), "notes|Mine", "notes|Theirs")
+        val answered = nextConflict(null, listOf(title)).answer(title.ref, Keep.MINE)
+
+        // Confirmed, then the notes are asked too: the save needs both answers.
+        val chained = nextConflict(answered.copy(isConfirmed = true), listOf(notes)).answer(notes.ref, Keep.STORED)
+        assertEquals(setOf(title.ref, notes.ref), chained.copy(isConfirmed = true).resolutions.map { it.ref }.toSet())
+
+        // Closed, then a plain save: the title comes back answered if it is asked again, else that save settled it.
+        val closed = answered.copy(isOpen = false)
+        assertEquals(Keep.MINE, nextConflict(closed, listOf(title, notes)).keepOf(title.ref))
+        assertEquals(emptyMap(), nextConflict(closed, listOf(notes)).answers)
     }
 }

@@ -45,7 +45,8 @@ import kotlinx.datetime.LocalTime
  * goal. A goal deleted since the draft was written still loads; the editor shows no goal for it and Save stores none.
  *
  * Schema v16: [EditorDraft.baseline] is written and deleted with the draft in `editor_draft_baseline`. One that cannot be
- * read, or that belongs to another task, loads as none.
+ * read, or that belongs to another task, loads as none. Its JSON also holds [EditorDraft.movedItems] and
+ * [EditorDraft.repeatAnswer]; a row without them loads with none.
  */
 class RoomEditorDraftStore internal constructor(
     private val database: DayflowDatabase,

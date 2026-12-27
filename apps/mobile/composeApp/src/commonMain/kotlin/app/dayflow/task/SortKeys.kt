@@ -47,14 +47,19 @@ object SortKeys {
 
     /**
      * The keys to write so that [order] (the wanted final order of one parent's rows) is their (key, id) order: row id to
-     * new key, only for rows that need one. It keeps the largest possible set of stored keys, so a moved, inserted or
-     * restored row is the only one written and a save writes the minimum.
+     * new key, only for rows that need one. Without [moved] it keeps the largest possible set of stored keys, so a moved,
+     * inserted or restored row is the only one written and a save writes the minimum.
+     *
+     * [moved] are the ids the user moved, when the caller knows them: the same order can come from different moves (B up or
+     * A down), and only the moved row may change, or two devices that move one row would not meet on it. As many other
+     * rows as possible keep their keys first, then as many moved ones as still fit. That can write more rows than the
+     * minimum: with a, b and c moved behind d, those three are written and not d.
      *
      * Rows with equal keys sort by id and nothing fits between them, so a row placed between two of them makes the tied
      * rows on the smaller side move too. Local writes never create equal keys; only a merge of two devices can.
      */
-    fun assign(order: List<Keyed>): Map<String, String> {
-        val kept = keptRows(order)
+    fun assign(order: List<Keyed>, moved: Set<String> = emptySet()): Map<String, String> {
+        val kept = keptRows(order, moved)
         return buildMap {
             var start = 0
             while (start < order.size) {
@@ -94,9 +99,10 @@ object SortKeys {
 
     /**
      * Marks the rows of [order] whose stored key can stay: the heaviest chain of [Block]s with strictly increasing keys.
-     * A run is never split, because nothing can be placed between its equal keys.
+     * A run is never split, because nothing can be placed between its equal keys. One row outside [moved] outweighs every
+     * moved row together.
      */
-    private fun keptRows(order: List<Keyed>): BooleanArray {
+    private fun keptRows(order: List<Keyed>, moved: Set<String>): BooleanArray {
         val blocks = mutableListOf<Block>()
         order.forEachIndexed { i, row ->
             val key = row.key ?: return@forEachIndexed
@@ -108,7 +114,7 @@ object SortKeys {
         // Compare keys once, as ranks, so a long checklist stays cheap.
         val ranks = blocks.map { it.key }.distinct().sorted().withIndex().associate { (rank, key) -> key to rank }
         val rank = IntArray(blocks.size) { ranks.getValue(blocks[it].key) }
-        val weight = IntArray(blocks.size)
+        val weight = LongArray(blocks.size)
         val before = IntArray(blocks.size) { -1 }
         for (i in blocks.indices) {
             for (j in 0 until i) {
@@ -117,7 +123,8 @@ object SortKeys {
                     before[i] = j
                 }
             }
-            weight[i] += blocks[i].size
+            val block = blocks[i]
+            for (row in block.start until block.start + block.size) weight[i] += if (order[row].id in moved) 1L else order.size + 1L
         }
         val kept = BooleanArray(order.size)
         var at = weight.indices.maxByOrNull { weight[it] } ?: -1

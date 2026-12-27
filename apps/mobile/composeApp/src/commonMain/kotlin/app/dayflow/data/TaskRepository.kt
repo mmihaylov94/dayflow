@@ -1228,6 +1228,7 @@ class TaskRepository internal constructor(
         val notes: String?,
         val contentMode: TaskContentMode,
         val checklist: List<ChecklistDraftItem>,
+        val movedItems: Set<String>,
         val weekStart: WeekStart?,
         val dueDate: LocalDate?,
         val reminderAt: LocalDateTime?,
@@ -1244,6 +1245,7 @@ class TaskRepository internal constructor(
             } else {
                 emptyList()
             },
+            movedItems = draft.movedItems.mapTo(mutableSetOf()) { it.value },
             weekStart = draft.weekStart,
             dueDate = draft.dueDate,
             reminderAt = draft.reminderAt?.let(::reminderMinute),
@@ -1261,6 +1263,7 @@ class TaskRepository internal constructor(
             notes = notes,
             contentMode = contentMode,
             checklist = checklist,
+            movedItems = movedItems,
             weekStart = weekStart?.let { WeekStart.containing(it.date.plusWeeks(weeks)) },
             dueDate = dueDate?.plusWeeks(weeks),
             reminderAt = reminder,
@@ -1777,8 +1780,8 @@ class TaskRepository internal constructor(
     /**
      * Applies the draft's checklist to the row's stored items by id (finding 8): ids no longer in it are deleted, new
      * ids are inserted unchecked and unflagged, and existing ids get only their title and sort key. The keys that change
-     * are the fewest that give the draft's order ([SortKeys.assign]), so a moved item is one row. Never writes a tick
-     * or completion flag of an existing item. A notes-mode save has no items, so it deletes every stored one (U-2).
+     * are those of the items the user moved and of as few others as possible ([SortKeys.assign]), so a moved item is one
+     * row. Never writes a tick or completion flag of an existing item. A notes-mode save has no items, so it deletes every stored one (U-2).
      * It never completes a task (I3) and, since D-91 (Q1 agent default, withdrawing I5), never reopens one: an item added
      * to a completed task stays open and the task stays completed (AC-TA19). Returns whether any item changed.
      */
@@ -1787,7 +1790,7 @@ class TaskRepository internal constructor(
         val draftIds = details.checklist.mapTo(mutableSetOf()) { it.id.value }
         val removed = storedKeys.keys.filterNot { it in draftIds }
         val deleted = if (removed.isEmpty()) 0 else checklistDao.deleteItems(removed)
-        val newKeys = SortKeys.assign(details.checklist.map { Keyed(it.id.value, storedKeys[it.id.value]) })
+        val newKeys = SortKeys.assign(details.checklist.map { Keyed(it.id.value, storedKeys[it.id.value]) }, details.movedItems)
         val (existing, added) = details.checklist.partition { it.id.value in storedKeys }
         val changed = existing.sumOf { item ->
             val key = newKeys[item.id.value] ?: storedKeys.getValue(item.id.value)

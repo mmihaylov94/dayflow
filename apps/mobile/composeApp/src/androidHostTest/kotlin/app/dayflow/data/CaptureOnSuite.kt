@@ -108,7 +108,7 @@ class CaptureModeTest {
         // Not repository behavior: files of older schemas, the account binding (which needs capture off and nothing bound),
         // and the tests of schema 16 that turn capture on themselves.
         val others = tests.filter { "Migration" in it }.toSet() + setOf(
-            "CaptureOffParityTest", "CategorySeedTest", "GeneratedIdsTest", "RoomAccountBindingTest", "SyncCaptureTest", "SyncStatementsTest", "WriteGroupsTest",
+            "CaptureOffParityTest", "CategorySeedTest", "GeneratedIdsTest", "MovedSubtaskReproTest", "RoomAccountBindingTest", "SyncCaptureTest", "SyncStatementsTest", "WriteGroupsTest",
             "WriteHelperGateTest",
         )
         assertEquals(tests.toSet() - others, listed - "CaptureModeTest")

@@ -27,7 +27,12 @@ data class UnitConflict(val ref: UnitRef, val mine: String?, val stored: String?
 enum class Keep { MINE, STORED }
 
 /** The user's answer for one unit. It applies only while both values are still the ones it was given for. */
-data class Resolution(val ref: UnitRef, val mineSeen: String?, val storedSeen: String?, val keep: Keep)
+data class Resolution(val ref: UnitRef, val mineSeen: String?, val storedSeen: String?, val keep: Keep) {
+    /** This answer as one that fits no values (canonical text is never empty), so [UnitMerger] asks its unit again. */
+    fun voided(): Resolution = copy(mineSeen = "", storedSeen = "")
+
+    val isVoided: Boolean get() = mineSeen == "" && storedSeen == ""
+}
 
 /** What the editor started from ([baseline]) and the answers given so far. */
 data class EditContext<out B>(val baseline: B, val resolutions: List<Resolution> = emptyList())
@@ -152,7 +157,8 @@ fun canonicalUnit(ref: UnitRef, side: TaskBaseline): String? = side.fields.run {
 /**
  * Merges [draft], opened on [edit]'s baseline, with the task as [stored] now and its [storedItems]. Every unit is taken
  * whole from one side ([UnitMerger]). While all three sides hold subtasks, each subtask title is a unit of its own and so
- * is the order of the subtasks all three know; a subtask only one side added stays after its nearest earlier neighbor.
+ * is the order of the subtasks all three know; a subtask only one side added stays after its nearest earlier neighbor
+ * that the user did not move. [TaskDraft.movedItems] stay only with the editor's own order.
  * Otherwise the notes or subtasks are one unit. With a baseline whose subtasks never loaded, the stored content stays.
  */
 fun mergeTaskEdit(
@@ -187,7 +193,9 @@ fun mergeTaskEdit(
     val itemwise = listOf(base, mine, current).all { it.fields.contentMode == TaskContentMode.CHECKLIST }
     merged = when {
         baseItems == null -> merged.withContent(s, storedDrafts)
-        itemwise -> merged.copy(notes = null, checklist = mergeItems(merger, baseItems.map { it.id }, base, mine, current, draft.checklist, storedDrafts))
+        itemwise -> mergeItems(merger, baseItems.map { it.id }, base, mine, current, draft, storedDrafts).let { (items, moved) ->
+            merged.copy(notes = null, checklist = items, movedItems = moved)
+        }
         takesStored(EditUnit.CONTENT) -> merged.withContent(s, storedDrafts)
         else -> merged
     }
@@ -200,17 +208,20 @@ private fun TaskDraft.withContent(from: TaskBaselineFields, items: List<Checklis
     contentMode = from.contentMode,
     notes = from.notes,
     checklist = if (from.contentMode == TaskContentMode.CHECKLIST) items else emptyList(),
+    movedItems = emptyList(),
 )
 
+/** The merged subtasks, and which of them the user moved: none when the stored order stays. */
 private fun mergeItems(
     merger: UnitMerger,
     baseIds: List<ChecklistItemId>,
     base: TaskBaseline,
     mine: TaskBaseline,
     stored: TaskBaseline,
-    myItems: List<ChecklistDraftItem>,
+    draft: TaskDraft,
     storedItems: List<ChecklistDraftItem>,
-): List<ChecklistDraftItem> {
+): Pair<List<ChecklistDraftItem>, List<ChecklistItemId>> {
+    val myItems = draft.checklist
     val myIds = myItems.map { it.id }
     val storedIds = storedItems.map { it.id }
     val mineById = myItems.associateBy { it.id }
@@ -227,13 +238,15 @@ private fun mergeItems(
     // On a tie the stored order leads, so a subtask added elsewhere keeps its place.
     val myOrderLeads = chosen == myIds.shared() && chosen != storedIds.shared()
     val (lead, other) = if (myOrderLeads) myIds to storedIds else storedIds to myIds
+    val moved = if (myOrderLeads) draft.movedItems else emptyList()
     val result = lead.toMutableList()
     other.forEachIndexed { index, id ->
         if (id in result) return@forEachIndexed
-        val previous = other.subList(0, index).lastOrNull { it in result }
+        // Following a moved row would take the added one, or an unmoved neighbor, out of the stored order.
+        val previous = other.subList(0, index).lastOrNull { it in result && it !in moved }
         result.add(if (previous == null) 0 else result.indexOf(previous) + 1, id)
     }
-    return result.mapNotNull { items[it] }
+    return result.mapNotNull { items[it] } to moved
 }
 
 /** Why values that are each valid cannot be saved together ([TaskEditConflicts.rule]). */
@@ -352,7 +365,8 @@ fun mergeText(unit: EditUnit, edit: EditContext<String>, mine: String, stored: S
 
 /**
  * The open conflict question of one editor, kept in its state so a rotation keeps the answers. [answers] also holds
- * the ones of earlier questions, for the units no longer asked. An answer counts only for the values it was given for.
+ * the confirmed ones of the questions this one followed, for the units no longer asked. An answer counts only for the
+ * values it was given for.
  */
 data class EditorConflict(
     val units: List<UnitConflict>,
@@ -382,14 +396,16 @@ data class EditorConflict(
 }
 
 /**
- * The question after a save found [units]. Answers from [previous] stay while both values are the same; a question about
- * a [rule] starts unanswered, since the last answers led to it.
+ * The question after a save found [units]. Answers from [previous] to these units stay while both values are the same; a
+ * question about a [rule] starts unanswered, since the last answers led to it. An answer to a unit not asked now stays
+ * only if [previous] was confirmed: this save sent it and the next one needs it too. A save without answers settled that
+ * unit by itself, so the old answer would only ask about it again once its values differ.
  */
 fun nextConflict(previous: EditorConflict?, units: List<UnitConflict>, rule: MergeRule? = null): EditorConflict {
     val before = previous?.answers.orEmpty()
     val asked = units.associateBy { it.ref }
     val kept = before.filter { (ref, answer) ->
-        val unit = asked[ref] ?: return@filter true
+        val unit = asked[ref] ?: return@filter previous?.isConfirmed == true
         rule == null && answer.mineSeen == unit.mine && answer.storedSeen == unit.stored
     }
     val changedAgain = units.filter { unit -> before[unit.ref]?.let { it.mineSeen == unit.mine && it.storedSeen != unit.stored } == true }

@@ -98,9 +98,9 @@ class WeeklyPlannerEditorConflictTest {
         tasks.editTask(id, change(draft), today = clock.today())
     }
 
-    private fun TestScope.editing(task: Task): WeeklyPlannerViewModel {
+    private fun TestScope.editing(task: Task, scope: CoroutineScope = backgroundScope): WeeklyPlannerViewModel {
         if (tasks.tasks.none { it.id == task.id }) tasks.seed(task)
-        return viewModel(backgroundScope).also {
+        return viewModel(scope).also {
             runCurrent()
             it.startEditing(stored(task.id))
             runCurrent()
@@ -236,6 +236,167 @@ class WeeklyPlannerEditorConflictTest {
         assertEquals("Mine" to null, vm.editor.fields.title to vm.editor.fields.week)
         assertEquals("Mine" to null, assertNotNull(drafts.stored).let { it.title to it.weekStart })
         assertEquals(before, stored(water.id), "nothing written")
+    }
+
+    // The confirmed repeat answer (F001-3); ConfirmedRepeatRetryReproTest covers the accepted retry and the restore
+
+    private val repeat = UnitRef(EditUnit.REPEAT)
+
+    /** The editor of [water], moved to the Backlog and saved after it became weekly elsewhere: schedule and repeat are asked. */
+    private suspend fun TestScope.askedForTheBacklog(scope: CoroutineScope = backgroundScope): WeeklyPlannerViewModel {
+        val vm = editing(water, scope)
+        elsewhere(water.id) { it.copy(repeat = RepeatSchedule(RepeatRule.WEEKLY)) }
+        vm.moveEditorToInbox()
+        vm.save()
+        settle()
+        vm.question.units.forEach { vm.answerConflict(it.ref, Keep.MINE) }
+        return vm
+    }
+
+    private suspend fun TestScope.refusedForTheWeek(scope: CoroutineScope = backgroundScope): WeeklyPlannerViewModel = askedForTheBacklog(scope).also {
+        it.saveWithAnswers()
+        it.chooseSaveScope(ChangeScope.THIS_AND_FOLLOWING)
+        settle()
+        assertEquals(TaskInputError.RepeatNeedsWeek, it.editor.errorFor(TaskInputField.WEEK))
+        assertEquals(Keep.MINE, it.editor.repeatAnswer?.keep)
+        assertEquals(it.editor.repeatAnswer, drafts.stored?.repeatAnswer)
+    }
+
+    private fun WeeklyPlannerViewModel.pickNextWeek() {
+        openEditorWeekPicker()
+        selectPickerWeek(thisWeek.next())
+        confirmWeekPicker()
+    }
+
+    @Test
+    fun aScheduleChangedBeforeTheRetryIsAskedAndTheRepeatAnswerStillApplies() = runTest {
+        val vm = refusedForTheWeek()
+        val task = stored(water.id)
+        val moved = TaskDraft(task.title, task.categoryId, task.notes, task.weekStart, thisWeek.date, task.occurrence?.schedule, priority = task.priority)
+        tasks.editTask(water.id, moved, today = clock.today())
+        val before = stored(water.id)
+        assertTrue(before.isRecurring)
+
+        vm.pickNextWeek()
+        vm.save()
+        settle()
+        assertEquals(listOf(EditUnit.SCHEDULE), vm.question.units.map { it.ref.unit })
+        assertEquals(before, stored(water.id), "nothing written")
+        assertEquals(Keep.MINE, vm.editor.repeatAnswer?.keep)
+
+        vm.answerConflict(UnitRef(EditUnit.SCHEDULE), Keep.MINE)
+        vm.saveWithAnswers()
+        settle()
+        assertNull(vm.uiState.editor)
+        assertEquals(thisWeek.next(), stored(water.id).weekStart)
+        assertFalse(stored(water.id).isRecurring)
+    }
+
+    @Test
+    fun theUsersOwnRepeatChangeAsksAgainUntilItIsAnswered() = runTest {
+        val vm = refusedForTheWeek()
+        val before = stored(water.id)
+        vm.pickNextWeek()
+        vm.selectRepeat(RepeatRule.DAILY)
+        vm.save()
+        settle()
+        assertEquals(listOf(repeat), vm.question.units.map { it.ref })
+        assertEquals(before, stored(water.id), "nothing written")
+
+        // The old answer is gone, also when the question is only closed and the repeat goes back to what it was given for.
+        vm.dismissConflict()
+        vm.selectRepeat(null)
+        vm.save()
+        settle()
+        assertEquals(listOf(repeat), vm.question.units.map { it.ref })
+        assertTrue(vm.question.isOpen)
+        assertEquals(before, stored(water.id), "the stored repeat is not taken unseen")
+
+        vm.answerConflict(repeat, Keep.STORED)
+        vm.saveWithAnswers()
+        settle()
+        assertNull(vm.uiState.editor)
+        assertTrue(stored(water.id).isRecurring)
+        assertEquals(RepeatRule.WEEKLY, stored(water.id).occurrence?.rule)
+    }
+
+    @Test
+    fun onlyAConfirmedAnswerIsKept() = runTest {
+        val vm = askedForTheBacklog()
+        vm.dismissConflict()
+        settle()
+        assertNull(vm.editor.repeatAnswer, "answered, not confirmed")
+        assertNull(drafts.stored?.repeatAnswer)
+    }
+
+    /** D022-1: the answer was given but not its scope, so the stored repeat is neither replaced nor taken unseen. */
+    @Test
+    fun aCancelledScopeQuestionAsksAboutTheRepeatAgain() = runTest {
+        val vm = askedForTheBacklog()
+        val before = stored(water.id)
+        vm.saveWithAnswers()
+        vm.dismissScopePrompt()
+        settle()
+        vm.pickNextWeek()
+        vm.save()
+        settle()
+        assertEquals(before, stored(water.id), "nothing written")
+        assertTrue(vm.question.isOpen)
+        assertEquals(listOf(repeat), vm.question.units.map { it.ref })
+
+        vm.answerConflict(repeat, Keep.MINE)
+        vm.saveWithAnswers()
+        assertEquals(ScopePrompt(allowThisOccurrence = false), vm.editor.scopePrompt)
+        vm.chooseSaveScope(ChangeScope.THIS_AND_FOLLOWING)
+        settle()
+        assertNull(vm.uiState.editor)
+        assertEquals(thisWeek.next(), stored(water.id).weekStart)
+        assertFalse(stored(water.id).isRecurring)
+    }
+
+    @Test
+    fun processDeathWhileTheScopeQuestionShowsAsksAboutTheRepeatAgain() = runTest {
+        val first = childScope()
+        val vm = askedForTheBacklog(first)
+        val before = stored(water.id)
+        vm.saveWithAnswers()
+        assertNotNull(vm.editor.scopePrompt)
+        settle()
+        first.cancel()
+
+        val restored = viewModel(backgroundScope)
+        settle()
+        restored.pickNextWeek()
+        restored.save()
+        settle()
+        assertEquals(before, stored(water.id), "nothing written")
+        assertTrue(restored.question.isOpen)
+        assertEquals(listOf(repeat), restored.question.units.map { it.ref })
+    }
+
+    /** D022-2: the restored editor holds the series, so another changed field asks for the scope; one occurrence is no choice. */
+    @Test
+    fun aRestoredKeptRepeatOffersOnlyThisAndFollowing() = runTest {
+        val first = childScope()
+        refusedForTheWeek(first)
+        first.cancel()
+
+        val restored = viewModel(backgroundScope)
+        settle()
+        val before = stored(water.id)
+        restored.updateTitle("Mine")
+        restored.pickNextWeek()
+        restored.save()
+        assertEquals(ScopePrompt(allowThisOccurrence = false), restored.editor.scopePrompt)
+        restored.chooseSaveScope(ChangeScope.THIS_OCCURRENCE)
+        settle()
+        assertEquals(before, stored(water.id), "nothing written")
+
+        restored.chooseSaveScope(ChangeScope.THIS_AND_FOLLOWING)
+        settle()
+        assertNull(restored.uiState.editor)
+        assertEquals("Mine" to thisWeek.next(), stored(water.id).let { it.title to it.weekStart })
+        assertFalse(stored(water.id).isRecurring)
     }
 
     @Test

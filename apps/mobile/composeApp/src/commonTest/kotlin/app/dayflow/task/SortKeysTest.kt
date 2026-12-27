@@ -120,6 +120,40 @@ class SortKeysTest {
     }
 
     @Test
+    fun theMovedRowIsWrittenWhicheverMoveGaveTheOrder() {
+        val (a, b, c, d) = listOf("a", "b", "c", "d").zip(SortKeys.initial(4)) { id, key -> Keyed(id, key) }
+        fun written(order: List<Keyed>, vararg moved: String) = SortKeys.assign(order, moved.toSet()).also { applied(order, it) }.keys
+        assertEquals(setOf("b"), written(listOf(b, a, c, d), "b"))
+        assertEquals(setOf("a"), written(listOf(b, a, c, d), "a"))
+        assertEquals(setOf("b"), written(listOf(a, c, d, b), "b"))
+        assertEquals(setOf("a", "b"), written(listOf(c, d, b, a), "a", "b"))
+        // One unmoved row outweighs all moved ones, but a moved row whose key still fits stays as it is.
+        assertEquals(setOf("b", "c", "d"), written(listOf(b, c, d, a), "b", "c", "d"))
+        assertEquals(emptySet(), written(listOf(a, b, c, d), "b"))
+        assertEquals(setOf("b", "new"), written(listOf(b, a, Keyed("new", null), c, d), "b"))
+        assertEquals(SortKeys.assign(listOf(b, a, c, d)), SortKeys.assign(listOf(b, a, c, d), setOf("gone")))
+    }
+
+    /** Tied keys, new rows and any set of moved ids: always the wanted order, and no unmoved row more than needed. */
+    @Test
+    fun movedIdsNeverChangeTheOrderAndSpareTheOtherRows() {
+        val random = Random(20261228)
+        repeat(2_000) {
+            val order = List(random.nextInt(1, 8)) { i ->
+                Keyed("$i-${random.nextInt(9)}", SortKeys.initial(5).random(random).takeIf { random.nextInt(5) > 0 })
+            }.shuffled(random)
+            val moved = order.map { it.id }.filter { random.nextBoolean() }.toSet()
+            val writes = SortKeys.assign(order, moved)
+            applied(order, writes)
+            // As if the moved rows had no key: the others are written no more than they must be.
+            if (order.map { it.key }.distinct().size == order.size) {
+                assertEquals(fewestWrites(order.filter { it.id !in moved }), (writes.keys - moved).size, "$order, moved $moved")
+            }
+            if (moved.isEmpty() || moved.size == order.size) assertEquals(SortKeys.assign(order), writes)
+        }
+    }
+
+    @Test
     fun aLongReversedChecklistIsAssignedQuickly() {
         val reversed = (0 until 3_000).map { it.toString() }.zip(SortKeys.initial(3_000)) { id, key -> Keyed(id, key) }.reversed()
         assertEquals(2_999, SortKeys.assign(reversed).size)
