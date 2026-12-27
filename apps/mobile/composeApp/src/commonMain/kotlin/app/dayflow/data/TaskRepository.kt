@@ -37,6 +37,7 @@ import app.dayflow.task.SubtaskConverted
 import app.dayflow.task.TaskBaseline
 import app.dayflow.task.TaskEditConflicts
 import app.dayflow.task.TaskNeedsSubtaskChoice
+import app.dayflow.task.keepsOwnScheduleAndRepeat
 import app.dayflow.task.mergeTaskEdit
 import app.dayflow.task.mergedScope
 import app.dayflow.task.openSubtaskCount
@@ -729,7 +730,8 @@ class TaskRepository internal constructor(
     /**
      * [editTask] for an editor that knows what it opened with. The stored row and its subtasks are read, merged with
      * [draft] and written in one transaction. Units changed on both sides, and merged values that break a rule neither
-     * side breaks alone, return [TaskEditConflicts] with nothing written.
+     * side breaks alone, return [TaskEditConflicts] with nothing written. A task of a series that the user, once asked,
+     * still keeps without a week is rejected instead ([TaskInputError.RepeatNeedsWeek]).
      */
     private suspend fun editMerged(
         id: TaskId,
@@ -754,8 +756,12 @@ class TaskRepository internal constructor(
                 is MergeOutcome.Merged -> {
                     val merged = outcome.value
                     val mergedScope = mergedScope(base, merged, stored, scope)
-                    brokenRule(stored, merged, mergedScope, today)?.let { ruleConflicts(it, mine, merged, stored, items) }
-                        ?: checkAndEdit(stored, merged, mergedScope, today)
+                    val rule = brokenRule(stored, merged, mergedScope, today)
+                    if (rule == MergeRule.RepeatNeedsWeek && keepsOwnScheduleAndRepeat(edit.resolutions, mine, merged, stored, items)) {
+                        TaskInputRejected(listOf(TaskInputError.RepeatNeedsWeek))
+                    } else {
+                        rule?.let { ruleConflicts(it, mine, merged, stored, items) } ?: checkAndEdit(stored, merged, mergedScope, today)
+                    }
                 }
             }
         }

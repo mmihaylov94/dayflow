@@ -34,6 +34,8 @@ import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskDeleted
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskEditConflicts
+import app.dayflow.task.TaskInputError
+import app.dayflow.task.TaskInputRejected
 import app.dayflow.task.TaskNotFound
 import app.dayflow.task.TaskPriority
 import app.dayflow.task.TaskUnchanged
@@ -210,11 +212,32 @@ class EditorMergeRepositoryTest {
         val answers = asked.units.map { Resolution(it.ref, it.mine, it.stored, Keep.MINE) }
         assertEquals(RepeatRule.DAILY, assertIs<TaskUpdated>(editor.save(answers) { it.copy(repeat = RepeatSchedule(RepeatRule.DAILY)) }).task.occurrence?.rule)
 
-        // The other way round: the task became a series elsewhere while this editor moves it to the Backlog.
-        val second = notesTask()
-        val moving = open(second)
-        writeElsewhere(second) { it.copy(repeat = RepeatSchedule(RepeatRule.WEEKLY)) }
-        assertEquals(MergeRule.RepeatNeedsWeek, assertIs<TaskEditConflicts>(moving.save { it.copy(weekStart = null, dueDate = null) }).rule)
+        // The other way round: the task became a series elsewhere, still running or stopped there, while this editor moves
+        // it to the Backlog.
+        for (stopped in listOf(false, true)) {
+            val second = notesTask()
+            val moving = open(second)
+            writeElsewhere(second) { it.copy(repeat = RepeatSchedule(RepeatRule.WEEKLY)) }
+            if (stopped) writeElsewhere(second, ChangeScope.THIS_AND_FOLLOWING) { it.copy(repeat = null) }
+            val before = assertNotNull(tasks.getTask(second.id))
+            assertNotNull(before.occurrence, "stopped=$stopped")
+            assertEquals(!stopped, before.isRecurring)
+            val toBacklog = { d: TaskDraft -> d.copy(title = "Mine", weekStart = null, dueDate = null) }
+
+            val question = assertIs<TaskEditConflicts>(moving.save(change = toBacklog), "stopped=$stopped")
+            assertEquals(MergeRule.RepeatNeedsWeek, question.rule)
+            assertEquals(if (stopped) listOf(EditUnit.SCHEDULE) else listOf(EditUnit.SCHEDULE, EditUnit.REPEAT), question.units.map { it.ref.unit })
+
+            val keepMine = question.units.map { Resolution(it.ref, it.mine, it.stored, Keep.MINE) }
+            val rejected = assertIs<TaskInputRejected>(moving.save(keepMine, change = toBacklog), "stopped=$stopped")
+            assertEquals(listOf<TaskInputError>(TaskInputError.RepeatNeedsWeek), rejected.errors)
+            assertEquals(before, tasks.getTask(second.id), "stopped=$stopped: nothing written")
+
+            val theirDay = keepMine.map { if (it.ref.unit == EditUnit.SCHEDULE) it.copy(keep = Keep.STORED) else it }
+            val saved = assertIs<TaskUpdated>(moving.save(theirDay, change = toBacklog), "stopped=$stopped").task
+            assertEquals(Triple("Mine", before.weekStart, before.dueDate), Triple(saved.title, saved.weekStart, saved.dueDate))
+            assertEquals(false, saved.isRecurring, "the user's own repeat, none, stays")
+        }
     }
 
     @Test
@@ -293,6 +316,21 @@ class EditorMergeRepositoryTest {
         assertEquals(1, entries.map { it.tx }.distinct().size)
         assertEquals(setOf("title", "due_date", "planned_time"), entries.filter { it.entity == "task" }.map { it.column }.toSet() - setOf("title_key", "week_start"))
         assertEquals(listOf("delete" to "x2"), entries.filter { it.entity == "task_checklist_item" }.map { it.kind to it.id })
+    }
+
+    /** AC-SY33: changing one column of the planned day and time records all three. */
+    @Test
+    fun aChangeOfOnlyThePlannedTimeRecordsTheWholeSchedule() = runTest {
+        val editor = open(notesTask())
+        harness.database.enableCapture()
+        val start = harness.database.outbox().lastOrNull()?.seq ?: 0
+
+        assertIs<TaskUpdated>(editor.save { it.copy(plannedTime = LocalTime(9, 0)) })
+
+        val entries = harness.database.outbox(start)
+        assertEquals(1, entries.map { it.tx }.distinct().size)
+        assertEquals(setOf("task" to editor.id.value), entries.map { it.entity to it.id }.toSet())
+        assertEquals(listOf("due_date", "planned_time", "week_start"), entries.map { it.column.orEmpty() }.sorted())
     }
 
     /** C-10: the app's own delete takes the draft with it; another writer's leaves it to be offered. */

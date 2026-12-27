@@ -268,6 +268,25 @@ fun ruleConflicts(rule: MergeRule, draft: TaskDraft, merged: TaskDraft, stored: 
 }
 
 /**
+ * Whether the user already answered that their own day stays, and [merged] holds their own schedule and repeat. A broken
+ * [MergeRule.RepeatNeedsWeek] is then theirs to correct: the task belongs to a series, so asking again changes nothing.
+ */
+fun keepsOwnScheduleAndRepeat(
+    resolutions: List<Resolution>,
+    draft: TaskDraft,
+    merged: TaskDraft,
+    stored: Task,
+    storedItems: List<ChecklistItem>,
+): Boolean {
+    val mine = taskBaseline(draft)
+    val result = taskBaseline(merged)
+    val schedule = UnitRef(EditUnit.SCHEDULE)
+    val answer = Resolution(schedule, canonicalUnit(schedule, mine), canonicalUnit(schedule, taskBaseline(stored, storedItems)), Keep.MINE)
+    return answer in resolutions &&
+        MergeRule.RepeatNeedsWeek.units.map { UnitRef(it) }.all { canonicalUnit(it, mine) == canonicalUnit(it, result) }
+}
+
+/**
  * The scope a merged save uses. Another writer may have made the task repeat, or changed its repeat, after the user
  * answered the scope question; keeping one's own repeat over that can only apply to this and the following ones.
  */
