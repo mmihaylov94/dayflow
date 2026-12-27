@@ -86,6 +86,8 @@ import app.dayflow.task.Category
 import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
+import app.dayflow.task.Keep
+import app.dayflow.task.UnitRef
 import app.dayflow.task.categoryColor
 import app.dayflow.task.categoryIcon
 import app.dayflow.task.categoryName
@@ -703,11 +705,33 @@ fun TaskEditorScreen(
         )
     }
 
+    editor.conflict?.takeIf { it.question.isOpen }?.let { conflict ->
+        val format = ConflictFormat(ranges, dates, rememberWeekdayNames(), rememberIs24HourFormat(), today, categories, goals)
+        EditorConflictPrompt(
+            kind = EditorKind.TASK,
+            conflict = conflict.question,
+            rows = format.rows(conflict, editor.baseline),
+            onAnswer = actions.onAnswerConflict,
+            onSave = actions.onSaveWithAnswers,
+            onDismiss = actions.onDismissConflict,
+        )
+    }
+
+    if (editor.showsDeletedPrompt) {
+        TaskDeletedPrompt(
+            losesRepeat = fields.repeat != null,
+            hasSubtasks = fields.contentMode == TaskContentMode.CHECKLIST && fields.savedSubtasks.isNotEmpty(),
+            onSaveAsNew = actions.onSaveAsNewTask,
+            onDiscard = actions.onConfirmDiscard,
+            onDismiss = actions.onDismissDeletedTask,
+        )
+    }
+
     if (editor.isConfirmingDiscard) {
         AlertDialog(
             onDismissRequest = actions.onDismissDiscard,
             title = { Text(PlannerText.DISCARD_TITLE) },
-            text = { Text(PlannerText.DISCARD_TEXT) },
+            text = { Text(if (editor.isTaskGone) ConflictText.DISCARD_DELETED else PlannerText.DISCARD_TEXT) },
             confirmButton = { TextButton(onClick = actions.onConfirmDiscard) { Text(PlannerText.DISCARD) } },
             dismissButton = { TextButton(onClick = actions.onDismissDiscard) { Text(PlannerText.KEEP_EDITING) } },
         )
@@ -788,6 +812,13 @@ class TaskEditorActions(
     val onOpenGoalChooser: () -> Unit = {},
     val onSelectGoal: (GoalId?) -> Unit = {},
     val onDismissGoalChooser: () -> Unit = {},
+    /** The question about another device's changes: an answer, its Save, and Keep editing. */
+    val onAnswerConflict: (UnitRef, Keep) -> Unit = { _, _ -> },
+    val onSaveWithAnswers: () -> Unit = {},
+    val onDismissConflict: () -> Unit = {},
+    /** The kept draft of a task deleted on another device; Discard is [onConfirmDiscard]. */
+    val onSaveAsNewTask: () -> Unit = {},
+    val onDismissDeletedTask: () -> Unit = {},
 )
 
 /** The Notes field with its persistent label; the counter shows only near the limit. */

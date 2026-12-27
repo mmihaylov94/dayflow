@@ -2,6 +2,7 @@ package app.dayflow.goals
 
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
+import app.dayflow.task.UnitConflict
 import kotlin.jvm.JvmInline
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -259,6 +260,9 @@ data class GoalUnchanged(val goal: Goal) : GoalWriteResult
 data class GoalRejected(val errors: List<GoalInputError>) : GoalWriteResult
 
 data class GoalNotFound(val id: GoalId) : GoalWriteResult
+
+/** Another writer changed the same [units] as this edit; nothing was written. [mine] and [stored] show both values. */
+data class GoalEditConflicts(val units: List<UnitConflict>, val mine: Goal, val stored: Goal) : GoalWriteResult
 
 /** The outcome of linking or unlinking a task. */
 sealed interface GoalLinkResult

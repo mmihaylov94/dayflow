@@ -1,11 +1,13 @@
 package app.dayflow.data
 
+import app.dayflow.goals.Goal
 import app.dayflow.goals.GoalDetail
 import app.dayflow.goals.GoalDraft
 import app.dayflow.goals.GoalId
 import app.dayflow.goals.GoalLinkResult
 import app.dayflow.goals.GoalSummary
 import app.dayflow.goals.GoalWriteResult
+import app.dayflow.task.EditContext
 import app.dayflow.task.TaskId
 import kotlinx.coroutines.flow.Flow
 
@@ -45,8 +47,11 @@ interface GoalOperations {
      * Validates [draft] and updates goal [id]: [app.dayflow.goals.GoalSaved], [app.dayflow.goals.GoalUnchanged] when
      * nothing differs, [app.dayflow.goals.GoalRejected] or [app.dayflow.goals.GoalNotFound]. A linked-tasks draft keeps
      * the stored manual value and unit, unused, so switching back to numeric restores them.
+     *
+     * With [edit], the goal the form opened with, only the units the user changed are saved
+     * ([app.dayflow.goals.mergeGoalEdit]); one changed on both sides returns [app.dayflow.goals.GoalEditConflicts].
      */
-    suspend fun editGoal(id: GoalId, draft: GoalDraft): GoalWriteResult
+    suspend fun editGoal(id: GoalId, draft: GoalDraft, edit: EditContext<Goal>? = null): GoalWriteResult
 
     /** Deletes goal [id] and clears its links; false when it did not exist. Tasks are never deleted or edited. */
     suspend fun deleteGoal(id: GoalId): Boolean

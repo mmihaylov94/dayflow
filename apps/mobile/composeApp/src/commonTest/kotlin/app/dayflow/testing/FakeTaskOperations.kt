@@ -21,9 +21,16 @@ import app.dayflow.task.ConvertSubtaskResult
 import app.dayflow.task.CreateTaskResult
 import app.dayflow.task.DeleteChecklistItemResult
 import app.dayflow.task.DeletedSubtask
+import app.dayflow.task.EditContext
+import app.dayflow.task.MergeOutcome
+import app.dayflow.task.MergeRule
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.SubtaskConverted
+import app.dayflow.task.TaskBaseline
+import app.dayflow.task.TaskEditConflicts
 import app.dayflow.task.TaskNeedsSubtaskChoice
+import app.dayflow.task.mergeTaskEdit
+import app.dayflow.task.mergedScope
 import app.dayflow.task.openSubtaskCount
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeadlineConflicts
@@ -62,9 +69,11 @@ import app.dayflow.task.draftReminderFitsTemplate
 import app.dayflow.task.planCompletion
 import app.dayflow.task.planReopen
 import app.dayflow.task.planTick
+import app.dayflow.task.reminderFitsSeriesBase
 import app.dayflow.task.reminderMinute
 import app.dayflow.task.reminderTemplateFor
 import app.dayflow.task.repeatEndUntil
+import app.dayflow.task.ruleConflicts
 import app.dayflow.task.seriesStart
 import app.dayflow.task.splitPlacement
 import app.dayflow.task.splitReminder
@@ -72,6 +81,7 @@ import app.dayflow.task.splitsRecurringSeries
 import app.dayflow.task.startReminder
 import app.dayflow.task.shiftedReminder
 import app.dayflow.task.takesReminderTemplateFromDraft
+import app.dayflow.task.taskBaseline
 import app.dayflow.task.validateTaskDraft
 import app.dayflow.task.validateTaskInput
 import app.dayflow.task.categoryPositions
@@ -698,7 +708,50 @@ class FakeTaskOperations(private val clock: Clock = TestClock(Instant.parse("202
         }
     }
 
-    override suspend fun editTask(id: TaskId, draft: TaskDraft, scope: ChangeScope, today: LocalDate): EditTaskResult {
+    /** The merge of the repository's `editTask` with its rule checks, over [editNow]. */
+    override suspend fun editTask(
+        id: TaskId,
+        draft: TaskDraft,
+        scope: ChangeScope,
+        today: LocalDate,
+        edit: EditContext<TaskBaseline>?,
+    ): EditTaskResult {
+        editContexts += edit
+        val stored = find(id)
+        val invalid = validateTaskInput(draft.title, draft.categoryId, notesToValidate(draft)) is TaskInputValidationResult.Invalid
+        if (edit == null || stored == null || invalid) return editNow(id, draft, scope, today)
+        val items = checklistOf(id)
+        val merged = when (val outcome = mergeTaskEdit(edit, draft, stored, items)) {
+            is MergeOutcome.Merged -> outcome.value
+            is MergeOutcome.Conflicts -> return conflicts(draft, scope, today) {
+                TaskEditConflicts(outcome.units, taskBaseline(draft), taskBaseline(stored, items), stored.isRecurring)
+            }
+        }
+        val mergedScope = mergedScope(edit.baseline, merged, stored, scope)
+        val rule = when {
+            merged.weekStart == null && (merged.repeat != null || stored.occurrence != null) -> MergeRule.RepeatNeedsWeek
+            !reminderFitsSeriesBase(stored, merged, mergedScope, today) -> MergeRule.ReminderOutsideWindow
+            else -> null
+        }
+        rule?.let { ruleConflicts(it, draft, merged, stored, items) }?.let { return conflicts(draft, scope, today) { it } }
+        return editNow(id, merged, mergedScope, today)
+    }
+
+    /** A save that ends in a question still counts, waits and fails as any other. */
+    private suspend fun conflicts(draft: TaskDraft, scope: ChangeScope, today: LocalDate, result: () -> TaskEditConflicts): EditTaskResult {
+        editCalls++
+        savedDrafts += draft
+        editScopes += scope
+        saveTodays += today
+        saveGate?.await()
+        saveFailures.removeFirstOrNull()?.let { throw it }
+        return result()
+    }
+
+    /** The `edit` of every [editTask] call, in order. */
+    val editContexts = mutableListOf<EditContext<TaskBaseline>?>()
+
+    private suspend fun editNow(id: TaskId, draft: TaskDraft, scope: ChangeScope, today: LocalDate): EditTaskResult {
         editCalls++
         savedDrafts += draft
         editScopes += scope

@@ -340,13 +340,14 @@ class WeeklyPlannerDraftTest {
     }
 
     @Test
-    fun anEditDraftWhoseTaskIsGoneIsDropped() = runTest {
+    fun anEditDraftWhoseTaskIsGoneIsKeptAndOffered() = runTest {
         val drafts = FakeEditorDraftStore(draft(targetTaskId = TaskId("gone")))
         val vm = viewModel(drafts)
         settle()
 
-        assertNull(vm.uiState.editor)
-        assertNull(drafts.stored)
+        assertTrue(vm.editor.showsDeletedPrompt)
+        assertEquals("Half typed", vm.editor.fields.title)
+        assertEquals(TaskId("gone"), drafts.stored?.targetTaskId)
         assertEquals(PlannerDestination.Week, vm.uiState.destination)
     }
 
@@ -939,7 +940,7 @@ class WeeklyPlannerDraftTest {
 
     @Test
     fun anEditorOpenedWhileAStaleDraftIsBeingDroppedWritesAfterTheDrop() = runTest {
-        val drafts = FakeEditorDraftStore(draft(targetTaskId = TaskId("gone")))
+        val drafts = FakeEditorDraftStore(draft(newTaskId = weekTask.id))
         drafts.clearGate = CompletableDeferred()
         val vm = viewModel(drafts)
         runCurrent()

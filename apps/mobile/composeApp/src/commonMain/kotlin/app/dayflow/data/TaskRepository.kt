@@ -26,12 +26,19 @@ import app.dayflow.task.DeadlineConflicts
 import app.dayflow.task.DeleteChecklistItemResult
 import app.dayflow.task.DeleteTaskResult
 import app.dayflow.task.DeletedSubtask
+import app.dayflow.task.EditContext
 import app.dayflow.task.EditTaskResult
+import app.dayflow.task.MergeOutcome
+import app.dayflow.task.MergeRule
 import app.dayflow.task.MoveTasksResult
 import app.dayflow.task.Occurrence
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.SubtaskConverted
+import app.dayflow.task.TaskBaseline
+import app.dayflow.task.TaskEditConflicts
 import app.dayflow.task.TaskNeedsSubtaskChoice
+import app.dayflow.task.mergeTaskEdit
+import app.dayflow.task.mergedScope
 import app.dayflow.task.openSubtaskCount
 import app.dayflow.task.Keyed
 import app.dayflow.task.MAX_REPEAT_COUNT
@@ -65,7 +72,10 @@ import app.dayflow.task.TASK_SEARCH_LIMIT
 import app.dayflow.task.CompletionFilter
 import app.dayflow.task.SchedulingFilter
 import app.dayflow.task.SortKeys
+import app.dayflow.task.reminderFitsSeriesBase
+import app.dayflow.task.ruleConflicts
 import app.dayflow.task.searchKey
+import app.dayflow.task.taskBaseline
 import app.dayflow.task.taskDisplayOrder
 import app.dayflow.task.taskReviewOrder
 import app.dayflow.task.TaskUnchanged
@@ -197,6 +207,7 @@ class TaskRepository internal constructor(
     private val listDao = database.listDao()
     private val checklistDao = database.taskChecklistDao()
     private val goalDao = database.goalDao()
+    private val draftDao = database.editorDraftDao()
     private val completion = TaskCompletionWriter(database)
 
     /**
@@ -671,9 +682,19 @@ class TaskRepository internal constructor(
      * starts at the edited row's slot S (owner decision U2; see [split] and [restart]); an end date before S is refused
      * ([TaskInputError.RepeatEndBeforeFirst]) with nothing written. That check needs a valid title, category and notes,
      * so a draft whose input is also invalid reports only the input errors.
+     *
+     * With [edit] the draft is merged with the row as this transaction reads it, and every check above runs on the
+     * merged draft ([editMerged]).
      */
-    override suspend fun editTask(id: TaskId, draft: TaskDraft, scope: ChangeScope, today: LocalDate): EditTaskResult {
+    override suspend fun editTask(
+        id: TaskId,
+        draft: TaskDraft,
+        scope: ChangeScope,
+        today: LocalDate,
+        edit: EditContext<TaskBaseline>?,
+    ): EditTaskResult {
         requireDraftPreconditions(draft)
+        if (edit != null) return editMerged(id, draft, scope, today, edit)
         if (validateInput(draft) is TaskInputValidationResult.Invalid) {
             // C-8: a precondition violation is reported ahead of the rejection. Reads only.
             val stored = getTask(id)
@@ -683,21 +704,72 @@ class TaskRepository internal constructor(
         return writeTransaction<EditTaskResult> {
             // A row deleted while its editor was open is not found; the week rule needs the stored row (C-1).
             val stored = find(id.value) ?: return@writeTransaction TaskNotFound(id)
-            requireEditPreconditions(stored, draft, scope)
-            val input = validateInput(draft) as TaskInputValidationResult.Valid
-            val firstSlot = newPieceFirstSlot(stored, Details(input, draft), draft, scope, today)
-            when (val result = validateDraft(draft, stored, firstSlot)) {
-                is Rejected -> result.rejection
-                // The category check returns its rejection first; V2 section 4: the goal is written to this row only,
-                // and only after the edit is accepted, so a rejected save leaves no goal link behind (R2).
-                is Accepted -> unknownCategory(result.input.categoryId)
-                    ?: applyGoal(
-                        editStored(stored, Details(result.input, draft), draft, scope, today),
-                        stored.id,
-                        draft.goalId,
-                    )
+            checkAndEdit(stored, draft, scope, today)
+        }
+    }
+
+    /** Checks the valid-input [draft] against [stored] and writes it, inside the caller's transaction. */
+    private suspend fun WriteScope.checkAndEdit(stored: Task, draft: TaskDraft, scope: ChangeScope, today: LocalDate): EditTaskResult {
+        requireEditPreconditions(stored, draft, scope)
+        val input = validateInput(draft) as TaskInputValidationResult.Valid
+        val firstSlot = newPieceFirstSlot(stored, Details(input, draft), draft, scope, today)
+        return when (val result = validateDraft(draft, stored, firstSlot)) {
+            is Rejected -> result.rejection
+            // The category check returns its rejection first; V2 section 4: the goal is written to this row only,
+            // and only after the edit is accepted, so a rejected save leaves no goal link behind (R2).
+            is Accepted -> unknownCategory(result.input.categoryId)
+                ?: applyGoal(
+                    editStored(stored, Details(result.input, draft), draft, scope, today),
+                    stored.id,
+                    draft.goalId,
+                )
+        }
+    }
+
+    /**
+     * [editTask] for an editor that knows what it opened with. The stored row and its subtasks are read, merged with
+     * [draft] and written in one transaction. Units changed on both sides, and merged values that break a rule neither
+     * side breaks alone, return [TaskEditConflicts] with nothing written.
+     */
+    private suspend fun editMerged(
+        id: TaskId,
+        draft: TaskDraft,
+        scope: ChangeScope,
+        today: LocalDate,
+        edit: EditContext<TaskBaseline>,
+    ): EditTaskResult {
+        if (validateInput(draft) is TaskInputValidationResult.Invalid) {
+            return (validateDraft(draft, getTask(id), firstSlot = null) as Rejected).rejection
+        }
+        return writeTransaction<EditTaskResult> {
+            val stored = find(id.value) ?: return@writeTransaction TaskNotFound(id)
+            val items = checklistDao.findItems(id.value).toChecklistItems()
+            // A deleted goal is stored as none, so it is compared as none on every side.
+            val mine = draft.copy(goalId = existingGoal(draft.goalId)?.let(::GoalId))
+            val fields = edit.baseline.fields
+            val base = edit.baseline.copy(fields = fields.copy(goalId = existingGoal(fields.goalId)?.let(::GoalId)))
+            when (val outcome = mergeTaskEdit(edit.copy(baseline = base), mine, stored, items)) {
+                is MergeOutcome.Conflicts ->
+                    TaskEditConflicts(outcome.units, taskBaseline(mine), taskBaseline(stored, items), stored.isRecurring)
+                is MergeOutcome.Merged -> {
+                    val merged = outcome.value
+                    val mergedScope = mergedScope(base, merged, stored, scope)
+                    brokenRule(stored, merged, mergedScope, today)?.let { ruleConflicts(it, mine, merged, stored, items) }
+                        ?: checkAndEdit(stored, merged, mergedScope, today)
+                }
             }
         }
+    }
+
+    /** The rule the [merged] draft breaks, measured as the write would place the row; null when it can be saved. Reads only. */
+    private suspend fun brokenRule(stored: Task, merged: TaskDraft, scope: ChangeScope, today: LocalDate): MergeRule? {
+        if (merged.weekStart == null && (merged.repeat != null || stored.occurrence != null)) return MergeRule.RepeatNeedsWeek
+        val position = stored.occurrence?.let { seriesOf(stored.id, it).positionOf(it.occurrenceDate) }
+        if (!reminderFitsSeriesBase(stored, merged, scope, today, position)) return MergeRule.ReminderOutsideWindow
+        val end = merged.repeatEnd as? RepeatEnd.OnDate ?: return null
+        val input = validateInput(merged) as? TaskInputValidationResult.Valid ?: return null
+        val first = newPieceFirstSlot(stored, Details(input, merged), merged, scope, today)
+        return if (first != null && end.date < first) MergeRule.EndBeforeFirst(first) else null
     }
 
     /**
@@ -883,12 +955,16 @@ class TaskRepository internal constructor(
      * List items linked to the task stay on their lists, unlinked and showing the task's last completion state (U-4),
      * in the same transaction. Rows removed by series operations leave dangling links, which list reads treat as
      * unlinked and unchecked.
+     *
+     * An unsaved draft of a task this deletes goes in the same transaction, so the next start never says that another
+     * device deleted it (C-10).
      */
     override suspend fun deleteTask(id: TaskId, scope: ChangeScope): DeleteTaskResult =
         writeTransaction<DeleteTaskResult> {
             val stored = find(id.value)
             val occurrence = stored?.occurrence?.takeIf { it.repeatsAfter }
-            when {
+            val draftTarget = draftDao.findDraftTarget()?.takeIf { dao.findById(it) != null }
+            val result = when {
                 stored == null -> TaskNotFound(id)
                 occurrence == null || scope == ChangeScope.THIS_OCCURRENCE -> {
                     group(
@@ -925,6 +1001,8 @@ class TaskRepository internal constructor(
                     TaskDeleted(id)
                 }
             }
+            if (draftTarget != null && dao.findById(draftTarget) == null) draftDao.clearAll()
+            result
         }
 
     /**
@@ -1129,7 +1207,7 @@ class TaskRepository internal constructor(
             val changed = dao.updateGoal(id.value, existingGoal(goalId), clock.nowForStorage().toStorage())
             if (changed > 0) TaskUpdated(checkNotNull(find(id.value))) else edited
         }
-        is TaskInputRejected, is TaskNotFound -> edited
+        is TaskInputRejected, is TaskNotFound, is TaskEditConflicts -> edited
     }
 
     /**

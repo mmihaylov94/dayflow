@@ -3,6 +3,7 @@ package app.dayflow.lists
 import app.dayflow.task.CategoryId
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
+import app.dayflow.task.UnitConflict
 
 /** Outcome of creating, renaming or deleting a list. */
 sealed interface ListResult
@@ -29,6 +30,9 @@ data class ListDeleted(val id: ListId) : ListResult
 
 /** No list with [id] exists. Nothing was written. */
 data class ListNotFound(val id: ListId) : ListResult, ItemResult, ImportResult
+
+/** Another writer changed the same text as this edit; nothing was written. [units] holds the one name or title. */
+data class ListEditConflicts(val units: List<UnitConflict>) : ListResult, ItemResult
 
 /** The text failed [validateListText]; nothing was written. */
 data class ListTextRejected(val error: ListTextError) : ListResult, ItemResult

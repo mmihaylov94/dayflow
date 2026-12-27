@@ -14,6 +14,7 @@ import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.ConversionSource
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeletedSubtask
+import app.dayflow.task.EditorConflict
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.MAX_REPEAT_COUNT
 import app.dayflow.task.MIN_REPEAT_COUNT
@@ -24,6 +25,7 @@ import app.dayflow.task.RepeatEndKind
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.Task
+import app.dayflow.task.TaskBaseline
 import app.dayflow.task.TaskChecklist
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskDraft
@@ -575,6 +577,14 @@ enum class SaveFailure {
     TASK_MISSING,
 }
 
+/** The task editor's conflict question with both sides, for showing their values. [storedRepeats]: the task repeats now. */
+data class TaskConflict(
+    val question: EditorConflict,
+    val mine: TaskBaseline,
+    val stored: TaskBaseline,
+    val storedRepeats: Boolean,
+)
+
 data class TaskEditorState(
     val target: EditorTarget,
     /** The values the editor opened with. */
@@ -674,7 +684,21 @@ data class TaskEditorState(
     val clearedCategory: CategoryId? = null,
     /** Whether the Goal row's chooser sheet shows (V2 section 4). Not an unsaved change and not kept in the draft. */
     val isChoosingGoal: Boolean = false,
+    /**
+     * What the edited task held when the editor opened, kept in the recoverable draft: Save writes only the units that
+     * differ from it. Null for a new task. Its subtasks are null until the stored checklist has loaded.
+     */
+    val baseline: TaskBaseline? = null,
+    /** The question about units another device changed too; kept while closed, so its answers come back. */
+    val conflict: TaskConflict? = null,
+    /** The scope of the last save, used again once its question is answered. */
+    val saveScope: ChangeScope = ChangeScope.THIS_OCCURRENCE,
+    /** Whether "This task was deleted on another device" shows. */
+    val showsDeletedPrompt: Boolean = false,
 ) {
+    /** The last save, or the restore, found the edited task gone. */
+    val isTaskGone: Boolean get() = failure == SaveFailure.TASK_MISSING
+
     /**
      * Whether the "Subtask removed" bar with Undo shows (AC-TF57): something was removed, the checklist has loaded and the
      * editor shows Subtasks. Driven by state, not a timer.

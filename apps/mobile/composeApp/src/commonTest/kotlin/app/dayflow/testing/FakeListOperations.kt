@@ -20,6 +20,7 @@ import app.dayflow.lists.LinkedTask
 import app.dayflow.lists.ListCreated
 import app.dayflow.lists.ListDeleted
 import app.dayflow.lists.ListDetail
+import app.dayflow.lists.ListEditConflicts
 import app.dayflow.lists.ListId
 import app.dayflow.lists.ListItem
 import app.dayflow.lists.ListItemId
@@ -35,6 +36,9 @@ import app.dayflow.lists.ScheduleResult
 import app.dayflow.lists.TemplateItem
 import app.dayflow.lists.validateListText
 import app.dayflow.task.CategoryId
+import app.dayflow.task.EditContext
+import app.dayflow.task.EditUnit
+import app.dayflow.task.MergeOutcome
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.TaskChangeResult
@@ -46,6 +50,7 @@ import app.dayflow.task.TaskNotFound
 import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.WeekStart
+import app.dayflow.task.mergeText
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
@@ -193,12 +198,17 @@ class FakeListOperations(
 
     override suspend fun createList(name: String, kind: ListKind): ListResult = write("createList") { createListNow(name, kind) }
 
-    override suspend fun renameList(id: ListId, name: String): ListResult = write("renameList") {
-        val text = when (val valid = validateListText(name)) {
-            is ListTextValidationResult.Invalid -> return@write ListTextRejected(valid.error)
-            is ListTextValidationResult.Valid -> valid.text
+    override suspend fun renameList(id: ListId, name: String, edit: EditContext<String>?): ListResult = write("renameList") {
+        val valid = when (val checked = validateListText(name)) {
+            is ListTextValidationResult.Invalid -> return@write ListTextRejected(checked.error)
+            is ListTextValidationResult.Valid -> checked.text
         }
         val row = state.value.lists.firstOrNull { it.list.id == id } ?: return@write ListNotFound(id)
+        val text = when (val merge = edit?.let { mergeText(EditUnit.NAME, it, valid, row.list.name) }) {
+            null -> valid
+            is MergeOutcome.Merged -> merge.value
+            is MergeOutcome.Conflicts -> return@write ListEditConflicts(merge.units)
+        }
         if (row.list.name == text) return@write ListUnchanged(row.list)
         val renamed = row.list.copy(name = text, updatedAt = clock.now())
         update { it.copy(lists = it.lists.map { r -> if (r.list.id == id) ListRow(renamed) else r }) }
@@ -215,13 +225,18 @@ class FakeListOperations(
 
     override suspend fun addItem(listId: ListId, title: String): ItemResult = write("addItem") { addItemNow(listId, title) }
 
-    override suspend fun editItem(id: ListItemId, title: String): ItemResult = write("editItem") {
+    override suspend fun editItem(id: ListItemId, title: String, edit: EditContext<String>?): ItemResult = write("editItem") {
         val item = state.value.items.firstOrNull { it.id == id }
-        val text = when (val valid = validateListText(title)) {
-            is ListTextValidationResult.Invalid -> return@write ListTextRejected(valid.error)
-            is ListTextValidationResult.Valid -> valid.text
+        val valid = when (val checked = validateListText(title)) {
+            is ListTextValidationResult.Invalid -> return@write ListTextRejected(checked.error)
+            is ListTextValidationResult.Valid -> checked.text
         }
         if (item == null) return@write ItemNotFound(id)
+        val text = when (val merge = edit?.let { mergeText(EditUnit.TITLE, it, valid, item.title) }) {
+            null -> valid
+            is MergeOutcome.Merged -> merge.value
+            is MergeOutcome.Conflicts -> return@write ListEditConflicts(merge.units)
+        }
         if (item.title == text) return@write ItemUnchanged(readItem(item))
         replaceItem(item.copy(title = text))
         ItemUpdated(readItem(item.copy(title = text)))

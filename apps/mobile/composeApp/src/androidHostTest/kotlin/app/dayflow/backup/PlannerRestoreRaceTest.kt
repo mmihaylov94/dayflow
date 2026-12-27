@@ -153,8 +153,8 @@ class PlannerRestoreRaceTest {
         snapshot.copy(tasks = snapshot.tasks.filterNot { it.id == "t1" }, taskChecklistItems = emptyList())
     }
 
-    private fun staleEditDraft(target: String, title: String) = EditorDraftEntity(
-        targetTaskId = target, newTaskId = null, editorReturn = "week", detailReturn = "week", listId = null,
+    private fun staleDraft(id: String, title: String, isNew: Boolean) = EditorDraftEntity(
+        targetTaskId = id.takeUnless { isNew }, newTaskId = id.takeIf { isNew }, editorReturn = "week", detailReturn = "week", listId = null,
         tab = "week", viewedWeek = "2026-12-07", title = title, categoryId = "work_tasks", notes = "",
         contentMode = "notes", weekStart = "2026-12-07", dueDate = null, repeatRule = null, weekdays = null,
         reminderAt = null, moreExpanded = false, initialCategoryId = "work_tasks", initialWeekStart = "2026-12-07",
@@ -162,7 +162,7 @@ class PlannerRestoreRaceTest {
     )
 
     /**
-     * Stores an edit draft of [target] on the original data, starts a planner whose start-up read of it is held after
+     * Stores a draft of [target] on the original data (an edit, or with [isNew] a new task's), starts a planner whose start-up read of it is held after
      * reading ([PausingDraftStore]) and opens the Backup screen.
      */
     private suspend fun plannerHoldingItsStartupRead(
@@ -170,8 +170,9 @@ class PlannerRestoreRaceTest {
         target: String,
         title: String,
         heldLoads: Int = 1,
+        isNew: Boolean = false,
     ): Pair<WeeklyPlannerViewModel, PausingDraftStore> {
-        database.backupDao().insertDrafts(listOf(staleEditDraft(target, title)))
+        database.backupDao().insertDrafts(listOf(staleDraft(target, title, isNew)))
         val store = PausingDraftStore(RoomEditorDraftStore(database, epoch), heldLoads)
         val vm = onMain {
             WeeklyPlannerViewModel(
@@ -180,7 +181,7 @@ class PlannerRestoreRaceTest {
                 goals = GoalRepository(database, clock, epoch), restore = coordinator,
             )
         }
-        assertEquals(TaskId(target), store.firstRead.await()?.targetTaskId, "the start-up read holds the old draft")
+        assertEquals(TaskId(target), store.firstRead.await()?.let { if (isNew) it.newTaskId else it.targetTaskId }, "the start-up read holds the old draft")
         onMain {
             vm.selectTab(PlannerTab.Profile)
             vm.openBackup()
@@ -479,16 +480,16 @@ class PlannerRestoreRaceTest {
         realTime {
             val database = databases.open(databases.newName())
             seedOriginal(database)
-            val (vm, store) = plannerHoldingItsStartupRead(database, "gone", "Edit of a deleted task")
+            val (vm, store) = plannerHoldingItsStartupRead(database, "t1", "Already created", isNew = true)
             assertEquals(RestoreOutcome.Failed, restoreNow(database, populatedSnapshot(), rollBack = true))
 
             resumeTheHeldRead(vm, store)
-            assertEquals(listOf("Edit of a deleted task"), storedDraftTitles(database), "nothing dropped while it shows")
+            assertEquals(listOf("Already created"), storedDraftTitles(database), "nothing dropped while it shows")
 
             acknowledge(vm, store, assertIs<RestoreState.Finished>(coordinator.state.value).id)
             assertNull(onMain { vm.uiState.editor })
             assertEquals(listOf<Long?>(0L), store.clearEpochs.toList(), "dropped under the unchanged epoch")
-            assertEquals(emptyList(), storedDraftTitles(database), "the unchanged data has no such task: dropped")
+            assertEquals(emptyList(), storedDraftTitles(database), "the unchanged data already has the task: dropped")
         }
     }
 

@@ -26,6 +26,19 @@ data class TaskUnchanged(val task: Task) : EditTaskResult, TaskChangeResult
  */
 data class TaskInputRejected(val errors: List<TaskInputError>) : CreateTaskResult, EditTaskResult, ConvertSubtaskResult
 
+/**
+ * Another writer changed the same [units] as this edit; nothing was written. [mine] and [stored] are both sides in full,
+ * to show their values, and [storedRepeats] is whether the task repeats now. [rule] is set when no unit changed twice but
+ * the merged values cannot be saved together.
+ */
+data class TaskEditConflicts(
+    val units: List<UnitConflict>,
+    val mine: TaskBaseline,
+    val stored: TaskBaseline,
+    val storedRepeats: Boolean,
+    val rule: MergeRule? = null,
+) : EditTaskResult
+
 /** No task with [id] exists. Nothing was created. */
 data class TaskNotFound(val id: TaskId) : EditTaskResult, TaskChangeResult, DeleteTaskResult
 

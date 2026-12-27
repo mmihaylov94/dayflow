@@ -1,6 +1,6 @@
 # Dayflow v3 · Kordrun task prompts
 
-Status: V3-01 through V3-12 are implemented. V3-13 to V3-19 remain planned.
+Status: V3-01 through V3-13 are implemented. V3-14 to V3-19 remain planned.
 
 Run one block at a time with the user-level Kordrun plugin. The workflow starts from `origin/main`. Land the [specification](V3_SPEC.md) and this plan there first (V3-01), then review and merge each task's PR before starting any task that depends on it. Use `/kordrun:follow-up` for corrections to an existing task. Each prompt authorizes only its own V3 slice beyond the v2 baseline.
 

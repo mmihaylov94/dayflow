@@ -2,10 +2,11 @@ package app.dayflow.data
 
 import androidx.room.deferredTransaction
 import androidx.room.useReaderConnection
+import app.dayflow.goals.Goal
 import app.dayflow.goals.GoalDetail
 import app.dayflow.goals.GoalDraft
+import app.dayflow.goals.GoalEditConflicts
 import app.dayflow.goals.GoalId
-import app.dayflow.goals.GoalKind
 import app.dayflow.goals.GoalLinkChanged
 import app.dayflow.goals.GoalLinkGoalMissing
 import app.dayflow.goals.GoalLinkResult
@@ -18,7 +19,11 @@ import app.dayflow.goals.GoalSummary
 import app.dayflow.goals.GoalUnchanged
 import app.dayflow.goals.GoalValidation
 import app.dayflow.goals.GoalWriteResult
+import app.dayflow.goals.goalFrom
+import app.dayflow.goals.mergeGoalEdit
 import app.dayflow.goals.validateGoalDraft
+import app.dayflow.task.EditContext
+import app.dayflow.task.MergeOutcome
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInboxOrder
 import kotlin.time.Clock
@@ -87,21 +92,26 @@ class GoalRepository internal constructor(
         }
     }
 
-    override suspend fun editGoal(id: GoalId, draft: GoalDraft): GoalWriteResult {
+    override suspend fun editGoal(id: GoalId, draft: GoalDraft, edit: EditContext<Goal>?): GoalWriteResult {
         val valid = when (val result = validateGoalDraft(draft)) {
             is GoalValidation.Invalid -> return GoalRejected(result.errors)
             is GoalValidation.Valid -> result
         }
         return write {
             val stored = goalDao.findById(id.value) ?: return@write GoalNotFound(id)
-            val numeric = valid.kind == GoalKind.NUMERIC
+            val before = stored.toGoal()
+            val edited = when (val merge = edit?.let { mergeGoalEdit(it, valid, before) }) {
+                null -> goalFrom(before, valid)
+                is MergeOutcome.Merged -> merge.value
+                is MergeOutcome.Conflicts -> return@write GoalEditConflicts(merge.units, goalFrom(edit.baseline, valid), before)
+            }
             val changed = goalDao.update(
                 id = id.value,
-                name = valid.name,
-                kind = valid.kind.id,
-                target = valid.target.hundredths,
-                current = if (numeric) valid.current.hundredths else stored.currentHundredths,
-                unit = if (numeric) valid.unit else stored.unit,
+                name = edited.name,
+                kind = edited.kind.id,
+                target = edited.target.hundredths,
+                current = edited.current.hundredths,
+                unit = edited.unit,
                 updatedAt = clock.nowForStorage().toStorage(),
             )
             val goal = checkNotNull(goalDao.findById(id.value)).toGoal()

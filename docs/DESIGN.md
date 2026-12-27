@@ -177,11 +177,11 @@ The prototype covers v2 section 5 (Profile → Backup and restore, simulated pic
 
 Designed first in the prototype. The preview controls below the phone canvas switch between everyday and dev and between light and dark, and "Open a state" reaches every state listed here. The prototype holds the approved copy. These prompts appear only when something other than the open editor changed the data, so an installation that does not synchronize never shows them.
 
-- **Conflict prompt.** Save opens one sheet that lists every unit changed on both sides, with both values and the choices "Keep mine" and "Use the other device's". Nothing is preselected. Save stays disabled until each unit is answered. "Keep editing", Back or a tap outside closes the sheet and writes nothing. If the stored value changes again, the unit returns unanswered with the note "Changed again on the other device. Choose again." Editing a field after answering also clears its answer.
-- **Changes that do not fit together.** When only the combination of both sides breaks a rule (for example a repeat with no week), the prompt asks about both units and names the rule.
-- **Units.** Planned day and time are one choice, and so are the notes or subtasks as a whole, the repeat rule and a goal's type and target. Each changed subtask title and the subtask order are separate choices.
+- **Conflict prompt.** Save opens one scrolling dialog that lists every unit changed on both sides, with both values and the choices "Keep mine" and "Use the other device's". Nothing is preselected. Save stays disabled until each unit is answered. "Keep editing", Back or a tap outside closes it and writes nothing. If the stored value changes again, the unit returns unanswered with the note "Changed again on the other device. Choose again." Editing a field after answering also clears its answer.
+- **Changes that do not fit together.** When only the combination of both sides breaks a rule (a repeat with no week, a reminder too far from the day, or an end date before the first day), the prompt asks about the units involved and names the rule.
+- **Units.** Planned day and time are one choice, and so are the notes or subtasks as a whole, the repeat rule and a goal's type and target. Each changed subtask title and the subtask order are separate choices. Keeping your own repeat when the task repeats now asks to confirm "This and following" before saving.
 - **Deleted task.** "This task was deleted on another device" offers "Save as a new task", "Discard" and "Keep editing", both on Save and when a kept draft reopens at start. The new task has no repeat, and its subtasks start unchecked.
-- **Deleted goal, category, list or list item.** Its editor closes with a notice.
+- **Deleted goal, category, list or list item.** Its editor closes with a notice that it was deleted on another device. A category, list or list item without unsaved changes keeps the earlier "no longer exists" message.
 
 ### Accounts in the dev app (V3-14, D-197, D-199)
 

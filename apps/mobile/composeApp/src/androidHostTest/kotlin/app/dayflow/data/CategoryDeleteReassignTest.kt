@@ -411,9 +411,10 @@ class CategoryDeleteReassignTest {
 
     @Test
     fun aFailureInsideTheDeleteRollsEverythingBack() = runTest {
-        storeBaseline("""{"category_id":"fitness"}""")
         val tasks = populate()
         RoomEditorDraftStore(database).save(editDraft(tasks.getValue("weekly")))
+        // After the draft: its save replaces the baseline (V3-13).
+        storeBaseline("""{"category_id":"fitness"}""")
         RoomPlannerPreferences(database).setCategoryCollapsed(fitness, true)
         val before = dumpAll()
         val categoriesBefore = database.rawRows("SELECT * FROM categories ORDER BY id")

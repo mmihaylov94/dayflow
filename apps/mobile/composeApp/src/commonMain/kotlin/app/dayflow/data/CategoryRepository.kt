@@ -11,8 +11,13 @@ import app.dayflow.task.CategoryNameValidation
 import app.dayflow.task.CategoryUsage
 import app.dayflow.task.CategoryWriteResult
 import app.dayflow.task.DeleteCategoryResult
+import app.dayflow.task.EditContext
 import app.dayflow.task.Keyed
+import app.dayflow.task.MergeOutcome
 import app.dayflow.task.SortKeys
+import app.dayflow.task.categoryFrom
+import app.dayflow.task.categoryNameKey
+import app.dayflow.task.mergeCategoryEdit
 import app.dayflow.task.validateCategoryName
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
@@ -92,6 +97,7 @@ class CategoryRepository internal constructor(
         name: String,
         icon: CategoryIcon?,
         color: CategoryColor?,
+        edit: EditContext<Category>?,
     ): CategoryWriteResult {
         val valid = when (val result = validateCategoryName(name)) {
             CategoryNameValidation.Blank -> return CategoryWriteResult.NameBlank
@@ -99,17 +105,28 @@ class CategoryRepository internal constructor(
             is CategoryNameValidation.Valid -> result
         }
         return writeCatchingDuplicate(valid.name) {
-            val stored = dao.find(id.value) ?: return@writeCatchingDuplicate CategoryWriteResult.NotFound
-            val other = dao.findByNameKey(valid.key)
-            if (other != null && other.id != stored.id) {
+            val stored = readCategory(id.value) ?: return@writeCatchingDuplicate CategoryWriteResult.NotFound
+            val edited = if (edit == null) {
+                categoryFrom(stored, valid.name, icon, color)
+            } else {
+                val mine = categoryFrom(edit.baseline, valid.name, icon, color)
+                when (val merge = mergeCategoryEdit(edit, mine, stored)) {
+                    is MergeOutcome.Merged -> merge.value
+                    is MergeOutcome.Conflicts ->
+                        return@writeCatchingDuplicate CategoryWriteResult.Conflicts(merge.units, mine, stored)
+                }
+            }
+            val nameKey = categoryNameKey(edited.name)
+            val other = dao.findByNameKey(nameKey)
+            if (other != null && other.id != id.value) {
                 return@writeCatchingDuplicate CategoryWriteResult.NameDuplicate(other.name)
             }
             val changed = dao.updateCategory(
                 id = id.value,
-                name = valid.name,
-                nameKey = valid.key,
-                icon = icon?.key ?: stored.icon,
-                color = color?.key ?: stored.color,
+                name = edited.name,
+                nameKey = nameKey,
+                icon = edited.iconKey,
+                color = edited.colorKey,
                 updatedAt = clock.nowForStorage().toStorage(),
             )
             val after = checkNotNull(readCategory(id.value))

@@ -43,6 +43,9 @@ import kotlinx.datetime.LocalTime
  *
  * Schema v13: [EditorDraft.goalId] is stored as `goal_id`; a row written before v13 loads with no
  * goal. A goal deleted since the draft was written still loads; the editor shows no goal for it and Save stores none.
+ *
+ * Schema v16: [EditorDraft.baseline] is written and deleted with the draft in `editor_draft_baseline`. One that cannot be
+ * read, or that belongs to another task, loads as none.
  */
 class RoomEditorDraftStore internal constructor(
     private val database: DayflowDatabase,
@@ -55,7 +58,7 @@ class RoomEditorDraftStore internal constructor(
     override suspend fun load(): EditorDraft? = database.useReaderConnection { connection ->
         connection.deferredTransaction {
             val row = dao.findDraft() ?: return@deferredTransaction null
-            row.toDraftOrNull(dao.findItems(), dao.findRemovedItems())
+            row.toDraftOrNull(dao.findItems(), dao.findRemovedItems())?.withBaseline(dao.findBaseline())
         }
     }
 
@@ -63,7 +66,9 @@ class RoomEditorDraftStore internal constructor(
         writer.write {
             dao.deleteItems()
             dao.deleteRemovedItems()
+            dao.deleteBaseline()
             dao.replaceDraft(draft.toEntity())
+            draft.toBaselineEntity()?.let { dao.insertBaseline(it) }
             val items = draft.items.mapIndexed { position, item ->
                 EditorDraftItemEntity(item.id.value, position, item.title, item.sourceListId, item.sourceItemId)
             }
@@ -85,9 +90,7 @@ class RoomEditorDraftStore internal constructor(
 
     override suspend fun clear() = mutex.withLock {
         writer.write {
-            dao.deleteItems()
-            dao.deleteRemovedItems()
-            dao.deleteDraft()
+            dao.clearAll()
         }
         Unit
     }

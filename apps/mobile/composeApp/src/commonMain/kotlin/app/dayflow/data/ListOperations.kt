@@ -12,6 +12,7 @@ import app.dayflow.lists.ListSummary
 import app.dayflow.lists.ScheduleResult
 import app.dayflow.lists.validateListText
 import app.dayflow.task.CategoryId
+import app.dayflow.task.EditContext
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.TaskId
@@ -48,8 +49,11 @@ interface ListOperations {
     /** ListCreated | ListTextRejected. */
     suspend fun createList(name: String, kind: ListKind): ListResult
 
-    /** ListUpdated | ListUnchanged | ListTextRejected | ListNotFound. */
-    suspend fun renameList(id: ListId, name: String): ListResult
+    /**
+     * ListUpdated | ListUnchanged | ListTextRejected | ListNotFound, and with [edit] (the name the dialog opened with)
+     * ListEditConflicts when another writer renamed it meanwhile.
+     */
+    suspend fun renameList(id: ListId, name: String, edit: EditContext<String>? = null): ListResult
 
     /** ListDeleted | ListNotFound. Removes the list and its items; linked tasks are untouched. */
     suspend fun deleteList(id: ListId): ListResult
@@ -57,8 +61,11 @@ interface ListOperations {
     /** ItemAdded | ListTextRejected | ListNotFound. Appends an unlinked, unchecked item at the end. */
     suspend fun addItem(listId: ListId, title: String): ItemResult
 
-    /** ItemUpdated | ItemUnchanged | ListTextRejected | ItemNotFound. A linked task is untouched. */
-    suspend fun editItem(id: ListItemId, title: String): ItemResult
+    /**
+     * ItemUpdated | ItemUnchanged | ListTextRejected | ItemNotFound, and with [edit] (the title the dialog opened with)
+     * ListEditConflicts when another writer changed it meanwhile. A linked task is untouched.
+     */
+    suspend fun editItem(id: ListItemId, title: String, edit: EditContext<String>? = null): ItemResult
 
     /** ItemDeleted | ItemNotFound. Later items move up one position; a linked task is untouched. */
     suspend fun deleteItem(id: ListItemId): ItemResult

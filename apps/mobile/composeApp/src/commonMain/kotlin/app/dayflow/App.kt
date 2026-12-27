@@ -507,6 +507,11 @@ private fun PlannerRoot(
                 onOpenGoalChooser = viewModel::openGoalChooser,
                 onSelectGoal = viewModel::selectGoal,
                 onDismissGoalChooser = viewModel::dismissGoalChooser,
+                onAnswerConflict = viewModel::answerConflict,
+                onSaveWithAnswers = viewModel::saveWithAnswers,
+                onDismissConflict = viewModel::dismissConflict,
+                onSaveAsNewTask = viewModel::saveAsNewTask,
+                onDismissDeletedTask = viewModel::dismissDeletedTask,
             ),
         )
     } else if (detail != null) {
@@ -726,6 +731,9 @@ private fun PlannerRoot(
                 onSelectIcon = categoriesViewModel::selectIcon,
                 onSelectColor = categoriesViewModel::selectColor,
                 onSave = categoriesViewModel::save,
+                onAnswerConflict = categoriesViewModel::answerConflict,
+                onSaveWithAnswers = categoriesViewModel::saveWithAnswers,
+                onDismissConflict = categoriesViewModel::dismissConflict,
                 onSelectReplacement = categoriesViewModel::selectReplacement,
                 onConfirmDelete = categoriesViewModel::confirmDelete,
                 onDismissDialog = categoriesViewModel::dismissDialog,

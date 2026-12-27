@@ -18,6 +18,7 @@ import app.dayflow.lists.ItemsImported
 import app.dayflow.lists.ListCreated
 import app.dayflow.lists.ListDeleted
 import app.dayflow.lists.ListDetail
+import app.dayflow.lists.ListEditConflicts
 import app.dayflow.lists.ListId
 import app.dayflow.lists.ListItem
 import app.dayflow.lists.ListItemId
@@ -32,7 +33,11 @@ import app.dayflow.lists.ListUpdated
 import app.dayflow.lists.ScheduleResult
 import app.dayflow.lists.validateListText
 import app.dayflow.task.CategoryId
+import app.dayflow.task.EditContext
+import app.dayflow.task.EditUnit
 import app.dayflow.task.Keyed
+import app.dayflow.task.MergeOutcome
+import app.dayflow.task.mergeText
 import app.dayflow.task.searchKey
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.SortKeys
@@ -119,16 +124,21 @@ class ListRepository internal constructor(
         return ListCreated(entity.toItemList())
     }
 
-    override suspend fun renameList(id: ListId, name: String): ListResult {
+    override suspend fun renameList(id: ListId, name: String, edit: EditContext<String>?): ListResult {
         val text = when (val result = validateListText(name)) {
             is ListTextValidationResult.Invalid -> return ListTextRejected(result.error)
             is ListTextValidationResult.Valid -> result.text
         }
         return writeTransaction {
-            if (dao.findList(id.value) == null) {
+            val before = dao.findList(id.value)
+            val merge = if (before == null || edit == null) null else mergeText(EditUnit.NAME, edit, text, before.name)
+            if (before == null) {
                 ListNotFound(id)
+            } else if (merge is MergeOutcome.Conflicts) {
+                ListEditConflicts(merge.units)
             } else {
-                val changed = dao.updateListName(id.value, text, clock.nowForStorage().toStorage())
+                val name = (merge as? MergeOutcome.Merged)?.value ?: text
+                val changed = dao.updateListName(id.value, name, clock.nowForStorage().toStorage())
                 val stored = checkNotNull(dao.findList(id.value)).toItemList()
                 if (changed > 0) ListUpdated(stored) else ListUnchanged(stored)
             }
@@ -161,15 +171,20 @@ class ListRepository internal constructor(
         }
     }
 
-    override suspend fun editItem(id: ListItemId, title: String): ItemResult = writeTransaction {
+    override suspend fun editItem(id: ListItemId, title: String, edit: EditContext<String>?): ItemResult = writeTransaction {
         val row = dao.findItem(id.value)
         when (val result = validateListText(title)) {
             is ListTextValidationResult.Invalid -> ListTextRejected(result.error)
             is ListTextValidationResult.Valid -> if (row == null) {
                 ItemNotFound(id)
             } else {
-                val changed = dao.updateItemTitle(id.value, result.text, clock.nowForStorage().toStorage())
-                itemOutcome(id, changed)
+                when (val merge = edit?.let { mergeText(EditUnit.TITLE, it, result.text, row.item.title) }) {
+                    is MergeOutcome.Conflicts -> ListEditConflicts(merge.units)
+                    else -> {
+                        val text = (merge as? MergeOutcome.Merged)?.value ?: result.text
+                        itemOutcome(id, dao.updateItemTitle(id.value, text, clock.nowForStorage().toStorage()))
+                    }
+                }
             }
         }
     }

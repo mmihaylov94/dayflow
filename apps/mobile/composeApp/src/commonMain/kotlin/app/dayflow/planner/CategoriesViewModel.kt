@@ -15,7 +15,12 @@ import app.dayflow.task.CategoryNameValidation
 import app.dayflow.task.CategoryUsage
 import app.dayflow.task.CategoryWriteResult
 import app.dayflow.task.DeleteCategoryResult
+import app.dayflow.task.EditContext
+import app.dayflow.task.EditorConflict
+import app.dayflow.task.Keep
+import app.dayflow.task.UnitRef
 import app.dayflow.task.countCodePoints
+import app.dayflow.task.nextConflict
 import app.dayflow.task.validateCategoryName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -62,6 +67,10 @@ data class CategoryEditorState(
     val error: CategoryNameError? = null,
     val isSaving: Boolean = false,
     val confirmingDiscard: Boolean = false,
+    /** The category the editor opened with; null for Create. */
+    val baseline: Category? = null,
+    /** The question about units another device changed too; kept while closed, so its answers come back. */
+    val conflict: CategoryConflict? = null,
 ) {
     /** The icon the preview renders: [icon], or Label while none is selected. */
     val shownIcon: CategoryIcon get() = icon ?: CategoryIcon.DEFAULT
@@ -78,6 +87,9 @@ data class CategoryEditorState(
             icon != CategoryIcon.knownOrNull(initialIconKey) ||
             color != CategoryColor.knownOrNull(initialColorKey)
 }
+
+/** The category editor's conflict question with both sides, for showing their values. */
+data class CategoryConflict(val question: EditorConflict, val mine: Category, val stored: Category)
 
 /** The dialog open over Categories or over the category editor, if any. */
 sealed interface CategoryDialog {
@@ -200,12 +212,14 @@ class CategoriesViewModel(
                     val editorId = uiState.editor?.id
                     val editorGone = editorId != null && editorId != deleting && catalog.none { it.id == editorId }
                     if (dialogGone || editorGone) {
+                        // Only an editor with changes loses any.
+                        val losesChanges = editorGone && uiState.editor?.isChanged == true
                         uiState = uiState.copy(
                             dialog = if (dialogGone || (editorGone && dialog !is CategoryDialog.Delete)) null else dialog,
                             editor = if (editorGone) null else uiState.editor,
                         )
                         if (dialogGone) stopUsageWatch()
-                        post(PlannerText.CATEGORY_GONE_SHORT)
+                        post(if (losesChanges) ConflictText.goneWhileEditing(EditorKind.CATEGORY) else PlannerText.CATEGORY_GONE_SHORT)
                     }
                 }
             } catch (e: CancellationException) {
@@ -248,13 +262,14 @@ class CategoriesViewModel(
                 color = CategoryColor.knownOrNull(category.colorKey),
                 initialIconKey = category.iconKey,
                 initialColorKey = category.colorKey,
+                baseline = category,
             ),
         )
     }
 
     /** The open editor, when it takes input: not saving, no discard question and no delete dialog over it. */
     private fun editableEditor(): CategoryEditorState? =
-        uiState.editor?.takeIf { !it.isSaving && !it.confirmingDiscard && uiState.dialog == null }
+        uiState.editor?.takeIf { !it.isSaving && !it.confirmingDiscard && it.conflict?.question?.isOpen != true && uiState.dialog == null }
 
     /** Typing clears a Save-time error; the too-long error shows live ([liveError]). */
     fun updateName(name: String) {
@@ -318,6 +333,7 @@ class CategoriesViewModel(
         when {
             uiState.dialog != null -> dismissDialog()
             editor?.confirmingDiscard == true -> keepEditing()
+            editor?.conflict?.question?.isOpen == true -> dismissConflict()
             editor != null -> requestCloseEditor()
             else -> return false
         }
@@ -335,7 +351,28 @@ class CategoriesViewModel(
      * (AC-CS3, AC-CS4, AC3.2). An edit with no swatch picked passes no color, so the stored key stays (AC3.10); likewise
      * an edit with no icon picked passes no icon (repair R1 M1). A failure keeps every input in the editor (AC3.3).
      */
-    fun save() {
+    fun save() = save(confirmed = false)
+
+    /** An answer in the conflict question; nothing is written yet. */
+    fun answerConflict(ref: UnitRef, keep: Keep) = updateQuestion { it.answer(ref, keep) }
+
+    /** "Keep editing", Back or a tap outside the question: the editor again, nothing written. */
+    fun dismissConflict() = updateQuestion { it.copy(isOpen = false) }
+
+    /** The question's Save, once every unit is answered. */
+    fun saveWithAnswers() {
+        val question = uiState.editor?.conflict?.question ?: return
+        if (question.isOpen && question.isComplete) save(confirmed = true)
+    }
+
+    private inline fun updateQuestion(change: (EditorConflict) -> EditorConflict) {
+        val editor = uiState.editor ?: return
+        val conflict = editor.conflict ?: return
+        if (!editor.isSaving) uiState = uiState.copy(editor = editor.copy(conflict = conflict.copy(question = change(conflict.question))))
+    }
+
+    private fun save(confirmed: Boolean) {
+        updateQuestion { it.copy(isConfirmed = confirmed, isOpen = false) }
         val editor = editableEditor() ?: return
         when (validateCategoryName(editor.name)) {
             CategoryNameValidation.Blank -> {
@@ -354,7 +391,13 @@ class CategoriesViewModel(
                 if (editor.id == null) {
                     categories.createCategory(CategoryId.random(), editor.name, editor.shownIcon, editor.shownColor)
                 } else {
-                    categories.updateCategory(editor.id, editor.name, editor.icon, editor.color)
+                    categories.updateCategory(
+                        editor.id,
+                        editor.name,
+                        editor.icon,
+                        editor.color,
+                        editor.baseline?.let { EditContext(it, editor.conflict?.question?.resolutions.orEmpty()) },
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -382,8 +425,14 @@ class CategoriesViewModel(
                 is CategoryWriteResult.NameDuplicate -> fail(CategoryNameError.Duplicate(result.existingName))
                 CategoryWriteResult.NotFound -> {
                     uiState = uiState.copy(editor = null)
-                    post(PlannerText.CATEGORY_GONE_SHORT)
+                    post(if (editor.isChanged) ConflictText.goneWhileEditing(EditorKind.CATEGORY) else PlannerText.CATEGORY_GONE_SHORT)
                 }
+                is CategoryWriteResult.Conflicts -> uiState = uiState.copy(
+                    editor = editor.copy(
+                        isSaving = false,
+                        conflict = CategoryConflict(nextConflict(editor.conflict?.question, result.units), result.mine, result.stored),
+                    ),
+                )
             }
         }
     }

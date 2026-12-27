@@ -62,6 +62,8 @@ import app.dayflow.task.Category
 import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
+import app.dayflow.task.Keep
+import app.dayflow.task.UnitRef
 import app.dayflow.theme.CategoryGlyph
 import app.dayflow.theme.isDayflowDark
 import kotlinx.coroutines.launch
@@ -133,6 +135,9 @@ fun CategoriesScreen(
     onKeepEditing: () -> Unit = {},
     onDeleteEdited: () -> Unit = {},
     onEditorBack: () -> Unit = onRequestClose,
+    onAnswerConflict: (UnitRef, Keep) -> Unit = { _, _ -> },
+    onSaveWithAnswers: () -> Unit = {},
+    onDismissConflict: () -> Unit = {},
 ) {
     state.message?.let { message ->
         LaunchedEffect(message.id) {
@@ -156,6 +161,16 @@ fun CategoriesScreen(
             onDelete = onDeleteEdited,
         )
         if (editor.confirmingDiscard) CategoryDiscardDialog(onDiscard = onConfirmDiscard, onKeepEditing = onKeepEditing)
+        editor.conflict?.takeIf { it.question.isOpen }?.let { conflict ->
+            EditorConflictPrompt(
+                kind = EditorKind.CATEGORY,
+                conflict = conflict.question,
+                rows = categoryConflictRows(conflict),
+                onAnswer = onAnswerConflict,
+                onSave = onSaveWithAnswers,
+                onDismiss = onDismissConflict,
+            )
+        }
     } else ListScreen(
         title = PlannerText.CATEGORIES,
         snackbarHostState = snackbarHostState,

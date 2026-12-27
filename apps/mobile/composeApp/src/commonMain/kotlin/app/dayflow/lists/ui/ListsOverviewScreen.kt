@@ -35,12 +35,15 @@ import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
 import app.dayflow.lists.ListId
 import app.dayflow.lists.ListSummary
+import app.dayflow.planner.EditorConflictPrompt
+import app.dayflow.planner.EditorKind
 import app.dayflow.planner.FailedBody
 import app.dayflow.planner.ListMaxContentWidth
 import app.dayflow.planner.ListScreen
 import app.dayflow.planner.LoadingBody
 import app.dayflow.planner.PlannerIcons
 import app.dayflow.planner.PlannerText
+import app.dayflow.planner.textConflictRows
 import app.dayflow.task.TaskId
 
 /** Bottom list padding, so the floating New list button never covers the last row. */
@@ -127,7 +130,20 @@ fun ListsDestination(
             onDismiss = viewModel::dismissNewList,
         )
     }
-    state.rename?.let {
+    val question = state.rename?.conflict ?: state.itemEdit?.conflict
+    if (question != null && question.isOpen) {
+        val kind = if (state.rename != null) EditorKind.LIST else EditorKind.LIST_ITEM
+        EditorConflictPrompt(
+            kind = kind,
+            conflict = question,
+            rows = textConflictRows(kind, question),
+            onAnswer = viewModel::answerConflict,
+            onSave = viewModel::saveWithAnswers,
+            onDismiss = viewModel::dismissConflict,
+        )
+    }
+    // The question replaces its dialog, which comes back with "Keep editing".
+    state.rename?.takeUnless { it.conflict?.isOpen == true }?.let {
         RenameListDialogView(
             dialog = it,
             onNameChange = viewModel::updateRenameName,
@@ -138,7 +154,7 @@ fun ListsDestination(
     state.deleteListConfirm?.let {
         DeleteListDialog(it, onConfirm = viewModel::confirmDeleteList, onDismiss = viewModel::dismissDeleteList)
     }
-    state.itemEdit?.let {
+    state.itemEdit?.takeUnless { it.conflict?.isOpen == true }?.let {
         EditItemDialog(
             dialog = it,
             onTitleChange = viewModel::updateItemEditTitle,

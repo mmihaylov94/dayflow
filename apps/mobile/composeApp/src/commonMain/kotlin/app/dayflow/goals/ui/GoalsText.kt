@@ -5,6 +5,8 @@ import app.dayflow.goals.GoalInputError
 import app.dayflow.goals.GoalKind
 import app.dayflow.goals.GoalProgress
 import app.dayflow.goals.GoalSummary
+import app.dayflow.planner.ConflictText
+import app.dayflow.planner.EditorKind
 
 /**
  * The Goals screen's English copy (V2 section 4, from the prototype). All of it is an agent default pending owner review
@@ -127,6 +129,7 @@ object GoalsText {
     fun messageText(message: GoalsMessage): String = when (message) {
         is GoalsMessage.WriteFailed -> writeFailed(message.write)
         is GoalsMessage.GoalDeleted -> GOAL_DELETED
+        is GoalsMessage.EditedGoalGone -> ConflictText.goneWhileEditing(EditorKind.GOAL)
         is GoalsMessage.LinkTargetMissing -> LINK_TARGET_MISSING
         is GoalsMessage.LinkFailedElsewhere -> linkFailedTo(message.title, message.goalName)
     }

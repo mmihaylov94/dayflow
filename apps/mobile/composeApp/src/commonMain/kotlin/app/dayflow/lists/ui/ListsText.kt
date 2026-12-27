@@ -4,6 +4,7 @@ import app.dayflow.lists.LinkedTask
 import app.dayflow.lists.ListKind
 import app.dayflow.lists.ListSummary
 import app.dayflow.lists.ListTextError
+import app.dayflow.planner.ConflictText
 import app.dayflow.planner.PlannerText
 import app.dayflow.planner.WeekRangeFormat
 
@@ -142,13 +143,14 @@ object ListsText {
         is ListsMessage.Scheduled -> "Scheduled in ${ranges.format(message.week)}"
         is ListsMessage.Imported -> importedText(message)
         is ListsMessage.ItemMissing -> ITEM_MISSING
+        is ListsMessage.EditedGone -> ConflictText.goneWhileEditing(message.kind)
         is ListsMessage.ListMissing -> LIST_MISSING
     }
 
     fun messageAction(message: ListsMessage): String? = when (message) {
         is ListsMessage.WriteFailed -> PlannerText.RETRY
         is ListsMessage.Scheduled -> PlannerText.SHOW
-        is ListsMessage.Imported, is ListsMessage.ItemMissing, is ListsMessage.ListMissing -> null
+        is ListsMessage.Imported, is ListsMessage.ItemMissing, is ListsMessage.ListMissing, is ListsMessage.EditedGone -> null
     }
 
     /**

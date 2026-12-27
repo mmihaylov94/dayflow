@@ -24,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
     CategoryRepositoryTest::class,
     DataEpochWriteCheckTest::class,
     EditorDraftUnknownCategoryTest::class,
+    EditorMergeRepositoryTest::class,
     GoalEditOrderTest::class,
     GoalRepositoryTest::class,
     GoalSeriesLinkTest::class,

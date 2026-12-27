@@ -20,6 +20,7 @@ import app.dayflow.lists.ItemUnchanged
 import app.dayflow.lists.ItemUpdated
 import app.dayflow.lists.ItemsImported
 import app.dayflow.lists.ListCreated
+import app.dayflow.lists.ListEditConflicts
 import app.dayflow.lists.ListId
 import app.dayflow.lists.ListItem
 import app.dayflow.lists.ListKind
@@ -32,10 +33,16 @@ import app.dayflow.lists.ListUnchanged
 import app.dayflow.lists.ListUpdated
 import app.dayflow.lists.ScheduleResult
 import app.dayflow.lists.validateListText
+import app.dayflow.planner.EditorKind
 import app.dayflow.task.CategoryId
+import app.dayflow.task.EditContext
+import app.dayflow.task.EditorConflict
+import app.dayflow.task.Keep
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
+import app.dayflow.task.UnitRef
 import app.dayflow.task.WeekStart
+import app.dayflow.task.nextConflict
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -274,7 +281,32 @@ class ListsViewModel(
     }
 
     /** "Save" in the rename dialog; a missing list closes it with "This list no longer exists." */
-    fun saveRename() {
+    fun saveRename() = saveRename(confirmed = false)
+
+    /** The rename or item dialog's answer in its conflict question; nothing is written yet. */
+    fun answerConflict(ref: UnitRef, keep: Keep) = updateQuestion { it.answer(ref, keep) }
+
+    /** "Keep editing", Back or a tap outside the question: the dialog again, nothing written. */
+    fun dismissConflict() = updateQuestion { it.copy(isOpen = false) }
+
+    /** The question's Save, once it is answered. */
+    fun saveWithAnswers() {
+        val question = uiState.rename?.conflict ?: uiState.itemEdit?.conflict ?: return
+        if (!question.isOpen || !question.isComplete) return
+        if (uiState.rename != null) saveRename(confirmed = true) else saveItemEdit(confirmed = true)
+    }
+
+    private inline fun updateQuestion(change: (EditorConflict) -> EditorConflict) {
+        val rename = uiState.rename
+        val edit = uiState.itemEdit
+        when {
+            rename != null -> if (!rename.isSaving) uiState = uiState.copy(rename = rename.copy(conflict = rename.conflict?.let(change)))
+            edit != null -> if (!edit.isSaving) uiState = uiState.copy(itemEdit = edit.copy(conflict = edit.conflict?.let(change)))
+        }
+    }
+
+    private fun saveRename(confirmed: Boolean) {
+        updateQuestion { it.copy(isConfirmed = confirmed, isOpen = false) }
         val dialog = uiState.rename ?: return
         if (dialog.isSaving) return
         val problem = localProblem(dialog.name)
@@ -285,7 +317,7 @@ class ListsViewModel(
         uiState = uiState.copy(rename = dialog.copy(isSaving = true, problem = null))
         launchWrite {
             val result: ListResult = try {
-                lists.renameList(dialog.listId, dialog.name)
+                lists.renameList(dialog.listId, dialog.name, EditContext(dialog.baseline, dialog.conflict?.resolutions.orEmpty()))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -299,7 +331,12 @@ class ListsViewModel(
                 }
                 is ListNotFound -> {
                     closeRename(dialog)
-                    postMessage { ListsMessage.ListMissing(it) }
+                    postMessage {
+                        if (dialog.name == dialog.baseline) ListsMessage.ListMissing(it) else ListsMessage.EditedGone(it, EditorKind.LIST)
+                    }
+                }
+                is ListEditConflicts -> updateRename(dialog) {
+                    it.copy(isSaving = false, conflict = nextConflict(it.conflict, result.units))
                 }
                 else -> updateRename(dialog) { it.copy(isSaving = false, problem = EntryProblem.Failed) }
             }
@@ -416,7 +453,10 @@ class ListsViewModel(
     }
 
     /** "Save" in the item dialog; a missing item closes it with "This item no longer exists." */
-    fun saveItemEdit() {
+    fun saveItemEdit() = saveItemEdit(confirmed = false)
+
+    private fun saveItemEdit(confirmed: Boolean) {
+        updateQuestion { it.copy(isConfirmed = confirmed, isOpen = false) }
         val dialog = uiState.itemEdit ?: return
         if (dialog.isSaving) return
         val problem = localProblem(dialog.title)
@@ -427,7 +467,7 @@ class ListsViewModel(
         uiState = uiState.copy(itemEdit = dialog.copy(isSaving = true, problem = null))
         launchWrite {
             val result: ItemResult = try {
-                lists.editItem(dialog.itemId, dialog.title)
+                lists.editItem(dialog.itemId, dialog.title, EditContext(dialog.baseline, dialog.conflict?.resolutions.orEmpty()))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -441,7 +481,12 @@ class ListsViewModel(
                 }
                 is ItemNotFound -> {
                     closeItemEdit(dialog)
-                    postMessage { ListsMessage.ItemMissing(it) }
+                    postMessage {
+                        if (dialog.title == dialog.baseline) ListsMessage.ItemMissing(it) else ListsMessage.EditedGone(it, EditorKind.LIST_ITEM)
+                    }
+                }
+                is ListEditConflicts -> updateItemEdit(dialog) {
+                    it.copy(isSaving = false, conflict = nextConflict(it.conflict, result.units))
                 }
                 else -> updateItemEdit(dialog) { it.copy(isSaving = false, problem = EntryProblem.Failed) }
             }
@@ -629,7 +674,8 @@ class ListsViewModel(
                         subtaskChoice = ListSubtaskChoicePrompt(write.itemId, result.item.title, result.open, result.total),
                     )
                 }
-            is ItemAdded, is ItemUpdated, is ItemUnchanged, is ItemDeleted, is ListTextRejected -> Unit
+            is ItemAdded, is ItemUpdated, is ItemUnchanged, is ItemDeleted, is ListTextRejected,
+            is ListEditConflicts -> Unit
         }
     }
 

@@ -11,10 +11,12 @@ import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeleteChecklistItemResult
 import app.dayflow.task.DeleteTaskResult
 import app.dayflow.task.DeletedSubtask
+import app.dayflow.task.EditContext
 import app.dayflow.task.EditTaskResult
 import app.dayflow.task.MoveTasksResult
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
+import app.dayflow.task.TaskBaseline
 import app.dayflow.task.TaskChangeResult
 import app.dayflow.task.TaskChecklist
 import app.dayflow.task.TaskCompletedOrder
@@ -105,12 +107,18 @@ interface TaskOperations {
      * [scope] applies only when the stored task [Task.isRecurring]; otherwise it is ignored. [today] is the caller's
      * local date, used by the series-start rule when the edit adds or restarts a repeat (plan revision 003 section A;
      * implementations may ignore it until that rule lands).
+     *
+     * [edit] is what the editor opened with, and the answers given so far. The draft is then merged with the task as
+     * stored now, in the same transaction as the write: only the units the user changed are saved, each whole
+     * ([app.dayflow.task.mergeTaskEdit]), and [app.dayflow.task.TaskEditConflicts] asks about the rest with nothing written. Without
+     * it the draft replaces the stored values.
      */
     suspend fun editTask(
         id: TaskId,
         draft: TaskDraft,
         scope: ChangeScope = ChangeScope.THIS_OCCURRENCE,
         today: LocalDate,
+        edit: EditContext<TaskBaseline>? = null,
     ): EditTaskResult
 
     /**

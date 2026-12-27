@@ -65,6 +65,9 @@ class FakeEditorDraftStore(initial: EditorDraft? = null) : EditorDraftStore {
         stored = draft.copy(
             category = if (draft.category == from) to else draft.category,
             initialCategory = if (draft.initialCategory == from) to else draft.initialCategory,
+            baseline = draft.baseline?.let {
+                if (it.fields.categoryId == from) it.copy(fields = it.fields.copy(categoryId = to)) else it
+            },
         )
     }
 

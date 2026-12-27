@@ -8,6 +8,7 @@ import app.dayflow.task.ConversionSource
 import app.dayflow.task.RemovedSubtask
 import app.dayflow.task.RepeatEndKind
 import app.dayflow.task.RepeatRule
+import app.dayflow.task.TaskBaseline
 import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskPriority
@@ -106,6 +107,9 @@ enum class EditorDraftTab(val id: String) {
  *   Save converts that item ([TaskOperations.convertSubtaskToTask]). Null for every other draft.
  * - [goalId] (schema v13) is the goal chosen in the editor (V2 section 4), or null for none and for every draft written
  *   before v13.
+ * - [baseline] (schema v16) is what the edited task held when its editor opened, so a restored editor still knows which
+ *   units the user changed. Null for a new task and for a draft written before it was kept; the current task then stands
+ *   in for it.
  */
 data class EditorDraft(
     val targetTaskId: TaskId?,
@@ -138,6 +142,7 @@ data class EditorDraft(
     val repeatCount: Long? = null,
     val conversion: ConversionSource? = null,
     val goalId: GoalId? = null,
+    val baseline: TaskBaseline? = null,
 ) {
     init {
         require(conversion == null || newTaskId != null) { "Only a new-task draft converts a subtask" }
