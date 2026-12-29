@@ -1,5 +1,10 @@
 package app.dayflow.acceptance
 
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -28,18 +33,28 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.dayflow.planner.CategoryColorKey
+import app.dayflow.planner.LocalTaskDateFormat
+import app.dayflow.planner.LocalWeekRangeFormat
 import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
 import app.dayflow.planner.PriorityGlyphKey
+import app.dayflow.planner.TaskDetailScreen
+import app.dayflow.planner.TaskDetailState
 import app.dayflow.task.CategoryColor
 import app.dayflow.task.ChecklistItemId
+import app.dayflow.task.DeletedSubtask
+import app.dayflow.task.TaskChecklist
+import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskPriority
+import app.dayflow.testing.EnglishTaskDateFormat
+import app.dayflow.testing.EnglishWeekRangeFormat
 import app.dayflow.testing.FakeCategoryOperations
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestCategories
 import app.dayflow.testing.testChecklistItem
 import app.dayflow.testing.testTask
+import app.dayflow.theme.DayflowTheme
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.Rule
@@ -221,6 +236,67 @@ class TaskDetailSemanticsAcceptanceTest {
                 rule.onNodeWithContentDescription(PlannerText.BACK).performClick()
                 rule.waitForIdle()
             }
+    }
+
+    /**
+     * While changes are captured, a restored subtask gets a new ID ([DeletedSubtask.restoredId]); its Undo is still
+     * announced, with the row it came back to. The page is composed on its own because the fake restores the old ID.
+     */
+    @Test
+    fun undoAnnouncesASubtaskThatComesBackUnderANewId() = assertUndoIsAnnounced(restoredId = ChecklistItemId("new"))
+
+    @Test
+    fun undoAnnouncesASubtaskThatComesBackUnderItsOwnId() = assertUndoIsAnnounced(restoredId = ChecklistItemId("x2"))
+
+    private fun assertUndoIsAnnounced(restoredId: ChecklistItemId) {
+        val passport = testChecklistItem("x1", "Passport")
+        val charger = testChecklistItem("x2", "Charger", position = 1)
+        val deleted = DeletedSubtask(packId, charger, parentCompletedAt = null, restoredId = restoredId)
+        var detail by mutableStateOf(
+            TaskDetailState(
+                taskId = packId,
+                task = testTask("pack", title = "Pack bag", weekStart = week, contentMode = TaskContentMode.CHECKLIST),
+                checklist = TaskChecklist(packId, listOf(passport)),
+                deletedSubtask = deleted,
+            ),
+        )
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalWeekRangeFormat provides EnglishWeekRangeFormat,
+                LocalTaskDateFormat provides EnglishTaskDateFormat,
+            ) {
+                DayflowTheme {
+                    TaskDetailScreen(
+                        detail = detail,
+                        today = week.date,
+                        categories = TestCategories.all,
+                        snackbarHostState = SnackbarHostState(),
+                        backHandler = { _, _ -> },
+                        onBack = {},
+                        onEdit = {},
+                        onTick = { _, _ -> },
+                        onTickAnnounced = {},
+                        onRetryChecklist = {},
+                        onCloneSubtask = {},
+                        onConvertSubtask = {},
+                        onDeleteSubtask = {},
+                        onUndoSubtaskDelete = { detail = detail.copy(pendingSubtaskActions = setOf(charger.id)) },
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText(PlannerText.UNDO).performClick()
+        rule.waitForIdle()
+
+        // As the ViewModel does: the bar hides, the action ends, and the checklist lists the item under its new ID.
+        rule.runOnIdle { detail = detail.copy(deletedSubtask = null, pendingSubtaskActions = emptySet()) }
+        rule.runOnIdle {
+            detail = detail.copy(checklist = TaskChecklist(packId, listOf(passport, charger.copy(id = restoredId))))
+        }
+        rule.waitForIdle()
+
+        rule.onNodeWithContentDescription(PlannerText.subtaskRestored("Charger", 2)).assertExists()
     }
 
     /** Post-v2 smoke fixes AC3.4: the details page draws the task's category icon in the category's color. */

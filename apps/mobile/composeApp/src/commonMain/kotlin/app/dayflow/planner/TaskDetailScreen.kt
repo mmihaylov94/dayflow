@@ -135,12 +135,13 @@ fun TaskDetailScreen(
     val items = detail.items
     LaunchedEffect(restoring, items) {
         val pending = restoring ?: return@LaunchedEffect
-        val index = items.indexOfFirst { it.id == pending.item.id }
+        // The restored item may have a new ID; the pending action is still kept under the deleted one.
+        val index = items.indexOfFirst { it.id == pending.restoredId }
         if (index >= 0) {
-            restoring = null
             announcement = null
             withFrameNanos { }
             announcement = PlannerText.subtaskRestored(pending.item.title, index + 1)
+            restoring = null // Last: it is this effect's key, so clearing it earlier would cancel the announcement.
         } else if (detail.deletedSubtask == null && pending.item.id !in detail.pendingSubtaskActions) {
             restoring = null // The restore did not happen (the task is gone); its failure has its own message.
         }
