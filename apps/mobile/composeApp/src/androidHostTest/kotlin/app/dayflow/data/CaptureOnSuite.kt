@@ -85,6 +85,13 @@ class CaptureOnSuite {
     }
 }
 
+/**
+ * Turns capture off again, also in the suite: a local restore is refused while it is on (`AccountRestoreGuardTest`), so a
+ * test that restores a backup needs a database without an account.
+ */
+internal suspend fun DayflowDatabase.disableCapture() =
+    exec("UPDATE sync_state SET capture_enabled = 0, binding_state = 'none' WHERE id = 1")
+
 /** That the suite really captures, that a run outside it does not, and that the suite misses no repository test. */
 @RunWith(RobolectricTestRunner::class)
 class CaptureModeTest {
@@ -108,7 +115,9 @@ class CaptureModeTest {
         // Not repository behavior: files of older schemas, the account binding (which needs capture off and nothing bound),
         // and the tests of schema 16 that turn capture on themselves.
         val others = tests.filter { "Migration" in it }.toSet() + setOf(
-            "CaptureOffParityTest", "CategorySeedTest", "GeneratedIdsTest", "MovedSubtaskReproTest", "RoomAccountBindingTest", "SyncCaptureTest", "SyncStatementsTest", "WriteGroupsTest",
+            "CaptureOffParityTest", "CategorySeedTest", "GeneratedIdsTest", "MovedSubtaskReproTest", "RoomAccountBindingTest",
+            "SeriesChainIntentTest", "SubtaskIdentityTest", "SyncCaptureTest", "SyncStatementsTest",
+            "TaskTransactionBudgetTest", "TransactionBudgetTest", "WriteGroupsTest",
             "WriteHelperGateTest",
         )
         assertEquals(tests.toSet() - others, listed - "CaptureModeTest")

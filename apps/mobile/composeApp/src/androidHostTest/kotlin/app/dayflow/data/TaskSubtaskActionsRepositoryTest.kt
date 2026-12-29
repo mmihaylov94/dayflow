@@ -184,13 +184,13 @@ class TaskSubtaskActionsRepositoryTest {
         val shared = tables()
         assertNotNull(series.occurrence)
 
-        // Clone, Delete, Undo, then Convert.
+        // Clone, Delete the copy, Undo, then Convert what came back.
         val copy = assertIs<ChecklistItemUpdated>(repository.cloneChecklistItem(target.items()[0].id, ChecklistItemId.random())).item
-        val deleted = assertIs<ChecklistItemDeleted>(repository.deleteChecklistItem(target.items()[1].id)).deleted
+        val deleted = assertIs<ChecklistItemDeleted>(repository.deleteChecklistItem(copy.id)).deleted
         assertIs<ChecklistItemUpdated>(repository.restoreChecklistItem(deleted))
         val converted = assertIs<SubtaskConverted>(
             repository.convertSubtaskToTask(
-                ConversionSource(copy.id, target.id),
+                ConversionSource(deleted.restoredId, target.id),
                 harness.draft(title = "Extra bread", due = "2026-12-12"),
                 harness.clock.today(),
                 TaskId.random(),

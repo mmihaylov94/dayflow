@@ -49,8 +49,9 @@ data class CollapsedCategoryEntity(
 )
 
 /**
- * Schema v12 row of the `app_preferences` table: one planner preference stored as text by [key]. Today only
- * [PREFERENCE_SHOW_COMPLETED] (`true` or `false`); no row means its default.
+ * Schema v12 row of the `app_preferences` table: one value stored as text by [key]. The only planner preference is
+ * [PREFERENCE_SHOW_COMPLETED] (`true` or `false`); no row means its default. The table also holds device-local bookkeeping
+ * under other keys, such as the restore marker and the synchronization runtime state.
  */
 @Entity(tableName = "app_preferences")
 data class AppPreferenceEntity(

@@ -32,6 +32,7 @@ import app.dayflow.lists.ListUnchanged
 import app.dayflow.lists.ListUpdated
 import app.dayflow.lists.ScheduleResult
 import app.dayflow.lists.validateListText
+import app.dayflow.sync.SyncEntity
 import app.dayflow.task.CategoryId
 import app.dayflow.task.EditContext
 import app.dayflow.task.EditUnit
@@ -52,7 +53,9 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 /**
  * The only entry point to stored lists and items. Screens use it through [ListOperations] and never query database
@@ -68,11 +71,13 @@ import kotlinx.serialization.json.put
  *   for open subtasks (D-91).
  * - The trip tables kept from schema v5 are never read or written (C-2), not even by [deleteList], so a retained trip
  *   row of a deleted list stays as an orphan.
+ * - An import, or a move between equal sort keys, that changes more rows than [TransactionBudget] allows is one `edit` group.
  */
 class ListRepository internal constructor(
     private val database: DayflowDatabase,
     private val clock: Clock,
     epoch: DataEpochCounter = DataEpochCounter(),
+    private val budget: TransactionBudget = TransactionBudget(),
     private val newId: () -> String = { Uuid.random().toString() },
 ) : ListOperations {
     private val writer = PlannerWriter(database, epoch)
@@ -211,8 +216,12 @@ class ListRepository internal constructor(
                 ItemUnchanged(row.toListItem(from))
             } else {
                 val now = clock.nowForStorage().toStorage()
-                SortKeys.move(items.map { Keyed(it.id, it.sortKey) }, from, toIndex)
-                    .forEach { (item, key) -> dao.updateItemSortKey(item, key, now) }
+                val keys = SortKeys.move(items.map { Keyed(it.id, it.sortKey) }, from, toIndex)
+                budget.groupIfOver(this, WireChanges().add(SyncEntity.LIST_ITEM, keys.keys), "reorder") {
+                    put("itemId", id.value)
+                    put("toIndex", toIndex)
+                }
+                keys.forEach { (item, key) -> dao.updateItemSortKey(item, key, now) }
                 ItemUpdated(readItem(id.value))
             }
         }
@@ -317,21 +326,25 @@ class ListRepository internal constructor(
             val seen = mutableSetOf<String>()
             var alreadyOnList = 0
             var repeated = 0
-            val toAdd = mutableListOf<String>()
+            val toAdd = mutableListOf<Task>()
             found.forEach { task ->
                 val title = task.title.trim()
                 when {
                     title in existing -> alreadyOnList++
                     !seen.add(title) -> repeated++
-                    else -> toAdd += title
+                    else -> toAdd += task
                 }
             }
             val now = clock.nowForStorage().toStorage()
             var last = dao.lastItemKey(list.id)
-            val entities = toAdd.map { title ->
+            val entities = toAdd.map { task ->
                 val key = SortKeys.between(last, null)
                 last = key
-                newItem(list.id, title, key, now)
+                newItem(list.id, task.title.trim(), key, now)
+            }
+            budget.groupIfOver(this, WireChanges().add(SyncEntity.LIST_ITEM, entities.map { it.id }), "items_import") {
+                put("listId", list.id)
+                if (toAdd.size <= MAX_INTENT_TASKS) putJsonArray("taskIds") { toAdd.forEach { add(it.id.value) } }
             }
             if (entities.isNotEmpty()) dao.insertItems(entities)
             val addedIds = entities.mapTo(mutableSetOf()) { it.id }
@@ -379,5 +392,11 @@ class ListRepository internal constructor(
     private companion object {
         /** Every table a [ListDetail] reads, including `tasks` for linked items. */
         val DETAIL_TABLES = arrayOf("lists", "list_items", "tasks")
+
+        /**
+         * The most task IDs an import's intent names, so it stays below the server's 64 KiB with IDs of 64 characters. A
+         * larger import names only its list; its items keep their titles in their row images.
+         */
+        const val MAX_INTENT_TASKS = 900
     }
 }

@@ -167,6 +167,26 @@ abstract class DayflowDatabase : RoomDatabase() {
     abstract fun backupDao(): BackupDao
 
     abstract fun syncDao(): SyncDao
+
+    // One DAO per area of synchronization.
+
+    abstract fun syncStateDao(): SyncStateDao
+
+    abstract fun outboxDao(): OutboxDao
+
+    abstract fun pushResultDao(): PushResultDao
+
+    abstract fun serverRowDao(): ServerRowDao
+
+    abstract fun conflictDao(): ConflictDao
+
+    abstract fun stageDao(): StageDao
+
+    abstract fun bootstrapDao(): BootstrapDao
+
+    abstract fun bindingDao(): BindingDao
+
+    abstract fun wipeDao(): WipeDao
 }
 
 /**

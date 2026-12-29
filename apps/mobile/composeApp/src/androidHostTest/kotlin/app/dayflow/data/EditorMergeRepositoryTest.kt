@@ -445,6 +445,13 @@ class EditorMergeRepositoryTest {
         val after = assertNotNull(drafts.load())
         assertEquals(before.movedItems to before.repeatAnswer, after.movedItems to after.repeatAnswer)
 
+        // The conflict the editor was opened for is in the same row, next to the baseline, and outlives an unreadable one.
+        val opened = after.copy(conflict = DraftConflict("entry-1", "Set the time."))
+        drafts.save(opened)
+        assertEquals(opened, drafts.load())
+        harness.database.rawExecute("UPDATE editor_draft_baseline SET field_values = replace(field_values, '\"title\"', '\"other\"')")
+        assertEquals(opened.copy(baseline = null, movedItems = emptyList(), repeatAnswer = null), drafts.load())
+        drafts.save(after)
         // They refer to the baseline: without one, or with one that cannot be read, there is neither.
         harness.database.rawExecute("UPDATE editor_draft_baseline SET field_values = replace(field_values, '\"moved_items\":[', '\"moved_items\":[{},')")
         assertEquals(after.copy(baseline = null, movedItems = emptyList(), repeatAnswer = null), drafts.load())

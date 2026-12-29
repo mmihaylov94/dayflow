@@ -36,6 +36,19 @@ interface SyncDao {
     suspend fun hasCapturedEntries(): Boolean
 
     /**
+     * The pieces of the chain that series [seriesId] belongs to, each with the newest revision whose content this device has
+     * seen; null for a piece the server has not confirmed yet.
+     */
+    @Query(
+        """
+        SELECT s.chain_id, s.id, r.known_revision FROM task_series AS s
+        LEFT JOIN sync_row_state AS r ON r.entity = 'task_series' AND r.id = s.id
+        WHERE s.chain_id = (SELECT chain_id FROM task_series WHERE id = :seriesId) ORDER BY s.id
+        """,
+    )
+    suspend fun findSeenChain(seriesId: String): List<SyncChainPieceRow>
+
+    /**
      * Whether generation must skip occurrence [id] of [seriesId] on [date] (P-77): the row exists, another row holds the
      * slot, the server deleted that occurrence, or its delete is still waiting to be sent.
      */
@@ -49,7 +62,10 @@ interface SyncDao {
     )
     suspend fun isOccurrenceTaken(id: String, seriesId: String, date: String): Boolean
 
-    /** The [ids] that generation must not give a subtask, for the same reasons. At most 300: SQLite 3.18 binds 999 values. */
+    /**
+     * The [ids] that a new subtask must not get, for the same reasons: the server refuses to create a deleted ID again. At
+     * most 300: SQLite 3.18 binds 999 values.
+     */
     @Query(
         """
         SELECT id FROM task_checklist_items WHERE id IN (:ids)
@@ -73,6 +89,13 @@ interface SyncDao {
     @Query("UPDATE sync_state SET installation_id = :installationId WHERE id = 1 AND binding_state = 'none'")
     suspend fun recordInstallation(installationId: String): Int
 }
+
+/** Series [id] as a piece of chain [chainId]. */
+data class SyncChainPieceRow(
+    @ColumnInfo(name = "chain_id") val chainId: String,
+    val id: String,
+    @ColumnInfo(name = "known_revision") val knownRevision: Long?,
+)
 
 /** The account columns of `sync_state`. */
 data class SyncBindingRow(

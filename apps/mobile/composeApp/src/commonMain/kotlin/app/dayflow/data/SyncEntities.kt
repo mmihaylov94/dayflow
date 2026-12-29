@@ -169,6 +169,7 @@ data class SyncReplaceJournalEntity(
 /**
  * `editor_draft_baseline`: the stored values an edit draft of [targetTaskId] opened with (P-79). [fieldValues] is a JSON
  * object keyed by the `tasks` column names (the category under [BASELINE_CATEGORY]) and [items] the subtasks, both text.
+ * Without such values the row holds only the draft's sync conflict; for a new task [targetTaskId] is then its new ID.
  */
 @Entity(tableName = "editor_draft_baseline")
 data class EditorDraftBaselineEntity(

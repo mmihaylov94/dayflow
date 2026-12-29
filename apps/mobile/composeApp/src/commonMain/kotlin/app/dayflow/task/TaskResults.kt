@@ -48,9 +48,10 @@ data class TaskDeleted(val id: TaskId) : DeleteTaskResult
 sealed interface MoveTasksResult
 
 /**
- * The move was written. [moved] holds every requested task that exists, as stored after the call (each is now in the
- * target week), ordered by [TaskId.value]; a task already there is included unchanged and was not written (D-17).
- * [missing] holds the requested IDs with no task, which were skipped.
+ * The move was written. [moved] holds the requested tasks now in the target week, as stored after the call, ordered by
+ * [TaskId.value]; a task already there is included unchanged and was not written (D-17). [missing] holds the requested
+ * IDs with no task, which were skipped. In a move of more than 400 tasks, one that stops fitting between the
+ * transactions stays where it is and is in neither.
  */
 data class TasksMoved(val moved: List<Task>, val missing: Set<TaskId>) : MoveTasksResult
 

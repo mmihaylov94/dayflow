@@ -617,16 +617,17 @@ class TaskChecklistRepositoryTest {
 
     @Test
     fun aSaveThatCannotInsertAnItemLeavesTheChecklistAndTheTaskUntouched() = runTest {
-        val other = checklistTask("Taken", title = "Other")
         val task = checklistTask("Bread", "Eggs")
         val before = harness.rawSnapshot() + harness.database.rawRows("SELECT * FROM task_checklist_items ORDER BY id")
         harness.clock.advanceBy(1.minutes)
-        // Renames Bread, drops Eggs and inserts an item whose id belongs to the other task: all or nothing.
+        // Renames Bread, drops Eggs and inserts two items with one id: all or nothing.
+        val twice = ChecklistItemId.random()
         val draft = harness.checklistDraftOf(task).copy(
             title = "Renamed",
             checklist = listOf(
                 ChecklistDraftItem(task.items()[0].id, "Sourdough"),
-                ChecklistDraftItem(other.items().single().id, "Stolen id"),
+                ChecklistDraftItem(twice, "Milk"),
+                ChecklistDraftItem(twice, "Same id"),
             ),
         )
 

@@ -72,6 +72,8 @@ dependencies {
     "devImplementation"(libs.androidx.credentials)
     "devImplementation"(libs.androidx.credentials.play.services)
     "devImplementation"(libs.googleid)
+    // Background synchronization (V3-15a), dev only, for the same reason.
+    "devImplementation"(libs.androidx.work.runtime)
     constraints {
         "devImplementation"(libs.androidx.fragment) {
             because("The dev app contains it; without this, compilation and lint see 1.2.5, which breaks registerForActivityResult")
@@ -291,9 +293,9 @@ abstract class CheckMergedManifest : DefaultTask() {
             "android:$it is set. The everyday backup policy changes only at V3-19 (P-90, D-198); move it to the dev manifest."
         }
 
-    /** Everyday may hold the shared account client, which cannot connect without an engine, and nothing else of it. */
+    /** Everyday may hold the shared account and sync code, which cannot connect without an engine, and nothing else of it. */
     private fun dependencyViolations() = runtimeModules.get().filter { CONNECTED_MODULE.containsMatchIn(it) }.sorted().map {
-        "The runtime classpath holds $it, an HTTP engine or a Google sign-in library. Declare what adds it with devImplementation (D-166)."
+        "The runtime classpath holds $it, an HTTP engine, a Google sign-in library or WorkManager. Declare what adds it with devImplementation (D-166)."
     }
 
     /** Dev's network and backup rules are exactly the approved ones, in the files that end up in the app. */
@@ -406,10 +408,10 @@ abstract class CheckMergedManifest : DefaultTask() {
         val COMPONENT_TAGS = setOf("activity", "activity-alias", "service", "receiver", "provider")
         val EVERYDAY_NAMESPACE = Regex("""app\.dayflow(?!\.dev(\.|$))(\..*)?""")
 
-        /** Any Ktor client engine, and every library of Google sign-in. */
+        /** Any Ktor client engine, every library of Google sign-in, and WorkManager. */
         val CONNECTED_MODULE = Regex(
             "^(io\\.ktor:ktor-client-(android|okhttp|cio|java|jetty|apache|curl|darwin|winhttp|mock)|com\\.squareup\\.okhttp|" +
-                "androidx\\.credentials:|com\\.google\\.android\\.gms:|com\\.google\\.android\\.libraries\\.identity)",
+                "androidx\\.credentials:|androidx\\.work:|com\\.google\\.android\\.gms:|com\\.google\\.android\\.libraries\\.identity)",
         )
         val DEV_BACKEND = Regex("^(https://|http://10\\.0\\.2\\.2(:\\d+)?(/|$))")
 

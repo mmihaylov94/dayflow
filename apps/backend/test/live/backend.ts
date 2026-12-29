@@ -9,17 +9,23 @@ import type { Logger } from 'pino';
 
 import { AppModule } from '../../src/app.module.js';
 import { GoogleService } from '../../src/auth/google.js';
+import { purgeDue } from '../../src/auth/purge.js';
 import { Sessions } from '../../src/auth/sessions.js';
 import { keyedDigest, lockEmail, lockInstallation, type Tx } from '../../src/auth/storage.js';
 import { Clock } from '../../src/common/clock.js';
 import type { AppConfig } from '../../src/config/config.js';
 import { configureApp } from '../../src/configure-app.js';
-import { ACCOUNT_TRANSACTION } from '../../src/database/account-lock.js';
+import {
+  ACCOUNT_TRANSACTION, bumpDataGeneration, commitRevision, limitLockWait, lockAccount, readAccountSync,
+} from '../../src/database/account-lock.js';
 import { PRISMA_CLIENT } from '../../src/database/prisma.js';
-import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import { Prisma, type PrismaClient } from '../../src/generated/prisma/client.js';
 import { MailService } from '../../src/mail/mail.service.js';
+import { RetentionService } from '../../src/sync/retention.service.js';
+import { ENTITY_ORDER, WIRE_ENTITIES } from '../../src/sync/wire.js';
 import { testConfig } from '../support/app.js';
-import type { LiveActions } from './control.js';
+import type { AccountCounts, LiveActions } from './control.js';
+import { FaultGuard, LiveClock } from './faults.js';
 import { type CodeFileMail, listenError } from './lifecycle.js';
 import { GOOGLE_AUDIENCE, invitedEmails, LiveError, LOOPBACK, PERSONAS } from './settings.js';
 
@@ -45,7 +51,8 @@ export async function startBackend({ prisma, mail, logger, port }: LiveOptions):
     registrationEmails: invitedEmails(),
     googleWebClientId: GOOGLE_AUDIENCE,
   });
-  const clock = new Clock();
+  const clock = new LiveClock();
+  const faults = new FaultGuard();
   const { publicKey, privateKey } = await generateKeyPair('RS256');
   const keys = createLocalJWKSet({ keys: [{ ...await exportJWK(publicKey), kid: KEY_ID }] });
   // As in google-scenarios.ts: every check of the real verifier, with a local key instead of Google's.
@@ -60,6 +67,8 @@ export async function startBackend({ prisma, mail, logger, port }: LiveOptions):
     .overrideProvider(GoogleService).useValue(verifier)
     .compile();
   const app = module.createNestApplication<NestExpressApplication>({ bufferLogs: true });
+  // Before configureApp, because Nest reads the global guards when it creates the routes.
+  app.useGlobalGuards(faults);
   try {
     await withoutSignalHandlers(() => configureApp(app));
     // Without these overrides the application would send mail, ask Google or leave the run schema.
@@ -77,6 +86,22 @@ export async function startBackend({ prisma, mail, logger, port }: LiveOptions):
     actions: {
       latestCode: (email) => mail.latest(email),
       ...databaseActions(prisma, config, clock, app.get(Sessions)),
+      clock: () => clock.report(),
+      pending: () => faults.pending(),
+      purge: () => purgeDue(prisma, clock, config),
+      retention: () => app.get(RetentionService).run(),
+      failSync: (count, failure) => faults.fail(count, failure),
+      async dropPushResponse(email, installationId) {
+        const account = await prisma.account.findUnique({ where: { email }, include: { devices: true } });
+        const device = account?.devices.find((row) => row.installationId === installationId?.toLowerCase());
+        if (!account || (installationId !== undefined && !device)) return false;
+        faults.dropNext({ accountId: account.id, email, ...(device && { installationId: device.installationId }) });
+        app.getHttpServer().closeIdleConnections();
+        // Answer only when the clients have seen their idle connections close; a request sent on one
+        // in that instant would fail before it reached the server.
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        return true;
+      },
       googleToken(name, nonce) {
         const persona = PERSONAS.get(name);
         if (!persona) throw new LiveError('Unknown persona.');
@@ -107,7 +132,7 @@ async function withoutSignalHandlers(body: () => Promise<void>): Promise<void> {
 }
 
 /** The state changes a check cannot wait for. They use the application's own services and lock order. */
-function databaseActions(prisma: PrismaClient, config: AppConfig, clock: Clock, sessions: Sessions) {
+function databaseActions(prisma: PrismaClient, config: AppConfig, clock: LiveClock, sessions: Sessions) {
   const emailKey = (email: string) => keyedDigest(config.authSecret, 'email', email);
   const past = () => new Date(clock.now().getTime() - 1000);
   const locked = <T>(email: string, body: (tx: Tx) => Promise<T>): Promise<T> =>
@@ -135,5 +160,59 @@ function databaseActions(prisma: PrismaClient, config: AppConfig, clock: Clock, 
         where: { emailKey: emailKey(email), codeHash: { not: null }, ...(purpose && { purpose }) },
         data: { expiresAt: past() },
       })).count),
+    /**
+     * Unless `expire` is set, what is live now keeps its remaining lifetime: a 180-day step for retention
+     * would otherwise sign every device out. The rows move first, so nothing is expired in between.
+     */
+    async advanceClock(seconds: number, expire: boolean) {
+      const kept = expire ? { sessions: 0, codes: 0 } : await prisma.$transaction(async (tx) => {
+        const now = clock.now();
+        const step = Prisma.sql`make_interval(secs => ${seconds}::double precision)`;
+        return {
+          sessions: await tx.$executeRaw`UPDATE sessions SET created_at = created_at + ${step}, renewed_at = renewed_at + ${step},
+            expires_at = expires_at + ${step}, absolute_expires_at = absolute_expires_at + ${step}
+            WHERE expires_at > ${now} AND absolute_expires_at > ${now}`,
+          codes: await tx.$executeRaw`UPDATE email_challenges SET expires_at = expires_at + ${step}
+            WHERE code_hash IS NOT NULL AND expires_at > ${now}`,
+        };
+      });
+      clock.advance(seconds);
+      return { ...clock.report(), kept };
+    },
+    /**
+     * What a committed replace of an account with its own content does (`commitReplace` in
+     * src/migration/modes.ts): one revision without rows, the next generation, the older push records
+     * removed and `pruned_through` raised over them.
+     */
+    raiseGeneration: (email: string) => locked(email, async (tx) => {
+      const account = await tx.account.findUnique({ where: { email } });
+      if (!account || account.purgeAt) return undefined;
+      await limitLockWait(tx);
+      const state = await lockAccount(tx, account.id);
+      if (!state) return undefined;
+      const now = clock.now();
+      const revision = state.lastRevision + 1n;
+      await commitRevision(tx, account.id, revision, now);
+      const dataGeneration = await bumpDataGeneration(tx, account.id, now);
+      await tx.$executeRaw`DELETE FROM sync_processed_ops WHERE account_id = ${account.id}::uuid AND data_generation < ${dataGeneration}`;
+      await tx.$executeRaw`UPDATE account_sync SET pruned_through = GREATEST(pruned_through, last_revision)
+        WHERE account_id = ${account.id}::uuid`;
+      return { dataGeneration, lastRevision: Number(revision) };
+    }),
+    accountCounts: (email: string): Promise<AccountCounts | undefined> => prisma.$transaction(async (tx) => {
+      const account = await tx.account.findUnique({ where: { email }, select: { id: true } });
+      const state = account && await readAccountSync(tx, account.id);
+      if (!state) return undefined;
+      const { accountId } = state;
+      const counts = await tx.$queryRaw<{ entity: string; rows: number; tombstones: number }[]>(Prisma.join(
+        ENTITY_ORDER.map((wire) => Prisma.sql`SELECT ${wire}::text AS entity,
+          (SELECT count(*)::int FROM ${Prisma.raw(`"${WIRE_ENTITIES[wire]}"`)} WHERE account_id = ${accountId}::uuid) AS rows,
+          (SELECT count(*)::int FROM tombstones WHERE account_id = ${accountId}::uuid AND entity = ${WIRE_ENTITIES[wire]}) AS tombstones`),
+        ' UNION ALL '));
+      return {
+        accountId, lastRevision: Number(state.lastRevision), dataGeneration: state.dataGeneration,
+        entities: Object.fromEntries(counts.map(({ entity, rows, tombstones }) => [entity, { rows, tombstones }])),
+      };
+    }, { isolationLevel: 'RepeatableRead' }),
   };
 }

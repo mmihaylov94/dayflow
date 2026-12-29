@@ -7,7 +7,8 @@ import kotlin.uuid.Uuid
 
 /**
  * Stable checklist-item identifier: a canonical lowercase UUID string, generated once by the client (the editor) and
- * never changed, so a retried save never duplicates an item.
+ * never changed, so a retried save never duplicates an item. An item that comes back after its delete was captured is a
+ * new item with a new identifier.
  */
 @JvmInline
 value class ChecklistItemId(val value: String) {
@@ -115,9 +116,16 @@ data class ConversionSource(val itemId: ChecklistItemId, val parentTaskId: TaskI
 /**
  * The Undo record of a subtask deleted on the details page (AC-TA16, AC-TA17): [item] as it was stored (id, title, tick,
  * flag, template source and position) in task [taskId], and [parentCompletedAt], the task's `completed_at` when it was
- * deleted. A restore keeps the completion flag only while the task's completion is still that one (M3).
+ * deleted. A restore keeps the completion flag only while the task's completion is still that one (M3). [restoredId] is
+ * the ID a restore gives the item, chosen once by the delete so a repeated Undo finds the restored item: the item's own,
+ * or a new one while changes are captured, because the server never accepts a deleted ID again.
  */
-data class DeletedSubtask(val taskId: TaskId, val item: ChecklistItem, val parentCompletedAt: Instant?)
+data class DeletedSubtask(
+    val taskId: TaskId,
+    val item: ChecklistItem,
+    val parentCompletedAt: Instant?,
+    val restoredId: ChecklistItemId = item.id,
+)
 
 /**
  * A manual completion (U-1, I4, D-91) with the user's [choice]: [OpenSubtaskChoice.COMPLETE_ALL] ticks every outstanding

@@ -82,22 +82,26 @@ class BackupInventoryTest {
         assertEquals(stored, localRows(), "a signed-out restore leaves the other device state alone")
     }
 
-    /** With capture on, a restore is a replacement: it passes the guards and leaves nothing in the outbox. */
+    /**
+     * A restore, committed or rolled back, leaves nothing in the outbox, and its marker can still be cleared after an account
+     * was bound. With capture on the restore itself is refused ([AccountRestoreGuardTest]).
+     */
     @Test
-    fun aRestoreIsNotCaptured() = runBlocking<Unit> {
+    fun aRestoreLeavesNoEntryAndItsMarkerClearsWhileCapturing() = runBlocking<Unit> {
         val database = databases.open(databases.newName())
-        database.enableCapture()
         val store = RoomBackupStore(database)
         store.replaceAll(populatedSnapshot(), 1L)
         store.replaceAll(populatedSnapshot(), 2L)
-        store.clearPendingRestore(2L)
-        assertEquals(emptyList(), database.rawRows("SELECT * FROM sync_outbox"))
-        assertEquals(emptyList(), database.rawRows("SELECT * FROM sync_tx_context"))
-
         val failing = RoomBackupStore(database, faultInjector = { phase, _ -> if (phase == RestorePhase.VERIFIED) error("fault") })
         val dump = database.tableDump()
         assertFailsWith<IllegalStateException> { failing.replaceAll(store.readSnapshot(), 3L) }
         assertEquals(dump, database.tableDump())
+        assertEquals(2L, store.pendingRestoreId())
+
+        database.enableCapture()
+        store.clearPendingRestore(2L)
+        assertEquals(null, store.pendingRestoreId())
+        assertEquals(emptyList(), database.rawRows("SELECT * FROM sync_outbox"))
         assertEquals(emptyList(), database.rawRows("SELECT * FROM sync_tx_context"))
     }
 

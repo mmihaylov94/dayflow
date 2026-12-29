@@ -220,7 +220,7 @@ class SearchKeyInvariantTest {
         assertKeys("delete")
         assertIs<ChecklistItemUpdated>(repository.restoreChecklistItem(deleted))
         assertEquals(4, assertKeys("restore"))
-        assertEquals("втори", harness.database.rawRows("SELECT title_key FROM task_checklist_items WHERE id = '${items[1].id.value}'").single().single())
+        assertEquals("втори", harness.database.rawRows("SELECT title_key FROM task_checklist_items WHERE id = '${deleted.restoredId.value}'").single().single())
     }
 
     @Test
