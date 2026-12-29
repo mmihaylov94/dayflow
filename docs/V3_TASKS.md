@@ -1,10 +1,10 @@
 # Dayflow v3 · Kordrun task prompts
 
-Status: V3-01 through V3-14 are implemented. V3-15a to V3-19 remain planned.
+Status: V3-01 through V3-14 are implemented. V3-15a, V3-15b and V3-16 are implemented in the dev app (development run 2) and wait for the review of its PR; they were run on two emulators ([coverage](V3_SPEC.md#ac-sy-synchronization)), and real Google sign-in, real mail delivery and staging checks remain release work. The same run adds the today marker in the week picker, in both builds (D-207). V3-17 to V3-19 remain planned.
 
 Run one block at a time with the user-level Kordrun plugin. The workflow starts from `origin/main`. Land the [specification](V3_SPEC.md) and this plan there first (V3-01), then review and merge each task's PR before starting any task that depends on it. Use `/kordrun:follow-up` for corrections to an existing task. Each prompt authorizes only its own V3 slice beyond the v2 baseline.
 
-**Approval before start.** Every task lists the proposals it needs under "Requires owner approval of". A task starts only after the owner has approved those proposals in the [decision log](DECISIONS.md), which is the only record of approvals; a task block that still calls a proposal pending is out of date where the log says otherwise. Since 2026-12-27 no v3 proposal is pending (D-195 to D-202). The headline decisions are in [V3_SPEC section 10](V3_SPEC.md#10-decisions-for-owner-review).
+**Approval before start.** Every task lists the proposals it needs under "Requires owner approval of". A task starts only after the owner has approved those proposals in the [decision log](DECISIONS.md), which is the only record of approvals; a task block that still calls a proposal pending is out of date where the log says otherwise. Only D-206 and D-208 are pending (proposed in development run 2). The headline decisions are in [V3_SPEC section 10](V3_SPEC.md#10-decisions-for-owner-review).
 
 ## Development runs and release stage
 

@@ -22,6 +22,9 @@ For Android UI/UX work, also read the relevant sections of [docs/DESIGN.md](../.
 - `:androidApp:checkMergedManifests` enforces this for every variant, in `check` and before an APK is packaged. Extending its everyday baseline needs the owner's approval.
 - Build authorities, permissions and other device-wide names from `${applicationId}` or `packageName`, so both apps can be installed together.
 - Accounts (V3-14) are dev only: `androidApp/src/dev` wires the HTTP engine, the Keystore store and Google through `createAccounts`, and `src/everyday` returns null. The manifest check also compares dev's network security config and backup rules with the approved list; change both together. The Google double exists only in `src/devDebug`; never reference it elsewhere.
+- Synchronization (V3-15, V3-16) is dev only: `createSync` in `androidApp/src/dev` wires the engine and WorkManager, and `src/everyday` returns null. WorkManager is a `devImplementation` dependency; the manifest check keeps its components out of everyday.
+- The live two-client suite (`composeApp/src/androidHostTest/kotlin/app/dayflow/live`) runs through `android-host-tests` against a disposable local test backend and is skipped unless `-Ddayflow.live.backend=<url>` is passed. The comment on `LiveTest` in `LiveScene.kt` says how to start the backend and run it.
+- Device tests of the week picker use a fixed local date, because the picker marks today with an outline and names it in that week's spoken label, in both apps.
 - Channel configuration is `BuildChannelConfig` in `androidApp`; shared code must not read it directly.
 
 ## Verification
