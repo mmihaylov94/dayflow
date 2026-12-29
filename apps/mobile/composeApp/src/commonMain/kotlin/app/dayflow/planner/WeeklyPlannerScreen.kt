@@ -280,6 +280,7 @@ fun WeeklyPlannerScreen(
         WeekPickerDialog(
             selected = picker.selected,
             month = picker.month,
+            today = state.today,
             confirmText = PlannerText.SHOW_WEEK,
             onPreviousMonth = onPickerPreviousMonth,
             onNextMonth = onPickerNextMonth,

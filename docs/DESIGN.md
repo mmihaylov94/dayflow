@@ -33,6 +33,18 @@ The [interactive Dayflow prototype](task-flow-prototype.html) is the design refe
 - Assigned deadlines stay within the task's Monday–Sunday week. Inbox deadlines can be set before scheduling. Retain the single-task and bulk move conflict choices, same-weekday moves, reminder adjustments and existing legacy-data handling. Keep date pickers Monday-first with device-local formatting. Preserve the native reminder and permission flows, including for undated repeats with an explicit reminder.
 - Keep Lists and Checklist templates distinct. A List item can become one linked task, with completion reflected on both sides. Templates supply independent task subtasks. Preserve list configuration, selective import and duplicate handling, Inbox scheduling, unfinished-task review, grouped completion history, swipe actions, confirmations, retry and Show feedback. Follow the controls demonstrated for each entry point. The numbered calendar applies to Weekly browsing and the editor's Week field.
 
+### Today in the week picker (V3 run 2)
+
+Designed in this run and implemented in the shared week picker (`WeekPickerDialog`), so it shows in both builds from the Weekly header, the task editor and the search filter. Prototype states: "Week picker: today" (`today-selected`, `today-other`, `today-adjacent`, `today-adjacent-selected`, `today-away`). The "Today's date" control moves today while the picker is open.
+
+- **Marker.** A thin circular outline, 1.5 dp, around today's day number. The number keeps its size, weight and color. The circle is about 2.2 times the text size across (31 px around the prototype's 14 px numbers, 35 dp around the app's 16 sp numbers), grows with the text and is never wider than its day column. In the app it is also never higher than its row, and it is only drawn, so it changes neither the row's height nor the numbers' positions.
+- **Selection.** The selected week keeps its filled row. The fill always means the selected week and the outline always means today, so both can be seen on the same row and neither replaces the other.
+- **Where it shows.** On today's date in any row of the shown month, including the muted days of the previous and next month. When today is outside the shown weeks there is no marker.
+- **Colors.** `primary` on ordinary rows and on muted days, and `onPrimary` inside the selected row. Contrast with the row behind it is 9.2:1 in light and 9.9:1 in dark on ordinary rows, and 9.2:1 and 8.7:1 inside the selected row. A muted day keeps its `onSurfaceVariant` number inside a full-strength outline.
+- **Date changes.** At midnight, after a date or time zone change and on return to the app, only the marker and the spoken date move. The shown month and the selected week stay.
+- **Accessibility.** Each week stays one control, and a day never gets its own focus stop. The name of the week that holds today ends with the date in the device's language, for example "Week 51, December 14 to 20, 2026, today is Wednesday, December 16, 2026" (the app's spoken range; the prototype reads the short one). The outline itself is decorative.
+- **Unchanged.** The shortcuts, month arrows, swipes, Cancel and confirm. There is no new button and no automatic navigation, and the single-date calendar has no marker.
+
 ### Owner decisions and implementation status (2026-12-07)
 
 The owner's answers during the task-flows work refine the reference above without changing its text.

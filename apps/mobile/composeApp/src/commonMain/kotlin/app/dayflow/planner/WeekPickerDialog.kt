@@ -35,7 +35,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -49,11 +51,13 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.LocalContentColor
 import app.dayflow.task.WeekStart
 import app.dayflow.task.isoWeekNumber
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
 import kotlinx.datetime.plus
 
@@ -61,6 +65,13 @@ private val RowShape = RoundedCornerShape(12.dp)
 
 /** The week number column is a little wider than a day column (prototype `.week-calendar` columns). */
 private const val WEEK_NUMBER_WEIGHT = 1.15f
+
+/** A week row's least height; a row is higher only when its one line of text is. */
+private val RowMinHeight = 48.dp
+
+/** Today's outline (prototype `.todaymark`): its width, and its diameter in multiples of the day number's text size. */
+private val TodayOutlineWidth = 1.5.dp
+private const val TODAY_OUTLINE_EMS = 2.2f
 
 /**
  * The Monday-to-Sunday weeks [month]'s grid shows, top to bottom: from the week containing the 1st through the week
@@ -80,6 +91,9 @@ internal fun weekPickerRows(month: YearMonth): List<WeekStart> {
  * Button and its selected state; [selected]'s row is filled. Then Cancel and [confirmText] ("Show week" when browsing;
  * the editor passes "Use week"). [extraContent], if any, sits under the grid (the editor's Move to Inbox).
  *
+ * [today], the planner's current date, has a thin circular outline wherever the grid shows it, whatever is selected; its
+ * week's name ends with ", today is {full date}". When [today] changes, only the outline and that name move.
+ *
  * Stateless: the month arrows and a horizontal swipe on the month area call [onPreviousMonth] / [onNextMonth] (only the
  * shown month changes, one month per gesture), a row [onSelectWeek], the shortcuts [onThisWeek] / [onNextWeek]. Cancel,
  * Back, a downward swipe or a tap outside call [onDismiss], which keeps the original week; only [onConfirm] acts on
@@ -90,6 +104,7 @@ internal fun weekPickerRows(month: YearMonth): List<WeekStart> {
 internal fun WeekPickerDialog(
     selected: WeekStart,
     month: YearMonth,
+    today: LocalDate,
     confirmText: String,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -101,6 +116,7 @@ internal fun WeekPickerDialog(
     extraContent: (@Composable () -> Unit)? = null,
 ) {
     val ranges = LocalWeekRangeFormat.current
+    val dates = LocalTaskDateFormat.current
     val weekdays = rememberWeekdayNames()
     // The claimed month drag's direction (+1 next, -1 previous, 0 none) tints the matching month arrow.
     var turn by remember { mutableIntStateOf(0) }
@@ -194,8 +210,9 @@ internal fun WeekPickerDialog(
                             WeekRow(
                                 week = week,
                                 month = month,
+                                today = today,
                                 isSelected = week == selected,
-                                label = PlannerText.weekRowLabel(isoWeekNumber(week), ranges.describe(week)),
+                                label = weekPickerRowLabel(week, today, ranges, dates),
                                 onSelect = { onSelectWeek(week) },
                             )
                         }
@@ -220,6 +237,14 @@ internal fun WeekPickerDialog(
     }
 }
 
+/** A row's accessible name: the week's number and spoken range, and the full date of [today] when the week holds it. */
+internal fun weekPickerRowLabel(week: WeekStart, today: LocalDate, ranges: WeekRangeFormat, dates: TaskDateFormat): String =
+    PlannerText.weekRowLabel(
+        weekNumber = isoWeekNumber(week),
+        spokenRange = ranges.describe(week),
+        today = if (WeekStart.containing(today) == week) dates.fullDate(today) else null,
+    )
+
 @Composable
 private fun HeadingCell(text: String, modifier: Modifier) {
     Text(
@@ -234,16 +259,25 @@ private fun HeadingCell(text: String, modifier: Modifier) {
 
 /**
  * One Mon–Sun row, at least 48 dp high: the bold ISO week number with a rule after it, then the seven day numbers,
- * those outside [month] muted. The whole row is one target; the day numbers are not separate nodes.
+ * those outside [month] muted. [today]'s number is outlined, in the primary color or, on the filled selected row, in the
+ * row's content color. The whole row is one target; the day numbers are not separate nodes.
  */
 @Composable
-private fun WeekRow(week: WeekStart, month: YearMonth, isSelected: Boolean, label: String, onSelect: () -> Unit) {
+private fun WeekRow(
+    week: WeekStart,
+    month: YearMonth,
+    today: LocalDate,
+    isSelected: Boolean,
+    label: String,
+    onSelect: () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
+    val dayStyle = MaterialTheme.typography.bodyLarge
     val content = if (isSelected) scheme.onPrimary else scheme.onSurface
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = RowMinHeight)
             .clip(RowShape)
             .background(if (isSelected) scheme.primary else Color.Transparent)
             // One semantics declaration (N2): it comes before selectable, so it replaces selectable's own role, state
@@ -280,16 +314,33 @@ private fun WeekRow(week: WeekStart, month: YearMonth, isSelected: Boolean, labe
                 val inMonth = day.year == month.year && day.month == month.month
                 Text(
                     text = day.day.toString(),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = dayStyle,
                     color = when {
                         isSelected -> content
                         inMonth -> scheme.onSurface
                         else -> scheme.onSurfaceVariant
                     },
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).then(
+                        if (day == today) {
+                            Modifier.todayOutline(dayStyle.fontSize, if (isSelected) content else scheme.primary)
+                        } else {
+                            Modifier
+                        },
+                    ),
                 )
             }
         }
     }
+}
+
+/**
+ * A circular outline centred on a day number of [fontSize]. It is only drawn, so it changes no size or position: it grows
+ * with the text up to the day column's width and the row's height, which keeps it round and whole at any font scale.
+ */
+private fun Modifier.todayOutline(fontSize: TextUnit, color: Color): Modifier = drawBehind {
+    val rowHeight = maxOf(RowMinHeight.toPx(), size.height)
+    val diameter = minOf(fontSize.toPx() * TODAY_OUTLINE_EMS, size.width, rowHeight)
+    val width = TodayOutlineWidth.toPx()
+    drawCircle(color = color, radius = (diameter - width) / 2, style = Stroke(width))
 }

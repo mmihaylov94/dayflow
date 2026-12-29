@@ -49,6 +49,19 @@ class AndroidWeekRangeFormatTest {
         assertEquals("28 Dec 2026 $EN_DASH 3 Jan 2027", gb.format(crossYear).spaces())
     }
 
+    /** The week picker's row that holds today (V3 run 2): the locale's range, then its full date. */
+    @Test
+    fun theWeekThatHoldsTodayIsNamedWithTheLocalesFullDate() {
+        val today = LocalDate(2026, 12, 9)
+        fun name(ranges: WeekRangeFormat, locale: Locale) =
+            weekPickerRowLabel(sameMonth, today, ranges, AndroidTaskDateFormat(locale)).spaces()
+
+        assertEquals("Week 50, December 7 to 13, 2026, today is Wednesday, December 9, 2026", name(us, Locale.US))
+        assertEquals("Week 50, 7 to 13 December 2026, today is Wednesday, 9 December 2026", name(gb, Locale.UK))
+        val bg = Locale.forLanguageTag("bg-BG")
+        assertTrue(name(AndroidWeekRangeFormat(bg), bg).endsWith(", today is сряда, 9 декември 2026 г."), name(AndroidWeekRangeFormat(bg), bg))
+    }
+
     @Test
     fun theSpokenRangeUsesLongMonthsAndTo() {
         assertEquals("December 7 to 13, 2026", us.describe(sameMonth).spaces())

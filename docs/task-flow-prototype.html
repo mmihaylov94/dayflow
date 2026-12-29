@@ -219,6 +219,10 @@ small.catmeta{display:flex;min-width:0;white-space:nowrap}.catmeta .metacat{min-
 .version dl div{display:grid;grid-template-columns:minmax(84px,34%) 1fr;gap:10px;padding:7px 0;border-top:1px solid var(--rule);font-size:15px}.version dt{color:var(--muted)}.version dd{margin:0;min-width:0;white-space:pre-line;overflow-wrap:anywhere}
 .version .single div{display:block}.version .single dt{font-size:13px}.version .single dd{font-size:16px;font-weight:550}
 .auth-page .noticehead{margin-top:8px;font-size:17px;letter-spacing:-.35px}.noticecard{padding:12px 0 2px;border-bottom:1px solid var(--rule);font-size:15px;overflow-wrap:anywhere}.noticeactions{display:flex;flex-wrap:wrap;gap:0 20px}.quiet{color:var(--muted)}
+/* The week picker's today marker (both builds): a thin ring around today's number. It takes the row's own contrast color, so
+   it stays an outline inside the filled selected week, and it grows with the text but never past its column. */
+.todaymark{display:inline-grid;place-items:center;width:min(100%,2.2em);aspect-ratio:1;border:1.5px solid var(--primary);border-radius:50%;line-height:1}
+.week-option[aria-pressed=true] .todaymark{border-color:currentColor}
 /* Dark preview. Only the phone changes; everything is scoped to the theme, so the light drawing above is untouched. */
 .device[data-theme=dark]{--damson:#412838;--primary:#eeb7d3;--ink:#f8eef3;--muted:#d3c3cd;--rule:#443a41;--outline:#a698a1;--tint:#2b242a;--paper:#201c20;--error:#ffb4ab;--prio-high:#ffb95c;--prio-low:#9fc5ff;color-scheme:dark}
 .device[data-theme=dark] :where(.surface,.tabs,.footer,.sysnav,.pill,.sheet,.subinput,.choice button,.days button,.field input,.field select,.field textarea,.plaininput,#quick-title){background:var(--paper)}
@@ -3156,9 +3160,11 @@ function weekCalendar(m){
     let cells='<span class="week-number">'+number+'</span>';
     for(let i=0;i<7;i++){
       const day=addDays(start,i);
-      cells+='<span'+(day<m.month||day>=end?' class="adjacent"':'')+'>'+esc(fmt(day,{day:'numeric'}))+'</span>';
+      const number=esc(fmt(day,{day:'numeric'}));
+      cells+='<span'+(day<m.month||day>=end?' class="adjacent"':'')+'>'+(day===today?'<span class="todaymark">'+number+'</span>':number)+'</span>';
     }
-    rows+=action('pick-week','Week '+number+', '+range(start),cells,'week-option','data-id="'+start+'" aria-pressed="'+(start===m.chosen)+'"');
+    // Each week stays one control, so today's date is part of its name.
+    rows+=action('pick-week','Week '+number+', '+range(start)+(monday(today)===start?', today is '+fmt(today,{dateStyle:'full'}):''),cells,'week-option','data-id="'+start+'" aria-pressed="'+(start===m.chosen)+'"');
   }
   return '<p id="chosen-week" aria-live="polite">Selected week: '+esc(range(m.chosen))+'</p>'+calendarMonthHeader(m)+'<div class="week-calendar" role="group" aria-label="Choose a Monday to Sunday week">'+
     '<div class="week-calendar-head" aria-hidden="true"><span>Wk</span>'+headings+'</div>'+rows+'</div>';

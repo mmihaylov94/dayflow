@@ -38,7 +38,6 @@ import app.dayflow.planner.PlannerText
 import app.dayflow.planner.SwipeHighlighted
 import app.dayflow.planner.describeWeekHeader
 import app.dayflow.task.WeekStart
-import app.dayflow.task.isoWeekNumber
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.testTask
 import app.dayflow.theme.DayflowTheme
@@ -504,8 +503,7 @@ class PickerWindowGuardAcceptanceTest {
         val month = YearMonth(current.date.year, current.date.month)
         val grid = generateSequence(WeekStart.containing(month.firstDay)) { it.next() }.takeWhile { it.date <= month.lastDay }.toList()
         val other = grid.first { it != current }
-        val label = PlannerText.weekRowLabel(isoWeekNumber(other), ranges.describe(other))
-        return rule.onNodeWithContentDescription(label).screenBounds().center
+        return rule.onNodeWithContentDescription(rule.weekRowName(other)).screenBounds().center
     }
 
     private fun tapWithAFingerResting(target: Target) {

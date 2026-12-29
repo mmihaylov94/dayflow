@@ -564,6 +564,7 @@ fun TaskEditorScreen(
         WeekPickerDialog(
             selected = weekPicker.selected,
             month = weekPicker.month,
+            today = today,
             confirmText = PlannerText.USE_WEEK,
             onPreviousMonth = actions.onPickerPreviousMonth,
             onNextMonth = actions.onPickerNextMonth,

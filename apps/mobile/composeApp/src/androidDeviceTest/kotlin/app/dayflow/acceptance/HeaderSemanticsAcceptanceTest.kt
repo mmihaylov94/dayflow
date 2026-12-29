@@ -27,7 +27,6 @@ import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
 import app.dayflow.planner.describeWeekHeader
 import app.dayflow.task.WeekStart
-import app.dayflow.task.isoWeekNumber
 import app.dayflow.testing.FakeTaskOperations
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -56,7 +55,7 @@ class HeaderSemanticsAcceptanceTest {
 
     private fun headerName(week: WeekStart) = describeWeekHeader(week, current, ranges)
 
-    private fun rowName(week: WeekStart) = PlannerText.weekRowLabel(isoWeekNumber(week), ranges.describe(week))
+    private fun rowName(week: WeekStart) = rule.weekRowName(week)
 
     private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
     private val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
