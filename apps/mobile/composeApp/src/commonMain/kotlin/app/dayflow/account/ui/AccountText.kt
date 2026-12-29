@@ -9,32 +9,38 @@ import app.dayflow.account.AccountNotice
 import app.dayflow.account.AccountPage
 import app.dayflow.account.AccountProgress
 import app.dayflow.account.AccountStatus
+import app.dayflow.account.DeletionWay
+import app.dayflow.account.SignInMethod
+import app.dayflow.backup.ui.BackupPhase
+import app.dayflow.backup.ui.BackupText
 
 /**
- * The words of the account card and pages, as approved in the prototype (V3-14). None confirms that an email has an
- * account or that a message was sent.
+ * The words of the account card and pages, as approved in the prototype (V3-14, V3-16). None confirms that an email has an
+ * account or that a message was sent. "Log out" is about this device; "sign out" is used only for other devices.
  */
 internal object AccountText {
     const val ACCOUNT = "Dayflow account"
-    const val NOTHING_SYNCHRONIZED = "Nothing is synchronized yet. Your tasks stay only on this device."
+    const val MANAGE_ACCOUNT = "Manage account"
+
     const val NOT_SIGNED_IN = "Not signed in"
     const val PLAN_WITHOUT = "You can keep planning without an account."
     const val START = "Sign in or create an account"
     const val SIGNED_IN = "Signed in"
     const val EMAIL_UNKNOWN = "Your email will appear here once it has loaded."
-    const val OFFLINE_SIGNED_IN = "You're offline. You stay signed in, and planning works as usual."
-    const val SIGN_OUT = "Sign out"
-    const val SIGNING_OUT = "Signing out…"
+    const val SIGNING_OUT = "Logging out…"
     const val SESSION_ENDED = "Your session has ended"
     const val SIGN_IN_AGAIN = "Sign in again"
     const val ACCOUNT_UNREADABLE = "You can keep planning. Dayflow can't read which account this device used. " +
-        "If signing in again doesn't work, sign out first, then sign in."
+        "If signing in again doesn't work, log out on Profile first, then sign in."
+    const val NOTHING_REMOVED = "You can keep planning, and nothing on this device was removed."
+    const val TASKS_STAY = "The tasks on this device stay as they are."
+    const val DELETED_KEEPS_DATA =
+        "Your tasks are still on this device. To remove them, log out below. Export a backup first if you want a copy."
     const val DELETION_SCHEDULED = "This account is scheduled for deletion"
-    const val DELETED_BODY = "You're not signed in, but you can keep planning on this device. " +
-        "Cancelling the deletion isn't available in this version of Dayflow."
+    const val SIGN_IN_TO_CANCEL = "Sign in to cancel the deletion"
 
     const val WELCOME = "Welcome to Dayflow"
-    const val WELCOME_BODY = "Sign in or create your account. You can keep planning without one for now, and nothing is synchronized yet."
+    const val WELCOME_BODY = "Sign in or create your account. The tasks on this device stay only here: nothing is uploaded."
     const val CONTINUE_WITH_GOOGLE = "Continue with Google"
     const val OR = "or"
     const val CREATE_WITH_EMAIL = "Create an account with email"
@@ -64,19 +70,64 @@ internal object AccountText {
     const val CREATE_ACCOUNT = "Create an account"
     const val FORGOT_BODY = "Enter your email. If it has a Dayflow password, we'll send a 6-digit code to it."
     const val NEW_PASSWORD_HELP = "A new password signs out every device."
-    const val DELETION_NOT_SIGNED_IN = "You're not signed in. The tasks on this device haven't changed."
-    const val DELETION_CANNOT_CANCEL = "Cancelling the deletion isn't available in this version of Dayflow."
-    const val BACK_TO_PROFILE = "Back to Profile"
+
+    const val DELETION_CANCEL_BODY = "Cancel the deletion to keep the account and its tasks. You then sign in again."
+    const val NOT_NOW = "Not now"
+    const val CANCEL_DELETION = "Cancel deletion"
+    const val TRY_AGAIN = "Try again"
+    const val CANCEL = "Cancel"
+    const val CONTINUE = "Continue"
+    const val DONE = "Done"
+
+    const val GOOGLE = "Google"
+    const val EMAIL_AND_PASSWORD = "Email and password"
+    const val SIGNED_IN_WITH_GOOGLE = "You signed in with Google on this device."
+    const val GOOGLE_IS_ADDED = "Added. You can sign in with Google or with your password."
+
+    const val THIS_DEVICE = "This device"
+    const val OTHER_DEVICES = "Other devices"
+    const val SIGN_OUT_OTHERS_BODY = "They stop syncing until someone signs in there again. Tasks already on them stay there."
+
+    /** The answer to that question. The one other place that says "sign out". */
+    const val SIGN_OUT_THERE = "Sign out"
+
+    val DELETION_STEPS = listOf(
+        "All your devices are signed out right away.",
+        "For 30 days you can still change your mind: sign in and cancel the deletion.",
+        "After 30 days the account and its tasks are deleted for good.",
+    )
+    const val BEFORE_YOU_DELETE = "Before you delete"
+    const val WOULD_BE_LOST = "These would be lost:"
+    const val ALL_SYNCED = "Everything is synced. A backup is the only copy left after 30 days."
+    const val NOT_SYNCED = "Changes not synced"
+    const val NOT_DECIDED = "Conflicts not decided"
+    const val SYNC_NOW = "Sync now"
+    const val EXPORT_BACKUP = "Export backup"
+    const val DELETE_WITH_GOOGLE_BODY = "Choose the Google account you use with Dayflow. " +
+        "Your account is deleted as soon as Google confirms it."
+    const val USE_PASSWORD = "Use your password"
+    const val USE_CODE = "Use an emailed code"
+    const val USE_GOOGLE = "Use Google"
+    const val DELETED_TITLE = "Your account is scheduled for deletion"
 
     fun signedInAs(email: String): String = "Signed in as $email"
 
-    fun signInAgainWith(email: String?): String = "You can keep planning. Sign in again with ${email ?: "the same account"}."
+    /** [syncs]: the tasks on this device belong to the account. */
+    fun signInAgainWith(email: String?, syncs: Boolean): String =
+        "Sign in again with ${email ?: "the same account"}${if (syncs) " to sync" else ""}."
 
-    /** What the first page says under its title. */
-    fun welcomeBody(status: AccountStatus): String = when {
-        status !is AccountStatus.Ended -> WELCOME_BODY
-        status.isAccountReadable -> "Use the same account as before${status.email?.let { ", $it" }.orEmpty()}. Your tasks stay as they are."
-        else -> ACCOUNT_UNREADABLE
+    /** Whether the device belongs to an account already, so only that one can sign in. */
+    fun isKnown(status: AccountStatus): Boolean = status is AccountStatus.Ended || status is AccountStatus.Deleted
+
+    /** What the first page says under its title. [isPlannerOpen]: there are tasks on this device to plan with. */
+    fun welcomeBody(status: AccountStatus, isPlannerOpen: Boolean): String = when {
+        !isKnown(status) -> if (isPlannerOpen) WELCOME_BODY else FirstSyncText.WELCOME_BODY
+        status is AccountStatus.Ended && !status.isAccountReadable ->
+            if (isPlannerOpen) ACCOUNT_UNREADABLE else FirstSyncText.ACCOUNT_UNREADABLE
+        else -> {
+            val email = (status as? AccountStatus.Ended)?.email ?: (status as? AccountStatus.Deleted)?.email
+            "Use the same account as before${email?.let { ", $it" }.orEmpty()}." + if (isPlannerOpen) " Your tasks stay as they are." else ""
+        }
     }
 
     fun codeSent(email: String): String =
@@ -87,6 +138,62 @@ internal object AccountText {
 
     fun deletedOn(date: String, time: String): String = "It will be permanently deleted on $date at $time."
 
+    /** After a request the server names no date, so this one is only near. */
+    fun deletedAround(date: String): String = "It will be permanently deleted in about 30 days, around $date. To keep it, sign in before " +
+        "then and cancel the deletion. You'll see the exact date after you sign in."
+
+    fun deletedHere(removedData: Boolean): String = "All your devices were signed out. " +
+        if (removedData) "The account's tasks were removed from this device. Files you exported are kept."
+        else "The tasks on this device stay."
+
+    fun named(email: String?): String = email ?: "your account"
+
+    fun googleCanBeAdded(email: String?): String =
+        "Add Google to sign in with it too. Use the Google account that has the same email${email?.let { ", $it" }.orEmpty()}."
+
+    fun passwordMethod(method: SignInMethod?): String = when (method) {
+        SignInMethod.PASSWORD -> "You signed in with your email and password on this device."
+        SignInMethod.GOOGLE -> "If your account has no password, you can't add one in this version of Dayflow. Keep signing in with Google."
+        null -> "You need your password to add Google. If your account has no password, you already sign in with Google."
+    }
+
+    fun addGoogleBody(email: String?): String =
+        "Enter your Dayflow password, then choose the Google account that has the same email${email?.let { ", $it" }.orEmpty()}."
+
+    fun thisDevice(email: String?): String = "Signed in${email?.let { " as $it" }.orEmpty()}."
+
+    fun otherDevices(count: Int): String = when (count) {
+        0 -> "No other device is signed in."
+        1 -> "1 other device is signed in to your account. Dayflow knows only how many, not which ones."
+        else -> "$count other devices are signed in to your account. Dayflow knows only how many, not which ones."
+    }
+
+    fun signOutOthers(count: Int): String = if (count == 1) "Sign out the other device" else "Sign out other devices"
+
+    fun signOutOthersTitle(count: Int): String = if (count == 1) "Sign out the other device?" else "Sign out $count other devices?"
+
+    fun deletes(email: String?): String = "This deletes ${named(email)} and everything in it."
+
+    /** The last point of [DELETION_STEPS]. */
+    fun localTasks(removesData: Boolean): String =
+        if (removesData) "The tasks on this device are removed now. Files you exported are kept."
+        else "The tasks on this device stay, because they aren't part of the account."
+
+    /** How the last export went; null when there is nothing to say. */
+    fun export(phase: BackupPhase): String? = when (phase) {
+        BackupPhase.Exporting -> BackupText.EXPORTING
+        is BackupPhase.ExportSaved -> "${BackupText.EXPORT_SAVED}. ${BackupText.exportCounts(phase.counts)}"
+        is BackupPhase.ExportFailed -> "${BackupText.EXPORT_FAILED_TITLE}. ${BackupText.exportFailedBody(phase.reason)}"
+        else -> null
+    }
+
+    fun proveDeletion(email: String?): String = "To delete ${named(email)}, confirm that the account is yours."
+
+    fun deletionCode(email: String?): String = "Dayflow emails a 6-digit code to ${email ?: "your email"}."
+
+    fun deletionCodeSent(email: String?): String =
+        "If a new code was due, it is on its way to ${email ?: "your email"}. The code works for 10 minutes."
+
     fun title(page: AccountPage): String = when (page) {
         AccountPage.WELCOME -> ACCOUNT
         AccountPage.REGISTER -> CREATE_ACCOUNT
@@ -94,43 +201,79 @@ internal object AccountText {
         AccountPage.SIGN_IN -> SIGN_IN
         AccountPage.FORGOT -> "Forgot password"
         AccountPage.NEW_PASSWORD -> "Set a new password"
-        AccountPage.DELETION -> "Account deletion"
+        AccountPage.DELETION, AccountPage.DELETED -> "Account deletion"
+        AccountPage.ACCOUNT -> "Account"
+        AccountPage.METHODS -> "Sign-in methods"
+        AccountPage.ADD_GOOGLE -> "Add Google"
+        AccountPage.DEVICES -> "Signed-in devices"
+        AccountPage.DELETE -> "Delete account"
+        AccountPage.DELETE_PROOF -> "Confirm it's you"
     }
 
-    /** The filled button at the bottom; the first page has none. */
-    fun action(form: AccountForm): String? = when (form.page) {
-        AccountPage.WELCOME -> null
+    /** The filled button that sends the open form. */
+    fun submit(form: AccountForm): String = when (form.page) {
         AccountPage.REGISTER -> "Create account"
         AccountPage.CODE -> if (form.isGoogleCode) "Finish signing in" else "Verify email"
         AccountPage.SIGN_IN -> SIGN_IN
         AccountPage.FORGOT -> "Send code"
         AccountPage.NEW_PASSWORD -> "Set new password"
-        AccountPage.DELETION -> BACK_TO_PROFILE
+        AccountPage.ADD_GOOGLE -> CONTINUE_WITH_GOOGLE
+        AccountPage.DELETE_PROOF -> when {
+            form.way == DeletionWay.GOOGLE -> "Continue with Google and delete"
+            form.way == DeletionWay.CODE && !form.isCodeSent -> "Send code"
+            else -> "Delete account"
+        }
+        AccountPage.WELCOME, AccountPage.DELETION, AccountPage.ACCOUNT, AccountPage.METHODS, AccountPage.DEVICES,
+        AccountPage.DELETE, AccountPage.DELETED,
+        -> CONTINUE
     }
 
-    fun fieldError(error: AccountFieldError): String = when (error) {
+    fun fieldError(error: AccountFieldError, page: AccountPage): String = when (error) {
         AccountFieldError.EMAIL_MISSING -> "Enter your email."
         AccountFieldError.EMAIL_INVALID -> "Enter a valid email address."
-        AccountFieldError.PASSWORD_MISSING -> "Enter a password."
+        AccountFieldError.PASSWORD_MISSING -> if (page.needsSession) "Enter your password." else "Enter a password."
         AccountFieldError.PASSWORD_SHORT -> "Use at least 12 characters."
         AccountFieldError.PASSWORD_LONG -> "Use 128 characters or fewer."
         AccountFieldError.CODE_INCOMPLETE -> "Enter all 6 digits of the code."
         AccountFieldError.CODE_WRONG -> "This code is wrong or has expired. Check it, or request a new one."
         AccountFieldError.CREDENTIALS_WRONG ->
             "The email or password is incorrect. If you never entered your sign-up code, create the account again."
+        AccountFieldError.LINK_PASSWORD_WRONG -> "The password is incorrect. If your account has no password, you already sign in with Google."
+        AccountFieldError.PROOF_PASSWORD_WRONG ->
+            "The password is incorrect. If you sign in with Google, confirm with Google or an emailed code."
     }
 
-    fun alert(alert: AccountAlert, isTimed: Boolean): String = when (alert) {
+    /** [isTimed]: [retryIn] follows. A signed-in account has other ways on than a sign-in, so [page] decides which are named. */
+    fun alert(alert: AccountAlert, isTimed: Boolean, page: AccountPage): String = when (alert) {
         AccountAlert.CLOSED -> "Dayflow registration is invite-only for now."
         AccountAlert.RATE_LIMITED ->
             if (isTimed) "Too many attempts." else "Too many attempts. Wait a few minutes, then try again."
         AccountAlert.OFFLINE -> "Dayflow can't be reached. Check your connection, then try again."
         AccountAlert.UNEXPECTED -> "Something went wrong. Try again."
-        AccountAlert.GOOGLE_UNAVAILABLE -> "Google sign-in isn't available right now. Try again later, or use your email."
-        AccountAlert.GOOGLE_NOT_CONFIGURED -> "Google sign-in isn't set up in this version. Use your email instead."
-        AccountAlert.GOOGLE_UNCONFIRMED -> "Google couldn't confirm this account. Try again, or use your email."
+        AccountAlert.GOOGLE_UNAVAILABLE ->
+            if (page.needsSession) "Google isn't available right now. Try again later."
+            else "Google sign-in isn't available right now. Try again later, or use your email."
+        AccountAlert.GOOGLE_NOT_CONFIGURED -> when {
+            page == AccountPage.DELETE_PROOF -> "Google sign-in isn't set up in this version. Confirm another way."
+            page.needsSession -> "Google sign-in isn't set up in this version, so Google can't be added."
+            else -> "Google sign-in isn't set up in this version. Use your email instead."
+        }
+        AccountAlert.GOOGLE_UNCONFIRMED -> when {
+            page == AccountPage.DELETE_PROOF -> "Google couldn't confirm this account. Try again, or confirm another way."
+            page.needsSession -> "Google couldn't confirm this account. Try again."
+            else -> "Google couldn't confirm this account. Try again, or use your email."
+        }
         AccountAlert.IDENTITY_CONFLICT -> "Google can't be used with this email yet. If you have a Dayflow password, " +
             "sign in with it first. If you started signing up with a code, finish that first."
+        AccountAlert.BUSY -> "Dayflow is still working on your account." + if (isTimed) "" else " Wait a moment, then try again."
+        AccountAlert.GOOGLE_NOT_LINKABLE -> "This Google account can't be added. It must have the same email as your Dayflow account " +
+            "and not belong to another one."
+        AccountAlert.GOOGLE_NOT_YOURS -> "This Google account isn't the one you use with Dayflow. Choose another, or confirm another way."
+        AccountAlert.MORE_WAITING -> "Something changed on this device in the meantime, so nothing was deleted. " +
+            "Check again what would be lost, then continue."
+        AccountAlert.DELETION_UNCLEAR -> "Dayflow can't be reached, so it isn't clear whether your account is being deleted. " +
+            "Nothing was removed from this device. Check your connection, then try again."
+        AccountAlert.CANCELLATION_EXPIRED -> "This took too long. Sign in again to cancel the deletion."
     }
 
     fun retryIn(seconds: Long): String {
@@ -144,6 +287,10 @@ internal object AccountText {
         AccountInfo.GOOGLE_CANCELLED -> "Google sign-in was cancelled. Nothing has changed."
         AccountInfo.GOOGLE_CANCELLED_KEEPS_CODE -> "Google sign-in was cancelled. You can still use the code you have."
         AccountInfo.PASSWORD_CHANGED -> "Your password was changed and every device was signed out. Sign in with the new password."
+        AccountInfo.GOOGLE_ADDED -> "Google was added."
+        AccountInfo.OTHERS_SIGNED_OUT -> "Other devices were signed out."
+        AccountInfo.DELETION_CANCELLED -> "The deletion was cancelled. Sign in again to continue."
+        AccountInfo.LOGGED_OUT -> "You're logged out. The account's tasks were removed from this device."
     }
 
     fun progress(progress: AccountProgress): String = when (progress) {
@@ -154,20 +301,36 @@ internal object AccountText {
         AccountProgress.REQUESTING_CODE -> "Requesting a new code…"
         AccountProgress.SENDING -> "Sending…"
         AccountProgress.CHANGING_PASSWORD -> "Changing your password…"
+        AccountProgress.CHECKING_DEVICES -> "Checking your devices…"
+        AccountProgress.SIGNING_OUT_OTHERS -> "Signing out other devices…"
+        AccountProgress.ADDING_GOOGLE -> "Adding Google…"
+        AccountProgress.SYNCING -> "Syncing…"
+        AccountProgress.CANCELLING_DELETION -> "Cancelling the deletion…"
+        AccountProgress.DELETING -> "Deleting your account…"
+        AccountProgress.REMOVING_DATA -> "Removing your data from this device…"
     }
 
-    fun noticeOnPage(notice: AccountNotice): String = when (notice) {
+    /** Why a sign-in was refused, on the page that asked for it. Without an open planner there is no Profile to go to. */
+    fun noticeOnPage(notice: AccountNotice, isPlannerOpen: Boolean): String = when (notice) {
         AccountNotice.REFUSED -> "That's a different account from the one on this device, so you're not signed in. " +
-            "Use the same account as before, or sign out on Profile first."
+            "Use the same account as before, or log out ${if (isPlannerOpen) "on Profile first" else "first"}."
+        AccountNotice.REFUSED_NEW_ACCOUNT -> "This email now belongs to a new Dayflow account, not the one on this device, so you're not " +
+            "signed in. " +
+            if (isPlannerOpen) "Export a backup on Profile if you want to keep your tasks, then log out there." else "To use it, log out first."
         AccountNotice.ACCOUNT_UNREADABLE -> "This device's account can't be read, so you're not signed in. " +
-            "Sign out on Profile first, then sign in. You can keep planning, and your tasks stay as they are."
+            if (isPlannerOpen) "Log out on Profile first, then sign in. You can keep planning, and your tasks stay as they are."
+            else "Log out first, then sign in."
         AccountNotice.UNSAVED -> UNSAVED
     }
 
-    fun noticeOnProfile(notice: AccountNotice): String = when (notice) {
-        AccountNotice.REFUSED -> "You tried a different Dayflow account, so you weren't signed in. To use it, sign out here first."
+    /** The same above a Log out button: on Profile, or without an open planner on the page in its place. */
+    fun noticeOnProfile(notice: AccountNotice, isPlannerOpen: Boolean = true): String = when (notice) {
+        AccountNotice.REFUSED -> "You tried a different Dayflow account, so you weren't signed in. To use it, log out below first."
+        AccountNotice.REFUSED_NEW_ACCOUNT -> "This email now belongs to a new Dayflow account, not the one on this device, so you weren't " +
+            "signed in. " +
+            if (isPlannerOpen) "Export a backup if you want to keep your tasks, then log out below." else "To use it, log out below first."
         AccountNotice.ACCOUNT_UNREADABLE -> "This device's account can't be read, so you weren't signed in. " +
-            "Sign out here first, then sign in. Your tasks stay as they are."
+            "Log out below first, then sign in." + if (isPlannerOpen) " Your tasks stay as they are." else ""
         AccountNotice.UNSAVED -> UNSAVED
     }
 
@@ -175,20 +338,12 @@ internal object AccountText {
 
     fun message(message: AccountMessage): String = when (message.kind) {
         AccountMessage.Kind.SIGNED_IN -> SIGNED_IN
-        AccountMessage.Kind.SIGNED_OUT -> "Signed out. Your tasks are still on this device."
-        AccountMessage.Kind.SIGNED_OUT_OFFLINE -> "Signed out on this device. Dayflow couldn't be reached, so the server may keep " +
-            "the old session until it expires."
+        AccountMessage.Kind.SIGNED_OUT -> "Logged out. Your tasks are still on this device."
+        AccountMessage.Kind.SIGNED_OUT_OFFLINE -> "Logged out on this device. Dayflow couldn't be reached, so your account may count " +
+            "this device as signed in for a while."
         AccountMessage.Kind.SIGN_OUT_FAILED -> "Something went wrong. Try again."
     }
 
-    /** The card's title for [status], and the lines under it before [NOTHING_SYNCHRONIZED]. */
-    fun card(status: AccountStatus): Pair<String?, List<String>> = when (status) {
-        AccountStatus.Loading -> null to emptyList()
-        AccountStatus.NotSignedIn -> NOT_SIGNED_IN to listOf(PLAN_WITHOUT)
-        is AccountStatus.SignedIn -> (status.email?.let(::signedInAs) ?: SIGNED_IN) to
-            listOfNotNull(EMAIL_UNKNOWN.takeIf { status.email == null }, OFFLINE_SIGNED_IN.takeIf { status.isOffline })
-        is AccountStatus.Ended -> SESSION_ENDED to
-            listOf(if (status.isAccountReadable) signInAgainWith(status.email) else ACCOUNT_UNREADABLE)
-        is AccountStatus.Deleted -> DELETION_SCHEDULED to listOf(DELETED_BODY)
-    }
+    fun deletedBody(email: String?): String = "The account${email?.let { " $it" }.orEmpty()} was deleted, so nothing syncs. " +
+        "To keep it, sign in within 30 days of the deletion and cancel it."
 }

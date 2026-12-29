@@ -181,7 +181,7 @@ small.catmeta{display:flex;min-width:0;white-space:nowrap}.catmeta .metacat{min-
 /* V3 development run 1 (V3-13 and V3-14), designed here before Compose (P-92). Both themes are drawn: the light values are
    the ones above, the dark ones are the app's (DESIGN.md, "Color, type and dimensions"). */
 .simbox{display:grid;gap:10px;margin-top:-14px;padding-top:16px;border-top:1px solid #e5dfdf}.simbox h2{font-size:14px;font-weight:650}
-.simbox label{display:grid;gap:3px;font-size:13px;color:var(--muted);min-width:0}.simbox select{width:100%;min-height:36px;padding:4px 6px;border:1px solid var(--outline);border-radius:8px;background:#fff;color:var(--ink);font-size:14px}
+.simbox label{display:grid;gap:3px;font-size:13px;color:var(--muted);min-width:0}.simbox :is(select,input){width:100%;min-height:36px;padding:4px 6px;border:1px solid var(--outline);border-radius:8px;background:#fff;color:var(--ink);font-size:14px}
 .simgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.simbox p{margin:0;font-size:13px;min-height:19px}
 /* The preview controls scroll inside the rail, so a short window never pushes the phone down. */
 @media(min-width:681px){.rail{position:sticky;top:0;height:100svh;overflow-y:auto}.rail>*{flex:none}}
@@ -202,22 +202,39 @@ small.catmeta{display:flex;min-width:0;white-space:nowrap}.catmeta .metacat{min-
 .unit .radiorow>span{min-width:0;flex:1}.unit .choicename{display:block;font-size:13px;color:var(--muted)}
 .unitvalue{display:block;white-space:pre-wrap;overflow-wrap:anywhere}.unitvalue svg{width:18px;height:18px;margin:-3px 6px 0 0}.unitvalue.long{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .unit .textbtn{min-height:48px}.unit .again{font-size:13px;margin:4px 0 0}.sheet .chosen{margin:0;font-size:14px}
+/* V3 development run 2 (V3-16), designed here before Compose: the synced account card, banners, conflicts, Log out and deletion. */
+.nobackpad{width:12px}.syncline{display:flex;align-items:flex-start;gap:10px}.syncline>svg,.syncline>.spinner{width:20px;height:20px;margin-top:2px;color:var(--primary)}.syncline>span:last-child{min-width:0}.account-card .syncline strong{display:block;font-size:15px}
+.account-card .profile-row{min-height:52px}.profile-row small.meta{font-weight:400}.profile-row>span:first-child{min-width:0}
+.countbadge{min-width:24px;height:24px;margin-left:auto;padding:0 7px;border-radius:12px;background:var(--primary);color:#fff;font-size:13px;font-weight:700;line-height:24px;text-align:center}.countbadge+.chevron{margin-inline-start:0}
+.syncbanner{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:9px 0 6px;padding:8px 12px;border:1px solid #e3d3dc;border-radius:12px;background:var(--tint);font-size:14px}
+.syncbanner svg{width:20px;height:20px;color:var(--primary)}.syncbanner>span{flex:1 1 9em;min-width:0}.syncbanner .textbtn{min-height:48px;margin:-6px 0;padding:0 4px}
+.loadbar{height:6px;border-radius:5px;background:#eee7ec;overflow:hidden}.loadbar i{display:block;width:38%;height:100%;border-radius:5px;background:var(--primary);animation:load 1.4s ease-in-out infinite}
+@keyframes load{from{transform:translateX(-100%)}to{transform:translateX(265%)}}@media(prefers-reduced-motion:reduce){.loadbar i{width:100%;opacity:.45;animation:none}}
+.dangerrow,.dangerrow svg:first-of-type{color:var(--error)}.pill.dangerpill{color:var(--error);border-color:var(--error)}.plainlist{margin:0;padding-left:20px;font-size:15px}.plainlist li+li{margin-top:6px}
+.cardactions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.auth-page .cardactions .pill{flex:1 1 auto;width:auto}.sheet .aftercounts{margin:14px 0 0}
+.footer.wrap-footer{flex-wrap:wrap}.wrap-footer .pill{flex:1 1 auto}
+.auth-page .backup-section h3{font-size:17px;letter-spacing:-.35px}
+.goalcard.conflictcard{display:flex;align-items:center;gap:10px}.conflictcard .chevron{width:18px;color:var(--muted)}.conflicttext{flex:1;min-width:0;display:grid;gap:2px}
+.version{padding:12px 14px;border:1px solid var(--outline);border-radius:12px}.auth-page .version h4{margin:0;font-size:15px;font-weight:650}.version dl{margin:8px 0 0}
+.version dl div{display:grid;grid-template-columns:minmax(84px,34%) 1fr;gap:10px;padding:7px 0;border-top:1px solid var(--rule);font-size:15px}.version dt{color:var(--muted)}.version dd{margin:0;min-width:0;white-space:pre-line;overflow-wrap:anywhere}
+.version .single div{display:block}.version .single dt{font-size:13px}.version .single dd{font-size:16px;font-weight:550}
+.auth-page .noticehead{margin-top:8px;font-size:17px;letter-spacing:-.35px}.noticecard{padding:12px 0 2px;border-bottom:1px solid var(--rule);font-size:15px;overflow-wrap:anywhere}.noticeactions{display:flex;flex-wrap:wrap;gap:0 20px}.quiet{color:var(--muted)}
 /* Dark preview. Only the phone changes; everything is scoped to the theme, so the light drawing above is untouched. */
 .device[data-theme=dark]{--damson:#412838;--primary:#eeb7d3;--ink:#f8eef3;--muted:#d3c3cd;--rule:#443a41;--outline:#a698a1;--tint:#2b242a;--paper:#201c20;--error:#ffb4ab;--prio-high:#ffb95c;--prio-low:#9fc5ff;color-scheme:dark}
 .device[data-theme=dark] :where(.surface,.tabs,.footer,.sysnav,.pill,.sheet,.subinput,.choice button,.days button,.field input,.field select,.field textarea,.plaininput,#quick-title){background:var(--paper)}
-.device[data-theme=dark] :is(.primary,.fab,.tick.on,.choice [aria-pressed=true],.days [aria-pressed=true],.calendar button[aria-pressed=true],.week-option[aria-pressed=true],.linkbar .badge){background:var(--primary);color:#401b31}.device[data-theme=dark] .pill.primary:disabled{background:#51434c;border-color:#51434c;color:#a698a1}
+.device[data-theme=dark] :is(.primary,.fab,.tick.on,.choice [aria-pressed=true],.days [aria-pressed=true],.calendar button[aria-pressed=true],.week-option[aria-pressed=true],.linkbar .badge,.countbadge){background:var(--primary);color:#401b31}.device[data-theme=dark] .pill.primary:disabled{background:#51434c;border-color:#51434c;color:#a698a1}
 .device[data-theme=dark] .week-option[aria-pressed=true] .week-number{border-color:#401b3160}
-.device[data-theme=dark] :is(.segments,.linkbar .searchfield,.meter,.subinput:last-child,.subinput:focus,#rows .subrow:has([data-sub=""])){background:#352d33}.device[data-theme=dark] #rows .subinput{background:transparent}
+.device[data-theme=dark] :is(.segments,.linkbar .searchfield,.meter,.loadbar,.subinput:last-child,.subinput:focus,#rows .subrow:has([data-sub=""])){background:#352d33}.device[data-theme=dark] #rows .subinput{background:transparent}
 .device[data-theme=dark] .segments [aria-pressed=true]{background:#51434c}.device[data-theme=dark] .meter i{background:var(--primary)}
-.device[data-theme=dark] :is(.tabs,.backup-card,.profile-card){border-color:var(--rule)}.device[data-theme=dark] :is(.profile-row,.goalcard){border-color:#5d5058}
+.device[data-theme=dark] :is(.tabs,.backup-card,.profile-card,.syncbanner){border-color:var(--rule)}.device[data-theme=dark] :is(.profile-row,.goalcard){border-color:#5d5058}
 .device[data-theme=dark] :where(.profile-row,.menurow,button):disabled{color:#978a92}.device[data-theme=dark] .profile-row:disabled{background:#262126;border-color:var(--rule)}
 .device[data-theme=dark] :is(.backup-card.warn,.backup-status.fail){background:#3a2427;border-color:#74474b}
 .device[data-theme=dark] :is(.chip[aria-pressed=true],.iconopt[aria-checked=true]){background:#51434c;border-color:#51434c;color:var(--ink)}
 .device[data-theme=dark] :is(#rows .subrow.lifted,.catrow.lifted){background:#413a3e}.device[data-theme=dark] #rows .subrow.lifted .subhandle{background:#574a52}
-.device[data-theme=dark] .swatch .dot{color:#201c20}.device[data-theme=dark] .topdelete{color:#ffb4ab}.device[data-theme=dark] .overlay:not(.menuscrim){background:#0009}
+.device[data-theme=dark] .spinner{border-color:#51434c;border-top-color:var(--primary)}.device[data-theme=dark] .swatch .dot{color:#201c20}.device[data-theme=dark] .topdelete{color:#ffb4ab}.device[data-theme=dark] .overlay:not(.menuscrim){background:#0009}
 .device[data-theme=dark] .searchhead .badge{color:#412838}.device[data-theme=dark] .popmenu{background:#2b242a}.device[data-theme=dark] .popitem:enabled:hover,.device[data-theme=dark] .popitem:focus-visible{background:#3a3138}
 </style></head>
-<body><main class="workspace"><aside class="rail"><div class="brand"><svg viewBox="0 0 160 160" aria-hidden="true"><rect width="160" height="160" fill="#553249"/><path transform="translate(80 80)" d="M-42,-21 H42 M-42,0 H7 M-42,21 H-15 M9,13 L19,23 L42,-2" fill="none" stroke="#f8eef3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>Dayflow</div><div><h1>Task flows</h1><p id="guide"></p></div><nav class="screenlinks" aria-label="Prototype starting screens" id="shortcuts"></nav><button class="reset" data-act="reset"></button><label class="simfail"><input type="checkbox" id="sim-goal-fail">Fail the next goal save</label><button type="button" class="simbtn" id="sim-recreate" data-act="sim-recreate" hidden>Recreate the activity</button><section class="simbox" aria-labelledby="sim-title"><h2 id="sim-title">Preview controls</h2><div class="simgrid"><label>Build<select id="sim-build"><option value="everyday">Everyday</option><option value="dev">Dev</option></select></label><label>Theme<select id="sim-theme"><option value="light">Light</option><option value="dark">Dark</option></select></label></div><label>Open a state<select id="sim-state"></select></label><label id="sim-other-row">Another device<select id="sim-other"></select></label><label id="sim-answer-row">Next server answer<select id="sim-answer"></select></label><p id="sim-note" role="status"></p></section></aside>
+<body><main class="workspace"><aside class="rail"><div class="brand"><svg viewBox="0 0 160 160" aria-hidden="true"><rect width="160" height="160" fill="#553249"/><path transform="translate(80 80)" d="M-42,-21 H42 M-42,0 H7 M-42,21 H-15 M9,13 L19,23 L42,-2" fill="none" stroke="#f8eef3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>Dayflow</div><div><h1>Task flows</h1><p id="guide"></p></div><nav class="screenlinks" aria-label="Prototype starting screens" id="shortcuts"></nav><button class="reset" data-act="reset"></button><label class="simfail"><input type="checkbox" id="sim-goal-fail">Fail the next goal save</label><button type="button" class="simbtn" id="sim-recreate" data-act="sim-recreate" hidden>Recreate the activity</button><section class="simbox" aria-labelledby="sim-title"><h2 id="sim-title">Preview controls</h2><div class="simgrid"><label>Build<select id="sim-build"><option value="everyday">Everyday</option><option value="dev">Dev</option></select></label><label>Theme<select id="sim-theme"><option value="light">Light</option><option value="dark">Dark</option></select></label></div><label>Today’s date<input type="date" id="sim-today"></label><label>Open a state<select id="sim-state"></select></label><label id="sim-other-row">Another device<select id="sim-other"></select></label><label id="sim-answer-row">Next server answer<select id="sim-answer"></select></label><label id="sim-sync-row">Next sync<select id="sim-sync"></select></label><p id="sim-note" role="status"></p></section></aside>
 <section class="stage" aria-label="Interactive Android preview"><div class="device" id="device"><div class="status" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 44 14"><path d="M1 3Q7 -1 13 3L7 11Z M16 11L26 2V11Z M33 3h8v9h-8z M35 1h4v2h-4z"/></svg></div><header class="top" id="top"></header><div class="surface" id="surface"><div class="body" id="body"></div><div class="bottom-controls"><div id="feedback" role="status" hidden></div><div id="actions"></div></div></div><div class="sysnav" aria-hidden="true"></div><div id="modal"></div><span class="sr" id="announce" aria-live="polite"></span></div></section></main>
 <script>
 'use strict';
@@ -306,7 +323,9 @@ const addDays = (s,n) => {const d=date(s); d.setDate(d.getDate()+n); return iso(
 const monday = s => addDays(s,-((date(s).getDay()+6)%7));
 // Review aid: ?today=YYYY-MM-DD previews another day, for example a Sunday for the Planned day shortcuts.
 const todayParam=new URLSearchParams(location.search).get('today');
-const today = /^\d{4}-\d\d-\d\d$/.test(todayParam||'')&&!isNaN(date(todayParam))?todayParam:iso(new Date()), current = monday(today);
+const startToday = /^\d{4}-\d\d-\d\d$/.test(todayParam||'')&&!isNaN(date(todayParam))?todayParam:iso(new Date());
+// The preview controls can change the date while the page is open, as midnight or a time zone change does in the app.
+let today=startToday,current=monday(today);
 const fmt = (s,options) => date(s).toLocaleDateString(undefined,options);
 const weekRangeFormat = new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short',year:'numeric'});
 function range(w) {
@@ -539,7 +558,7 @@ function saveTask(t,scope){
   }
   const pos=db.tasks.findIndex(x=>x.id===t.id);
   if(pos<0)db.tasks.push(t);else db.tasks[pos]=t;
-  taskLinkDone(t);ensureWeek(t.week);persist();return t;
+  taskLinkDone(t);ensureWeek(t.week);persist();if(resolving)settleConflict('');return t;
 }
 const currentTask=()=>db.tasks.find(t=>t.id===active);
 const announce=s=>{$('announce').textContent=s};
@@ -578,7 +597,7 @@ function convertSubtask(id){
   const f=baseTask(uid(),sub.title,t.cat,t.week);f.priority=t.priority||'medium';
   beginPrefilled(f,{itemId:sub.id,parentTaskId:t.id});
 }
-function endDraft(){resetMerge();draft=null;editingId=null;removedSubtasks=[];conversion=null;before='';write(draftKey,null)}
+function endDraft(){resetMerge();resolving=null;draft=null;editingId=null;removedSubtasks=[];conversion=null;before='';write(draftKey,null)}
 function cancelEdit(){
   if(JSON.stringify(draft)!==before){openModal({type:'discard'});return}
   discard();
@@ -586,6 +605,9 @@ function cancelEdit(){
 // The details page of a task that is gone has nothing to show, so its editor closes to where the details came from.
 function discard(){const dest=editingFrom==='detail'&&!taskById(active)?(origin==='detail'?'weekly':origin):editingFrom;endDraft();show(dest)}
 function show(p){
+  // A fresh dev installation has no way into the planner before its first sync; a conflict needs an open entry.
+  if(gated()&&!gatePages.includes(p))p=sim.account.session==='in'?'firstsync':'welcome';
+  if(p==='conflict'&&!openEntry())p='conflicts';
   page=p;modal=null;error='';errorAt='';toast=null;
   if(p==='weekly'||p==='inbox'){tab=p;origin=p;if(p==='weekly')ensureWeek(week)}
   // Details and an editor drawn over Search keep its query, filters and scroll; anywhere else resets it.
@@ -613,7 +635,8 @@ function closePage(){
   if(page==='editor'){cancelEdit();return}
   if(page==='detail'){returnToList();return}
   if(page==='search'){show(tab);return}
-  if(page==='categories'){show('profile');return}
+  if(page==='categories'||page==='conflicts'){show('profile');return}
+  if(page==='conflict'){showConflicts();return}
   if(page==='list'){show('lists');return}
   if(page==='import'){importSelection.clear();show('list');return}
   if(page==='goal'){show('goals');return}
@@ -644,7 +667,8 @@ function completedMessage(t){return !t.done?'Task reopened':prefs.showCompleted|
 function chooseOpenSubtasks(completeAll){
   const m=modal;closeModal();
   const t=taskById(m.taskId);if(!t||t.done)return;
-  setDone(t,true,completeAll);persist();render(true);announce(completedMessage(t));
+  setDone(t,true,completeAll);persist();if(m.conflict){settleConflict('Task completed');return}
+  render(true);announce(completedMessage(t));
   $('body').querySelector('[data-act="'+m.from.act+'"][data-id="'+m.from.id+'"]')?.focus({preventScroll:true});
 }
 // Details subtask menu. None of these complete, reopen or touch Lists or the repeat's template.
@@ -777,11 +801,11 @@ const planCompare=(a,b)=>nullsLast(a.due,b.due)||(priorityRank[a.priority]??1)-(
 const compareTasks=(a,b)=>a.done-b.done||planCompare(a,b);
 function planner(){
   // Planned today compares dates only, so a time that has passed today keeps the task here until midnight.
-  let html='',due=db.tasks.filter(t=>!t.done&&t.due===today).sort(planCompare);
+  let html=syncBanner(),due=db.tasks.filter(t=>!t.done&&t.due===today).sort(planCompare);
   // Planned today collapses to its header and count (zero rows, no Show all); a horizontal drag on it still
   // changes the week and never toggles it. Past planned day keeps its collapsed default.
   if(week===current&&due.length){
-    html=overviewToggle('due-toggle','Planned today',due.length,!dueCollapsed,'Planned today, '+due.length+(due.length===1?' task':' tasks'))+
+    html+=overviewToggle('due-toggle','Planned today',due.length,!dueCollapsed,'Planned today, '+due.length+(due.length===1?' task':' tasks'))+
       (dueCollapsed?'':(expanded.due?due:due.slice(0,3)).map(t=>taskRow(t,'overview')).join('')+
       (due.length>3?action('show-due','Toggle planned today tasks',expanded.due?'Show fewer':'Show all '+due.length,'textbtn'):''));
   }
@@ -820,7 +844,7 @@ function tabs(){
 }
 function toolbar(title){
   if(page==='inbox')return '<h2>'+esc(title)+'</h2><span class="topactions">'+searchButton()+completedToggle()+'</span>';
-  return iconButton('back','ArrowBack','Back')+'<h2>'+esc(title)+'</h2>'+topDelete();
+  return (noBack()?'<span class="nobackpad"></span>':iconButton('back','ArrowBack','Back'))+'<h2>'+esc(title)+'</h2>'+topDelete();
 }
 // Post-v2 smoke fixes: the header's trailing trash, only for a saved task (not New task, Clone or Convert, which have no
 // editingId) and for Edit goal (not Create goal). It is always there, with More collapsed or open, and opens the same
@@ -1015,7 +1039,9 @@ function profile() {
   const avatar = '<span class="profile-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/></svg></span>';
   const card = '<header class="profile-card">'+avatar+'<h3>Mihail Mihaylov</h3></header>';
   const rows = profileEntries.map(entry=>profileRow(...entry)).join('');
-  const logout = profileRow('Log out','M10 4H4v16h6M9 12h12m-5-5 5 5-5 5');
+  // Dev: Log out works while this device knows an account. Everyday keeps it disabled.
+  const logoutRow = profileRow('Log out','M10 4H4v16h6M9 12h12m-5-5 5 5-5 5');
+  const logout = isDev()&&sim.account.session!=='none'?logoutRow.replace(' disabled>',' data-act="logout" aria-haspopup="dialog">'):logoutRow;
   return '<div class="profile-page">'+card+(isDev()?accountCard():'')+'<nav class="profile-links" aria-label="Profile options">'+rows+'</nav><div class="profile-logout">'+logout+'</div></div>';
 }
 function section(title,count){return '<div class="duehead"><strong class="sectiontitle">'+esc(title)+'</strong><span class="count">'+count+'</span></div>'}
@@ -1082,7 +1108,7 @@ function secondary(){
 function inbox(){
   const tasks=db.tasks.filter(t=>!t.week).sort(compareTasks),completed=tasks.filter(t=>t.done);
   // With Show completed off the whole "Completed (N)" section is hidden.
-  return (tasks.filter(t=>!t.done).map(t=>taskRow(t)).join('')||empty('Nothing in your Backlog. Tasks without a week appear here.'))+
+  return syncBanner()+(tasks.filter(t=>!t.done).map(t=>taskRow(t)).join('')||empty('Nothing in your Backlog. Tasks without a week appear here.'))+
     (completed.length&&prefs.showCompleted?cmd('inbox-completed','Completed ('+completed.length+')','','menurow','aria-expanded="'+inboxDoneOpen+'"')+(inboxDoneOpen?completed.map(t=>taskRow(t)).join(''):''):'');
 }
 
@@ -1929,11 +1955,16 @@ function handleBackupAction(a,id){
 // - Open a state: jumps straight to one conflict or account state. Account states switch the build to Dev.
 // - Another device: while an editor is open, changes or deletes the stored item behind it.
 // - Next server answer: what the next account request gets, once; then it returns to Accepted.
-// The same settings work as URL parameters: ?build=dev&theme=dark&state=signin
+// - Today's date: moves today while the page stays open; empty returns to the device's date.
+// - Next sync: what the next synchronization gets, once.
+// The same settings work as URL parameters: ?build=dev&theme=dark&today=2026-12-31&state=signin
 const simKey=dataKey+'-sim';
-const blankAccount=()=>({session:'none',email:'',unreadable:false,offline:false,notice:''});
+const blankAccount=()=>({session:'none',email:'',unreadable:false,notice:'',bound:false,fresh:false,status:'synced',pending:0,lastSync:0,conflicts:[],notices:[],others:0,method:'password',google:false});
 const simParams=new URLSearchParams(location.search);
 const sim={build:'everyday',theme:'light',account:blankAccount(),...(read(simKey)||{})};
+sim.account={...blankAccount(),...sim.account};
+// A run that was in progress when the page closed starts over.
+if(['syncing','reset'].includes(sim.account.status))sim.account.status=sim.account.pending?'pending':'synced';
 if(['everyday','dev'].includes(simParams.get('build')))sim.build=simParams.get('build');
 if(['light','dark'].includes(simParams.get('theme')))sim.theme=simParams.get('theme');
 const isDev=()=>sim.build==='dev', darkTheme=()=>sim.theme==='dark';
@@ -2069,9 +2100,10 @@ function v3Sheet(m){
       body:'<p>Your version is still here. Save it as a new task, or discard it.</p>'+(lines?'<p>'+lines+'</p>':''),
       buttons:confirmButton('kept-save','Save as a new task')+cmd('kept-discard','Discard','','pill')+cmd('dismiss','Keep editing','','pill')};
   }
+  const exit=exitSheet(m);if(exit)return exit;
   if(m.type==='google-account'){
     const row=([id,label,detail])=>action('google-pick',label+', '+detail,'<span>'+esc(label)+'<small class="meta">'+esc(detail)+'</small></span>','menurow','data-id="'+id+'"');
-    return {title:'Choose an account',body:'<p>Prototype stand-in for the Google account picker. Cancel here to cancel Google sign-in.</p>'+googleRows.map(row).join(''),buttons:cancelButton()};
+    return {title:'Choose an account',body:'<p>Prototype stand-in for the Google account picker. Cancel here to cancel Google sign-in.</p>'+(page==='linkgoogle'||page==='deleteproof'?accountGoogleRows:googleRows).map(row).join(''),buttons:cancelButton()};
   }
   return null;
 }
@@ -2095,7 +2127,7 @@ function saveKeptDraft(){
 // ---- V3-14: accounts in the dev build ----
 // `sim.account` is what the device knows: session none, in (a verified session), ended (revoked, expired or unreadable) or
 // deleted; the email, which may still be unknown; `unreadable` after a session ended whose account can't be read any more, so
-// that nobody can sign in until Sign out; and one notice about the last attempt. `auth` is the flow in memory: the
+// that nobody can sign in until Log out; and one notice about the last attempt. `auth` is the flow in memory: the
 // password, the code and Google's challenge are never stored and go when the pages are left. The planner never waits for any
 // of this. Every address here is synthetic.
 const authTitles={welcome:'Dayflow account',register:'Create an account',code:'Enter the code',signin:'Sign in',forgot:'Forgot password',reset:'Set a new password',deletion:'Account deletion'};
@@ -2121,18 +2153,18 @@ const authCopy={
   unconfirmed:'Google couldn’t confirm this account. Try again, or use your email.',
   conflict:'Google can’t be used with this email yet. If you have a Dayflow password, sign in with it first. If you started signing up with a code, finish that first.',
   resetDone:'Your password was changed and every device was signed out. Sign in with the new password.',
-  refused:'That’s a different account from the one on this device, so you’re not signed in. Use the same account as before, or sign out on Profile first.',
-  refusedProfile:'You tried a different Dayflow account, so you weren’t signed in. To use it, sign out here first.',
-  unreadableHelp:'You can keep planning. Dayflow can’t read which account this device used. If signing in again doesn’t work, sign out first, then sign in.',
-  unreadable:'This device’s account can’t be read, so you’re not signed in. Sign out on Profile first, then sign in. You can keep planning, and your tasks stay as they are.',
-  unreadableProfile:'This device’s account can’t be read, so you weren’t signed in. Sign out here first, then sign in. Your tasks stay as they are.',
+  refused:'That’s a different account from the one on this device, so you’re not signed in. Use the same account as before, or log out on Profile first.',
+  refusedProfile:'You tried a different Dayflow account, so you weren’t signed in. To use it, log out below first.',
+  unreadableHelp:'You can keep planning. Dayflow can’t read which account this device used. If signing in again doesn’t work, log out on Profile first, then sign in.',
+  unreadable:'This device’s account can’t be read, so you’re not signed in. Log out on Profile first, then sign in. You can keep planning, and your tasks stay as they are.',
+  unreadableProfile:'This device’s account can’t be read, so you weren’t signed in. Log out below first, then sign in. Your tasks stay as they are.',
   unsaved:'Your sign-in couldn’t be saved on this device, so you’re not signed in. Try again.'
 };
 const googleRows=[['ok','sam@example.invalid','Signs in'],['code','alex@club.example.invalid','Needs a code sent to the mailbox'],['conflict','kim@example.invalid','The email has a password account, or an unfinished sign-up'],
   ['closed','guest@example.invalid','Not invited'],['deletion','old@example.invalid','The account is scheduled for deletion'],['refused','other@example.invalid','A different account than this device’s'],
   ['unsaved','sam@example.invalid','Accepted, but the device can’t save the sign-in'],['unavailable','Google unavailable','Simulated problem'],['unconfigured','Google not set up','No client ID in this build'],['unconfirmed','Google proof refused','Simulated problem'],['offline','No connection','Simulated problem']];
 const simAnswers=[['ok','Accepted'],['code','Wrong or expired code'],['credentials','Wrong email or password'],['closed','Registration is closed'],['rate','Too many attempts, wait unknown'],['rateTimed','Too many attempts, 20-second wait'],['offline','No connection'],['unexpected','Unexpected error'],
-  ['deletion','Deletion pending'],['refused','A different account'],['unsaved','Sign-in can’t be saved'],['noEmail','Signed in, email not loaded']];
+  ['deletion','Deletion pending'],['refused','A different account'],['refusedNew','A new account with the same email'],['busy','Account is busy'],['ended','Session ended'],['unsaved','Sign-in can’t be saved'],['noEmail','Signed in, email not loaded']];
 const passwordLength=s=>[...s].length;
 function resetAuth(){authToken++;auth=blankAuth();authWaitUntil=0}
 function authLater(ms,fn){const token=++authToken;setTimeout(()=>{if(token===authToken)fn()},ms)}
@@ -2174,9 +2206,10 @@ function authPage(){
     (a.form?alertCard(a.form)+(waiting()?'<p id="auth-wait">'+waitText()+'</p>':'')+(a.link==='signin'?cmd('auth-go','Sign in with your password','signin','pill',off):''):'')+
     (a.info?infoCard(a.info):'')+(a.busy?busyCard(a.busy):'');
   const wrap=html=>'<div class="backup-step auth-page">'+head+html+'</div>';
+  const own=accountPage(wrap);if(own!==null)return own;
   switch(page){
     case 'welcome':return wrap('<h3 id="auth-heading" tabindex="-1">'+(known?'Sign in again':'Welcome to Dayflow')+'</h3>'+
-      '<p>'+(sim.account.unreadable?authCopy.unreadableHelp:known?'Use the same account as before'+(sim.account.email?', '+esc(sim.account.email):'')+'. Your tasks stay as they are.':'Sign in or create your account. You can keep planning without one for now, and nothing is synchronized yet.')+'</p>'+
+      '<p>'+(sim.account.unreadable?authCopy.unreadableHelp:known?'Use the same account as before'+(sim.account.email?', '+esc(sim.account.email):'')+'. Your tasks stay as they are.':gated()?'Sign in or create an account to start planning. Your tasks sync between your devices, and you can plan offline too.':'Sign in or create your account. The tasks on this device stay only here: nothing is uploaded.')+'</p>'+
       cmd('google-start','Continue with Google','','pill primary',off)+'<div class="auth-or" aria-hidden="true">or</div>'+
       (known?'':cmd('auth-go','Create an account with email','register','pill',off))+cmd('auth-go','Sign in with email','signin','pill',off));
     case 'register':return wrap('<p>We’ll check your email with a 6-digit code.</p>'+emailField()+newPasswordField('Password')+
@@ -2194,37 +2227,17 @@ function authPage(){
     case 'reset':return wrap('<p>If '+esc(a.email)+' has a Dayflow password, a 6-digit code is on its way to it. The code works for 10 minutes.</p>'+codeField()+newPasswordField('New password')+
       '<p class="small">A new password signs out every device.</p><div class="auth-links">'+resend()+link('auth-go','Change the email','forgot')+'</div>');
     default:return wrap('<h3 id="auth-heading" tabindex="-1">This account is scheduled for deletion</h3><p>It will be permanently deleted on '+esc(new Date(a.purgeAt).toLocaleString(undefined,{dateStyle:'long',timeStyle:'short'}))+'.</p>'+
-      '<p>You’re not signed in. The tasks on this device haven’t changed.</p><p>Cancelling the deletion isn’t available in this version of Dayflow.</p>');
+      '<p>Cancel the deletion to keep the account and its tasks. You then sign in again.</p>');
   }
 }
 function authFooter(){
   if(page==='welcome')return '';
-  if(page==='deletion')return cmd('back','Back to Profile','','pill primary');
+  const own=accountFooter();if(own!==undefined)return own;
   const label={register:'Create account',code:auth.mode==='google'?'Finish signing in':'Verify email',signin:'Sign in',forgot:'Send code',reset:'Set new password'}[page];
   return cmd('auth-submit',label,'','pill primary',auth.busy||waiting()?'disabled':'');
 }
 function authBack(){goAuth(page==='code'?auth.mode==='google'?'welcome':'register':authParents[page]);if(page==='profile')focusAccount()}
 const focusAccount=()=>$('account-title')?.focus({preventScroll:true});
-// The dev build's card on Profile. Signed in, Sign out is the only action.
-function accountCard(){
-  const a=sim.account,named=esc(a.email),nothing='Nothing is synchronized yet. Your tasks stay only on this device.';
-  const [title,lines,buttons]={
-    none:['Not signed in',['You can keep planning without an account. '+nothing],[['account-start','Sign in or create an account','primary']]],
-    in:[a.email?'Signed in as '+named:'Signed in',[a.email?'':'Your email will appear here once it has loaded.',a.offline?'You’re offline. You stay signed in, and planning works as usual.':'',nothing],[['account-signout','Sign out','']]],
-    ended:['Your session has ended',[a.unreadable?authCopy.unreadableHelp:'You can keep planning. Sign in again with '+(named||'the same account')+'.',nothing],[['account-start','Sign in again','primary'],['account-signout','Sign out','']]],
-    deleted:['This account is scheduled for deletion',['You’re not signed in, but you can keep planning on this device. Cancelling the deletion isn’t available in this version of Dayflow.',nothing],[['account-signout','Sign out','']]]
-  }[a.session];
-  return '<section class="backup-card account-card" aria-labelledby="account-label account-title"><h4 id="account-label">Dayflow account</h4><strong id="account-title" tabindex="-1">'+title+'</strong>'+
-    (a.notice?alertCard(authCopy[{refused:'refusedProfile',unreadable:'unreadableProfile'}[a.notice]||a.notice],'account-alert'):'')+lines.filter(Boolean).map(l=>'<p>'+l+'</p>').join('')+
-    (auth.busy?busyCard(auth.busy):'')+buttons.map(([act,label,cls])=>cmd(act,label,'','pill '+cls,auth.busy?'disabled':'')).join('')+'</section>';
-}
-function signOut(){
-  const offline=sim.account.offline;auth.busy='Signing out…';render(true);
-  authLater(600,()=>{
-    sim.account=blankAccount();saveSim();resetAuth();show('profile');focusAccount();
-    notice(offline?'Signed out on this device. Dayflow couldn’t be reached, so the server may keep the old session until it expires.':'Signed out. Your tasks are still on this device.');
-  });
-}
 // Field checks before anything is sent; the server's rules are the same.
 function authErrors(){
   const e={},email=auth.email.trim().toLowerCase(),length=passwordLength(auth.password);
@@ -2238,19 +2251,24 @@ function authErrors(){
   return e;
 }
 // One request at a time. `kind` is the page, or 'resend'. The answer comes from "Next server answer".
-function authSend(kind,busy){
+function authSend(kind,busy,forced=''){
   Object.assign(auth,{errors:{},form:'',info:'',link:'',busy});sim.account.notice='';saveSim();render(true);announce(busy);
-  authLater(700,()=>{const pick=$('sim-answer'),answer=pick.value;pick.value='ok';auth.busy='';authAnswer(kind,answer)});
+  authLater(700,()=>{const pick=$('sim-answer'),answer=forced||pick.value;if(!forced)pick.value='ok';auth.busy='';authAnswer(kind,answer)});
 }
 function authSubmit(){
   if(auth.busy||waiting())return;
-  auth.errors=authErrors();
+  const own=page==='linkgoogle'||page==='deleteproof';auth.errors=own?accountErrors():authErrors();
   if(Object.keys(auth.errors).length){auth.form='';auth.info='';render(true);focusAuth();return}
+  if(own){accountSubmit();return}
   authSend(page,{register:'Creating your account…',code:'Checking the code…',signin:'Signing in…',forgot:'Sending…',reset:'Changing your password…'}[page]);
 }
 function authFail(text,link=''){auth.form=text;auth.link=link;render(true);focusAuth()}
 const authLogin=kind=>['code','signin','google'].includes(kind);
 function authAnswer(kind,answer){
+  if(accountKinds.includes(kind)){accountAnswer(kind,answer);return}
+  if(answer==='busy'||answer==='ended')answer='unexpected';
+  // This account is known to be scheduled for deletion, so an accepted sign-in offers to cancel that.
+  if(answer==='ok'&&authLogin(kind)&&sim.account.session==='deleted')answer='deletion';
   if(['offline','unexpected','rate'].includes(answer)){authFail(authCopy[answer]);return}
   if(answer==='rateTimed'){authWaitUntil=Date.now()+20000;authFail(authCopy.rateTimed);setTimeout(tickWait,1000);return}
   if(answer==='closed'&&['register','code','google'].includes(kind)){authFail(authCopy.closed);return}
@@ -2258,25 +2276,30 @@ function authAnswer(kind,answer){
   if(answer==='credentials'&&kind==='signin'){auth.password='';auth.errors={password:authCopy.credentials};render(true);focusAuth();return}
   if(answer==='deletion'&&['signin','google'].includes(kind)){goAuth('deletion',{purgeAt:addDays(today,23)+'T14:20:00'});return}
   if(authLogin(kind)&&answer==='refused'){refuseAccount();return}
+  if(authLogin(kind)&&answer==='refusedNew'){refuseAccount('refusedNew');return}
   if(authLogin(kind)&&answer==='unsaved'){sim.account.notice='unsaved';saveSim();goAuth('signin');return}
   switch(kind){
     case 'register':{const password=auth.password;goAuth('code',{mode:'registration',password});break}
     case 'forgot':goAuth('reset',{mode:'reset'});break;
     case 'reset':goAuth('signin',{info:authCopy.resetDone});break;
     case 'resend':auth.code='';auth.info=authCopy.resent;render(true);focusAuth();break;
-    default:signedIn(answer==='noEmail'?'':kind==='google'||!auth.email?'sam@example.invalid':auth.email);
+    default:signedIn(answer==='noEmail'?'':kind==='google'||!auth.email?'sam@example.invalid':auth.email,kind==='google'||auth.mode==='google'?'google':'password');
   }
 }
-// A device whose session ended still belongs to its account: only that account may return, until Sign out. If the account
+// A device whose session ended still belongs to its account: only that account may return, until Log out. If the account
 // can't be read, nobody may.
-function refuseAccount(){
-  if(sim.account.session==='none')sim.account={...blankAccount(),session:'ended',email:'sam@example.invalid'};
-  sim.account.notice=sim.account.unreadable?'unreadable':'refused';saveSim();goAuth(page==='welcome'?'welcome':'signin');
+function refuseAccount(why='refused'){
+  if(sim.account.session==='none')sim.account={...blankAccount(),bound:true,session:'ended',email:'sam@example.invalid'};
+  sim.account.notice=sim.account.unreadable?'unreadable':why;saveSim();goAuth(page==='welcome'?'welcome':'signin');
 }
-function signedIn(email){
+// The same account resumes with its waiting changes. A fresh installation gets its tasks first; one that already has tasks
+// stays unbound and uploads nothing.
+function signedIn(email,method){
   const old=sim.account;
   if(old.unreadable||old.session!=='none'&&old.email&&email&&email!==old.email){refuseAccount();return}
-  sim.account={...blankAccount(),session:'in',email};saveSim();resetAuth();show('profile');focusAccount();notice('Signed in');
+  sim.account={...old,session:'in',email:email||old.email,method,notice:''};saveSim();
+  if(gated()){startFirstSync();return}
+  resetAuth();show('profile');focusAccount();notice('Signed in');if(sim.account.bound)runSync();
 }
 // Google: the picker, then one request. From the code page it asks for a new mailbox code: the earlier one stays usable.
 function googleStart(){
@@ -2285,6 +2308,7 @@ function googleStart(){
 }
 function googleResult(result){
   modal=null;focusAfterModal=null;renderModal();
+  if(page==='linkgoogle'||page==='deleteproof'){accountGoogle(result);return}
   const again=page==='code';
   if(['cancelled','unavailable','unconfigured'].includes(result)){
     auth.busy='';
@@ -2302,6 +2326,7 @@ function googleResult(result){
   });
 }
 function handleV3Action(a,id){
+  if(handleAccountAction(a,id))return true;
   switch(a){
     case 'conflict-save':saveConflicts();break;
     case 'conflict-full':{const m=modal,top=$('modal').querySelector('.sheet').scrollTop;m.full=true;renderModal();$('modal').querySelector('.sheet').scrollTop=top;
@@ -2309,8 +2334,7 @@ function handleV3Action(a,id){
     case 'kept-save':saveKeptDraft();break;
     case 'kept-discard':discard();break;
     case 'account-start':resetAuth();auth.email=sim.account.email;goAuth('welcome');break;
-    case 'account-signout':signOut();break;
-    case 'auth-go':goAuth(id);break;
+    case 'auth-go':goAuth(id);if(id==='devices')authSend('devices','Checking your devices…');break;
     case 'auth-submit':authSubmit();break;
     case 'auth-resend':if(auth.mode==='google')googleStart();else authSend('resend','Requesting a new code…');break;
     case 'auth-earlier':Object.assign(auth,{earlier:!auth.earlier,code:'',errors:{},form:'',info:''});render(true);focusAuth();break;
@@ -2318,6 +2342,421 @@ function handleV3Action(a,id){
       const b=$('body').querySelector('[data-act="auth-show"]');b.setAttribute('aria-pressed',String(on));b.innerHTML=icon(on?'VisibilityOff':'Visibility');break}
     case 'google-start':googleStart();break;
     case 'google-pick':googleResult(id);break;
+    default:return false;
+  }
+  return true;
+}
+
+// ==== V3 development run 2 (V3-16): the bound account, synchronization, conflicts, log out and deletion, designed here before Compose ====
+// Dev build only. On top of the session above, `sim.account` holds what synchronization knows:
+// - bound: this device's planner belongs to the account and syncs. A session without it is an installation that already had
+//   tasks: it stays usable and uploads nothing.
+// - fresh: an installation without tasks, or one after Log out. The planner waits until the first sync completes (gated()).
+// - status: synced, pending, offline, error, upgrade (this version is too old), newer (the server is behind), reset (everything
+//   is fetched again) or reset-wait. syncing is a run in progress. A session that ended wins over all of them.
+// - pending: changes not sent yet. conflicts and notices: IDs of the samples below. others: other signed-in devices.
+// - method: how this device signed in (password or google); the server doesn't tell which ways an account has.
+// "Next sync" in the preview controls decides what the next run gets, once. Editing a task here doesn't add to `pending`.
+Object.assign(authTitles,{firstsync:'Dayflow account',account:'Account',methods:'Sign-in methods',linkgoogle:'Add Google',devices:'Signed-in devices',delete:'Delete account',deleteproof:'Confirm it’s you',deleted:'Account deletion'});
+Object.assign(authParents,{account:'profile',methods:'account',linkgoogle:'methods',devices:'account',delete:'account',deleteproof:'delete',deleted:'welcome'});
+const gatePages=['welcome','register','code','signin','forgot','reset','deletion','firstsync','deleted'];
+const gated=()=>isDev()&&!!sim.account.fresh&&!sim.account.bound;
+const noBack=()=>page==='firstsync'||page==='deleted'||page==='welcome'&&gated();
+const conflictTitles={conflicts:'Sync conflicts',conflict:'Sync conflict'};
+const syncAnswers=[['','As it is now'],['ok','Succeeds'],['offline','No connection'],['error','Unexpected error'],['ended','Session ended'],['deleted','Account scheduled for deletion'],['upgrade','Update required'],['reset','Everything is fetched again'],['conflict','Finds a conflict']];
+const isSyncing=()=>sim.account.status==='syncing';
+const syncAt=stamp=>{const d=new Date(stamp),time=d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}),day=iso(d);
+  return day===iso(new Date())?'today at '+time:day===addDays(iso(new Date()),-1)?'yesterday at '+time:d.toLocaleDateString(undefined,{dateStyle:'medium'})+' at '+time};
+const changesOf=n=>countOf(n,'change');
+let syncToken=0,exitExport=null,openConflict=null,conflictFull=false,resolving=null;
+function takeSync(){
+  const pick=$('sim-sync'),answer=pick.value;pick.value='';
+  return answer||(['offline','upgrade','newer'].includes(sim.account.status)?sim.account.status:'ok');
+}
+// One run at a time. `then` is Log out's next step; it gets whether the run succeeded.
+function runSync(then=null){
+  const a=sim.account;if(isSyncing())return;
+  const answer=takeSync();a.status='syncing';saveSim();render(true);announce('Syncing');
+  const token=++syncToken;
+  setTimeout(()=>{
+    if(token!==syncToken)return;
+    if(answer==='ended'||answer==='deleted'){a.session=answer;a.status='pending'}
+    else if(['ok','conflict'].includes(answer)){
+      Object.assign(a,{status:'synced',pending:0,lastSync:Date.now()});
+      if(answer==='conflict'&&!a.conflicts.includes('f-day'))a.conflicts=['f-day',...a.conflicts];
+    }else a.status=answer;
+    saveSim();
+    if(answer==='reset')setTimeout(()=>{if(token!==syncToken)return;Object.assign(a,{status:'synced',pending:0,lastSync:Date.now()});saveSim();render(true);announce(syncState(a).title)},2500);
+    if(then){then(answer==='ok'||answer==='conflict');return}
+    render(true);announce(syncState(a).title);
+  },1100);
+}
+function stopSync(){syncToken++;const a=sim.account;if(isSyncing()){a.status=a.pending?'pending':'synced';saveSim()}}
+// The status line of a bound account: an icon (never color alone), a title and one sentence.
+function syncState(a){
+  const n=a.pending,last=a.lastSync?'Last synced '+syncAt(a.lastSync)+'.':'Not synced yet.',kept=n?' Your '+(n===1?'change is':n+' changes are')+' kept on this device.':'';
+  return {
+    synced:{glyph:'Check',title:'Up to date',text:last},
+    pending:{glyph:'Pending',title:changesOf(n)+' waiting to sync',text:last},
+    syncing:{busy:true,title:'Syncing…',text:last},
+    offline:{glyph:'CloudOff',title:'Not connected',text:(n?'Your '+(n===1?'change':n+' changes')+' will sync':'Dayflow will sync')+' when you’re back online. '+last},
+    upgrade:{glyph:'ErrorOutline',title:'Update Dayflow to sync',text:'This version can’t sync any more. You can keep planning.'+kept},
+    newer:{glyph:'InfoOutline',title:'This version can’t sync yet',text:'It’s newer than the Dayflow service. Syncing starts by itself once the service is updated. You can keep planning.'+kept},
+    error:{glyph:'ErrorOutline',title:'Couldn’t sync',text:'Something went wrong. Dayflow will try again by itself.'+kept+' '+last},
+    reset:{busy:true,title:'Updating from your account…',text:'Dayflow is getting all your tasks again. You can keep planning.'+kept},
+    'reset-wait':{glyph:'Pending',title:'Waiting to update from your account',text:'Dayflow needs to get all your tasks again and starts when you’re back online. You can keep planning.'+kept}
+  }[a.status]||{glyph:'Check',title:'Up to date',text:last};
+}
+const statusLine=s=>'<div class="syncline" role="status">'+(s.busy?'<span class="spinner" aria-hidden="true"></span>':icon(s.glyph))+'<span><strong>'+esc(s.title)+'</strong><span class="small">'+esc(s.text)+'</span></span></div>';
+paths.CloudOff="M19.35,10.04C18.67,6.59 15.64,4 12,4c-1.48,0 -2.85,0.43 -4.01,1.17l1.46,1.46C10.21,6.23 11.08,6 12,6c3.04,0 5.5,2.46 5.5,5.5v0.5H19c1.66,0 3,1.34 3,3 0,1.13 -0.64,2.11 -1.56,2.62l1.45,1.45C23.16,18.16 24,16.68 24,15c0,-2.64 -2.05,-4.78 -4.65,-4.96zM3,5.27l2.75,2.74C2.56,8.15 0,10.77 0,14c0,3.31 2.69,6 6,6h11.73l2,2L21,20.73 4.27,4 3,5.27zM7.73,10l8,8H6c-2.21,0 -4,-1.79 -4,-4s1.79,-4 4,-4h1.73z";
+paths.Pending="M11.99,2C6.47,2 2,6.48 2,12s4.47,10 9.99,10C17.52,22 22,17.52 22,12S17.52,2 11.99,2zM12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8 8,3.58 8,8 -3.58,8 -8,8zM12.5,7H11v6l5.25,3.15 0.75,-1.23 -4.5,-2.67z";
+const conflictCount=()=>sim.account.conflicts.length,noticeCount=()=>sim.account.notices.length;
+// One row for both: conflicts are counted in the badge, notices only named under it.
+function conflictsRow(){
+  const c=conflictCount(),n=noticeCount();if(!c&&!n)return '';
+  const detail=[c?countOf(c,'conflict')+' to decide':'No conflicts',n?countOf(n,'notice'):''].filter(Boolean).join(' · ');
+  return action('conflicts-open','Sync conflicts, '+detail,'<span>Sync conflicts<small class="meta">'+detail+'</small></span>'+(c?'<span class="countbadge" aria-hidden="true">'+c+'</span>':'')+icon('ChevronRight','chevron'),'profile-row');
+}
+// The Profile card. Log out is Profile's own row at the bottom, so the card has no sign-out button.
+function accountCard(){
+  const a=sim.account,named=esc(a.email),off=auth.busy||isSyncing()?'disabled':'';
+  const local='The tasks on this device stay only here: nothing is uploaded. Adding them to your account comes in a later version of Dayflow.';
+  const manage=cmd('auth-go','Manage account','account','pill',off),backup=cmd('profile-link','Export backup','','pill','data-to="backup" '+off),again=cmd('account-start','Sign in again','','pill primary',off);
+  const keep='You can keep planning, and nothing on this device was removed.'+(a.bound&&a.pending?' '+changesOf(a.pending)+' will sync after you sign in.':'');
+  let title,html='';const p=(...lines)=>lines.filter(Boolean).map(l=>'<p>'+l+'</p>').join('');
+  if(a.session==='none'){title='Not signed in';html=p('You can keep planning without an account.',local)+cmd('account-start','Sign in or create an account','','pill primary',off)}
+  else if(a.session==='deleted'){
+    title='This account is scheduled for deletion';
+    html=p('The account'+(named?' '+named:'')+' was deleted, so nothing syncs. To keep it, sign in within 30 days of the deletion and cancel it.',
+      a.bound?'Your tasks are still on this device. To remove them, log out below. Export a backup first if you want a copy.':'The tasks on this device stay as they are.')+
+      cmd('account-start','Sign in to cancel the deletion','','pill primary',off)+(a.bound?backup:'');
+  }else if(a.session==='ended'){
+    title='Your session has ended';
+    html=p(a.unreadable?authCopy.unreadableHelp:a.notice==='refusedNew'?'You can keep planning, and nothing on this device was removed.':'Sign in again with '+(named||'the same account')+(a.bound?' to sync.':'.')+' '+keep,a.unreadable?'Your tasks stay as they are.':'')+again+(a.bound?backup:'');
+  }else{
+    title=a.email?(a.bound?named:'Signed in as '+named):'Signed in';
+    html=p(a.email?'':'Your email will appear here once it has loaded.')+(a.bound?statusLine(syncState(a))+cmd('sync-now','Sync now','','pill primary',auth.busy||isSyncing()||a.status==='reset'?'disabled':''):p(local))+manage;
+  }
+  return '<section class="backup-card account-card" aria-labelledby="account-label account-title"><h4 id="account-label">Dayflow account</h4><strong id="account-title" tabindex="-1">'+title+'</strong>'+
+    (a.notice?alertCard(authCopy[{refused:'refusedProfile',refusedNew:'refusedNewProfile',unreadable:'unreadableProfile'}[a.notice]||a.notice],'account-alert'):'')+(auth.busy?busyCard(auth.busy):'')+html+(a.bound?conflictsRow():'')+'</section>';
+}
+// Weekly and the Backlog show at most one banner, first in the scrolling list: it never covers or blocks the planner.
+function syncBanner(){
+  const a=sim.account;if(!isDev()||!a.bound)return '';
+  const [glyph,text,act]=a.session==='deleted'?['ErrorOutline','This account is scheduled for deletion. Nothing syncs.',['tab-profile','See details']]:
+    a.session==='ended'?['InfoOutline','Your session has ended. Sign in again to sync.',['account-start','Sign in again']]:
+    a.status==='upgrade'?['ErrorOutline','Update Dayflow to sync. You can keep planning.']:
+    a.status==='newer'?['InfoOutline','This version can’t sync yet. You can keep planning.']:
+    a.status==='offline'?['CloudOff','Not connected. Your changes stay on this device and sync later.']:[];
+  return text?'<div class="syncbanner" role="status">'+icon(glyph)+'<span>'+text+'</span>'+(act?cmd(act[0],act[1],''):'')+'</div>':'';
+}
+
+// ---- First run: the planner opens once the account's tasks are on the device ----
+function startFirstSync(){
+  goAuth('firstsync',{step:'work',items:0});
+  const tick=()=>{
+    auth.items+=80;
+    if(auth.items<=320){render(true);authLater(450,tick);return}
+    const answer=takeSync();
+    if(answer==='ended'){sim.account.session='none';saveSim();goAuth('welcome',{form:'Your session has ended. Sign in again to get your tasks.'});return}
+    if(['offline','error','upgrade'].includes(answer)){auth.step=answer;render();focusAuth();return}
+    Object.assign(sim.account,{fresh:false,bound:true,status:'synced',lastSync:Date.now()});saveSim();
+    restoreSamples();resetAuth();week=current;show('weekly');notice('You’re signed in and ready to plan.');
+  };
+  authLater(450,tick);
+}
+const restoreSamples=()=>{db=seed();db.lists=defaultLists();ensureWeek(week);persist()};
+
+// ---- Account pages. Returns the page's content, or null for the sign-in pages above ----
+function exportLine(){
+  return !exitExport?'':exitExport==='ok'?'<div class="backup-status" role="status">'+icon('Check')+'<span><strong>Backup saved</strong><small class="meta">'+esc(backupFileName())+'</small></span></div>':
+    '<div class="backup-status fail" role="alert">'+icon('ErrorOutline')+'<span><strong>Couldn’t save the backup</strong><small class="meta">Check that the location is still available and has space, then try again.</small></span></div>';
+}
+const purgeText=stamp=>esc(new Date(stamp).toLocaleString(undefined,{dateStyle:'long',timeStyle:'short'}));
+function unsentCounts(){return '<dl class="counts"><div><dt>Changes not synced</dt><dd>'+sim.account.pending+'</dd></div><div><dt>Conflicts not decided</dt><dd>'+conflictCount()+'</dd></div></dl>'}
+function accountPage(wrap){
+  const a=sim.account,off=auth.busy?'disabled':'',named=esc(a.email||'your account'),mail=esc(a.email||'your email'),head=text=>'<h3 id="auth-heading" tabindex="-1">'+text+'</h3>';
+  const row=(to,label,cls='')=>action('auth-go',label,'<span>'+label+'</span>'+icon('ChevronRight','chevron'),'profile-row '+cls,'data-id="'+to+'"');
+  const part=(title,html)=>'<section class="backup-section"><h3>'+title+'</h3>'+html+'</section>';
+  switch(page){
+    case 'firstsync':
+      if(auth.step==='work')return wrap(head('Getting your tasks')+'<p>Dayflow is getting your planner from '+named+'. This can take a moment.</p>'+
+        '<div class="loadbar" role="progressbar" aria-label="Getting your tasks"><i></i></div><p class="small" aria-hidden="true">'+(auth.items?auth.items+' items so far':'Starting…')+'</p>');
+      if(auth.step==='upgrade')return wrap(head('Update Dayflow to continue')+'<p>This version can’t sync any more, so it can’t get your tasks. Nothing in your account has changed.</p>');
+      return wrap(head('Couldn’t get your tasks')+'<p>'+(auth.step==='offline'?'Dayflow can’t be reached. Check your connection, then try again.':'Something went wrong. Try again.')+'</p><p>You’re still signed in as '+named+', and nothing in your account has changed.</p>');
+    case 'account':return wrap('<p class="detailCat">'+icon('Profile')+'<span>'+named+'</span></p><nav class="profile-links" aria-label="Account options">'+row('methods','Sign-in methods')+row('devices','Signed-in devices')+row('delete','Delete account','dangerrow')+'</nav>');
+    case 'methods':{
+      const google=a.method==='google';
+      return wrap(part('Google',a.google?'<p>Added. You can sign in with Google or with your password.</p>':google?'<p>You signed in with Google on this device.</p>':
+          '<p>Add Google to sign in with it too. Use the Google account that has the same email'+(a.email?', '+mail:'')+'.</p>'+cmd('auth-go','Add Google','linkgoogle','pill',off))+
+        part('Email and password',google?'<p>If your account has no password, you can’t add one in this version of Dayflow. Keep signing in with Google.</p>':'<p>You signed in with your email and password on this device.</p>'));
+    }
+    case 'linkgoogle':return wrap('<p>Enter your Dayflow password, then choose the Google account that has the same email'+(a.email?', '+mail:'')+'.</p>'+authField('password','Password','type="password" autocomplete="off" enterkeyhint="done"'));
+    case 'devices':
+      if(auth.busy||auth.failed)return wrap('');
+      return wrap(part('This device','<p>Signed in'+(a.email?' as '+named:'')+'.</p>')+part('Other devices',a.others?'<p>'+countOf(a.others,'other device')+(a.others===1?' is':' are')+' signed in to your account. Dayflow knows only how many, not which ones.</p>'+cmd('devices-out',a.others===1?'Sign out the other device':'Sign out other devices','','pill'):'<p>No other device is signed in.</p>'));
+    case 'delete':{
+      const unsent=a.bound&&(a.pending||conflictCount());
+      return wrap('<p>This deletes '+named+' and everything in it.</p><ul class="plainlist"><li>All your devices are signed out right away.</li><li>For 30 days you can still change your mind: sign in and cancel the deletion.</li><li>After 30 days the account and its tasks are deleted for good.</li><li>'+
+        (a.bound?'The tasks on this device are removed now. Files you exported are kept.':'The tasks on this device stay, because they aren’t part of the account.')+'</li></ul>'+
+        (a.bound?'<section class="backup-card" aria-labelledby="delete-before"><h4 id="delete-before">Before you delete</h4>'+(unsent?'<p>These would be lost:</p>'+unsentCounts():'<p>Everything is synced. A backup is the only copy left after 30 days.</p>')+
+          (isSyncing()?busyCard('Syncing…'):unsent&&a.status!=='synced'&&a.status!=='pending'?'<p>'+esc(syncState(a).title)+'.</p>':'')+
+          '<div class="cardactions">'+(a.pending?cmd('sync-now','Sync now','','pill',isSyncing()?'disabled':''):'')+cmd('exit-export','Export backup','','pill',isSyncing()?'disabled':'')+'</div>'+exportLine()+'</section>':''));
+    }
+    case 'deleteproof':{
+      const way=(mode,label)=>auth.mode===mode?'':cmd('delete-way',label,mode,'textbtn',off);
+      return wrap('<p>To delete '+named+', confirm that the account is yours.</p>'+
+        (auth.mode==='google'?'<p>Choose the Google account you use with Dayflow. Your account is deleted as soon as Google confirms it.</p>':
+          auth.mode==='code'?(auth.sent?'<p>If a new code was due, it is on its way to '+mail+'. The code works for 10 minutes.</p>'+codeField():'<p>Dayflow emails a 6-digit code to '+mail+'.</p>'):
+          authField('password','Password','type="password" autocomplete="off" enterkeyhint="done"'))+
+        '<div class="auth-links">'+(auth.mode==='code'&&auth.sent?cmd('delete-code','Request a new code','','textbtn',off||(waiting()?'disabled':'')):'')+way('password','Use your password')+way('code','Use an emailed code')+way('google','Use Google')+'</div>');
+    }
+    case 'deleted':return wrap(head('Your account is scheduled for deletion')+'<p>It will be permanently deleted on '+purgeText(auth.purgeAt)+'. Until then, sign in to cancel the deletion.</p>'+
+      '<p>All your devices were signed out. '+(auth.kept?'The tasks on this device stay.':'The account’s tasks were removed from this device. Files you exported are kept.')+'</p>');
+    default:return null;
+  }
+}
+// The footer of the account pages; undefined leaves it to the sign-in pages above.
+function accountFooter(){
+  const off=auth.busy||waiting()?'disabled':'';
+  switch(page){
+    case 'firstsync':return auth.step==='work'?'':cmd('logout','Log out','','pill')+cmd('first-retry','Try again','','pill primary');
+    case 'account':case 'methods':return '';
+    case 'devices':return auth.failed?cmd('auth-go','Try again','devices','pill primary'):'';
+    case 'linkgoogle':return cmd('auth-submit','Continue with Google','','pill primary',off);
+    case 'delete':return cmd('back','Cancel','','pill')+cmd('delete-next','Continue','','pill primary',isSyncing()?'disabled':'');
+    case 'deleteproof':return auth.mode==='code'&&!auth.sent?cmd('delete-code','Send code','','pill primary',off):cmd('auth-submit',auth.mode==='google'?'Continue with Google and delete':'Delete account','','pill primary',off);
+    case 'deleted':return cmd('deleted-done','Done','','pill primary');
+    case 'deletion':return cmd('back','Not now','','pill',auth.busy?'disabled':'')+cmd('deletion-cancel','Cancel deletion','','pill primary',off);
+  }
+}
+Object.assign(authCopy,{
+  busy:'Dayflow is still working on your account. Wait a moment, then try again.',
+  proofPassword:'The password is incorrect. If you sign in with Google, confirm with Google or an emailed code.',
+  linkPassword:'The password is incorrect. If your account has no password, you already sign in with Google.',
+  proofGoogle:'This Google account isn’t the one you use with Dayflow. Choose another, or confirm another way.',
+  linkConflict:'This Google account can’t be added. It must have the same email as your Dayflow account and not belong to another one.',
+  googleOther:'Google isn’t available right now. Try again later.',
+  cancelExpired:'This took too long. Sign in again to cancel the deletion.',
+  cancelDone:'The deletion was cancelled. Sign in again to continue.',
+  linked:'Google was added.',
+  loggedOut:'You’re logged out. The account’s tasks were removed from this device.',
+  refusedNew:'This email now belongs to a new Dayflow account, not the one on this device, so you’re not signed in. Export a backup on Profile if you want to keep your tasks, then log out there.',
+  refusedNewProfile:'This email now belongs to a new Dayflow account, not the one on this device, so you weren’t signed in. Export a backup if you want to keep your tasks, then log out below.'
+});
+const accountKinds=['linkgoogle','deleteproof','delete-code','deletion-cancel','devices','devices-out'];
+function accountErrors(){
+  const e={};
+  if((page==='linkgoogle'||page==='deleteproof'&&auth.mode==='password')&&!auth.password)e.password='Enter your password.';
+  if(page==='deleteproof'&&auth.mode==='code'&&!/^\d{6}$/.test(auth.code))e.code='Enter all 6 digits of the code.';
+  return e;
+}
+// Google is asked first where it is the proof; the request follows its answer (accountGoogle).
+function accountSubmit(){
+  if(page==='linkgoogle'||page==='deleteproof'&&auth.mode==='google'){googleStart();return}
+  authSend('deleteproof','Deleting your account…');
+}
+function accountGoogle(result){
+  auth.busy='';
+  if(result==='cancelled'){auth.info=authCopy.cancelled;render(true);focusAuth();return}
+  if(result==='unavailable'){authFail(authCopy.googleOther);return}
+  const kind=page;authSend(kind,kind==='linkgoogle'?'Adding Google…':'Deleting your account…',{refused:'refused',offline:'offline'}[result]);
+}
+const accountGoogleRows=[['ok','sam@example.invalid','The account’s own Google account'],['refused','other@example.invalid','Another Google account'],['unavailable','Google unavailable','Simulated problem'],['offline','No connection','Simulated problem']];
+function accountAnswer(kind,answer){
+  if(answer==='ended'){sim.account.session='ended';saveSim();show('profile');focusAccount();return}
+  if(kind==='devices'){if(answer==='offline'||answer==='unexpected'){auth.failed=true;authFail(authCopy[answer]);return}render(true);return}
+  if(['offline','unexpected','rate','busy'].includes(answer)){authFail(authCopy[answer]);return}
+  if(answer==='rateTimed'){authWaitUntil=Date.now()+20000;authFail(authCopy.rateTimed);setTimeout(tickWait,1000);return}
+  switch(kind){
+    case 'devices-out':sim.account.others=0;saveSim();auth.info='Other devices were signed out.';render(true);focusAuth();return;
+    case 'delete-code':Object.assign(auth,{sent:true,code:''});render(true);focusAuth();return;
+    case 'deletion-cancel':if(answer==='credentials'){goAuth('signin',{form:authCopy.cancelExpired});return}
+      if(sim.account.session==='deleted'){sim.account.session='ended';saveSim()}goAuth('signin',{info:authCopy.cancelDone});return;
+    case 'linkgoogle':
+      if(answer==='credentials'){auth.password='';auth.errors={password:authCopy.linkPassword};render(true);focusAuth();return}
+      if(answer==='refused'){authFail(authCopy.linkConflict);return}
+      sim.account.google=true;saveSim();goAuth('methods',{info:authCopy.linked});return;
+  }
+  if(auth.mode==='google'&&answer==='refused'){authFail(authCopy.proofGoogle);return}
+  if(auth.mode==='password'&&answer==='credentials'){auth.password='';auth.errors={password:authCopy.proofPassword};render(true);focusAuth();return}
+  if(auth.mode==='code'&&answer==='code'){auth.errors={code:authCopy.code};render(true);focusAuth();return}
+  const kept=!sim.account.bound,purgeAt=addDays(today,30)+'T'+new Date().toTimeString().slice(0,5);
+  auth.busy='Removing your data from this device…';if(!kept)render(true);
+  authLater(kept?0:900,()=>{wipe(kept);goAuth('deleted',{purgeAt,kept})});
+}
+// What Log out and a confirmed deletion do to this device. Tasks that never joined the account stay.
+function wipe(kept){
+  stopSync();endDraft();exitExport=null;sim.account={...blankAccount(),fresh:!kept};saveSim();
+  if(kept)return;
+  db={...seed(),tasks:[],goals:[],lists:[],wiped:true};db.categories=db.categories.slice(0,6);
+  prefs.showCompleted=true;collapsed.clear();savePrefs();persist();
+}
+
+// ---- Log out: one sheet. It syncs first, then asks once ----
+function startLogout(){
+  const a=sim.account;exitExport=null;
+  openModal({type:'logout',step:a.bound&&a.session==='in'?'sync':'ask'});
+  if(modal.step==='sync')logoutSync();
+}
+function logoutSync(){
+  const m=modal;m.step='sync';stopSync();runSync(()=>{if(modal!==m){render(true);return}m.step='ask';render(true);$('modal').querySelector('button')?.focus();announce($('dialog-title').textContent)});
+}
+function finishLogout(){
+  const {bound,fresh}=sim.account,kept=!bound&&!fresh;modal.step='work';renderModal();announce('Logging out');
+  authLater(900,()=>{modal=null;wipe(kept);resetAuth();
+    if(kept){show('profile');focusAccount();notice('Logged out. Your tasks are still on this device.')}else goAuth('welcome',{info:bound?authCopy.loggedOut:'You’re logged out.'})});
+}
+function logoutSheet(m){
+  const a=sim.account,cancel=cancelButton();
+  if(m.step==='sync')return {title:'Log out',body:busyCard('Syncing your latest changes first…'),buttons:cancel};
+  if(m.step==='work')return {title:'Log out',body:busyCard(a.bound?'Removing your data from this device…':'Logging out…')};
+  if(!a.bound)return {title:'Log out?',body:'<p>'+(a.fresh?'Nothing from your account is on this device yet.':'The tasks on this device stay here, because they aren’t part of your account.')+'</p>',buttons:cancel+confirmButton('logout-go','Log out')};
+  const offline=a.status==='offline',away=offline||a.session!=='in';
+  const why=a.session==='deleted'?'This account is scheduled for deletion, so nothing can sync.':a.session==='ended'?'Your session has ended. To keep your changes, sign in again before you log out.':
+    offline?'Dayflow can’t be reached right now.':a.status==='upgrade'||a.status==='newer'?'This version of Dayflow can’t sync.':a.status==='error'?'Something went wrong while syncing.':'';
+  if(!a.pending&&!conflictCount())return {title:'Log out?',
+    body:'<p>'+(away?'Nothing is waiting to sync. ':'Everything is synced. ')+'Logging out removes the account’s tasks, lists, goals and reminders from this device.'+(a.session==='deleted'?'':' They come back when you sign in again.')+'</p><p>Files you exported are kept.</p>'+
+      (offline?'<p>You’re offline. You can still log out, but your account may count this device as signed in for a while.</p>':''),buttons:cancel+confirmButton('logout-go','Log out')};
+  return {title:'Log out and lose these?',stack:true,
+    body:(why?'<p>'+why+'</p>':'')+unsentCounts()+'<p class="aftercounts">Logging out removes the account’s data from this device, and these can’t be brought back. Files you exported are kept.</p>'+exportLine(),
+    buttons:(a.session==='in'?confirmButton('logout-sync','Sync now'):a.session==='ended'?confirmButton('account-start','Sign in again'):'')+cmd('exit-export','Export backup','','pill')+cmd('logout-go','Log out and delete local data','','pill dangerpill')+cancel};
+}
+function exitSheet(m){
+  if(m.type==='logout')return logoutSheet(m);
+  if(m.type==='exit-save'){
+    const row=(id,label,detail)=>action('exit-save-to',label+', '+detail,'<span>'+label+'<small class="meta">'+detail+'</small></span>','menurow','data-id="'+id+'"');
+    return {title:'Save backup',body:'<p>Prototype stand-in for the Android “Save to” screen. Suggested name: '+esc(backupFileName())+'</p>'+row('ok','Save to Downloads','The file is written')+row('fail','Save to a location that fails','Writing stops partway (simulated)'),buttons:cancelButton()};
+  }
+  if(m.type==='devices-out')return {title:sim.account.others===1?'Sign out the other device?':'Sign out '+sim.account.others+' other devices?',body:'<p>They stop syncing until someone signs in there again. Tasks already on them stay there.</p>',buttons:cancelButton()+confirmButton('devices-out-go','Sign out')};
+  if(m.type==='conflict-discard')return {title:'Discard your version?',body:'<p>'+esc(m.text)+' This can’t be undone.</p>',buttons:cancelButton()+confirmButton('conflict-discard-go','Discard')};
+  if(m.type==='conflict-delete')return {title:'Are you sure you want to delete?',body:'',buttons:cancelButton()+confirmButton('conflict-delete-go','Delete')};
+  return null;
+}
+
+// ---- Sync conflicts: the list, one entry and the notices ----
+// Samples, one or more per kind. `sides` are the shown versions ([title, note, rows]). `acts` are [id, label, message, style].
+// Keep other, Keep and Discard only close the entry. `edit` opens the editor filled in; the entry stays until that editor saves.
+const dayText=(day,time='')=>fmt(day,{weekday:'short',day:'numeric',month:'short'})+(time?' · '+clock(time):'');
+const pickSides=(rows,other)=>[['Mine','Changed on this device',rows],['Other','Changed on another device · in use now',other]];
+const pickActs=[['keep-mine','Keep mine','Kept your version'],['keep-other','Keep other','Kept the other version']];
+function conflictSamples(){
+  const d=n=>addDays(current,n),both='You changed this here, and it was changed on another device too. Choose which one to keep.';
+  const field=(item,type,unit,mine,other,extra={})=>({item,line:unit+' changed on two devices',type:type+' · '+unit,why:both,sides:pickSides([[unit,mine]],[[unit,other]]),acts:pickActs,...extra});
+  const discard=(message='Change discarded')=>['discard','Discard',message];
+  return {
+    'f-day':field('Review the project brief','Task','Planned day and time',dayText(d(3),'10:00'),dayText(d(4),'14:00'),{apply(){const t=taskById('brief');if(t)Object.assign(t,{week:current,due:d(3),time:'10:00'})}}),
+    'f-again':field('Review the project brief','Task','Title','Review the brief with Kim','Review the project brief (final)',{again:true}),
+    'f-notes':field('Plan the garden','Task','Notes','Order the seeds before the end of the month, ask Alex about the spare planter, and measure the corner by the fence again: the last numbers were for the old shed. Keep the receipt with the warranty card.','Order the seeds. The planter is already here.'),
+    'f-goal':field('Run 50 km','Goal','Current value','15 km','18 km'),
+    'inv-time':{item:'Call the bank',line:'Your change doesn’t fit any more',type:'Task · 2 details',why:'You changed several details here, and the planned day was cleared on another device. Together they don’t fit, so none of your change was applied.',
+      sides:[['Your whole change','Changed on this device',[['Planned time',clock('14:00')],['Priority','High']]],['Now','In your account',[['Planned day','None'],['Planned time','None'],['Priority','Medium']]]],rule:'A planned time needs a planned day.',
+      acts:[['keep-mine','Keep mine','','edit'],pickActs[1]],edit:()=>[{...baseTask('sync-bank','Call the bank','random',current)},{priority:'high'},'Choose a planned day, then set the time to '+clock('14:00')+'.']},
+    'inv-week':{item:'Water the plants',line:'Your change doesn’t fit any more',type:'Task · Repeat',why:'You made this task repeat here, and it was moved to the Backlog on another device. Together they don’t fit, so your change wasn’t applied.',
+      sides:[['Your whole change','Changed on this device',[['Repeat','Weekly · Mon, Thu'],['Week',range(current)]]],['Now','In your account',[['Repeat','None'],['Week','Backlog']]]],rule:'A repeating task needs a week.',
+      acts:[['keep-mine','Keep mine','','edit'],pickActs[1]],edit:()=>[{...baseTask('sync-plants','Water the plants','personal_development',null)},{repeat:'Weekly',weekly:'days',days:[0,3]},'Choose a week for this repeating task.']},
+    'del-task':{item:'Plan the team dinner',line:'Deleted on another device, changed here',type:'Task',why:'You changed this task here, and it was deleted on another device. This is your version.',
+      sides:[['Your version','From this device',[['Category','Events'],['Planned day',dayText(d(4),'19:00')],['Subtasks','Book a table\nAsk about allergies\nSend the address']]]],acts:[discard('Task discarded'),['restore','Restore','Task restored','primary']],
+      discard:'“Plan the team dinner” and its subtasks stay deleted.',apply(){db.tasks.push({...baseTask(uid(),'Plan the team dinner','events',current),due:d(4),time:'19:00',mode:'subtasks',items:['Book a table','Ask about allergies','Send the address'].map(s=>item(s))})}},
+    'del-short':{item:'Plan the team dinner',line:'Deleted on another device, changed here',type:'Task',why:'You changed this task here, and it was deleted on another device. This is your version.',short:true,
+      sides:[['Your version','From this device',[['Category','Events'],['Subtasks','Book a table']]]],acts:[discard('Task discarded'),['restore','Restore','Task restored','primary']],discard:'“Plan the team dinner” and its subtasks stay deleted.',
+      apply(){db.tasks.push({...baseTask(uid(),'Plan the team dinner','events',current),mode:'subtasks',items:[item('Book a table')]})}},
+    'del-one':{item:'Weekly stretch',line:'Its repeat was changed on another device',type:'Task · '+dayText(d(9)),why:'You changed this task here, and its repeat was changed on another device, so this one was removed. You can bring it back without the repeat.',
+      sides:[['Your version','From this device',[['Planned day',dayText(d(9),'18:30')],['Notes','Bring the new mat.']]]],acts:[discard('Task discarded'),['restore','Restore as a one-off task','Restored as a one-off task','primary']],discard:'Your version of “Weekly stretch” stays removed.',
+      apply(){db.tasks.push({...baseTask(uid(),'Weekly stretch','fitness',d(7)),due:d(9),time:'18:30',notes:'Bring the new mat.'})}},
+    'del-series':{item:'Read one chapter',line:'The repeating task is no longer in your account',type:'Repeating task · 3 tasks',why:'This repeating task is no longer in your account, but you added or changed 3 of its tasks here. You can bring those back as one-off tasks. The repeat doesn’t come back.',
+      sides:[['Your version','From this device',[['Task 1',dayText(d(1))],['Task 2',dayText(d(3))],['Task 3',dayText(d(5))]]]],acts:[discard('Tasks discarded'),['restore','Restore as one-off tasks','Restored 3 one-off tasks','primary']],discard:'The 3 tasks stay removed.',
+      apply(){for(const n of [1,3,5])db.tasks.push({...baseTask(uid(),'Read one chapter','personal_development',current),due:d(n)})}},
+    'ser-edit':{item:'Morning run',line:'Your change to the repeat didn’t apply',type:'Repeating task',why:'The repeat was changed on another device first, so your change wasn’t applied. Apply again opens the editor with your change filled in.',
+      sides:[['Your change','Changed on this device',[['Applies to','This and following, from '+dayText(d(0))],['Repeat','Weekly · Mon, Wed, Fri'],['Planned time',clock('07:00')]]],['Now','In your account',[['Repeat','Every day'],['Planned time','None']]]],
+      acts:[discard(),['apply','Apply again','','edit']],discard:'“Morning run” keeps the repeat it has now.',edit:()=>[{...baseTask('sync-run','Morning run','fitness',current),due:d(0)},{repeat:'Weekly',weekly:'days',days:[0,2,4],time:'07:00'},'Check your change, then save.']},
+    'ser-all':{item:'Pack for the summer trip',line:'Completing it with its subtasks didn’t apply',type:'Task · 6 subtasks',why:'You completed this task and its 5 open subtasks here. It was changed on another device first, so nothing was completed.',
+      sides:[['Your change','Changed on this device',[['Task','Completed'],['Subtasks','6 of 6 checked']]],['Now','In your account',[['Task','Not completed'],['Subtasks','1 of 6 checked']]]],acts:[discard(),['apply','Apply again','Task completed','primary']],discard:'The task stays as it is now.'},
+    copy:{item:'Water the herbs',line:'You have two copies of this task',type:'Task · '+dayText(d(2)),why:'This task was created on two devices for the same day. Yours is now a separate one-off task, and the other one keeps the repeat.',
+      sides:[['Your copy','From this device',[['Planned day',dayText(d(2))],['Notes','Only the ones on the balcony.']]]],acts:[['delete','Delete this copy','Copy deleted'],['keep','Keep','Kept both tasks','primary']]},
+    ended:{item:'Practice Bulgarian',line:'It’s after the end of its repeat',type:'Task · '+dayText(d(10)),why:'The repeat was ended on another device on '+dayText(d(6))+'. You changed this later one here.',
+      sides:[['Your version','From this device',[['Planned day',dayText(d(10),'20:00')],['Priority','High']]]],acts:[discard('Task discarded'),['keep-one','Keep as a one-off task','Kept as a one-off task','primary']],discard:'“Practice Bulgarian” on '+dayText(d(10))+' is deleted.'},
+    invalid:{item:'Book the train tickets',line:'Your account didn’t accept this change',type:'Task · Reminder',why:'Your account didn’t accept this change, and trying again won’t help. Everything else keeps syncing.',
+      sides:[['Your change','Changed on this device',[['Reminder',dayText(d(4),'08:30')]]]],acts:[discard()],discard:'Your change to “Book the train tickets” is removed.'},
+    large:{item:'Old projects',line:'This change is too large to sync',type:'Category · Delete',why:'This change is too large to sync, so it’s only on this device. Everything else keeps syncing. Dayflow tries again when you tap Sync now and after an update.',
+      sides:[['Your change','Changed on this device',[['Category','Deleted'],['Tasks moved to Random',(12480).toLocaleString()]]]],acts:[discard(),['export','Export backup','','keep']],discard:'“Old projects” and its tasks go back to how they are in your account.'}
+  };
+}
+const noticeSamples={
+  'n-delete':['“Dentist appointment” was changed on another device, so it wasn’t deleted.','Delete again','Task deleted'],
+  'n-moved':['4 tasks moved to Random, because the category “Errands” was deleted on another device.'],
+  'n-recreate':['You renamed the category “Errands”, but it was deleted on another device.','Recreate','Category created again'],
+  'n-goal':['The goal “Read 12 books” was deleted on another device. 2 tasks are no longer linked to it.'],
+  'n-duplicate':['“Olive oil” was scheduled on two devices, so there are two tasks.','Delete duplicate','Duplicate deleted'],
+  'n-complete':['“Pay the rent” was reopened on another device, so it isn’t completed.','Complete again','Task completed'],
+  'n-reopen':['“Send the form” was completed on another device, so it’s still completed.','Reopen','Task reopened'],
+  'n-name':['Another category is already called “Garden”, so yours is now “Garden (2)”.']};
+const openEntry=()=>conflictSamples()[openConflict];
+function conflictsPage(){
+  const all=conflictSamples(),a=sim.account;
+  return '<div class="backup-step auth-page"><p id="auth-heading" tabindex="-1">'+(a.conflicts.length?'These changes couldn’t be combined. Nothing is lost until you choose.':'No conflicts. When something changes on two devices at once and Dayflow can’t combine it, it appears here.')+'</p>'+
+    (a.conflicts.length?'<div>'+a.conflicts.map(id=>action('conflict-open',all[id].item+', '+all[id].line,'<span class="conflicttext"><span class="goalname">'+esc(all[id].item)+'</span><span class="small">'+esc(all[id].line)+'</span></span>'+icon('ChevronRight','chevron'),'goalcard conflictcard','data-id="'+id+'"')).join('')+'</div>':'')+
+    (a.notices.length?'<section aria-labelledby="notices-title"><h3 class="noticehead" id="notices-title">Notices</h3><p class="small">Dayflow already took care of these.</p>'+a.notices.map(id=>{const [text,act]=noticeSamples[id];
+      return '<div class="noticecard"><p>'+esc(text)+'</p><div class="noticeactions">'+(act?action('notice-act',act+': '+text,act,'textbtn','data-id="'+id+'"'):'')+action('notice-dismiss','Dismiss: '+text,'Dismiss','textbtn quiet','data-id="'+id+'"')+'</div></div>'}).join('')+'</section>':'')+'</div>';
+}
+function conflictPage(){
+  const e=openEntry(),value=v=>'<dd'+(v.length>160&&!conflictFull?' class="unitvalue long"':'')+'>'+esc(v)+'</dd>',long=e.sides.some(s=>s[2].some(r=>r[1].length>160));
+  return '<div class="backup-step auth-page"><h3 id="auth-heading" tabindex="-1">'+esc(e.item)+'</h3><p class="small">'+esc(e.type)+'</p>'+(e.again?alertCard('This changed again on another device. Check both versions and choose again.'):'')+'<p>'+esc(e.why)+'</p>'+
+    e.sides.map(([title,note,rows])=>'<section class="version"><h4>'+esc(title)+'</h4><p class="small">'+esc(note)+'</p><dl'+(rows.length===1?' class="single"':'')+'>'+rows.map(([k,v])=>'<div><dt>'+esc(k)+'</dt>'+value(v)+'</div>').join('')+'</dl></section>').join('')+
+    (long&&!conflictFull?cmd('conflict-more','Show full text',''):'')+
+    (e.short?'<p>Some of this was too large to keep. Restore brings back the rest.</p>':'')+
+    (e.rule?'<section class="backup-card" aria-labelledby="rule-title"><h4 id="rule-title">Why it doesn’t fit</h4><p>'+esc(e.rule)+'</p><p>Keep mine tries your whole change again. If it still doesn’t fit, the editor opens with your change filled in.</p></section>':'')+
+    (openConflict==='large'?exportLine():'')+'</div>';
+}
+const conflictFooter=()=>openEntry().acts.map(([act,label,,style=''])=>cmd('conflict-act',label,act,'pill'+(style==='primary'||style==='edit'&&act==='apply'?' primary':''))).join('');
+function showConflicts(){openConflict=null;show('conflicts');focusAuth()}
+// Every choice is an ordinary change on this device, so it syncs like one; closing an entry sends nothing.
+function settleConflict(message,changed=true){
+  const a=sim.account;a.conflicts=a.conflicts.filter(id=>id!==(resolving||openConflict));resolving=null;
+  if(changed){a.pending++;if(a.status==='synced')a.status='pending'}
+  saveSim();if(message){showConflicts();notice(message);focusAuth()}
+}
+function conflictAct(act){
+  const e=openEntry(),[,,message,style]=e.acts.find(x=>x[0]===act);
+  if(act==='discard'){openModal({type:'conflict-discard',text:e.discard,message});return}
+  if(act==='delete'){openModal({type:'conflict-delete',message});return}
+  if(act==='export'){openModal({type:'exit-save'});return}
+  if(style==='edit'){
+    const [task,fields,hint]=e.edit(),id=openConflict;
+    db.tasks=db.tasks.filter(t=>t.id!==task.id);db.tasks.push(task);persist();
+    week=task.week||current;tab=task.week?'weekly':'inbox';origin=tab;active=task.id;begin(taskById(task.id),null,true);resolving=id;editDraft(fields);notice(hint);return;
+  }
+  if(openConflict==='ser-all'){
+    const t={...baseTask('sync-pack','Pack for the summer trip','personal_development',current),mode:'subtasks',items:['Passport','Charger','Towel','Sun cream','Book','Hat'].map((s,i)=>item(s,i===1))};
+    db.tasks=db.tasks.filter(x=>x.id!==t.id);db.tasks.push(t);persist();openModal({type:'open-subtasks',conflict:true,taskId:t.id,open:5,total:6,from:{act:'conflict-open',id:''}});return;
+  }
+  if(e.apply&&act!=='keep-other'){e.apply();persist()}
+  settleConflict(message,!['keep-other','keep'].includes(act));
+}
+function handleAccountAction(a,id){
+  switch(a){
+    case 'sync-now':runSync();break;
+    case 'first-retry':startFirstSync();break;
+    case 'logout':startLogout();break;
+    case 'logout-sync':logoutSync();break;
+    case 'logout-go':finishLogout();break;
+    case 'exit-export':openModal({type:'exit-save',parent:modal});break;
+    case 'exit-save-to':{const parent=modal.parent;exitExport=id;modal=null;if(parent)openModal(parent);else render(true);announce(id==='ok'?'Backup saved':'Couldn’t save the backup');break}
+    case 'devices-out':openModal({type:'devices-out'});break;
+    case 'devices-out-go':modal=null;authSend('devices-out','Signing out other devices…');break;
+    case 'delete-next':goAuth('deleteproof',{mode:sim.account.method==='google'?'google':'password'});break;
+    case 'delete-way':goAuth('deleteproof',{mode:id});break;
+    case 'delete-code':authSend('delete-code','Requesting a code…');break;
+    case 'deletion-cancel':authSend('deletion-cancel','Cancelling the deletion…');break;
+    case 'deleted-done':goAuth(gated()?'welcome':'profile');break;
+    case 'conflicts-open':showConflicts();break;
+    case 'conflict-open':openConflict=id;conflictFull=false;exitExport=null;show('conflict');focusAuth();break;
+    case 'conflict-more':conflictFull=true;render(true);break;
+    case 'conflict-act':conflictAct(id);break;
+    case 'conflict-discard-go':case 'conflict-delete-go':{const m=modal;modal=null;settleConflict(m.message,a==='conflict-delete-go');break}
+    case 'notice-dismiss':case 'notice-act':{
+      const s=sim.account;s.notices=s.notices.filter(n=>n!==id);if(a==='notice-act'){s.pending++;if(s.status==='synced')s.status='pending'}saveSim();
+      render(true);if(a==='notice-act')notice(noticeSamples[id][2]);focusAuth();break}
     default:return false;
   }
   return true;
@@ -2404,10 +2843,10 @@ const conflictStates=[
   ['kept-start','Deleted task: at the next start',()=>{editSample('brief');editDraft({title:'Review the brief with Kim'});otherDevice('delete');restoreDraft(read(draftKey));render();askKeptDraft()}]];
 const onProfile=account=>()=>{sim.account={...blankAccount(),...account};show('profile')};
 const sam='sam@example.invalid';
-const onAuth=(to,fields={},then)=>()=>{if(['register','signin','forgot'].includes(to)&&sim.account.session==='in'||to==='welcome'||to==='code')sim.account=blankAccount();resetAuth();goAuth(to,{email:to==='welcome'?'':sam,...fields});then?.()};
+const onAuth=(to,fields={},then)=>()=>{sim.account=blankAccount();resetAuth();goAuth(to,{email:to==='welcome'?'':sam,...fields});then?.()};
 const accountStates=[
-  ['profile-none','Profile: not signed in',onProfile({})],['profile-in','Profile: signed in',onProfile({session:'in',email:sam})],['profile-no-email','Profile: signed in, email unknown',onProfile({session:'in'})],['profile-offline','Profile: signed in, offline',onProfile({session:'in',email:sam,offline:true})],
-  ['profile-ended','Profile: session ended',onProfile({session:'ended',email:sam})],['profile-refused','Profile: different account refused',onProfile({session:'ended',email:sam,notice:'refused'})],['profile-unreadable','Profile: account can’t be read',onProfile({session:'ended',unreadable:true})],['profile-unreadable-refused','Profile: refused, account can’t be read',onProfile({session:'ended',unreadable:true,notice:'unreadable'})],['profile-unsaved','Profile: sign-in not saved',onProfile({notice:'unsaved'})],['profile-deleted','Profile: deletion reported by the server',onProfile({session:'deleted',email:sam})],
+  ['profile-none','Existing tasks: not signed in',onProfile({})],['profile-in','Existing tasks: signed in, nothing uploaded',onProfile({session:'in',email:sam,others:1})],['profile-no-email','Existing tasks: signed in, email unknown',onProfile({session:'in'})],
+  ['profile-unreadable','Profile: account can’t be read',onProfile({session:'ended',unreadable:true})],['profile-unreadable-refused','Profile: refused, account can’t be read',onProfile({session:'ended',unreadable:true,notice:'unreadable'})],['profile-unsaved','Profile: sign-in not saved',onProfile({notice:'unsaved'})],
   ['welcome','Welcome',onAuth('welcome')],['welcome-again','Welcome: sign in again',()=>{onProfile({session:'ended',email:sam})();goAuth('welcome')}],['welcome-unreadable','Welcome: account can’t be read',()=>{onProfile({session:'ended',unreadable:true})();goAuth('welcome')}],
   ['google-running','Google: running',onAuth('welcome',{busy:'Signing in…'})],['google-picker','Google: account picker',onAuth('welcome',{},googleStart)],
   ...[['cancelled','cancelled'],['unavailable','unavailable'],['unconfigured','not set up'],['unconfirmed','proof refused']].map(([k,label])=>['google-'+k,'Google: '+label,onAuth('welcome',k==='cancelled'?{info:authCopy.cancelled}:{form:authCopy[k]})]),
@@ -2418,28 +2857,67 @@ const accountStates=[
   ['signin','Sign in',onAuth('signin',{email:''})],['signin-wrong','Sign in: wrong email or password',onAuth('signin',{errors:{password:authCopy.credentials}})],['signin-unsaved','Sign in: couldn’t be saved',()=>{onProfile({notice:'unsaved'})();goAuth('signin',{email:sam})}],['signin-refused','Sign in: different account refused',()=>{onProfile({session:'ended',email:sam,notice:'refused'})();goAuth('signin',{email:'other@example.invalid'})}],['signin-unreadable','Sign in: refused, account can’t be read',()=>{onProfile({session:'ended',unreadable:true,notice:'unreadable'})();goAuth('signin',{email:sam})}],
   ['rate','Too many attempts',onAuth('signin',{form:authCopy.rate})],['rate-timed','Too many attempts, known wait',onAuth('signin',{},()=>authAnswer('signin','rateTimed'))],['offline','No connection',onAuth('signin',{form:authCopy.offline})],['unexpected','Unexpected error',onAuth('signin',{form:authCopy.unexpected})],
   ['forgot','Forgot password',onAuth('forgot',{email:''})],['reset','New password with a code',onAuth('reset',{mode:'reset'})],['reset-done','Password changed',onAuth('signin',{info:authCopy.resetDone})],
-  ['deletion','Deletion pending',onAuth('deletion',{purgeAt:addDays(today,23)+'T14:20:00'})]];
+  ['deletion','Deletion pending: cancel it',()=>onDeletion()],['deletion-offline','Cancel deletion: no connection',()=>onDeletion({form:authCopy.offline})],['deletion-expired','Cancel deletion: took too long',()=>{freshDevice();goAuth('signin',{email:sam,form:authCopy.cancelExpired})}],['deletion-cancelled','Deletion cancelled',()=>{freshDevice();goAuth('signin',{email:sam,info:authCopy.cancelDone})}]];
+// Run 2. `onBound` is an installation whose planner belongs to the account; `freshDevice` one that has no tasks yet.
+const freshDevice=(account={})=>{sim.account={...blankAccount(),fresh:true,...account}};
+const onBound=(account={},then)=>()=>{onProfile({session:'in',email:sam,bound:true,lastSync:Date.now()-25*60000,others:2,...account})();then?.()};
+const onDeletion=(fields={})=>{freshDevice();resetAuth();goAuth('deletion',{purgeAt:addDays(today,23)+'T14:20:00',...fields})};
+const onAccount=(to,fields={},account={})=>onBound(account,()=>goAuth(to,fields));
+const onLogout=(account={},shown='ask')=>onBound(account,()=>{openModal({type:'logout',step:shown})});
+const onWeekly=account=>onBound(account,()=>{week=current;show('weekly')});
+const syncStates=[
+  ['first-welcome','First run: sign-in required',()=>{freshDevice();goAuth('welcome',{email:''})}],['first-sync','First run: getting your tasks',()=>{freshDevice({session:'in',email:sam});goAuth('firstsync',{step:'work',items:240})}],
+  ['first-offline','First run: failed, no connection',()=>{freshDevice({session:'in',email:sam});goAuth('firstsync',{step:'offline'})}],['first-error','First run: failed, unexpected',()=>{freshDevice({session:'in',email:sam});goAuth('firstsync',{step:'error'})}],['first-upgrade','First run: update required',()=>{freshDevice({session:'in',email:sam});goAuth('firstsync',{step:'upgrade'})}],
+  ['first-done','First run: planner opens',()=>{freshDevice({session:'in',email:sam});goAuth('firstsync',{step:'work',items:240});Object.assign(sim.account,{fresh:false,bound:true,lastSync:Date.now()});week=current;show('weekly');notice('You’re signed in and ready to plan.')}],
+  ['sync-synced','Profile: up to date',onBound()],['sync-pending','Profile: changes waiting',onBound({status:'pending',pending:3})],['sync-syncing','Profile: syncing',onBound({status:'syncing',pending:3})],['profile-offline','Profile: not connected',onBound({status:'offline',pending:3})],
+  ['profile-ended','Profile: session ended',onBound({session:'ended',pending:3})],['sync-upgrade','Profile: update required',onBound({status:'upgrade',pending:3})],['sync-newer','Profile: this version is newer than the service',onBound({status:'newer',pending:3})],['sync-error','Profile: sync error',onBound({status:'error',pending:3})],
+  ['sync-reset','Profile: updating from your account',onBound({status:'reset',pending:3})],['sync-reset-wait','Profile: waiting to update from your account',onBound({status:'reset-wait',pending:3})],['sync-conflicts','Profile: conflicts and notices',onBound({conflicts:['f-day','inv-time','del-task'],notices:['n-delete','n-moved']})],['sync-notices','Profile: notices only',onBound({notices:['n-delete']})],
+  ['profile-refused','Profile: different account refused',onBound({session:'ended',notice:'refused'})],['profile-refused-new','Profile: new account with the same email refused',onBound({session:'ended',pending:3,notice:'refusedNew'})],['profile-deleted','Profile: account scheduled for deletion',onBound({session:'deleted',pending:3})],
+  ['banner-offline','Banner: not connected',onWeekly({status:'offline',pending:3})],['banner-ended','Banner: session ended',onWeekly({session:'ended',pending:3})],['banner-upgrade','Banner: update required',onWeekly({status:'upgrade',pending:3})],['banner-newer','Banner: this version can’t sync yet',onWeekly({status:'newer'})],['banner-deleted','Banner: account scheduled for deletion',onWeekly({session:'deleted'})],
+  ['banner-backlog','Banner on the Backlog',onBound({session:'ended'},()=>show('inbox'))],
+  ['logout-sync','Log out: syncing first',onLogout({status:'syncing',pending:3},'sync')],['logout-clean','Log out: everything synced',onLogout()],['logout-offline-clean','Log out: offline, nothing waiting',onLogout({status:'offline'})],['logout-unsent','Log out: changes and conflicts',onLogout({status:'error',pending:3,conflicts:['f-day','del-task']})],
+  ['logout-conflicts','Log out: conflicts only',onLogout({conflicts:['f-day','del-task']})],['logout-offline','Log out: offline with changes',onLogout({status:'offline',pending:3})],['logout-ended','Log out: session ended',onLogout({session:'ended',pending:3,conflicts:['f-day']})],['logout-exported','Log out: backup saved',onBound({status:'offline',pending:3},()=>{exitExport='ok';openModal({type:'logout',step:'ask'})})],
+  ['logout-export-failed','Log out: backup failed',onBound({status:'offline',pending:3},()=>{exitExport='fail';openModal({type:'logout',step:'ask'})})],['logout-work','Log out: removing the data',onLogout({},'work')],['logout-done','Log out: done',()=>{freshDevice();goAuth('welcome',{email:'',info:authCopy.loggedOut})}],['logout-local','Log out: existing tasks stay',()=>{onProfile({session:'in',email:sam})();openModal({type:'logout',step:'ask'})}],
+  ['account','Account',onAccount('account')],['methods','Sign-in methods: password',onAccount('methods')],['methods-google','Sign-in methods: Google',onAccount('methods',{},{method:'google'})],['link','Add Google',onAccount('linkgoogle')],['link-wrong','Add Google: wrong password',onAccount('linkgoogle',{errors:{password:authCopy.linkPassword}})],['link-refused','Add Google: other account',onAccount('linkgoogle',{form:authCopy.linkConflict})],['link-done','Add Google: done',onAccount('methods',{info:authCopy.linked},{google:true})],
+  ['devices','Signed-in devices',onAccount('devices')],['devices-none','Signed-in devices: only this one',onAccount('devices',{},{others:0})],['devices-loading','Signed-in devices: checking',onAccount('devices',{busy:'Checking your devices…'})],['devices-offline','Signed-in devices: no connection',onAccount('devices',{failed:true,form:authCopy.offline})],['devices-confirm','Sign out other devices',onBound({},()=>{goAuth('devices');openModal({type:'devices-out'})})],['devices-done','Other devices signed out',onAccount('devices',{info:'Other devices were signed out.'},{others:0})],
+  ['delete','Delete account',onAccount('delete')],['delete-unsent','Delete account: changes and conflicts',onAccount('delete',{},{status:'pending',pending:3,conflicts:['f-day']})],['delete-exported','Delete account: backup saved',onBound({},()=>{exitExport='ok';goAuth('delete')})],['delete-local','Delete account: existing tasks stay',()=>{onProfile({session:'in',email:sam})();goAuth('delete')}],
+  ['delete-password','Confirm deletion: password',onAccount('deleteproof',{mode:'password'})],['delete-wrong','Confirm deletion: wrong password',onAccount('deleteproof',{mode:'password',errors:{password:authCopy.proofPassword}})],['delete-send','Confirm deletion: send a code',onAccount('deleteproof',{mode:'code'})],['delete-code','Confirm deletion: emailed code',onAccount('deleteproof',{mode:'code',sent:true})],['delete-google','Confirm deletion: Google',onAccount('deleteproof',{mode:'google'})],
+  ['delete-google-wrong','Confirm deletion: other Google account',onAccount('deleteproof',{mode:'google',form:authCopy.proofGoogle})],['delete-offline','Confirm deletion: no connection',onAccount('deleteproof',{mode:'password',form:authCopy.offline})],['delete-busy','Confirm deletion: account busy',onAccount('deleteproof',{mode:'password',form:authCopy.busy})],['deleted','Account deleted from this device',()=>{freshDevice();goAuth('deleted',{purgeAt:addDays(today,30)+'T14:20:00'})}]];
+const allEntries=()=>Object.keys(conflictSamples()).filter(id=>id!=='f-again'&&id!=='del-short');
+const onEntry=id=>onBound({conflicts:[id]},()=>{openConflict=id;conflictFull=false;show('conflict')});
+const entryStates=[['conflicts','Sync conflicts: every kind',onBound({conflicts:allEntries(),notices:Object.keys(noticeSamples)},()=>showConflicts())],['conflicts-notices','Sync conflicts: notices only',onBound({notices:Object.keys(noticeSamples)},()=>showConflicts())],['conflicts-none','Sync conflicts: none',onBound({},()=>showConflicts())],
+  ...[['f-day','two versions, day and time'],['f-notes','two versions, long text'],['f-goal','two versions, goal'],['f-again','changed again'],['inv-time','a time needs a day'],['inv-week','a repeat needs a week'],['del-task','deleted, with changes'],['del-one','deleted, one-off task'],['del-series','deleted, one-off tasks'],['del-short','deleted, too large to keep all'],['ser-edit','series change'],['ser-all','grouped edit'],['copy','duplicate copy'],['ended','past the end of its repeat'],['invalid','not accepted'],['large','too large to sync']].map(([id,label])=>['entry-'+id,'Conflict: '+label,onEntry(id)]),
+  ['entry-discard','Conflict: confirm Discard',onBound({conflicts:['del-task']},()=>{openConflict='del-task';show('conflict');conflictAct('discard')})],['entry-editor','Conflict: Keep mine opens the editor',onBound({conflicts:['inv-time']},()=>{openConflict='inv-time';show('conflict');conflictAct('keep-mine')})]];
+// Both builds. Fixed dates, so that each case looks the same on any day; the next state returns to the real date.
+let stateDay=false;
+function setToday(day){today=day;current=monday(day)}
+const onPicker=(day,chosen,month=chosen)=>()=>{setToday(day);stateDay=true;week=monday(chosen);show('weekly');openWeek('browse');modal.month=monthStart(month,0);renderModal()};
+const pickerStates=[['today-selected','Today in the selected week',onPicker('2026-12-16','2026-12-16')],['today-other','Today in another week',onPicker('2026-12-16','2026-12-23')],['today-adjacent','Today in the next month’s days',onPicker('2027-01-02','2026-12-16')],['today-adjacent-selected','Today in the previous month’s days, week selected',onPicker('2026-12-31','2026-12-31','2027-01-15')],['today-away','Today not in the shown month',onPicker('2026-12-16','2027-02-10')]];
 function openState(id){
   if(restoreActive())return;
-  const inAccounts=accountStates.find(([k])=>k===id),state=inAccounts||conflictStates.find(([k])=>k===id);if(!state)return;
+  const inAccounts=[...accountStates,...syncStates,...entryStates].find(([k])=>k===id),state=inAccounts||[...conflictStates,...pickerStates].find(([k])=>k===id);if(!state)return;
   if(inAccounts)sim.build='dev';
+  if(stateDay){stateDay=false;setToday(startToday)}
+  if(gated()){sim.account=blankAccount()}
+  stopSync();exitExport=null;openConflict=null;if(db.wiped)restoreSamples();
   modal=null;endDraft();goalForm=null;$('sim-note').textContent='';state[2]();saveSim();updateSim();
 }
 const optionList=(list,first)=>(first?'<option value="">'+first+'</option>':'')+list.map(([k,label])=>'<option value="'+k+'">'+esc(label)+'</option>').join('');
 function updateSim(){
   $('device').dataset.theme=sim.theme;$('sim-build').value=sim.build;$('sim-theme').value=sim.theme;
   const target=otherTarget()?.kind||'',other=$('sim-other');
-  $('sim-other-row').hidden=!target;$('sim-answer-row').hidden=!isDev();
+  $('sim-other-row').hidden=!target;$('sim-answer-row').hidden=$('sim-sync-row').hidden=!isDev();$('sim-today').value=today;
   if(other.dataset.kind!==target){other.dataset.kind=target;other.innerHTML=optionList(otherOptions[target]||[],'Choose a change…')}
 }
-$('sim-state').innerHTML='<option value="">Choose a state…</option><optgroup label="Editing on two devices">'+optionList(conflictStates)+'</optgroup><optgroup label="Accounts (dev build)">'+optionList(accountStates)+'</optgroup>';
-$('sim-answer').innerHTML=optionList(simAnswers);
+$('sim-state').innerHTML='<option value="">Choose a state…</option><optgroup label="Editing on two devices">'+optionList(conflictStates)+'</optgroup><optgroup label="Week picker: today">'+optionList(pickerStates)+'</optgroup><optgroup label="Synchronization and account (dev build)">'+optionList(syncStates)+'</optgroup><optgroup label="Sync conflicts (dev build)">'+optionList(entryStates)+'</optgroup><optgroup label="Signing in (dev build)">'+optionList(accountStates)+'</optgroup>';
+$('sim-answer').innerHTML=optionList(simAnswers);$('sim-sync').innerHTML=optionList(syncAnswers);
 document.querySelector('.simbox').addEventListener('change',e=>{
   const el=e.target;e.stopPropagation();
   if(el.id==='sim-state'){const id=el.value;el.value='';openState(id)}
   else if(el.id==='sim-other'){const change=el.value;el.value='';if(change)otherDevice(change)}
   else if(el.id==='sim-theme'){sim.theme=el.value;saveSim();render(true)}
-  else if(el.id==='sim-build'){sim.build=el.value;saveSim();if(authTitles[page])show('profile');else render(true)}
+  else if(el.id==='sim-today'){stateDay=false;setToday(el.value||iso(new Date()));render(true)}
+  else if(el.id==='sim-build'){sim.build=el.value;saveSim();if(!isDev()&&db.wiped)restoreSamples();if(authTitles[page]||conflictTitles[page]||gated())show('profile');else render(true)}
 });
 
 const startScreens=[['weekly','Weekly planner','Weekly'],['search','Search','Search'],['detail','Task details','Check'],['new','New task','Add'],['edit','Edit subtasks','ShoppingCart'],['repeat','Weekly repeat','Event'],['categories','Categories','Label'],['profile','Profile','Profile'],['goals','Goals','Flag'],['backup','Backup and restore','ImportExport']];
@@ -2459,13 +2937,17 @@ const tips={
   code:'Any six digits are accepted, unless the next server answer says otherwise. Nothing here tells whether an email has an account.',
   signin:'Any email and password sign in, unless the next server answer says otherwise.',
   forgot:'The next page looks the same whether or not the email has a password.',reset:'A new password signs out every device, so signing in comes next.',
-  deletion:'Signing in to an account that is scheduled for deletion ends here. No session is created.'
+  deletion:'Signing in to an account that is scheduled for deletion ends here. Cancelling it keeps the account and asks for a new sign-in.',
+  firstsync:'A fresh dev installation waits here until its tasks have arrived. “Next sync” decides how it ends.',
+  account:'Opened from Manage account on the Profile card.',methods:'The server doesn’t tell which ways of signing in an account has, so this page says how this device signed in.',linkgoogle:'Needs the current password and a Google account with the same email.',devices:'The server reports only this device and how many others there are.',
+  delete:'Sync and export come first, then the confirmation. Nothing is deleted before that.',deleteproof:'A password, an emailed code or Google confirms the deletion. “Next server answer” decides the result.',deleted:'The account’s data has already been removed from this device.',
+  conflicts:'Each entry stays until you choose. Notices only inform and are never counted.',conflict:'Every kind of conflict has its own sample under “Open a state”.'
 };
 function render(keepScroll=false){
   const body=$('body'), offset=keepScroll?body.scrollTop:page==='search'?search.scroll:0;
   const isList=page==='weekly'||page==='inbox';
   const hasTabs=isList||page==='profile';
-  const title={profile:'Profile',detail:'Task',editor:editingId?'Edit task':'New task',inbox:'Backlog',history:'Completion history',review:'Review unfinished tasks',backup:'Backup and restore',lists:'Lists',list:selectedList()?.name||'List',import:'Add from tasks',categories:'Categories',goals:'Goals',goal:'Goal',goalform:goalForm?.id?'Edit goal':'Create goal',...authTitles}[page];
+  const title={profile:'Profile',detail:'Task',editor:editingId?'Edit task':'New task',inbox:'Backlog',history:'Completion history',review:'Review unfinished tasks',backup:'Backup and restore',lists:'Lists',list:selectedList()?.name||'List',import:'Add from tasks',categories:'Categories',goals:'Goals',goal:'Goal',goalform:goalForm?.id?'Edit goal':'Create goal',...authTitles,...conflictTitles}[page];
   $('top').className='top'+(page==='weekly'?' weekhead':page==='search'?' searchhead':'');$('top').innerHTML=page==='weekly'?weekHeader():page==='search'?searchBar():toolbar(title);
   if(backupLocked())$('top').querySelector('[data-act="back"]').disabled=true;
   $('surface').classList.toggle('round',isList);body.className='body '+(page==='weekly'?'planner':page==='search'?'searchlist':'pad');
@@ -2478,6 +2960,7 @@ function render(keepScroll=false){
   else if(page==='profile')content=profile();
   else if(page==='backup')content=backupPage();
   else if(authTitles[page])content=authPage();
+  else if(conflictTitles[page])content=page==='conflicts'?conflictsPage():conflictPage();
   else content=secondary();
   body.innerHTML=content;
   let footer='';
@@ -2493,8 +2976,9 @@ function render(keepScroll=false){
   else if(page==='detail')footer=action('edit','Edit task','Edit task','pill primary');
   else if(page==='backup')footer=backupFooter();
   else if(authTitles[page])footer=authFooter();
+  else if(page==='conflict')footer=conflictFooter();
   else if(page==='editor')footer=action('cancel','Cancel','Cancel','pill')+action('save','Save','Save','pill primary');
-  $('actions').className=footer&&!hasTabs?'footer'+(page==='backup'?' backup-footer':''):'';$('actions').innerHTML=footer;body.scrollTop=offset;
+  $('actions').className=footer&&!hasTabs?'footer'+(page==='backup'?' backup-footer':page==='conflict'||authTitles[page]?' wrap-footer':''):'';$('actions').innerHTML=footer;body.scrollTop=offset;
   guideKey=page==='editor'?more&&draft.repeat==='Weekly'?'repeat':editingId?'edit':'new':page;
   $('guide').textContent=tips[guideKey]||tips.detail;
   $('sim-recreate').hidden=page!=='backup';
@@ -2616,6 +3100,7 @@ function removeTask(id=editingId,scope='one'){
 function jump(dest){
   // While a restore runs or its result waits for Done, the Backup page stays in front.
   if(restoreActive())return;
+  if(gated()){show('weekly');return}
   if(page==='editor'&&JSON.stringify(draft)!==before){openModal({type:'discard',jump:dest});return}
   endDraft();week=current;tab='weekly';origin='weekly';show('weekly');
   if(dest==='weekly')return;
@@ -3281,6 +3766,8 @@ function dismissFlow(){
   if(modal?.type==='backup-save'||modal?.type==='backup-open'){backupPickerCancelled();return}
   if(modal?.type==='backup-permission'){answerNotificationRequest(false);return}
   if(modal?.type==='google-account'){googleResult('cancelled');return}
+  // Cancelling Log out also stops its sync. Once the data is being removed, it can't be cancelled.
+  if(modal?.type==='logout'){if(modal.step==='work')return;if(modal.step==='sync')stopSync();closeModal();render(true);return}
   if(modal?.type==='goal-discard'){modal=null;focusAfterModal=null;renderModal();$('goal-name')?.focus();return}
   if(modal?.parent?.type==='goal-link'){const from=modal;openLinkSheet(from.parent,from.type==='goal-replace'?from.taskId:'filter');return}
   if(modal?.parent){openModal(modal.parent);return}
@@ -3481,7 +3968,8 @@ const restoredOnStart=!!read(restoreMarkerKey);
 if(restoredOnStart)write(restoreMarkerKey,null);
 restoreDraft(read(draftKey));
 if(restoredOnStart)toast={message:'Backup restored',target:null};
-render();askKeptDraft();
+if(gated()){if(sim.account.session==='in')startFirstSync();else show('welcome')}else render();
+askKeptDraft();
 if(restoredOnStart)announce('Backup restored');
 if(simParams.get('state'))openState(simParams.get('state'));
 </script></body></html>

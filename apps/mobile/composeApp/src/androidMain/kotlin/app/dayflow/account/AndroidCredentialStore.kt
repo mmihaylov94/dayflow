@@ -30,11 +30,15 @@ import kotlinx.serialization.json.Json
  * `account.json` without a readable `session.bin` means that the session ended. The device belongs to nobody only while
  * neither file exists: one that exists and cannot be read stands for an unknown account and stays until [clear]. The
  * planner's data is never touched.
+ *
+ * While [isRemoving], the user has confirmed that the account leaves this device and it has not left completely, so there is
+ * no account any more for whoever asks: nothing can synchronize with a session that is about to go.
  */
 class AndroidCredentialStore(
     private val directory: File,
     private val cipher: TokenCipher,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val isRemoving: () -> Boolean = { false },
 ) : CredentialStore {
     private val mutex = Mutex()
     private val installationFile = File(directory, "installation-id")
@@ -44,6 +48,7 @@ class AndroidCredentialStore(
     override suspend fun installationId(): String = locked { readOrCreateInstallationId() }
 
     override suspend fun load(): StoredCredential = locked {
+        if (isRemoving()) return@locked StoredCredential.None
         val stored = readSession()
         stored.value?.let { return@locked StoredCredential.Active(it) }
         val account = readAccount()
@@ -102,6 +107,12 @@ class AndroidCredentialStore(
         // The token goes first: whatever happens next, it is gone.
         delete(sessionFile)
         delete(accountFile)
+    }
+
+    /** [clear], and whatever else is in [directory] too, except the installation ID: this installation stays the same one. */
+    internal suspend fun wipe() = locked {
+        delete(sessionFile)
+        directory.listFiles().orEmpty().filter { it != installationFile }.forEach(::delete)
     }
 
     private suspend fun <T> locked(block: () -> T): T = mutex.withLock { withContext(io) { block() } }
@@ -187,7 +198,9 @@ class AndroidCredentialStore(
     companion object {
         /** The app's store: `noBackupFilesDir/account` and one key of its own in Android Keystore. */
         fun create(context: Context): AndroidCredentialStore =
-            AndroidCredentialStore(File(context.noBackupFilesDir, DIRECTORY), KeystoreTokenCipher(KEY_ALIAS))
+            LogoutMarker(context).let { marker ->
+                AndroidCredentialStore(File(context.noBackupFilesDir, DIRECTORY), KeystoreTokenCipher(KEY_ALIAS), isRemoving = { marker.isSet })
+            }
 
         const val DIRECTORY = "account"
         const val KEY_ALIAS = "app.dayflow.account.session"

@@ -46,7 +46,8 @@ import kotlinx.datetime.LocalTime
  *
  * Schema v16: [EditorDraft.baseline] is written and deleted with the draft in `editor_draft_baseline`. One that cannot be
  * read, or that belongs to another task, loads as none. Its JSON also holds [EditorDraft.movedItems] and
- * [EditorDraft.repeatAnswer]; a row without them loads with none.
+ * [EditorDraft.repeatAnswer]; a row without them loads with none. [EditorDraft.conflict] is in the same row, which a new
+ * task's draft has only for it.
  */
 class RoomEditorDraftStore internal constructor(
     private val database: DayflowDatabase,

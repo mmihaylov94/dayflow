@@ -35,6 +35,7 @@ import app.dayflow.App
 import app.dayflow.account.AccountController
 import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
+import app.dayflow.sync.conflict.ConflictResolver
 import app.dayflow.task.Category
 import app.dayflow.task.WeekStart
 import app.dayflow.testing.FakeCategoryOperations
@@ -64,7 +65,8 @@ private const val POLL_INTERVAL_MS = 100L
  * Hosts the real root composable, ViewModel and screens around [fake], with Android's back handling as in MainActivity.
  * Setting up [fake] before this call is safe; afterwards, use [onFake]. [categories] (the default catalog, kept in step
  * with [fake]), [preferences], [search] (over [fake]) and [goals] (over [fake]) can be passed in to set them up or
- * inspect them. Without [accounts], Profile has no account card, as in the everyday app.
+ * inspect them. Without [accounts], Profile has no account card, as in the everyday
+ * app, and without [conflicts] nothing opens their pages.
  */
 fun AndroidComposeTestRule<*, AcceptanceHostActivity>.startApp(
     fake: FakeTaskOperations,
@@ -73,9 +75,10 @@ fun AndroidComposeTestRule<*, AcceptanceHostActivity>.startApp(
     search: FakeTaskSearch = FakeTaskSearch(fake),
     goals: FakeGoalOperations = FakeGoalOperations(tasks = fake),
     accounts: AccountController? = null,
+    conflicts: ConflictResolver? = null,
 ) {
     logTargetSdk()
-    setContent { AcceptanceApp(fake, categories, preferences, search, goals, accounts) }
+    setContent { AcceptanceApp(fake, categories, preferences, search, goals, accounts, conflicts) }
 }
 
 /**
@@ -90,10 +93,11 @@ fun AndroidComposeTestRule<ActivityScenarioRule<AcceptanceHostActivity>, Accepta
     search: FakeTaskSearch = FakeTaskSearch(fake),
     goals: FakeGoalOperations = FakeGoalOperations(tasks = fake),
     accounts: AccountController? = null,
+    conflicts: ConflictResolver? = null,
 ) {
     activityRule.scenario.recreate()
     activityRule.scenario.onActivity { activity ->
-        activity.setContent { AcceptanceApp(fake, categories, preferences, search, goals, accounts) }
+        activity.setContent { AcceptanceApp(fake, categories, preferences, search, goals, accounts, conflicts) }
     }
     waitForIdle()
 }
@@ -106,6 +110,7 @@ private fun AcceptanceApp(
     search: FakeTaskSearch,
     goals: FakeGoalOperations,
     accounts: AccountController?,
+    conflicts: ConflictResolver?,
 ) {
     App(
         tasks = fake,
@@ -117,6 +122,7 @@ private fun AcceptanceApp(
         goals = goals,
         backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
         accounts = accounts,
+        conflicts = conflicts,
     )
 }
 

@@ -28,6 +28,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -44,11 +45,13 @@ internal class FakeBackupActions(val coordinator: RestoreCoordinator, val epoch:
     var loadOutcome: LoadOutcome = loaded
     val restoreOutcomes = ArrayDeque<RestoreOutcome>()
     var restoreGate: CompletableDeferred<Unit>? = null
+    var exportGate: CompletableDeferred<Unit>? = null
     val accessSeen = mutableListOf<NotificationAccess>()
     val exactSeen = mutableListOf<Boolean>()
 
     override suspend fun export(target: BackupFileHandle): ExportOutcome {
         calls += "export ${target.value}"
+        exportGate?.await()
         return exportOutcome
     }
 
@@ -154,6 +157,50 @@ class BackupViewModelTest {
 
         assertEquals(BackupPhase.ExportSaved(FakeBackupActions.summary.counts), vm.uiState.phase)
         assertEquals(listOf("export content://out"), actions.calls)
+    }
+
+    /** The questions that would remove the data follow it, wherever it was started and whatever was left. */
+    @Test
+    fun aRunningExportIsKnownUntilItsResultWasSeen() = runTest {
+        val gate = CompletableDeferred<Unit>().also { actions.exportGate = it }
+        actions.exportOutcome = ExportOutcome.Failed(ExportFailure.WriteFailed)
+        val vm = vm()
+        vm.export()
+        vm.onFileResult(exportTarget("content://out"))
+        runCurrent()
+        vm.reset()
+        vm.forgetExport()
+        assertEquals(BackupPhase.Idle, vm.uiState.phase, "the Backup page starts over")
+        assertEquals(ExportRun(BackupPhase.Exporting), vm.exportRun)
+
+        advanceTimeBy(EXPORT_PATIENCE)
+        runCurrent()
+        assertEquals(ExportRun(BackupPhase.Exporting, isSlow = true), vm.exportRun)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(ExportRun(BackupPhase.ExportFailed(ExportFailure.WriteFailed)), vm.exportRun)
+        assertEquals(BackupPhase.Idle, vm.uiState.phase)
+        vm.forgetExport()
+        assertEquals(ExportRun(), vm.exportRun)
+    }
+
+    @Test
+    fun anEarlierExportThatStillRunsHidesTheResultOfALaterOne() = runTest {
+        val first = CompletableDeferred<Unit>().also { actions.exportGate = it }
+        val vm = vm()
+        vm.export()
+        vm.onFileResult(exportTarget("content://first"))
+        runCurrent()
+        vm.reset()
+        actions.exportGate = null
+        vm.export()
+        vm.onFileResult(exportTarget("content://second"))
+        runCurrent()
+        assertIs<BackupPhase.ExportSaved>(vm.uiState.phase)
+        assertEquals(BackupPhase.Exporting, vm.exportRun.phase, "the data is still being read")
+        first.complete(Unit)
+        runCurrent()
+        assertIs<BackupPhase.ExportSaved>(vm.exportRun.phase)
     }
 
     @Test

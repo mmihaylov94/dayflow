@@ -1,7 +1,12 @@
 package app.dayflow.account
 
+import app.dayflow.sync.SyncOverview
+import app.dayflow.sync.SyncStatus
+import app.dayflow.sync.SyncTrigger
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import kotlinx.coroutines.flow.Flow
 
 /** Everything the account card and pages show. */
 data class AccountUiState(
@@ -10,11 +15,55 @@ data class AccountUiState(
     val notice: AccountNotice? = null,
     /** The open account page, or null on Profile. */
     val form: AccountForm? = null,
+    /** The session is being ended here, or the account's data removed. It cannot be stopped, and nothing else may start. */
     val isSigningOut: Boolean = false,
     val message: AccountMessage? = null,
+    /** The open Log out question, or null. */
+    val logout: LogoutState? = null,
+    /** How this device signed in, or null when it does not know. The server does not say which ways an account has. */
+    val signInMethod: SignInMethod? = null,
 )
 
-/** The account as this device knows it. The planner never waits for it. */
+/**
+ * [conflicts] counts the entries that wait for a decision, not the notices. The counts are what the user sees; [newestChange]
+ * and [conflictIds] tell changes apart that only have the same count. [newestChange] grows with every change on this device
+ * and is 0 when none waits.
+ */
+data class WaitingChanges(
+    val pending: Int = 0,
+    val conflicts: Int = 0,
+    val newestChange: Long = 0,
+    val conflictIds: Set<String> = emptySet(),
+) {
+    val isEmpty: Boolean get() = pending == 0 && conflicts == 0
+
+    /** Whether someone who agreed to lose [agreed] loses nothing more and nothing else. */
+    fun isWithin(agreed: WaitingChanges): Boolean =
+        pending <= agreed.pending && conflicts <= agreed.conflicts && newestChange <= agreed.newestChange && agreed.conflictIds.containsAll(conflictIds)
+}
+
+/**
+ * [SYNCING]: the last changes are sent first, for a short time. [ASKING]: nothing happens before the answer. [REMOVING]: it
+ * can no longer be stopped. [FAILED]: the removal began and stopped, so finishing it is all that is left.
+ */
+enum class LogoutStep { SYNCING, ASKING, REMOVING, FAILED }
+
+/**
+ * Why the question is asked again. Nothing was removed in any of these cases. [MORE_WAITING]: something else would be lost
+ * than was agreed to. [FAILED]: the removal could not begin. [UNFINISHED]: the app closed after the confirmation, and at its
+ * next start something else would be lost, or it could not tell.
+ */
+enum class LogoutProblem { MORE_WAITING, FAILED, UNFINISHED }
+
+/** [removesData]: false on an installation whose tasks never joined the account; they stay. [waiting] would be lost. */
+data class LogoutState(
+    val step: LogoutStep,
+    val removesData: Boolean = true,
+    val waiting: WaitingChanges = WaitingChanges(),
+    val problem: LogoutProblem? = null,
+)
+
+/** The account as this device knows it. Whether the planner waits for it is [AccountController.gate]. */
 sealed interface AccountStatus {
     /** The stored session is still being read. */
     data object Loading : AccountStatus
@@ -29,13 +78,66 @@ sealed interface AccountStatus {
      */
     data class Ended(val email: String?, val isAccountReadable: Boolean = true) : AccountStatus
 
-    /** The server said that the account is being deleted. */
+    /** The server said that the account is being deleted. Until then a sign-in can cancel it. */
     data class Deleted(val email: String?) : AccountStatus
+}
+
+/**
+ * Where the first synchronization of a new installation is. The others than [WORKING]: it stopped, and why. [UPGRADE]: this
+ * version is too old for the service; [NEWER]: it is ahead of it.
+ */
+enum class FirstSyncStep { WORKING, OFFLINE, FAILED, UPGRADE, NEWER }
+
+/**
+ * What synchronization tells the account. [isPlannerReady]: this device has data of its own, or the account's has arrived.
+ * [items] counts what a first synchronization has downloaded. [isSessionRefused]: the server refused a session, for whatever
+ * reason, and nothing was tried since.
+ */
+data class AccountSyncState(
+    val isPlannerReady: Boolean,
+    val isBound: Boolean,
+    val firstSync: FirstSyncStep = FirstSyncStep.WORKING,
+    val items: Int = 0,
+    val isSessionRefused: Boolean = false,
+    val overview: SyncOverview = SyncOverview(SyncStatus.NotSignedIn, null, 0, 0),
+)
+
+/** What the account needs of synchronization. */
+interface AccountSync {
+    val state: Flow<AccountSyncState>
+
+    /**
+     * Makes the binding fit what is stored, without a connection: called once at the start, before the account is read. Returns
+     * whether the account's data still has to be fetched.
+     */
+    suspend fun settle(): Boolean
+
+    /**
+     * One run of the engine, which looks at the stored session first. Returns false when it ended without a result and
+     * [state] does not say why, so that waiting for one would never end.
+     */
+    suspend fun run(trigger: SyncTrigger): Boolean
+
+    /** Ends synchronization for a sign-out, then runs [forget], which removes the credentials. Throws when any of it failed. */
+    suspend fun leave(forget: suspend () -> Unit)
+
+    /** What would be lost with this device's data, read now. */
+    suspend fun waiting(): WaitingChanges
+
+    /**
+     * Ends synchronization for good: stops the active run, cancels the scheduled work, then runs [block], during which nothing
+     * can start again. Returns false, with nothing done but the run stopped, when what waits is not within [agreed]; null
+     * agrees to anything. Throws when any of it failed.
+     */
+    suspend fun remove(agreed: WaitingChanges?, block: suspend () -> Unit): Boolean
 }
 
 enum class AccountNotice {
     /** Another account than the device's signed in; its session was given back. */
     REFUSED,
+
+    /** The same, although the email is the same: it belongs to a new account now, which must not get this device's data. */
+    REFUSED_NEW_ACCOUNT,
 
     /** The device's account cannot be read, so nobody could be let in; the session was given back. */
     ACCOUNT_UNREADABLE,
@@ -49,11 +151,32 @@ data class AccountMessage(val id: Long, val kind: Kind) {
     enum class Kind { SIGNED_IN, SIGNED_OUT, SIGNED_OUT_OFFLINE, SIGN_OUT_FAILED }
 }
 
-enum class AccountPage { WELCOME, REGISTER, CODE, SIGN_IN, FORGOT, NEW_PASSWORD, DELETION }
+/**
+ * [DELETION] offers to cancel a deletion after a sign-in. [ACCOUNT] to [DELETE_PROOF] manage the signed-in account ([needsSession]):
+ * [DELETE] says what a deletion does and what waits, [DELETE_PROOF] asks who it is. [DELETED] follows a requested deletion.
+ */
+enum class AccountPage {
+    WELCOME, REGISTER, CODE, SIGN_IN, FORGOT, NEW_PASSWORD, DELETION,
+    ACCOUNT, METHODS, ADD_GOOGLE, DEVICES, DELETE, DELETE_PROOF, DELETED,
+    ;
+
+    val needsSession: Boolean get() = this in ACCOUNT..DELETE_PROOF
+}
+
+/** How the user proves on [AccountPage.DELETE_PROOF] that the account is theirs. */
+enum class DeletionWay { PASSWORD, CODE, GOOGLE }
 
 enum class AccountField { EMAIL, PASSWORD, CODE }
 
-enum class AccountFieldError { EMAIL_MISSING, EMAIL_INVALID, PASSWORD_MISSING, PASSWORD_SHORT, PASSWORD_LONG, CODE_INCOMPLETE, CODE_WRONG, CREDENTIALS_WRONG }
+enum class AccountFieldError {
+    EMAIL_MISSING, EMAIL_INVALID, PASSWORD_MISSING, PASSWORD_SHORT, PASSWORD_LONG, CODE_INCOMPLETE, CODE_WRONG, CREDENTIALS_WRONG,
+
+    /** On [AccountPage.ADD_GOOGLE]. The server may mean the Google account instead, and does not say. */
+    LINK_PASSWORD_WRONG,
+
+    /** On [AccountPage.DELETE_PROOF]. */
+    PROOF_PASSWORD_WRONG,
+}
 
 /** What went wrong, above the form. */
 enum class AccountAlert {
@@ -61,16 +184,47 @@ enum class AccountAlert {
 
     /** Also offers to sign in with a password. */
     IDENTITY_CONFLICT,
+
+    /** The server is still working on the account and changed nothing. */
+    BUSY,
+
+    /** The Google account has another email, or it or the Dayflow account is already linked. */
+    GOOGLE_NOT_LINKABLE,
+
+    /** Not the Google account of this Dayflow account. */
+    GOOGLE_NOT_YOURS,
+
+    /** More waits than was shown, so nothing was deleted. */
+    MORE_WAITING,
+
+    /** No answer, and the server cannot say either whether the account is being deleted. */
+    DELETION_UNCLEAR,
+
+    /** The offer to cancel a deletion has expired. Another sign-in makes a new one. */
+    CANCELLATION_EXPIRED,
 }
 
 /** A neutral note above the form. */
-enum class AccountInfo { CODE_REQUESTED, GOOGLE_CODE_REQUESTED, GOOGLE_CANCELLED, GOOGLE_CANCELLED_KEEPS_CODE, PASSWORD_CHANGED }
+enum class AccountInfo {
+    CODE_REQUESTED, GOOGLE_CODE_REQUESTED, GOOGLE_CANCELLED, GOOGLE_CANCELLED_KEEPS_CODE, PASSWORD_CHANGED,
+    GOOGLE_ADDED, OTHERS_SIGNED_OUT, DELETION_CANCELLED, LOGGED_OUT,
+}
 
 /** The request that is running. */
-enum class AccountProgress { WAITING_FOR_GOOGLE, SIGNING_IN, REGISTERING, CHECKING_CODE, REQUESTING_CODE, SENDING, CHANGING_PASSWORD }
+enum class AccountProgress {
+    WAITING_FOR_GOOGLE, SIGNING_IN, REGISTERING, CHECKING_CODE, REQUESTING_CODE, SENDING, CHANGING_PASSWORD,
+    CHECKING_DEVICES, SIGNING_OUT_OTHERS, ADDING_GOOGLE, SYNCING, CANCELLING_DELETION, DELETING, REMOVING_DATA,
+    ;
+
+    /** Its result decides what happens to this device, so leaving the page does not stop it. */
+    val isBinding: Boolean get() = this == DELETING || this == REMOVING_DATA
+}
 
 /** How long a mailbox code works, and with it the challenge it belongs to. */
 internal val CODE_LIFETIME = 10.minutes
+
+/** How long a requested deletion can be cancelled (P-72). The server does not name the date when it takes the request. */
+internal val DELETION_GRACE = 30.days
 
 /**
  * One unanswered request for a mailbox code. [installationId] is the installation it was made with, which the server
@@ -80,7 +234,7 @@ class GoogleChallenge(val token: String, val installationId: String, val receive
 
 /**
  * The open account page. It lives in memory only: the password, the code and the challenges are never saved and go when
- * the pages are left. [toString] shows none of them.
+ * the pages are left, and so does the right to cancel a deletion. [toString] shows none of them.
  */
 data class AccountForm(
     val page: AccountPage,
@@ -99,7 +253,21 @@ data class AccountForm(
     val challenges: List<GoogleChallenge> = emptyList(),
     /** The challenge the entered code is for. */
     val challengeIndex: Int = 0,
+    /** When the account is deleted for good: the server's word on [AccountPage.DELETION], an estimate on [AccountPage.DELETED]. */
     val purgeAt: Instant? = null,
+    /** On [AccountPage.DELETION]: the right to cancel. Null: there is none, and the user has to sign in again for one. */
+    val cancellation: DeletionCancellation? = null,
+    /** On [AccountPage.DELETION]: how the user signed in, and so how they do it again. */
+    val signedInWith: SignInMethod? = null,
+    /** On [AccountPage.DEVICES]: how many other devices are signed in; null while that is not known. */
+    val otherDevices: Int? = null,
+    /** From [AccountPage.DELETE] on: what a deletion would lose here; null while it is being counted. */
+    val waiting: WaitingChanges? = null,
+    /** From [AccountPage.DELETE] on: whether this device's tasks go too. They stay where they never joined the account. */
+    val removesData: Boolean = false,
+    val way: DeletionWay = DeletionWay.CODE,
+    /** On [AccountPage.DELETE_PROOF]: a code was asked for, so there is one to enter. */
+    val isCodeSent: Boolean = false,
     /** The field that should take focus once. */
     val focus: AccountField? = null,
 ) {
@@ -120,5 +288,9 @@ internal fun AccountForm.saved(): SavedAccountForm? = when (page) {
     AccountPage.REGISTER, AccountPage.SIGN_IN, AccountPage.FORGOT -> SavedAccountForm(page, email)
     AccountPage.CODE -> SavedAccountForm(if (isGoogleCode) AccountPage.WELCOME else AccountPage.REGISTER, email)
     AccountPage.NEW_PASSWORD -> SavedAccountForm(AccountPage.FORGOT, email)
-    AccountPage.DELETION -> null
+    AccountPage.ACCOUNT, AccountPage.METHODS, AccountPage.DEVICES -> SavedAccountForm(page, email = "")
+    AccountPage.ADD_GOOGLE -> SavedAccountForm(AccountPage.METHODS, email = "")
+    // What waits has to be counted and shown again.
+    AccountPage.DELETE, AccountPage.DELETE_PROOF -> SavedAccountForm(AccountPage.DELETE, email = "")
+    AccountPage.DELETION, AccountPage.DELETED -> null
 }

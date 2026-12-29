@@ -3,7 +3,6 @@ package app.dayflow.planner
 import app.dayflow.goals.GoalChoice
 import app.dayflow.goals.GoalId
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -50,7 +48,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,7 +61,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -79,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
+import app.dayflow.backup.ui.StatusSurface
 import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.lists.ListId
 import app.dayflow.lists.ListItemId
@@ -103,7 +100,6 @@ import app.dayflow.task.TaskInputField
 import app.dayflow.task.WeekStart
 import app.dayflow.task.countCodePoints
 import app.dayflow.theme.CategoryGlyph
-import app.dayflow.theme.LocalDayflowColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.datetime.LocalDate
@@ -137,14 +133,6 @@ private const val NOTES_COUNTER_THRESHOLD = 9_000
 
 /** The widest the top bar content, form and action row grow; wider windows centre them (DESIGN.md "Adaptation"). */
 private val MaxContentWidth = 640.dp
-
-/**
- * Below this height between the status bar and the keyboard (or navigation bar), the editor is short (T-09): the top
- * bar scrolls with the form and the action row loses its vertical padding. It is the pinned layout's budget at default
- * text size: top bar 48 dp + action row 72 dp (12 + 48 + 12) + the Title group 100 dp (label 20, gap 4, field 56,
- * supporting text 4 + 16). It scales with larger text (R2-1), so 200% text turns short below 440 dp.
- */
-private val ShortEditorHeight = 220.dp
 
 /** Outlined fields use 8 dp corners (DESIGN.md "Shape and controls"). */
 private val FieldShape = RoundedCornerShape(8.dp)
@@ -183,7 +171,8 @@ internal class FieldTarget(
  * [today] is the planner's local date for the Today and Tomorrow choices. [reminderNotices] (see [reminderNotices]) show
  * under the Reminder row. [templates] fill a new task's template sheet. [weekPicker] is the open editor-mode week picker.
  * [categories] is the catalog the Category dropdown lists (V2 section 3). [goals] are the choices of the Goal row in More
- * (V2 section 4). Stateless.
+ * (V2 section 4). [hint] says what to do first, above the form, when the editor opened with a change from a sync conflict.
+ * Stateless.
  */
 @Composable
 fun TaskEditorScreen(
@@ -197,6 +186,7 @@ fun TaskEditorScreen(
     templates: List<ChecklistTemplate>,
     categories: List<Category>,
     goals: List<GoalChoice> = emptyList(),
+    hint: String? = null,
 ) {
     backHandler(true, actions.onRequestClose)
     val fields = editor.fields
@@ -335,29 +325,13 @@ fun TaskEditorScreen(
     }
     // Short editor (T-09): when the height left between the status bar and the keyboard (or navigation bar) cannot hold
     // the pinned top bar, the pinned action row and the Title label, field and supporting text, the top bar scrolls
-    // with the form instead and a focused field shows without its label (R1-D1). Read through derivedStateOf so the
-    // keyboard animation recomposes only when this flips.
-    val density = LocalDensity.current
-    val safeInsets = WindowInsets.safeDrawing
+    // with the form instead and a focused field shows without its label (R1-D1).
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val windowHeight = maxHeight
-        val isShort by remember(windowHeight, density, safeInsets) {
-            derivedStateOf {
-                val insetsPx = safeInsets.getTop(density) + safeInsets.getBottom(density)
-                val threshold = ShortEditorHeight * density.fontScale.coerceAtLeast(1f)
-                windowHeight - with(density) { insetsPx.toDp() } < threshold
-            }
-        }
+        val isShort by rememberIsShort(maxHeight)
         Scaffold(
             topBar = {
                 if (isShort) {
-                    // Keeps a header-coloured strip behind the status bar while the top bar scrolls away.
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(LocalDayflowColors.current.header)
-                            .windowInsetsTopHeight(WindowInsets.safeDrawing),
-                    )
+                    StatusBarStrip()
                 } else {
                     CompactTopBar(
                         title = screenTitle,
@@ -418,6 +392,7 @@ fun TaskEditorScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    if (hint != null) HintBanner(hint)
                     editor.failure?.let { failure ->
                         when (failure) {
                             SaveFailure.STORAGE_ERROR -> FailureBanner(PlannerText.SAVE_FAILED, onRetry = actions.onSave)
@@ -971,6 +946,13 @@ private fun LabeledField(
         // Always present, so switching modes changes only the modifier and keeps the field (and its focus).
         Box(fieldArea) { field() }
     }
+}
+
+/** What to do in an editor that opened with a change filled in, announced politely. */
+@Composable
+private fun HintBanner(text: String) = StatusSurface(error = false) {
+    Icon(PlannerIcons.InfoOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+    Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 12.dp))
 }
 
 /** A save or delete failure, announced politely; Retry shows only when [onRetry] is given. */

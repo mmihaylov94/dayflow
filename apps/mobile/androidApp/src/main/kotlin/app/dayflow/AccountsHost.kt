@@ -2,6 +2,8 @@ package app.dayflow
 
 import android.app.Application
 import app.dayflow.account.AccountBindingStore
+import app.dayflow.data.DayflowStorage
+import app.dayflow.sync.SyncConnection
 
 /**
  * What a channel needs to build its accounts. Each channel's source set has its own
@@ -11,5 +13,9 @@ import app.dayflow.account.AccountBindingStore
 class AccountsHost(
     val application: Application,
     val config: BuildChannelConfig,
-    val bindings: AccountBindingStore,
-)
+    val storage: DayflowStorage,
+    /** The channel's synchronization, which is there before its accounts. */
+    val sync: SyncConnection?,
+) {
+    val bindings: AccountBindingStore get() = storage.accountBinding
+}

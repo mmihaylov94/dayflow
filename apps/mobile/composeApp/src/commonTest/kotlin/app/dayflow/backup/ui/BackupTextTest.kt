@@ -3,6 +3,7 @@ package app.dayflow.backup.ui
 import app.dayflow.backup.BackupCounts
 import app.dayflow.backup.BackupProblem
 import app.dayflow.backup.ExportFailure
+import app.dayflow.backup.RestoreIntoAccount
 import app.dayflow.planner.PlannerText
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,8 +38,18 @@ class BackupTextTest {
             BackupProblem.ReadFailed, BackupProblem.TooLarge, BackupProblem.NotABackup, BackupProblem.Truncated,
             BackupProblem.Corrupt, BackupProblem.UnsupportedVersion(2, true), BackupProblem.UnsupportedVersion(0, false),
             BackupProblem.InvalidContent("tasks", "x"), BackupProblem.DanglingReference("tasks", "t1", "taskSeries s1"),
+            RestoreIntoAccount,
         ).map(BackupText::problem)
         assertEquals(messages.size, messages.toSet().size, "every other problem reads differently")
+    }
+
+    @Test
+    fun aRestoreIntoAnAccountIsExplainedWithoutADetailLine() {
+        assertEquals(
+            "Restoring a backup into an account comes in a later version. You can still export a backup.",
+            BackupText.problem(RestoreIntoAccount),
+        )
+        assertNull(BackupText.problemDetail(RestoreIntoAccount))
     }
 
     @Test

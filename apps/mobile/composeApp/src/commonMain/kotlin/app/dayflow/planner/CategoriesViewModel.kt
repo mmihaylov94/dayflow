@@ -31,6 +31,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.coroutines.EmptyCoroutineContext
 import app.dayflow.data.DataEpoch
+import app.dayflow.data.keepsDataSince
+import app.dayflow.data.repeatingOnReset
 
 /** A name error in the Create or Edit category editor (AC-CS3, AC-CS4). */
 sealed interface CategoryNameError {
@@ -169,17 +171,21 @@ class CategoriesViewModel(
     /** The data epoch this state belongs to (v2 section 5, D-147); write launches are tagged with it ([launchWrite]). */
     private var viewEpoch: Long = dataEpoch?.value ?: 0L
 
-    /** A leaf write tagged with [viewEpoch]: once a restore committed, a write started before it writes nothing. */
+    /**
+     * A leaf write tagged with [viewEpoch]: once a restore committed, a write started before it writes nothing. After a reset or
+     * repair of the same account, [repeatingOnReset] around each storage call repeats it.
+     */
     private fun launchWrite(block: suspend CoroutineScope.() -> Unit): Job =
         viewModelScope.launch(if (dataEpoch != null) DataEpoch(viewEpoch) else EmptyCoroutineContext, block = block)
 
-    /** A restore committed: the editor, the dialogs (with a delete impact confirmed against the old data) and messages are reset (they pointed at the old data), then the new epoch is adopted. */
+    /** A restore committed, or other data came in another way: the editor, the dialogs (with a delete impact confirmed against the old data) and messages are reset (they pointed at the old data), then the new epoch is adopted. */
     private fun observeDataEpoch() {
         val epochs = dataEpoch ?: return
         viewModelScope.launch {
             epochs.collect {
                 if (it > viewEpoch) {
-                    resetForReplacedData()
+                    // The same account's data came again: what is open and typed here stays, and the observations refresh it.
+                    if (!epochs.keepsDataSince(viewEpoch)) resetForReplacedData()
                     viewEpoch = it
                 }
             }
@@ -388,16 +394,18 @@ class CategoriesViewModel(
         uiState = uiState.copy(editor = editor.copy(isSaving = true, error = null))
         launchWrite {
             val result = try {
-                if (editor.id == null) {
-                    categories.createCategory(CategoryId.random(), editor.name, editor.shownIcon, editor.shownColor)
-                } else {
-                    categories.updateCategory(
-                        editor.id,
-                        editor.name,
-                        editor.icon,
-                        editor.color,
-                        editor.baseline?.let { EditContext(it, editor.conflict?.question?.resolutions.orEmpty()) },
-                    )
+                dataEpoch.repeatingOnReset {
+                    if (editor.id == null) {
+                        categories.createCategory(CategoryId.random(), editor.name, editor.shownIcon, editor.shownColor)
+                    } else {
+                        categories.updateCategory(
+                            editor.id,
+                            editor.name,
+                            editor.icon,
+                            editor.color,
+                            editor.baseline?.let { EditContext(it, editor.conflict?.question?.resolutions.orEmpty()) },
+                        )
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -448,7 +456,7 @@ class CategoriesViewModel(
         uiState = uiState.copy(isMoving = true)
         launchWrite {
             val result = try {
-                categories.moveCategory(id, toIndex)
+                dataEpoch.repeatingOnReset { categories.moveCategory(id, toIndex) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -575,11 +583,13 @@ class CategoriesViewModel(
         launchWrite {
             val result = try {
                 // The usage shown is the usage confirmed; the repository refuses the delete if it changed (F001).
-                categories.deleteCategory(
-                    dialog.category.id,
-                    confirmed = dialog.usage,
-                    replacement = if (dialog.usage.isUsed) dialog.replacement else null,
-                )
+                dataEpoch.repeatingOnReset {
+                    categories.deleteCategory(
+                        dialog.category.id,
+                        confirmed = dialog.usage,
+                        replacement = if (dialog.usage.isUsed) dialog.replacement else null,
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

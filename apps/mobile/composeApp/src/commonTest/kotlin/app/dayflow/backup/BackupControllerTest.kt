@@ -19,7 +19,10 @@ import kotlinx.coroutines.test.runTest
 
 /** [BackupController] on fakes: export, load and restore outcomes, and the outcome kept after cancellation (M3). */
 class BackupControllerTest {
-    private class FakeStore(var data: BackupSnapshot) : BackupStore {
+    private class FakeStore(var data: BackupSnapshot) : BackupStore, AccountBoundStore {
+        var bound = false
+        var failBound = false
+        override suspend fun belongsToAccount() = if (failBound) error("no database") else bound
         var failReplace: Exception? = null
         var replaceGate: CompletableDeferred<Unit>? = null
         override val schemaVersion = 11
@@ -166,6 +169,18 @@ class BackupControllerTest {
         val dangling = populatedSnapshot().copy(listItems = listOf(listItem("li9", "l9")))
         io.files[target.value] = BackupCodec.encode(dangling, testMetadata, FakeDigest)
         assertIs<BackupProblem.DanglingReference>(assertIs<LoadOutcome.Invalid>(controller.load(target)).problem)
+    }
+
+    /** Whatever the file holds: another one could not be restored either. */
+    @Test
+    fun noFileIsReadWhileTheDataBelongsToAnAccount() = runTest {
+        store.bound = true
+        assertEquals(LoadOutcome.Invalid(RestoreIntoAccount), controller().load(target))
+        assertIs<ExportOutcome.Exported>(controller().export(target))
+        assertEquals(LoadOutcome.Invalid(RestoreIntoAccount), controller().load(target))
+        store.failBound = true
+        assertEquals(LoadOutcome.Invalid(BackupProblem.ReadFailed), controller().load(target))
+        assertEquals(listOf("Backup preview could not read the account binding"), platform.logs)
     }
 
     private suspend fun loaded(controller: BackupController): LoadOutcome.Loaded {

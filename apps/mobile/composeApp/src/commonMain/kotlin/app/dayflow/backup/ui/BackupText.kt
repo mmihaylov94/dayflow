@@ -3,6 +3,7 @@ package app.dayflow.backup.ui
 import app.dayflow.backup.BackupCounts
 import app.dayflow.backup.BackupProblem
 import app.dayflow.backup.ExportFailure
+import app.dayflow.backup.RestoreIntoAccount
 import app.dayflow.planner.PlannerText
 
 /**
@@ -39,6 +40,9 @@ object BackupText {
     const val NOTHING_CHANGED = "Nothing on this device has changed."
     const val CHOOSE_ANOTHER_FILE = "Choose another file"
     const val CANCEL = PlannerText.CANCEL
+
+    /** Restoring while the data belongs to an account comes with V3-17. */
+    const val RESTORE_INTO_ACCOUNT = "Restoring a backup into an account comes in a later version. You can still export a backup."
 
     const val PREVIEW_TITLE = "Restore this backup?"
     const val CONTENTS_HEADING = "In this backup"
@@ -157,6 +161,7 @@ object BackupText {
         is BackupProblem.InvalidContent -> "The backup contains data Dayflow can't use."
         is BackupProblem.DanglingReference ->
             "The backup is inconsistent: some items refer to data that isn't in the file."
+        RestoreIntoAccount -> RESTORE_INTO_ACCOUNT
     }
 
     /** The small detail line under some problems ("Details: …"), or null. */

@@ -1,17 +1,31 @@
 package app.dayflow.acceptance
 
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -20,20 +34,45 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.dayflow.account.AccountAlert
+import app.dayflow.account.AccountBinding
 import app.dayflow.account.AccountController
+import app.dayflow.account.AccountInfo
 import app.dayflow.account.AccountNotice
+import app.dayflow.account.AccountPage
+import app.dayflow.account.AccountStatus
+import app.dayflow.account.AccountSyncState
 import app.dayflow.account.AuthProblem
 import app.dayflow.account.AuthResult
+import app.dayflow.account.BindingState
+import app.dayflow.account.DeletionCancellation
+import app.dayflow.account.SignInMethod
 import app.dayflow.account.SignInOutcome
+import app.dayflow.account.SignedInDevice
 import app.dayflow.account.StoredCredential
+import app.dayflow.account.StoredSession
+import app.dayflow.account.WaitingChanges
+import app.dayflow.account.ui.AccountPages
 import app.dayflow.account.ui.AccountText
+import app.dayflow.account.ui.BackupExport
+import app.dayflow.backup.ExportFailure
+import app.dayflow.backup.ui.BackupPhase
+import app.dayflow.backup.ui.BackupText
+import app.dayflow.planner.AndroidTaskDateFormat
+import app.dayflow.planner.LocalTaskDateFormat
 import app.dayflow.planner.PlannerText
 import app.dayflow.testing.ACCOUNT_A
 import app.dayflow.testing.FakeAccountBindings
+import app.dayflow.testing.FakeAccountSync
+import app.dayflow.testing.FakeAccountWipe
 import app.dayflow.testing.FakeAuthApi
 import app.dayflow.testing.FakeCredentialStore
 import app.dayflow.testing.FakeGoogle
+import app.dayflow.testing.FakeSignInMethods
 import app.dayflow.testing.FakeTaskOperations
+import app.dayflow.testing.INSTALLATION
+import app.dayflow.theme.DayflowTheme
+import java.util.Locale
 import kotlin.test.assertEquals
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -131,7 +170,7 @@ class AccountScreensAcceptanceTest {
         button("Verify email").performClick()
         rule.awaitText(AccountText.signedInAs(EMAIL))
         rule.runOnIdle { assertEquals(ACCOUNT_A, store.session?.accountId) }
-        button(AccountText.SIGN_OUT).performScrollTo().assertIsEnabled()
+        button(PlannerText.LOG_OUT).performScrollTo().assertIsEnabled()
         rule.onAllNodesWithText(AccountText.START).assertCountEquals(0)
     }
 
@@ -147,6 +186,30 @@ class AccountScreensAcceptanceTest {
         field(AccountText.CODE).assertCompletelyVisible(0, limit, "code field")
         button("Verify email").assertCompletelyVisible(0, limit, "Verify email")
         captureScreen("account-code-keyboard")
+    }
+
+    /** The keyboard leaves about 130 dp there, less than the header, a field and the action need together. */
+    @Test
+    fun theKeyboardInLandscapeLeavesTheCodeAndItsActionVisible() {
+        rule.runOnUiThread { rule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        val end = SystemClock.uptimeMillis() + 10_000
+        while (rule.activity.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) {
+            check(SystemClock.uptimeMillis() < end) { "The activity did not rotate" }
+            SystemClock.sleep(100)
+        }
+        openCodePage()
+        field(AccountText.CODE).performScrollTo().performClick()
+        rule.activity.awaitImeVisible()
+        rule.activity.awaitImeSettled()
+        rule.waitForIdle()
+
+        val limit = rule.activity.bottomLimitPx()
+        field(AccountText.CODE).assertCompletelyVisible(rule.activity.statusBarBottomPx(), limit, "code field")
+        button("Verify email").assertCompletelyVisible(0, limit, "Verify email")
+        // The page stays in the middle of a wide window.
+        val bounds = field(AccountText.CODE).fetchSemanticsNode().boundsInRoot
+        assertEquals(rule.activity.window.decorView.width / 2f, bounds.center.x, 80f)
+        captureScreen("account-code-keyboard-landscape")
     }
 
     @ForcedDisplay(widthDp = 320, fontScale = 2f)
@@ -195,21 +258,22 @@ class AccountScreensAcceptanceTest {
         val unreadable = FakeCredentialStore(StoredCredential.Ended(accountId = null, email = null, deleted = false))
         openProfile(AccountController(api, unreadable, FakeAccountBindings(), FakeGoogle(), scope))
         rule.awaitText(AccountText.ACCOUNT_UNREADABLE)
-        button(AccountText.SIGN_OUT).performScrollTo().assertIsDisplayed()
+        button(PlannerText.LOG_OUT).performScrollTo().assertIsDisplayed()
         button(AccountText.SIGN_IN_AGAIN).performScrollTo().performClick()
 
         rule.awaitText(AccountText.CONTINUE_WITH_GOOGLE)
         rule.onNodeWithText(AccountText.ACCOUNT_UNREADABLE).performScrollTo().assertIsDisplayed()
         button(AccountText.CONTINUE_WITH_GOOGLE).performScrollTo().performClick()
-        rule.awaitText(AccountText.noticeOnPage(AccountNotice.ACCOUNT_UNREADABLE))
+        rule.awaitText(AccountText.noticeOnPage(AccountNotice.ACCOUNT_UNREADABLE, isPlannerOpen = true))
         rule.onNodeWithText(AccountText.ACCOUNT_UNREADABLE).performScrollTo().assertIsDisplayed()
         rule.onAllNodesWithText("Use the same account as before", substring = true).assertCountEquals(0)
         captureScreen("account-unreadable")
     }
 
     @Test
-    fun anAccountScheduledForDeletionIsExplainedAndBackLeadsToProfileNotSignedIn() {
-        api.signIn = AuthResult.Ok(SignInOutcome.DeletionPending(Clock.System.now() + 20.days))
+    fun aDeletionOfferShowsItsDateAndNotNowLeadsBackNotSignedIn() {
+        val purgeAt = Clock.System.now() + 20.days
+        api.signIn = AuthResult.Ok(SignInOutcome.DeletionPending(purgeAt, DeletionCancellation("cancel-token", purgeAt)))
         openWelcome()
         button(AccountText.SIGN_IN_WITH_EMAIL).performScrollTo().performClick()
         rule.awaitText(AccountText.FORGOT)
@@ -218,9 +282,149 @@ class AccountScreensAcceptanceTest {
         button(AccountText.SIGN_IN).performClick()
 
         rule.awaitText(AccountText.DELETION_SCHEDULED)
-        rule.onNodeWithText(AccountText.DELETION_NOT_SIGNED_IN).performScrollTo().assertIsDisplayed()
-        button(AccountText.BACK_TO_PROFILE).performClick()
+        rule.onNodeWithText(AccountText.DELETION_CANCEL_BODY).performScrollTo().assertIsDisplayed()
+        assertTarget(button(AccountText.CANCEL_DELETION).assertIsDisplayed())
+        captureScreen("account-deletion-offer")
+        assertTarget(button(AccountText.NOT_NOW).assertIsDisplayed())
+        button(AccountText.NOT_NOW).performClick()
         rule.awaitText(AccountText.NOT_SIGNED_IN)
         rule.runOnIdle { assertEquals(null, store.session) }
+    }
+
+    // ---- The signed-in account's pages, opened as Profile's Manage account does ----
+
+    private val sync = FakeAccountSync().apply {
+        waiting = WaitingChanges(pending = 3, conflicts = 1)
+        states.value = AccountSyncState(isPlannerReady = true, isBound = true)
+    }
+    private var exports = 0
+    private var exportPhase by mutableStateOf<BackupPhase>(BackupPhase.Idle)
+
+    /** Only the pages, over an account whose planner is on this device. Its own controller, because the store is read once. */
+    private fun openAccountPage(page: AccountPage, method: SignInMethod = SignInMethod.PASSWORD): AccountController {
+        val signedIn = FakeCredentialStore(StoredCredential.Active(StoredSession("stored", ACCOUNT_A, EMAIL)))
+        val bindings = FakeAccountBindings(AccountBinding(BindingState.BOUND, ACCOUNT_A, EMAIL, INSTALLATION))
+        val bound = AccountController(
+            api, signedIn, bindings, FakeGoogle(), scope, sync = sync, wipe = FakeAccountWipe(signedIn, bindings, sync),
+            signInMethods = FakeSignInMethods(method),
+        )
+        rule.setContent {
+            DayflowTheme {
+                CompositionLocalProvider(LocalTaskDateFormat provides AndroidTaskDateFormat(Locale.UK)) {
+                    AccountPages(
+                        bound, remember { SnackbarHostState() }, { enabled, onBack -> BackHandler(enabled, onBack) },
+                        export = BackupExport(exportPhase, canStart = exportPhase != BackupPhase.Exporting) { exports++ },
+                    )
+                }
+            }
+        }
+        rule.waitUntil(5_000) { bound.uiState.status is AccountStatus.SignedIn }
+        rule.runOnIdle { bound.openAccount(page) }
+        rule.waitForIdle()
+        return bound
+    }
+
+    private fun awaitFocus(text: String) = rule.waitUntil(5_000) {
+        rule.onAllNodes(isFocused() and hasText(text)).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun isHeading(text: String) = rule.onNode(hasText(text) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+
+    @ForcedDisplay(widthDp = 320, fontScale = 2f)
+    @Test
+    fun theAccountRowsAreButtonsAndEveryPageIsReachableWithLargeText() {
+        openAccountPage(AccountPage.ACCOUNT)
+        listOf("Sign-in methods", "Signed-in devices", "Delete account").forEach {
+            val row = button(it).performScrollTo().assertIsDisplayed()
+            row.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            assertTarget(row)
+        }
+        captureScreen("account-manage-large-text")
+        button("Delete account").performScrollTo().performClick()
+        rule.awaitText(AccountText.deletes(EMAIL))
+        awaitFocus(AccountText.deletes(EMAIL))
+        isHeading(AccountText.BEFORE_YOU_DELETE).performScrollTo().assertIsDisplayed()
+        rule.onNode(hasText(AccountText.NOT_SYNCED) and hasText("3")).performScrollTo().assertIsDisplayed()
+        rule.onNode(hasText(AccountText.NOT_DECIDED) and hasText("1")).performScrollTo().assertIsDisplayed()
+        assertTarget(button(AccountText.SYNC_NOW).performScrollTo().assertIsDisplayed())
+        assertTarget(button(AccountText.EXPORT_BACKUP).performScrollTo().assertIsDisplayed())
+        button(AccountText.EXPORT_BACKUP).performClick()
+        rule.runOnIdle { assertEquals(1, exports) }
+        listOf(AccountText.CANCEL, AccountText.CONTINUE).forEach { assertTarget(button(it).assertIsDisplayed()) }
+        captureScreen("account-delete-large-text")
+    }
+
+    @Test
+    fun backWaitsForTheResultOfARunningExport() {
+        val bound = openAccountPage(AccountPage.DELETE)
+        fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.runOnIdle { exportPhase = BackupPhase.Exporting }
+        rule.awaitText(BackupText.EXPORTING)
+        back()
+        rule.waitForIdle()
+        button(AccountText.CANCEL).assertIsNotEnabled()
+        rule.runOnIdle { assertEquals(AccountPage.DELETE, bound.uiState.form?.page) }
+        rule.runOnIdle { exportPhase = BackupPhase.ExportFailed(ExportFailure.WriteFailed) }
+        rule.awaitText(checkNotNull(AccountText.export(exportPhase)))
+        back()
+        rule.waitForIdle()
+        rule.runOnIdle { assertEquals(AccountPage.ACCOUNT, bound.uiState.form?.page) }
+    }
+
+    @Test
+    fun theOtherDevicesAreSignedOutOnlyAfterTheQuestion() {
+        api.devices = AuthResult.Ok(listOf(SignedInDevice(INSTALLATION, isCurrent = true), SignedInDevice("other", isCurrent = false)))
+        openAccountPage(AccountPage.DEVICES)
+        isHeading(AccountText.THIS_DEVICE).assertIsDisplayed()
+        awaitFocus(AccountText.THIS_DEVICE)
+        button(AccountText.signOutOthers(1)).performScrollTo().performClick()
+        rule.awaitText(AccountText.signOutOthersTitle(1))
+        captureScreen("account-devices-question")
+        button(AccountText.CANCEL).performClick()
+        rule.runOnIdle { assertEquals(0, api.calls.count { it.startsWith("others-sign-out") }) }
+
+        button(AccountText.signOutOthers(1)).performClick()
+        rule.awaitText(AccountText.signOutOthersTitle(1))
+        button(AccountText.SIGN_OUT_THERE).performClick()
+        rule.awaitText(AccountText.info(AccountInfo.OTHERS_SIGNED_OUT))
+        awaitFocus(AccountText.info(AccountInfo.OTHERS_SIGNED_OUT))
+    }
+
+    @Test
+    fun aRefusedProofIsAnErrorOfItsFieldAndAFailureTakesFocus() {
+        openAccountPage(AccountPage.DELETE)
+        button(AccountText.CONTINUE).performClick()
+        rule.awaitText(AccountText.proveDeletion(EMAIL))
+        field(AccountText.PASSWORD).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
+        rule.waitUntil(5_000) { rule.onAllNodes(isFocused() and hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+
+        api.requestDeletion = AuthResult.Problem(AuthProblem.INVALID_CREDENTIALS)
+        type(AccountText.PASSWORD, PASSWORD)
+        button("Delete account").performClick()
+        rule.waitUntil(10_000) { field(AccountText.PASSWORD).fetchSemanticsNode().config.contains(SemanticsProperties.Error) }
+
+        api.requestDeletion = AuthResult.Problem(AuthProblem.SYNC_BUSY)
+        type(AccountText.PASSWORD, PASSWORD)
+        button("Delete account").performClick()
+        val busy = AccountText.alert(AccountAlert.BUSY, isTimed = false, AccountPage.DELETE_PROOF)
+        rule.awaitText(busy)
+        awaitFocus(busy)
+        captureScreen("account-delete-busy")
+    }
+
+    @Test
+    fun aDeletedAccountHasNoWayBackAndDoneClosesIt() {
+        val bound = openAccountPage(AccountPage.DELETE)
+        button(AccountText.CONTINUE).performClick()
+        rule.awaitText(AccountText.proveDeletion(EMAIL))
+        type(AccountText.PASSWORD, PASSWORD)
+        button("Delete account").performClick()
+        rule.awaitText(AccountText.DELETED_TITLE)
+        awaitFocus(AccountText.DELETED_TITLE)
+        rule.onAllNodesWithContentDescription(PlannerText.BACK).assertCountEquals(0)
+        rule.onNodeWithText(AccountText.deletedHere(removedData = true)).performScrollTo().assertIsDisplayed()
+        captureScreen("account-deleted")
+        button(AccountText.DONE).performClick()
+        rule.runOnIdle { assertEquals(null, bound.uiState.form) }
     }
 }

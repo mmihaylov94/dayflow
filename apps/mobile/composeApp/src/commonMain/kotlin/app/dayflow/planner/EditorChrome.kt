@@ -1,7 +1,9 @@
 package app.dayflow.planner
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -24,17 +27,56 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.dayflow.theme.LocalDayflowColors
 
 /** The editors' and the compact screens' content width (the form, the top bar and the action row share it). */
 private val MaxContentWidth = 640.dp
+
+/**
+ * Below this height between the status bar and the keyboard (or navigation bar), a form is short (T-09): its top bar
+ * scrolls with it and its action row loses its vertical padding. It is the pinned layout's budget at default text size:
+ * top bar 48 dp + action row 72 dp (12 + 48 + 12) + the task editor's Title group 100 dp (label 20, gap 4, field 56,
+ * supporting text 4 + 16). It scales with larger text (R2-1), so 200% text turns short below 440 dp.
+ */
+private val ShortFormHeight = 220.dp
+
+/**
+ * Whether a form in a window of [windowHeight] is short now: the task editor and the account pages. Read through
+ * derivedStateOf so the keyboard animation recomposes only when this flips.
+ */
+@Composable
+internal fun rememberIsShort(windowHeight: Dp): State<Boolean> {
+    val density = LocalDensity.current
+    val safeInsets = WindowInsets.safeDrawing
+    return remember(windowHeight, density, safeInsets) {
+        derivedStateOf {
+            val insetsPx = safeInsets.getTop(density) + safeInsets.getBottom(density)
+            val threshold = ShortFormHeight * density.fontScale.coerceAtLeast(1f)
+            windowHeight - with(density) { insetsPx.toDp() } < threshold
+        }
+    }
+}
+
+/** Keeps a header-coloured strip behind the status bar while a short form's top bar scrolls away. */
+@Composable
+internal fun StatusBarStrip() = Box(
+    Modifier
+        .fillMaxWidth()
+        .background(LocalDayflowColors.current.header)
+        .windowInsetsTopHeight(WindowInsets.safeDrawing),
+)
 
 /** The alpha of a disabled header action, as Material's disabled content. */
 private const val DisabledActionAlpha = 0.38f

@@ -30,10 +30,28 @@ internal class GoogleSignInDto(val idToken: String, val nonce: String, val insta
 internal class VerifyGoogleDto(val challengeToken: String, val installationId: String, val code: String)
 
 @Serializable
+internal class GoogleLinkDto(val idToken: String, val nonce: String, val password: String)
+
+/** Exactly one proof: a password, a code, or an ID token with its nonce. The others stay null and are not sent. */
+@Serializable
+internal class DeletionProofDto(
+    val password: String? = null,
+    val code: String? = null,
+    val idToken: String? = null,
+    val nonce: String? = null,
+)
+
+@Serializable
 internal class SessionDto(val token: String, val accountId: String)
 
 @Serializable
 internal class AccountDto(val accountId: String, val email: String)
+
+@Serializable
+internal class DevicesDto(val devices: List<DeviceDto>)
+
+@Serializable
+internal class DeviceDto(val installationId: String, val current: Boolean)
 
 @Serializable
 internal class GoogleNonceDto(val nonce: String, val expiresAt: String)

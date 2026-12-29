@@ -52,6 +52,28 @@ interface CredentialStore {
     suspend fun clear()
 }
 
+enum class SignInMethod(val id: String) {
+    PASSWORD("password"),
+    GOOGLE("google"),
+    ;
+
+    companion object {
+        /** Null for anything this version does not know. */
+        fun of(id: String?): SignInMethod? = entries.find { it.id == id }
+    }
+}
+
+/**
+ * Remembers how this device signed in last, outside every backup. It is only a hint for what to offer first: a value that is
+ * missing, or left over from an earlier account, never decides anything.
+ */
+interface SignInMethodStore {
+    suspend fun load(): SignInMethod?
+
+    /** Null forgets it. */
+    suspend fun save(method: SignInMethod?)
+}
+
 /** `sync_state.binding_state`. */
 enum class BindingState(val id: String) {
     NONE("none"),
@@ -67,7 +89,7 @@ enum class BindingState(val id: String) {
 /** The part of the device-local `sync_state` that accounts read. */
 class AccountBinding(val state: BindingState, val accountId: String?, val email: String?, val installationId: String?)
 
-/** Reads the binding. Signing in never changes it: it stays [BindingState.NONE] until synchronization binds it. */
+/** Reads the binding. This store never changes it: it stays [BindingState.NONE] until synchronization binds the installation. */
 interface AccountBindingStore {
     suspend fun read(): AccountBinding
 
@@ -78,7 +100,8 @@ interface AccountBindingStore {
 /**
  * Whether the operating system restored this database onto another installation (P-90, AC-DS4): it is not [BindingState.NONE]
  * and its own copy of the installation ID ([databaseId]) is missing or differs from the one kept outside every backup
- * ([fileId], null when that file is missing). A detection input only: nothing acts on it before V3-17.
+ * ([fileId], null when that file is missing). The binding coordinator then resets the synchronization metadata without
+ * touching planner data; the migration that follows is V3-17.
  */
 fun restoredByOperatingSystem(binding: BindingState, databaseId: String?, fileId: String?): Boolean =
     binding != BindingState.NONE && (databaseId == null || databaseId != fileId)

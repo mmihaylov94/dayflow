@@ -10,6 +10,7 @@ import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.backup.RestoreState
 import app.dayflow.data.CategoryOperations
 import app.dayflow.data.DataEpoch
+import app.dayflow.data.DraftConflict
 import app.dayflow.data.EditorDraft
 import app.dayflow.data.EditorDraftStore
 import app.dayflow.data.GoalOperations
@@ -18,11 +19,16 @@ import app.dayflow.goals.GoalId
 import app.dayflow.data.EditorDraftTab
 import app.dayflow.data.EditorReturn
 import app.dayflow.data.PlannerPreferences
+import app.dayflow.data.WriteInterruptedException
 import app.dayflow.data.TaskOperations
+import app.dayflow.data.keepsDataSince
+import app.dayflow.data.repeatingOnReset
 import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.lists.ListId
 import app.dayflow.lists.ListItemId
 import app.dayflow.reminder.NotificationAccess
+import app.dayflow.sync.conflict.ConflictResolver
+import app.dayflow.sync.conflict.ResolveOutcome
 import app.dayflow.task.BaselineItem
 import app.dayflow.task.CategoryId
 import app.dayflow.task.ChangeScope
@@ -46,6 +52,7 @@ import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.SubtaskConverted
 import app.dayflow.task.TaskBaseline
 import app.dayflow.task.TaskBaselineFields
+import app.dayflow.task.TaskChecklist
 import app.dayflow.task.TaskEditConflicts
 import app.dayflow.task.TaskNeedsSubtaskChoice
 import app.dayflow.task.RemovedSubtask
@@ -142,6 +149,9 @@ import kotlin.time.Duration.Companion.milliseconds
  * V2 section 4: [goals], when given, supplies the editor's Goal row choices ([WeeklyPlannerUiState.goalChoices]),
  * observed for the ViewModel's lifetime; without it the row offers no goal. The Goals screen itself has its own
  * ViewModel ([app.dayflow.goals.ui.GoalsViewModel]); the planner only records that it shows ([openGoals]).
+ *
+ * V3-16: [conflicts], when given, closes the sync conflict whose change the editor was opened with, together with its save
+ * ([openConflictEditor]).
  */
 class WeeklyPlannerViewModel(
     private val tasks: TaskOperations,
@@ -154,10 +164,17 @@ class WeeklyPlannerViewModel(
     private val goals: GoalOperations? = null,
     private val restore: RestoreCoordinator? = null,
     private val postRestoreNotice: PostRestoreNotice? = null,
+    private val conflicts: ConflictResolver? = null,
 ) : ViewModel(coroutineScope) {
 
     var uiState: WeeklyPlannerUiState by mutableStateOf(initialState())
         private set
+
+    /** The sync conflict that the open editor's save closes; gone with that editor. */
+    private var conflictEdit: DraftConflict? by mutableStateOf(null)
+
+    /** What to do in the editor [openConflictEditor] opened; null for every other editor. */
+    val conflictHint: String? get() = conflictEdit?.hint
 
     /** Incremented for every published request, so equal weeks never conflate (A → B → A). */
     private var generation = 0L
@@ -270,11 +287,11 @@ class WeeklyPlannerViewModel(
 
     /**
      * The data epoch this ViewModel's state belongs to (v2 section 5, D-147): every planner write is tagged with it at
-     * launch ([launchWrite]), and it is replaced only by [adoptEpoch] after a restore committed.
+     * launch ([launchWrite]), and it is replaced only by [adoptEpoch] and [continueInEpoch] after a whole-data replace.
      */
     private var viewEpoch: Long = restore?.dataEpoch?.value ?: 0L
 
-    /** [viewEpoch] as a flow, so Done's draft reload waits until the restore was adopted. */
+    /** [viewEpoch] as a flow, so a draft load that has to start again waits until the new epoch was adopted. */
     private val adoptedEpoch = MutableStateFlow(viewEpoch)
 
     /** The start-up draft load was skipped because a restore result was showing; acknowledging it loads the draft. */
@@ -382,7 +399,7 @@ class WeeklyPlannerViewModel(
         uiState = uiState.copy(showCompleted = show)
         launchWrite {
             val failed = try {
-                preferences.setShowCompleted(show)
+                writing { preferences.setShowCompleted(show) }
                 storedShowCompleted = show
                 false
             } catch (e: CancellationException) {
@@ -419,15 +436,26 @@ class WeeklyPlannerViewModel(
      * Launches a planner write tagged with the data epoch this ViewModel shows, captured now ([viewEpoch]). A write that
      * reaches storage after a restore committed writes nothing ([app.dayflow.data.DataSupersededException], a
      * cancellation), so no pre-restore state lands on the restored data. Only leaf writes, never around a collection;
-     * occurrence generation ([prepare]) stays untagged.
+     * occurrence generation ([prepare]) stays untagged. After a reset or repair of the same account, [writing] repeats it.
      */
     private fun launchWrite(block: suspend CoroutineScope.() -> Unit): Job =
         viewModelScope.launch(if (restore != null) DataEpoch(viewEpoch) else EmptyCoroutineContext, block = block)
 
-    /** Adopts each committed restore ([adoptEpoch]) and shows the one-time "Backup restored" notice. */
+    /** One storage call of a [launchWrite]. A call the epoch refused while the account's data came again runs once more. */
+    private suspend fun <R> writing(write: suspend () -> R): R = restore?.dataEpoch.repeatingOnReset(write)
+
+    /** Adopts each whole-data replace ([adoptEpoch], [continueInEpoch]) and shows the one-time "Backup restored" notice. */
     private fun observeRestore() {
         restore?.let { coordinator ->
-            viewModelScope.launch { coordinator.dataEpoch.collect { if (it > viewEpoch) adoptEpoch(it) } }
+            viewModelScope.launch {
+                coordinator.dataEpoch.collect {
+                    when {
+                        it <= viewEpoch -> Unit
+                        coordinator.dataEpoch.keepsDataSince(viewEpoch) -> continueInEpoch(it)
+                        else -> adoptEpoch(it)
+                    }
+                }
+            }
         }
         postRestoreNotice?.let { notice ->
             viewModelScope.launch {
@@ -441,7 +469,36 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * A restore committed (plan revision 002 section 6.6), in this order: the pending draft write and clear are
+     * A reset or repair brought the same account's data again. The user goes on: the editor with its baseline, its conflict and
+     * its focus, the pages, sheets, questions and pending writes all stay, and the observations bring the rows. A save then
+     * meets changed fields or a missing task by its usual rules. Only what waited for the old rows is settled here: a deleted
+     * task that came back is usable again, the details page shows the task as it is now or that it is gone, and occurrences are
+     * prepared.
+     */
+    private fun continueInEpoch(epoch: Long) {
+        viewEpoch = epoch
+        adoptedEpoch.value = epoch
+        uiState = uiState.copy(pendingDeletion = uiState.pendingDeletion - deletedAwaitingListUpdate)
+        deletedAwaitingListUpdate = emptySet()
+        uiState.detail?.taskId?.let(::rereadDetail)
+        prepare()
+    }
+
+    private fun rereadDetail(id: TaskId) {
+        viewModelScope.launch {
+            try {
+                val task = tasks.getTask(id)
+                updateDetailFor(id) { if (task == null) it.copy(isMissing = true) else it.copy(task = task, isMissing = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Ignored: the page keeps what it shows; a write on it answers from storage.
+            }
+        }
+    }
+
+    /**
+     * A restore committed (plan revision 002 section 6.6), or an account's first download or removal, in this order: the pending draft write and clear are
      * cancelled and joined; the transient state that pointed at the old data is reset; the last written draft is
      * forgotten; the new epoch is adopted; occurrences are prepared for the restored series. The destination stays on
      * the Backup screen, whose result shows until Done ([onRestoreFinished]).
@@ -477,6 +534,7 @@ class WeeklyPlannerViewModel(
         checklistJob = null
         detailChecklistJob?.cancel()
         detailChecklistJob = null
+        conflictEdit = null
         uiState = uiState.copy(
             editor = null,
             detail = null,
@@ -904,6 +962,13 @@ class WeeklyPlannerViewModel(
     fun showPreviousWeek() = selectWeek { uiState.selectedWeek.previous() }
 
     fun showNextWeek() = selectWeek { uiState.selectedWeek.next() }
+
+    /** The account's data has arrived in a planner that was closed: it opens on Weekly, wherever it was left before (V3-16). */
+    fun showPlannerStart() {
+        setDestination(PlannerDestination.Week)
+        syncToday()
+        showCurrentWeek()
+    }
 
     internal fun showCurrentWeek() = selectWeek { current -> current }
 
@@ -1359,7 +1424,7 @@ class WeeklyPlannerViewModel(
         updateDetailFor(taskId) { it.copy(pendingTicks = it.pendingTicks + id) }
         launchWrite {
             try {
-                when (val result = tasks.setChecklistItemChecked(id, checked)) {
+                when (val result = writing { tasks.setChecklistItemChecked(id, checked) }) {
                     is ChecklistItemUpdated -> updateDetailFor(taskId) {
                         val isCompleted = result.task.isCompleted
                         val parentCompleted = isCompleted.takeIf { wasCompleted != null && it != wasCompleted }
@@ -1495,7 +1560,7 @@ class WeeklyPlannerViewModel(
         updateDetailFor(taskId) { it.copy(pendingSubtaskActions = it.pendingSubtaskActions + id) }
         launchWrite {
             try {
-                write(taskId)
+                writing { write(taskId) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1994,6 +2059,7 @@ class WeeklyPlannerViewModel(
         val newTaskId = editor.newTaskId
         val fromDetail = editor.fromDetail
         val conversion = editor.conversion
+        val conflict = conflictEdit
         val pendingDraft = draftJob
         draftJob = null
         launchWrite {
@@ -2003,7 +2069,13 @@ class WeeklyPlannerViewModel(
             val saved = try {
                 when {
                     target == EditorTarget.New && conversion != null ->
-                        when (val result = tasks.convertSubtaskToTask(conversion, draft, today, checkNotNull(newTaskId))) {
+                        when (
+                            val result = writing {
+                                closingConflict(conflict, { it !is TaskInputRejected }) {
+                                    tasks.convertSubtaskToTask(conversion, draft, today, checkNotNull(newTaskId))
+                                }
+                            }
+                        ) {
                             is SubtaskConverted -> {
                                 sourceGone = !result.sourceRemoved
                                 result.task to (result.task.weekStart != initialWeek)
@@ -2012,11 +2084,21 @@ class WeeklyPlannerViewModel(
                             is ConversionAlreadySaved -> result.task to (result.task.weekStart != initialWeek)
                             is TaskInputRejected -> null.also { onRejected(result.errors) }
                         }
-                    target == EditorTarget.New -> when (val result = tasks.createTask(draft, today, checkNotNull(newTaskId))) {
+                    target == EditorTarget.New -> when (
+                        val result = writing {
+                            closingConflict(conflict, { it is TaskCreated }) { tasks.createTask(draft, today, checkNotNull(newTaskId)) }
+                        }
+                    ) {
                         is TaskCreated -> result.task to true
                         is TaskInputRejected -> null.also { onRejected(result.errors) }
                     }
-                    target is EditorTarget.Existing -> when (val result = tasks.editTask(target.id, draft, scope, today, edit)) {
+                    target is EditorTarget.Existing -> when (
+                        val result = writing {
+                            closingConflict(conflict, { it is TaskUpdated || it is TaskUnchanged }) {
+                                tasks.editTask(target.id, draft, scope, today, edit)
+                            }
+                        }
+                    ) {
                         is TaskUpdated -> result.task to (result.task.weekStart != initialWeek)
                         is TaskUnchanged -> result.task to (result.task.weekStart != initialWeek)
                         is TaskInputRejected -> null.also { onRejected(result.errors) }
@@ -2430,7 +2512,7 @@ class WeeklyPlannerViewModel(
         launchWrite {
             var taskMissing = false
             try {
-                when (val result = if (completed) tasks.completeTask(id, choice) else tasks.reopenTask(id)) {
+                when (val result = writing { if (completed) tasks.completeTask(id, choice) else tasks.reopenTask(id) }) {
                     is TaskUpdated -> if (
                         completed && !uiState.showCompleted &&
                         (uiState.destination == PlannerDestination.Week || uiState.destination == PlannerDestination.Inbox)
@@ -2483,7 +2565,7 @@ class WeeklyPlannerViewModel(
         uiState = uiState.copy(pendingDeletion = uiState.pendingDeletion + id)
         launchWrite {
             try {
-                tasks.deleteTask(id, scope)
+                writing { tasks.deleteTask(id, scope) }
                 keepPendingUntilListDrops(id)
             } catch (e: CancellationException) {
                 throw e
@@ -2509,7 +2591,7 @@ class WeeklyPlannerViewModel(
         launchWrite {
             pending?.cancelAndJoin()
             try {
-                tasks.deleteTask(id, scope)
+                writing { tasks.deleteTask(id, scope) }
                 if (uiState.editor?.target == EditorTarget.Existing(id)) {
                     uiState = uiState.withEditorClosed()
                     clearStoredDraft()
@@ -2758,7 +2840,7 @@ class WeeklyPlannerViewModel(
         val weeksBefore = knownWeeks(ids)
         launchWrite {
             try {
-                val moved = when (val result = tasks.moveTasks(ids, week, deadlines)) {
+                val moved = when (val result = writing { tasks.moveTasks(ids, week, deadlines) }) {
                     is TasksMoved -> result.moved
                     // Nothing was written: the conflict dialog shows over the chooser with storage's fresh conflicts,
                     // keeping the choices confirmed so far (a Retry without a chooser reopens one).
@@ -2844,6 +2926,58 @@ class WeeklyPlannerViewModel(
             observeChecklist(task.id)
         }
     }
+
+    /**
+     * Opens the editor for a choice about a sync conflict that needs an edit first, with the user's change filled in and
+     * [hint] above the form. Its save closes the conflict in the same transaction; leaving the editor keeps the conflict.
+     * [task] and [checklist] are the stored values the change was made ready for: the editor starts from them, so a later
+     * change of theirs is noticed when it saves. Both are null for a new task. Ignored while another editor is open.
+     */
+    fun openConflictEditor(editor: ResolveOutcome.OpenEditor, task: Task?, checklist: TaskChecklist?, hint: String) {
+        if (uiState.editor != null || isRestoreActive()) return
+        val draft = editor.draft
+        val fields = fieldsOf(taskBaseline(draft).fields).copy(
+            title = draft.title,
+            subtasks = draft.checklist,
+            movedSubtasks = draft.movedItems,
+        )
+        if (editor.taskId == null) {
+            openEditor(
+                target = EditorTarget.New,
+                fields = fields,
+                initial = EditorFields("", fields.category, "", fields.week),
+                moreExpanded = true,
+                conversion = editor.source,
+            )
+        } else {
+            if (task?.id?.value != editor.taskId) return
+            val items = checklist?.items.orEmpty().sortedBy { it.position }
+            val baseline = taskBaseline(task, items)
+            openEditor(
+                target = EditorTarget.Existing(task.id),
+                fields = fields,
+                initial = fieldsOf(baseline.fields).copy(
+                    subtasks = items.map { ChecklistDraftItem(it.id, it.title, it.sourceListId, it.sourceItemId) },
+                ),
+                occurrence = task.occurrence,
+                isRecurring = task.isRecurring,
+                task = task,
+                initialReminderPassed = task.reminderAt?.let { it.resolveReminderInstant(timeZone()) <= clock.now() } ?: false,
+                moreExpanded = true,
+                baseline = baseline,
+            )
+            // Only the stored ticks are still missing; the rows are the change's own.
+            if (task.contentMode == TaskContentMode.CHECKLIST) {
+                updateEditor { it.copy(isChecklistLoaded = false, subtasksFromDraft = true) }
+                observeChecklist(task.id)
+            }
+        }
+        conflictEdit = DraftConflict(editor.conflictId, hint)
+    }
+
+    /** Runs the open editor's [save], and closes the sync conflict [edit] with it if the result [isSaved]. */
+    private suspend fun <R> closingConflict(edit: DraftConflict?, isSaved: (R) -> Boolean, save: suspend () -> R): R =
+        if (edit == null || conflicts == null) save() else conflicts.closeWith(edit.id, isSaved, save)
 
     /**
      * The editor values of a task as [stored] when it opened; its subtasks load separately ([observeChecklist]). The
@@ -2954,6 +3088,7 @@ class WeeklyPlannerViewModel(
     ) {
         checklistJob?.cancel()
         checklistJob = null
+        conflictEdit = null
         // Opening any editor dismisses the visible snackbar (AC-104); the root also dismisses a Lists message.
         uiState = uiState.copy(
             isCategoryChooserOpen = false,
@@ -3238,7 +3373,7 @@ class WeeklyPlannerViewModel(
         publishCollapsed()
         launchWrite {
             val failed = try {
-                preferences.setCategoryCollapsed(category, collapsed)
+                writing { preferences.setCategoryCollapsed(category, collapsed) }
                 storedCollapsed = if (collapsed) storedCollapsed + category else storedCollapsed - category
                 false
             } catch (e: CancellationException) {
@@ -3350,6 +3485,7 @@ class WeeklyPlannerViewModel(
     private fun WeeklyPlannerUiState.withEditorClosed(): WeeklyPlannerUiState {
         checklistJob?.cancel()
         checklistJob = null
+        conflictEdit = null
         return copy(editor = null, weekPicker = weekPicker?.takeUnless { it.purpose == WeekPickerPurpose.Editor })
     }
 
@@ -3390,10 +3526,13 @@ class WeeklyPlannerViewModel(
         val content = draft.copy(updatedAt = Instant.fromEpochMilliseconds(0))
         if (content == lastWrittenDraft) return
         try {
-            drafts.save(draft)
+            writing { drafts.save(draft) }
             lastWrittenDraft = content
         } catch (e: CancellationException) {
             throw e
+        } catch (e: WriteInterruptedException) {
+            // Two resets in a row; nobody has to type again for the draft to be written.
+            scheduleDraftWrite()
         } catch (e: Exception) {
             // Ignored: the next change or stop writes again.
         }
@@ -3410,7 +3549,7 @@ class WeeklyPlannerViewModel(
         clearJob = launchWrite {
             pending?.cancelAndJoin()
             try {
-                drafts.clear()
+                writing { drafts.clear() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -3490,6 +3629,7 @@ class WeeklyPlannerViewModel(
             baseline = editor.baseline,
             movedItems = if (checklistPending) emptyList() else fields.movedSubtasks,
             repeatAnswer = editor.repeatAnswer,
+            conflict = conflictEdit,
         )
     }
 
@@ -3543,27 +3683,39 @@ class WeeklyPlannerViewModel(
      * the storage's epoch moved), so a draft or task read from the replaced data is never applied and never drops the
      * restored draft; Done reloads the restored draft ([onRestoreFinished]). When it is ready to act while a restore
      * runs or its result shows, it acts on nothing and is deferred to the acknowledgement ([startupDraftDeferred]), which
-     * loads again from the data then current.
+     * loads again from the data then current. A reset or repair of the same account keeps the stored draft, and no
+     * acknowledgement follows it, so the read starts again here.
      */
     private suspend fun loadStoredDraft() {
-        val readEpoch = viewEpoch
+        while (true) {
+            val readEpoch = viewEpoch
+            if (loadStoredDraft(readEpoch)) return
+            val epochs = restore?.dataEpoch ?: return
+            if (epochs.keepsDataSince(readEpoch)) adoptedEpoch.first { it >= epochs.value }
+            // Asked again: other data can have come in while this waited.
+            if (!epochs.keepsDataSince(readEpoch)) return
+        }
+    }
+
+    /** One read of the stored draft under [readEpoch]. False when the data was replaced meanwhile; nothing was done then. */
+    private suspend fun loadStoredDraft(readEpoch: Long): Boolean {
         val superseded = { restore != null && (viewEpoch != readEpoch || restore.dataEpoch.value != readEpoch) }
         try {
-            val draft = drafts.load() ?: return
-            if (superseded()) return
+            val draft = drafts.load() ?: return true
+            if (superseded()) return false
             val target = draft.targetTaskId
             val newId = draft.newTaskId
             val task = if (target != null) tasks.getTask(target) else null
-            if (superseded()) return
+            if (superseded()) return false
             val alreadySaved = target == null && (newId == null || tasks.getTask(newId) != null)
-            if (superseded()) return
+            if (superseded()) return false
             // A conversion returns to its parent's details page while the parent exists (AC-TA29).
             val parent = draft.conversion?.takeUnless { alreadySaved }?.let { tasks.getTask(it.parentTaskId) }
-            if (superseded()) return
+            if (superseded()) return false
             if (isRestoreActive()) {
                 // Neither applied over the Backup screen nor dropped mid-restore: the acknowledgement loads again.
                 startupDraftDeferred = true
-                return
+                return true
             }
             // No suspension from the checks above to the side effects below.
             when {
@@ -3578,6 +3730,7 @@ class WeeklyPlannerViewModel(
         } catch (e: Exception) {
             // Unreadable now: kept for the next start.
         }
+        return true
     }
 
     /**
@@ -3590,7 +3743,8 @@ class WeeklyPlannerViewModel(
      * restores them; a restored stored item's tick is read from the stored checklist, so it comes back checked only while
      * that item still exists. A conversion draft reopens its [parent]'s details page under the editor when the parent
      * still exists and the editor came from it; otherwise the details origin shows (D-66). Its conversion is restored,
-     * so Save converts.
+     * so Save converts. A sync conflict the editor was opened for comes back with its hint, so Save still closes it; one
+     * that was closed meanwhile does not stop the save ([ConflictResolver.closeWith]).
      */
     private fun applyDraft(draft: EditorDraft, task: Task?, parent: Task? = null) {
         showDraftOrigin(draft)
@@ -3611,6 +3765,7 @@ class WeeklyPlannerViewModel(
                 removedSubtasks = draft.removedItems,
                 conversion = draft.conversion,
             )
+            conflictEdit = draft.conflict
             return
         }
         if (fromDetail) openDetail(task)
@@ -3632,6 +3787,7 @@ class WeeklyPlannerViewModel(
             removedSubtasks = draft.removedItems,
             baseline = baseline,
         )
+        conflictEdit = draft.conflict
         updateEditor { it.copy(repeatAnswer = draft.repeatAnswer) }
         // A draft written while the checklist was unknown has no rows of its own: they come from the stored checklist
         // when it loads, and stay unknown (not empty) until then (F001 FU2). A draft that held rows keeps them.
@@ -3657,6 +3813,7 @@ class WeeklyPlannerViewModel(
             removedSubtasks = draft.removedItems,
             baseline = draft.baseline,
         )
+        conflictEdit = draft.conflict
         updateEditor {
             it.copy(
                 failure = SaveFailure.TASK_MISSING,

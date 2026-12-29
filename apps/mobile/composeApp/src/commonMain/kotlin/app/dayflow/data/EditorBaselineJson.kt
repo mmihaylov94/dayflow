@@ -22,6 +22,7 @@ import kotlinx.datetime.LocalTime
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -34,42 +35,26 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
 /**
- * The `editor_draft_baseline` row of this draft, or null without a baseline. The fields are keyed by the `tasks` column
- * names; the repeat, which is not a task column, uses the `editor_draft` names. `items` is the JSON `null` while the
- * subtasks have not loaded. [EditorDraft.movedItems] and [EditorDraft.repeatAnswer] are extra keys, written only when
- * the draft has them; a row written before they existed reads as having none.
+ * The `editor_draft_baseline` row of this draft, or null without a baseline and a sync conflict. The fields are keyed by
+ * the `tasks` column names; the repeat, which is not a task column, uses the `editor_draft` names. `items` is the JSON
+ * `null` while the subtasks have not loaded. [EditorDraft.movedItems] and [EditorDraft.repeatAnswer] are extra keys,
+ * written only when the draft has them; a row written before they existed reads as having none. [EditorDraft.conflict] is
+ * another one. A draft without a baseline has a row for it alone, and a new task's is filed under its new ID.
  */
 internal fun EditorDraft.toBaselineEntity(): EditorDraftBaselineEntity? {
-    val target = targetTaskId ?: return null
-    val baseline = baseline ?: return null
-    val fields = baseline.fields
-    val end = fields.repeatEnd
+    val owner = targetTaskId ?: newTaskId ?: return null
+    val baseline = baseline?.takeIf { targetTaskId != null }
+    if (baseline == null && conflict == null) return null
     val values = buildJsonObject {
-        put("title", fields.title)
-        put(BASELINE_CATEGORY, fields.categoryId?.value)
-        put("priority", fields.priority.id)
-        put("goal_id", fields.goalId?.value)
-        put("week_start", fields.weekStart.toStorage())
-        put("due_date", fields.dueDate?.toStorage())
-        put("planned_time", fields.plannedTime?.toStorage())
-        put("reminder_at", fields.reminderAt?.toReminderStorage())
-        put("content_mode", fields.contentMode.id)
-        put("notes", fields.notes)
-        put("repeat_rule", fields.repeat?.rule?.id)
-        put("weekdays", fields.repeat?.weekdays.orEmpty().toWeekdaysStorage())
-        put("repeat_end", (if (end is RepeatEnd.OnDate) RepeatEndKind.UNTIL else if (end is RepeatEnd.AfterCount) RepeatEndKind.COUNT else RepeatEndKind.NEVER).id)
-        put("repeat_until", (end as? RepeatEnd.OnDate)?.date?.toStorage())
-        put("repeat_count", (end as? RepeatEnd.AfterCount)?.count)
-        if (movedItems.isNotEmpty()) put(MOVED_ITEMS, buildJsonArray { movedItems.forEach { add(it.value) } })
-        repeatAnswer?.let { answer ->
-            putJsonObject(REPEAT_ANSWER) {
-                put("mine", answer.mineSeen)
-                put("stored", answer.storedSeen)
-                put("keep", if (answer.keep == Keep.MINE) KEEP_MINE else KEEP_STORED)
+        baseline?.let { putFields(it.fields, movedItems, repeatAnswer) }
+        conflict?.let {
+            putJsonObject(CONFLICT) {
+                put("id", it.id)
+                put("hint", it.hint)
             }
         }
     }
-    val items = baseline.items?.let { items ->
+    val items = baseline?.items?.let { items ->
         buildJsonArray {
             items.forEach { item ->
                 addJsonObject {
@@ -79,22 +64,66 @@ internal fun EditorDraft.toBaselineEntity(): EditorDraftBaselineEntity? {
             }
         }
     } ?: JsonNull
-    return EditorDraftBaselineEntity(targetTaskId = target.value, fieldValues = values.toString(), items = items.toString())
+    return EditorDraftBaselineEntity(targetTaskId = owner.value, fieldValues = values.toString(), items = items.toString())
 }
 
-/** This draft with the baseline [row] holds, or without one when it belongs to another task or cannot be read. */
-internal fun EditorDraft.withBaseline(row: EditorDraftBaselineEntity?): EditorDraft {
-    if (row == null || row.targetTaskId != targetTaskId?.value) return this
-    return try {
-        val values = Json.parseToJsonElement(row.fieldValues).jsonObject
-        copy(baseline = row.toBaseline(), movedItems = values.movedItems(), repeatAnswer = values.repeatAnswer())
-    } catch (e: IllegalArgumentException) {
-        this // malformed JSON (SerializationException), a wrong JSON type, a malformed date or an inconsistent repeat
-    } catch (e: IllegalStateException) {
-        this // malformed weekdays or an unknown id
+private fun JsonObjectBuilder.putFields(fields: TaskBaselineFields, movedItems: List<ChecklistItemId>, repeatAnswer: Resolution?) {
+    val end = fields.repeatEnd
+    put("title", fields.title)
+    put(BASELINE_CATEGORY, fields.categoryId?.value)
+    put("priority", fields.priority.id)
+    put("goal_id", fields.goalId?.value)
+    put("week_start", fields.weekStart.toStorage())
+    put("due_date", fields.dueDate?.toStorage())
+    put("planned_time", fields.plannedTime?.toStorage())
+    put("reminder_at", fields.reminderAt?.toReminderStorage())
+    put("content_mode", fields.contentMode.id)
+    put("notes", fields.notes)
+    put("repeat_rule", fields.repeat?.rule?.id)
+    put("weekdays", fields.repeat?.weekdays.orEmpty().toWeekdaysStorage())
+    put("repeat_end", (if (end is RepeatEnd.OnDate) RepeatEndKind.UNTIL else if (end is RepeatEnd.AfterCount) RepeatEndKind.COUNT else RepeatEndKind.NEVER).id)
+    put("repeat_until", (end as? RepeatEnd.OnDate)?.date?.toStorage())
+    put("repeat_count", (end as? RepeatEnd.AfterCount)?.count)
+    if (movedItems.isNotEmpty()) put(MOVED_ITEMS, buildJsonArray { movedItems.forEach { add(it.value) } })
+    repeatAnswer?.let { answer ->
+        putJsonObject(REPEAT_ANSWER) {
+            put("mine", answer.mineSeen)
+            put("stored", answer.storedSeen)
+            put("keep", if (answer.keep == Keep.MINE) KEEP_MINE else KEEP_STORED)
+        }
     }
 }
 
+/**
+ * This draft with the baseline and the sync conflict [row] holds, or without them when it belongs to another task or cannot
+ * be read. A baseline that cannot be read does not take the conflict with it.
+ */
+internal fun EditorDraft.withBaseline(row: EditorDraftBaselineEntity?): EditorDraft {
+    if (row == null || row.targetTaskId != (targetTaskId ?: newTaskId)?.value) return this
+    val draft = readOrNull { Json.parseToJsonElement(row.fieldValues).jsonObject.conflict() }?.let { copy(conflict = it) } ?: this
+    return if (targetTaskId == null) draft else draft.withFieldsOf(row)
+}
+
+private fun JsonObject.conflict(): DraftConflict? {
+    val conflict = this[CONFLICT]?.jsonObject ?: return null
+    val id = conflict["id"]?.jsonPrimitive?.contentOrNull ?: return null
+    return DraftConflict(id, conflict["hint"]?.jsonPrimitive?.contentOrNull.orEmpty())
+}
+
+private fun EditorDraft.withFieldsOf(row: EditorDraftBaselineEntity): EditorDraft = readOrNull {
+    val values = Json.parseToJsonElement(row.fieldValues).jsonObject
+    copy(baseline = row.toBaseline(), movedItems = values.movedItems(), repeatAnswer = values.repeatAnswer())
+} ?: this
+
+private inline fun <T> readOrNull(read: () -> T): T? = try {
+    read()
+} catch (e: IllegalArgumentException) {
+    null // malformed JSON (SerializationException), a wrong JSON type, a malformed date or an inconsistent repeat
+} catch (e: IllegalStateException) {
+    null // malformed weekdays or an unknown id
+}
+
+private const val CONFLICT = "sync_conflict"
 private const val MOVED_ITEMS = "moved_items"
 private const val REPEAT_ANSWER = "repeat_answer"
 private const val KEEP_MINE = "mine"

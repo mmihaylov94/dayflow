@@ -167,6 +167,7 @@ class MainActivity : ComponentActivity() {
                 restoreCoordinator = (application as DayflowApplication).restoreCoordinator,
                 postRestoreNotice = (application as DayflowApplication).postRestoreNotice,
                 accounts = accounts,
+                conflicts = (application as DayflowApplication).conflicts,
             )
         }
     }

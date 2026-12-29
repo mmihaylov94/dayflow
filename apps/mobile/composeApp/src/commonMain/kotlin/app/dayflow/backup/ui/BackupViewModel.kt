@@ -16,14 +16,25 @@ import app.dayflow.backup.RestoreState
 import app.dayflow.backup.backupFileName
 import app.dayflow.reminder.NotificationAccess
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
+
+/**
+ * The export as the Log out question and "Before you delete" follow it (V3-16): Idle, Exporting or its result. [isSlow]: it
+ * runs so long that it may never end, so nobody has to wait for it any more.
+ */
+data class ExportRun(val phase: BackupPhase = BackupPhase.Idle, val isSlow: Boolean = false)
+
+/** How long the account's questions wait for a running export before they can be left without its result. */
+internal val EXPORT_PATIENCE = 10.seconds
 
 /**
  * The Backup and restore screen's state machine (v2 section 5) on [BackupActions]. Export and restore each start with a
@@ -48,6 +59,14 @@ class BackupViewModel(
     var uiState: BackupUiState by mutableStateOf(BackupUiState())
         private set
 
+    /**
+     * Unlike [uiState] it goes on when a screen is left and [reset], because the export still reads the data that a logout or
+     * an account deletion would remove.
+     */
+    var exportRun: ExportRun by mutableStateOf(ExportRun())
+        private set
+
+    private var runningExports = 0
     private var lastRequestId = 0L
     private val handledResults = mutableSetOf<Long>()
 
@@ -125,6 +144,7 @@ class BackupViewModel(
         uiState = uiState.copy(awaiting = null, pickerRequest = null)
         if (handle == null) {
             uiState = uiState.copy(phase = BackupPhase.Idle)
+            forgetExport()
             return
         }
         when (kind) {
@@ -135,14 +155,28 @@ class BackupViewModel(
 
     private fun runExport(handle: BackupFileHandle) {
         uiState = uiState.copy(phase = BackupPhase.Exporting)
+        exportRun = ExportRun(BackupPhase.Exporting)
+        runningExports++
         workJob?.cancel()
         workJob = viewModelScope.launch {
+            val patience = launch {
+                delay(EXPORT_PATIENCE)
+                exportRun = exportRun.copy(isSlow = true)
+            }
             val phase = when (val outcome = actions.export(handle)) {
                 is ExportOutcome.Exported -> BackupPhase.ExportSaved(outcome.summary.counts)
                 is ExportOutcome.Failed -> BackupPhase.ExportFailed(outcome.reason)
             }
+            patience.cancel()
+            // An earlier one that was left on the Backup page may still run.
+            if (--runningExports == 0) exportRun = ExportRun(phase)
             if (uiState.phase == BackupPhase.Exporting) uiState = uiState.copy(phase = phase)
         }
+    }
+
+    /** The result in [exportRun] was seen. A running export stays. */
+    fun forgetExport() {
+        if (runningExports == 0) exportRun = ExportRun()
     }
 
     private fun runLoad(handle: BackupFileHandle) {
@@ -256,7 +290,7 @@ class BackupViewModel(
 
     /**
      * The screen was left: back to Idle for the next visit. A running export finishes in the background with its result
-     * dropped. A restore in progress or its unacknowledged result is never reset (the screen cannot be left then).
+     * dropped here; [exportRun] keeps it. A restore in progress or its unacknowledged result is never reset (the screen cannot be left then).
      */
     fun reset() {
         if (coordinator.state.value != RestoreState.Idle) return
