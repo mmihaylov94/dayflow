@@ -137,6 +137,7 @@ internal class RoomAccountRestores(
         val binding = database.syncDao().findBinding()
         if (binding?.bindingState != BindingState.BOUND.id || binding.accountId != copy.accountId || database.replaceJournalDao().exists()) return@write false
         val sections = database.sectionFingerprints(digest)
+        notices.end(SyncNotice.RESTORE_RESULTS)
         database.replaceJournalDao().insert(
             SyncReplaceJournalEntity(
                 restoreId = copy.id,

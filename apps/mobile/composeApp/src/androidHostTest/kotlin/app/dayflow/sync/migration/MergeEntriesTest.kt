@@ -1,16 +1,26 @@
 package app.dayflow.sync.migration
 
+import app.dayflow.data.PlannerWriter
 import app.dayflow.data.TestDatabases
+import app.dayflow.data.WriteOrigin
 import app.dayflow.data.rawRows
 import app.dayflow.sync.RowKey
 import app.dayflow.sync.RunOutcome
 import app.dayflow.sync.SyncEntity
 import app.dayflow.sync.conflict.ConflictKind
+import app.dayflow.sync.conflict.RoomConflictStore
+import app.dayflow.sync.migration.ui.SetupText
 import app.dayflow.sync.push.COMPLETION_CHANGED
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.runner.RunWith
@@ -79,6 +89,41 @@ class MergeEntriesTest {
         assertEquals(mine.getValue(SERIES_TASK)["title"], lost?.rows?.get(SERIES_TASK)?.get("title"))
         assertEquals("Sport", database.rawRows("SELECT name FROM categories WHERE id = 'fitness'").single().single())
         assertTrue(SERIES_TASK !in rows())
+    }
+
+    /** The notice names what is left at every moment: what was decided is no longer there, and what comes later is. */
+    @Test
+    fun theNoticeCountsWhatIsLeftToDecide() = databases.migration {
+        val mine = rows()
+        fill(mine + listOf(PLANNED, BACKLOG).associateWith { mine.getValue(it).with("title" to "Theirs") } + (RUN to mine.getValue(RUN).with("name" to "Theirs")))
+        merge()
+        val store = RoomConflictStore(database)
+        val writer = PlannerWriter(database, process.epoch)
+        // One that watches, as the card does.
+        suspend fun assertSays(text: String) = process.background { process.notices.open.first { open -> SetupText.notice(open.single()).second == text } }
+        coroutineScope {
+            val seen = ArrayList<String>()
+            val watch = launch(Dispatchers.Default) { process.notices.open.collect { open -> synchronized(seen) { seen += SetupText.notice(open.single()).second } } }
+            val entries = entries()
+            assertEquals(3, entries.size)
+            val texts = listOf(
+                "3 differences need your decision. Open Sync conflicts below.",
+                "2 differences need your decision. Open Sync conflicts below.",
+                "1 difference needs your decision. Open Sync conflicts below.",
+                "No differences are left to decide.",
+            )
+            texts.forEachIndexed { index, text ->
+                if (index > 0) writer.write(WriteOrigin.REMOTE) { store.close(this, entries[index - 1].id) }
+                assertSays(text)
+                process.background { while (synchronized(seen) { seen.lastOrNull() } != text) delay(5.milliseconds) }
+            }
+            // A notice is nothing to decide.
+            writer.write(WriteOrigin.REMOTE) { store.put(this, entries[0].copy(id = "later", kind = ConflictKind.NOTICE)) }
+            assertSays(texts.last())
+            writer.write(WriteOrigin.REMOTE) { store.put(this, entries[0]) }
+            assertSays(texts[2])
+            watch.cancel()
+        }
     }
 
     /** The user went on with the rows while they were on their way: their last word counts, and it asks once. */

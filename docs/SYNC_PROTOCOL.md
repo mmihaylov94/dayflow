@@ -1137,7 +1137,7 @@ An answer that names another account than the bound one is never used. Chunks ar
 - After a sign-in to an account that is being deleted, or an ended session, the journal waits. It goes on when the same account can be used again.
 - With hardly any storage left the local phase fails without a change, and the card asks for storage and offers **Try again**.
 
-**Notices.** The results are kept in `app_preferences` as notices for the account card until they are dismissed. A write of a screen that was refused because its data had just been replaced leaves "One change wasn't saved". That holds for a restore and for "Use account data".
+**Notices.** The results are kept in `app_preferences` as notices for the account card until they are dismissed. A write of a screen that was refused because its data had just been replaced leaves "One change wasn't saved". That holds for a restore and for "Use account data". The "synced" notice of a migration counts the conflicts that are open at the moment, read together with the notices, and not those of the merge. The transaction that starts a binding ends the results of an earlier migration, and the confirmation of a restore those of an earlier restore, because they would be untrue from then on. Notices about kept or missing parts, a lost answer or a refused write stay until they are dismissed. A cancel that came too late is noted together with the account's answer, before the download, so its text says only what the account has.
 
 **Logout** ends an unfinished migration or restore first ([AUTHENTICATION](AUTHENTICATION.md#10-sign-out-switching-and-isolation)).
 

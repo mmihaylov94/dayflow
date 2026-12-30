@@ -26,6 +26,7 @@ import app.dayflow.data.DayflowDatabase
 import app.dayflow.data.PlannerWriter
 import app.dayflow.data.RoomAccountBinding
 import app.dayflow.data.TestDatabases
+import app.dayflow.data.WriteOrigin
 import app.dayflow.data.exec
 import app.dayflow.data.rawRows
 import app.dayflow.data.readPlanner
@@ -176,6 +177,9 @@ internal class MigrationScene(private val databases: TestDatabases) {
         assertEquals(emptyList(), database.rawRows("SELECT 1 FROM app_preferences WHERE `key` = 'sync_migration'"))
         assertEquals(emptyList(), root.list().orEmpty().toList())
     }
+
+    /** One notice of every kind, from earlier. */
+    suspend fun noteAll() = PlannerWriter(database, process.epoch).write(WriteOrigin.REMOTE) { SyncNotice.Kind.entries.forEach { process.notices.add(it) } }
 
     suspend fun notices(): List<SyncNotice.Kind> = process.notices.open.first().map { it.kind }
 

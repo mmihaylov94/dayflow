@@ -21,11 +21,15 @@ internal class RoomSyncNotices(database: DayflowDatabase, epoch: DataEpochCounte
     @Serializable
     private data class Stored(val id: String, val kind: String, val count: Int = 0)
 
-    override val open: Flow<List<SyncNotice>> = dao.observeNotices().distinctUntilChanged().map { text ->
-        read(text).mapNotNull { stored ->
-            SyncNotice.Kind.entries.firstOrNull { it.name.lowercase() == stored.kind }?.let { SyncNotice(stored.id, it, stored.count) }
+    override val open: Flow<List<SyncNotice>> = dao.observeNotices().map { row ->
+        read(row.notices).mapNotNull { stored ->
+            when (val kind = SyncNotice.Kind.entries.firstOrNull { it.name.lowercase() == stored.kind }) {
+                null -> null
+                SyncNotice.Kind.DONE -> SyncNotice(stored.id, kind, stored.count, open = row.conflicts)
+                else -> SyncNotice(stored.id, kind, stored.count)
+            }
         }
-    }
+    }.distinctUntilChanged()
 
     override suspend fun dismiss(id: String) = writer.write(WriteOrigin.REMOTE) {
         val before = read(preferences.findValue(PREFERENCE_SYNC_NOTICES))
@@ -35,6 +39,14 @@ internal class RoomSyncNotices(database: DayflowDatabase, epoch: DataEpochCounte
     /** Only inside a transaction of the caller. */
     suspend fun add(kind: SyncNotice.Kind, count: Int = 0) =
         store(read(preferences.findValue(PREFERENCE_SYNC_NOTICES)) + Stored(Uuid.random().toString(), kind.name.lowercase(), count))
+
+    /** Ends those of [kinds], because what begins now makes them untrue. Only inside a transaction of the caller. */
+    suspend fun end(kinds: Set<SyncNotice.Kind>) {
+        val names = kinds.map { it.name.lowercase() }
+        val before = read(preferences.findValue(PREFERENCE_SYNC_NOTICES))
+        val left = before.filter { it.kind !in names }
+        if (left.size != before.size) store(left)
+    }
 
     suspend fun clear() {
         writer.write(WriteOrigin.REMOTE) { dao.deleteNotices() }

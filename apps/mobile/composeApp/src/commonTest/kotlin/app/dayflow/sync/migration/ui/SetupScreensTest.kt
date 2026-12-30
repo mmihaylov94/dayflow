@@ -355,6 +355,14 @@ class SetupScreensTest {
         assertEquals(kinds, card().notices.map { it.kind })
     }
 
+    /** They appear as soon as the account has the data, while this device may still be downloading. */
+    @Test
+    fun aLateCancelSaysOnlyWhatTheAccountHas() {
+        fun text(kind: SyncNotice.Kind) = SetupText.notice(SyncNotice(kind.name, kind)).second
+        assertEquals("Your data had already arrived in your account.", text(SyncNotice.Kind.TOO_LATE))
+        assertEquals("Your account already had the backup's data.", text(SyncNotice.Kind.RESTORE_TOO_LATE))
+    }
+
     @Test
     fun theAutomaticBackupCanBeExportedFromTheBackupPage() = setupTest { test ->
         migration.state.value = MigrationState(hasSavedCopy = true)

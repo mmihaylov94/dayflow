@@ -111,14 +111,16 @@ internal object SetupText {
 
     /** What a notice says: its title and its text. */
     fun notice(notice: SyncNotice): Pair<String, String> = when (notice.kind) {
-        SyncNotice.Kind.DONE -> "This device is synced" to when (notice.count) {
-            0 -> "Everything on it is in your account now."
-            1 -> "1 difference needs your decision. Open Sync conflicts below."
-            else -> "${notice.count} differences need your decision. Open Sync conflicts below."
+        SyncNotice.Kind.DONE -> "This device is synced" to when {
+            notice.open == 1 -> "1 difference needs your decision. Open Sync conflicts below."
+            notice.open > 1 -> "${notice.open} differences need your decision. Open Sync conflicts below."
+            notice.count > 0 -> "No differences are left to decide."
+            else -> "Everything on it is in your account now."
         }
         SyncNotice.Kind.ACCOUNT_DATA -> "This device now has your account's data" to "What was here before is in the backup."
         SyncNotice.Kind.CANCELLED -> CANCELLED to "Nothing was uploaded, and your tasks are still on this device."
-        SyncNotice.Kind.TOO_LATE -> "It was too late to cancel" to "Your data had already arrived in your account, so this device is synced now."
+        // The two that came too late to cancel appear while this device may still be downloading.
+        SyncNotice.Kind.TOO_LATE -> "It was too late to cancel" to "Your data had already arrived in your account."
         SyncNotice.Kind.REFUSED -> "Your data couldn't be uploaded" to
             "Your account didn't accept it, and trying again won't help until Dayflow is updated. Your tasks are still on this device."
         SyncNotice.Kind.DAMAGED -> "Setting up sync was stopped" to
@@ -126,8 +128,7 @@ internal object SetupText {
         SyncNotice.Kind.ANSWER_LOST -> "This device is synced" to
             "Your account can't say any more which items differed, so its version was kept. Your own versions are in the backup made before sync."
         SyncNotice.Kind.RESTORE_CANCELLED -> "The restore was cancelled" to "Your account's data was not changed."
-        SyncNotice.Kind.RESTORE_TOO_LATE -> "It was too late to cancel the restore" to
-            "Your account already had the backup's data, so this device has it too."
+        SyncNotice.Kind.RESTORE_TOO_LATE -> "It was too late to cancel the restore" to "Your account already had the backup's data."
         SyncNotice.Kind.RESTORE_REFUSED -> "Your account didn't accept the backup" to "Your data was not changed."
         SyncNotice.Kind.RESTORE_DAMAGED -> "The restore couldn't be finished" to
             "The restore could not be finished because its saved copy was damaged. Your data was not changed. Choose the backup again."

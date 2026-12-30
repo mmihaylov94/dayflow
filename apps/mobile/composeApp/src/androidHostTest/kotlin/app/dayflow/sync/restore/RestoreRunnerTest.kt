@@ -211,6 +211,25 @@ class RestoreRunnerTest {
         assertEquals("Before", value("tasks", "a-planned", "title"))
     }
 
+    /** What an earlier restore came to is over. What the user still has to know is not. */
+    @Test
+    fun aNewRestoreEndsTheResultsOfTheLastOne() = databases.restoring {
+        val kinds = SyncNotice.Kind.entries
+        val left = kinds - setOf(
+            SyncNotice.Kind.RESTORE_CANCELLED, SyncNotice.Kind.RESTORE_TOO_LATE, SyncNotice.Kind.RESTORE_REFUSED,
+            SyncNotice.Kind.RESTORE_DAMAGED,
+        )
+        noteAll()
+        backup()
+        val ready = assertIs<PrepareOutcome.Ready>(process.restore.prepare(BackupFileHandle(BACKUP)))
+        assertEquals(kinds, notices(), "nothing is replaced before the confirmation")
+        assertEquals(ConfirmRestoreOutcome.STARTED, process.restore.confirm(ready.id))
+        assertEquals(left, notices())
+        assertEquals(RunOutcome.COMPLETED, process.run())
+        assertRestored()
+        assertEquals(left, notices())
+    }
+
     @Test
     fun beforeTheCommitTheUserCancelsHere() = databases.restoring {
         backup()

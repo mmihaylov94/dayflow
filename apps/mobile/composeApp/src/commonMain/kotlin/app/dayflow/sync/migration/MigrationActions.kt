@@ -123,8 +123,8 @@ interface SyncNotices {
     suspend fun dismiss(id: String)
 }
 
-/** [count] is the number of open questions, for [Kind.DONE]. */
-data class SyncNotice(val id: String, val kind: Kind, val count: Int = 0) {
+/** For [Kind.DONE], [count] is the number of questions there were at first, and [open] that of the conflicts to decide now. */
+data class SyncNotice(val id: String, val kind: Kind, val count: Int = 0, val open: Int = count) {
     enum class Kind {
         /** This device's data is in the account. */
         DONE,
@@ -166,5 +166,15 @@ data class SyncNotice(val id: String, val kind: Kind, val count: Int = 0) {
 
         /** A change that was being written while the restore was applied is not there. */
         CHANGE_NOT_SAVED,
+    }
+
+    // The parts that stayed or are missing, an answer that was lost and a write that was refused are in neither: the user
+    // still has to know them.
+    companion object {
+        /** How a set-up ended, which the next one makes untrue. */
+        val SETUP_RESULTS = setOf(Kind.DONE, Kind.ACCOUNT_DATA, Kind.CANCELLED, Kind.TOO_LATE, Kind.REFUSED, Kind.DAMAGED)
+
+        /** How a restore into the account ended, which the next one makes untrue. */
+        val RESTORE_RESULTS = setOf(Kind.RESTORE_CANCELLED, Kind.RESTORE_TOO_LATE, Kind.RESTORE_REFUSED, Kind.RESTORE_DAMAGED)
     }
 }

@@ -46,7 +46,7 @@ class BackupTextTest {
     @Test
     fun aRestoreIntoAnAccountIsExplainedWithoutADetailLine() {
         assertEquals(
-            "Restoring a backup into an account comes in a later version. You can still export a backup.",
+            "This device's data belongs to your account, so a backup can't replace it here. You can still export a backup.",
             BackupText.problem(RestoreIntoAccount),
         )
         assertNull(BackupText.problemDetail(RestoreIntoAccount))

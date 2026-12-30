@@ -48,7 +48,8 @@ object BackupText {
     const val CANCEL = PlannerText.CANCEL
 
     /** Where nothing restores into an account. Where something does, `RestoreText.SIGN_IN` is said instead. */
-    const val RESTORE_INTO_ACCOUNT = "Restoring a backup into an account comes in a later version. You can still export a backup."
+    const val RESTORE_INTO_ACCOUNT = "This device's data belongs to your account, so a backup can't replace it here. " +
+        "You can still export a backup."
 
     const val PREVIEW_TITLE = "Restore this backup?"
     const val CONTENTS_HEADING = "In this backup"

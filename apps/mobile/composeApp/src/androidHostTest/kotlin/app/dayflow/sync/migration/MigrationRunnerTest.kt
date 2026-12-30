@@ -287,6 +287,27 @@ class MigrationRunnerTest {
         assertIs<MigrationLook.Ready>(process.migrations.look(), "it can be tried again")
     }
 
+    /** What an earlier set-up came to is over. What the user still has to know is not. */
+    @Test
+    fun aNewSetupEndsTheResultsOfTheLastOne() {
+        val kinds = SyncNotice.Kind.entries
+        val over = setOf(
+            SyncNotice.Kind.DONE, SyncNotice.Kind.ACCOUNT_DATA, SyncNotice.Kind.CANCELLED, SyncNotice.Kind.TOO_LATE, SyncNotice.Kind.REFUSED,
+            SyncNotice.Kind.DAMAGED,
+        )
+        databases.migration {
+            noteAll()
+            // One that does not begin changes nothing.
+            assertEquals(ConfirmOutcome.Changed, process.migrations.confirm(MigrationChoice.UPLOAD))
+            assertEquals(kinds, notices())
+            process.confirm()
+            assertEquals(kinds - over, notices())
+            process.migrations.skipExport()
+            assertEquals(RunOutcome.COMPLETED, process.run())
+            assertEquals(kinds - over + SyncNotice.Kind.DONE, notices())
+        }
+    }
+
     @Test
     fun anEndedSessionStopsUntilTheNextSignIn() = databases.migration {
         process.confirm()

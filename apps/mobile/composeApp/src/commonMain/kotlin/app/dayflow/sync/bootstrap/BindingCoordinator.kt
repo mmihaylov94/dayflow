@@ -148,6 +148,7 @@ internal class RoomBindingCoordinator(
             prepare == null && database.hasUserData() -> BindingStep.NOT_FRESH
             else -> {
                 prepare?.invoke()
+                notices.end(SyncNotice.SETUP_RESULTS)
                 // The last statement: capture is on after it, and this transaction has no context for a planner row.
                 check(dao.beginBinding(session.accountId, email, session.installationId) == 1) { "The binding was not started" }
                 if (prepare == null) BindingStep.BOOTSTRAP else BindingStep.WAITING

@@ -2834,22 +2834,27 @@ const setupProblems={
 };
 const setupNotes={
   done:['Check','This device is synced','Everything on it is in your account now.'],
-  conflicts:['Check','This device is synced','3 differences need your decision. Open Sync conflicts below.'],
+  // Counts what is left at every moment (noteText).
+  conflicts:['Check','This device is synced','No differences are left to decide.'],
   account:['Check','This device now has your account’s data','What was here before is in the backup.'],
   cancelled:['InfoOutline','Setting up sync was cancelled','Nothing was uploaded, and your tasks are still on this device.'],
-  late:['InfoOutline','It was too late to cancel','Your data had already arrived in your account, so this device is synced now.'],
+  late:['InfoOutline','It was too late to cancel','Your data had already arrived in your account.'],
   refused:['ErrorOutline','Your data couldn’t be uploaded','Your account didn’t accept it, and trying again won’t help until Dayflow is updated. Your tasks are still on this device.'],
   damaged:['ErrorOutline','Setting up sync was stopped','The copy of your data was damaged before it was sent. Nothing was uploaded. Set up sync again.'],
   'answer-lost':['InfoOutline','This device is synced','Your account can’t say any more which items differed, so its version was kept. Your own versions are in the backup made before sync.'],
   'r-cancelled':['InfoOutline','The restore was cancelled','Your account’s data was not changed.'],
-  'r-late':['InfoOutline','It was too late to cancel the restore','Your account already had the backup’s data, so this device has it too.'],
+  'r-late':['InfoOutline','It was too late to cancel the restore','Your account already had the backup’s data.'],
   'r-refused':['ErrorOutline','Your account didn’t accept the backup','Your data was not changed.'],
   'r-damaged':['ErrorOutline','The restore couldn’t be finished','The restore could not be finished because its saved copy was damaged. Your data was not changed. Choose the backup again.'],
   'r-kept':['InfoOutline','Some of this device was kept','Your newer task draft, collapsed categories and Show completed stay as they were, because you changed them after confirming the restore.'],
   'r-partial':['ErrorOutline','Part of the backup is missing here','The saved copy was damaged, so the backup’s task draft, collapsed categories and Show completed weren’t restored. Your tasks, lists and goals are complete.'],
   'r-unsaved':['ErrorOutline','One change wasn’t saved','You made it while the data on this device was being replaced. Make it again.']
 };
-const noteCard=id=>{const [glyph,title,text]=setupNotes[id];return '<div class="backup-status'+(glyph==='ErrorOutline'?' fail':'')+'" role="status">'+icon(glyph)+'<span><strong>'+title+'</strong><small class="meta">'+text+'</small>'+action('note-dismiss','Dismiss: '+title,'Dismiss','textbtn','data-id="'+id+'"')+'</span></div>'};
+const noteText=id=>{const n=conflictCount();return ['done','conflicts'].includes(id)&&n?(n===1?'1 difference needs':n+' differences need')+' your decision. Open Sync conflicts below.':setupNotes[id][2]};
+// What begins now makes the results of the last one untrue. Kept or missing parts, a lost answer and lost changes stay.
+const setupResults=['done','conflicts','account','cancelled','late','refused','damaged'],restoreResults=['r-cancelled','r-late','r-refused','r-damaged'];
+const endNotes=ids=>{const a=sim.account;a.notes=a.notes.filter(n=>!ids.includes(n))};
+const noteCard=id=>{const [glyph,title]=setupNotes[id],text=noteText(id);return '<div class="backup-status'+(glyph==='ErrorOutline'?' fail':'')+'" role="status">'+icon(glyph)+'<span><strong>'+title+'</strong><small class="meta">'+text+'</small>'+action('note-dismiss','Dismiss: '+title,'Dismiss','textbtn','data-id="'+id+'"')+'</span></div>'};
 // The Profile card of a signed-in installation whose tasks aren't in the account.
 function setupStatus(a){
   const s=a.setup;if(!s)return '<p>This device’s data isn’t synced yet.</p><p>Nothing is uploaded until you confirm it.</p>'+cmd('setup-start','Set up sync','','pill primary',auth.busy?'disabled':'');
@@ -2885,7 +2890,7 @@ function setupFooter(){
   }
 }
 function setupUpload(){
-  const a=sim.account,choice=auth.choice||a.setup?.choice||'initial';exitExport=null;
+  const a=sim.account,choice=auth.choice||a.setup?.choice||'initial';exitExport=null;endNotes(setupResults);
   a.setup={step:choice==='account'?'download':'upload',choice,percent:choice==='account'?null:0};saveSim();resetAuth();show('profile');focusAccount();setupTick();
 }
 let setupTimer=0;
@@ -2897,7 +2902,7 @@ function setupTick(){
       if(takeSync()==='offline'){s.step='wait';saveSim();render(true);return}
       s.percent+=25;if(s.percent>=100)Object.assign(s,{step:'finish',percent:null});
     }else if(['finish','download'].includes(s.step)){
-      Object.assign(a,{setup:null,bound:true,status:'synced',lastSync:Date.now(),savedCopy:true,notes:[s.choice==='account'?'account':s.choice==='merge'?'conflicts':'done'],conflicts:s.choice==='merge'?['f-day','f-goal','del-task']:[]});
+      Object.assign(a,{setup:null,bound:true,status:'synced',lastSync:Date.now(),savedCopy:true,notes:[...a.notes,s.choice==='account'?'account':s.choice==='merge'?'conflicts':'done'],conflicts:s.choice==='merge'?['f-day','f-goal','del-task']:[]});
       saveSim();render(true);announce('This device is synced');return;
     }else return;
     saveSim();render(true);setupTick();
@@ -2973,14 +2978,14 @@ function handleSetupAction(a,id){
     case 'setup-choose':if(s.setup){auth.choice=id;setupUpload()}else goAuth('setup',{step:'export',choice:id});break;
     case 'setup-skip':openModal({type:'setup-skip',replaces:auth.choice==='account'});break;
     case 'setup-skip-go':modal=null;setupUpload();break;
-    case 'setup-cancel':Object.assign(s,{setup:null,notes:['cancelled']});saveSim();resetAuth();show('profile');focusAccount();announce('Setting up sync was cancelled');break;
+    case 'setup-cancel':Object.assign(s,{setup:null,notes:[...s.notes,'cancelled']});saveSim();resetAuth();show('profile');focusAccount();announce('Setting up sync was cancelled');break;
     case 'note-dismiss':s.notes=s.notes.filter(n=>n!==id);saveSim();render(true);focusAccount();break;
     case 'restore-pick':accountRestore={step:'prepare'};render();setTimeout(()=>{if(accountRestore?.step!=='prepare')return;accountRestore.step=takeSync()==='offline'?'offline':'ready';render()},900);break;
     case 'restore-retry':s.restore.step='local';saveSim();render(true);restoreTick();break;
     case 'restore-discard':accountRestore=null;render();break;
     case 'restore-review':exitExport=null;openModal({type:'account-restore'});break;
-    case 'restore-go':modal=null;accountRestore=null;s.restore={step:'upload',percent:0};saveSim();show('profile');focusAccount();restoreTick();break;
-    case 'restore-cancel':if(s.restore.step==='wait')s.restore={step:'cancelling'};else Object.assign(s,{restore:null,notes:['r-cancelled']});saveSim();render(true);focusAccount();break;
+    case 'restore-go':modal=null;accountRestore=null;endNotes(restoreResults);s.restore={step:'upload',percent:0};saveSim();show('profile');focusAccount();restoreTick();break;
+    case 'restore-cancel':if(s.restore.step==='wait')s.restore={step:'cancelling'};else Object.assign(s,{restore:null,notes:[...s.notes,'r-cancelled']});saveSim();render(true);focusAccount();break;
     case 'logout-resolve':{const m=modal;m.step='resolve';renderModal();authLater(1200,()=>{if(modal!==m||m.step!=='resolve')return;Object.assign(s,{setup:null,restore:null});saveSim();m.step='ask';renderModal()});break}
     case 'logout-unclear':modal.step='unclear';renderModal();break;
     default:return false;
@@ -3124,7 +3129,7 @@ const setupStates=[
   ['setup-failed','Checking: failed',onSetupPage('failed')],['setup-prepare','Making a backup before the upload',onSetupPage('prepare')],...Object.keys(setupProblems).map(k=>['setup-problem-'+k,'Whose data is it: '+k,onSetupPage('own',{problem:k})]),
   ...[['wait-download','waiting, account data'],['choice-empty','needs a choice, account empty'],['error','couldn’t set up sync'],['upgrade','update needed'],['newer','newer than the service']].map(([k,label])=>['setup-line-'+k,'Profile: '+label,onSetup({setup:{step:k,choice:'initial'}})]),['setup-answer-lost','Result: done, questions lost',onBound({notes:['answer-lost'],savedCopy:true})],
   ['setup-fresh','A new backup is needed',onSetupPage('fresh-export',{choice:'account'},{setup:{step:'fresh-export',choice:'account'}})],
-  ['setup-done','Result: done',onBound({notes:['done'],savedCopy:true})],['setup-done-conflicts','Result: done, with conflicts',onBound({notes:['conflicts'],savedCopy:true,conflicts:['f-day','f-goal','del-task']})],['setup-done-account','Result: account data on this device',onBound({notes:['account'],savedCopy:true})],
+  ['setup-done','Result: done',onBound({notes:['done'],savedCopy:true})],['setup-done-conflicts','Result: done, with conflicts',onBound({notes:['conflicts'],savedCopy:true,conflicts:['f-day','f-goal','del-task']})],['setup-done-decided','Result: done, all decided',onBound({notes:['conflicts'],savedCopy:true})],['setup-done-account','Result: account data on this device',onBound({notes:['account'],savedCopy:true})],
   ['setup-cancelled','Result: cancelled',onSetup({notes:['cancelled']})],['setup-late','Result: too late to cancel',onBound({notes:['late'],savedCopy:true})],['setup-refused','Result: couldn’t be uploaded',onSetup({notes:['refused']})],['setup-damaged','Result: damaged copy',onSetup({notes:['damaged']})],
   ['setup-saved','Backup page: made before sync',onBackup('',{savedCopy:true})],
   ['setup-logout','Log out: set-up unfinished',onSetup({setup:{step:'upload',choice:'initial',percent:50}},()=>openModal({type:'logout',step:'unfinished'}))],['setup-logout-unclear','Log out: set-up, no answer',onSetup({setup:{step:'wait',choice:'initial'}},()=>openModal({type:'logout',step:'unclear'}))]];
