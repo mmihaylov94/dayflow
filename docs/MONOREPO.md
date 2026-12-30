@@ -31,7 +31,7 @@ dayflow/
 │   └── contracts/           OpenAPI 3.1 contract (health, authentication, problem details, request ID header) and shared JSON examples (V3-02, V3-03); planner conformance fixtures (V3-06)
 ├── tools/
 │   ├── boundaries/          boundary check between applications (V3-02)
-│   └── infra/               static checks of the local stack (V3-03) and of private staging (V3-18)
+│   └── infra/               static checks of the local stack (V3-03), of private staging (V3-18) and of the acceptance matrix (V3-19)
 ├── infrastructure/
 │   ├── local/               optional Docker Compose stack: PostgreSQL 18 and Mailpit, used by CI (V3-03)
 │   └── staging/             private staging: images, Compose files, scripts, CloudFormation (V3-18; not deployed)
@@ -57,7 +57,7 @@ dayflow/
 | `tools/boundaries` | Exists (V3-02). Workspace tooling for the boundary check; it is neither an application nor a package. |
 | `.github/ci` | Exists (V3-02). CI helper scripts and their tests ([section 7](#7-continuous-integration)). V3-18 adds the staging rehearsals and the script of the deploy workflow. |
 | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.node-version` | Exist (V3-02). The private workspace root and the Node pin. |
-| `tools/infra` | Exists (V3-03). The checkers for `infrastructure/local/compose.yaml` and, since V3-18, `infrastructure/staging`, with their tests; workspace tooling like `tools/boundaries`. |
+| `tools/infra` | Exists (V3-03). The checkers for `infrastructure/local/compose.yaml` and, since V3-18, `infrastructure/staging`, and the check of `docs/V3_ACCEPTANCE.md` against V3_SPEC and the tests that it names (V3-19), with their tests; workspace tooling like `tools/boundaries`. |
 | `infrastructure/local` | Exists (V3-03). An optional Compose stack (PostgreSQL 18 and Mailpit) and its README. CI's Local stack smoke runs it, and a machine with Docker can use it for isolated development; the primary local database is an external PostgreSQL 18 server ([ARCHITECTURE](ARCHITECTURE.md#local-development)). Never deployed. |
 | `infrastructure/staging` | Exists (V3-18), for private staging (D-202); not deployed. Its [README](../infrastructure/staging/README.md) describes the design. A production directory waits for the Play Store release. |
 | `apps/web` | Planned for v5. Not created in v3. |
@@ -190,7 +190,7 @@ Proposal P-89, approved by the owner on 2026-12-17 without modifications; the V3
 | V3-02 (delivered) | Exclusive group `pnpm` shared by `pnpm-install`, `contracts-lint` and `boundaries-check`. Commands `pnpm-install` (`pnpm install --frozen-lockfile`), `contracts-lint` (`pnpm run check` in `packages/contracts`), `boundaries-check` (`pnpm run boundaries:check`) and `ci-lint` (`node .github/ci/lint.mjs`: actionlint through `go run` at v1.7.12 plus the CI script tests; needs Go and, on Windows, Git Bash). Rules `contracts` = `contracts-lint` + `android-host-tests`, `workspace` and `ci-workflows`. `ci.required_checks` = Android checks and Backend checks. `docs` entries for V3_SPEC, V3_TASKS, MONOREPO, SYNC_PROTOCOL and AUTHENTICATION; ROADMAP entry reworded beyond milestone v1.1. Mobile guidance moved to `apps/mobile/AGENTS.md` (with a `CLAUDE.md` pointer); the root `AGENTS.md` keeps the product-wide rules. |
 | V3-03 (delivered) | Commands `backend-lint` (ESLint), `backend-typecheck`, `backend-test`, `backend-test-integration` (`pnpm run test:integration:external` in `apps/backend`, group `pnpm`; it fails, never skips, away from the owner's network), `backend-build`, `infra-local-validate` (the Docker step is skipped locally). Rules `backend` and `infrastructure` (covers `infrastructure/` and `tools/infra/`); the `workspace` rule mentions `tools/infra`; manual acceptances `local-stack` (the evidence is the CI Local stack smoke job; running the Compose stack locally is optional) and, from F001, `dev-database-after-merge` (after a merge, from `main`, migrate the `dayflow` development database and probe the backend; procedure in `apps/backend/AGENTS.md`). `docs` entries and `apps/backend/AGENTS.md` with a `CLAUDE.md` pointer. |
 | V3-10 (delivered) | `android-assemble-debug` builds `assembleEverydayDebug` and `assembleDevDebug`; `android-install-everyday-debug` and `android-install-dev-debug` replace `android-install-debug`; `android-manifest-check` runs `checkMergedManifests` alone. The rule `gradle-config` is unchanged, because `android-build` includes the check. |
-| V3-18 | Command `infra-validate` (`pnpm run infra:staging:validate`; needs neither Docker nor AWS). `ci-lint` also covers `deploy-staging.yml`. |
+| V3-18 | Command `infra-validate` (`pnpm run infra:staging:validate`; needs neither Docker nor AWS), which since V3-19 also checks the acceptance matrix (`tools/infra/check-acceptance.ts`). `ci-lint` also covers `deploy-staging.yml`. |
 
 Each task's verification commands and device acceptance are listed in [V3_TASKS](V3_TASKS.md): 19 tasks, with V3-15 run as two parts (V3-15a and V3-15b).
 

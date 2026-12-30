@@ -212,8 +212,11 @@ From the repository root:
   `SKIPPED: docker compose config` and passes, while `--require-docker` (used in CI) fails. The Compose stack
   commands are in [infrastructure/local/README.md](../infrastructure/local/README.md).
 - `pnpm run infra:staging:validate` (Kordrun `infra-validate`) checks `infrastructure/staging`: its structure and
-  inventories, and the order and failure paths of its scripts with fake Docker and AWS commands. It needs Bash (Git Bash
-  on Windows), but no Docker, AWS account or secret.
+  inventories, and the order and failure paths of its scripts with fake Docker and AWS commands. It also checks
+  [V3_ACCEPTANCE](V3_ACCEPTANCE.md) against V3_SPEC and the tests that it names; `node tools/infra/check-acceptance.ts --final`
+  also refuses rows that still wait for a run, and no CI job runs it. The command needs Bash (Git Bash on Windows), but
+  no Docker, AWS account or secret. A pull request with only documents or mobile files does not select Backend checks, so
+  a renamed Android test is then found only by running the command locally.
 - **Local versus CI.** Locally the integration suite runs in external mode (`dft_` schemas inside `dayflow_test`, no
   Docker, a PostgreSQL advisory lock between runs) and mail capture is absent; in CI it runs in container mode on a
   throw-away Testcontainers database, with the Compose smoke and Mailpit. The development database is migrated only

@@ -45,7 +45,7 @@ node tools/infra/check-acceptance.ts --final
 | The device tests on Android 16 (API 36) | `HarnessSmokeTest.showsSeededTaskFromFake` | PENDING: emulator | None |
 | The device tests on Android 8 (API 26) | `EditorFocusAcceptanceTest.titleIsFocusedWithTheKeyboardAfterTheAddButtonAndACategory` | PENDING: emulator | None |
 | The new screens of this task: *Set up sync*, *Restore for your whole account?*, logout during a restore | `SetupScreensTest.anEmptyAccountAsksWhoseDataItIsThenForABackup`, `RestoreScreensTest.aFileIsPreparedShownConfirmedAndStarted`, host tests of the screens' state only | Verified automatically; PENDING: emulator | None |
-| An installed version 2 app updated in place, and the way back | `TaskMigrationV16Test.v15RowsKept` | Verified automatically; PENDING: emulator | None |
+| An installed version 2 app updated in place, and the way back | `TaskMigrationV16Test.v15RowsKept`, [record 1](#records-of-this-task) | Verified automatically; Verified on disposable emulators | None |
 
 ## Acceptance matrix
 
@@ -155,9 +155,9 @@ node tools/infra/check-acceptance.ts --final
 | AC-MG7 | Formats 1 to 3 restore; the fixtures are unchanged | `backup/BackupUpgrade.kt`, `backup/BackupCodec.kt` | `LegacyV1FixtureCompatibilityTest.theCommittedFixtureBytesArePinned`, `BackupV2FixtureTest.theCommittedFixtureDecodesValidatesAndRestoresRowForRow`, `BackupV3FixtureTest.theCommittedFixtureDecodesValidatesAndRestoresLosslessly`, `RestoreRunnerTest.filesOfEveryFormatCanBeRestored` | Verified automatically; PENDING: emulator; Deferred to physical-device testing | [Runbook F2](STAGING_RUNBOOK.md#f2-prove-that-the-export-can-be-restored): your own export |
 | AC-MG8 | Account replace with a journal: resumes, commits once, drops earlier changes | `sync/restore/ReplaceJournal.kt`, `sync/restore/RestoreRunner.kt` | `RestoreRunnerTest.aBackupReplacesTheAccountAndThisDevice`, `RestoreRunnerTest.aLostAnswerToTheCommitIsAskedForAgain`, `RestoreScreensTest.aFileIsPreparedShownConfirmedAndStarted`, `migration-scenarios.ts › replace: replaced tombstones, restored IDs` | Verified automatically; Verified with a real isolated backend; PENDING: live; PENDING: emulator; Deferred to private staging | [D3](#d3-migration-and-account-wide-restore) |
 | AC-MG9 | An export while signed in is unchanged and holds nothing of the account | `data/RoomBackupStore.kt` | `AccountRestoreGuardTest.exportWorksAndRestoreIsExplainedWhileCaptureIsOn`, `BackupInventoryTest.aBackupIgnoresTheSyncTablesAndARestoreClearsTheDraftBaseline`, `SyncRuntimeStoreTest.aBackupDoesNotHoldIt` | Verified automatically | None |
-| AC-MG10 | Schema 15 to 16 keeps rows and leaves capture off | `data/SyncSchema.kt` | `TaskMigrationV16Test.v15RowsKept`, `TaskMigrationV16Test.captureIsOff`, `TaskMigrationV16Test.sameTriggers`, `SyncCaptureDeviceTest.aVersion15FileUpgradesAndCaptures` | Verified automatically; Verified on disposable emulators; PENDING: emulator | None |
+| AC-MG10 | Schema 15 to 16 keeps rows and leaves capture off | `data/SyncSchema.kt` | `TaskMigrationV16Test.v15RowsKept`, `TaskMigrationV16Test.captureIsOff`, `TaskMigrationV16Test.sameTriggers`, `SyncCaptureDeviceTest.aVersion15FileUpgradesAndCaptures`, [record 1](#records-of-this-task): from 14 to 16 in one step | Verified automatically; Verified on disposable emulators | None |
 | AC-MG11 | A device without data of its own starts without questions | `sync/bootstrap/BindingCoordinator.kt` | `BindingCoordinatorTest.aSessionBindsAnInstallationWithoutData`, `BindingCoordinatorTest.anyRowOfTheUserAloneMakesAnInstallationNotFresh`, `FirstRunTest.anEmptyAccountGetsTheDefaults`, `BootstrapLiveTest.anEmptyAccountGetsTheDefaultCategoriesOnce` | Verified automatically; Verified with a real isolated backend | None |
-| AC-MG12 | The way back to v2 is documented and rehearsed once | `docs/STAGING_RUNBOOK.md`, `docs/V3_ACTIVATION.md` | `STAGING_RUNBOOK.md › ### G3. The app on the phone`, `V3_ACTIVATION.md › ## Rollback`, documented only | PENDING: emulator; Deferred to private staging | [Runbook G3](STAGING_RUNBOOK.md#g3-the-app-on-the-phone), once with the real activation build on an emulator |
+| AC-MG12 | The way back to v2 is documented and rehearsed once | `docs/STAGING_RUNBOOK.md`, `docs/V3_ACTIVATION.md` | `STAGING_RUNBOOK.md › ### G3. The app on the phone`, `V3_ACTIVATION.md › ## Rollback`, [record 1](#records-of-this-task): rehearsed with the offline build | Verified on disposable emulators; Deferred to private staging | [Runbook G3](STAGING_RUNBOOK.md#g3-the-app-on-the-phone), once with the real activation build on an emulator |
 | AC-MG13 | Changes during the upload follow it; a cancel before the commit changes nothing | `sync/migration/MigrationRunner.kt` | `MigrationRunnerTest.changesDuringTheUploadAreSentAfterIt`, `MigrationRunnerTest.cancellingBeforeTheCommitIsImmediate`, `MigrationRunnerTest.cancellingAnOpenCommitAsksTheServer` | Verified automatically; PENDING: live; Deferred to private staging | [D3](#d3-migration-and-account-wide-restore) |
 | AC-MG14 | Changes after a restore was confirmed come on top; earlier ones go | `sync/bootstrap/RestoreCutoff.kt`, `sync/bootstrap/OutboxReplay.kt` | `RestoreRunnerTest.changesAfterTheConfirmationComeOnTop`, `RestoreRunnerTest.aChangeOfAGivenUpValueIsAsked`, `OutboxCutoffTest.anOccurrenceThatTheRestoredSeriesDoesNotHaveBecomesOneEntry`, `OutboxCutoffTest.untouchedOccurrencesAreGeneratedFromTheRestoredSeries`, `OutboxCutoffTest.aDeleteAfterTheConfirmationAppliesToTheRestoredRow` | Verified automatically; PENDING: live; Deferred to private staging | [D3](#d3-migration-and-account-wide-restore) |
 | AC-MG15 | The planner stays usable; every phase resumes; the account settles a late cancel | `sync/restore/RestoreRunner.kt` | `RestoreRunnerTest.aRestartWithoutAConnectionLeavesThePlannerUsableInEveryPhase`, `RestoreRunnerTest.beforeTheCommitTheUserCancelsHere`, `RestoreRunnerTest.afterTheCommitTheAccountDecidesAboutACancel`, `RestoreRunnerTest.aRefusedBackupChangesNothing`, `migration-scenarios.ts › concurrency: commit and abort queued on the account lock resolve in arrival order, both ways` | Verified automatically; Verified with a real isolated backend; PENDING: live; PENDING: emulator; Deferred to private staging | [D3](#d3-migration-and-account-wide-restore) |
@@ -174,7 +174,7 @@ node tools/infra/check-acceptance.ts --final
 | AC-DS3 | The development app installs beside everyday | `androidApp/build.gradle.kts` | `build.gradle.kts › applicationIdSuffix = ".dev"`, `build.gradle.kts › addAll(namespaceViolations(manifest, application))` | Verified automatically; PENDING: emulator | None |
 | AC-DS4 | Backup exclusions; a database restored by Android is noticed | `androidApp/src/dev/res/xml/data_extraction_rules.xml`, `sync/bootstrap/BindingCoordinator.kt` | `data_extraction_rules.xml › path="no_backup/restore/"`, `build.gradle.kts › "dataExtractionRules" to setOf`, `BindingCoordinatorTest.aRestoredDatabaseKeepsItsDataAndForgetsTheAccount` | Verified automatically; Deferred to private staging | [Runbook E3](STAGING_RUNBOOK.md#e3-the-change): the same rules in the everyday app |
 | AC-DS5 | The everyday manifest has no `INTERNET` and no new component | `androidApp/build.gradle.kts` | `build.gradle.kts › val checkMergedManifests = tasks.register`, `android-ci.yml › Test, lint and build the app` | Verified automatically | None |
-| AC-DS6 | Schemas 15 and 16 reach everyday without visible change | `data/DayflowDatabase.kt` | `TaskMigrationV15Test.v14RowsKept`, `TaskMigrationV16Test.v15RowsKept`, `CaptureOffParityTest.writesAndRowsEqualPhaseOne`, `CaptureOffParityTest.captureChangesNoRow`, `DATA_MODEL.md › an installed v14 everyday build with 43 tasks`, the update in place on a device is recorded for schema 15 only | Verified automatically; Verified on disposable emulators; PENDING: emulator; Deferred to physical-device testing | [Runbook F4](STAGING_RUNBOOK.md#f4-install-over-it): the update of your phone |
+| AC-DS6 | Schemas 15 and 16 reach everyday without visible change | `data/DayflowDatabase.kt` | `TaskMigrationV15Test.v14RowsKept`, `TaskMigrationV16Test.v15RowsKept`, `CaptureOffParityTest.writesAndRowsEqualPhaseOne`, `CaptureOffParityTest.captureChangesNoRow`, `DATA_MODEL.md › an installed v14 everyday build with 43 tasks`, [record 1](#records-of-this-task): from 14 to 16 | Verified automatically; Verified on disposable emulators; Deferred to physical-device testing | [Runbook F4](STAGING_RUNBOOK.md#f4-install-over-it): the update of your phone |
 
 ### AC-OP Production and end-to-end
 
@@ -186,6 +186,25 @@ node tools/infra/check-acceptance.ts --final
 | AC-OP4 | An uptime check that alerts you | `infrastructure/staging/aws/uptime.yaml`, `infrastructure/staging/aws/monitoring.yaml` | `check-staging.test.ts › each log filter matches exactly its own messages`, `staging-stack.sh › Purge: a failure is an event and an alert (B8)`, no simulation covers the uptime check itself | Verified automatically; Verified through simulation; Deferred to private staging | [Runbook C4](STAGING_RUNBOOK.md#c4-monitoring): two alert mails received |
 | AC-OP5 | A deletion route outside the app, if the distribution requires it | `docs/AUTHENTICATION.md` | `AUTHENTICATION.md › None is needed for the private release.`, a reading of the policy, not a test | Unresolved or blocked | Nothing for the private app. Before a public release, any testing track included, read the policy again |
 | AC-OP6 | Two devices end to end on private staging | `docs/V3_ACCEPTANCE.md` | `PlannedDayLiveTest.theDeviceThatClearsTheDaySyncsFirst`, `ResetLiveTest.aDeviceThatWasAwayTooLongStartsAgainAndKeepsItsWork`, the scenarios below, on a disposable backend only | Verified with a real isolated backend; PENDING: live; Deferred to private staging | [D2](#d2-two-devices), [D3](#d3-migration-and-account-wide-restore) and [past the retention](#past-the-retention) |
+
+## Records of this task
+
+Runs by hand on 2026-12-30, on emulators that were made for them, with invented data.
+
+1. **Version 2 and back (Android 16).** The everyday app of v2.1 (`dffa2aa`, database version 14) held tasks, a repeating
+   task, subtasks, a list, categories and a goal.
+   - The new everyday app (`eb73da1`, offline, database version 16), installed over it, showed all of it, without a
+     sign-in.
+   - v2.1 installed over the new app opened with *Couldn't load tasks for this week.* and did not crash. The database
+     stayed intact. The new app, installed again, showed everything.
+   - After removing the app, v2.1 restored an export of the **new** app. Every row had the same values in the columns
+     that both versions have.
+   - **Not shown:** the activated app, which does not exist, and the APK that is on your phone.
+2. **Data without an account in the development app (Android 8).** The development app of V3-10 (`3f8c5ff`) restored an
+   export of v2.1. The current one (`eb73da1`), installed over it, opened with the planner and said *Not signed in*.
+   Every row was equal in the columns that both have.
+   - **Not shown:** sign-in and the move into an account from there, and an export of the new everyday app read by the
+     V3-10 app.
 
 ## Points to decide
 
@@ -331,36 +350,16 @@ Sign in on both with the same account.
 Use a new invented account for each part. Begin with emulators whose app data is cleared.
 
 **A planner without an account.** An empty development app opens at *Welcome to Dayflow*. It shows no planner and
-no *Backup and restore* before you sign in, so rows 1 and 5 need a device that already has data. The development app of
-V3-10 had no accounts yet. Build it once, beside your project, in the Windows Command Prompt:
-
-```bat
-cd /d "%USERPROFILE%\Programming\Dayflow"
-git worktree add ..\Dayflow-v3-10 3f8c5ff
-cd ..\Dayflow-v3-10\apps\mobile
-set "ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk"
-gradlew.bat :androidApp:assembleDevDebug
-```
-
-Then, each time it is needed:
-
-1. Remove the development app from the **emulator** and install the old one:
-
-   ```bat
-   adb -s <emulator-serial> uninstall app.dayflow.dev
-   adb -s <emulator-serial> install "%USERPROFILE%\Programming\Dayflow-v3-10\apps\mobile\androidApp\build\outputs\apk\dev\debug\androidApp-dev-debug.apk"
-   ```
-
-2. Open it, and enter or restore the invented planner.
-3. Install the current development app over it, with `install -r` as in
-   [Runbook C5](STAGING_RUNBOOK.md#c5-accounts-mail-and-google). **Expect:** `Success`, and the planner opens
-   without a sign-in.
+no *Backup and restore* before you sign in, so rows 1 and 5 need a device that already has data. Steps 2 to 5 of
+[Runbook D6](STAGING_RUNBOOK.md#d6-a-copy-of-your-real-data) show how: an older development app without
+accounts takes the data, and the current one is installed over it. Use invented data here, and wipe the emulator first.
+This way was tried in an emulator ([record 2](#records-of-this-task)). The rows below were not.
 
 **Into an empty account**
 
 | # | Do | Expect |
 | --- | --- | --- |
-| 1 | A: prepare it as above with every kind of entry. In the current app export a backup and write down its counts | The same planner after the update; *Profile* says *Not signed in* |
+| 1 | A: prepare it as above with every kind of entry. Before the update, export a backup in the old app and write down its counts | The same planner after the update; *Profile* says *Not signed in* |
 | 2 | Sign in, *Set up sync* | The address of the account and the same counts. Nothing is uploaded yet |
 | 3 | Confirm and export the backup. While it uploads: change a task, kill A, open it | The upload goes on by itself. Then *This device is synced* |
 | 4 | Sign in on B with the same account | The same counts, and the change of row 3 |

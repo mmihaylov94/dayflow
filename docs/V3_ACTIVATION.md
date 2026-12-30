@@ -182,7 +182,8 @@ Permissions: `INTERNET`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK`, `FOREGROUND_SERVIC
 ## The version code
 
 **Finding.** Every build so far has version code 1. Android sees no difference between an old and a new APK, so
-it would install the old one over the new one without a warning. The old app then cannot open the newer database.
+it would install the old one over the new one without a warning. The old app then cannot open the newer database: it
+says *Couldn't load tasks for this week.* The data stays, and the new APK installed over it brings everything back.
 
 **Recommendation.** Use **2** for the activation, and raise it by one for every APK that goes to your phone afterwards.
 
@@ -251,8 +252,9 @@ is a separate change with its own design and tests, not part of the activation. 
 
 ### The signer
 
-[Step F3](STAGING_RUNBOOK.md#f3-compare-identity-and-signature) copies the installed APK from the phone and compares
-the certificates. This only reads, so you can do it at any time before stage F.
+[Step F1](STAGING_RUNBOOK.md#f1-a-fresh-export-away-from-the-phone) copies the installed APK from the phone, and
+[step F3](STAGING_RUNBOOK.md#f3-compare-identity-and-signature) compares the certificates. Both only read, so you can do
+them at any time before stage F.
 
 - **Expect:** the same *certificate SHA-256 digest* for the installed and the new APK, and one signer each.
 - **Stop** if they differ. No setting repairs that; only the right keystore does.
@@ -268,7 +270,7 @@ phone:
 | 2 | The activated everyday app | After [step E5](STAGING_RUNBOOK.md#e5-build-and-check-the-apk), before the phone | All |
 
 Run 1 proves the key, the update and the database upgrade without connecting anything. Set `BUILD_TOOLS` and
-`NEW_APK` as in step E5, and copy the installed APK from the phone as in step F3.
+`NEW_APK` as in step E5, and copy the installed APK from the phone as in step F1.
 
 1. Install the old app and look at it. Windows Command Prompt:
 
@@ -319,8 +321,10 @@ Record the date, the two SHA-256 of the APKs, the certificate, and the result of
 | *Couldn't set up sync*, or the account refused the data | Your tasks are still on the phone. Export, then look at the server |
 | Wrong account | Before the upload is accepted: cancel. After it: stop, export and do not repeat it with another account. Removing data from the wrong account is a decision of its own |
 
-The export of [step F1](STAGING_RUNBOOK.md#f1-a-fresh-export-away-from-the-phone) can be restored in every case, by
-the new app before you sign in, and by the old app.
+The export of [step F1](STAGING_RUNBOOK.md#f1-a-fresh-export-away-from-the-phone) can always be restored by the **old** app.
+The new app can restore it without an account only where it already has data. An **empty** new app opens at *Welcome to
+Dayflow* and has no *Backup and restore* before you sign in. There, restore in the old app first and install the new one
+over it, as in [step F2](STAGING_RUNBOOK.md#f2-prove-that-the-export-can-be-restored).
 
 ## Rollback
 
@@ -343,7 +347,7 @@ before you use it on the phone.
 | --- | --- |
 | The everyday app cannot connect | `checkMergedManifests` in every build |
 | Accounts, sync and migration code works | Dayflow Dev: host tests, emulators, a disposable local server |
-| A database upgrade keeps the data | Migration tests |
+| A database upgrade keeps the data | Migration tests, and one trial in an emulator: v2.1, then the new **offline** everyday app, invented data ([record 1](V3_ACCEPTANCE.md#records-of-this-task)) |
 | The everyday app with these changes builds and works | **Nothing.** It does not exist yet |
-| The update with your key keeps your data | **Nothing** until the emulator check above |
+| The update of the APK on your phone, and the activated app, keep your data | **Nothing** until the emulator check above and [step F2](STAGING_RUNBOOK.md#f2-prove-that-the-export-can-be-restored) |
 | Google sign-in for `app.dayflow`, the staging server, a physical phone | **Nothing** until the release stage |

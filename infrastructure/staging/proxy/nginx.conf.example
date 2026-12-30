@@ -4,7 +4,7 @@
 # Adaptation points (README.md): server_name, the certificate paths, and the upstream address:
 #   proxy on the host:      127.0.0.1:<DAYFLOW_BACKEND_PORT>  (compose.proxy-host.yaml)
 #   proxy in a container:   dayflow-backend:3000              (compose.proxy-network.yaml)
-# CI runs this file with a test certificate and other values at the adaptation points.
+# CI runs this file with a test certificate and other values at the adaptation points and the listener.
 upstream dayflow_backend {
   server 127.0.0.1:3180;
   keepalive 8;

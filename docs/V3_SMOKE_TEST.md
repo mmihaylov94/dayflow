@@ -142,7 +142,7 @@ invented data. If one of them has no result yet, activation has to wait.
 | A second account sees nothing of the first, also on the same device | D2 |
 | Delete an account and cancel the deletion | D2 |
 | Restore a backup into an account, with interruptions | [Step D3](STAGING_RUNBOOK.md#d3-migration-and-account-wide-restore) |
-| Restore an export without an account | An empty emulator, [step F2](STAGING_RUNBOOK.md#f2-prove-that-the-export-can-be-restored) |
+| Restore an export without an account, then update the app | An empty emulator with the everyday app, [step F2](STAGING_RUNBOOK.md#f2-prove-that-the-export-can-be-restored) |
 | Upload into an account that already has data | D3 |
 | The old app over the new one; the last way back | [Emulator check](V3_ACTIVATION.md#the-update-on-an-emulator) |
 | Restore the server's database | [Steps D1 and D4](STAGING_RUNBOOK.md#d1-restore-to-a-moment-in-isolation) |
@@ -163,7 +163,7 @@ logout, so read that list again at the release: an item may be done by then.
 | The hourly synchronization by itself | Check 41 |
 | What TalkBack says | Check 44 |
 | Real Google sign-in, real mail, staging, a physical phone | Steps C5 and F6, and this whole test |
-| An exported file restored | Step F2 and the emulator check |
+| An exported file restored | Not on the phone: step F2 and the emulator check, both in an emulator |
 | Most kinds of conflicts and notices from real synchronization | Only the title conflict, check 39. The others are covered by tests of the program |
 | *Back* during a slow export, the message after leaving it, *Cancel export*, its time limit | Not here. Look at every export: it must say *Backup saved* |
 | An account deletion that stopped halfway, the app after the account was removed for good | Not here. Tests of the program only |

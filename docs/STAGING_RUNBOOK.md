@@ -966,18 +966,55 @@ asks for this evidence. Your phone is not involved, except to export a file.
 Consider first: the copy reaches staging. After you delete the test account, its data stays there for the
 30 days of the grace period, and longer in the backups.
 
-1. On the phone: *Profile → Backup and restore → Export backup*. Move the file to your computer.
-2. Use an empty emulator with the development app and a new invited address. Do **not** sign in yet.
+An empty development app opens at *Welcome to Dayflow* and cannot restore a file before you sign in. So the
+data has to be there first: an older development app, from before the accounts, restores the file, and the
+app of C5 is then installed over it.
 
-Windows Command Prompt:
+1. On the phone: *Profile → Backup and restore → Export backup*. Move the file to your computer.
+2. Build the older development app on **the same computer** as the app of C5. Android accepts the update only
+   if both have the same debug key. Windows Command Prompt:
 
 ```bat
+cd /d "%USERPROFILE%\Programming\Dayflow"
+git worktree add ..\Dayflow-v3-10 3f8c5ff
+copy apps\mobile\local.properties ..\Dayflow-v3-10\apps\mobile\
+cd ..\Dayflow-v3-10\apps\mobile
+set "JAVA_HOME=C:\Program Files\Android\Android Studio\jbr"
+gradlew.bat :androidApp:assembleDevDebug
+copy androidApp\build\outputs\apk\dev\debug\androidApp-dev-debug.apk "<folder>\dayflow-dev-v3-10.apk"
+```
+
+   With the copy in your folder, remove the second working directory. Your project is not touched:
+
+```bat
+gradlew.bat --stop
+cd /d "%USERPROFILE%\Programming\Dayflow"
+git worktree remove ..\Dayflow-v3-10
+```
+
+   If Git cannot delete all files, delete the folder `Dayflow-v3-10` in the Explorer, then `git worktree prune`.
+3. Start an empty emulator. Find its serial, then install the older app and copy the file. `adb` is on the path as
+   in C5:
+
+```bat
+adb devices
+adb -s <emulator-serial> install "<folder>\dayflow-dev-v3-10.apk"
 adb -s <emulator-serial> push "<folder>\dayflow-backup-<date>.json" /sdcard/Download/
 ```
 
-3. In the emulator restore the file in *Backup and restore*. Write down the counts of the preview.
-4. Sign in and move the data into the new account.
-5. Compare the counts with the account on a second empty emulator.
+4. Open *Dayflow Dev*. It shows the planner without a sign-in. Restore the file in *Profile → Backup and restore*.
+   Write down the counts of the preview.
+5. Install the app that you built in C5 over it:
+
+```bat
+adb -s <emulator-serial> install -r "%USERPROFILE%\Programming\Dayflow\apps\mobile\androidApp\build\outputs\apk\dev\debug\androidApp-dev-debug.apk"
+```
+
+   - **Expect:** `Success`. The app opens with your planner, and *Profile* says *Not signed in*. An export shows the
+     counts of step 4.
+   - **Stop** at any other answer, or if *Welcome to Dayflow* appears. Do not sign in.
+6. Sign in with a **new** invited address and move the data into the new account.
+7. Sign in on a second empty emulator, with only the app of C5. Compare the counts.
 
 - **Stop** at any difference.
 - Afterwards delete the account in the app, wipe both emulators and delete the copies of the file.
@@ -1068,7 +1105,8 @@ never mixed up with it. Use the same Command Prompt as in E5, with `adb` on the 
 
 ### F1. A fresh export, away from the phone
 
-On the phone: *Profile → Backup and restore → Export backup*, into *Download*.
+On the phone: *Profile → Backup and restore → Export backup*, into *Download*. Then copy the file, and the installed
+app itself, to the computer. The copy of the app is needed in F2 and F3, and for the last way back in stage G.
 
 Windows Command Prompt:
 
@@ -1077,27 +1115,50 @@ adb devices
 adb -s <phone> shell ls -l /sdcard/Download/
 adb -s <phone> pull "/sdcard/Download/dayflow-backup-<date>.json" "<backup-folder>"
 certutil -hashfile "<backup-folder>\dayflow-backup-<date>.json" SHA256
+adb -s <phone> shell pm path app.dayflow
+adb -s <phone> pull <path-without-the-word-package> "<backup-folder>\dayflow-installed.apk"
 ```
 
-Copy the file to a second place, for example a USB drive. It is not encrypted: treat it as private.
+Copy both to a second place, for example a USB drive. The export is not encrypted: treat it as private.
 
 ### F2. Prove that the export can be restored
 
-Restore it in an empty emulator with the development app, **without signing in**, as in [D6](#d6-a-copy-of-your-real-data) steps 2 and 3.
-Look at some weeks, a repeating task, a list and a goal.
+In an empty **emulator**, never on the phone, with the everyday app. This also rehearses F4 and F5 with your own data.
+You do not need the phone here: unplug it. Do **not** sign in anywhere in this step.
 
-- **Expect:** the preview's counts fit your planner. Write them down: they are the reference for F5 and F7.
-- **Stop** if the file is refused or something is missing. Nothing was changed yet.
+1. Start the emulator, if you can with the Android version of your phone, and turn on flight mode in it. `adb` keeps
+   working. Find its serial. Then install the copy of your present app and copy the export:
+
+```bat
+adb devices
+adb -s <emulator-serial> install "<backup-folder>\dayflow-installed.apk"
+adb -s <emulator-serial> push "<backup-folder>\dayflow-backup-<date>.json" /sdcard/Download/
+```
+
+2. Open Dayflow in the emulator and restore the file in *Profile → Backup and restore*. Look at some weeks, a
+   repeating task, a list and a goal.
+   - **Expect:** the preview's counts fit your planner. Write them down: they are the reference for F5 and F7.
+3. Install the new app over it:
+
+```bat
+adb -s <emulator-serial> install -r "%NEW_APK%"
+```
+
+   - **Expect:** `Success`.
+4. Open it and look at the same places again. Export a backup and compare its counts.
+   - **Expect:** everything from step 2, and *Not signed in* under *Profile*.
+5. Wipe the emulator: it holds your real planner.
+
+- **Stop** if the file is refused, if something is missing, or if *Welcome to Dayflow* appears after step 3. Nothing
+  was changed on the phone.
+- **Stop** also if Android refuses the update in step 3. It would refuse it on the phone too. Do not install there and
+  do not uninstall; compare the signatures in F3.
 
 ### F3. Compare identity and signature
 
-The copy of the installed app is also what you need for the last way back in stage G. Keep it.
-
-Windows Command Prompt:
+With the copy of the installed app from F1. Windows Command Prompt:
 
 ```bat
-adb -s <phone> shell pm path app.dayflow
-adb -s <phone> pull <path-without-the-word-package> "<backup-folder>\dayflow-installed.apk"
 "%BUILD_TOOLS%\aapt2.exe" dump badging "<backup-folder>\dayflow-installed.apk"
 "%BUILD_TOOLS%\apksigner.bat" verify --print-certs "<backup-folder>\dayflow-installed.apk"
 "%BUILD_TOOLS%\apksigner.bat" verify --print-certs "%NEW_APK%"
@@ -1109,9 +1170,10 @@ adb -s <phone> pull <path-without-the-word-package> "<backup-folder>\dayflow-ins
 
 ### F4. Install over it
 
-Go-ahead. Close Dayflow on the phone, then:
+Go-ahead. Connect the phone again and close Dayflow on it. Check that the serial is the one of the phone, then:
 
 ```bat
+adb devices
 adb -s <phone> install -r "%NEW_APK%"
 ```
 
@@ -1184,7 +1246,7 @@ Three different things can be taken back. They do not take each other back.
 | --- | --- | --- |
 | The server's program | `rollback.sh` | The database keeps its newer schema and all data |
 | The server's data | Restore and promote | Undoes everything after the moment, for every account |
-| The app on the phone | A corrected build, signed with the same key | An older app cannot open the newer database of the phone |
+| The app on the phone | A corrected build, signed with the same key | An older app cannot open the newer database of the phone. It shows no tasks, but deletes none |
 
 ### When to stop
 
@@ -1223,8 +1285,12 @@ on every device, restore a copy, compare, and only then decide about promoting. 
 ### G3. The app on the phone
 
 An older APK is **not** a way back. The new app changed the phone's database to a newer schema, and the
-older app cannot open it. Android would not even warn you: today every build has the same version code, so
-`install -r` with the old APK succeeds and the app then fails.
+older app cannot open it. With a [higher version code](V3_ACTIVATION.md#the-version-code) Android refuses the older APK.
+With the same version code it installs it without a warning. The older app then opens and says *Couldn't load tasks for
+this week.*
+
+Your data stays intact in that case. Uninstall nothing: install the newer APK again with `install -r`, and everything
+is back. This was seen in an emulator on 2026-12-30, with v2.1 and the new **offline** build.
 
 1. **Export** in the new app, if it opens. Pull the file to the computer and keep the one from F1 too.
 2. **Keep the app.** With flight mode on, it works as an offline planner while the problem is solved.
@@ -1235,8 +1301,8 @@ older app cannot open it. Android would not even warn you: today every build has
 
 Before the last resort, prove it in an emulator: install the old APK there, restore the exact file you will
 use, and compare. The file from F1 was made by the old app. A later file has the same format number
-([BACKUP_FORMAT](BACKUP_FORMAT.md)), but whether the old app reads it is proven only by this trial. Changes
-made after the export that you use are lost.
+([BACKUP_FORMAT](BACKUP_FORMAT.md)). v2.1 did read a file of the new offline build, with every row equal. For a file of
+the **activated** build only your own trial proves it. Changes made after the export that you use are lost.
 
 - **Stop** if the trial fails. Then the only safe ways are 2 and 3.
 
@@ -1305,4 +1371,4 @@ These points could not be checked from documentation or without your server. Tru
 - Whether Google really refuses the same application ID and SHA-1 in two projects, and with which message.
 - How your server issues certificates, which proxy it runs, and its system and package manager.
 - The volume size and the memory: starting values, not measurements.
-- Whether the old app can read an export of the new one (G3).
+- Whether the old app can read an export of the **activated** build (G3). It could read one of the new offline build.
