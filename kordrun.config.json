@@ -180,7 +180,7 @@
       "expected_minutes": 1
     },
     "infra-validate": {
-      "description": "Tests of tools/infra/check-staging.ts and of the staging host scripts (Git Bash on Windows, with fake Docker and AWS commands), then static checks of infrastructure/staging (Compose isolation and hardening, image pins, parameter inventory, no live value, migration classes, proxy limits, IAM, alarms, scripts), then docker compose config --quiet when Docker exists; otherwise a SKIPPED line. Needs no secret and contacts nothing.",
+      "description": "Tests of tools/infra/check-staging.ts and of the staging host scripts (Git Bash on Windows, with fake Docker and AWS commands), then static checks of infrastructure/staging (Compose isolation and hardening, image pins, parameter inventory, no live value, migration classes, proxy limits, IAM, alarms, scripts), then docker compose config --quiet when Docker exists; otherwise a SKIPPED line; also the tests of tools/infra/check-acceptance.ts and its check of docs/V3_ACCEPTANCE.md against V3_SPEC and the named tests. Needs no secret and contacts nothing.",
       "cwd": ".",
       "platforms": {
         "windows": { "argv": ["pnpm", "run", "infra:staging:validate"] },
