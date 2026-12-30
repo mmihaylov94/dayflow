@@ -1,0 +1,9 @@
+# Who may connect. @PREFIX@ is the private (or restore) network. Only the fixed addresses of the
+# backend and the two jobs are allowed. The Docker host reaches containers through the bridge
+# gateway, so it is refused like every other address.
+local all     postgres                  peer
+host  dayflow dayflow  @PREFIX@.10/32   scram-sha-256
+host  dayflow dayflow  @PREFIX@.11/32   scram-sha-256
+host  dayflow dayflow  @PREFIX@.12/32   scram-sha-256
+host  all     all      0.0.0.0/0        reject
+host  all     all      ::/0             reject

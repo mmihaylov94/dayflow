@@ -1,0 +1,54 @@
+# Example for an existing nginx: HTTPS in front of the Dayflow backend. Adapt it, never replace the
+# host's configuration with it. It adds one server name and takes no other application's port.
+#
+# Adaptation points (README.md): server_name, the certificate paths, and the upstream address:
+#   proxy on the host:      127.0.0.1:<DAYFLOW_BACKEND_PORT>  (compose.proxy-host.yaml)
+#   proxy in a container:   dayflow-backend:3000              (compose.proxy-network.yaml)
+# CI runs this file with a test certificate and other values at the adaptation points.
+upstream dayflow_backend {
+  server 127.0.0.1:3180;
+  keepalive 8;
+}
+
+server {
+  listen 443 ssl;
+  server_name dayflow-api.mihaylov.io;
+
+  ssl_certificate     /etc/nginx/dayflow/fullchain.pem;
+  ssl_certificate_key /etc/nginx/dayflow/privkey.pem;
+  ssl_protocols       TLSv1.2 TLSv1.3;
+  server_tokens       off;
+
+  proxy_http_version 1.1;
+  proxy_set_header Connection "";
+  proxy_set_header Host $host;
+  # The client address the rate limits count: always the connecting peer, never a value that the
+  # client sent. If another proxy or a CDN stands in front, this needs a decision first.
+  proxy_set_header X-Forwarded-For $remote_addr;
+  proxy_set_header X-Real-IP "";
+  proxy_set_header Forwarded "";
+  proxy_connect_timeout 5s;
+  # Above the client's 90 s limit, so the client's own timeout decides.
+  proxy_send_timeout 100s;
+  proxy_read_timeout 100s;
+  client_body_timeout 100s;
+  # The backend limits these routes to 100 kB itself.
+  client_max_body_size 1m;
+
+  location / {
+    proxy_pass http://dayflow_backend;
+  }
+
+  # The push body limit is 16 MiB.
+  location = /v1/sync/push {
+    client_max_body_size 17m;
+    proxy_pass http://dayflow_backend;
+  }
+
+  # Chunks are at most 4 MiB by default and 16 MiB by configuration. A commit may run 300 s.
+  location /v1/migration/ {
+    client_max_body_size 17m;
+    proxy_read_timeout 330s;
+    proxy_pass http://dayflow_backend;
+  }
+}

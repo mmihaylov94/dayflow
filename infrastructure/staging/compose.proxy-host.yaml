@@ -1,0 +1,5 @@
+# The existing reverse proxy runs on the host: the backend listens on the host's loopback only.
+services:
+  backend:
+    ports:
+      - "127.0.0.1:${DAYFLOW_BACKEND_PORT:?}:3000"

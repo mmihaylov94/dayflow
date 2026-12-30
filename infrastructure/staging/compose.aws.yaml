@@ -1,0 +1,16 @@
+# The redacted backend and job logs go to CloudWatch; PostgreSQL logs stay on the host. Non-blocking:
+# an unreachable CloudWatch loses log lines instead of stopping the application.
+x-logging: &logging
+  logging:
+    driver: awslogs
+    options:
+      awslogs-region: ${DAYFLOW_REGION:?}
+      awslogs-group: ${DAYFLOW_LOG_GROUP:?}
+      tag: "{{.Name}}/{{.ID}}"
+      mode: non-blocking
+      max-buffer-size: 4m
+
+services:
+  backend: *logging
+  migrate: *logging
+  purge: *logging

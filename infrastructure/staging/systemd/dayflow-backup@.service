@@ -1,0 +1,12 @@
+# One backup operation: the instance name is full, diff, check or verify.
+[Unit]
+Description=Dayflow backup (%i)
+Requires=docker.service
+After=docker.service dayflow-staging.service
+OnFailure=dayflow-failure@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /opt/dayflow/staging/bin/backup.sh %i
+TimeoutStartSec=8400
+Nice=10

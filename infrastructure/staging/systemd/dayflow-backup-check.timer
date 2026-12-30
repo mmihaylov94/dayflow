@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily archive check of the Dayflow staging database, also when it is idle
+
+[Timer]
+OnCalendar=*-*-* 14:15:00 UTC
+Persistent=true
+Unit=dayflow-backup@check.service
+
+[Install]
+WantedBy=timers.target

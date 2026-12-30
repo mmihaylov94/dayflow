@@ -179,6 +179,16 @@
       "exclusive_group": "pnpm",
       "expected_minutes": 1
     },
+    "infra-validate": {
+      "description": "Tests of tools/infra/check-staging.ts and of the staging host scripts (Git Bash on Windows, with fake Docker and AWS commands), then static checks of infrastructure/staging (Compose isolation and hardening, image pins, parameter inventory, no live value, migration classes, proxy limits, IAM, alarms, scripts), then docker compose config --quiet when Docker exists; otherwise a SKIPPED line. Needs no secret and contacts nothing.",
+      "cwd": ".",
+      "platforms": {
+        "windows": { "argv": ["pnpm", "run", "infra:staging:validate"] },
+        "linux": { "argv": ["pnpm", "run", "infra:staging:validate"] }
+      },
+      "exclusive_group": "pnpm",
+      "expected_minutes": 5
+    },
     "ci-lint": {
       "description": "actionlint v1.7.12 (through go run, with -shellcheck= -pyflakes=) on both workflows, then the CI selection, gate and mobile-guard tests (Git Bash on Windows).",
       "cwd": ".",
@@ -199,7 +209,7 @@
       { "id": "workspace", "applies_when": "Workspace tooling changes: root package.json, pnpm-workspace.yaml, pnpm-lock.yaml, .node-version or tools/ (tools/infra also matches the infrastructure rule)", "commands": ["pnpm-install", "boundaries-check", "contracts-lint"] },
       { "id": "contracts", "applies_when": "Changes under packages/contracts: the OpenAPI document, examples or their tooling", "commands": ["contracts-lint", "android-host-tests"] },
       { "id": "backend", "applies_when": "Changes under apps/backend: source, Prisma schema or migrations, configuration, tests", "commands": ["pnpm-install", "backend-lint", "backend-typecheck", "backend-build", "backend-test", "backend-test-integration", "boundaries-check"] },
-      { "id": "infrastructure", "applies_when": "Changes under infrastructure/ or tools/infra/", "commands": ["pnpm-install", "infra-local-validate"] },
+      { "id": "infrastructure", "applies_when": "Changes under infrastructure/ or tools/infra/; also a new Prisma migration or configuration variable, a changed backend log message, PostgreSQL pin, .node-version or packageManager (infra-validate compares them)", "commands": ["pnpm-install", "infra-local-validate", "infra-validate"] },
       { "id": "ci-workflows", "applies_when": "Changes under .github/ (workflows or CI scripts); add android-build when the Android build job changes", "commands": ["ci-lint"] }
     ]
   },
@@ -227,6 +237,12 @@
       "applies_when": "A merged change adds Prisma migrations or changes backend startup or configuration",
       "requirement": "After the merge, from main, apply the migrations to the dayflow development database (db:migrate, db:status, db:check), then start the backend and probe /health/live and /health/ready; insert no test data. Never apply migrations from a task branch; before the merge, the dayflow_test integration runs are the evidence.",
       "procedure": "apps/backend/AGENTS.md"
+    },
+    {
+      "id": "staging",
+      "applies_when": "Changes to infrastructure/staging that are to be installed on the staging host",
+      "requirement": "Local checks and CI use fakes or simulated services; they prove nothing about the live host. Installation, deployment and a live restore need the owner's explicit approval each time.",
+      "procedure": "infrastructure/staging/README.md"
     }
   ],
   "docs": [
@@ -249,7 +265,9 @@
     { "path": "apps/mobile/AGENTS.md", "when": "Android app work in apps/mobile: Kotlin, Gradle, UI, storage, reminders or device verification" },
     { "path": "packages/contracts/AGENTS.md", "when": "API contract or example changes" },
     { "path": "apps/backend/AGENTS.md", "when": "Backend work in apps/backend: NestJS, Prisma, migrations, configuration, logging, health or backend tests" },
-    { "path": "infrastructure/local/README.md", "when": "Local stack changes" }
+    { "path": "infrastructure/local/README.md", "when": "Local stack changes" },
+    { "path": "infrastructure/staging/README.md", "when": "Private staging: images, Compose, deployment, secrets, monitoring; new Prisma migrations (schema-compat.txt)" },
+    { "path": "infrastructure/staging/RECOVERY.md", "when": "Staging backups, restore, promotion or the account purge after a restore" }
   ],
   "audit": { "storage": "central", "summary": false }
 }

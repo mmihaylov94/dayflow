@@ -38,6 +38,7 @@ import { addPlannerProperties } from '../support/planner-schema.js';
 import { runAuthScenarios } from './auth-scenarios.js';
 import { runGoogleScenarios } from './google-scenarios.js';
 import { runMigrationScenarios } from './migration-scenarios.js';
+import { runReopenScenarios } from './reopen-scenarios.js';
 import { runSyncBenchSmoke } from './sync-bench-smoke.js';
 import { runSyncConcurrencyScenarios } from './sync-concurrency.js';
 import { runSyncInfrastructureScenarios } from './sync-infrastructure.js';
@@ -755,6 +756,17 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
         const { target: t, open: o } = ready();
         await o.session.assertHeld();
         await runMigrationScenarios(t.url, migrated, context, redact);
+        await o.session.assertHeld();
+        await assertPublicEmpty(o.client);
+      }),
+    );
+
+    test(
+      'V3-18 reopening after a promoted restore: refusal, new generation and revisions, old cursors, sessions',
+      guardedTest(async (context) => {
+        const { target: t, open: o } = ready();
+        await o.session.assertHeld();
+        await runReopenScenarios(t.url, migrated, context, redact);
         await o.session.assertHeld();
         await assertPublicEmpty(o.client);
       }),

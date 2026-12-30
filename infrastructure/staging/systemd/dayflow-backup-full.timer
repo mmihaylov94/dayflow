@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly full backup of the Dayflow staging database
+
+[Timer]
+OnCalendar=Sun *-*-* 02:15:00 UTC
+Persistent=true
+Unit=dayflow-backup@full.service
+
+[Install]
+WantedBy=timers.target
