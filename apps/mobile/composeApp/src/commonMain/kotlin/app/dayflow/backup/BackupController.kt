@@ -17,7 +17,7 @@ sealed interface ExportOutcome {
     data class Failed(val reason: ExportFailure) : ExportOutcome
 }
 
-/** Why an export failed. Nothing on the device changed and no file content was written. */
+/** Why an export failed. Nothing on the device changed, and only [TimedOut] and [Cancelled] can leave content in the file. */
 sealed interface ExportFailure {
     /** The data could not be read from the database or the reminder record. */
     data object ReadFailed : ExportFailure
@@ -36,6 +36,12 @@ sealed interface ExportFailure {
      * whose category is missing, left by something other than Dayflow), so nothing was written (D-149, P-54).
      */
     data class Unrestorable(val problem: BackupProblem) : ExportFailure
+
+    /** It did not end in time. The file stays, and may be incomplete. Never where nothing limits an export, as in everyday. */
+    data object TimedOut : ExportFailure
+
+    /** The user ended it in one of the account's questions. The file stays, and may be incomplete. */
+    data object Cancelled : ExportFailure
 }
 
 /** The result of [BackupActions.load]. */

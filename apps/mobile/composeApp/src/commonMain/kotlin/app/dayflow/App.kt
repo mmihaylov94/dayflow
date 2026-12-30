@@ -109,6 +109,7 @@ import app.dayflow.backup.ui.BackupPickerKind
 import app.dayflow.backup.ui.BackupScreen
 import app.dayflow.backup.ui.BackupScreenActions
 import app.dayflow.backup.ui.BackupViewModel
+import app.dayflow.backup.ui.EXPORT_LIMIT
 
 /** Delivers system Back to shared code; each platform host supplies its own (Android: `BackHandler`). */
 typealias PlatformBackHandler = @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit
@@ -318,6 +319,7 @@ private fun PlannerRoot(
                 timeZone = TimeZone::currentSystemDefault,
                 coordinator = coordinator!!,
                 acknowledgeRestore = viewModel::onRestoreFinished,
+                exportLimit = if (accounts != null) EXPORT_LIMIT else null,
             )
         }
     }
@@ -407,7 +409,7 @@ private fun PlannerRoot(
         val picker = backupHost.picker ?: return@LaunchedEffect
         backupViewModel.onPickerLaunched(request.id)
         when (request.kind) {
-            BackupPickerKind.Export -> picker.requestExport(request.suggestedName)
+            BackupPickerKind.Export -> picker.requestExport(request.suggestedName, request.id)
             BackupPickerKind.Import -> picker.requestImport()
         }
     }

@@ -31,6 +31,7 @@ import app.dayflow.backup.BackupFileHandle
 import app.dayflow.backup.BackupFilePicker
 import app.dayflow.backup.BackupFileResult
 import app.dayflow.backup.BackupFormat
+import app.dayflow.backup.OpenSavePickers
 import app.dayflow.reminder.NotificationAccess
 import app.dayflow.reminder.PlatformReminderAccess
 import app.dayflow.reminder.ReminderAccessController
@@ -92,9 +93,16 @@ class MainActivity : ComponentActivity() {
     /** Distinguishes picker answers; kept across recreation so a new answer never repeats a handled id. */
     private var lastBackupResultId = 0L
 
+    /** The save pickers that have not answered; kept across recreation, because an answer belongs to its request. */
+    private var savePickers = OpenSavePickers()
+
     /** The save picker ("Save to"), creating a `application/json` document with the suggested name. */
     private val exportDocument = registerForActivityResult(ActivityResultContracts.CreateDocument(BackupFormat.MIME_TYPE)) {
-        backupFileResult = BackupFileResult.ExportTarget(++lastBackupResultId, it?.let { uri -> BackupFileHandle(uri.toString()) })
+        onSavePickerAnswered(it?.let { uri -> BackupFileHandle(uri.toString()) }, savePickers.onAnswered())
+    }
+
+    private fun onSavePickerAnswered(handle: BackupFileHandle?, requestId: Long?) {
+        backupFileResult = BackupFileResult.ExportTarget(++lastBackupResultId, handle, requestId)
     }
 
     /** The open picker, accepting the MIME types providers use for `.json` files. */
@@ -104,11 +112,12 @@ class MainActivity : ComponentActivity() {
 
     /** Starts the pickers; a device without a document picker answers as if cancelled. */
     private val backupFilePicker = BackupFilePicker(
-        requestExport = { name ->
+        requestExport = { name, requestId ->
+            savePickers.onOpened(requestId)
             try {
                 exportDocument.launch(name)
             } catch (_: ActivityNotFoundException) {
-                backupFileResult = BackupFileResult.ExportTarget(++lastBackupResultId, null)
+                onSavePickerAnswered(handle = null, savePickers.onAnswered())
             }
         },
         requestImport = {
@@ -131,6 +140,7 @@ class MainActivity : ComponentActivity() {
         val accounts = (application as DayflowApplication).accounts
         super.onCreate(savedInstanceState)
         lastBackupResultId = savedInstanceState?.getLong(STATE_BACKUP_RESULT_ID) ?: 0L
+        savePickers = OpenSavePickers(savedInstanceState?.getLongArray(STATE_SAVE_PICKERS)?.toList().orEmpty())
         openTaskRequest = savedInstanceState?.getString(STATE_OPEN_TASK)?.let(::TaskId)
             ?: openTaskIdFrom(
                 data = intent?.dataString,
@@ -186,6 +196,7 @@ class MainActivity : ComponentActivity() {
         // An open request not yet handled survives recreation; a handled one is never replayed from the intent.
         openTaskRequest?.let { outState.putString(STATE_OPEN_TASK, it.value) }
         outState.putLong(STATE_BACKUP_RESULT_ID, lastBackupResultId)
+        outState.putLongArray(STATE_SAVE_PICKERS, savePickers.requests.toLongArray())
     }
 
     override fun onStart() {
@@ -204,6 +215,10 @@ class MainActivity : ComponentActivity() {
      */
     override fun onResume() {
         super.onResume()
+        // A picker that answers does so before this. One that is gone without an answer must not hold back a logout.
+        if ((application as DayflowApplication).accounts != null) {
+            savePickers.giveUp()?.let { onSavePickerAnswered(handle = null, it) }
+        }
         onDateMayHaveChanged?.invoke()
         refreshReminderAccess()
         (application as DayflowApplication).requestReminderCheck(ReconcileReason.Resume)
@@ -276,6 +291,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val STATE_OPEN_TASK = "app.dayflow.state.OPEN_TASK"
         const val STATE_BACKUP_RESULT_ID = "app.dayflow.state.BACKUP_RESULT_ID"
+        const val STATE_SAVE_PICKERS = "app.dayflow.state.SAVE_PICKERS"
         const val PREFERENCES = "app.dayflow.permissions"
         const val PREF_NOTIFICATIONS_REQUESTED = "notifications_requested"
     }

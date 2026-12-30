@@ -366,6 +366,16 @@ class AccountPageModelTest {
             assertEquals(listOf(false, true, false), listOf("Export backup", "Cancel", "Continue").map(::isEnabled), "it may never end")
             assertTrue(canGoBack)
         }
+        var cancels = 0
+        with(shown(BackupExport(BackupPhase.Exporting, canStart = false, onCancel = { cancels++ }) { })) {
+            assertEquals(listOf("Sync now", "Cancel export", "Cancel", "Continue"), labels)
+            assertEquals(listOf(false, true, false, false), labels.map(::isEnabled))
+            tap("Cancel export")
+            assertEquals(1, cancels)
+        }
+        val cancelled = shown(BackupExport(BackupPhase.ExportFailed(ExportFailure.Cancelled), canStart = true, onCancel = { }) { })
+        assertTrue("Export cancelled. The file you chose may be incomplete." in cancelled.texts)
+        assertTrue(cancelled.isEnabled("Export backup") && cancelled.isEnabled("Continue"))
         val saved = shown(BackupExport(BackupPhase.ExportSaved(counts), canStart = true) { })
         assertTrue(saved.texts.any { it.startsWith("Backup saved. 3 tasks") })
         val failed = shown(BackupExport(BackupPhase.ExportFailed(ExportFailure.WriteFailed), canStart = true) { })
@@ -666,7 +676,7 @@ class AccountPageModelTest {
     @Test
     fun noPageInAnyStateShowsAnInternalWord() = accountTest {
         val exports = listOf(null, BackupPhase.Idle, BackupPhase.Exporting, BackupPhase.ExportSaved(counts)) +
-            listOf(ExportFailure.ReadFailed, ExportFailure.WriteFailed, ExportFailure.TooLarge).map(BackupPhase::ExportFailed)
+            listOf(ExportFailure.ReadFailed, ExportFailure.WriteFailed, ExportFailure.TooLarge, ExportFailure.TimedOut, ExportFailure.Cancelled).map(BackupPhase::ExportFailed)
         val dates = DeletionDates(EnglishTaskDateFormat, is24Hour = true, TimeZone.UTC)
         val messages = AccountAlert.entries.map { AccountForm(AccountPage.ACCOUNT, alert = it) } +
             AccountInfo.entries.map { AccountForm(AccountPage.ACCOUNT, info = it) } +

@@ -63,6 +63,15 @@ class BackupTextTest {
     }
 
     @Test
+    fun anExportThatWasStoppedSaysWhatMayBeInTheFile() {
+        assertEquals(
+            "It took too long. The file you chose may be incomplete. Choose another place and try again.",
+            BackupText.exportFailedBody(ExportFailure.TimedOut),
+        )
+        assertEquals("The file you chose may be incomplete.", BackupText.exportFailedBody(ExportFailure.Cancelled))
+    }
+
+    @Test
     fun anUnrestorableExportSaysNothingWasSavedWithItsDetailWhenThereIsOne() {
         assertEquals(
             "Dayflow found data it can't back up safely (Details: tasks: unknown repeat). Nothing was saved.",

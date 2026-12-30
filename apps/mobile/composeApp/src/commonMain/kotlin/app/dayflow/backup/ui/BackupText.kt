@@ -28,6 +28,7 @@ object BackupText {
     const val EXPORT_SAVED = "Backup saved"
     const val EXPORT_FAILED_TITLE = "Couldn't save the backup"
     const val EXPORT_FAILED_BODY = "Check that the location is still available and has space, then try again."
+    const val MAY_BE_INCOMPLETE = "The file you chose may be incomplete."
     const val EXPORT_TOO_LARGE_BODY = "This backup is too large to restore later, so it wasn't saved."
     const val TRY_AGAIN = "Try again"
 
@@ -143,6 +144,8 @@ object BackupText {
             ?.let { "Dayflow found data it can't back up safely (Details: $it). Nothing was saved." }
             ?: "Dayflow found data it can't back up safely. Nothing was saved."
         ExportFailure.ReadFailed, ExportFailure.WriteFailed -> EXPORT_FAILED_BODY
+        ExportFailure.TimedOut -> "It took too long. $MAY_BE_INCOMPLETE Choose another place and try again."
+        ExportFailure.Cancelled -> MAY_BE_INCOMPLETE
     }
 
     /** The message for each [BackupProblem] (prototype `backupProblems`); Corrupt and IntegrityMismatch share one. */

@@ -10,6 +10,7 @@ import app.dayflow.account.LogoutStep
 import app.dayflow.account.WaitingChanges
 import app.dayflow.account.accountTest
 import app.dayflow.account.refused
+import app.dayflow.account.ui.AccountText
 import app.dayflow.account.ui.BackupExport
 import app.dayflow.account.ui.PageAction
 import app.dayflow.account.ui.assertPlain
@@ -18,9 +19,11 @@ import app.dayflow.backup.BackupFileHandle
 import app.dayflow.backup.BackupFileResult
 import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.ExportOutcome
+import app.dayflow.backup.OpenSavePickers
 import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.backup.ui.BackupPhase
 import app.dayflow.backup.ui.BackupViewModel
+import app.dayflow.backup.ui.EXPORT_LIMIT
 import app.dayflow.backup.ui.EXPORT_PATIENCE
 import app.dayflow.backup.ui.FakeBackupActions
 import app.dayflow.sync.SyncOverview
@@ -33,10 +36,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.datetime.TimeZone
@@ -268,6 +273,130 @@ class LogoutSheetTest {
         assertEquals(BackupPhase.ExportFailed(ExportFailure.WriteFailed), question().export)
         assertTrue(question().actions.all { it.isEnabled })
         assertNothingRemoved()
+    }
+
+    // ---- An export that never ends (F001-4) ----
+
+    /** The losing question over the real export, as the app wires it, whose provider hangs until [gate]. */
+    private fun AccountScene.exporting(test: TestScope, gate: CompletableDeferred<Unit>?): Pair<BackupViewModel, FakeBackupActions> {
+        val clock = TestClock(SYNCED_AT)
+        val epoch = MutableStateFlow(0L)
+        val coordinator = RestoreCoordinator(epoch, clock)
+        val actions = FakeBackupActions(coordinator, epoch).apply {
+            exportGate = gate
+            ignoresCancellation = true
+        }
+        engine(test, SyncStatus.Offline(1), pending = 1)
+        act { logOut() }
+        return BackupViewModel(actions, clock, { TimeZone.UTC }, coordinator, exportLimit = EXPORT_LIMIT, coroutineScope = test.backgroundScope) to actions
+    }
+
+    private fun AccountScene.question(backup: BackupViewModel) = assertNotNull(logoutOf(accounts, exportOf(backup)))
+
+    /** Opens the save screen and returns its request. */
+    private fun AccountScene.openSaveScreen(backup: BackupViewModel): Long {
+        act { question(backup).actions.tap("Export backup") }
+        return assertNotNull(backup.uiState.pickerRequest).id.also(backup::onPickerLaunched)
+    }
+
+    private fun AccountScene.export(backup: BackupViewModel, file: String) {
+        val request = openSaveScreen(backup)
+        act { backup.onFileResult(BackupFileResult.ExportTarget(request, BackupFileHandle(file), request)) }
+    }
+
+    @Test
+    fun aStalledExportEndsAfterTwoMinutesAndTheLogoutGoesOn() = accountTest { test ->
+        val gate = CompletableDeferred<Unit>()
+        val (backup, _) = exporting(test, gate)
+        export(backup, "content://slow")
+        test.advanceTimeBy(2.minutes)
+        assertFalse(question(backup).actions.single { it.label == "Log out and delete local data" }.isEnabled)
+        test.runCurrent()
+        assertEquals(BackupPhase.ExportFailed(ExportFailure.TimedOut), question(backup).export)
+        assertEquals(listOf("Sync now", "Export backup", "Log out and delete local data", "Cancel"), question(backup).actions.filter { it.isEnabled }.labels)
+        assertNothingRemoved()
+        act { question(backup).actions.tap("Log out and delete local data") }
+        assertRemoved()
+        gate.complete(Unit)
+        test.runCurrent()
+        assertEquals(BackupPhase.ExportFailed(ExportFailure.TimedOut), backup.exportRun.phase)
+    }
+
+    @Test
+    fun aRunningExportCanBeCancelledAtOnce() = accountTest { test ->
+        val gate = CompletableDeferred<Unit>()
+        val (backup, actions) = exporting(test, gate)
+        export(backup, "content://slow")
+        assertEquals(listOf("Sync now", "Cancel export", "Log out and delete local data", "Cancel"), question(backup).actions.labels)
+        assertEquals(listOf("Cancel export"), question(backup).actions.filter { it.isEnabled }.labels)
+        act { question(backup).actions.tap("Cancel export") }
+        assertEquals(BackupPhase.ExportFailed(ExportFailure.Cancelled), question(backup).export)
+        assertEquals("Export cancelled. The file you chose may be incomplete.", AccountText.export(backup.exportRun.phase))
+        assertTrue(question(backup).actions.all { it.isEnabled })
+        assertEquals(LogoutStep.ASKING, state.logout?.step)
+        assertNothingRemoved()
+
+        // Another place, then the logout, then the first provider answers.
+        actions.exportGate = null
+        export(backup, "content://other")
+        assertTrue(question(backup).export is BackupPhase.ExportSaved)
+        act { question(backup).actions.tap("Log out and delete local data") }
+        assertRemoved()
+        gate.complete(Unit)
+        test.runCurrent()
+        assertTrue(backup.exportRun.phase is BackupPhase.ExportSaved)
+    }
+
+    /** Started on the Backup page, and by now nothing waits any more. */
+    @Test
+    fun theOrdinaryQuestionCanCancelAnExportToo() = accountTest { test ->
+        val (backup, _) = exporting(test, CompletableDeferred())
+        export(backup, "content://slow")
+        act { cancelLogout() }
+        engine(test, SyncStatus.Synced(SYNCED_AT))
+        sync.waiting = WaitingChanges()
+        act { logOut() }
+        assertEquals("Log out?" to listOf("Cancel export", "Cancel", "Log out"), question(backup).title to question(backup).actions.labels)
+        act { question(backup).actions.tap("Cancel export") }
+        assertEquals(listOf("Cancel", "Log out"), question(backup).actions.filter { it.isEnabled }.labels)
+        act { question(backup).actions.tap("Log out") }
+        assertRemoved()
+    }
+
+    /** The app is in front again, and the save screen has not said anything. */
+    @Test
+    fun aSaveScreenThatNeverAnswersHoldsNothing() = accountTest { test ->
+        val (backup, actions) = exporting(test, gate = null)
+        val pickers = OpenSavePickers()
+        val request = openSaveScreen(backup).also(pickers::onOpened)
+        assertFalse(question(backup).actions.single { it.label == "Export backup" }.isEnabled)
+        backup.onFileResult(BackupFileResult.ExportTarget(1, null, pickers.giveUp()))
+        assertTrue(question(backup).actions.all { it.isEnabled })
+
+        val second = openSaveScreen(backup).also(pickers::onOpened)
+        assertEquals(second, pickers.onAnswered())
+        act { backup.onFileResult(BackupFileResult.ExportTarget(2, BackupFileHandle("content://first"), pickers.onAnswered())) }
+        assertEquals(emptyList(), actions.calls, "the answer of request $request was taken for request $second")
+        act { backup.onFileResult(BackupFileResult.ExportTarget(3, BackupFileHandle("content://second"), second)) }
+        assertEquals(listOf("export content://second"), actions.calls)
+        assertNothingRemoved()
+    }
+
+    /** No sync keeps it, so nothing is said about syncing. */
+    @Test
+    fun aDraftAloneIsLostToo() = accountTest { test ->
+        engine(test, SyncStatus.Offline(0))
+        sync.waiting = WaitingChanges(draft = 7)
+        act { logOut() }
+        shown().let {
+            assertEquals("Log out and lose these?" to emptyList(), it.title to it.lines)
+            assertEquals(WaitingChanges(draft = 7), it.lost)
+            assertEquals(listOf("Export backup", "Log out and delete local data", "Cancel"), it.actions.labels)
+        }
+        assertEquals(
+            listOf("Changes not synced" to 0, "Conflicts not decided" to 0, "Unsaved task draft" to 1), AccountText.counts(WaitingChanges(draft = 7)),
+        )
+        assertEquals(2, AccountText.counts(WaitingChanges(pending = 1)).size, "without a draft nothing is said of one")
     }
 
     @Test

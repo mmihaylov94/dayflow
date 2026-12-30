@@ -153,7 +153,7 @@ class BackupRestoreAcceptanceTest {
     }
 
     private val picker = BackupFilePicker(
-        requestExport = {},
+        requestExport = { _, _ -> },
         requestImport = { fileResult = BackupFileResult.ImportSource(nextResultId++, BackupFileHandle("content://test/backup.json")) },
     )
 

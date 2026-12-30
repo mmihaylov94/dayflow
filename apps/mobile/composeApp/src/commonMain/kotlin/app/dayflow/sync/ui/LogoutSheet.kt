@@ -107,7 +107,8 @@ internal class ShownLogout(
 /**
  * What the Log out question shows for the state of [accounts], or null while nobody is logging out. Nothing is removed before
  * its confirming button. [export] is the app's one export; without it, as before the planner is open, there is no such button.
- * While it runs nothing can be removed, and leaving waits for its result, too, as long as one can be expected.
+ * While it runs nothing can be removed, and leaving waits for its result, too, as long as one can be expected. Cancel export
+ * ends it at once.
  */
 internal fun logoutOf(accounts: AccountController, export: BackupExport?): ShownLogout? {
     val state = accounts.uiState
@@ -148,7 +149,8 @@ private fun question(accounts: AccountController, lines: List<String>, export: B
         lines = lines,
         // Started for an earlier question, or on the Backup page.
         export = export?.phase,
-        actions = listOf(
+        actions = listOfNotNull(
+            export?.cancel,
             cancel(leave),
             PageAction(LogoutText.CONFIRM, export?.isRunning != true, PageAction.Style.PRIMARY, accounts::confirmLogout),
         ),
@@ -190,7 +192,7 @@ private fun losing(
                 is AccountStatus.Ended -> PageAction(AccountText.SIGN_IN_AGAIN, isIdle, PageAction.Style.PRIMARY, accounts::open)
                 else -> null
             },
-            export?.let { PageAction(AccountText.EXPORT_BACKUP, it.canStart, onClick = it.onExport) },
+            export?.action(),
             PageAction(LogoutText.CONFIRM_LOSING, isIdle, PageAction.Style.DANGER, accounts::confirmLogout),
             cancel(leave),
         ),

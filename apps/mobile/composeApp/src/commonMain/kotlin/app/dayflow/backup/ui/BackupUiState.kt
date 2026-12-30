@@ -22,11 +22,11 @@ sealed interface BackupPhase {
     data class ExportSaved(val counts: BackupCounts) : BackupPhase
 
     /**
-     * The export failed for [reason]; nothing on the device changed. "Try again" opens the save picker again, except
+     * The export ended without a backup for [reason]; nothing on the device changed. "Try again" opens the save picker again, except
      * for [ExportFailure.TooLarge] and [ExportFailure.Unrestorable], where retrying cannot help (see [canRetry]).
      */
     data class ExportFailed(val reason: ExportFailure) : BackupPhase {
-        val canRetry: Boolean get() = reason == ExportFailure.WriteFailed || reason == ExportFailure.ReadFailed
+        val canRetry: Boolean get() = reason != ExportFailure.TooLarge && reason !is ExportFailure.Unrestorable
     }
 
     /** Reading and checking the picked file; nothing is written. */

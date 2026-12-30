@@ -3,6 +3,7 @@ package app.dayflow.backup
 import app.dayflow.reminder.NotificationAccess
 import app.dayflow.testing.TestClock
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -11,6 +12,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -44,7 +46,9 @@ class BackupControllerTest {
         var failWrite = false
         var failRead = false
         var corruptOnWrite = false
+        var writeGate: CompletableDeferred<Unit>? = null
         override suspend fun write(handle: BackupFileHandle, bytes: ByteArray) {
+            writeGate?.await()
             if (failWrite) throw BackupIoException(BackupIoFailure.Failed, "denied")
             files[handle.value] = if (corruptOnWrite) bytes + "old tail".encodeToByteArray() else bytes
         }
@@ -127,6 +131,32 @@ class BackupControllerTest {
         io.failWrite = false
         io.corruptOnWrite = true
         assertEquals(ExportOutcome.Failed(ExportFailure.WriteFailed), controller().export(target))
+    }
+
+    /** F001-4, point 8: a file that was saved is the user's, whatever happens to a later export. */
+    @Test
+    fun anEarlierExportStaysAsItIsWhenALaterOneFailsOrIsCancelled() = runTest {
+        val backup = controller()
+        assertIs<ExportOutcome.Exported>(backup.export(target))
+        val saved = io.files.getValue(target.value).copyOf()
+        store.data = emptySnapshot.copy(tasks = listOf(task("later")))
+        val other = BackupFileHandle("content://docs/later.json")
+
+        io.failWrite = true
+        assertEquals(ExportOutcome.Failed(ExportFailure.WriteFailed), backup.export(other))
+        io.failWrite = false
+        io.failRead = true
+        assertIs<ExportOutcome.Failed>(backup.export(other))
+        io.failRead = false
+        assertContentEquals(saved, io.files.getValue(target.value))
+
+        io.writeGate = CompletableDeferred()
+        val stalled = launch { backup.export(other) }
+        runCurrent()
+        assertTrue(stalled.isActive, "it waits for its destination")
+        stalled.cancelAndJoin()
+        assertContentEquals(saved, io.files.getValue(target.value))
+        assertIs<BackupDecodeResult.Decoded>(BackupCodec.decode(io.files.getValue(target.value), FakeDigest))
     }
 
     @Test

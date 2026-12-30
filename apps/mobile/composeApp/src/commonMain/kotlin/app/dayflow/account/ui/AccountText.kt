@@ -106,6 +106,7 @@ internal object AccountText {
     const val NOT_SAVED = "Unsaved task draft"
     const val SYNC_NOW = "Sync now"
     const val EXPORT_BACKUP = "Export backup"
+    const val CANCEL_EXPORT = "Cancel export"
     const val DELETE_WITH_GOOGLE_BODY = "Choose the Google account you use with Dayflow. " +
         "Your account is deleted as soon as Google confirms it."
     const val USE_PASSWORD = "Use your password"
@@ -193,6 +194,7 @@ internal object AccountText {
     fun export(phase: BackupPhase): String? = when (phase) {
         BackupPhase.Exporting -> BackupText.EXPORTING
         is BackupPhase.ExportSaved -> "${BackupText.EXPORT_SAVED}. ${BackupText.exportCounts(phase.counts)}"
+        BackupPhase.ExportFailed(ExportFailure.Cancelled) -> "Export cancelled. ${BackupText.MAY_BE_INCOMPLETE}"
         is BackupPhase.ExportFailed -> "${BackupText.EXPORT_FAILED_TITLE}. ${BackupText.exportFailedBody(phase.reason)}"
         else -> null
     }

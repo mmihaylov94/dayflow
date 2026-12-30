@@ -51,18 +51,33 @@ internal sealed interface PageBlock {
     ) : PageBlock
 }
 
-/** The app's one export, as the account pages offer it. [phase] says how it went; [onExport] opens the system's save screen. */
-internal class BackupExport(val phase: BackupPhase, val canStart: Boolean, isSlow: Boolean = false, val onExport: () -> Unit) {
+/**
+ * The app's one export, as the account pages offer it. [phase] says how it went; [onExport] opens the system's save screen,
+ * and [onCancel] ends a running export at once.
+ */
+internal class BackupExport(
+    val phase: BackupPhase,
+    private val canStart: Boolean,
+    isSlow: Boolean = false,
+    private val onCancel: (() -> Unit)? = null,
+    private val onExport: () -> Unit,
+) {
     /** It still reads the data that would be removed. */
     val isRunning: Boolean = phase == BackupPhase.Exporting
 
     /** Its result comes before anything else, also before leaving. One that may never end holds nobody. */
     val mustWait: Boolean = isRunning && !isSlow
+
+    /** The button that ends the running export; null without one. */
+    val cancel: PageAction? = onCancel?.takeIf { isRunning }?.let { PageAction(AccountText.CANCEL_EXPORT, onClick = it) }
+
+    /** The one button of the export: its start, or its end while it runs. */
+    fun action(isFree: Boolean = true): PageAction = cancel ?: PageAction(AccountText.EXPORT_BACKUP, isFree && canStart, onClick = onExport)
 }
 
 /** The export of [backup], also one that was started and left elsewhere. */
 internal fun exportOf(backup: BackupViewModel) = backup.exportRun.let { run ->
-    BackupExport(run.phase, backup.uiState.canStart && run.phase != BackupPhase.Exporting, run.isSlow, backup::export)
+    BackupExport(run.phase, backup.uiState.canStart && run.phase != BackupPhase.Exporting, run.isSlow, backup::cancelExport, backup::export)
 }
 
 /** How the pages write the time of a deletion, on the device's clock. */
@@ -187,7 +202,7 @@ internal class AccountPageModel(
                 } else {
                     null
                 },
-                export?.let { PageAction(AccountText.EXPORT_BACKUP, isFree && it.canStart, onClick = it.onExport) },
+                export?.action(isFree),
             ),
             export = export?.phase,
         )

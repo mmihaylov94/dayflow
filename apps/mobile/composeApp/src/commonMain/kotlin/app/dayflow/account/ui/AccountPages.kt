@@ -84,6 +84,7 @@ import app.dayflow.account.AccountPage
 import app.dayflow.account.AccountProgress
 import app.dayflow.account.AccountStatus
 import app.dayflow.account.WaitingChanges
+import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.ui.BackupPhase
 import app.dayflow.backup.ui.StatusSurface
 import app.dayflow.planner.CompactTopBar
@@ -376,7 +377,8 @@ internal fun ExportNote(phase: BackupPhase) {
                 withFrameNanos { }
                 runCatching { focus.requestFocus() }
             }
-            AccountNote(text, isError = true, modifier = Modifier.focusRequester(focus).focusable())
+            val isCancelled = phase == BackupPhase.ExportFailed(ExportFailure.Cancelled)
+            AccountNote(text, isError = !isCancelled, modifier = Modifier.focusRequester(focus).focusable())
         }
     }
 }

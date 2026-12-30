@@ -8,14 +8,18 @@ import androidx.lifecycle.viewModelScope
 import app.dayflow.backup.BackupActions
 import app.dayflow.backup.BackupFileHandle
 import app.dayflow.backup.BackupFileResult
+import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.ExportOutcome
 import app.dayflow.backup.LoadOutcome
 import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.backup.RestoreOutcome
 import app.dayflow.backup.RestoreState
 import app.dayflow.backup.backupFileName
+import app.dayflow.data.keepsDataSince
 import app.dayflow.reminder.NotificationAccess
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -36,6 +40,9 @@ data class ExportRun(val phase: BackupPhase = BackupPhase.Idle, val isSlow: Bool
 /** How long the account's questions wait for a running export before they can be left without its result. */
 internal val EXPORT_PATIENCE = 10.seconds
 
+/** How long an export may take in an app with accounts, whose logout waits for it: far more than any file of a backup's size needs. */
+internal val EXPORT_LIMIT = 2.minutes
+
 /**
  * The Backup and restore screen's state machine (v2 section 5) on [BackupActions]. Export and restore each start with a
  * one-shot picker request ([BackupUiState.pickerRequest]) and continue when the host delivers the matching
@@ -46,6 +53,10 @@ internal val EXPORT_PATIENCE = 10.seconds
  * "Try again" lives here. Done, Back on the result and Cancel on a failure acknowledge the result through
  * [acknowledgeRestore] (the app wires the planner's `onRestoreFinished`, which acknowledges, shows Weekly and reopens the
  * restored draft); Try again acknowledges directly and restores again.
+ *
+ * An export ends with its result, with [cancelExport], or after [exportLimit]; null: there is no limit. A document provider
+ * that hangs does not notice a cancellation, so nothing waits for it, and what it still answers belongs to an export that is
+ * over ([ExportJob]) and changes nothing. No file is ever deleted.
  */
 class BackupViewModel(
     private val actions: BackupActions,
@@ -53,6 +64,7 @@ class BackupViewModel(
     private val timeZone: () -> TimeZone,
     private val coordinator: RestoreCoordinator,
     private val acknowledgeRestore: (Long) -> Unit = { coordinator.acknowledge(it) },
+    private val exportLimit: Duration? = null,
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(coroutineScope) {
 
@@ -66,7 +78,15 @@ class BackupViewModel(
     var exportRun: ExportRun by mutableStateOf(ExportRun())
         private set
 
-    private var runningExports = 0
+    /** One export, from the chosen file to its result. Its identity is what a result is matched by. */
+    private class ExportJob {
+        var jobs: List<Job> = emptyList()
+    }
+
+    private val runningExports = mutableSetOf<ExportJob>()
+
+    /** The one the Backup page shows. */
+    private var shownExport: ExportJob? = null
     private var lastRequestId = 0L
     private val handledResults = mutableSetOf<Long>()
 
@@ -76,8 +96,27 @@ class BackupViewModel(
     /** The confirmed backup, kept for "Try again" while this ViewModel lives. */
     private var confirmed: LoadOutcome.Loaded? = null
 
+    /** The data that the exports here are about. */
+    private var dataEpoch = coordinator.dataEpoch.value
+
     init {
         viewModelScope.launch { coordinator.state.collect(::show) }
+        viewModelScope.launch { coordinator.dataEpoch.collect(::follow) }
+    }
+
+    /**
+     * After a logout or a deletion this object lives on for the next account, which must neither hear of an export of the last
+     * one, over or not, nor save into a file chosen for it. A reset or repair of the same account changes nothing here, and
+     * neither does a restore: the same person may still wait for a backup of what was there before.
+     */
+    private fun follow(epoch: Long) {
+        val isSameUser = coordinator.dataEpoch.keepsDataSince(dataEpoch) || coordinator.state.value != RestoreState.Idle
+        val hasChanged = epoch != dataEpoch
+        dataEpoch = epoch
+        if (!hasChanged || isSameUser) return
+        cancelExport()
+        forgetExport()
+        reset()
     }
 
     /** The screen was shown: it reflects the coordinator again (its collector normally already did). */
@@ -137,6 +176,8 @@ class BackupViewModel(
             is BackupFileResult.ImportSource -> BackupPickerKind.Import
         }
         if (uiState.awaiting != kind) return
+        // The picker of a request that was given up answers late. Only the last request can be awaited.
+        if (result is BackupFileResult.ExportTarget && result.requestId != null && result.requestId != lastRequestId) return
         val handle = when (result) {
             is BackupFileResult.ExportTarget -> result.handle
             is BackupFileResult.ImportSource -> result.handle
@@ -154,29 +195,55 @@ class BackupViewModel(
     }
 
     private fun runExport(handle: BackupFileHandle) {
+        val export = ExportJob()
         uiState = uiState.copy(phase = BackupPhase.Exporting)
         exportRun = ExportRun(BackupPhase.Exporting)
-        runningExports++
+        runningExports += export
+        shownExport = export
         workJob?.cancel()
-        workJob = viewModelScope.launch {
-            val patience = launch {
-                delay(EXPORT_PATIENCE)
-                exportRun = exportRun.copy(isSlow = true)
-            }
+        val work = viewModelScope.launch {
             val phase = when (val outcome = actions.export(handle)) {
                 is ExportOutcome.Exported -> BackupPhase.ExportSaved(outcome.summary.counts)
                 is ExportOutcome.Failed -> BackupPhase.ExportFailed(outcome.reason)
             }
-            patience.cancel()
-            // An earlier one that was left on the Backup page may still run.
-            if (--runningExports == 0) exportRun = ExportRun(phase)
+            end(export, phase)
+        }
+        workJob = work
+        val watch = viewModelScope.launch {
+            delay(EXPORT_PATIENCE)
+            exportRun = exportRun.copy(isSlow = true)
+            delay((exportLimit ?: return@launch) - EXPORT_PATIENCE)
+            end(export, BackupPhase.ExportFailed(ExportFailure.TimedOut))
+        }
+        export.jobs = listOf(work, watch)
+        // It may be over already, on a dispatcher that runs it at once.
+        if (export !in runningExports) watch.cancel()
+    }
+
+    /** The first word about [export] counts, and stops whatever of it still goes on. */
+    private fun end(export: ExportJob, phase: BackupPhase) {
+        if (!runningExports.remove(export)) return
+        // An earlier one that was left on the Backup page may still run.
+        if (runningExports.isEmpty()) exportRun = ExportRun(phase)
+        if (shownExport == export) {
+            shownExport = null
             if (uiState.phase == BackupPhase.Exporting) uiState = uiState.copy(phase = phase)
         }
+        export.jobs.forEach { it.cancel() }
+    }
+
+    /**
+     * Ends every running export at once, for a user who wants to go on without one. One that has not reached its file never
+     * does. A file that a provider is just opening or writing may still get its backup, because stopping in the middle would
+     * leave it empty.
+     */
+    fun cancelExport() {
+        for (export in runningExports.toList()) end(export, BackupPhase.ExportFailed(ExportFailure.Cancelled))
     }
 
     /** The result in [exportRun] was seen. A running export stays. */
     fun forgetExport() {
-        if (runningExports == 0) exportRun = ExportRun()
+        if (runningExports.isEmpty()) exportRun = ExportRun()
     }
 
     private fun runLoad(handle: BackupFileHandle) {
@@ -297,6 +364,7 @@ class BackupViewModel(
         // An export is not cancelled mid-write (that could leave a partial file); only its result is dropped.
         if (uiState.phase != BackupPhase.Exporting) workJob?.cancel()
         workJob = null
+        shownExport = null
         confirmed = null
         uiState = BackupUiState()
     }
