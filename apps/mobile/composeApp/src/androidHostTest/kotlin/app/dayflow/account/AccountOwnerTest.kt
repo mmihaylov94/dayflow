@@ -99,7 +99,7 @@ class AccountOwnerTest {
             passes()
             val before = accountFile.readText()
             signIn(accounts, ACCOUNT_B)
-            assertRefused(accounts, ACCOUNT_B, AccountNotice.REFUSED, AccountStatus.Ended(EMAIL))
+            assertRefused(accounts, ACCOUNT_B, AccountNotice.REFUSED_NEW_ACCOUNT, AccountStatus.Ended(EMAIL))
             assertEquals(before, accountFile.readText())
         }
         assertEquals(ACCOUNT_A, assertIs<StoredCredential.Ended>(store().load()).accountId)
@@ -128,7 +128,7 @@ class AccountOwnerTest {
         val accounts = restart()
         assertEquals(UNREADABLE, accounts.uiState.status)
         signIn(accounts, ACCOUNT_B)
-        assertRefused(accounts, ACCOUNT_B, AccountNotice.REFUSED, AccountStatus.Ended(EMAIL))
+        assertRefused(accounts, ACCOUNT_B, AccountNotice.REFUSED_NEW_ACCOUNT, AccountStatus.Ended(EMAIL))
         assertStored(ACCOUNT_A)
     }
 
@@ -161,7 +161,7 @@ class AccountOwnerTest {
         accountFile.writeText("{")
 
         signIn(accounts, ACCOUNT_B)
-        assertRefused(accounts, ACCOUNT_B, AccountNotice.REFUSED, AccountStatus.Ended(EMAIL))
+        assertRefused(accounts, ACCOUNT_B, AccountNotice.REFUSED_NEW_ACCOUNT, AccountStatus.Ended(EMAIL))
         assertEquals("{", accountFile.readText())
 
         signIn(accounts, ACCOUNT_A)
@@ -177,7 +177,7 @@ class AccountOwnerTest {
         val accounts = restart()
         assertEquals(AccountStatus.Ended(EMAIL), accounts.uiState.status)
         signIn(accounts, ACCOUNT_B)
-        assertRefused(accounts, ACCOUNT_B, AccountNotice.REFUSED, AccountStatus.Ended(EMAIL))
+        assertRefused(accounts, ACCOUNT_B, AccountNotice.REFUSED_NEW_ACCOUNT, AccountStatus.Ended(EMAIL))
         assertEquals("{", accountFile.readText())
 
         signIn(accounts, ACCOUNT_A)

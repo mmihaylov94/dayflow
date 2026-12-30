@@ -110,22 +110,34 @@ Two explicit modes run one suite, `defineDatabaseSuite` in `test/integration/sui
 - **Codes.** The latest code per address is in `.dayflow/live/codes.json` (git-ignored, deleted at the end; a killed run leaves it until the next live run). The log on stdout is the normal access log, without codes, tokens, passwords or connection details.
 - **Stopping.** Ctrl+C, or create `.dayflow/live/stop`, or wait for the limit: 14 minutes from the start, less with `--minutes`. Wait for "Cleanup finished". If cleanup takes more than 50 s after the limit, the process ends and the next integration or live run drops the schema, as after a crash. In an unattended shell use the stop file; killing the process skips the cleanup.
 
-Control routes (JSON; errors are `{"error": "..."}`). Send POST bodies as `application/json`. `installationId` and `purpose` (`verification`, `reset`, `deletion`) are optional; without them the action covers every session or code of the address. A request that changes nothing is 404.
+Control routes (JSON; errors are `{"error": "..."}`). Send POST bodies as `application/json`. `installationId` and `purpose` (`verification`, `reset`, `deletion`) are optional; without them the action covers every session or code of the address. A request that changes nothing is 404, except the two jobs, which answer with zero counts.
 
 | Route | Body or query | Effect |
 | --- | --- | --- |
-| `GET /status` | | Seconds left and the personas. |
+| `GET /status` | | Seconds left, the clock (`offsetSeconds`, `now`), the `pending` failures and dropped responses, and the personas. |
 | `GET /codes/latest` | `?email=` | The latest message: `purpose`, `code` (null for a lock notice), `sentAt`. |
 | `POST /google/token` | `persona`, `nonce` | An ID token for a nonce from `POST /v1/auth/google/nonce`. |
 | `POST /sessions/expire` | `email`, `installationId` | Sets the session's expiry into the past (401 `session_revoked`). |
 | `POST /sessions/revoke` | `email`, `installationId` | Deletes the session (401 `session_revoked`). |
 | `POST /deletion/schedule` | `email` | Starts the 30-day deletion (401 `account_deleted`; the next sign-in is 202 with a cancellation token). |
 | `POST /codes/age` | `email`, `purpose` | Makes the current code expired (400 `invalid_code`). |
+| `GET /account` | `?email=` | `accountId`, `lastRevision`, `dataGeneration` and, per entity (wire name), the counts of `rows` and `tombstones`. No content. Also for an account that waits for its purge. |
+| `POST /clock/advance` | `days` (up to 3650), `hours`, `minutes`, `seconds` (up to 100000 each), `expire` | Moves the application's clock forward by the sum. Answers the clock and how many sessions and codes were `kept` (see below). |
+| `POST /purge/run` | `{}` | Runs the account purge once, for every account past its purge time: `{"purged": n}`. |
+| `POST /retention/run` | `{}` | Runs the sync retention once, for every account: `accounts`, `tombstones`, `processedOps`, `skipped`. |
+| `POST /generation/raise` | `email` | Raises the data generation as a committed account replace with unchanged content does: one new revision without rows, older push records removed, older cursors refused. Every device gets 409 `resetRequired`. Answers `dataGeneration` and `lastRevision`. |
+| `POST /sync/drop-response` | `email`, `installationId` | Closes the connection instead of answering the next push of the account, or of that device, that the server answers with 200, so after its commit. Other answers pass and leave it armed. Arm it after the device has signed in. |
+| `POST /sync/fail` | `count` (0 to 1000), `answer` (`busy`, `timeout`, `upgrade_required`), `retryAfterSeconds` | Answers the next `count` sync requests of any device with 503 `sync_busy` and that reason, or 426, before they reach the application. A new request replaces the pending one; `count` 0 cancels it. |
+
+- **Clock.** It only moves forward, and a new run starts at the real time. By default live sessions and mail codes keep their remaining lifetime, so a step of 181 days for the retention does not sign the devices out. With `"expire": true` they age with the clock: idle sessions end after 60 days and codes after 10 minutes. Everything else always ages: purge times, tombstones, push records, migration uploads (7 days), Google nonces and cancellation tokens (5 minutes; request them after the step) and the rate limits, so a step of a day also frees a persona's code limit. The run's own time limit, `sentAt`, the log and the device's clock stay on real time. The jobs do not run by themselves: advance the clock, then run the job.
+- **Failures.** They apply to `/v1/sync` only, not to the migration routes. `timeout` answers pushes only, as the server does; a pull or snapshot passes and is not counted. Without `retryAfterSeconds` the `Retry-After` header is missing, which the real server never does (it sends 5); it is not accepted with `upgrade_required`.
+- **Dropped response.** While one is armed the server closes every connection after its answer, because `HttpURLConnection` can repeat a request by itself when a reused connection fails, which would hide the drop. In the log the dropped push has `"statusCode":null`; a repeat of the same batch logs `"replay":true`.
 
 ```bash
 curl -s "http://127.0.0.1:3001/codes/latest?email=user1@example.invalid"
 curl -s -H "Content-Type: application/json" -d '{"persona":"user2","nonce":"<nonce>"}' http://127.0.0.1:3001/google/token
 curl -s -H "Content-Type: application/json" -d '{"email":"user1@example.invalid"}' http://127.0.0.1:3001/sessions/expire
+curl -s -H "Content-Type: application/json" -d '{"days":181}' http://127.0.0.1:3001/clock/advance
 touch .dayflow/live/stop
 ```
 

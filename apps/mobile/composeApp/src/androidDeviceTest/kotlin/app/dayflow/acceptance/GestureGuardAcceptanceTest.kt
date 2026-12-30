@@ -43,7 +43,6 @@ import app.dayflow.task.Category
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
-import app.dayflow.task.isoWeekNumber
 import app.dayflow.testing.FakePlannerPreferences
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.testChecklistItem
@@ -97,7 +96,7 @@ class GestureGuardAcceptanceTest {
 
     private fun headerName(week: WeekStart) = describeWeekHeader(week, current, ranges)
 
-    private fun rowName(week: WeekStart) = PlannerText.weekRowLabel(isoWeekNumber(week), ranges.describe(week))
+    private fun rowName(week: WeekStart) = rule.weekRowName(week)
 
     private fun selectedLine(week: WeekStart) = PlannerText.selectedWeek(ranges.describe(week))
 

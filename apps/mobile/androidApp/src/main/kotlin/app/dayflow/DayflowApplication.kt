@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.pm.PackageInfoCompat
 import app.dayflow.account.AccountController
+import app.dayflow.account.LogoutMarker
 import app.dayflow.backup.AndroidBackupFileIo
 import app.dayflow.backup.BackupAppVersion
 import app.dayflow.backup.BackupController
@@ -32,6 +33,8 @@ import app.dayflow.reminder.SharedPreferencesRestoreJournal
 import app.dayflow.reminder.openTaskUri
 import app.dayflow.reminder.reconcileSafely
 import app.dayflow.reminder.runReminderChecks
+import app.dayflow.sync.SyncConnection
+import app.dayflow.sync.conflict.ConflictResolver
 import app.dayflow.task.ReconcileReason
 import app.dayflow.task.TaskId
 import kotlinx.coroutines.CoroutineScope
@@ -92,10 +95,25 @@ class DayflowApplication : Application(), ReminderHost {
         )
     }
 
-    /** The channel's accounts (V3-14): null in everyday, whose Profile then has no account card. */
+    /** The channel's accounts (V3-14): null in everyday, whose planner then waits for nothing. First used after [onCreate]. */
     val accounts: AccountController? by lazy {
-        createAccounts(AccountsHost(this, buildChannelConfig, storage.accountBinding))
+        createAccounts(AccountsHost(this, buildChannelConfig, storage, sync))
     }
+
+    /**
+     * Set while a confirmed logout has not finished ([app.dayflow.account.AccountWipe]). Null in a channel without accounts,
+     * which has no logout and never looks for one.
+     */
+    private val logoutMarker: LogoutMarker? by lazy {
+        if (buildChannelConfig.accountsEnabled && buildChannelConfig.backendBaseUrl != null) LogoutMarker(this) else null
+    }
+
+    /** The channel's synchronization, set in [onCreate]: null in everyday, which has no engine and no work. */
+    var sync: SyncConnection? = null
+        private set
+
+    /** The choices about sync conflicts (V3-16): null where [sync] is. First used after [onCreate]. */
+    val conflicts: ConflictResolver? by lazy { createConflicts(this) { storage } }
 
     override val reminderReconciler: ReminderReconciler by lazy {
         ReminderReconciler(
@@ -108,6 +126,7 @@ class DayflowApplication : Application(), ReminderHost {
             pending = storage.pendingRestore,
             journal = SharedPreferencesRestoreJournal(this),
             notice = postRestoreNotice,
+            isPaused = { logoutMarker?.isSet == true },
         )
     }
 
@@ -130,6 +149,11 @@ class DayflowApplication : Application(), ReminderHost {
             reminderNotifications.ensureChannel()
             runReminderChecks(taskRepository.observeReminderCandidates(), reminderReconciler::reconcileSafely)
         }
+        // Before any activity starts, because dev's follows them. Everyday's returns null without opening the storage.
+        sync = createSync(this) { storage }
+        // The accounts finish a logout that an earlier process confirmed, also when no screen opens. Until then reminders
+        // pause and the credential store names no account, so nothing above can use the old data.
+        if (logoutMarker?.isSet == true) accounts.let { }
     }
 
     /** Starts a reminder check for [reason] in the background (for example on activity resume). */

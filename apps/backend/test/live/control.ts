@@ -5,9 +5,21 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 
 import { z } from 'zod';
 
+import type { RetentionRunResult } from '../../src/sync/retention.service.js';
+import type { Failure, LiveClock, PendingFaults } from './faults.js';
 import type { CapturedCode } from './lifecycle.js';
 import { listenError } from './lifecycle.js';
 import { isPersonaEmail, LOOPBACK, PERSONAS } from './settings.js';
+
+/** An account's sync state in numbers, without content; `entities` has every synced entity by its wire name. */
+export interface AccountCounts {
+  accountId: string;
+  lastRevision: number;
+  dataGeneration: number;
+  entities: Record<string, { rows: number; tombstones: number }>;
+}
+
+type ClockReport = ReturnType<LiveClock['report']>;
 
 /** What the routes do; the database behind it is not the control server's concern. Counts are changed rows. */
 export interface LiveActions {
@@ -19,6 +31,20 @@ export interface LiveActions {
   /** Returns the purge instant, or undefined when there is no account that can be scheduled. */
   scheduleDeletion(email: string): Promise<string | undefined>;
   ageCode(email: string, purpose?: CapturedCode['purpose']): Promise<number>;
+  clock(): ClockReport;
+  /** `expire` lets live sessions and codes age with the clock; `kept` counts the ones that did not. */
+  advanceClock(seconds: number, expire: boolean): Promise<ClockReport & { kept: { sessions: number; codes: number } }>;
+  pending(): PendingFaults;
+  /** Answers the next `count` sync requests with `failure`; 0 cancels. */
+  failSync(count: number, failure: Failure): void;
+  /** False when the persona has no account or the installation is not one of its devices. */
+  dropPushResponse(email: string, installationId?: string): Promise<boolean>;
+  /** Returns the number of deleted accounts. */
+  purge(): Promise<number>;
+  retention(): Promise<RetentionRunResult>;
+  /** Undefined when there is no active account. */
+  raiseGeneration(email: string): Promise<{ dataGeneration: number; lastRevision: number } | undefined>;
+  accountCounts(email: string): Promise<AccountCounts | undefined>;
 }
 
 /** The names a caller on this computer or in the emulator uses; anything else is a page trying to reach localhost. */
@@ -32,12 +58,19 @@ class ControlError extends Error {
 }
 
 const email = z.string().trim().toLowerCase().refine(isPersonaEmail);
+const duration = z.int().min(0).max(100_000).optional();
 const session = z.strictObject({ email, installationId: z.uuid().optional() });
 const bodies = {
   googleToken: z.strictObject({ persona: z.string().refine((name) => PERSONAS.has(name)), nonce: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }),
   session,
   deletion: z.strictObject({ email }),
   code: z.strictObject({ email, purpose: z.enum(['verification', 'reset', 'deletion']).optional() }),
+  clock: z.strictObject({ days: z.int().min(0).max(3650).optional(), hours: duration, minutes: duration, seconds: duration, expire: z.boolean().default(false) })
+    .transform(({ days = 0, hours = 0, minutes = 0, seconds = 0, expire }) => ({ seconds: ((days * 24 + hours) * 60 + minutes) * 60 + seconds, expire }))
+    .refine(({ seconds }) => seconds > 0, { path: ['duration'] }),
+  failure: z.strictObject({ count: z.int().min(0).max(1000), answer: z.enum(['busy', 'timeout', 'upgrade_required']), retryAfterSeconds: z.int().min(0).max(86_400).optional() })
+    .refine(({ answer, retryAfterSeconds }) => answer !== 'upgrade_required' || retryAfterSeconds === undefined, { path: ['retryAfterSeconds'] }),
+  nothing: z.strictObject({}),
 };
 
 /** Names the invalid fields only, never their values. */
@@ -45,7 +78,8 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
   if (result.success) return result.data;
   const fields = [...new Set(result.error.issues.map((issue) => String(issue.path[0] ?? 'body')))];
-  throw new ControlError(400, `Invalid or unknown: ${fields.join(', ')}. Only the personas listed by GET /status are accepted.`);
+  const hint = fields.some((field) => field === 'email' || field === 'persona') ? ' Only the personas listed by GET /status are accepted.' : '';
+  throw new ControlError(400, `Invalid or unknown: ${fields.join(', ')}.${hint}`);
 }
 
 async function readJson(request: IncomingMessage): Promise<unknown> {
@@ -75,7 +109,7 @@ async function route(request: IncomingMessage, actions: LiveActions): Promise<ob
   const url = new URL(request.url ?? '/', `http://${LOOPBACK}`);
   switch (`${request.method} ${url.pathname}`) {
     case 'GET /status':
-      return { secondsLeft: actions.secondsLeft(), personas: Object.fromEntries(PERSONAS) };
+      return { secondsLeft: actions.secondsLeft(), clock: actions.clock(), pending: actions.pending(), personas: Object.fromEntries(PERSONAS) };
     case 'GET /codes/latest': {
       const latest = actions.latestCode(parse(bodies.deletion, { email: url.searchParams.get('email') }).email);
       if (!latest) throw new ControlError(404, 'No message was sent to this address.');
@@ -101,6 +135,37 @@ async function route(request: IncomingMessage, actions: LiveActions): Promise<ob
     case 'POST /codes/age': {
       const input = parse(bodies.code, await readJson(request));
       return changed(await actions.ageCode(input.email, input.purpose));
+    }
+    case 'GET /account': {
+      const counts = await actions.accountCounts(parse(bodies.deletion, { email: url.searchParams.get('email') }).email);
+      if (!counts) throw new ControlError(404, 'No account has this address.');
+      return counts;
+    }
+    case 'POST /clock/advance': {
+      const { seconds, expire } = parse(bodies.clock, await readJson(request));
+      return actions.advanceClock(seconds, expire);
+    }
+    // The two jobs run whether or not they find work, so zero is an answer here, not a 404.
+    case 'POST /purge/run':
+      parse(bodies.nothing, await readJson(request));
+      return { purged: await actions.purge() };
+    case 'POST /retention/run':
+      parse(bodies.nothing, await readJson(request));
+      return actions.retention();
+    case 'POST /generation/raise': {
+      const raised = await actions.raiseGeneration(parse(bodies.deletion, await readJson(request)).email);
+      if (!raised) throw new ControlError(404, 'No active account has this address.');
+      return raised;
+    }
+    case 'POST /sync/drop-response': {
+      const input = parse(bodies.session, await readJson(request));
+      if (!await actions.dropPushResponse(input.email, input.installationId)) throw new ControlError(404, 'No account or device matched, so nothing changed.');
+      return actions.pending();
+    }
+    case 'POST /sync/fail': {
+      const { count, ...failure } = parse(bodies.failure, await readJson(request));
+      actions.failSync(count, failure);
+      return actions.pending();
     }
     default:
       throw new ControlError(404, 'Unknown control route. See "Live backend" in AGENTS.md.');

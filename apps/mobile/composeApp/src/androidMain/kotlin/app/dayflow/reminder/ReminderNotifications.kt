@@ -79,6 +79,9 @@ class ReminderNotifications(
 
     fun cancel(taskId: TaskId) = notificationManager.cancel(taskId.value, NOTIFICATION_ID)
 
+    /** This app shows nothing but reminders. */
+    fun cancelAll() = notificationManager.cancelAll()
+
     /** Tasks whose reminder notification is showing. */
     fun showingTaskIds(): Set<TaskId> =
         notificationManager.activeNotifications

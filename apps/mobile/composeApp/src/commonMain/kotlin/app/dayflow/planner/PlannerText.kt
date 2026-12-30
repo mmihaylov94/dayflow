@@ -419,8 +419,12 @@ object PlannerText {
     /** The week picker's selected-week line, for example "Selected week: Dec 7–13, 2026". */
     fun selectedWeek(range: String): String = "Selected week: $range"
 
-    /** A week picker row's accessible name, for example "Week 53, 28 December 2026 to 3 January 2027". */
-    fun weekRowLabel(weekNumber: Int, spokenRange: String): String = "Week $weekNumber, $spokenRange"
+    /**
+     * A week picker row's accessible name, for example "Week 53, 28 December 2026 to 3 January 2027". The week that holds
+     * today passes its full date as [today], which adds ", today is Wednesday 30 December 2026".
+     */
+    fun weekRowLabel(weekNumber: Int, spokenRange: String, today: String? = null): String =
+        "Week $weekNumber, $spokenRange" + if (today != null) ", today is $today" else ""
 
     /** A subtask row's accessible name: "Subtask 2" (1-based, rows in order). */
     fun subtaskLabel(number: Int): String = "Subtask $number"

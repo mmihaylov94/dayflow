@@ -362,7 +362,7 @@ class CategoryRepositoryTest {
             app.dayflow.backup.BackupCodec.decode(bytes, app.dayflow.backup.Sha256BackupDigest),
         )
         assertIs<app.dayflow.backup.BackupValidation.Valid>(app.dayflow.backup.validateBackup(decoded.snapshot))
-        val restoredDatabase = databases.open(databases.newName())
+        val restoredDatabase = databases.open(databases.newName()).also { it.disableCapture() }
         RoomBackupStore(restoredDatabase).replaceAll(decoded.snapshot, 1L)
         val restored = CategoryRepository(restoredDatabase, clock).observeCategories().first().associateBy { it.id }
         assertEquals(Triple("Cooking", "soup_kitchen", "mocha"), restored.getValue(cooking).let { Triple(it.name, it.iconKey, it.colorKey) })

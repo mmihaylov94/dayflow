@@ -51,8 +51,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
-import kotlin.coroutines.EmptyCoroutineContext
-import app.dayflow.data.DataEpoch
+import app.dayflow.data.keepsDataSince
+import app.dayflow.data.launchWrite
+import app.dayflow.data.repeatingOnReset
 import kotlinx.datetime.TimeZone
 
 /**
@@ -92,17 +93,21 @@ class ListsViewModel(
     /** The data epoch this state belongs to (v2 section 5, D-147); write launches are tagged with it ([launchWrite]). */
     private var viewEpoch: Long = dataEpoch?.value ?: 0L
 
-    /** A leaf write tagged with [viewEpoch]: once a restore committed, a write started before it writes nothing. */
+    /**
+     * A leaf write tagged with [viewEpoch]: once a restore committed, a write started before it writes nothing. After a reset or
+     * repair of the same account, [repeatingOnReset] around each storage call repeats it.
+     */
     private fun launchWrite(block: suspend CoroutineScope.() -> Unit): Job =
-        viewModelScope.launch(if (dataEpoch != null) DataEpoch(viewEpoch) else EmptyCoroutineContext, block = block)
+        viewModelScope.launchWrite(dataEpoch, viewEpoch, block)
 
-    /** A restore committed: the open list, its dialogs, the schedule flow and the import selection are reset (they pointed at the old data), then the new epoch is adopted. */
+    /** A restore committed, or other data came in another way: the open list, its dialogs, the schedule flow and the import selection are reset (they pointed at the old data), then the new epoch is adopted. */
     private fun observeDataEpoch() {
         val epochs = dataEpoch ?: return
         viewModelScope.launch {
             epochs.collect {
                 if (it > viewEpoch) {
-                    resetForReplacedData()
+                    // The same account's data came again: what is open and typed here stays, and the observations refresh it.
+                    if (!epochs.keepsDataSince(viewEpoch)) resetForReplacedData()
                     viewEpoch = it
                 }
             }
@@ -243,7 +248,7 @@ class ListsViewModel(
         uiState = uiState.copy(newList = dialog.copy(isSaving = true, problem = null))
         launchWrite {
             val result = try {
-                lists.createList(dialog.name, dialog.kind)
+                dataEpoch.repeatingOnReset { lists.createList(dialog.name, dialog.kind) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -317,7 +322,9 @@ class ListsViewModel(
         uiState = uiState.copy(rename = dialog.copy(isSaving = true, problem = null))
         launchWrite {
             val result: ListResult = try {
-                lists.renameList(dialog.listId, dialog.name, EditContext(dialog.baseline, dialog.conflict?.resolutions.orEmpty()))
+                dataEpoch.repeatingOnReset {
+                    lists.renameList(dialog.listId, dialog.name, EditContext(dialog.baseline, dialog.conflict?.resolutions.orEmpty()))
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -467,7 +474,9 @@ class ListsViewModel(
         uiState = uiState.copy(itemEdit = dialog.copy(isSaving = true, problem = null))
         launchWrite {
             val result: ItemResult = try {
-                lists.editItem(dialog.itemId, dialog.title, EditContext(dialog.baseline, dialog.conflict?.resolutions.orEmpty()))
+                dataEpoch.repeatingOnReset {
+                    lists.editItem(dialog.itemId, dialog.title, EditContext(dialog.baseline, dialog.conflict?.resolutions.orEmpty()))
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -642,10 +651,10 @@ class ListsViewModel(
             try {
                 when (write) {
                     is ListWrite.SetChecked ->
-                        onItemResult(lists.setItemChecked(write.itemId, write.checked, write.choice), write)
-                    is ListWrite.MoveItem -> lists.moveItem(write.itemId, write.toIndex)
-                    is ListWrite.DeleteItem -> lists.deleteItem(write.itemId)
-                    is ListWrite.DeleteList -> lists.deleteList(write.listId)
+                        onItemResult(dataEpoch.repeatingOnReset { lists.setItemChecked(write.itemId, write.checked, write.choice) }, write)
+                    is ListWrite.MoveItem -> dataEpoch.repeatingOnReset { lists.moveItem(write.itemId, write.toIndex) }
+                    is ListWrite.DeleteItem -> dataEpoch.repeatingOnReset { lists.deleteItem(write.itemId) }
+                    is ListWrite.DeleteList -> dataEpoch.repeatingOnReset { lists.deleteList(write.listId) }
                     is ListWrite.AddItem, is ListWrite.Import, is ListWrite.Schedule -> Unit
                 }
             } catch (e: CancellationException) {
@@ -684,7 +693,7 @@ class ListsViewModel(
         launchWrite {
             var problem: EntryProblem? = null
             try {
-                when (val result = lists.addItem(listId, title)) {
+                when (val result = dataEpoch.repeatingOnReset { lists.addItem(listId, title) }) {
                     is ItemAdded -> if (uiState.screen == ListsScreen.Detail(listId)) {
                         clearEntryText(title)
                     }
@@ -730,7 +739,7 @@ class ListsViewModel(
         launchWrite {
             var rejected = false
             val result: ScheduleResult? = try {
-                lists.scheduleItem(write.itemId, write.category, write.week)
+                dataEpoch.repeatingOnReset { lists.scheduleItem(write.itemId, write.category, write.week) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IllegalArgumentException) {
@@ -772,7 +781,7 @@ class ListsViewModel(
         launchWrite {
             var rejected = false
             val result: ImportResult? = try {
-                lists.addFromTasks(write.listId, write.taskIds)
+                dataEpoch.repeatingOnReset { lists.addFromTasks(write.listId, write.taskIds) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IllegalArgumentException) {

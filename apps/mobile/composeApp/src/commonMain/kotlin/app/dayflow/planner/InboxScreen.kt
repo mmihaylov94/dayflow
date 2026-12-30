@@ -98,6 +98,7 @@ fun InboxScreen(
     onOpenSearch: () -> Unit = {},
     onToggleShowCompleted: () -> Unit = {},
     onHiddenCompletionAnnounced: (Long) -> Unit = {},
+    banner: (@Composable () -> Unit)? = null,
 ) {
     val weekdayNames = rememberWeekdayNames()
     // Backlog rows offer the task menu too (unfinished and Completed, AC-TA1); they keep Schedule and gain no swipe.
@@ -126,12 +127,15 @@ fun InboxScreen(
             TaskListState.Failed -> FailedBody(PlannerText.INBOX_LOAD_FAILED, onRetry)
             is TaskListState.Loaded -> {
                 val rows = inboxRows(inbox.tasks, state.isInboxCompletedExpanded, state.showCompleted)
+                // A banner that appears while the list is at its top shows there, not above it.
+                if (banner != null) KeepAtTopEffect(BANNER_KEY, listState)
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(top = 8.dp, bottom = InboxBottomPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    bannerItem(ListMaxContentWidth, banner)
                     itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
                         Column(Modifier.widthIn(max = ListMaxContentWidth).fillMaxWidth()) {
                             when (row) {

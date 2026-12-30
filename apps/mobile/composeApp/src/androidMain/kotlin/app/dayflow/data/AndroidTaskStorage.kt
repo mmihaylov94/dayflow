@@ -4,9 +4,32 @@ import android.content.Context
 import androidx.room.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import app.dayflow.account.AccountBindingStore
+import app.dayflow.account.AccountSync
+import app.dayflow.account.CredentialStore
+import app.dayflow.account.StoredCredential
+import app.dayflow.account.StoredSession
 import app.dayflow.backup.BackupStore
 import app.dayflow.backup.PendingRestoreMarker
+import app.dayflow.sync.RoomSyncEngine
+import app.dayflow.sync.SessionSource
+import app.dayflow.sync.SyncEngine
+import app.dayflow.sync.SyncScheduler
+import app.dayflow.sync.SyncSession
+import app.dayflow.sync.SyncSurroundings
+import app.dayflow.sync.bootstrap.BindingStep
+import app.dayflow.sync.bootstrap.RoomAccountSync
+import app.dayflow.sync.bootstrap.RoomBindingCoordinator
+import app.dayflow.sync.conflict.ConflictResolver
+import app.dayflow.sync.conflict.PlannerRepositories
+import app.dayflow.sync.conflict.RoomConflictResolver
+import app.dayflow.sync.syncParts
+import app.dayflow.sync.wire.KtorSyncApi
+import io.ktor.client.engine.HttpClientEngine
 import kotlin.time.Clock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 
 /** The database file name inside the app-private `databases/` directory. */
 internal const val DAYFLOW_DATABASE_NAME = "dayflow.db"
@@ -59,6 +82,8 @@ class DayflowStorage internal constructor(
     val dataEpoch: DataEpochCounter,
     /** Used by the account client of the dev channel only. */
     val accountBinding: AccountBindingStore,
+    /** For [createSyncEngine] and [createAccountSync] only. */
+    internal val database: DayflowDatabase,
 )
 
 /**
@@ -81,5 +106,72 @@ fun createDayflowStorage(context: Context, clock: Clock = Clock.System): Dayflow
         pendingRestore = backup,
         dataEpoch = epoch,
         accountBinding = RoomAccountBinding(database, epoch),
+        database = database,
     )
 }
+
+/**
+ * The sync engine on [storage]'s database, for the dev channel only; everyday calls nothing of it. Call it once per process.
+ * [engine] and [baseUrl] reach the server and [credentials] holds the session. [scope] is the application's, because runs
+ * live in it. [reconcileReminders] and [onFailure] are as in [SyncSurroundings].
+ */
+fun createSyncEngine(
+    storage: DayflowStorage,
+    engine: HttpClientEngine,
+    baseUrl: String,
+    credentials: CredentialStore,
+    scheduler: SyncScheduler,
+    appVersion: Long,
+    scope: CoroutineScope,
+    reconcileReminders: suspend () -> Unit,
+    onFailure: (type: String) -> Unit,
+    clock: Clock = Clock.System,
+): SyncEngine {
+    // Without a session no installation ID is asked for, because asking creates one and the account client does that.
+    val sessions = SessionSource { credentials.activeSession()?.let { credentials.syncSession(it) } }
+    val coordinator = bindingCoordinator(storage, credentials)
+    return RoomSyncEngine(
+        database = storage.database,
+        epoch = storage.dataEpoch,
+        parts = syncParts(storage.database, storage.dataEpoch, clock, KtorSyncApi(engine, baseUrl)),
+        sessions = sessions,
+        // The run's own session decides; the email is only shown.
+        bind = { session ->
+            coordinator.ensure(session, session?.let { credentials.activeSession()?.takeIf { stored -> stored.accountId == it.accountId }?.email })
+        },
+        app = SyncSurroundings(scope, scheduler, appVersion, reconcileReminders, onFailure),
+        clock = clock,
+    )
+}
+
+/**
+ * What the account client needs of synchronization, over [engine] and [scheduler] on the same [storage] and [credentials] as
+ * [createSyncEngine] got.
+ */
+fun createAccountSync(storage: DayflowStorage, credentials: CredentialStore, engine: SyncEngine, scheduler: SyncScheduler): AccountSync {
+    val coordinator = bindingCoordinator(storage, credentials)
+    val ensure: suspend () -> BindingStep = {
+        val session = credentials.activeSession()
+        coordinator.ensure(session?.let { credentials.syncSession(it) }, session?.email)
+    }
+    return RoomAccountSync(storage.database, coordinator, ensure, engine, scheduler)
+}
+
+/**
+ * Carries out the user's choices about sync conflicts on [storage]'s repositories, for the dev channel only; everyday calls
+ * nothing of it.
+ */
+fun createConflictResolver(
+    storage: DayflowStorage,
+    clock: Clock = Clock.System,
+    today: () -> LocalDate = { clock.todayIn(TimeZone.currentSystemDefault()) },
+): ConflictResolver = RoomConflictResolver(
+    storage.database, storage.dataEpoch, PlannerRepositories(storage.tasks, storage.lists, storage.categories, storage.goals), clock, today,
+)
+
+private fun bindingCoordinator(storage: DayflowStorage, credentials: CredentialStore) =
+    RoomBindingCoordinator(storage.database, storage.dataEpoch, credentials::installationId)
+
+private suspend fun CredentialStore.activeSession(): StoredSession? = (load() as? StoredCredential.Active)?.session
+
+private suspend fun CredentialStore.syncSession(session: StoredSession) = SyncSession(session.token, session.accountId, installationId())

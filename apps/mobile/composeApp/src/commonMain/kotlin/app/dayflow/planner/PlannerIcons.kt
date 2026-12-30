@@ -226,6 +226,26 @@ internal object PlannerIcons {
         materialIcon("ImportExport", "M9,3L5,6.99h3L8,14h2L10,6.99h3L9,3zM16,17.01L16,10h-2v7.01h-3L15,21l4,-3.99h-3z")
     }
 
+    /** `cloud_off` (outlined set): synchronization without a connection (V3-16). */
+    val CloudOff: ImageVector by lazy {
+        materialIcon(
+            "CloudOff",
+            "M19.35,10.04C18.67,6.59 15.64,4 12,4c-1.48,0 -2.85,0.43 -4.01,1.17l1.46,1.46C10.21,6.23 11.08,6 12,6c3.04,0 5.5,2.46 5.5,5.5v0.5H19" +
+                "c1.66,0 3,1.34 3,3 0,1.13 -0.64,2.11 -1.56,2.62l1.45,1.45C23.16,18.16 24,16.68 24,15c0,-2.64 -2.05,-4.78 -4.65,-4.96z" +
+                "M3,5.27l2.75,2.74C2.56,8.15 0,10.77 0,14c0,3.31 2.69,6 6,6h11.73l2,2L21,20.73 4.27,4 3,5.27z" +
+                "M7.73,10l8,8H6c-2.21,0 -4,-1.79 -4,-4s1.79,-4 4,-4h1.73z",
+        )
+    }
+
+    /** `schedule` (outlined set): changes that wait to be synchronized (V3-16). */
+    val Pending: ImageVector by lazy {
+        materialIcon(
+            "Pending",
+            "M11.99,2C6.47,2 2,6.48 2,12s4.47,10 9.99,10C17.52,22 22,17.52 22,12S17.52,2 11.99,2z" +
+                "M12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8 8,3.58 8,8 -3.58,8 -8,8zM12.5,7H11v6l5.25,3.15 0.75,-1.23 -4.5,-2.67z",
+        )
+    }
+
     /** `grid_view`, v12 (outlined set): the Profile page's Categories row (enabled since V2 section 3). */
     val Categories: ImageVector by lazy {
         materialIcon(

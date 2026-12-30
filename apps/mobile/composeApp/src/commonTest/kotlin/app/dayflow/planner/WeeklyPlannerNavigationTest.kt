@@ -47,6 +47,21 @@ class WeeklyPlannerNavigationTest {
         assertNull(vm.uiState.weekPicker)
     }
 
+    /** After a logout and a new sign-in the ViewModel is still the one that was left on Profile, on another week. */
+    @Test
+    fun aPlannerThatWasFilledAgainStartsOnWeeklyInTheCurrentWeek() = runTest {
+        val vm = vm(testTask("w", title = "Water plants", weekStart = thisWeek))
+        vm.showWeek(thisWeek.next())
+        vm.selectTab(PlannerTab.Profile)
+        vm.openLists()
+        runCurrent()
+        vm.showPlannerStart()
+        runCurrent()
+        assertEquals(PlannerDestination.Week to PlannerTab.Week, vm.uiState.destination to vm.uiState.tab)
+        assertEquals(thisWeek, vm.uiState.selectedWeek)
+        assertNull(vm.uiState.detail)
+    }
+
     @Test
     fun theBarOrderIsInboxWeeklyProfile() {
         assertEquals(listOf(PlannerTab.Inbox, PlannerTab.Week, PlannerTab.Profile), PlannerTab.entries)

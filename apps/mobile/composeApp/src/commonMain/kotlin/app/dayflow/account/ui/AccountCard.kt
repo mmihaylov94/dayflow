@@ -4,12 +4,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,20 +15,35 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.dayflow.account.AccountController
-import app.dayflow.account.AccountStatus
+import app.dayflow.planner.LocalTaskDateFormat
+import app.dayflow.planner.rememberIs24HourFormat
+import app.dayflow.sync.ui.AccountCardModel
+import app.dayflow.sync.ui.ConflictCounts
+import app.dayflow.sync.ui.ConflictsRow
+import app.dayflow.sync.ui.SyncStatusLine
+import app.dayflow.sync.ui.SyncTimes
+import app.dayflow.sync.ui.rememberStatusSpeech
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 
 /**
- * The "Dayflow account" card on Profile (V3-14, dev only). It asks for the account each time it opens. While a session is
- * stored, Sign out is its only action; after one ended it also offers to sign in again.
+ * The "Dayflow account" card on Profile (V3-14, V3-16; dev only): who is signed in, one status of synchronization, what can
+ * be done about it, and the conflicts. It asks for the account each time it opens. Log out is Profile's own row.
  */
 @Composable
-internal fun AccountCard(accounts: AccountController) {
+internal fun AccountCard(
+    accounts: AccountController,
+    conflicts: ConflictCounts,
+    today: LocalDate,
+    onOpenConflicts: () -> Unit,
+    onExportBackup: (() -> Unit)?,
+) {
     LaunchedEffect(accounts) { accounts.refresh() }
-    val state = accounts.uiState
-    val (title, lines) = AccountText.card(state.status)
+    val times = SyncTimes(LocalTaskDateFormat.current, rememberIs24HourFormat(), TimeZone.currentSystemDefault(), today)
+    val model = AccountCardModel(accounts, conflicts, times, onExportBackup)
+    val onSyncAsked = rememberStatusSpeech(model)
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -45,39 +57,19 @@ internal fun AccountCard(accounts: AccountController) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.semantics { heading() },
             )
-            if (title != null) {
-                Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
-            }
-            state.notice?.let { AccountNote(AccountText.noticeOnProfile(it), isError = true) }
-            (lines + AccountText.NOTHING_SYNCHRONIZED).forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
-            if (state.isSigningOut) AccountProgressNote(AccountText.SIGNING_OUT)
-            val enabled = !state.isSigningOut
-            when (state.status) {
-                AccountStatus.Loading -> Unit
-                AccountStatus.NotSignedIn -> StartButton(AccountText.START, enabled, accounts::open)
-                is AccountStatus.Ended -> {
-                    StartButton(AccountText.SIGN_IN_AGAIN, enabled, accounts::open)
-                    SignOutButton(enabled, accounts::signOut)
+            model.title?.let { Text(it, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) }
+            model.notice?.let { AccountNote(it, isError = true) }
+            model.sync?.let { SyncStatusLine(it) }
+            model.lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            model.progress?.let { AccountProgressNote(it) }
+            model.actions.forEach { action ->
+                val shown = if (action.label != AccountText.SYNC_NOW) action else PageAction(action.label, action.isEnabled, action.style) {
+                    onSyncAsked()
+                    action.onClick()
                 }
-                is AccountStatus.SignedIn, is AccountStatus.Deleted -> SignOutButton(enabled, accounts::signOut)
+                PageButton(shown, Modifier.fillMaxWidth())
             }
+            model.conflictsRow?.let { ConflictsRow(it, onOpenConflicts) }
         }
     }
-}
-
-@Composable
-private fun StartButton(text: String, enabled: Boolean, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Text(text, textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun SignOutButton(enabled: Boolean, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-    ) { Text(AccountText.SIGN_OUT) }
 }

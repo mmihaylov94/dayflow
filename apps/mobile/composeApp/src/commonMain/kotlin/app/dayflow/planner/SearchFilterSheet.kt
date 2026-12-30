@@ -206,6 +206,7 @@ internal fun SearchFilterSheet(
         "week" -> WeekPickerDialog(
             selected = WeekStart.containing(LocalDate.parse(pickerWeekIso)),
             month = YearMonth.parse(pickerMonthIso),
+            today = today,
             confirmText = PlannerText.CHOOSE_WEEK_CONFIRM,
             onPreviousMonth = { pickerMonthIso = YearMonth.parse(pickerMonthIso).minus(1, DateTimeUnit.MONTH).toString() },
             onNextMonth = { pickerMonthIso = YearMonth.parse(pickerMonthIso).plus(1, DateTimeUnit.MONTH).toString() },

@@ -33,6 +33,18 @@ The [interactive Dayflow prototype](task-flow-prototype.html) is the design refe
 - Assigned deadlines stay within the task's Monday–Sunday week. Inbox deadlines can be set before scheduling. Retain the single-task and bulk move conflict choices, same-weekday moves, reminder adjustments and existing legacy-data handling. Keep date pickers Monday-first with device-local formatting. Preserve the native reminder and permission flows, including for undated repeats with an explicit reminder.
 - Keep Lists and Checklist templates distinct. A List item can become one linked task, with completion reflected on both sides. Templates supply independent task subtasks. Preserve list configuration, selective import and duplicate handling, Inbox scheduling, unfinished-task review, grouped completion history, swipe actions, confirmations, retry and Show feedback. Follow the controls demonstrated for each entry point. The numbered calendar applies to Weekly browsing and the editor's Week field.
 
+### Today in the week picker (V3 run 2)
+
+Designed in this run and implemented in the shared week picker (`WeekPickerDialog`), so it shows in both builds from the Weekly header, the task editor and the search filter. Prototype states: "Week picker: today" (`today-selected`, `today-other`, `today-adjacent`, `today-adjacent-selected`, `today-away`). The "Today's date" control moves today while the picker is open.
+
+- **Marker.** A thin circular outline, 1.5 dp, around today's day number. The number keeps its size, weight and color. The circle is about 2.2 times the text size across (31 px around the prototype's 14 px numbers, 35 dp around the app's 16 sp numbers), grows with the text and is never wider than its day column. In the app it is also never higher than its row, and it is only drawn, so it changes neither the row's height nor the numbers' positions.
+- **Selection.** The selected week keeps its filled row. The fill always means the selected week and the outline always means today, so both can be seen on the same row and neither replaces the other.
+- **Where it shows.** On today's date in any row of the shown month, including the muted days of the previous and next month. When today is outside the shown weeks there is no marker.
+- **Colors.** `primary` on ordinary rows and on muted days, and `onPrimary` inside the selected row. Contrast with the row behind it is 9.2:1 in light and 9.9:1 in dark on ordinary rows, and 9.2:1 and 8.7:1 inside the selected row. A muted day keeps its `onSurfaceVariant` number inside a full-strength outline.
+- **Date changes.** At midnight, after a date or time zone change and on return to the app, only the marker and the spoken date move. The shown month and the selected week stay.
+- **Accessibility.** Each week stays one control, and a day never gets its own focus stop. The name of the week that holds today ends with the date in the device's language, for example "Week 51, December 14 to 20, 2026, today is Wednesday, December 16, 2026" (the app's spoken range; the prototype reads the short one). The outline itself is decorative.
+- **Unchanged.** The shortcuts, month arrows, swipes, Cancel and confirm. There is no new button and no automatic navigation, and the single-date calendar has no marker.
+
 ### Owner decisions and implementation status (2026-12-07)
 
 The owner's answers during the task-flows work refine the reference above without changing its text.
@@ -185,13 +197,125 @@ Designed first in the prototype. The preview controls below the phone canvas swi
 
 ### Accounts in the dev app (V3-14, D-197, D-199)
 
-Designed first in the prototype and implemented in V3-14, for `app.dayflow.dev` only. The everyday Profile is unchanged. Until V3-15b the planner stays open without an account.
+Designed first in the prototype and implemented in V3-14, for `app.dayflow.dev` only. The everyday Profile is unchanged. Until V3-15b the planner stays open without an account. This section describes V3-14 as delivered. The [run 2 design](#account-and-synchronization-in-the-dev-app-v3-16) replaces its card, its Sign out button and its account deletion page.
 
 - **Account card.** Profile shows a "Dayflow account" card above the rows. It always says that nothing is synchronized yet. Signed in, it offers only Sign out. After a session ends it offers "Sign in again" and Sign out, also when the device's account can't be read: the card then says so instead of naming the account, and that signing out first helps if signing in again doesn't. The "Sign in again" page gives the same explanation instead of asking for the account used before. A sign-in refused for that reason has its own message on the page and on the card (AC-AU13; prototype states `profile-unreadable`, `welcome-unreadable`, `profile-unreadable-refused` and `signin-unreadable`). Profile settings and Log out stay disabled.
 - **Pages.** Welcome, Create an account, Enter the code, Sign in, Forgot password, Set a new password and Account deletion, each with one filled action at the bottom. The code is a single field that keeps digits only and never submits by itself, because every try counts.
 - **Copy.** It never confirms whether an email has an account or that an email was sent. Errors are text beside the field, or a message above the form that is not told apart by color alone.
 - **Google code.** Asking for a new code means choosing the Google account again. The earlier code stays usable.
 - **Account deletion.** The page shows the date and says that cancelling is not available in this version.
+
+### Account and synchronization in the dev app (V3-16)
+
+Designed in development run 2 (D-200), first in the prototype and before any Android code. Implemented in `app.dayflow.dev` only and checked on emulators with API 36 and API 26, including light and dark themes, 200% text and landscape, though not every page in every combination. TalkBack speech, Back during a slow export, the message after leaving an export and a deletion left halfway were not checked on a device. The everyday Profile and its disabled Log out stay as they are. The prototype holds the full copy, except where this section says the app differs. Its preview controls open every state below ("Synchronization and account", "Sync conflicts" and "Signing in"), and "Next sync" and "Next server answer" choose the next result. The state IDs in this section also work as `?state=` in the address.
+
+**Words.** Say sync, changes, conflicts, your account and this device. Never show an internal term, an error code or an ID. "Log out" leaves the account on this device. "Sign out" is used only for other devices.
+
+#### First run
+
+- **Fresh installation.** The planner is closed until the user has signed in and the account's tasks are on the device. The welcome page has no Back and no bottom bar: "Sign in or create an account to start planning. Your tasks sync between your devices, and you can plan offline too." (`first-welcome`).
+- **Getting your tasks.** After sign-in: the heading "Getting your tasks", an indeterminate bar and a running count such as "240 items so far" (`first-sync`). It starts again by itself after a restart.
+- **Failure.** "Couldn't get your tasks" with the reason, "You're still signed in as {email}, and nothing in your account has changed.", **Log out** and **Try again** (`first-offline`, `first-error`). A version that is too old says "Update Dayflow to continue" (`first-upgrade`). A version newer than the service says "This version can't sync yet" with "It's newer than the Dayflow service, so it can't get your tasks yet. Syncing starts by itself once the service is updated."
+- **Done.** The planner opens on the current week with "You're signed in and ready to plan." (`first-done`). It works offline from then on.
+- **An installation that already has tasks** is never closed, and nothing is uploaded. Its card says "The tasks on this device stay only here: nothing is uploaded. Adding them to your account comes in a later version of Dayflow." It has no Sync now and no sync status (`profile-none`, `profile-in`).
+
+#### Account card on Profile
+
+The label "Dayflow account", the email, one status, then the actions. **Sync now** is filled and **Manage account** is outlined. A "Sync conflicts" row follows when there is something to read. The card has no sign-out button: Profile's own **Log out** row at the bottom is active while the device knows an account. Profile settings stays disabled.
+
+| Status ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#13-scheduling-and-status)) | Title | Text | State |
+| --- | --- | --- | --- |
+| `Synced` | Up to date | Last synced today at 14:05. | `sync-synced` |
+| `Pending` | 3 changes waiting to sync | Last synced … | `sync-pending` |
+| `Syncing` | Syncing… | Last synced …; Sync now is disabled | `sync-syncing` |
+| `Offline` | Not connected | Your 3 changes will sync when you're back online. Last synced … | `profile-offline` |
+| `AuthRequired` | Your session has ended | Sign in again with {email} to sync. You can keep planning, and nothing on this device was removed. 3 changes will sync after you sign in. | `profile-ended` |
+| `UpgradeRequired`, version too old | Update Dayflow to sync | This version can't sync any more. You can keep planning. Your 3 changes are kept on this device. | `sync-upgrade` |
+| `UpgradeRequired`, version newer than the service (D-172) | This version can't sync yet | It's newer than the Dayflow service. Syncing starts by itself once the service is updated. … | `sync-newer` |
+| `Error` | Couldn't sync | Something went wrong. Dayflow will try again by itself. … | `sync-error` |
+| `ResetRequired`, running | Updating from your account… | Dayflow is getting all your tasks again. You can keep planning. …; Sync now is disabled | `sync-reset` |
+| `ResetRequired`, waiting | Waiting to update from your account | Dayflow needs to get all your tasks again and starts when you're back online. … | `sync-reset-wait` |
+
+- **Session ended.** The reason is unknown, so the card gives none and never suggests that the account was deleted (P-96). It offers **Sign in again** and **Export backup**, with Log out below.
+- **Account scheduled for deletion.** Shown only when the server says so. "This account is scheduled for deletion" explains that nothing syncs and offers **Sign in to cancel the deletion** and **Export backup**. The tasks stay until the user logs out (`profile-deleted`).
+- **Another account.** Refused until the user logs out (`profile-refused`). A new account that uses the same email is also refused, and says so: "This email now belongs to a new Dayflow account, not the one on this device, so you weren't signed in. Export a backup if you want to keep your tasks, then log out below." (`profile-refused-new`).
+- **Sync conflicts row.** "3 conflicts to decide · 2 notices" with the number of conflicts in a badge. Notices are never in the badge. With notices only it reads "No conflicts · 1 notice". With neither, the row is absent.
+
+#### Banners
+
+Weekly and the Backlog show at most one banner, as the first item of the scrolling list, so it never covers or blocks planning. It can't be dismissed and goes away with its cause. When several apply, the first in this order shows.
+
+| Banner | Action | State |
+| --- | --- | --- |
+| This account is scheduled for deletion. Nothing syncs. | See details (opens Profile) | `banner-deleted` |
+| Your session has ended. Sign in again to sync. | Sign in again | `banner-ended` |
+| Update Dayflow to sync. You can keep planning. | None, because this private build has no update page to open | `banner-upgrade` |
+| This version can't sync yet. You can keep planning. | None | `banner-newer` |
+| Not connected. Your changes stay on this device and sync later. | None | `banner-offline` |
+
+A waiting sync, a sync error and conflicts show only on Profile.
+
+#### Sync conflicts
+
+- **List.** "These changes couldn't be combined. Nothing is lost until you choose." Then one card per conflict: the item's name and one line that says what happened. Notices follow under their own heading. Empty: "No conflicts. When something changes on two devices at once and Dayflow can't combine it, it appears here." (`conflicts`, `conflicts-notices`, `conflicts-none`).
+- **Detail.** The item's name, its kind, one or two sentences, the versions in outlined cards and the actions in the footer. Long values show four lines with "Show full text". When an action's label doesn't fit beside the other, the footer stacks.
+- **After a choice** the list returns with a short message, such as "Kept your version". Every choice is an ordinary change on this device: it works offline and syncs later. An entry never disappears without a choice, except when Log out removes everything.
+- **Changed meanwhile.** If the item changes again before the choice is saved, nothing is written and the page shows the new values with "This changed again on another device. Check both versions and choose again." (`entry-f-again`).
+
+| Kind | Shows | Actions | States |
+| --- | --- | --- | --- |
+| Two versions | "Mine" and "Other", each with the whole value. Other is marked "in use now". | Keep mine, Keep other (equal weight, neither preselected) | `entry-f-day`, `entry-f-notes`, `entry-f-goal` |
+| Doesn't fit | "Your whole change", "Now", and "Why it doesn't fit" with the rule, for example "A planned time needs a planned day." or "A repeating task needs a week." | Keep mine, Keep other | `entry-inv-time`, `entry-inv-week` |
+| Deleted, with changes | "Your version" with its subtasks; a shortened entry also says "Some of this was too large to keep. Restore brings back the rest." before Restore | Discard; Restore, Restore as a one-off task, or Restore as one-off tasks | `entry-del-task`, `entry-del-one`, `entry-del-series`, `entry-del-short` |
+| Series change or grouped edit | "Your change" and "Now" | Discard, Apply again | `entry-ser-edit`, `entry-ser-all` |
+| Duplicate copy | "Your copy" | Delete this copy, Keep | `entry-copy` |
+| After the end of its repeat | "Your version" and the date the repeat ended | Discard, Keep as a one-off task | `entry-ended` |
+| Not accepted | "Your change" | Discard | `entry-invalid` |
+| Too large to sync | "Your change" | Discard, Export backup (the entry stays) | `entry-large` |
+
+- **Keep mine and Apply again.** When the change fits, it is saved at once. Otherwise the editor opens with the change filled in and a hint such as "Choose a planned day, then set the time to 14:00." The conflict closes when that editor saves. Leaving the editor keeps the conflict (`entry-editor`). A grouped completion opens "Complete open subtasks too?" again.
+- **Confirmation.** Discard always asks "Discard your version?" and says what happens to the item (`entry-discard`). Delete this copy uses the usual delete question. Keep mine, Keep other, Restore and Keep don't ask.
+- **Notices.** One sentence, at most one action, and **Dismiss**. The heading adds "Dayflow already took care of these." The actions are Delete again, Recreate, Delete duplicate, Complete again and Reopen. A category moved, a goal unlinked and a category renamed to "Garden (2)" have Dismiss only. The device that deleted a category shows no notice for the tasks it moved itself (D-180). A tap on a notice is ignored for 500 ms after the list moved, and each ignored tap starts that time again, so a double tap never acts on the next notice.
+
+#### Log out
+
+One window from Profile's Log out row. It is a centered dialog, not a bottom sheet, so that it can't be dismissed during the removal. It syncs first, then asks once.
+
+1. "Syncing your latest changes first…" with Cancel, which also stops waiting for the sync (`logout-sync`).
+2. **Nothing waiting:** "Log out?", "Everything is synced. Logging out removes the account's tasks, lists, goals and reminders from this device. They come back when you sign in again.", "Files you exported are kept.", Cancel and **Log out** (`logout-clean`). Offline, it adds that the account may count this device as signed in for a while (`logout-offline-clean`).
+3. **Changes or conflicts left:** "Log out and lose these?", the reason if there is one, both counts ("Changes not synced", "Conflicts not decided", zeros included), "Unsaved task draft" when the task editor has one, "Logging out removes the account's data from this device, and these can't be brought back. Files you exported are kept." Then, stacked: **Sync now** (filled), **Export backup**, **Log out and delete local data** (`error` text and outline) and **Cancel** (`logout-unsent`, `logout-conflicts`, `logout-offline`). After an ended session, Sign in again takes the place of Sync now (`logout-ended`). For an account scheduled for deletion there is neither, nor when only a draft is left, which no sync keeps (`logout-draft`). A sync that is still running reads "Syncing is taking longer than usual."
+   - When the app has to ask again, it says why: "Something changed on this device in the meantime, so nothing was removed. Check again what would be lost.", "Something went wrong, so you weren't logged out and nothing was removed. Try again." or, at the start after the app closed early, "Dayflow closed before it finished logging out, and nothing was removed. Check again what would be lost."
+   - A removal that fails part way reads "Couldn't finish logging out" with "Some of your data may still be on this device. Try again to remove the rest."
+4. The export opens the system save screen and returns to the window with "Backup saved" or "Couldn't save the backup" (`logout-exported`, `logout-export-failed`). While the backup is being saved, **Cancel export** takes the place of Export backup, and joins the buttons of "Log out?" (`logout-exporting`). It ends the export at once: "Export cancelled. The file you chose may be incomplete." (`logout-export-cancelled`). Cancel, Back and a tap outside wait for the result, for up to 10 seconds; after that the window can be left again. Both Log out buttons stay disabled until the export ends, also when the window is opened again. After 2 minutes the export ends by itself: "Couldn't save the backup. It took too long. The file you chose may be incomplete. Choose another place and try again." (`logout-export-slow`). A save screen that closed without an answer leaves the window as it was. If the export ends after the window was left, a short message says how it went. "Before you delete" has the same Cancel export and holds its exits and Continue the same way. The Backup page has no Cancel export, and in the everyday app an export has no time limit.
+5. "Removing your data from this device…" can't be cancelled (`logout-work`). Then the welcome page opens with "You're logged out. The account's tasks were removed from this device." (`logout-done`).
+
+On an installation whose tasks never joined the account, Log out only ends the session: "The tasks on this device stay here, because they aren't part of your account." (`logout-local`).
+
+#### Account page
+
+**Manage account** opens the email and three rows: Sign-in methods, Signed-in devices and Delete account (`account`). The account pages follow the task editor's short-window rule: with the keyboard open in landscape or at large text, the top bar scrolls with the page and the footer loses its vertical padding.
+
+- **Sign-in methods.** The server doesn't say which methods an account has, so the page says only how this device signed in. After a password sign-in it offers **Add Google**, which needs the password and a Google account with the same email (`methods`, `link`, `link-wrong`, `link-refused`, `link-done`). "Added. You can sign in with Google or with your password." shows only right after linking; a later try says that account can't be added. When the app doesn't know how this device signed in, the page makes no claim and offers Add Google. The server can't add a password to an account made with Google, so the page says that instead of offering it (`methods-google`).
+- **Change password.** Offered under "Email and password" only after a sign-in with a password on this device, because the server doesn't say whether an account has one. The page asks for the current and the new password and says "Your other devices are signed out. This one stays signed in." (`password`). A wrong current password reads "The current password is incorrect.", clears only that field and ends no session (`password-wrong`). Without an answer: "Dayflow didn't answer, so it isn't clear whether your password was changed. Try again. If your current password is refused then, the new one is already in use." (`password-unclear`). Afterwards Sign-in methods says "Your password was changed and your other devices were signed out." (`password-done`).
+- **Signed-in devices.** "This device" and the number of others: "2 other devices are signed in to your account. Dayflow knows only how many, not which ones." **Sign out other devices** asks first: "They stop syncing until someone signs in there again. Tasks already on them stay there." (`devices`, `devices-none`, `devices-loading`, `devices-offline`, `devices-confirm`, `devices-done`).
+
+#### Deleting the account
+
+1. **What happens** (`delete`, `delete-unsent`, `delete-exported`): all devices are signed out right away; for 30 days the user can sign in and cancel; after that the account and its tasks are deleted for good; the tasks on this device are removed now and exported files are kept. "Before you delete" shows what isn't synced, with Sync now and Export backup. Footer: Cancel, **Continue**.
+2. **Confirm it's you:** the password, an emailed code or Google, with text buttons to change the way (`delete-password`, `delete-send`, `delete-code`, `delete-google`). It opens on the way this device signed in. The last button names the result: **Delete account**, or **Continue with Google and delete**. There is no further question. Errors keep the page and delete nothing (`delete-wrong`, `delete-google-wrong`, `delete-offline`, `delete-busy`). Done on the keyboard of the password page sends the deletion. If more is waiting than was shown, the page says "Something changed on this device in the meantime, so nothing was deleted. Check again what would be lost, then continue." If it isn't known whether the server got the request: "Dayflow can't be reached, so it isn't clear whether your account is being deleted. Nothing was removed from this device. Check your connection, then try again."
+3. **Done:** "Your account is scheduled for deletion" with the date and time of permanent deletion. When the app has only its own estimate, it says "in about 30 days, around {date}", without a time, and that the exact date shows after signing in. The local data is already gone, and Done opens the welcome page (`deleted`). Tasks that never joined the account stay (`delete-local`). If the page was left while the deletion ran, the removal shows in a window titled "Account deletion".
+
+**Changing your mind.** Signing in during the 30 days shows the date with **Not now** and **Cancel deletion** (`deletion`, `deletion-offline`). Afterwards the user signs in again: "The deletion was cancelled. Sign in again to continue." (`deletion-cancelled`). If the offer has expired: "This took too long. Sign in again to cancel the deletion." (`deletion-expired`).
+
+#### Layout, colors and accessibility
+
+- **Components.** The pages reuse the account pages and cards of V3-14 and the Backup page: 16 dp card corners, 12 dp for rows, versions and banners, pill buttons and touch targets of at least 48 dp.
+- **Colors by theme token.** Card, banner and rule surfaces use the Backup page's card color with an `outlineVariant` border, and version cards use `surface` with an `outline` border. Status icons, the progress bar and text actions use `primary`. The conflict badge is `primary` with `onPrimary` text. Supporting text and Dismiss use `onSurfaceVariant`. Delete account, "Log out and delete local data" and error text use `error`, and error cards use the Backup page's failure card.
+- **Not by color alone.** Each status has an icon and words: a check, a clock, a crossed-out cloud, an outlined "!" or "i", or a spinner. Versions are told apart by their headings.
+- **Announcements.** A lasting status change, a banner that appears and the end of a sync the user asked for with Sync now are announced politely, once. Lasting means up to date, not connected, either update state, a sync error, waiting to update, an ended session and a scheduled deletion. Waiting changes, syncing, a running update, counts and times aren't announced, and neither is the running item count. Errors are alerts and take focus.
+- **Names.** The Sync conflicts row speaks its counts, and the badge is decorative. A conflict card speaks the item and what happened. Each notice button includes the notice's text, for example "Dismiss: …".
+- **Focus.** A new page focuses its message, else its first empty field, else its heading. After a choice, the list scrolls to its top and focus goes there; coming back without a choice keeps the place. A closed sheet or window returns focus to the control that opened it.
+- **Large text and motion.** Pages scroll, footers wrap instead of clipping, a banner's action goes below its text when fewer than 9 em would be left for the text, and with reduced motion the progress bar stands still.
 
 ## Android implementation baseline
 

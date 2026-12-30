@@ -21,6 +21,8 @@ ktor = "3.6.3"
 credentials = "1.6.0"
 googleid = "1.2.1"
 fragment = "1.5.7"
+# Background synchronization (V3-15a), dev only.
+work = "2.12.0"
 robolectric = "4.18.1"
 androidxTestCore = "1.7.0"
 # Device-test (acceptance harness) only; same AndroidX Test release line as androidxTestCore.
@@ -57,6 +59,7 @@ androidx-credentials = { module = "androidx.credentials:credentials", version.re
 androidx-credentials-play-services = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 androidx-fragment = { module = "androidx.fragment:fragment", version.ref = "fragment" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
+androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "work" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }

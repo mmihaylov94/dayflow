@@ -41,8 +41,8 @@ interface BackupFileIo {
  * `OpenDocument` launchers); the result arrives later as a [BackupFileResult].
  */
 class BackupFilePicker(
-    /** Opens the save picker with [suggestedName] ([backupFileName]) and [BackupFormat.MIME_TYPE]. */
-    val requestExport: (suggestedName: String) -> Unit,
+    /** Opens the save picker with [suggestedName] ([backupFileName]) and [BackupFormat.MIME_TYPE] for the request [requestId]. */
+    val requestExport: (suggestedName: String, requestId: Long) -> Unit,
     /** Opens the open picker with [BackupFormat.OPEN_MIME_TYPES]. */
     val requestImport: () -> Unit,
 )
@@ -50,14 +50,45 @@ class BackupFilePicker(
 /**
  * A one-shot picker result, handled once and then cleared (like the open-task request). [id] distinguishes repeated
  * results; a null handle means the user cancelled the picker. A result that arrives with no pending request (for
- * example after process death) is ignored.
+ * example after process death) is ignored, and so is an [ExportTarget] whose [ExportTarget.requestId] is another one; null:
+ * the host does not know it.
  */
 sealed interface BackupFileResult {
     val id: Long
 
-    data class ExportTarget(override val id: Long, val handle: BackupFileHandle?) : BackupFileResult
+    data class ExportTarget(override val id: Long, val handle: BackupFileHandle?, val requestId: Long? = null) : BackupFileResult
 
     data class ImportSource(override val id: Long, val handle: BackupFileHandle?) : BackupFileResult
+}
+
+/**
+ * The save pickers that a host has opened and that have not answered, by the requests they were opened for. They lie on top
+ * of each other, so the last one answers first. [requests] is what the host keeps when it is recreated.
+ */
+class OpenSavePickers(requests: List<Long> = emptyList()) {
+    private val open = requests.toMutableList()
+
+    /** The last one was given up already. */
+    private var isGivenUp = false
+
+    val requests: List<Long> get() = open.toList()
+
+    fun onOpened(requestId: Long) {
+        open += requestId
+        isGivenUp = false
+    }
+
+    /** A picker has answered. Returns its request. */
+    fun onAnswered(): Long? {
+        isGivenUp = true
+        return open.removeLastOrNull()
+    }
+
+    /**
+     * The host is in front again, and answers come before that. Returns the request of a picker that is gone without one,
+     * once. If it answers later all the same, it is still known whose answer that is.
+     */
+    fun giveUp(): Long? = if (isGivenUp) null else open.lastOrNull().also { isGivenUp = true }
 }
 
 /**

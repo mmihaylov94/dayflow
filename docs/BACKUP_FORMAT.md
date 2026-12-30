@@ -291,7 +291,7 @@ All three live in `apps/mobile/composeApp/src/androidHostTest/resources/backup/`
 Status: specified by V3-01; the owner approved P-85 and P-93 (with its F002 amendment) on 2026-12-23 as D-184 and
 D-186 in the [decision log](DECISIONS.md). V3-09 implements the server side, the `replace` upload and commit, which
 accepts only the synced sections ([as implemented](SYNC_PROTOCOL.md#migration-upload-and-replace-as-implemented-v3-09));
-the Android part below remains planned (V3-17). Backup format 3 is unchanged. The protocol is in
+the Android part below remains planned (V3-17). Until then, an installation bound to an account (dev app only) refuses a local restore: choosing a backup file says "Restoring a backup into an account comes in a later version. You can still export a backup.", and `replaceAll` refuses as its first statement while change capture is on, so nothing changes. Export works as before. Backup format 3 is unchanged. The protocol is in
 [SYNC_PROTOCOL](SYNC_PROTOCOL.md#backup-and-restore); the user-visible behavior in
 [V3_SPEC](V3_SPEC.md#7-backup-and-restore-with-an-account).
 

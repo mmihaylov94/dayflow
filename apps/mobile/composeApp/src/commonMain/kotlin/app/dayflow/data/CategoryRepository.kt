@@ -3,6 +3,7 @@ package app.dayflow.data
 import androidx.room.deferredTransaction
 import androidx.room.useReaderConnection
 import androidx.sqlite.SQLiteException
+import app.dayflow.sync.SyncEntity
 import app.dayflow.task.Category
 import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
@@ -39,11 +40,14 @@ import kotlinx.serialization.json.put
  * There are no foreign keys (P-17): [deleteCategory] reassigns every reference in the same transaction (the open draft
  * and its baseline included), and task
  * writes check that their category exists ([TaskRepository], [ListRepository]).
+ *
+ * A move between equal sort keys that changes more rows than [TransactionBudget] allows is one `edit` group.
  */
 class CategoryRepository internal constructor(
     private val database: DayflowDatabase,
     private val clock: Clock,
     epoch: DataEpochCounter = DataEpochCounter(),
+    private val budget: TransactionBudget = TransactionBudget(),
 ) : CategoryOperations {
     private val writer = PlannerWriter(database, epoch)
     private val dao = database.categoryDao()
@@ -160,8 +164,12 @@ class CategoryRepository internal constructor(
         if (from < 0) return@write CategoryWriteResult.NotFound
         if (from == toIndex) return@write CategoryWriteResult.Unchanged(all[from].toCategory(from))
         val now = clock.nowForStorage().toStorage()
-        SortKeys.move(all.map { Keyed(it.id, it.sortKey) }, from, toIndex)
-            .forEach { (row, key) -> dao.updateSortKey(row, key, now) }
+        val keys = SortKeys.move(all.map { Keyed(it.id, it.sortKey) }, from, toIndex)
+        budget.groupIfOver(this, WireChanges().add(SyncEntity.CATEGORY, keys.keys), "reorder") {
+            put("categoryId", id.value)
+            put("toIndex", toIndex)
+        }
+        keys.forEach { (row, key) -> dao.updateSortKey(row, key, now) }
         CategoryWriteResult.Saved(checkNotNull(readCategory(id.value)))
     }
 
@@ -193,6 +201,9 @@ class CategoryRepository internal constructor(
             WriteIntent(GroupKind.DELETE, "category_delete") {
                 put("categoryId", id.value)
                 put("replacementId", replacement?.value)
+                // The server accepts no category delete without a live replacement (C6). The user did not choose this one,
+                // so it has its own name: tasks another device still adds to the deleted category go there.
+                if (replacement == null) put("fallbackId", all.first { it.id != id.value }.id)
             },
         )
         if (replacement != null) {

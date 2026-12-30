@@ -41,7 +41,6 @@ import app.dayflow.task.Category
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
-import app.dayflow.task.isoWeekNumber
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.testChecklistItem
 import app.dayflow.testing.testTask
@@ -84,7 +83,7 @@ class PlannerShortcutsAcceptanceTest {
 
     private fun headerName(week: WeekStart) = describeWeekHeader(week, current, ranges)
 
-    private fun rowName(week: WeekStart) = PlannerText.weekRowLabel(isoWeekNumber(week), ranges.describe(week))
+    private fun rowName(week: WeekStart) = rule.weekRowName(week)
 
     private fun monthOf(week: WeekStart) = YearMonth(week.date.year, week.date.month)
 
@@ -459,7 +458,9 @@ class PlannerShortcutsAcceptanceTest {
         rule.onNodeWithText(monthTitle(month.plusMonths(1))).assertExists()
         rule.onNodeWithContentDescription(selectedLine(current)).assertExists()
         gridOf(month.plusMonths(1)).forEach { week ->
-            rule.onNodeWithContentDescription(rowName(week)).assertIsNotSelected()
+            // The current week, still selected, is in the next month's grid too when it spans both months.
+            val row = rule.onNodeWithContentDescription(rowName(week))
+            if (week == current) row.assertIsSelected() else row.assertIsNotSelected()
         }
     }
 

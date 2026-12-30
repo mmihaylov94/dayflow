@@ -78,6 +78,9 @@ enum class EditorDraftTab(val id: String) {
     }
 }
 
+/** The sync conflict [id] that the draft's editor was opened for, and the [hint] above its form that says what to do. */
+data class DraftConflict(val id: String, val hint: String)
+
 /**
  * A snapshot of an open task editor, as typed and not validated, with the context needed to reopen it.
  *
@@ -115,6 +118,8 @@ enum class EditorDraftTab(val id: String) {
  * - [movedItems] are the rows of [items] the user moved since the editor opened, latest last ([app.dayflow.task.recordMove]), and [repeatAnswer]
  *   the confirmed answer about the repeat that every later save sends again. Both are stored with the [baseline] they
  *   refer to, so a draft without one keeps neither.
+ * - [conflict] (V3-16) is the sync conflict whose change the editor was opened with, so that a restored editor's save still
+ *   closes it. Null for every other draft and for one written before it was kept.
  */
 data class EditorDraft(
     val targetTaskId: TaskId?,
@@ -150,6 +155,7 @@ data class EditorDraft(
     val baseline: TaskBaseline? = null,
     val movedItems: List<ChecklistItemId> = emptyList(),
     val repeatAnswer: Resolution? = null,
+    val conflict: DraftConflict? = null,
 ) {
     init {
         require(conversion == null || newTaskId != null) { "Only a new-task draft converts a subtask" }

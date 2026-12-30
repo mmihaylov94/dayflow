@@ -6,11 +6,14 @@ import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import app.dayflow.backup.RestoreIntoAccountException
 import app.dayflow.data.AndroidSha1Digest
 import app.dayflow.data.CategoryRepository
 import app.dayflow.data.DAYFLOW_DATABASE_NAME
 import app.dayflow.data.DayflowDatabase
+import app.dayflow.data.DataEpochCounter
 import app.dayflow.data.OccurrenceIds
+import app.dayflow.data.PlannerWriter
 import app.dayflow.data.RoomBackupStore
 import app.dayflow.data.SyncSchema
 import app.dayflow.data.TaskRepository
@@ -34,6 +37,7 @@ import app.dayflow.testing.TestClock
 import app.dayflow.testing.deleteCategoryAsShown
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -87,7 +91,7 @@ class SyncCaptureDeviceTest {
         checklist = items.map { ChecklistDraftItem(ChecklistItemId("$title-$it"), it) },
     )
 
-    /** Real writes with capture on: create, generate, split, complete, delete, category delete and restore. */
+    /** Real writes with capture on: create, generate, split, complete, delete, category delete; then a refused restore, a replacement and a restore. */
     private suspend fun captureEveryKindOfWrite() {
         assertEquals(SyncSchema.triggerSql(), triggers())
         enableCapture()
@@ -127,10 +131,23 @@ class SyncCaptureDeviceTest {
         )
         assertEquals(emptyList(), untouched())
 
-        val entries = rows("SELECT COUNT(*) FROM sync_outbox")
+        suspend fun entries() = rows("SELECT * FROM sync_outbox ORDER BY seq")
+        val captured = entries()
         val store = RoomBackupStore(database)
-        store.replaceAll(store.readSnapshot(), 1)
-        assertEquals(entries, rows("SELECT COUNT(*) FROM sync_outbox"), "a restore is not captured")
+        val snapshot = store.readSnapshot()
+        // The data belongs to an account now, so a local restore is refused and changes nothing.
+        assertFailsWith<RestoreIntoAccountException> { store.replaceAll(snapshot, 1) }
+        assertEquals(snapshot, store.readSnapshot())
+        assertEquals(captured, entries(), "a refused restore is not captured")
+
+        PlannerWriter(database, DataEpochCounter()).replace { execute("UPDATE tasks SET title = 'Replaced'") }
+        assertEquals(listOf(listOf<String?>("Replaced")), rows("SELECT DISTINCT title FROM tasks"))
+        assertEquals(captured, entries(), "a replacement is not captured")
+
+        execute("UPDATE sync_state SET capture_enabled = 0, binding_state = 'none' WHERE id = 1")
+        store.replaceAll(snapshot, 1)
+        assertEquals(snapshot, store.readSnapshot())
+        assertEquals(captured, entries(), "a restore is not captured")
     }
 
     @Test

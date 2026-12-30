@@ -15,6 +15,7 @@ import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskPriority
 import app.dayflow.task.WeekStart
+import app.dayflow.task.withItemIds
 import kotlin.time.Instant
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,7 +47,8 @@ import kotlinx.datetime.LocalTime
  *
  * Schema v16: [EditorDraft.baseline] is written and deleted with the draft in `editor_draft_baseline`. One that cannot be
  * read, or that belongs to another task, loads as none. Its JSON also holds [EditorDraft.movedItems] and
- * [EditorDraft.repeatAnswer]; a row without them loads with none.
+ * [EditorDraft.repeatAnswer]; a row without them loads with none. [EditorDraft.conflict] is in the same row, which a new
+ * task's draft has only for it.
  */
 class RoomEditorDraftStore internal constructor(
     private val database: DayflowDatabase,
@@ -63,18 +65,20 @@ class RoomEditorDraftStore internal constructor(
         }
     }
 
+    /** An editor that opened before a subtask got its first ID back can still save the other one. The draft is stored with the first. */
     override suspend fun save(draft: EditorDraft) = mutex.withLock {
         writer.write {
+            val current = draft.withItemIds(database.movedSubtasks.of(draft.itemIds, database.taskChecklistDao()))
             dao.deleteItems()
             dao.deleteRemovedItems()
             dao.deleteBaseline()
-            dao.replaceDraft(draft.toEntity())
-            draft.toBaselineEntity()?.let { dao.insertBaseline(it) }
-            val items = draft.items.mapIndexed { position, item ->
+            dao.replaceDraft(current.toEntity())
+            current.toBaselineEntity()?.let { dao.insertBaseline(it) }
+            val items = current.items.mapIndexed { position, item ->
                 EditorDraftItemEntity(item.id.value, position, item.title, item.sourceListId, item.sourceItemId)
             }
             if (items.isNotEmpty()) dao.insertItems(items)
-            val removed = draft.removedItems.mapIndexed { stackPosition, removal ->
+            val removed = current.removedItems.mapIndexed { stackPosition, removal ->
                 val item = removal.item
                 EditorDraftRemovedItemEntity(
                     item.id.value,
@@ -96,6 +100,18 @@ class RoomEditorDraftStore internal constructor(
         Unit
     }
 }
+
+/** Every subtask this draft names. */
+private val EditorDraft.itemIds: Set<ChecklistItemId>
+    get() = (items.map { it.id } + removedItems.map { it.item.id } + movedItems + baseline?.items.orEmpty().map { it.id } + listOfNotNull(conversion?.itemId)).toSet()
+
+private fun EditorDraft.withItemIds(ids: Map<ChecklistItemId, ChecklistItemId>): EditorDraft = if (ids.isEmpty()) this else copy(
+    items = items.map { it.copy(id = ids[it.id] ?: it.id) }.distinctBy { it.id },
+    removedItems = removedItems.map { it.copy(item = it.item.copy(id = ids[it.item.id] ?: it.item.id)) }.distinctBy { it.item.id },
+    movedItems = movedItems.map { ids[it] ?: it }.distinct(),
+    baseline = baseline?.withItemIds(ids),
+    conversion = conversion?.let { it.copy(itemId = ids[it.itemId] ?: it.itemId) },
+)
 
 /** The row [EditorDraftStore.save] writes for this draft (its items go to `editor_draft_items`). */
 internal fun EditorDraft.toEntity(): EditorDraftEntity = EditorDraftEntity(

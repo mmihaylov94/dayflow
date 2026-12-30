@@ -3,6 +3,7 @@ package app.dayflow.backup.ui
 import app.dayflow.backup.BackupCounts
 import app.dayflow.backup.BackupProblem
 import app.dayflow.backup.ExportFailure
+import app.dayflow.backup.RestoreIntoAccount
 import app.dayflow.planner.PlannerText
 
 /**
@@ -27,6 +28,7 @@ object BackupText {
     const val EXPORT_SAVED = "Backup saved"
     const val EXPORT_FAILED_TITLE = "Couldn't save the backup"
     const val EXPORT_FAILED_BODY = "Check that the location is still available and has space, then try again."
+    const val MAY_BE_INCOMPLETE = "The file you chose may be incomplete."
     const val EXPORT_TOO_LARGE_BODY = "This backup is too large to restore later, so it wasn't saved."
     const val TRY_AGAIN = "Try again"
 
@@ -39,6 +41,9 @@ object BackupText {
     const val NOTHING_CHANGED = "Nothing on this device has changed."
     const val CHOOSE_ANOTHER_FILE = "Choose another file"
     const val CANCEL = PlannerText.CANCEL
+
+    /** Restoring while the data belongs to an account comes with V3-17. */
+    const val RESTORE_INTO_ACCOUNT = "Restoring a backup into an account comes in a later version. You can still export a backup."
 
     const val PREVIEW_TITLE = "Restore this backup?"
     const val CONTENTS_HEADING = "In this backup"
@@ -139,6 +144,8 @@ object BackupText {
             ?.let { "Dayflow found data it can't back up safely (Details: $it). Nothing was saved." }
             ?: "Dayflow found data it can't back up safely. Nothing was saved."
         ExportFailure.ReadFailed, ExportFailure.WriteFailed -> EXPORT_FAILED_BODY
+        ExportFailure.TimedOut -> "It took too long. $MAY_BE_INCOMPLETE Choose another place and try again."
+        ExportFailure.Cancelled -> MAY_BE_INCOMPLETE
     }
 
     /** The message for each [BackupProblem] (prototype `backupProblems`); Corrupt and IntegrityMismatch share one. */
@@ -157,6 +164,7 @@ object BackupText {
         is BackupProblem.InvalidContent -> "The backup contains data Dayflow can't use."
         is BackupProblem.DanglingReference ->
             "The backup is inconsistent: some items refer to data that isn't in the file."
+        RestoreIntoAccount -> RESTORE_INTO_ACCOUNT
     }
 
     /** The small detail line under some problems ("Details: …"), or null. */

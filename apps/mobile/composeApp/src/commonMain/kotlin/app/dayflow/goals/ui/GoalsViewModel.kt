@@ -34,8 +34,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
-import kotlin.coroutines.EmptyCoroutineContext
-import app.dayflow.data.DataEpoch
+import app.dayflow.data.keepsDataSince
+import app.dayflow.data.launchWrite
+import app.dayflow.data.repeatingOnReset
 
 /**
  * Screen state and actions of Goals (V2 section 4), opened from Profile → Goals. State is one immutable [GoalsUiState]
@@ -65,17 +66,21 @@ class GoalsViewModel(
     /** The data epoch this state belongs to (v2 section 5, D-147); write launches are tagged with it ([launchWrite]). */
     private var viewEpoch: Long = dataEpoch?.value ?: 0L
 
-    /** A leaf write tagged with [viewEpoch]: once a restore committed, a write started before it writes nothing. */
+    /**
+     * A leaf write tagged with [viewEpoch]: once a restore committed, a write started before it writes nothing. After a reset or
+     * repair of the same account, [repeatingOnReset] around each storage call repeats it.
+     */
     private fun launchWrite(block: suspend CoroutineScope.() -> Unit): Job =
-        viewModelScope.launch(if (dataEpoch != null) DataEpoch(viewEpoch) else EmptyCoroutineContext, block = block)
+        viewModelScope.launchWrite(dataEpoch, viewEpoch, block)
 
-    /** A restore committed: the open goal, the link sheet, the goal form, the delete question and messages are reset (they pointed at the old data), then the new epoch is adopted. */
+    /** A restore committed, or other data came in another way: the open goal, the link sheet, the goal form, the delete question and messages are reset (they pointed at the old data), then the new epoch is adopted. */
     private fun observeDataEpoch() {
         val epochs = dataEpoch ?: return
         viewModelScope.launch {
             epochs.collect {
                 if (it > viewEpoch) {
-                    resetForReplacedData()
+                    // The same account's data came again: what is open and typed here stays, and the observations refresh it.
+                    if (!epochs.keepsDataSince(viewEpoch)) resetForReplacedData()
                     viewEpoch = it
                 }
             }
@@ -268,10 +273,10 @@ class GoalsViewModel(
             val result = try {
                 val editing = form.goalId
                 if (editing == null) {
-                    goals.createGoal(form.toDraft(), form.newGoalId)
+                    dataEpoch.repeatingOnReset { goals.createGoal(form.toDraft(), form.newGoalId) }
                 } else {
                     val answers = form.conflict?.question?.resolutions.orEmpty()
-                    goals.editGoal(editing, form.toDraft(), form.baseline?.let { EditContext(it, answers) })
+                    dataEpoch.repeatingOnReset { goals.editGoal(editing, form.toDraft(), form.baseline?.let { EditContext(it, answers) }) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -340,7 +345,7 @@ class GoalsViewModel(
         uiState = uiState.copy(isDeleting = true)
         launchWrite {
             try {
-                goals.deleteGoal(goalId)
+                dataEpoch.repeatingOnReset { goals.deleteGoal(goalId) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -458,8 +463,8 @@ class GoalsViewModel(
         launchWrite {
             val result: GoalLinkResult = try {
                 when (write) {
-                    is GoalWrite.Link -> goals.linkTask(write.goalId, write.taskId)
-                    is GoalWrite.Unlink -> goals.unlinkTask(write.taskId)
+                    is GoalWrite.Link -> dataEpoch.repeatingOnReset { goals.linkTask(write.goalId, write.taskId) }
+                    is GoalWrite.Unlink -> dataEpoch.repeatingOnReset { goals.unlinkTask(write.taskId) }
                     is GoalWrite.Delete -> return@launchWrite
                 }
             } catch (e: CancellationException) {

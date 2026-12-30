@@ -33,10 +33,14 @@ import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
 import app.dayflow.App
 import app.dayflow.account.AccountController
+import app.dayflow.planner.AndroidTaskDateFormat
+import app.dayflow.planner.AndroidWeekRangeFormat
 import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
+import app.dayflow.sync.conflict.ConflictResolver
 import app.dayflow.task.Category
 import app.dayflow.task.WeekStart
+import app.dayflow.task.isoWeekNumber
 import app.dayflow.testing.FakeCategoryOperations
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.testing.FakeGoalOperations
@@ -47,7 +51,9 @@ import app.dayflow.testing.FakeTaskSearch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.time.Clock
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
@@ -64,7 +70,8 @@ private const val POLL_INTERVAL_MS = 100L
  * Hosts the real root composable, ViewModel and screens around [fake], with Android's back handling as in MainActivity.
  * Setting up [fake] before this call is safe; afterwards, use [onFake]. [categories] (the default catalog, kept in step
  * with [fake]), [preferences], [search] (over [fake]) and [goals] (over [fake]) can be passed in to set them up or
- * inspect them. Without [accounts], Profile has no account card, as in the everyday app.
+ * inspect them. Without [accounts], Profile has no account card, as in the everyday
+ * app, and without [conflicts] nothing opens their pages.
  */
 fun AndroidComposeTestRule<*, AcceptanceHostActivity>.startApp(
     fake: FakeTaskOperations,
@@ -73,9 +80,10 @@ fun AndroidComposeTestRule<*, AcceptanceHostActivity>.startApp(
     search: FakeTaskSearch = FakeTaskSearch(fake),
     goals: FakeGoalOperations = FakeGoalOperations(tasks = fake),
     accounts: AccountController? = null,
+    conflicts: ConflictResolver? = null,
 ) {
     logTargetSdk()
-    setContent { AcceptanceApp(fake, categories, preferences, search, goals, accounts) }
+    setContent { AcceptanceApp(fake, categories, preferences, search, goals, accounts, conflicts) }
 }
 
 /**
@@ -90,10 +98,11 @@ fun AndroidComposeTestRule<ActivityScenarioRule<AcceptanceHostActivity>, Accepta
     search: FakeTaskSearch = FakeTaskSearch(fake),
     goals: FakeGoalOperations = FakeGoalOperations(tasks = fake),
     accounts: AccountController? = null,
+    conflicts: ConflictResolver? = null,
 ) {
     activityRule.scenario.recreate()
     activityRule.scenario.onActivity { activity ->
-        activity.setContent { AcceptanceApp(fake, categories, preferences, search, goals, accounts) }
+        activity.setContent { AcceptanceApp(fake, categories, preferences, search, goals, accounts, conflicts) }
     }
     waitForIdle()
 }
@@ -106,6 +115,7 @@ private fun AcceptanceApp(
     search: FakeTaskSearch,
     goals: FakeGoalOperations,
     accounts: AccountController?,
+    conflicts: ConflictResolver?,
 ) {
     App(
         tasks = fake,
@@ -117,6 +127,7 @@ private fun AcceptanceApp(
         goals = goals,
         backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
         accounts = accounts,
+        conflicts = conflicts,
     )
 }
 
@@ -126,6 +137,22 @@ fun <T> AndroidComposeTestRule<*, *>.onFake(fake: FakeTaskOperations, block: Fak
 
 /** The week App opens on: like App, it uses the device clock and time zone. */
 fun currentWeek(): WeekStart = WeekStart.current(Clock.System, TimeZone.currentSystemDefault())
+
+/** The date App treats as today: like App, it uses the device clock and time zone. */
+fun deviceToday(): LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault())
+
+/**
+ * The accessible name of [week]'s row in the week picker, in the activity's locale: "Week {n}, {spoken range}", and
+ * ", today is {full date}" on the week that holds [today].
+ */
+fun AndroidComposeTestRule<*, AcceptanceHostActivity>.weekRowName(week: WeekStart, today: LocalDate = deviceToday()): String {
+    val locale = activity.resources.configuration.locales[0]
+    return PlannerText.weekRowLabel(
+        weekNumber = isoWeekNumber(week),
+        spokenRange = AndroidWeekRangeFormat(locale).describe(week),
+        today = if (today in week.date..week.endDate) AndroidTaskDateFormat(locale).fullDate(today) else null,
+    )
+}
 
 /** The test APK's targetSdk, logged so the evidence records it. */
 fun logTargetSdk(): Int {

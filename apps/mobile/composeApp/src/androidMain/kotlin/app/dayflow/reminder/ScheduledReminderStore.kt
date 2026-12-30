@@ -38,6 +38,11 @@ class ScheduledReminderStore(context: Context) {
         scheduledPrefs.edit().remove(taskId.value).commit()
     }
 
+    /** Forgets both records. Throws when that could not be stored. */
+    fun clear() = listOf(scheduledPrefs, deliveredPrefs).forEach { prefs ->
+        check(prefs.edit().clear().commit()) { "The reminder record could not be cleared" }
+    }
+
     private fun SharedPreferences.readAll(): Map<TaskId, LocalDateTime> =
         all.mapNotNull { (key, value) ->
             // An unreadable entry can only come from an out-of-band edit; it is skipped and replaced on the next write.

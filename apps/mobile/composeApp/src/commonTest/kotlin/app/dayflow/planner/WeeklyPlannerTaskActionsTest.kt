@@ -598,6 +598,34 @@ class WeeklyPlannerTaskActionsTest {
         assertNull(vm.detail.deletedSubtask, "the bar hides once storage answers")
     }
 
+    /** The answer of the storage decides, not an ID, which synchronization may change before or after it (F001-A7). */
+    @Test
+    fun anUndoIsAnnouncedOnceWhetherTheItemWasPutBackOrFound() = runTest {
+        for (isFound in listOf(false, true)) {
+            val (vm, _) = openedPack()
+            vm.deleteSubtask(vm.detail.items[1].id)
+            runCurrent()
+            assertNull(vm.detail.restoreAnnouncement)
+            // The delete was taken back, for example by an answer of the server, before Undo was tapped.
+            if (isFound) tasks.restoreChecklistItem(vm.detail.deletedSubtask!!)
+            tasks.subtaskActionFailures.add(RuntimeException("disk"))
+            vm.undoSubtaskDelete()
+            runCurrent()
+            assertNull(vm.detail.restoreAnnouncement, "it failed, and has a message")
+            vm.undoSubtaskDelete()
+            runCurrent()
+            assertEquals(listOf("Passport", "Charger", "Adapter"), vm.detail.items.map { it.title })
+            val spoken = assertNotNull(vm.detail.restoreAnnouncement)
+            assertEquals("Charger" to 2, spoken.title to spoken.number)
+            assertNull(vm.detail.deletedSubtask)
+            vm.acknowledgeRestoreAnnouncement(spoken.id + 1)
+            assertEquals(spoken, vm.detail.restoreAnnouncement, "a stale id leaves it")
+            vm.acknowledgeRestoreAnnouncement(spoken.id)
+            assertNull(vm.detail.restoreAnnouncement)
+            vm.closeDetail()
+        }
+    }
+
     @Test
     fun deletingEveryRemainingOpenItemOrLeavingOnlyCheckedOnesNeverCompletesTheParent() = runTest {
         val (vm, task) = openedPack(ticks = 2)

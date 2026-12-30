@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -76,6 +77,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.dayflow.task.Category
 import app.dayflow.task.CategoryId
@@ -171,6 +173,7 @@ fun WeeklyPlannerScreen(
     onOpenSearch: () -> Unit = {},
     onToggleShowCompleted: () -> Unit = {},
     onHiddenCompletionAnnounced: (Long) -> Unit = {},
+    banner: (@Composable () -> Unit)? = null,
 ) {
     // The Scaffold stacks a visible snackbar right above the floating button, so the list keeps that much more room
     // at its end and the reveal treats it as covered too.
@@ -236,6 +239,7 @@ fun WeeklyPlannerScreen(
                         is WeekContent.Loading -> LoadingBody()
                         is WeekContent.Failed -> FailedBody(PlannerText.LOAD_FAILED, onRetryLoading)
                         is WeekContent.Loaded -> LoadedBody(
+                            banner = banner,
                             rows = state.plannerRows(),
                             showsBell = state::showsReminderBell,
                             today = state.today,
@@ -276,6 +280,7 @@ fun WeeklyPlannerScreen(
         WeekPickerDialog(
             selected = picker.selected,
             month = picker.month,
+            today = state.today,
             confirmText = PlannerText.SHOW_WEEK,
             onPreviousMonth = onPickerPreviousMonth,
             onNextMonth = onPickerNextMonth,
@@ -446,11 +451,13 @@ internal fun FailedBody(text: String, onRetryLoading: () -> Unit) {
 }
 
 /**
- * The week's rows, one lazy item per row, so a row's list index is its [rowIndexOf]. Each item draws its own inset
- * divider below the row (outside any sliding content), except the last. Rows are centred within the content width.
+ * The week's rows, one lazy item per row, so a row's list index is its [rowIndexOf], after the [banner] if there is one. Each
+ * item draws its own inset divider below the row (outside any sliding content), except the last. Rows are centred within the
+ * content width.
  */
 @Composable
 private fun LoadedBody(
+    banner: (@Composable () -> Unit)?,
     rows: List<PlannerRow>,
     showsBell: (Task) -> Boolean,
     today: LocalDate,
@@ -473,12 +480,14 @@ private fun LoadedBody(
     onToggleDueTodayCollapsed: () -> Unit,
     categories: List<Category>,
 ) {
-    KeepAtTopEffect(rows.firstOrNull()?.key, listState)
-    RevealEffect(rows, pendingReveal, listState, snackbarClearancePx, onRevealHandled)
+    val firstRow = if (banner == null) 0 else 1
+    KeepAtTopEffect(if (banner == null) rows.firstOrNull()?.key else BANNER_KEY, listState)
+    RevealEffect(rows, firstRow, pendingReveal, listState, snackbarClearancePx, onRevealHandled)
     val snackbarClearance = with(LocalDensity.current) { snackbarClearancePx.toDp() }
     // Read after "Show fewer" recomposes the list, so the toggle is found in the collapsed rows (K-5).
     val coroutineScope = rememberCoroutineScope()
     val currentRows by rememberUpdatedState(rows)
+    val currentFirstRow by rememberUpdatedState(firstRow)
     val clearancePx = with(LocalDensity.current) { FabClearance.roundToPx() } + snackbarClearancePx
     val currentClearancePx by rememberUpdatedState(clearancePx)
     LazyColumn(
@@ -487,6 +496,7 @@ private fun LoadedBody(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxSize(),
     ) {
+        bannerItem(MaxContentWidth, banner)
         itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
             Column(Modifier.widthIn(max = MaxContentWidth).fillMaxWidth()) {
                 when (row) {
@@ -568,7 +578,7 @@ private fun LoadedBody(
                             if (row.isExpanded) {
                                 coroutineScope.launch {
                                     withFrameNanos { } // Wait for the collapsed rows.
-                                    listState.revealCollapsedDueToday(currentRows, row.key) { currentClearancePx }
+                                    listState.revealCollapsedDueToday(currentRows, currentFirstRow, row.key) { currentClearancePx }
                                 }
                             }
                         },
@@ -589,6 +599,16 @@ private fun LoadedBody(
     }
 }
 
+internal const val BANNER_KEY = "sync-banner"
+
+/** The [banner] above the rows of Weekly and the Backlog, as wide as they are and scrolling with them. */
+internal fun LazyListScope.bannerItem(maxWidth: Dp, banner: (@Composable () -> Unit)?) {
+    if (banner == null) return
+    item(key = BANNER_KEY) {
+        Box(Modifier.widthIn(max = maxWidth).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { banner() }
+    }
+}
+
 /**
  * Keeps a list that is at the very top there when rows appear above its first row (R-10), such as the due overview
  * after saving a task due today; otherwise the list keeps the old first row in place and the new rows sit above the
@@ -598,7 +618,7 @@ private fun LoadedBody(
  * (R-13). A list the user has scrolled keeps its position, and a pending reveal still runs afterwards.
  */
 @Composable
-private fun KeepAtTopEffect(firstKey: Any?, listState: LazyListState) {
+internal fun KeepAtTopEffect(firstKey: Any?, listState: LazyListState) {
     SideEffect {
         val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
         val laidOutFirstKey = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key
@@ -614,6 +634,7 @@ private fun KeepAtTopEffect(firstKey: Any?, listState: LazyListState) {
 @Composable
 private fun RevealEffect(
     rows: List<PlannerRow>,
+    firstRow: Int,
     reveal: RevealRequest?,
     listState: LazyListState,
     snackbarClearancePx: Int,
@@ -622,8 +643,9 @@ private fun RevealEffect(
     val clearancePx = with(LocalDensity.current) { FabClearance.roundToPx() } + snackbarClearancePx
     val currentClearancePx by rememberUpdatedState(clearancePx)
     if (reveal == null) return
-    val index = rows.rowIndexOf(reveal.taskId) ?: return
-    val key = rows[index].key
+    val row = rows.rowIndexOf(reveal.taskId) ?: return
+    val index = firstRow + row
+    val key = rows[row].key
     LaunchedEffect(reveal.id, index) {
         try {
             listState.revealItem(index, key) { currentClearancePx }
@@ -654,13 +676,14 @@ private suspend fun LazyListState.revealItem(index: Int, key: Any, bottomClearan
  */
 private suspend fun LazyListState.revealCollapsedDueToday(
     rows: List<PlannerRow>,
+    firstRow: Int,
     toggleKey: Any,
     bottomClearancePx: () -> Int,
 ) {
-    // Lazy item indices are the rows' positions.
-    val toggleIndex = rows.indexOfFirst { it.key == toggleKey }.let { if (it < 0) return else it }
-    val headerIndex = rows.indexOfFirst { it is PlannerRow.DueTodayHeader }
-    if (headerIndex < 0 || headerIndex > toggleIndex) {
+    // Lazy item indices are the rows' positions, after the banner.
+    val toggleIndex = firstRow + rows.indexOfFirst { it.key == toggleKey }.let { if (it < 0) return else it }
+    val headerIndex = firstRow + rows.indexOfFirst { it is PlannerRow.DueTodayHeader }
+    if (headerIndex < firstRow || headerIndex > toggleIndex) {
         revealItem(toggleIndex, toggleKey, bottomClearancePx)
         return
     }

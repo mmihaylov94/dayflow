@@ -196,11 +196,12 @@ class SortKeyWritesTest {
         assertEquals(listOf("A", "C", "D"), task.titles())
 
         val undo = writesOf { assertEquals(1, assertIs<ChecklistItemUpdated>(tasks.restoreChecklistItem(deleted.deleted)).item.position) }
-        assertEquals(listOf("task_checklist_items INSERT $b"), undo)
+        val back = deleted.deleted.restoredId
+        assertEquals(listOf("task_checklist_items INSERT $back"), undo)
         assertEquals(listOf("A", "B", "C", "D"), task.titles())
 
         val copy = ChecklistItemId.random()
-        assertEquals(listOf("task_checklist_items INSERT $copy"), writesOf { tasks.cloneChecklistItem(b, copy) })
+        assertEquals(listOf("task_checklist_items INSERT $copy"), writesOf { tasks.cloneChecklistItem(back, copy) })
         assertEquals(listOf("A", "B", "B", "C", "D"), task.titles())
         assertEquals(
             listOf("task_checklist_items DELETE $copy"),
@@ -267,7 +268,7 @@ class SortKeyWritesTest {
         assertEquals((0..5).toList(), exported.categories.map { it.position })
         assertEquals(listOf("C", "B", "A"), exported.taskChecklistItems.sortedBy { it.position }.map { it.title })
 
-        val restored = harness.databases.open(harness.databases.newName())
+        val restored = harness.databases.open(harness.databases.newName()).also { it.disableCapture() }
         RoomBackupStore(restored).replaceAll(exported, 1L)
         assertEquals(exported, RoomBackupStore(restored).readSnapshot())
         assertEquals(SortKeys.initial(4), restored.rawRows("SELECT sort_key FROM list_items ORDER BY 1").map { it.single() })
@@ -281,7 +282,7 @@ class SortKeyWritesTest {
         val odd = listOf("b" to 7, "a" to 7, "z" to 2, "B" to 7).map { (id, position) ->
             first.copy(id = id, title = id, position = position, linkedTaskId = null)
         }
-        val target = harness.databases.open(harness.databases.newName())
+        val target = harness.databases.open(harness.databases.newName()).also { it.disableCapture() }
 
         RoomBackupStore(target).replaceAll(snapshot.copy(listItems = odd), 1L)
 

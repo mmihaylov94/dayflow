@@ -133,6 +133,29 @@ class RoomEditorDraftStoreTest {
     }
 
     @Test
+    fun theSyncConflictOfADraftSurvivesReopeningTheDatabase() = runTest {
+        val conflict = DraftConflict("entry-1", "Choose a planned day, then set the time to 14:00.")
+        val drafts = listOf(full.copy(conflict = conflict), edit.copy(conflict = conflict)) // a new task, and an edit without a baseline
+        drafts.forEach { draft ->
+            store.save(draft)
+            databases.close(database)
+            database = databases.open(name)
+            store = RoomEditorDraftStore(database)
+            assertEquals(draft, store.load())
+        }
+        store.save(full)
+        assertEquals(full, store.load(), "the next draft does not take it over")
+        assertEquals(listOf(listOf<String?>("0")), database.rawRows("SELECT COUNT(*) FROM editor_draft_baseline"))
+
+        store.save(drafts.first())
+        database.rawExecute("UPDATE editor_draft_baseline SET target_task_id = 'x'")
+        assertEquals(full, store.load(), "of another task")
+        store.save(drafts.first())
+        store.clear()
+        assertEquals(listOf(listOf<String?>("0")), database.rawRows("SELECT COUNT(*) FROM editor_draft_baseline"))
+    }
+
+    @Test
     fun saveReplacesTheRowAndAllItemsAndClearDeletesBoth() = runTest {
         store.save(full)
         store.save(edit)

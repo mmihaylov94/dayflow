@@ -57,6 +57,9 @@ internal val DAILY_WAKE_TIME = LocalTime(0, 5)
  * data-change check, clears the marker and the journal, and raises [notice] when the restore was committed by an
  * earlier process. So a Boot, time-change or AppStart check after process death merges the marks before it plans
  * missed reminders.
+ *
+ * While [isPaused], the data is about to be removed from this device (a confirmed logout, P-71): checks and alarms do
+ * nothing and a restore is refused. Only [clearAll] works. It is asked under the mutex.
  */
 class ReminderReconciler(
     private val repository: TaskRepository,
@@ -69,6 +72,7 @@ class ReminderReconciler(
     private val pending: PendingRestoreMarker = PendingRestoreMarker.None,
     private val journal: RestoreJournal = InMemoryRestoreJournal(),
     private val notice: PostRestoreNotice = InMemoryPostRestoreNotice(),
+    private val isPaused: () -> Boolean = { false },
 ) {
     private val mutex = Mutex()
 
@@ -96,6 +100,7 @@ class ReminderReconciler(
      * 6. sets the daily wake alarm while a series with a reminder template is active, and cancels it otherwise.
      */
     suspend fun reconcile(reason: ReconcileReason) = mutex.withLock {
+        if (isPaused()) return@withLock
         recoverPendingRestoreLocked()
         reconcileLocked(reason)
     }
@@ -106,6 +111,7 @@ class ReminderReconciler(
      * mutex.
      */
     suspend fun deliverFromAlarm(taskId: TaskId, reminderAt: LocalDateTime) = mutex.withLock {
+        if (isPaused()) return@withLock
         // A failed recovery is logged. While it is unfinished, a value recorded as delivered in the pending restore's
         // journal entry (the restored backup's marks, not merged yet) counts as delivered too (F001-2a); only when the
         // marker itself cannot be read does every entry count. When the journal cannot be read, the value is held and
@@ -156,6 +162,7 @@ class ReminderReconciler(
         restoredDelivered: Map<TaskId, LocalDateTime>,
         commit: suspend () -> Unit,
     ): ReminderSync = mutex.withLock {
+        check(!isPaused()) { "The data is being removed from this device" }
         recoverLogged()
         journal.write(restoreId, restoredDelivered)
         liveRestoreIds += restoreId
@@ -174,6 +181,27 @@ class ReminderReconciler(
             throw e
         }
         withContext(NonCancellable) { applyRecoveryLocked(restoreId, notify = false) }
+    }
+
+    /**
+     * Removes the planner's data through [clear] and then everything reminders left on this device: alarms, showing
+     * notifications, both records, the restore journal and the notice of a restore. All under the mutex: a check or a local
+     * restore that is running ends first, and none comes in between. When [clear] returns false it removed nothing, and
+     * everything here stays, too; so does this answer it. Safe to repeat. An alarm that no record names finds no task and
+     * shows nothing.
+     */
+    suspend fun clearAll(clear: suspend () -> Boolean): Boolean = mutex.withLock {
+        if (!clear()) return@withLock false
+        // The alarms go before the record that names them.
+        store.scheduled().keys.forEach(alarms::cancel)
+        alarms.cancelDailyWake()
+        notifications.cancelAll()
+        store.clear()
+        journal.clearIfPresent()
+        notice.consume()
+        held.clear()
+        liveRestoreIds.clear()
+        true
     }
 
     /**

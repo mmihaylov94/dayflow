@@ -4,6 +4,7 @@ import androidx.room.deferredTransaction
 import androidx.room.immediateTransaction
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
+import app.dayflow.backup.AccountBoundStore
 import app.dayflow.backup.AppPreferenceRecord
 import app.dayflow.backup.BackupCounts
 import app.dayflow.backup.BackupSnapshot
@@ -19,6 +20,7 @@ import app.dayflow.backup.ListItemRecord
 import app.dayflow.backup.ListRecord
 import app.dayflow.backup.PendingRestoreMarker
 import app.dayflow.backup.RestoreFaultInjector
+import app.dayflow.backup.RestoreIntoAccountException
 import app.dayflow.backup.RestorePhase
 import app.dayflow.backup.SeriesChecklistItemRecord
 import app.dayflow.backup.SeriesRecord
@@ -73,9 +75,11 @@ internal val BACKUP_EXCLUDED_TABLES: Set<String> = setOf(
  * - [readSnapshot] reads all 15 backed-up tables in one deferred read transaction, so the snapshot is consistent while other
  *   writes run (each table in primary-key order); `app_preferences` is filtered to [BACKED_UP_PREFERENCE_KEYS].
  * - [replaceAll] runs one immediate write transaction of its own, one of the two that do not go through
- *   [PlannerWriter]. Its changes have origin [WriteOrigin.REPLACE], so they are never captured. It deletes every backed-up
- *   table's rows and the draft's baseline, inserts the snapshot's without replacing (search keys and the category
- *   name key rebuilt, as the repositories write them), writes the marker and checks every table's count. SQLite's
+ *   [PlannerWriter]. Its first statement refuses with [RestoreIntoAccountException] while change capture is on: the data
+ *   then belongs to an account, and replacing it here would lose changes that are not sent yet and leave the account with
+ *   other data. Nothing changes, the epoch included. Otherwise it runs with origin [WriteOrigin.REPLACE]: it deletes
+ *   every backed-up table's rows and the draft's baseline, inserts the snapshot's without replacing (search keys and the
+ *   category name key rebuilt, as the repositories write them), writes the marker and checks every table's count. SQLite's
  *   journal rolls everything back on any exception thrown inside (a `CancellationException` included), and on process
  *   death the next open recovers the old data. As observed in host tests (Robolectric) with Room 2.8.5, cancelling the
  *   caller does not interrupt a running transaction, which then commits as a whole (`RoomBackupStoreTest` pins this).
@@ -93,8 +97,9 @@ class RoomBackupStore internal constructor(
     private val database: DayflowDatabase,
     private val epoch: DataEpochCounter = DataEpochCounter(),
     private val faultInjector: RestoreFaultInjector = RestoreFaultInjector.None,
-) : BackupStore, PendingRestoreMarker {
+) : BackupStore, AccountBoundStore, PendingRestoreMarker {
     private val dao = database.backupDao()
+    private val syncDao = database.syncDao()
     private val syncContext = SyncWriteContext(database)
 
     override val schemaVersion: Int = BACKUP_ROOM_SCHEMA_VERSION
@@ -135,6 +140,7 @@ class RoomBackupStore internal constructor(
     override suspend fun replaceAll(snapshot: BackupSnapshot, restoreId: Long): Long =
         database.useWriterConnection { connection ->
             connection.immediateTransaction {
+                if (belongsToAccount()) throw RestoreIntoAccountException()
                 syncContext.run(WriteOrigin.REPLACE) {
                     dao.deleteTasks()
                     dao.deleteSeries()
@@ -196,6 +202,9 @@ class RoomBackupStore internal constructor(
         }
 
     override suspend fun currentCounts(): BackupCounts = readSnapshot().counts()
+
+    /** Capture is turned on by the transaction that binds the database to an account. */
+    override suspend fun belongsToAccount(): Boolean = syncDao.captureEnabled() == true
 
     override suspend fun pendingRestoreId(): Long? = database.useReaderConnection { connection ->
         connection.deferredTransaction { dao.preference(PREFERENCE_PENDING_RESTORE)?.toLongOrNull() }

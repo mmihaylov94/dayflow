@@ -122,8 +122,9 @@ interface TaskOperations {
     ): EditTaskResult
 
     /**
-     * Assigns every task in [ids] to [week], or to the Inbox when null, in one transaction. Only `weekStart` and
-     * `updatedAt` change, and only for tasks not already there; series and occurrence date stay. IDs with no task are
+     * Assigns every task in [ids] to [week], or to the Inbox when null, in one transaction for up to 400 tasks; above
+     * that, in several of at most 400, after checking every task first, and a task that no longer fits by its turn
+     * stays where it is. Only `weekStart` and `updatedAt` change, and only for tasks not already there; series and occurrence date stay. IDs with no task are
      * skipped and reported. With [week] null, a task linked to a series fails the precondition before anything is
      * written.
      *
@@ -154,6 +155,12 @@ interface TaskOperations {
     /** The task's checklist with its items in position order; null when no task has [id]. */
     fun observeTaskChecklist(id: TaskId): Flow<TaskChecklist?>
 
+    /**
+     * The first ID of the subtask that Undo restored as [id], if synchronization gave it that one back; null otherwise, and
+     * always while changes are not captured. It counts only where the checklist has that ID and no longer [id].
+     */
+    fun findMovedSubtask(id: ChecklistItemId): ChecklistItemId? = null
+
     /** Every Checklist-kind list as a template for the task editor, oldest first, items in position order. */
     fun observeChecklistTemplates(): Flow<List<ChecklistTemplate>>
 
@@ -181,11 +188,13 @@ interface TaskOperations {
     suspend fun deleteChecklistItem(id: ChecklistItemId): DeleteChecklistItemResult
 
     /**
-     * Undo of [deleteChecklistItem] (AC-TA17): puts [deleted]'s item back in its task with the same id, title, tick and
-     * template source at its old position (at most the current count), in one write. Its completion
+     * Undo of [deleteChecklistItem] (AC-TA17): puts [deleted]'s item back in its task with the same title, tick and
+     * template source, under [DeletedSubtask.restoredId] (a new id while changes are captured), at its old position (at most the current count), in one write. Its completion
      * flag comes back only while the task's `completed_at` is non-null and equals [DeletedSubtask.parentCompletedAt]
      * (M3). Returns [app.dayflow.task.ChecklistItemUpdated]; [app.dayflow.task.ChecklistItemNotFound] when the task is
-     * gone; [app.dayflow.task.ChecklistItemUnchanged] when the id already exists. Never changes the task's completion
+     * gone; [app.dayflow.task.ChecklistItemUnchanged] when the item is here already, under that id or, because the account
+     * did not delete it, under its old one. Until the account has answered the delete the new id is provisional: the old one
+     * can return in its place, and every operation here still takes the new one then. Never changes the task's completion
      * (AC-TA19).
      */
     suspend fun restoreChecklistItem(deleted: DeletedSubtask): ChecklistItemResult

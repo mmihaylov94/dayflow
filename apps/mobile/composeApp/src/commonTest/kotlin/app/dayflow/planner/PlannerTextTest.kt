@@ -30,6 +30,25 @@ class PlannerTextTest {
     }
 
     @Test
+    fun aWeekRowNamesTodaysFullDateLastAndOnlyInTheWeekThatHoldsIt() {
+        val label = { week: String, today: String ->
+            weekPickerRowLabel(
+                WeekStart.containing(LocalDate.parse(week)), LocalDate.parse(today), EnglishWeekRangeFormat, EnglishTaskDateFormat,
+            )
+        }
+
+        assertEquals("Week 51, 14 to 20 December 2026, today is Wednesday 16 December 2026", label("2026-12-14", "2026-12-16"))
+        assertEquals("Week 51, 14 to 20 December 2026, today is Monday 14 December 2026", label("2026-12-14", "2026-12-14"))
+        assertEquals("Week 51, 14 to 20 December 2026, today is Sunday 20 December 2026", label("2026-12-14", "2026-12-20"))
+        assertEquals("Week 51, 14 to 20 December 2026", label("2026-12-14", "2026-12-13"))
+        assertEquals("Week 51, 14 to 20 December 2026", label("2026-12-14", "2026-12-21"))
+        assertEquals("Week 51, 14 to 20 December 2026", label("2026-12-14", "2025-12-16"), "the same day of another year")
+        assertEquals(
+            "Week 53, 28 December 2026 to 3 January 2027, today is Friday 1 January 2027", label("2026-12-28", "2027-01-01"),
+        )
+    }
+
+    @Test
     fun groupsThousands() {
         assertEquals("0", PlannerText.groupThousands(0))
         assertEquals("999", PlannerText.groupThousands(999))

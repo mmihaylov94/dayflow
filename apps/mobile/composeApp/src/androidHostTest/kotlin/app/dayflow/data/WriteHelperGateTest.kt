@@ -7,10 +7,10 @@ import kotlin.test.assertTrue
 
 /**
  * A source scan that keeps every planner write on one path (rev 002 section 6.2, P-75, AC-SY22): the writer connection is
- * used only by [PlannerWriter], which checks the data epoch and then opens the change context, and by the two named
- * transactions of [RoomBackupStore]; every other write helper only delegates to it; no repository or store calls a DAO
+ * used only by [PlannerWriter], whose `write` and `replace` check the data epoch and then open the change context, and by
+ * the two named transactions of [RoomBackupStore]; every other write helper only delegates to it; no repository or store calls a DAO
  * write outside a helper's lambda (directly, or through a private function that is only called from inside one); and
- * nothing turns capture on.
+ * only the start of an account binding turns capture on.
  */
 class WriteHelperGateTest {
     private val mainSources = listOf(File("src/commonMain/kotlin"), File("src/androidMain/kotlin"))
@@ -38,7 +38,7 @@ class WriteHelperGateTest {
     fun onlyThePlannerWriterAndTheBackupStoreUseTheWriter() {
         val uses = mainCode().mapValues { (_, text) -> Regex("(?<!import androidx\\.room\\.)\\buseWriterConnection\\b").findAll(text).count() }
             .filterValues { it > 0 }
-        assertEquals(mapOf("PlannerWriter.kt" to 1, "RoomBackupStore.kt" to 2), uses)
+        assertEquals(mapOf("PlannerWriter.kt" to 2, "RoomBackupStore.kt" to 2), uses)
     }
 
     @Test
@@ -48,18 +48,33 @@ class WriteHelperGateTest {
             "database.useWriterConnection { connection -> connection.immediateTransaction { epoch.requireCurrent() context.run(origin, block) } }" in writer,
             "the epoch check is the first statement and the context the second and last",
         )
+        assertTrue(
+            "database.useWriterConnection { connection -> val result = connection.immediateTransaction { epoch.requireCurrent() " +
+                "context.run(WriteOrigin.REPLACE, block) } epoch.advance(keepsViews) result }" in writer,
+            "a replacement does the same, and advances the epoch after its commit while it still holds the writer",
+        )
+        assertEquals(1, Regex("epoch\\.advance\\(").findAll(writer).count(), "an ordinary write never advances the epoch")
+        assertTrue("fun <R> replace(keepsViews: Boolean = false," in writer, "other data is assumed unless the caller says otherwise")
+        val keeping = mainCode().filterValues { Regex("\\breplace\\(keepsViews = |\\badvance\\(keepsViews = ").containsMatchIn(it) }
+        assertEquals(setOf("Bootstrapper.kt"), keeping.keys, "only a reset or repair lets the screens go on")
+        assertTrue("writer.replace(keepsViews = reason != BootstrapReason.FIRST)" in compact(keeping.getValue("Bootstrapper.kt")))
         val run = writer.substringAfter("suspend fun <R> run(").substringBefore("private object")
         val steps = listOf("dao.captureEnabled()", "dao.advanceTxSeq()", "dao.openContext(origin.id)", ".block() dao.closeContext()", "return result")
         assertEquals(steps, steps.sortedBy { run.indexOf(it).also { at -> assertTrue(at >= 0, "$run") } })
     }
 
-    /** The two exceptions: a restore, whose changes are a replacement, and the removal of its device-local marker. */
+    /** The two exceptions: a restore, which refuses an account's data before anything else and whose changes are a replacement, and the removal of its device-local marker. */
     @Test
     fun theBackupStoresTransactionsAreTheNamedExceptions() {
         val store = compact(data("RoomBackupStore.kt"))
         val transactions = Regex("connection\\.immediateTransaction \\{ (.{60})").findAll(store).map { it.groupValues[1] }.toList()
         assertEquals(2, transactions.size)
-        assertTrue(transactions[0].startsWith("syncContext.run(WriteOrigin.REPLACE) { dao.deleteTasks()"), transactions[0])
+        assertTrue(
+            "connection.immediateTransaction { if (belongsToAccount()) throw RestoreIntoAccountException() " +
+                "syncContext.run(WriteOrigin.REPLACE) { dao.deleteTasks()" in store,
+            "a restore refuses an account's data first: ${transactions[0]}",
+        )
+        assertTrue("override suspend fun belongsToAccount(): Boolean = syncDao.captureEnabled() == true" in store)
         assertTrue("connection.immediateTransaction { dao.deletePreference(PREFERENCE_PENDING_RESTORE, id.toString()) }" in store)
         assertTrue(store.indexOf("syncContext.run") > store.indexOf("suspend fun replaceAll("))
     }
@@ -97,13 +112,30 @@ class WriteHelperGateTest {
         assertEquals(emptyList(), violations)
     }
 
-    /** Capture is dormant: binding an account will turn it on, and no code does that yet. */
+    /**
+     * Capture is dormant until an account is bound: one statement turns it on, together with the binding, and only the fresh
+     * check's own transaction runs it. One other statement touches the switch, to turn it off with the binding.
+     */
     @Test
-    fun nothingTurnsCaptureOn() {
-        val setters = mainCode().filterValues { text ->
-            Regex("\\bSET\\b[^\"]*\\bcapture_enabled\\s*=|\\bINTO\\s+`?sync_state`?\\s*\\([^)]*capture_enabled|(?<!class )\\bSyncStateEntity\\(").containsMatchIn(text)
-        }
-        assertEquals(emptySet(), setters.keys)
+    fun onlyTheStartOfABindingTurnsCaptureOn() {
+        val sources = mainCode()
+        val setter = Regex("\\bSET\\b[^\"]*\\bcapture_enabled\\s*=|\\bINTO\\s+`?sync_state`?\\s*\\([^)]*capture_enabled|(?<!class )\\bSyncStateEntity\\(")
+        assertEquals(setOf("BindingDao.kt"), sources.filterValues { setter.containsMatchIn(it) }.keys)
+
+        val dao = compact(sources.getValue("BindingDao.kt"))
+        assertEquals(listOf("1", "0"), Regex("\\bcapture_enabled\\s*=\\s*([^\\s,]+)").findAll(dao).map { it.groupValues[1] }.toList())
+        assertTrue(
+            "UPDATE sync_state SET binding_state = 'migrating', account_id = :accountId, email = :email, " +
+                "installation_id = :installationId, capture_enabled = 1 WHERE id = 1 AND binding_state = 'none' \"\"\", ) " +
+                "suspend fun beginBinding(" in dao,
+        )
+        assertTrue("SET binding_state = 'none', account_id = NULL, email = NULL, installation_id = NULL, capture_enabled = 0," in dao)
+
+        val callers = sources.mapValues { (_, text) -> Regex("\\.beginBinding\\(").findAll(text).count() }.filterValues { it > 0 }
+        assertEquals(mapOf("BindingCoordinator.kt" to 1), callers)
+        val begin = compact(sources.getValue("BindingCoordinator.kt")).substringAfter("private suspend fun begin(").substringBefore("private suspend fun ")
+        val steps = listOf("= writer.write(", "state != BindingState.NONE ->", "database.hasUserData() -> BindingStep.NOT_FRESH", "dao.beginBinding(")
+        assertEquals(steps, steps.sortedBy { begin.indexOf(it).also { at -> assertTrue(at >= 0, begin) } })
     }
 
     /** The scan itself: a write in a helper lambda or in a private function called only from one passes; others fail. */

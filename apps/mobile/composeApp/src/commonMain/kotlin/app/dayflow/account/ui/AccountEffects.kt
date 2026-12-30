@@ -15,13 +15,13 @@ import app.dayflow.account.AccountPage
 import app.dayflow.account.SavedAccountForm
 
 /** The form to reopen, read once from the saved state. */
-private class ReopenedForm(val form: SavedAccountForm?)
+internal class ReopenedForm(val form: SavedAccountForm?)
 
 /**
  * Saves which form is open and its email, nothing else. It reads [accounts] at the moment the state is saved, so no
  * password, code or challenge ever passes through.
  */
-private fun reopenedFormSaver(accounts: AccountController) = Saver<ReopenedForm, List<String>>(
+internal fun reopenedFormSaver(accounts: AccountController) = Saver<ReopenedForm, List<String>>(
     save = { accounts.savedForm()?.let { form -> arrayListOf(form.page.name, form.email) } ?: arrayListOf() },
     restore = { saved ->
         val page = saved.firstOrNull()?.let { name -> AccountPage.entries.find { it.name == name } }
@@ -47,7 +47,7 @@ internal fun AccountEffects(
         val saved = reopened.form.takeIf { !isStarted }
         isStarted = true
         // Profile survives a rotation, and then so do the pages.
-        if (isOnProfile) return@LaunchedEffect
+        if (isOnProfile) return@LaunchedEffect accounts.onProfileOpened()
         accounts.leave()
         if (saved != null) {
             openProfile()

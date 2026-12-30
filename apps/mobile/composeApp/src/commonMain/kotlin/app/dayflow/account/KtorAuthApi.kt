@@ -92,9 +92,7 @@ class KtorAuthApi(engine: HttpClientEngine, baseUrl: String) : AuthApi {
         }
 
     override suspend fun googleNonce() =
-        post("/v1/auth/google/nonce", json.encodeToString(NonceRequestDto("sign_in"))) { status, body ->
-            if (status != 200) null else json.decodeFromString<GoogleNonceDto>(body).nonce.takeIf(CREDENTIAL::matches)
-        }
+        post("/v1/auth/google/nonce", json.encodeToString(NonceRequestDto("sign_in")), ::nonce)
 
     override suspend fun googleSignIn(idToken: String, nonce: String, installationId: String) =
         post("/v1/auth/google", json.encodeToString(GoogleSignInDto(idToken, nonce, installationId)), ::signInOutcome)
@@ -102,9 +100,51 @@ class KtorAuthApi(engine: HttpClientEngine, baseUrl: String) : AuthApi {
     override suspend fun verifyGoogle(challengeToken: String, installationId: String, code: String) =
         post("/v1/auth/google/verify", json.encodeToString(VerifyGoogleDto(challengeToken, installationId, code)), ::session)
 
+    override suspend fun devices(token: String) =
+        call(HttpMethod.Get, "/v1/auth/devices", body = null, bearer = token) { status, body ->
+            if (status != 200) return@call null
+            json.decodeFromString<DevicesDto>(body).devices.takeIf { devices -> devices.all { UUID.matches(it.installationId) } }
+                ?.map { SignedInDevice(it.installationId.lowercase(), it.current) }
+        }
+
+    override suspend fun changePassword(token: String, currentPassword: String, newPassword: String) = call(
+        HttpMethod.Post, "/v1/auth/password/change", json.encodeToString(ChangePasswordDto(currentPassword, newPassword)),
+        bearer = token, ::noContent,
+    )
+
+    override suspend fun signOutOthers(token: String) =
+        call(HttpMethod.Post, "/v1/auth/sign-out-others", body = null, bearer = token, ::noContent)
+
+    override suspend fun googleNonce(token: String, purpose: GoogleNoncePurpose) =
+        call(HttpMethod.Post, "/v1/auth/google/nonce", json.encodeToString(NonceRequestDto(purpose.id)), bearer = token, ::nonce)
+
+    override suspend fun linkGoogle(token: String, idToken: String, nonce: String, password: String) =
+        call(
+            HttpMethod.Post, "/v1/account/identities/google", json.encodeToString(GoogleLinkDto(idToken, nonce, password)),
+            bearer = token, ::noContent,
+        )
+
+    override suspend fun requestDeletionCode(token: String) =
+        call(HttpMethod.Post, "/v1/account/deletion/code", body = null, bearer = token, ::accepted)
+
+    override suspend fun requestDeletion(token: String, proof: DeletionProof): AuthResult<Unit> {
+        val dto = when (proof) {
+            is DeletionProof.Password -> DeletionProofDto(password = proof.password)
+            is DeletionProof.Code -> DeletionProofDto(code = proof.code)
+            is DeletionProof.Google -> DeletionProofDto(idToken = proof.idToken, nonce = proof.nonce)
+        }
+        return call(HttpMethod.Post, "/v1/account/deletion", json.encodeToString(dto), bearer = token, ::accepted)
+    }
+
+    override suspend fun cancelDeletion(cancellation: DeletionCancellation) =
+        call(HttpMethod.Delete, "/v1/account/deletion", body = null, bearer = cancellation.token, ::noContent)
+
     private fun accepted(status: Int, body: String): Unit? = if (status == 202) Unit else null
 
     private fun noContent(status: Int, body: String): Unit? = if (status == 204) Unit else null
+
+    private fun nonce(status: Int, body: String): String? =
+        if (status != 200) null else json.decodeFromString<GoogleNonceDto>(body).nonce.takeIf(CREDENTIAL::matches)
 
     /** A session comes with HTTP 200 only, whatever another status carries. */
     private fun session(status: Int, body: String): Session? {
@@ -129,8 +169,10 @@ class KtorAuthApi(engine: HttpClientEngine, baseUrl: String) : AuthApi {
                 ?.let(SignInOutcome::MailboxChallenge)
         }
         val dto = json.decodeFromString<RecoveryDto>(body)
-        if (!CREDENTIAL.matches(dto.cancellationToken) || Instant.parseOrNull(dto.expiresAt) == null) return null
-        return Instant.parseOrNull(dto.purgeAt)?.let(SignInOutcome::DeletionPending)
+        val purgeAt = Instant.parseOrNull(dto.purgeAt)
+        val expiresAt = Instant.parseOrNull(dto.expiresAt)
+        if (!CREDENTIAL.matches(dto.cancellationToken) || purgeAt == null || expiresAt == null) return null
+        return SignInOutcome.DeletionPending(purgeAt, DeletionCancellation(dto.cancellationToken, expiresAt))
     }
 
     private suspend fun <T : Any> post(path: String, body: String, read: (Int, String) -> T?): AuthResult<T> =

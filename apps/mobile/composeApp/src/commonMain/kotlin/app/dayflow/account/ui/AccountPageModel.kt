@@ -1,0 +1,285 @@
+package app.dayflow.account.ui
+
+import app.dayflow.account.AccountAlert
+import app.dayflow.account.AccountController
+import app.dayflow.account.AccountForm
+import app.dayflow.account.AccountInfo
+import app.dayflow.account.AccountPage
+import app.dayflow.account.AccountProgress
+import app.dayflow.account.AccountStatus
+import app.dayflow.account.DeletionWay
+import app.dayflow.account.SignInMethod
+import app.dayflow.account.WaitingChanges
+import app.dayflow.backup.ui.BackupPhase
+import app.dayflow.backup.ui.BackupViewModel
+import app.dayflow.planner.TaskDateFormat
+import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+
+/** One button, row or text link: what it says and does. */
+internal class PageAction(val label: String, val isEnabled: Boolean = true, val style: Style = Style.PLAIN, val onClick: () -> Unit) {
+    enum class Style { PLAIN, PRIMARY, DANGER }
+}
+
+/** One part of a page of the signed-in account, from top to bottom. */
+internal sealed interface PageBlock {
+    class Heading(val text: String) : PageBlock
+    class Body(val text: String) : PageBlock
+
+    /** Whose account it is, with the Profile icon. */
+    class Owner(val text: String) : PageBlock
+    class Bullets(val lines: List<String>) : PageBlock
+    class Section(val title: String, val text: String, val action: PageAction? = null) : PageBlock
+
+    /** Rows that open another page. */
+    class Rows(val rows: List<PageAction>) : PageBlock
+    data object PasswordField : PageBlock
+
+    /** Below the [PasswordField], which then asks for the current one. */
+    data object NewPasswordField : PageBlock
+    data object CodeField : PageBlock
+
+    /** Text links next to each other. */
+    class Links(val links: List<PageAction>) : PageBlock
+
+    /** "Before you delete". [lost]: the counts of what would be lost, when there is any. [export]: how the last export went. */
+    class BeforeDeletion(
+        val text: String?,
+        val lost: WaitingChanges?,
+        val isSyncing: Boolean,
+        val problem: String?,
+        val actions: List<PageAction>,
+        val export: BackupPhase?,
+    ) : PageBlock
+}
+
+/**
+ * The app's one export, as the account pages offer it. [phase] says how it went; [onExport] opens the system's save screen,
+ * and [onCancel] ends a running export at once.
+ */
+internal class BackupExport(
+    val phase: BackupPhase,
+    private val canStart: Boolean,
+    isSlow: Boolean = false,
+    private val onCancel: (() -> Unit)? = null,
+    private val onExport: () -> Unit,
+) {
+    /** It still reads the data that would be removed. */
+    val isRunning: Boolean = phase == BackupPhase.Exporting
+
+    /** Its result comes before anything else, also before leaving. One that may never end holds nobody. */
+    val mustWait: Boolean = isRunning && !isSlow
+
+    /** The button that ends the running export; null without one. */
+    val cancel: PageAction? = onCancel?.takeIf { isRunning }?.let { PageAction(AccountText.CANCEL_EXPORT, onClick = it) }
+
+    /** The one button of the export: its start, or its end while it runs. */
+    fun action(isFree: Boolean = true): PageAction = cancel ?: PageAction(AccountText.EXPORT_BACKUP, isFree && canStart, onClick = onExport)
+}
+
+/** The export of [backup], also one that was started and left elsewhere. */
+internal fun exportOf(backup: BackupViewModel) = backup.exportRun.let { run ->
+    BackupExport(run.phase, backup.uiState.canStart && run.phase != BackupPhase.Exporting, run.isSlow, backup::cancelExport, backup::export)
+}
+
+/** How the pages write the time of a deletion, on the device's clock. */
+internal class DeletionDates(private val format: TaskDateFormat, private val is24Hour: Boolean, private val zone: TimeZone) {
+    /** The server's word. */
+    fun exact(at: Instant): String {
+        val local = at.toLocalDateTime(zone)
+        return AccountText.deletedOn(format.fullDate(local.date), format.time(local.time, is24Hour))
+    }
+
+    /** This device's own estimate, so without a time. */
+    fun estimated(at: Instant): String = AccountText.deletedAround(format.fullDate(at.toLocalDateTime(zone).date))
+}
+
+/**
+ * What the pages of the signed-in account show for the state of [accounts], and the offer to cancel a deletion (V3-16):
+ * everything but its looks. [syncProblem] is the title of the sync status while something keeps the last changes from
+ * syncing. [askSignOutOthers] opens the question before the other devices are signed out.
+ */
+internal class AccountPageModel(
+    private val accounts: AccountController,
+    private val export: BackupExport?,
+    private val syncProblem: String?,
+    private val dates: DeletionDates,
+    private val askSignOutOthers: () -> Unit,
+) {
+    /** The email that the server last told; it may arrive while a page is open. */
+    private fun email(form: AccountForm): String? =
+        (accounts.uiState.status as? AccountStatus.SignedIn)?.email ?: form.email.ifEmpty { null }
+
+    /** The parts of the open page, or null for the sign-in pages, which have their own. */
+    fun blocks(form: AccountForm): List<PageBlock>? {
+        val email = email(form)
+        val isIdle = form.progress == null
+        return when (form.page) {
+            AccountPage.WELCOME, AccountPage.REGISTER, AccountPage.CODE, AccountPage.SIGN_IN, AccountPage.FORGOT,
+            AccountPage.NEW_PASSWORD,
+            -> null
+            AccountPage.DELETION -> listOfNotNull(
+                PageBlock.Heading(AccountText.DELETION_SCHEDULED),
+                form.purgeAt?.let { PageBlock.Body(dates.exact(it)) },
+                PageBlock.Body(AccountText.DELETION_CANCEL_BODY),
+            )
+            AccountPage.ACCOUNT -> listOf(
+                PageBlock.Owner(AccountText.named(email)),
+                PageBlock.Rows(
+                    listOf(
+                        opens(AccountPage.METHODS),
+                        opens(AccountPage.DEVICES),
+                        opens(AccountPage.DELETE, PageAction.Style.DANGER),
+                    ),
+                ),
+            )
+            AccountPage.METHODS -> methods(form, email, isIdle)
+            AccountPage.ADD_GOOGLE -> listOf(PageBlock.Body(AccountText.addGoogleBody(email)), PageBlock.PasswordField)
+            AccountPage.CHANGE_PASSWORD -> listOf(
+                PageBlock.Body(AccountText.CHANGE_PASSWORD_BODY), PageBlock.PasswordField, PageBlock.NewPasswordField,
+                PageBlock.Body(AccountText.CHANGE_PASSWORD_HELP),
+            )
+            AccountPage.DEVICES -> devices(form, email)
+            AccountPage.DELETE -> deletion(form, email)
+            AccountPage.DELETE_PROOF -> proof(form, email, isIdle)
+            AccountPage.DELETED -> listOfNotNull(
+                PageBlock.Heading(AccountText.DELETED_TITLE),
+                form.purgeAt?.let { PageBlock.Body(dates.estimated(it)) },
+                PageBlock.Body(AccountText.deletedHere(form.removesData)),
+            )
+        }
+    }
+
+    private fun opens(page: AccountPage, style: PageAction.Style = PageAction.Style.PLAIN) =
+        PageAction(AccountText.title(page), style = style) { accounts.goTo(page) }
+
+    private fun methods(form: AccountForm, email: String?, isIdle: Boolean): List<PageBlock> {
+        val method = accounts.uiState.signInMethod
+        val google = when {
+            form.info == AccountInfo.GOOGLE_ADDED -> PageBlock.Section(AccountText.GOOGLE, AccountText.GOOGLE_IS_ADDED)
+            method == SignInMethod.GOOGLE -> PageBlock.Section(AccountText.GOOGLE, AccountText.SIGNED_IN_WITH_GOOGLE)
+            else -> PageBlock.Section(
+                AccountText.GOOGLE, AccountText.googleCanBeAdded(email),
+                PageAction(AccountText.title(AccountPage.ADD_GOOGLE), isIdle) { accounts.goTo(AccountPage.ADD_GOOGLE) },
+            )
+        }
+        val change = if (!accounts.canChangePassword) null else {
+            PageAction(AccountText.title(AccountPage.CHANGE_PASSWORD), isIdle) { accounts.goTo(AccountPage.CHANGE_PASSWORD) }
+        }
+        return listOf(google, PageBlock.Section(AccountText.EMAIL_AND_PASSWORD, AccountText.passwordMethod(method), change))
+    }
+
+    /** Nothing is said about the devices before they are counted. */
+    private fun devices(form: AccountForm, email: String?): List<PageBlock> {
+        val others = form.otherDevices ?: return emptyList()
+        return listOf(
+            PageBlock.Section(AccountText.THIS_DEVICE, AccountText.thisDevice(email)),
+            PageBlock.Section(
+                AccountText.OTHER_DEVICES, AccountText.otherDevices(others),
+                if (others == 0) null else PageAction(AccountText.signOutOthers(others), form.canSend, onClick = askSignOutOthers),
+            ),
+        )
+    }
+
+    private fun deletion(form: AccountForm, email: String?): List<PageBlock> {
+        val waiting = form.waiting
+        // Until it is known what happens to the tasks on this device, nothing is said about them.
+        val isKnown = waiting != null || form.removesData
+        return listOfNotNull(
+            PageBlock.Body(AccountText.deletes(email)),
+            PageBlock.Bullets(AccountText.DELETION_STEPS + if (isKnown) listOf(AccountText.localTasks(form.removesData)) else emptyList()),
+            if (form.removesData) beforeDeletion(form, waiting) else null,
+        )
+    }
+
+    private fun beforeDeletion(form: AccountForm, waiting: WaitingChanges?): PageBlock {
+        val isSyncing = form.progress == AccountProgress.SYNCING
+        val isFree = form.progress == null && !isExporting
+        val lost = waiting?.takeUnless { it.isEmpty }
+        return PageBlock.BeforeDeletion(
+            text = when {
+                waiting == null -> null
+                lost == null -> AccountText.ALL_SYNCED
+                else -> AccountText.WOULD_BE_LOST
+            },
+            lost = lost,
+            isSyncing = isSyncing,
+            problem = syncProblem?.takeIf { lost?.isSynced == false }?.let { "$it." },
+            actions = listOfNotNull(
+                if (isSyncing || lost != null && lost.pending > 0) {
+                    PageAction(AccountText.SYNC_NOW, isFree) { if (!isExporting) accounts.syncBeforeDeletion() }
+                } else {
+                    null
+                },
+                export?.action(isFree),
+            ),
+            export = export?.phase,
+        )
+    }
+
+    private val isExporting: Boolean get() = export?.isRunning == true
+
+    private fun proof(form: AccountForm, email: String?, isIdle: Boolean): List<PageBlock> {
+        fun way(way: DeletionWay, label: String) =
+            if (form.way == way) null else PageAction(label, isIdle) { accounts.chooseDeletionWay(way) }
+        val isEnteringCode = form.way == DeletionWay.CODE && form.isCodeSent
+        return listOfNotNull(
+            PageBlock.Body(AccountText.proveDeletion(email)),
+            when (form.way) {
+                DeletionWay.PASSWORD -> PageBlock.PasswordField
+                DeletionWay.CODE ->
+                    PageBlock.Body(if (form.isCodeSent) AccountText.deletionCodeSent(email) else AccountText.deletionCode(email))
+                DeletionWay.GOOGLE -> PageBlock.Body(AccountText.DELETE_WITH_GOOGLE_BODY)
+            },
+            PageBlock.CodeField.takeIf { isEnteringCode },
+            PageBlock.Links(
+                listOfNotNull(
+                    if (isEnteringCode) PageAction(AccountText.REQUEST_NEW_CODE, form.canSend, onClick = accounts::requestNewCode) else null,
+                    way(DeletionWay.PASSWORD, AccountText.USE_PASSWORD),
+                    way(DeletionWay.CODE, AccountText.USE_CODE),
+                    way(DeletionWay.GOOGLE, AccountText.USE_GOOGLE),
+                ),
+            ),
+        )
+    }
+
+    /** The buttons at the bottom, the one that goes on last. */
+    fun footer(form: AccountForm): List<PageAction> {
+        val isIdle = form.progress == null
+        fun primary(label: String, isEnabled: Boolean, onClick: () -> Unit) = PageAction(label, isEnabled, PageAction.Style.PRIMARY, onClick)
+        return when (form.page) {
+            AccountPage.WELCOME, AccountPage.ACCOUNT, AccountPage.METHODS -> emptyList()
+            AccountPage.REGISTER, AccountPage.CODE, AccountPage.SIGN_IN, AccountPage.FORGOT, AccountPage.NEW_PASSWORD,
+            AccountPage.ADD_GOOGLE, AccountPage.CHANGE_PASSWORD, AccountPage.DELETE_PROOF,
+            -> listOf(primary(AccountText.submit(form), form.canSend, accounts::submit))
+            AccountPage.DELETION -> listOf(
+                PageAction(AccountText.NOT_NOW, isIdle, onClick = accounts::back),
+                primary(AccountText.CANCEL_DELETION, form.canSend, accounts::cancelDeletion),
+            )
+            AccountPage.DEVICES -> listOfNotNull(
+                if (form.otherDevices != null || form.alert == null) null
+                else primary(AccountText.TRY_AGAIN, form.canSend, accounts::checkDevices),
+            )
+            AccountPage.DELETE -> listOf(
+                PageAction(AccountText.CANCEL, canGoBack(form), onClick = accounts::back),
+                primary(
+                    if (hasNotCounted(form)) AccountText.TRY_AGAIN else AccountText.CONTINUE,
+                    isIdle && !isExporting && (form.waiting != null || hasNotCounted(form)),
+                ) { accounts.goTo(AccountPage.DELETE_PROOF) },
+            )
+            AccountPage.DELETED -> listOf(primary(AccountText.DONE, true, accounts::leave))
+        }
+    }
+
+    /** Back, also the system's. "Before you delete" shows how its export went first. */
+    fun canGoBack(form: AccountForm): Boolean =
+        form.progress?.isBinding != true && !(form.page == AccountPage.DELETE && form.removesData && export?.mustWait == true)
+
+    /** What waits could not be read. Going on then counts it again. */
+    private fun hasNotCounted(form: AccountForm) = form.waiting == null && form.alert == AccountAlert.UNEXPECTED
+
+    /** What runs, above the page. The last sync before a deletion shows where it was started. */
+    fun progress(form: AccountForm): String? =
+        form.progress?.takeUnless { form.page == AccountPage.DELETE && it == AccountProgress.SYNCING }?.let(AccountText::progress)
+}

@@ -7,14 +7,18 @@ import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.task.Category
 import app.dayflow.task.WeekStart
 import app.dayflow.task.isoWeekNumber
+import app.dayflow.testing.EnglishTaskDateFormat
+import app.dayflow.testing.EnglishWeekRangeFormat
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DateTimeUnit
@@ -29,7 +33,8 @@ import kotlinx.datetime.plus
 /**
  * The Weekly header's week picker (AC-TF5, AC-TF6): it opens on the viewed week and its month, the month arrows only
  * browse, rows and the This week / Next week shortcuts select, Show week navigates and Cancel or Back keeps the week.
- * The grid crosses week 53 and the year rollover.
+ * The grid crosses week 53 and the year rollover. The date the picker outlines is the planner's own `today`: a new date
+ * moves it without moving the shown month or the selection.
  */
 class WeeklyPlannerWeekPickerTest {
 
@@ -37,8 +42,10 @@ class WeeklyPlannerWeekPickerTest {
     private val thisWeek = week("2026-12-07")
     private val tasks = FakeTaskOperations(clock)
 
+    private var zone: TimeZone = TimeZone.UTC
+
     private fun TestScope.vm(): WeeklyPlannerViewModel =
-        WeeklyPlannerViewModel(tasks, clock, { TimeZone.UTC }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
+        WeeklyPlannerViewModel(tasks, clock, { zone }, FakeEditorDraftStore(), FakeCategoryOperations(), FakePlannerPreferences(), backgroundScope).also { runCurrent() }
 
     private val WeeklyPlannerViewModel.picker get() = assertNotNull(uiState.weekPicker)
 
@@ -381,6 +388,102 @@ class WeeklyPlannerWeekPickerTest {
         assertEquals(thisWeek, vm.uiState.selectedWeek, "the view does not move under the open picker")
         assertNotNull(vm.uiState.weekPicker)
         assertEquals(thisWeek, vm.picker.selected)
+    }
+
+    // Today in the picker (V3 run 2)
+
+    /** The weeks of [month]'s grid whose row name says that they hold today. */
+    private fun WeeklyPlannerViewModel.weeksNamingToday(month: YearMonth = picker.month): List<WeekStart> =
+        weekPickerRows(month).filter {
+            ", today is " in weekPickerRowLabel(it, uiState.today, EnglishWeekRangeFormat, EnglishTaskDateFormat)
+        }
+
+    @Test
+    fun oneRowOfTheShownGridHoldsTodayWhateverWeekIsSelected() = runTest {
+        val vm = vm()
+        vm.openWeekPicker()
+        assertEquals(listOf(thisWeek), vm.weeksNamingToday())
+
+        vm.selectPickerWeek(week("2026-12-21"))
+        assertEquals(listOf(thisWeek), vm.weeksNamingToday(), "another week selected")
+        vm.selectPickerShortcut(next = true)
+        assertEquals(week("2026-12-14"), vm.picker.selected)
+        assertEquals(listOf(thisWeek), vm.weeksNamingToday(), "Next week selected")
+
+        repeat(2) { vm.showPickerNextMonth() }
+        assertEquals(emptyList(), vm.weeksNamingToday(), "February does not show today")
+        repeat(2) { vm.showPickerPreviousMonth() }
+        assertEquals(listOf(thisWeek), vm.weeksNamingToday(), "back on today's month")
+    }
+
+    @Test
+    fun aDayInTheWeekSharedByTwoMonthsIsNamedInBothGrids() = runTest {
+        clock.now = Instant.parse("2027-01-02T09:00:00Z") // Saturday of week 53, which December's grid ends with
+        val vm = vm()
+        vm.openWeekPicker()
+
+        listOf(YearMonth(2026, Month.DECEMBER), YearMonth(2027, Month.JANUARY)).forEach {
+            assertEquals(listOf(week("2026-12-28")), vm.weeksNamingToday(it), "$it")
+        }
+        assertEquals(emptyList(), vm.weeksNamingToday(YearMonth(2027, Month.FEBRUARY)))
+    }
+
+    @Test
+    fun midnightMovesTodayInTheOpenPickerButNotItsMonthOrSelection() = runTest {
+        clock.now = Instant.parse("2026-12-13T23:59:30Z") // Sunday
+        val vm = vm()
+        vm.openWeekPicker()
+        vm.selectPickerWeek(week("2026-12-21"))
+        vm.showPickerNextMonth()
+        val before = vm.picker
+
+        clock.now = Instant.parse("2026-12-14T00:00:00Z")
+        advanceTimeBy(30.seconds)
+        runCurrent()
+
+        assertEquals(LocalDate(2026, 12, 14), vm.uiState.today)
+        assertEquals(before, vm.picker, "the same month and selection")
+        assertEquals(listOf(week("2026-12-14")), vm.weeksNamingToday(YearMonth(2026, Month.DECEMBER)))
+    }
+
+    @Test
+    fun resumeAndATimeZoneChangeMoveTodayInTheOpenPickerButNotItsMonthOrSelection() = runTest {
+        clock.now = Instant.parse("2026-12-31T20:00:00Z")
+        val vm = vm()
+        vm.openWeekPicker()
+        vm.selectPickerWeek(week("2026-12-07"))
+        val before = vm.picker
+
+        zone = TimeZone.of("UTC+9") // already 1 January there
+        vm.onDateMayHaveChanged()
+        runCurrent()
+        assertEquals(LocalDate(2027, 1, 1), vm.uiState.today)
+        assertEquals(before, vm.picker)
+
+        clock.now = Instant.parse("2027-01-20T09:00:00Z") // resumed weeks later
+        vm.onDateMayHaveChanged()
+        runCurrent()
+        assertEquals(LocalDate(2027, 1, 20), vm.uiState.today)
+        assertEquals(before, vm.picker)
+        assertEquals(emptyList(), vm.weeksNamingToday(), "today left the shown grid")
+    }
+
+    @Test
+    fun aNewDateKeepsTheEditorsPickerToo() = runTest {
+        val vm = vm()
+        vm.startNewTask(TestCategories.WORK_TASKS.id)
+        vm.openEditorWeekPicker()
+        vm.selectPickerWeek(week("2026-12-21"))
+        vm.showPickerNextMonth()
+        val before = vm.picker
+
+        clock.now = Instant.parse("2026-12-14T00:30:00Z")
+        vm.onDateMayHaveChanged()
+        runCurrent()
+
+        assertEquals(LocalDate(2026, 12, 14), vm.uiState.today)
+        assertEquals(before, vm.picker)
+        assertEquals(WeekPickerPurpose.Editor, vm.picker.purpose)
     }
 
     @Test

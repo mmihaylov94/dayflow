@@ -15,6 +15,7 @@ import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.backup.RestoreOutcome
 import app.dayflow.backup.RestoreState
 import app.dayflow.backup.populatedSnapshot
+import app.dayflow.data.DataEpochCounter
 import app.dayflow.reminder.NotificationAccess
 import app.dayflow.testing.TestClock
 import kotlin.test.Test
@@ -23,11 +24,13 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -44,11 +47,16 @@ internal class FakeBackupActions(val coordinator: RestoreCoordinator, val epoch:
     var loadOutcome: LoadOutcome = loaded
     val restoreOutcomes = ArrayDeque<RestoreOutcome>()
     var restoreGate: CompletableDeferred<Unit>? = null
+    var exportGate: CompletableDeferred<Unit>? = null
+
+    /** A provider that hangs does not notice that nobody wants its answer any more. */
+    var ignoresCancellation = false
     val accessSeen = mutableListOf<NotificationAccess>()
     val exactSeen = mutableListOf<Boolean>()
 
     override suspend fun export(target: BackupFileHandle): ExportOutcome {
         calls += "export ${target.value}"
+        if (ignoresCancellation) withContext(NonCancellable) { exportGate?.await() } else exportGate?.await()
         return exportOutcome
     }
 
@@ -99,12 +107,13 @@ class BackupViewModelTest {
     private val acknowledged = mutableListOf<Long>()
     private var resultId = 0L
 
-    private fun TestScope.vm() = BackupViewModel(
+    private fun TestScope.vm(exportLimit: Duration? = null, coordinator: RestoreCoordinator = this@BackupViewModelTest.coordinator) = BackupViewModel(
         actions, clock, { TimeZone.UTC }, coordinator,
         acknowledgeRestore = { id ->
             acknowledged += id
             coordinator.acknowledge(id)
         },
+        exportLimit = exportLimit,
         coroutineScope = backgroundScope,
     ).also { runCurrent() }
 
@@ -154,6 +163,266 @@ class BackupViewModelTest {
 
         assertEquals(BackupPhase.ExportSaved(FakeBackupActions.summary.counts), vm.uiState.phase)
         assertEquals(listOf("export content://out"), actions.calls)
+    }
+
+    /** The questions that would remove the data follow it, wherever it was started and whatever was left. */
+    @Test
+    fun aRunningExportIsKnownUntilItsResultWasSeen() = runTest {
+        val gate = CompletableDeferred<Unit>().also { actions.exportGate = it }
+        actions.exportOutcome = ExportOutcome.Failed(ExportFailure.WriteFailed)
+        val vm = vm()
+        vm.export()
+        vm.onFileResult(exportTarget("content://out"))
+        runCurrent()
+        vm.reset()
+        vm.forgetExport()
+        assertEquals(BackupPhase.Idle, vm.uiState.phase, "the Backup page starts over")
+        assertEquals(ExportRun(BackupPhase.Exporting), vm.exportRun)
+
+        advanceTimeBy(EXPORT_PATIENCE)
+        runCurrent()
+        assertEquals(ExportRun(BackupPhase.Exporting, isSlow = true), vm.exportRun)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(ExportRun(BackupPhase.ExportFailed(ExportFailure.WriteFailed)), vm.exportRun)
+        assertEquals(BackupPhase.Idle, vm.uiState.phase)
+        vm.forgetExport()
+        assertEquals(ExportRun(), vm.exportRun)
+    }
+
+    @Test
+    fun anEarlierExportThatStillRunsHidesTheResultOfALaterOne() = runTest {
+        val first = CompletableDeferred<Unit>().also { actions.exportGate = it }
+        val vm = vm()
+        vm.export()
+        vm.onFileResult(exportTarget("content://first"))
+        runCurrent()
+        vm.reset()
+        actions.exportGate = null
+        vm.export()
+        vm.onFileResult(exportTarget("content://second"))
+        runCurrent()
+        assertIs<BackupPhase.ExportSaved>(vm.uiState.phase)
+        assertEquals(BackupPhase.Exporting, vm.exportRun.phase, "the data is still being read")
+        first.complete(Unit)
+        runCurrent()
+        assertIs<BackupPhase.ExportSaved>(vm.exportRun.phase)
+    }
+
+    // ---- An export that never ends (F001-4) ----
+
+    /** Asks for a file and answers with [handle] for the request that was just made. */
+    private fun BackupViewModel.exportTo(handle: String?) {
+        export()
+        val request = uiState.pickerRequest!!.id
+        onPickerLaunched(request)
+        onFileResult(BackupFileResult.ExportTarget(++resultId, handle?.let(::BackupFileHandle), request))
+    }
+
+    private fun failed(reason: ExportFailure) = BackupPhase.ExportFailed(reason)
+
+    @Test
+    fun anExportEndsAtItsLimitAndCanBeTriedAgain() = runTest {
+        val stalled = CompletableDeferred<Unit>().also { actions.exportGate = it }
+        actions.ignoresCancellation = true
+        val vm = vm(EXPORT_LIMIT)
+        vm.exportTo("content://slow")
+        advanceTimeBy(EXPORT_LIMIT)
+        assertEquals(ExportRun(BackupPhase.Exporting, isSlow = true), vm.exportRun)
+        runCurrent()
+        assertEquals(ExportRun(failed(ExportFailure.TimedOut)), vm.exportRun)
+        assertEquals(failed(ExportFailure.TimedOut), vm.uiState.phase)
+        assertTrue(failed(ExportFailure.TimedOut).canRetry && vm.uiState.canStart)
+
+        actions.exportGate = null
+        vm.exportTo("content://other")
+        runCurrent()
+        assertIs<BackupPhase.ExportSaved>(vm.exportRun.phase)
+        // The first provider answers after all.
+        actions.exportOutcome = ExportOutcome.Failed(ExportFailure.WriteFailed)
+        stalled.complete(Unit)
+        runCurrent()
+        assertIs<BackupPhase.ExportSaved>(vm.exportRun.phase)
+        assertIs<BackupPhase.ExportSaved>(vm.uiState.phase)
+        assertEquals(listOf("export content://slow", "export content://other"), actions.calls)
+    }
+
+    @Test
+    fun anExportThatEndsInTimeIsNotSaidToHaveTakenTooLong() = runTest {
+        val vm = vm(EXPORT_LIMIT)
+        vm.exportTo("content://out")
+        runCurrent()
+        advanceTimeBy(EXPORT_LIMIT * 2)
+        runCurrent()
+        assertIs<BackupPhase.ExportSaved>(vm.exportRun.phase)
+        assertFalse(vm.exportRun.isSlow)
+    }
+
+    /** The app without accounts has nothing that waits for an export. */
+    @Test
+    fun withoutALimitAnExportGoesOn() = runTest {
+        val gate = CompletableDeferred<Unit>().also { actions.exportGate = it }
+        val vm = vm()
+        vm.exportTo("content://out")
+        advanceTimeBy(EXPORT_LIMIT * 10)
+        runCurrent()
+        assertEquals(BackupPhase.Exporting, vm.uiState.phase)
+        gate.complete(Unit)
+        runCurrent()
+        assertIs<BackupPhase.ExportSaved>(vm.uiState.phase)
+    }
+
+    @Test
+    fun aCancelledExportIsOverAtOnceAndItsLateAnswerChangesNothing() = runTest {
+        for (isShown in listOf(true, false)) {
+            val gate = CompletableDeferred<Unit>().also { actions.exportGate = it }
+            actions.ignoresCancellation = true
+            val vm = vm(EXPORT_LIMIT)
+            vm.exportTo("content://out")
+            runCurrent()
+            if (!isShown) vm.reset()
+            vm.cancelExport()
+            vm.cancelExport()
+            assertEquals(ExportRun(failed(ExportFailure.Cancelled)), vm.exportRun)
+            assertEquals(if (isShown) failed(ExportFailure.Cancelled) else BackupPhase.Idle, vm.uiState.phase)
+            assertTrue(vm.uiState.canStart)
+            vm.forgetExport()
+            gate.complete(Unit)
+            runCurrent()
+            advanceTimeBy(EXPORT_LIMIT * 2)
+            runCurrent()
+            assertEquals(ExportRun(), vm.exportRun, "neither its answer nor its limit")
+        }
+    }
+
+    @Test
+    fun cancellingWithoutARunningExportDoesNothing() = runTest {
+        val vm = vm(EXPORT_LIMIT)
+        vm.cancelExport()
+        assertEquals(ExportRun(), vm.exportRun)
+        vm.exportTo("content://out")
+        runCurrent()
+        vm.cancelExport()
+        assertIs<BackupPhase.ExportSaved>(vm.exportRun.phase)
+    }
+
+    // ---- An export of data that is gone (F001-A1) ----
+
+    /** [test] with an export that was left on the Backup page and has ended, or still waits for its gate. */
+    private fun withLeftExport(test: suspend TestScope.(DataEpochCounter, BackupViewModel, CompletableDeferred<Unit>, isRunning: Boolean) -> Unit) {
+        for (outcome in listOf(ExportOutcome.Exported(FakeBackupActions.summary, bytes = 100), ExportOutcome.Failed(ExportFailure.WriteFailed))) {
+            for (isRunning in listOf(false, true)) runTest {
+                val epochs = DataEpochCounter()
+                val gate = CompletableDeferred<Unit>().also { actions.exportGate = it }
+                actions.exportOutcome = outcome
+                actions.ignoresCancellation = true
+                val vm = vm(EXPORT_LIMIT, RestoreCoordinator(epochs.value, clock))
+                vm.exportTo("content://out")
+                runCurrent()
+                vm.reset()
+                if (!isRunning) gate.complete(Unit)
+                runCurrent()
+                assertEquals(isRunning, vm.exportRun.phase == BackupPhase.Exporting)
+                test(epochs, vm, gate, isRunning)
+            }
+        }
+    }
+
+    /** A logout and a deletion both advance the epoch like this. This object lives on, and the next account signs in over it. */
+    @Test
+    fun onceTheDataHasGoneNobodyHearsOfItsExport() = withLeftExport { epochs, vm, gate, _ ->
+        epochs.advance()
+        runCurrent()
+        assertEquals(ExportRun(), vm.exportRun)
+        gate.complete(Unit)
+        advanceTimeBy(EXPORT_LIMIT * 2)
+        runCurrent()
+        assertEquals(ExportRun(), vm.exportRun, "neither its late answer nor its limit")
+        assertEquals(BackupUiState(), vm.uiState)
+
+        actions.exportOutcome = ExportOutcome.Exported(FakeBackupActions.summary, bytes = 100)
+        vm.exportTo("content://next")
+        runCurrent()
+        assertIs<BackupPhase.ExportSaved>(vm.exportRun.phase, "the next account can export")
+    }
+
+    @Test
+    fun aResetOfTheSameAccountKeepsTheResultOfAnExport() = withLeftExport { epochs, vm, gate, isRunning ->
+        val before = vm.exportRun
+        epochs.advance(keepsViews = true)
+        runCurrent()
+        assertEquals(before, vm.exportRun)
+        gate.complete(Unit)
+        runCurrent()
+        if (!isRunning) assertEquals(before, vm.exportRun)
+        assertTrue(vm.exportRun.phase is BackupPhase.ExportSaved || vm.exportRun.phase is BackupPhase.ExportFailed)
+    }
+
+    /** It would write the next account's data into the file that the last one chose. */
+    @Test
+    fun aSaveScreenThatWasOpenWhenTheDataWentSavesNothing() = runTest {
+        val epochs = DataEpochCounter()
+        val vm = vm(EXPORT_LIMIT, RestoreCoordinator(epochs.value, clock))
+        vm.export()
+        val request = vm.uiState.pickerRequest!!.id
+        vm.onPickerLaunched(request)
+        epochs.advance()
+        runCurrent()
+        vm.onFileResult(BackupFileResult.ExportTarget(++resultId, BackupFileHandle("content://out"), request))
+        runCurrent()
+        assertEquals(emptyList(), actions.calls)
+        assertEquals(BackupUiState() to ExportRun(), vm.uiState to vm.exportRun)
+    }
+
+    /** The same person restores a file, and may still wait for the backup of what was there before. */
+    @Test
+    fun aRestoreDoesNotStopAnEarlierExport() = runTest {
+        val gate = CompletableDeferred<Unit>().also { actions.exportGate = it }
+        val vm = vm()
+        vm.exportTo("content://out")
+        runCurrent()
+        vm.reset()
+        pick(vm)
+        vm.requestReplace()
+        vm.confirmReplace({ NotificationAccess.Allowed })
+        runCurrent()
+        assertIs<BackupPhase.Restored>(vm.uiState.phase)
+        assertEquals(BackupPhase.Exporting, vm.exportRun.phase)
+        gate.complete(Unit)
+        runCurrent()
+        assertIs<BackupPhase.ExportSaved>(vm.exportRun.phase)
+        assertIs<BackupPhase.Restored>(vm.uiState.phase)
+    }
+
+    /** The answer of a save screen belongs to the request that opened it. */
+    @Test
+    fun aSaveScreenThatAnswersLateIsNotTheNextOne() = runTest {
+        val vm = vm()
+        vm.export()
+        val first = vm.uiState.pickerRequest!!.id
+        vm.onPickerLaunched(first)
+        vm.onFileResult(BackupFileResult.ExportTarget(++resultId, null, first))
+        assertEquals(BackupUiState(), vm.uiState, "it is gone without an answer")
+
+        vm.export()
+        val second = vm.uiState.pickerRequest!!.id
+        vm.onPickerLaunched(second)
+        vm.onFileResult(BackupFileResult.ExportTarget(++resultId, BackupFileHandle("content://first"), first))
+        runCurrent()
+        assertEquals(emptyList(), actions.calls)
+        assertEquals(BackupPickerKind.Export, vm.uiState.awaiting)
+        vm.onFileResult(BackupFileResult.ExportTarget(++resultId, BackupFileHandle("content://second"), second))
+        runCurrent()
+        assertEquals(listOf("export content://second"), actions.calls)
+    }
+
+    @Test
+    fun aSaveScreenOfAnEarlierProcessSavesNothing() = runTest {
+        val vm = vm()
+        vm.onFileResult(BackupFileResult.ExportTarget(++resultId, BackupFileHandle("content://earlier"), 1))
+        runCurrent()
+        assertEquals(BackupUiState() to ExportRun(), vm.uiState to vm.exportRun)
+        assertEquals(emptyList(), actions.calls)
     }
 
     @Test

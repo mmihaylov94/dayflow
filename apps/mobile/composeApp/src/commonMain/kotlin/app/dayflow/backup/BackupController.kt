@@ -17,7 +17,7 @@ sealed interface ExportOutcome {
     data class Failed(val reason: ExportFailure) : ExportOutcome
 }
 
-/** Why an export failed. Nothing on the device changed and no file content was written. */
+/** Why an export failed. Nothing on the device changed, and only [TimedOut] and [Cancelled] can leave content in the file. */
 sealed interface ExportFailure {
     /** The data could not be read from the database or the reminder record. */
     data object ReadFailed : ExportFailure
@@ -36,6 +36,12 @@ sealed interface ExportFailure {
      * whose category is missing, left by something other than Dayflow), so nothing was written (D-149, P-54).
      */
     data class Unrestorable(val problem: BackupProblem) : ExportFailure
+
+    /** It did not end in time. The file stays, and may be incomplete. Never where nothing limits an export, as in everyday. */
+    data object TimedOut : ExportFailure
+
+    /** The user ended it in one of the account's questions. The file stays, and may be incomplete. */
+    data object Cancelled : ExportFailure
 }
 
 /** The result of [BackupActions.load]. */
@@ -54,12 +60,26 @@ sealed interface LoadOutcome {
     data class Invalid(val problem: BackupProblem) : LoadOutcome
 }
 
+/** The data on this device belongs to an account, so [BackupActions.load] refuses every file: no local restore may replace it. */
+data object RestoreIntoAccount : BackupProblem
+
+/** A [BackupStore] whose data can belong to an account. While it does, [BackupStore.replaceAll] throws [RestoreIntoAccountException]. */
+interface AccountBoundStore {
+    suspend fun belongsToAccount(): Boolean
+}
+
+/** A local restore was refused because the data belongs to an account; the data and the data epoch are unchanged. */
+class RestoreIntoAccountException : IllegalStateException("The data belongs to an account")
+
 /** What the backup screen can do. [BackupController] implements it; the screen's ViewModel depends on this only. */
 interface BackupActions {
     /** Reads one consistent snapshot of all data and writes it to [target]. */
     suspend fun export(target: BackupFileHandle): ExportOutcome
 
-    /** Reads, decodes and validates [source]; writes nothing. */
+    /**
+     * Reads, decodes and validates [source]; writes nothing. While the data belongs to an account it reads no file and
+     * answers [RestoreIntoAccount].
+     */
     suspend fun load(source: BackupFileHandle): LoadOutcome
 
     /**
@@ -128,6 +148,9 @@ class BackupController(
     }
 
     override suspend fun load(source: BackupFileHandle): LoadOutcome {
+        val belongsToAccount = readForPreview("read the account binding") { (store as? AccountBoundStore)?.belongsToAccount() ?: false }
+            ?: return LoadOutcome.Invalid(BackupProblem.ReadFailed)
+        if (belongsToAccount) return LoadOutcome.Invalid(RestoreIntoAccount)
         val bytes = try {
             io.read(source, BackupFormat.MAX_FILE_BYTES)
         } catch (e: BackupIoException) {
@@ -143,15 +166,19 @@ class BackupController(
             is BackupValidation.Invalid -> return LoadOutcome.Invalid(validation.problem)
             is BackupValidation.Valid -> validation.counts
         }
-        val currentCounts = try {
-            store.currentCounts()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            platform.log("Backup preview could not count the current tasks", e)
-            return LoadOutcome.Invalid(BackupProblem.ReadFailed)
-        }
+        val currentCounts = readForPreview("count the current tasks") { store.currentCounts() }
+            ?: return LoadOutcome.Invalid(BackupProblem.ReadFailed)
         return LoadOutcome.Loaded(BackupSummary(decoded.metadata, counts), decoded.snapshot, currentCounts)
+    }
+
+    /** [read] of this device's data for the preview, or null (and a log line) when it fails. */
+    private suspend fun <T : Any> readForPreview(what: String, read: suspend () -> T): T? = try {
+        read()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        platform.log("Backup preview could not $what", e)
+        null
     }
 
     override suspend fun restore(
@@ -202,7 +229,9 @@ class BackupController(
             }
         } catch (e: Exception) {
             if (!progress.committed) {
-                platform.log("Backup restore failed and was rolled back", e)
+                // An account can be bound between the preview and the confirmation; [load] explains it the next time.
+                val refused = e is RestoreIntoAccountException
+                platform.log(if (refused) "Backup restore refused: the data belongs to an account" else "Backup restore failed and was rolled back", e)
                 return RestoreOutcome.Failed
             }
             platform.log("Backup restore committed; the reminder work after it failed and is retried", e)

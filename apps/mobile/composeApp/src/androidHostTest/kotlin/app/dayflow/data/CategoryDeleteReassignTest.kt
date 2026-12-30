@@ -33,6 +33,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -69,6 +73,32 @@ class CategoryDeleteReassignTest {
     }
 
     private suspend fun dumpAll(): Map<String, List<Map<String, String?>>> = tables.associateWith { dump(it) }
+
+    /** The server refuses a category delete that names no live category (C6), so an unused one names a fallback the user did not choose. */
+    @Test
+    fun theCapturedDeleteNamesTheChosenReplacementOrAFallback() = runTest {
+        database.enableCapture()
+        suspend fun intentOf(id: String, replacement: String?): Map<String, String?> {
+            val after = database.outbox().lastOrNull()?.seq ?: 0
+            assertIs<DeleteCategoryResult.CategoryDeleted>(categories.deleteCategoryAsShown(CategoryId(id), replacement?.let(::CategoryId)))
+            val intent = assertNotNull(database.outbox(after).map { it.intent }.distinct().single())
+            return Json.parseToJsonElement(intent).jsonObject.mapValues { it.value.jsonPrimitive.contentOrNull } - "kind" - "type"
+        }
+        fun unused(id: String, fallback: String) = mapOf("categoryId" to id, "replacementId" to null, "fallbackId" to fallback)
+        fun used(id: String, replacement: String) = mapOf("categoryId" to id, "replacementId" to replacement)
+
+        // Work Tasks, Personal Development, Fitness, Events, Shopping, Random.
+        assertEquals(unused("work_tasks", "personal_development"), intentOf("work_tasks", null), "the first category, unused")
+        assertEquals(unused("events", "personal_development"), intentOf("events", null), "a later category, unused")
+        harness.create(harness.draft(categoryId = "personal_development"))
+        assertEquals(used("personal_development", "random"), intentOf("personal_development", "random"), "the first category, used")
+        assertEquals(used("random", "shopping"), intentOf("random", "shopping"), "a later category, used")
+
+        // Equal keys: the ID decides. Fitness and Shopping are left.
+        database.writeAs(WriteOrigin.SEED, "UPDATE categories SET sort_key = 'V'")
+        categories.createCategory(CategoryId("a_last"), "Garden")
+        assertEquals(unused("a_last", "fitness"), intentOf("a_last", null))
+    }
 
     private val categoryColumns = setOf("category_id", "initial_category_id")
 

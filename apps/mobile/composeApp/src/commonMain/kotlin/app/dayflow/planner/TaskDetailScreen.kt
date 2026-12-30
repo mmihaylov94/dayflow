@@ -67,7 +67,6 @@ import app.dayflow.task.ChecklistItem
 import app.dayflow.task.categoryColor
 import app.dayflow.task.categoryIcon
 import app.dayflow.task.categoryName
-import app.dayflow.task.DeletedSubtask
 import app.dayflow.theme.CategoryGlyph
 import app.dayflow.theme.LocalDayflowColors
 import app.dayflow.task.TaskPriority
@@ -89,7 +88,8 @@ private val DetailMaxWidth = 640.dp
  * and system Back return to where the page was opened from. A task that no longer exists shows a notice and no Edit.
  * Dates and the reminder follow the device locale (F001 FU3); the planned day shows its year only outside [today]'s year.
  * A subtask row also toggles by a right swipe of at least 72 dp (AC-TF55), through the same [onTick] as a tap; each
- * stored tick is announced politely and acknowledged with [onTickAnnounced]. Stateless.
+ * stored tick is announced politely and acknowledged with [onTickAnnounced], and each Undo that brought a subtask back
+ * with [onRestoreAnnounced]. Stateless.
  */
 @Composable
 fun TaskDetailScreen(
@@ -107,6 +107,7 @@ fun TaskDetailScreen(
     onConvertSubtask: (ChecklistItemId) -> Unit,
     onDeleteSubtask: (ChecklistItemId) -> Unit,
     onUndoSubtaskDelete: () -> Unit,
+    onRestoreAnnounced: (Long) -> Unit,
 ) {
     backHandler(true, onBack)
     val task = detail.task
@@ -121,10 +122,9 @@ fun TaskDetailScreen(
             onTickAnnounced(tick.id)
         }
     }
-    // A subtask Delete is announced ("Milk deleted") when its Undo bar appears; an Undo ("Milk restored") once the item
-    // is listed again (AC-TA16, AC-TA17).
+    // A subtask Delete is announced ("Milk deleted") when its Undo bar appears; an Undo ("Milk restored") once storage has
+    // the item again, under whatever ID (AC-TA16, AC-TA17).
     val deleted = detail.deletedSubtask
-    var restoring by remember { mutableStateOf<DeletedSubtask?>(null) }
     LaunchedEffect(deleted) {
         if (deleted != null) {
             announcement = null
@@ -132,17 +132,13 @@ fun TaskDetailScreen(
             announcement = PlannerText.subtaskDeleted(deleted.item.title)
         }
     }
-    val items = detail.items
-    LaunchedEffect(restoring, items) {
-        val pending = restoring ?: return@LaunchedEffect
-        val index = items.indexOfFirst { it.id == pending.item.id }
-        if (index >= 0) {
-            restoring = null
+    val restored = detail.restoreAnnouncement
+    LaunchedEffect(restored?.id) {
+        if (restored != null) {
             announcement = null
             withFrameNanos { }
-            announcement = PlannerText.subtaskRestored(pending.item.title, index + 1)
-        } else if (detail.deletedSubtask == null && pending.item.id !in detail.pendingSubtaskActions) {
-            restoring = null // The restore did not happen (the task is gone); its failure has its own message.
+            announcement = PlannerText.subtaskRestored(restored.title, restored.number)
+            onRestoreAnnounced(restored.id)
         }
     }
     Scaffold(
@@ -160,10 +156,7 @@ fun TaskDetailScreen(
                     if (deleted != null) {
                         SubtaskDeletedBar(
                             enabled = deleted.item.id !in detail.pendingSubtaskActions,
-                            onUndo = {
-                                restoring = deleted
-                                onUndoSubtaskDelete()
-                            },
+                            onUndo = onUndoSubtaskDelete,
                         )
                     }
                     Surface(color = MaterialTheme.colorScheme.surface) {

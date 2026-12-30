@@ -1,6 +1,6 @@
 # Dayflow accounts and authentication
 
-V3-04 implements backend email accounts and sessions. V3-05 adds server-side Google sign-in, linking, deletion and recovery. V3-14 adds accounts and sign-in to the Android dev app. The everyday app has no accounts until V3-19, and Android synchronization remains planned.
+V3-04 implements backend email accounts and sessions. V3-05 adds server-side Google sign-in, linking, deletion and recovery. V3-14 adds accounts and sign-in to the Android dev app. V3-15 and V3-16 add synchronization, binding of a fresh installation and the account controls to the dev app; they were run on two emulators with a test stand-in for Google. Real Google sign-in, mail delivery and staging are release checks. The everyday app has no accounts until V3-19.
 
 ## 1. Status and scope
 
@@ -72,7 +72,7 @@ P-65, approved.
 
 An invited password registration returns 202. A repeated request for an already verified account changes nothing. A repeated pending registration replaces its password hash only when a new code is issued. Resend keeps the hash. Both supersede the old code and preserve rolling limits. Verification requires the matching password and latest code. Either mismatch costs one attempt. Recheck the invitation before activation. Concurrent submissions serialize on normalized email, and only the transaction that consumes the code creates an account, password identity and first session.
 
-Unknown and pending identities receive the same sign-in error as a wrong password. Reset requests and verification resends answer 202 even when ineligible, locked or capped. Reset confirmation accepts a new password and code in one transaction. It revokes all sessions because there is no authenticated caller to retain. A signed-in change requires the current password and preserves only that session. No endpoint returns the code.
+Unknown and pending identities receive the same sign-in error as a wrong password. Reset requests and verification resends answer 202 even when ineligible, locked or capped. Reset confirmation accepts a new password and code in one transaction. It revokes all sessions because there is no authenticated caller to retain. A signed-in change requires the current password and preserves only that session; the dev app offers it on Sign-in methods after a password sign-in, and a wrong current password is not an ended session. No endpoint returns the code.
 
 A password registration stays **pending** on the server until its email code is verified. A pending account gets no session and holds no data, and the device makes no account binding for it ([section 9](#9-offline-access-and-revocation)). Verification creates the first session. Because a pending account never has a session, data or binding, discarding it ([section 6](#6-account-linking-and-duplicate-prevention)) can never affect a signed-in device (AC-AU5, AC-AU8).
 
@@ -141,6 +141,8 @@ A different Google subject can never replace an existing link. A conflict return
 
 A third-party mailbox code authorizes new registration only. It never substitutes for the existing password when linking.
 
+In the dev app (V3-16), Sign-in methods offers Add Google after a password sign-in. The server does not report which methods an account has, so the app shows only how this device signed in, and it cannot add a password to an account made with Google. For the same reason it offers Change password only after a password sign-in.
+
 Discarding the pending account defeats pre-registration takeover, where an attacker registers the victim's email before the victim first uses Google ([section 14](#14-threats-and-mitigations)). A pending account holds nothing ([Verification before binding](#verification-before-binding)), so nothing is lost. Always linking by email (takeover) and never linking (duplicate accounts) were rejected.
 
 ## 7. Sessions
@@ -174,7 +176,8 @@ P-70, approved on 2026-12-27 (D-197), realizing D-159 and D-165.
 
 - **Offline use is gated by the local account binding, not by the token.** The binding (`sync_state`: account ID, email, `binding_state`) has the states `none`, `migrating` (an upload or bootstrap in progress) and `bound`. Only `bound` counts as signed in. A verified session alone leaves the binding `none`. Every path to `bound`, the fresh-install bootstrap included, starts with a transaction that sets `migrating` and turns capture on, so writes made meanwhile are captured; `bound` is set only when that upload or bootstrap commits. There is no direct step from `none` to `bound` ([Existing data migration protocol](SYNC_PROTOCOL.md#14-existing-data-migration-protocol)).
 - **Planner gate.** The planner opens when the binding is `bound`. It also opens while the binding is `migrating` on a device that has user data: that device's upload or bootstrap is in progress and its edits are captured (AC-MG13). A fresh install, one with no user data, waits until its bootstrap commits.
-- **Development order.** V3-14 delivers sign-in with a verified session while the binding stays `none`; until V3-15b's bootstrap binds the account, the dev flavor's planner is not gated. Until then Sign out ends the session and forgets the account, and leaves the planner's data on the device. The everyday flavor has no accounts until V3-19.
+- **Development order.** V3-14 delivered sign-in, V3-15b binds a fresh installation and gates the dev flavor's planner, and V3-16 delivers the account controls. A dev installation that already holds data stays unbound and local until the migration (V3-17): for it, Sign out only ends the session and forgets the account. The everyday flavor has no accounts until V3-19.
+- **Three signals.** An ended session (401 `session_revoked`), a deleted account (401 `account_deleted`) and a sign-in to a different account are kept apart, whether the sync engine or an account call finds them; none removes anything. A new account with the same email is refused with its own reason.
 - **Offline.** A bound installation opens the planner, reads and writes without a connection and across restarts, including during a backend outage (AC-AU3).
 - **Revocation** is learned at the next server contact (401 `session_revoked`). A positive `account_deleted` signal follows section 11. The planner stays usable, sync pauses, and a banner asks the user to sign in. Signing in to the **same** account resumes with the outbox intact (AC-AU11). An expired session behaves the same way.
 - **A deleted account** follows [section 11](#11-account-deletion-and-recovery).
@@ -184,7 +187,7 @@ The sync status values for these cases are in [Scheduling and status](SYNC_PROTO
 
 ## 10. Sign-out, switching and isolation
 
-P-70 and P-71, approved on 2026-12-27 (D-197, D-200). Logout is implemented in development run 2.
+P-70 and P-71, approved on 2026-12-27 (D-197, D-200). Logout is implemented in the development app; logout during a signed-in restore and the automatic pre-migration backup arrive with V3-17.
 
 **One account per installation.** Signing in to a different account is refused until the user signs out (AC-AU13). A device belongs to nobody only while neither `session.bin` nor `account.json` exists and the binding names no account. If one of the files exists but nothing readable names the account (a malformed or truncated `account.json`, one without a valid account ID, or a read error), every sign-in is refused, also the same account's, and the new session is ended on the server. The app says that this device's account can't be read and offers Sign out. What names the account is a decrypted `session.bin`, a valid `account.json`, the account binding, or the session in memory; they must all agree with the new session. After a read error the store is asked again before a session is taken, so an error that has passed lets the same account return and still refuses another one. Per-account database files were rejected: they would rewrite the single storage in `DayflowApplication`, the reminders and the backup.
 
@@ -198,9 +201,22 @@ P-70 and P-71, approved on 2026-12-27 (D-197, D-200). Logout is implemented in d
 **Logout with pending changes (P-71).**
 
 1. Logout first tries to sync.
-2. If changes are still pending or conflicts are unresolved, the user sees the counts with **Sync now**, **Export backup**, **Log out and delete local data** and **Cancel**.
-3. Logging out revokes this device's session when the server is reachable and wipes the device: the database (synced, device-local, staging and journal tables), drafts, preferences, alarms, notifications, the token, the sync state, the automatic pre-migration backup, the upload snapshot file and the restore payload directory (`noBackupFilesDir/restore/`, `.tmp` directories included). Files the user exported are untouched (AC-AU12). The wipe is a whole-data replace and advances the data epoch ([Data epoch](SYNC_PROTOCOL.md#data-epoch)).
+2. If changes are still pending or conflicts are unresolved, the user sees the counts with **Sync now**, **Export backup**, **Log out and delete local data** and **Cancel**. With nothing waiting, the app still asks: **Log out** or **Cancel**.
+3. Logging out wipes the device and revokes this device's session when the server is reachable. The wipe covers: the database (synced, device-local, staging and journal tables), drafts, preferences, alarms, notifications, the token, the sync state, the automatic pre-migration backup, the upload snapshot file and the restore payload directory (`noBackupFilesDir/restore/`, `.tmp` directories included). Files the user exported are untouched (AC-AU12). The wipe is a whole-data replace and advances the data epoch ([Data epoch](SYNC_PROTOCOL.md#data-epoch)).
 4. The welcome screen opens.
+
+**As built.** The last synchronization waits at most 10 seconds and can be cancelled, and the revocation waits at most 5 seconds (limits chosen in run 2); any failure of the revocation is ignored. If more, or something different, is waiting when the user confirms than was shown (the counts, the newest change, the conflict IDs and the time of the editor's unsaved draft are compared), the app asks again, and says why. The steps after the confirmation are:
+
+1. Recount, and atomically write the marker `noBackupFilesDir/logout-pending` with what the user agreed to lose.
+2. Stop the sync engine and cancel its scheduled work. The logout waits here, or already at the recount of step 1, for a synchronization transaction that is open, because only then its changes can be counted. This is local work without network, so it has no timer. If the app ends meanwhile, the open transaction is rolled back; before the marker nothing else has changed, and after it the next start counts again, as described below.
+3. Let the writes that a screen has already started end, for at most 5 seconds.
+4. In one `replace` transaction, count again, clear the tables and add the default categories. If something else is waiting, or a screen is still writing, the transaction is rolled back: the marker is withdrawn, the session, the planner and its reminders are as before, and the question returns. After a deletion on the server no question returns: the data stays on the device, which shows the account as scheduled for deletion. Reminders are cleared under the same lock, only after this commit.
+5. Note in the marker that the removal has begun, then ask the server to revoke the session.
+6. Clear the credentials, private files and whatever is left of the reminders; the marker goes last.
+
+So nothing can be written between the last count and the removal, and nothing waits for the network before the data is gone. A write that a screen starts later carries the old data epoch and is refused, also after another account has signed in. If the process dies before step 4 commits, the next start counts again and either finishes what was agreed to or withdraws the marker and opens the planner with the logout question on top; it also does the latter when it cannot read the marker. If it dies between the commit and step 5, it finds an empty planner, which is within whatever was agreed to, and finishes. From step 5 on the removal is always finished at the next start, without the network. In the last two cases the session may stay valid on the server. While the marker is there, reminders do nothing and the planner stays loading. During an account deletion whose page was left, the planner is held closed from the start of the removal until the wipe ends; if the removal fails, it opens again. A local restore already running finishes first; one started meanwhile is refused. The installation ID, the Keystore key, WorkManager's own database, the record that notification permission was asked and the outbox's sequence counter stay. Deleted rows can remain in unused database pages.
+
+A running export still reads the data, so the removal waits for it. In the app with accounts an export ends after 2 minutes or with **Cancel export**, and a save screen that closed without an answer is given up when the app is in front again. Nothing waits for a document provider that hangs, and what it answers later changes nothing. No file is deleted, so the chosen file may be incomplete. The result of an export is forgotten with the data, so the next account does not see it.
 
 If the server cannot be reached, the local wipe still happens; that session then stays valid on the server until it expires or the user chooses Sign out other devices elsewhere. Keeping local data after logout was rejected, because it would leak into the next account.
 
@@ -215,7 +231,9 @@ Logout never waits for a connection, so a restore cannot keep the user signed in
 
 ## 11. Account deletion and recovery
 
-Approved P-72. The following server operations ship in V3-05. Device behavior and any off-app route remain future work.
+Approved P-72. The following server operations ship in V3-05 and the device behavior in the development app in V3-16. Any off-app route remains future work.
+
+On the device, deletion takes a password, a code or Google as proof. If a deletion request gets no answer, the app asks the server for the account before removing anything; that uncertainty is forgotten once the server answers normally, or when the page is left. Leaving Profile while a deletion request runs closes the page when the request ends and clears the password and code; if the server accepted the deletion, the removal still happens. The cancellation token is kept in memory only. The removal date shown is an estimate (request time plus 30 days). Known limits of the contract: if linking Google or cancelling a deletion gets no answer, a retry may report failure although the first attempt worked; and after a cancellation made through Google sign-in, the account card shows the deleted state until the next sign-in.
 
 Send the current bearer with exactly one fresh proof to `POST /v1/account/deletion`. Supply the password, a code from `POST /v1/account/deletion/code`, or a deletion nonce and ID token for the already linked subject. Codes use the dedicated deletion purpose and section 4 limits. The transaction invalidates reset and deletion codes, sets the purge deadline and removes every session. Digests of active revoked sessions identify `401 account_deleted` until cancellation or purge. Registration, reset and linking cannot restore access.
 
@@ -223,7 +241,7 @@ A valid password or linked Google sign-in before the deadline returns HTTP 202 w
 
 - **Request.** Profile → Delete account, after re-authentication with the password, Google or an email code.
 - **Effect.** Every session is revoked at once and the data becomes inaccessible. The account and all its data are deleted permanently after a **30-day grace period**. Signing in during the grace period offers **Cancel deletion** (AC-AU14).
-- **Devices.** The deleting device offers an export, then wipes as in [section 10](#10-sign-out-switching-and-isolation). Other devices that receive `account_deleted` offer an export and wipe. This signal is time-limited.
+- **Devices.** The deleting device offers an export, then wipes as in [section 10](#10-sign-out-switching-and-isolation). Other devices that receive `account_deleted` offer an export and wipe; nothing is removed there until the user logs out. This signal is time-limited.
 
 V3-06 preserves [planner data](DATA_MODEL.md#backend-planner-v3-06) during grace and blocks planner writes while deletion is pending. Permanent account purge removes that account's rows from all eight planner tables and its planner tombstones. Cancellation keeps the data under its original account ID.
 
@@ -235,7 +253,7 @@ V3-06 preserves [planner data](DATA_MODEL.md#backend-planner-v3-06) during grace
 
 **P-96, approved on 2026-12-20 for Android implementation in V3-16.** Keep P-72's 30-day policy and distinct response while the marker exists. On an ambiguous 401 stop sync, retain the isolated local planner and outbox, explain the uncertainty and offer sign-in, export and explicit logout with wipe. Resume only after authentication proves the same immutable account ID. A new account with the same email or Google subject must never receive the old outbox, local data or conflicts. Follow the normal warning and wipe before switching. Test contact during grace, after cancellation, after purge and after re-registration.
 
-This keeps ordinary expiry and revocation recoverable (AC-AU9 and AC-AU11) and preserves explicit logout isolation (AC-AU12). It limits remote deletion notification to reachable devices with markers (P-72 and AC-AU14). Automatically wiping on every 401 could destroy unsynced work after ordinary expiry. Longer-lived deletion receipts would extend retention, still miss devices offline beyond that window and require separate privacy approval. No new marker retention or Android behavior is implemented.
+This keeps ordinary expiry and revocation recoverable (AC-AU9 and AC-AU11) and preserves explicit logout isolation (AC-AU12). It limits remote deletion notification to reachable devices with markers (P-72 and AC-AU14). Automatically wiping on every 401 could destroy unsynced work after ordinary expiry. Longer-lived deletion receipts would extend retention, still miss devices offline beyond that window and require separate privacy approval. The development app implements it (V3-16); no new marker retention was added. The purge was run with a test control against a local backend, not on an emulator.
 - **Off-app deletion route.** If the distribution policy requires a way to request deletion outside the app, V3-18 provides one (Google Play policy **verify**; AC-OP5).
 - **Recovery.** Within the grace period, by cancelling. After the purge, only the user's own exported backups remain; one can be restored into a new account through the migration flow ([V3_SPEC section 6](V3_SPEC.md#6-existing-data-migration)). Immediate hard deletion was rejected because it leaves no recovery from a mistake.
 
@@ -273,7 +291,7 @@ The [OpenAPI document](../packages/contracts/openapi/openapi.yaml) defines the i
 | Request account deletion (with re-authentication) | `POST /v1/account/deletion` | Bearer | V3-05 |
 | Cancel deletion during the grace period | `DELETE /v1/account/deletion` | Cancellation bearer only | V3-05 |
 
-Error codes named by this specification: `registration_closed` ([section 12](#12-registration-during-private-use)), `session_revoked` and `account_deleted` ([section 7](#7-sessions)). `client_upgrade_required` is defined in [API versioning and compatibility](ARCHITECTURE.md#api-versioning-and-compatibility). The sync and migration endpoints are in [SYNC_PROTOCOL](SYNC_PROTOCOL.md).
+Error codes named by this specification: `registration_closed` ([section 12](#12-registration-during-private-use)), `session_revoked` and `account_deleted` ([section 7](#7-sessions)). `client_upgrade_required` is defined in [API versioning and compatibility](ARCHITECTURE.md#api-versioning-and-compatibility). The sync and migration endpoints are in [SYNC_PROTOCOL](SYNC_PROTOCOL.md). The dev app uses these operations since V3-14 and, for device listing, signing out other devices, adding Google, deletion and cancellation, since V3-16.
 
 ## 14. Threats and mitigations
 
@@ -300,7 +318,7 @@ Other sources: [Better Auth 1.6](https://better-auth.com/blog/1-6), [Better Auth
 
 ## 15. Flows
 
-The participants are the user, the Android app (dev flavor until the gate), the backend and the mail provider (Mailpit locally). V3-14 implements registration, sign-in, password reset and Google sign-in in the dev app; the other Android interactions are planned. See [section 13](#13-endpoints) for the backend contract.
+The participants are the user, the Android app (dev flavor until the gate), the backend and the mail provider (Mailpit locally). The dev app implements registration, sign-in, password reset and Google sign-in (V3-14), and bootstrap, revocation, logout and deletion (V3-15, V3-16); migration of existing data is planned. See [section 13](#13-endpoints) for the backend contract.
 
 ### Registration with email verification
 
@@ -407,13 +425,17 @@ sequenceDiagram
 flowchart TD
     S["Log out"] --> T["Try to sync"]
     T --> P{"Pending changes or unresolved conflicts?"}
-    P -- No --> W["Revoke session if online, wipe device data"]
+    P -- No --> Q["Ask: Log out or Cancel"]
+    Q -- "Log out" --> R
+    Q -- Cancel --> K
     P -- Yes --> D["Show counts: Sync now, Export backup, Log out and delete local data, Cancel"]
     D -- "Sync now" --> T
     D -- "Export backup" --> E["Save picker, then back to the choice"]
     E --> D
     D -- Cancel --> K["Stay signed in"]
-    D -- "Log out and delete local data" --> W
+    D -- "Log out and delete local data" --> R{"Count and clear in one transaction: something else waiting than was shown?"}
+    R -- "Yes, nothing is removed" --> D
+    R -- No --> W["Planner data is gone; revoke session if online; clear the rest"]
     W --> H["Welcome screen"]
 ```
 
@@ -426,15 +448,16 @@ sequenceDiagram
     participant B as Backend
     participant O as Other device
     U->>A: Profile, Delete account
+    A->>U: Offer export
     A->>U: Re-authenticate with password, Google or email code
     A->>B: POST /v1/account/deletion with proof
     B->>B: Revoke all sessions, mark deleted, start 30-day grace
     B-->>A: 202
-    A->>U: Offer export, then wipe and show welcome
+    A->>A: Wipe, then show the scheduled deletion
     O->>B: Next request
     alt Deletion marker present
         B-->>O: 401 account_deleted
-        O->>O: Offer export, then wipe
+        O->>O: Keep data, offer export and logout with wipe
     else After purge or cancellation
         B-->>O: 401 session_revoked
         Note over O: P-96 (V3-16) keeps offline changes isolated

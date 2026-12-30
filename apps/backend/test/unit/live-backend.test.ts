@@ -13,11 +13,14 @@ import { test, type TestContext } from 'node:test';
 
 import { GoogleService } from '../../src/auth/google.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import { PushService } from '../../src/sync/push.service.js';
 import { startBackend } from '../live/backend.js';
 import { type LiveActions, startControl } from '../live/control.js';
+import { LiveClock } from '../live/faults.js';
 import { assertPortFree, CodeFileMail, type StopOptions, StopRequest, waitForStop } from '../live/lifecycle.js';
 import { API_PORT, CLEANUP_GRACE_MS, CODES_FILE, CONTROL_PORT, invitedEmails, MAX_MINUTES, parseMinutes, PERSONAS } from '../live/settings.js';
 import { BACKEND_ROOT, memoryLogger } from '../support/app.js';
+import { loadContract } from '../support/contract.js';
 import { DEFAULT_LOCK_TIMEOUT_MS } from '../support/database-target.js';
 
 const MINUTE = 60_000;
@@ -198,6 +201,19 @@ test('the control server answers its routes for personas only and refuses browse
       if (email === 'user3@example.invalid') throw new Error('postgresql://secret');
       return email === 'user1@example.invalid' ? '2030-01-01T00:00:00.000Z' : undefined;
     },
+    clock: () => ({ offsetSeconds: 5, now: 'later' }),
+    pending: () => ({ failures: null, droppedResponses: [] }),
+    advanceClock: async (seconds, expire) => ({ offsetSeconds: seconds, now: 'later', kept: { sessions: Number(!expire), codes: 0 } }),
+    failSync: (...args) => void calls.push(['fail', ...args]),
+    dropPushResponse: async (email, id) => {
+      calls.push(['drop', email, id]);
+      return email === 'user1@example.invalid';
+    },
+    purge: async () => 0,
+    retention: async () => ({ accounts: 0, tombstones: 0, processedOps: 0, skipped: 0 }),
+    raiseGeneration: async (email) => email === 'user1@example.invalid' ? { dataGeneration: 2, lastRevision: 8 } : undefined,
+    accountCounts: async (email) => email === 'user1@example.invalid'
+      ? { accountId: 'a', lastRevision: 7, dataGeneration: 1, entities: { task: { rows: 2, tombstones: 1 } } } : undefined,
   };
   let ready = false;
   const control = await startControl(0, () => (ready ? actions : undefined));
@@ -211,6 +227,8 @@ test('the control server answers its routes for personas only and refuses browse
   const status = await call('GET', '/status', undefined, { Host: '10.0.2.2:3001' });
   assert.equal(status.status, 200);
   assert.equal(status.data['secondsLeft'], 60);
+  assert.deepEqual(status.data['clock'], { offsetSeconds: 5, now: 'later' });
+  assert.deepEqual(status.data['pending'], { failures: null, droppedResponses: [] });
   assert.equal((await call('GET', '/status', undefined, { Host: 'rebound.example' })).status, 403);
   assert.equal((await call('GET', '/status', undefined, { Origin: 'http://127.0.0.1:3001' })).status, 403);
 
@@ -237,6 +255,50 @@ test('the control server answers its routes for personas only and refuses browse
   assert.ok(!JSON.stringify(stranger.data).includes('elsewhere'));
   assert.equal((await call('POST', '/sessions/revoke', { email: user1 }, { 'Content-Type': 'text/plain' })).status, 415);
   assert.equal((await call('GET', '/sessions/revoke')).status, 404);
+
+  // Time, the jobs and the controlled failures.
+  const user2 = 'user2@example.invalid';
+  assert.deepEqual((await call('POST', '/clock/advance', { days: 1, hours: 2, minutes: 3, seconds: 4 })).data,
+    { offsetSeconds: 93_784, now: 'later', kept: { sessions: 1, codes: 0 } });
+  assert.deepEqual((await call('POST', '/clock/advance', { days: 61, expire: true })).data['kept'], { sessions: 0, codes: 0 });
+  for (const body of [{}, { days: 0 }, { days: -1 }, { days: 1.5 }, { days: 3651 }, { hours: '1' }, { weeks: 1 }, { days: 1, expire: 'no' }]) {
+    const refused = await call('POST', '/clock/advance', body);
+    assert.equal(refused.status, 400, JSON.stringify(body));
+    assert.doesNotMatch(String(refused.data['error']), /persona/);
+  }
+  assert.deepEqual((await call('POST', '/purge/run', {})).data, { purged: 0 });
+  assert.deepEqual((await call('POST', '/retention/run', {})).data, { accounts: 0, tombstones: 0, processedOps: 0, skipped: 0 });
+  for (const job of ['/purge/run', '/retention/run']) {
+    assert.equal((await call('POST', job, { email: user1 })).status, 400, job);
+    assert.equal((await call('POST', job)).status, 415, job);
+  }
+  assert.deepEqual((await call('POST', '/generation/raise', { email: user1 })).data, { dataGeneration: 2, lastRevision: 8 });
+  assert.equal((await call('POST', '/generation/raise', { email: user2 })).status, 404);
+  assert.deepEqual((await call('GET', `/account?email=${user1}`)).data,
+    { accountId: 'a', lastRevision: 7, dataGeneration: 1, entities: { task: { rows: 2, tombstones: 1 } } });
+  assert.equal((await call('GET', `/account?email=${user2}`)).status, 404);
+  assert.equal((await call('GET', '/account?email=someone@elsewhere.invalid')).status, 400);
+
+  calls.length = 0;
+  assert.equal((await call('POST', '/sync/drop-response', { email: user1, installationId })).status, 200);
+  assert.equal((await call('POST', '/sync/drop-response', { email: user2 })).status, 404);
+  assert.equal((await call('POST', '/sync/drop-response', { installationId })).status, 400);
+  assert.equal((await call('POST', '/sync/fail', { count: 2, answer: 'busy', retryAfterSeconds: 7 })).status, 200);
+  assert.equal((await call('POST', '/sync/fail', { count: 0, answer: 'upgrade_required' })).status, 200);
+  for (const body of [{ answer: 'busy' }, { count: -1, answer: 'busy' }, { count: 1, answer: 'other' }, { count: 1, answer: 'upgrade_required', retryAfterSeconds: 1 }]) {
+    assert.equal((await call('POST', '/sync/fail', body)).status, 400, JSON.stringify(body));
+  }
+  assert.deepEqual(calls, [['drop', user1, installationId], ['drop', user2, undefined],
+    ['fail', 2, { answer: 'busy', retryAfterSeconds: 7 }], ['fail', 0, { answer: 'upgrade_required' }]]);
+});
+
+test('the clock only moves forward and reports its offset', () => {
+  const clock = new LiveClock();
+  assert.ok(Math.abs(clock.now().getTime() - Date.now()) < 1000);
+  clock.advance(86_400);
+  clock.advance(60);
+  assert.ok(Math.abs(clock.now().getTime() - Date.now() - 86_460_000) < 1000);
+  assert.equal(clock.report().offsetSeconds, 86_460);
 });
 
 test('the application runs on loopback with its test doubles, without the control routes or a signal handler of its own', async (context) => {
@@ -262,7 +324,7 @@ test('the application runs on loopback with its test doubles, without the contro
   assert.equal(address, '127.0.0.1');
   assert.equal((await send(port, 'GET', '/health/live')).status, 200);
   assert.equal((await send(port, 'GET', '/health/ready')).status, 503);
-  for (const target of ['/status', '/codes/latest?email=user1@example.invalid', '/v1/status', '/v1/codes/latest?email=user1@example.invalid']) {
+  for (const target of ['/status', '/codes/latest?email=user1@example.invalid', '/v1/status', '/v1/codes/latest?email=user1@example.invalid', '/account?email=user1@example.invalid', '/v1/account?email=user1@example.invalid']) {
     assert.equal((await send(port, 'GET', target)).status, 404, target);
   }
   assert.equal((await send(port, 'POST', '/google/token', {})).status, 404);
@@ -278,4 +340,87 @@ test('the application runs on loopback with its test doubles, without the contro
   await assert.rejects(google.verify(first, 'sign_in'));
   assert.equal((await google.verify(await proof('workspace'), 'sign_in')).authoritative, true);
   await assert.rejects(async () => google.verify(await proof('unverified'), 'sign_in'));
+});
+
+test('the application answers controlled failures as contract problems and drops one push response', async (context) => {
+  const [accountId, phone, tablet] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];
+  const email = 'user1@example.invalid';
+  const moved: string[] = [];
+  const prisma = {
+    account: { findUnique: async ({ where }: { where: { email: string } }) =>
+      where.email === email ? { id: accountId, email, devices: [{ installationId: phone }, { installationId: tablet }] } : null },
+    $transaction: async (body: (tx: unknown) => Promise<unknown>) => body({
+      $executeRaw: async (strings: TemplateStringsArray) => moved.push(strings.join('?')),
+    }),
+    $disconnect: async () => undefined,
+  } as unknown as PrismaClient;
+  const mail = new CodeFileMail(path.join(temporaryDirectory(context), 'codes.json'));
+  const { app, actions } = await startBackend({ prisma, mail, logger: memoryLogger().logger, port: 0 });
+  context.after(() => app.close());
+  const base = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
+  const contract = await loadContract();
+  // The push itself needs a database; here it only counts what would have been committed.
+  const committed: string[] = [];
+  app.get(PushService).push = async ({ body }) => {
+    committed.push(body.deviceId);
+    return Buffer.from(JSON.stringify({ accountId, dataGeneration: 1, revision: 0, results: [] }));
+  };
+  const headers = { 'Dayflow-Sync-Protocol': '1', 'Dayflow-Data-Generation': '1' };
+  const push = (deviceId: string) => fetch(`${base}/v1/sync/push`, {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': 'b1' },
+    body: JSON.stringify({ deviceId, batchId: 'b1', cursor: 0, changes: [{ opId: 'o1', entity: 'task', id: 't1', kind: 'delete', baseRevision: 1 }] }),
+  });
+  const pull = () => fetch(`${base}/v1/sync/changes?cursor=invalid`, { headers });
+  const problem = async (response: Response, method: string, target: string) =>
+    await contract.checkResponse(method, target, response) as Record<string, unknown>;
+
+  // `busy` answers every sync route, in order, and then the application answers again.
+  actions.failSync(2, { answer: 'busy', retryAfterSeconds: 7 });
+  const busy = await pull();
+  assert.equal(busy.headers.get('retry-after'), '7');
+  assert.deepEqual([(await problem(busy, 'GET', '/v1/sync/changes'))['reason'], busy.status], ['busy', 503]);
+  assert.equal(actions.pending().failures?.remaining, 1);
+  assert.equal((await fetch(`${base}/health/live`)).status, 200);
+  assert.equal((await problem(await push(phone), 'POST', '/v1/sync/push'))['code'], 'sync_busy');
+  assert.equal(actions.pending().failures, null);
+  assert.equal((await pull()).status, 400);
+
+  // `timeout` is a push answer: a pull passes and is not counted.
+  actions.failSync(1, { answer: 'timeout' });
+  assert.equal((await pull()).status, 400);
+  const timeout = await push(phone);
+  assert.equal(timeout.headers.get('retry-after'), null);
+  assert.equal(((await timeout.json()) as { reason: string }).reason, 'timeout');
+
+  actions.failSync(5, { answer: 'upgrade_required' });
+  const upgrade = await pull();
+  assert.equal(upgrade.status, 426);
+  assert.equal((await problem(upgrade, 'GET', '/v1/sync/changes'))['code'], 'client_upgrade_required');
+  actions.failSync(0, { answer: 'busy' });
+  assert.deepEqual(committed, [], 'a failed push never reaches the application');
+
+  // The drop waits for a committed push of its own device, happens once and passes over other answers.
+  assert.equal(await actions.dropPushResponse('user2@example.invalid'), false);
+  assert.equal(await actions.dropPushResponse(email, accountId), false);
+  assert.equal(await actions.dropPushResponse(email, tablet), true);
+  assert.equal(await actions.dropPushResponse(email, tablet), true);
+  assert.deepEqual(actions.pending().droppedResponses, [{ email, installationId: tablet }]);
+  const other = await push(phone);
+  assert.deepEqual([other.status, other.headers.get('connection')], [200, 'close']);
+  actions.failSync(1, { answer: 'busy' });
+  assert.equal((await push(tablet)).status, 503);
+  await assert.rejects(push(tablet));
+  assert.deepEqual(actions.pending().droppedResponses, []);
+  assert.equal((await push(tablet)).status, 200);
+  assert.equal(await actions.dropPushResponse(email), true);
+  await assert.rejects(push(phone));
+  assert.deepEqual(committed, [phone, tablet, tablet, phone]);
+
+  // The clock keeps live sessions and codes by default; `expire` touches no row.
+  const kept = await actions.advanceClock(86_400, false);
+  assert.deepEqual([kept.offsetSeconds, kept.kept], [86_400, { sessions: 1, codes: 2 }]);
+  assert.match(moved.join('\n'), /UPDATE sessions[\s\S]*UPDATE email_challenges/);
+  assert.deepEqual((await actions.advanceClock(60, true)).kept, { sessions: 0, codes: 0 });
+  assert.equal(moved.length, 2);
+  assert.equal(actions.clock().offsetSeconds, 86_460);
 });

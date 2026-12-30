@@ -65,6 +65,8 @@ kotlin {
             implementation(libs.robolectric)
             implementation(libs.androidx.test.core)
             implementation(libs.ktor.client.mock)
+            // The real connection of the live two-client tests.
+            implementation(libs.ktor.client.android)
         }
         getByName("androidDeviceTest").dependencies {
             implementation(libs.androidx.test.runner)
@@ -81,7 +83,15 @@ val contracts = layout.projectDirectory.dir("../../../packages/contracts")
 tasks.withType<Test>().configureEach {
     inputs.dir(contracts.dir("conformance")).withPropertyName("contractFixtures").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(contracts.dir("examples")).withPropertyName("contractExamples").withPathSensitivity(PathSensitivity.RELATIVE)
+    // Checks of the whole app read the channels' sources too, for example where they keep something private.
+    inputs.dir(layout.projectDirectory.dir("../androidApp/src")).withPropertyName("appSources").withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("dayflow.contracts", contracts.asFile.canonicalPath)
+    // The live two-client tests run only against a server named here, and are reported as skipped without one.
+    val liveBackend = providers.systemProperty("dayflow.live.backend")
+    if (liveBackend.isPresent) {
+        systemProperty("dayflow.live.backend", liveBackend.get())
+        outputs.upToDateWhen { false }
+    }
 }
 
 // The exported schema JSON is committed so schema changes show up in review.

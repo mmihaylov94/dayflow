@@ -7,6 +7,7 @@ import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.lists.ListItemId
 import app.dayflow.lists.ListKind
 import app.dayflow.lists.TemplateItem
+import app.dayflow.sync.SyncEntity
 import app.dayflow.task.CategoryId
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistDraftItem
@@ -105,11 +106,14 @@ import app.dayflow.task.shiftedReminder
 import app.dayflow.task.takesReminderTemplateFromDraft
 import app.dayflow.task.validateTaskDraft
 import app.dayflow.task.validateTaskInput
+import app.dayflow.task.withItemIds
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -128,6 +132,8 @@ import kotlinx.serialization.json.putJsonObject
  *
  * - The API takes IDs and drafts, never [Task] snapshots, and every write either is one focused SQL statement or runs
  *   in one immediate write transaction that reads the row first, so a stale snapshot cannot overwrite newer fields.
+ * - A transaction outside a group changes at most as many rows as [TransactionBudget] allows. Generation and a move of more
+ *   tasks run in several transactions, each complete on its own; any other larger write is one `edit` group.
  * - Preconditions ([IllegalArgumentException]) are checked before any not-found or validation result and before any
  *   write (C-8). Draft input is otherwise validated by [validateTaskInput] and [validateTaskDraft] before anything is
  *   written, every error reported together in field order.
@@ -200,10 +206,15 @@ class TaskRepository internal constructor(
     private val clock: Clock,
     private val ids: OccurrenceIds,
     epoch: DataEpochCounter = DataEpochCounter(),
+    private val budget: TransactionBudget = TransactionBudget(),
 ) : TaskOperations, TaskSearchOperations {
     private val writer = PlannerWriter(database, epoch)
     private val dao = database.taskDao()
     private val syncDao = database.syncDao()
+    private val conflictDao = database.conflictDao()
+
+    /** The new IDs that Undo gave restored subtasks since the app started. Such a subtask can lose that ID again while its Undo record lives. */
+    private val usedUndos = MutableStateFlow(emptySet<String>())
     private val categoryDao = database.categoryDao()
     private val listDao = database.listDao()
     private val checklistDao = database.taskChecklistDao()
@@ -347,45 +358,94 @@ class TaskRepository internal constructor(
     suspend fun hasActiveReminderTemplate(today: LocalDate): Boolean = dao.hasActiveReminderTemplate(today.toStorage())
 
     /**
-     * Generates the occurrences of every series that has dates left through [through], in one immediate write
-     * transaction (F-9). For each such series, every grid date after `max(generated_through, today − 7 days)` and up
-     * to `min(through, until_date)` is inserted unless its slot is taken ([insertOccurrence]); the high-water mark then
-     * moves to that upper bound. Missed dates older than the catch-up window are never stored (U-1).
+     * Generates the occurrences of every series that has dates left through [through] (F-9). For each such series, every
+     * grid date after `max(generated_through, today − 7 days)` and up to `min(through, until_date)` is inserted unless its
+     * slot is taken ([planOccurrence]); the high-water mark then moves to that upper bound. Missed dates older than the
+     * catch-up window are never stored (U-1).
      *
-     * Idempotent. When no series qualifies, including when [through] is at or before every high-water mark (C-9),
-     * nothing is written, so observed queries do not re-run.
+     * It runs in as many write transactions as the change limit needs ([generateStep]). Each leaves whole occurrences and
+     * the mark that covers them, so after a failure or a stop between two of them the next call continues there.
+     *
+     * Idempotent. When no series qualifies, including when [through] is at or before every high-water mark (C-9), no write
+     * transaction is opened, so observed queries do not re-run.
      */
-    override suspend fun prepareOccurrences(today: LocalDate, through: LocalDate) = writeTransaction(WriteOrigin.GENERATED) {
-        generateThrough(dao.findSeriesToGenerate(through.toStorage()), today, through)
-    }
+    override suspend fun prepareOccurrences(today: LocalDate, through: LocalDate) =
+        generateInSteps(today, through, remindersOnly = false)
 
     /**
      * [prepareOccurrences] restricted to series with a reminder template: what the platform reminder check runs, so
      * reminders keep coming while the app is not opened (C-1). Series without a template are left to [prepareOccurrences]
      * when the planner is browsed, so their absence rule (D-36, U-1: only the last 7 days are caught up) holds (R1-1).
-     * Same catch-up floor, idempotence and single transaction. Not part of [TaskOperations].
+     * Same catch-up floor, idempotence and steps. Not part of [TaskOperations].
      */
-    suspend fun prepareReminderOccurrences(today: LocalDate, through: LocalDate) = writeTransaction(WriteOrigin.GENERATED) {
-        generateThrough(dao.findReminderSeriesToGenerate(through.toStorage()), today, through)
-    }
+    suspend fun prepareReminderOccurrences(today: LocalDate, through: LocalDate) =
+        generateInSteps(today, through, remindersOnly = true)
 
-    /** Generates [series] through [through] with the catch-up floor of [today], inside the caller's transaction. */
-    private suspend fun WriteScope.generateThrough(series: List<TaskSeriesEntity>, today: LocalDate, through: LocalDate) {
-        if (series.isNotEmpty()) {
-            val now = clock.nowForStorage().toStorage()
-            val floor = catchUpFloor(today)
-            series.forEach { row ->
-                val until = row.untilDate?.let(LocalDate::parse)
-                val upper = if (until == null) through else minOf(through, until)
-                val lower = maxOf(LocalDate.parse(row.generatedThrough), floor)
-                val items = checklistDao.findSeriesItems(row.id)
-                occurrenceDates(row.schedule(), LocalDate.parse(row.anchorDate), lower, upper).forEach { date ->
-                    insertOccurrence(row, date, items, now)
-                }
-                dao.updateGeneratedThrough(row.id, upper.toStorage())
+    /** Runs [generateStep] until no series has dates left. Each step moves at least one high-water mark, so this ends. */
+    private suspend fun generateInSteps(today: LocalDate, through: LocalDate, remindersOnly: Boolean) {
+        while (seriesToGenerate(through, remindersOnly).isNotEmpty()) {
+            writeTransaction(WriteOrigin.GENERATED) {
+                generateStep(seriesToGenerate(through, remindersOnly), today, through)
             }
         }
     }
+
+    private suspend fun seriesToGenerate(through: LocalDate, remindersOnly: Boolean): List<TaskSeriesEntity> =
+        if (remindersOnly) dao.findReminderSeriesToGenerate(through.toStorage()) else dao.findSeriesToGenerate(through.toStorage())
+
+    /**
+     * Generates [series] through [through] with the catch-up floor of [today], inside the caller's transaction, and stops
+     * before the first occurrence that would exceed the change limit. A series it stops in gets the date of its last
+     * handled occurrence as its high-water mark. An occurrence too large for a transaction of its own is one `edit` group
+     * with the advance to its date, and nothing else.
+     */
+    private suspend fun WriteScope.generateStep(series: List<TaskSeriesEntity>, today: LocalDate, through: LocalDate) {
+        val now = clock.nowForStorage().toStorage()
+        val floor = catchUpFloor(today)
+        var changes = 0
+        series.forEach { row ->
+            // The advance of its high-water mark changes the series row, whatever is generated.
+            if (++changes > budget.limit) return
+            val until = row.untilDate?.let(LocalDate::parse)
+            val upper = if (until == null) through else minOf(through, until)
+            val lower = maxOf(LocalDate.parse(row.generatedThrough), floor)
+            val items = checklistDao.findSeriesItems(row.id)
+            var handled: LocalDate? = null
+            occurrenceDates(row.schedule(), LocalDate.parse(row.anchorDate), lower, upper).forEach { date ->
+                val occurrence = planOccurrence(row, date, items, now)
+                if (occurrence != null) {
+                    if (changes + occurrence.changes > budget.limit) {
+                        if (changes > 1) {
+                            // The next step starts with this occurrence.
+                            handled?.let { dao.updateGeneratedThrough(row.id, it.toStorage()) }
+                            return
+                        }
+                        // Nothing is written yet, so not even a transaction of its own would hold it.
+                        budget.groupIfOver(
+                            this,
+                            taskChanges(occurrence.row.id, occurrence.items.map { it.id }).add(SyncEntity.TASK_SERIES, listOf(row.id)),
+                            "occurrence_generate",
+                        ) {
+                            put("taskId", occurrence.row.id)
+                            put("seriesId", row.id)
+                            put("occurrenceDate", date.toStorage())
+                        }
+                        insertOccurrence(occurrence)
+                        dao.updateGeneratedThrough(row.id, date.toStorage())
+                        return
+                    }
+                    changes += occurrence.changes
+                    insertOccurrence(occurrence)
+                }
+                handled = date
+            }
+            dao.updateGeneratedThrough(row.id, upper.toStorage())
+        }
+    }
+
+    /** The changes of a write to task [id] and its [items]. */
+    private fun taskChanges(id: String, items: List<String>): WireChanges =
+        WireChanges().add(SyncEntity.TASK, listOf(id)).add(SyncEntity.TASK_ITEM, items)
 
     /** The stored task, or null when no task has [id]. */
     override suspend fun getTask(id: TaskId): Task? = database.useReaderConnection { connection ->
@@ -403,7 +463,8 @@ class TaskRepository internal constructor(
      * whole weeks with its deadline. A dated reminder moves with the deadline; an undated one is kept as entered, since
      * on create every reminder is picked in this save ([startReminder], F001 FU1). A Daily or Choose-days series also generates the rest of its first
      * week in the same transaction; a Once-per-week series generates nothing further (F-3). A null week stores the task
-     * in the Inbox. Any failure, including a reused item id (inserts never replace), stores nothing.
+     * in the Inbox. Any failure, including a reused item id (inserts never replace), stores nothing. Without a repeat,
+     * more items than the change limit allows make the create one `edit` group; with one it always is a group.
      *
      * Repeat end (V2): with Never the above holds unchanged. With an end date or a count (owner decision U2) the series
      * starts at the saved row's own slot S instead: its anchor and start are S, nothing before S is generated, a count
@@ -418,7 +479,14 @@ class TaskRepository internal constructor(
         }
         return writeTransaction {
             unknownCategory(prepared.details.categoryId)?.let { return@writeTransaction it }
-            if (prepared.plan != null) group(seriesCreate(id, draft))
+            if (prepared.plan != null) {
+                group(seriesCreate(id, draft))
+            } else {
+                budget.groupIfOver(this, prepared.changes(id), "task_create") {
+                    put("taskId", id.value)
+                    putDraft(draft)
+                }
+            }
             insertNewTask(id, prepared, clock.nowForStorage().toStorage())
             TaskCreated(checkNotNull(find(id.value)))
         }
@@ -437,6 +505,9 @@ class TaskRepository internal constructor(
         val template: ReminderTemplate?,
         val goalId: GoalId?,
     ) : NewTaskPlan
+
+    /** The changes of storing this task as [id] without a repeat. */
+    private fun NewTask.changes(id: TaskId): WireChanges = taskChanges(id.value, details.checklist.map { it.id.value })
 
     private class NewTaskRejected(val rejection: TaskInputRejected) : NewTaskPlan
 
@@ -501,29 +572,37 @@ class TaskRepository internal constructor(
         val prepared = prepareNewTask(draft, today)
         return writeTransaction {
             find(id.value)?.let { return@writeTransaction ConversionAlreadySaved(it) }
+            val itemId = currentItem(source.itemId).value
             val task = when (prepared) {
                 is NewTaskRejected -> return@writeTransaction prepared.rejection
                 is NewTask -> prepared
             }
             unknownCategory(task.details.categoryId)?.let { return@writeTransaction it }
             val now = clock.nowForStorage().toStorage()
-            val row = checklistDao.findItem(source.itemId.value)
+            val row = checklistDao.findItem(itemId)
             val removes = row != null && row.taskId == source.parentTaskId.value
             // The server takes a conversion only together with the source's delete; without one this is a create.
             if (removes) {
                 group(
                     WriteIntent(GroupKind.CONVERT, "subtask_convert", source.parentTaskId.value) {
-                        put("itemId", source.itemId.value)
+                        put("itemId", itemId)
                         put("taskId", id.value)
                         putDraft(draft)
                     },
                 )
             } else if (task.plan != null) {
                 group(seriesCreate(id, draft))
+            } else {
+                budget.groupIfOver(this, task.changes(id), "subtask_convert") {
+                    put("parentTaskId", source.parentTaskId.value)
+                    put("itemId", itemId)
+                    put("taskId", id.value)
+                    putDraft(draft)
+                }
             }
             insertNewTask(id, task, now)
             if (removes) {
-                checklistDao.deleteItems(listOf(source.itemId.value))
+                checklistDao.deleteItems(listOf(itemId))
             }
             SubtaskConverted(checkNotNull(find(id.value)), sourceRemoved = removes)
         }
@@ -705,7 +784,7 @@ class TaskRepository internal constructor(
         return writeTransaction<EditTaskResult> {
             // A row deleted while its editor was open is not found; the week rule needs the stored row (C-1).
             val stored = find(id.value) ?: return@writeTransaction TaskNotFound(id)
-            checkAndEdit(stored, draft, scope, today)
+            checkAndEdit(stored, draft.withItemIds(movedItems(draft.checklist.map { it.id })), scope, today)
         }
     }
 
@@ -729,30 +808,35 @@ class TaskRepository internal constructor(
 
     /**
      * [editTask] for an editor that knows what it opened with. The stored row and its subtasks are read, merged with
-     * [draft] and written in one transaction. Units changed on both sides, and merged values that break a rule neither
+     * [opened] and written in one transaction. Units changed on both sides, and merged values that break a rule neither
      * side breaks alone, return [TaskEditConflicts] with nothing written. A task of a series that the user, once asked,
-     * still keeps without a week is rejected instead ([TaskInputError.RepeatNeedsWeek]).
+     * still keeps without a week is rejected instead ([TaskInputError.RepeatNeedsWeek]). A question names every subtask as
+     * the editor does, also one that has another ID by now ([MovedSubtasks]).
      */
     private suspend fun editMerged(
         id: TaskId,
-        draft: TaskDraft,
+        opened: TaskDraft,
         scope: ChangeScope,
         today: LocalDate,
-        edit: EditContext<TaskBaseline>,
+        context: EditContext<TaskBaseline>,
     ): EditTaskResult {
-        if (validateInput(draft) is TaskInputValidationResult.Invalid) {
-            return (validateDraft(draft, getTask(id), firstSlot = null) as Rejected).rejection
+        if (validateInput(opened) is TaskInputValidationResult.Invalid) {
+            return (validateDraft(opened, getTask(id), firstSlot = null) as Rejected).rejection
         }
         return writeTransaction<EditTaskResult> {
             val stored = find(id.value) ?: return@writeTransaction TaskNotFound(id)
             val items = checklistDao.findItems(id.value).toChecklistItems()
+            val moved = movedItems(opened.checklist.map { it.id } + context.baseline.items.orEmpty().map { it.id })
+            val known = moved.entries.associate { (from, to) -> to to from }
+            val draft = opened.withItemIds(moved)
+            val edit = context.withItemIds(moved)
             // A deleted goal is stored as none, so it is compared as none on every side.
             val mine = draft.copy(goalId = existingGoal(draft.goalId)?.let(::GoalId))
             val fields = edit.baseline.fields
             val base = edit.baseline.copy(fields = fields.copy(goalId = existingGoal(fields.goalId)?.let(::GoalId)))
             when (val outcome = mergeTaskEdit(edit.copy(baseline = base), mine, stored, items)) {
                 is MergeOutcome.Conflicts ->
-                    TaskEditConflicts(outcome.units, taskBaseline(mine), taskBaseline(stored, items), stored.isRecurring)
+                    TaskEditConflicts(outcome.units, taskBaseline(mine), taskBaseline(stored, items), stored.isRecurring).withItemIds(known)
                 is MergeOutcome.Merged -> {
                     val merged = outcome.value
                     val mergedScope = mergedScope(base, merged, stored, scope)
@@ -760,12 +844,19 @@ class TaskRepository internal constructor(
                     if (rule == MergeRule.RepeatNeedsWeek && keepsOwnScheduleAndRepeat(edit.resolutions, mine, merged, stored, items)) {
                         TaskInputRejected(listOf(TaskInputError.RepeatNeedsWeek))
                     } else {
-                        rule?.let { ruleConflicts(it, mine, merged, stored, items) } ?: checkAndEdit(stored, merged, mergedScope, today)
+                        rule?.let { ruleConflicts(it, mine, merged, stored, items)?.withItemIds(known) } ?: checkAndEdit(stored, merged, mergedScope, today)
                     }
                 }
             }
         }
     }
+
+    override fun findMovedSubtask(id: ChecklistItemId): ChecklistItemId? = database.movedSubtasks.find(id)
+
+    /** Those of [ids] that an earlier Undo or an open editor knows and that are another subtask now; in a transaction. */
+    private suspend fun movedItems(ids: Collection<ChecklistItemId>): Map<ChecklistItemId, ChecklistItemId> = database.movedSubtasks.of(ids, checklistDao)
+
+    private suspend fun currentItem(id: ChecklistItemId): ChecklistItemId = movedItems(listOf(id))[id] ?: id
 
     /** The rule the [merged] draft breaks, measured as the write would place the row; null when it can be saved. Reads only. */
     private suspend fun brokenRule(stored: Task, merged: TaskDraft, scope: ChangeScope, today: LocalDate): MergeRule? {
@@ -860,8 +951,8 @@ class TaskRepository internal constructor(
     private class Rejected(val rejection: TaskInputRejected) : DraftValidation
 
     /**
-     * Assigns every task in [ids] to [week], or to the Inbox when null, in one immediate write transaction that reads
-     * every row first. Only rows not already there change (D-17); the series link and occurrence date stay, so a moved
+     * Assigns every task in [ids] to [week], or to the Inbox when null. One immediate write transaction reads every row
+     * first. Only rows not already there change (D-17); the series link and occurrence date stay, so a moved
      * occurrence is never generated again (its (series, date) row still exists below the high-water mark). Missing IDs
      * are skipped. With [week] null, a row linked to a series throws [IllegalArgumentException] before anything is
      * written.
@@ -874,54 +965,82 @@ class TaskRepository internal constructor(
      * to the Inbox never conflicts and ignores [deadlines]. A moved row's week, due date, reminder and `updated_at` are
      * written in one statement. The planned time stays with its day: [DeadlineChoice.SetTo] keeps it and
      * [DeadlineChoice.Clear] clears it with the day (V2).
+     *
+     * That transaction also moves the rows, up to the change limit. The rest follow in transactions of at most that many,
+     * which read their rows again: a row that no longer fits stays where it is and is in neither list of [TasksMoved], and
+     * a row deleted meanwhile is missing. After a failure between them the moved rows stay moved, and the same call moves
+     * the others.
      */
     override suspend fun moveTasks(
         ids: Set<TaskId>,
         week: WeekStart?,
         deadlines: Map<TaskId, DeadlineChoice>,
-    ): MoveTasksResult = writeTransaction {
-        val found = ids.sortedBy { it.value }.mapNotNull { id -> find(id.value) }
-        if (week == null) found.forEach(::requireMayLeaveWeek)
-        val missing = ids - found.mapTo(mutableSetOf()) { it.id }
-        val toMove = found.filter { it.weekStart != week }
+    ): MoveTasksResult {
         val choices = if (week == null) emptyMap() else deadlines
-        val conflicts = if (week == null) emptyList() else toMove.filter { conflictsWith(week, it, choices[it.id]) }
-        if (conflicts.isNotEmpty()) return@writeTransaction DeadlineConflicts(conflicts = conflicts, missing = missing)
-        if (toMove.isNotEmpty()) {
-            val now = clock.nowForStorage().toStorage()
-            toMove.forEach { task ->
-                when (val choice = choices[task.id]) {
-                    null -> dao.updateWeek(task.id.value, week.toStorage(), now)
-                    DeadlineChoice.Clear -> dao.updateWeekAndDeadline(
-                        id = task.id.value,
-                        weekStart = week.toStorage(),
-                        dueDate = null,
-                        plannedTime = null,
-                        reminderAt = task.reminderAt?.toReminderStorage(),
-                        updatedAt = now,
-                    )
-                    is DeadlineChoice.SetTo -> dao.updateWeekAndDeadline(
-                        id = task.id.value,
-                        weekStart = week.toStorage(),
-                        dueDate = choice.date.toStorage(),
-                        plannedTime = task.plannedTime?.toStorage(),
-                        reminderAt = shiftedReminder(task.reminderAt, task.dueDate, choice.date)?.toReminderStorage(),
-                        updatedAt = now,
-                    )
-                }
+        val first = writeTransaction<FirstMove> {
+            val found = ids.sortedBy { it.value }.mapNotNull { id -> find(id.value) }
+            if (week == null) found.forEach(::requireMayLeaveWeek)
+            val missing = ids - found.mapTo(mutableSetOf()) { it.id }
+            val (there, toMove) = found.partition { it.weekStart == week }
+            val conflicts = toMove.filterNot { mayMove(it, week, choices[it.id]) }
+            if (conflicts.isNotEmpty()) return@writeTransaction FirstMove(DeadlineConflicts(conflicts = conflicts, missing = missing))
+            val moved = there + moveRows(toMove.take(budget.limit), week, choices)
+            FirstMove(TasksMoved(moved.sortedBy { it.id.value }, missing), toMove.drop(budget.limit).map { it.id })
+        }
+        val result = first.result
+        if (result !is TasksMoved || first.waiting.isEmpty()) return result
+        val moved = result.moved.toMutableList()
+        val missing = result.missing.toMutableSet()
+        first.waiting.chunked(budget.limit).forEach { step ->
+            writeTransaction {
+                val found = step.mapNotNull { id -> find(id.value) }
+                missing += step - found.mapTo(mutableSetOf()) { it.id }
+                val (there, toMove) = found.partition { it.weekStart == week }
+                moved += there + moveRows(toMove.filter { mayMove(it, week, choices[it.id]) }, week, choices)
             }
         }
-        val moved = found.map { task ->
-            if (task.weekStart == week) task else checkNotNull(find(task.id.value))
-        }
-        TasksMoved(moved = moved, missing = missing)
+        return TasksMoved(moved.sortedBy { it.id.value }, missing)
     }
 
-    /** Whether moving [task] to [week] with [choice] leaves its deadline outside the week or uses an invalid choice. */
-    private fun conflictsWith(week: WeekStart, task: Task, choice: DeadlineChoice?): Boolean = when (choice) {
-        null -> !deadlineFitsWeek(week, task.dueDate)
-        DeadlineChoice.Clear -> task.occurrence != null
-        is DeadlineChoice.SetTo -> !week.contains(choice.date)
+    /** What the first transaction of a move did, and the tasks it checked but left [waiting] for the next ones. */
+    private class FirstMove(val result: MoveTasksResult, val waiting: List<TaskId> = emptyList())
+
+    /** Moves [rows] to [week] with their [choices], inside the caller's transaction; returns them as stored after it. */
+    private suspend fun moveRows(rows: List<Task>, week: WeekStart?, choices: Map<TaskId, DeadlineChoice>): List<Task> {
+        if (rows.isEmpty()) return emptyList()
+        val now = clock.nowForStorage().toStorage()
+        return rows.map { task ->
+            when (val choice = choices[task.id]) {
+                null -> dao.updateWeek(task.id.value, week.toStorage(), now)
+                DeadlineChoice.Clear -> dao.updateWeekAndDeadline(
+                    id = task.id.value,
+                    weekStart = week.toStorage(),
+                    dueDate = null,
+                    plannedTime = null,
+                    reminderAt = task.reminderAt?.toReminderStorage(),
+                    updatedAt = now,
+                )
+                is DeadlineChoice.SetTo -> dao.updateWeekAndDeadline(
+                    id = task.id.value,
+                    weekStart = week.toStorage(),
+                    dueDate = choice.date.toStorage(),
+                    plannedTime = task.plannedTime?.toStorage(),
+                    reminderAt = shiftedReminder(task.reminderAt, task.dueDate, choice.date)?.toReminderStorage(),
+                    updatedAt = now,
+                )
+            }
+            checkNotNull(find(task.id.value))
+        }
+    }
+
+    /** Whether [task] may move to [week]: into the Inbox without a series, or into a week that then holds its deadline. */
+    private fun mayMove(task: Task, week: WeekStart?, choice: DeadlineChoice?): Boolean = when {
+        week == null -> task.occurrence == null
+        choice == null -> deadlineFitsWeek(week, task.dueDate)
+        else -> when (choice) {
+            DeadlineChoice.Clear -> task.occurrence == null
+            is DeadlineChoice.SetTo -> week.contains(choice.date)
+        }
     }
 
     /**
@@ -990,7 +1109,7 @@ class TaskRepository internal constructor(
                     val series = seriesOf(id, occurrence)
                     val date = occurrence.occurrenceDate
                     group(
-                        WriteIntent(GroupKind.SERIES, "series_delete_following") {
+                        WriteIntent(GroupKind.SERIES, "series_delete_following", chainOf = series.id) {
                             put("taskId", id.value)
                             put("seriesId", series.id)
                             put("occurrenceDate", date.toStorage())
@@ -1053,30 +1172,41 @@ class TaskRepository internal constructor(
      *   and that item is flagged as ticked by the completion. On a task that is already completed it is not flagged.
      * - I2: an untick clears every flag and reopens a completed task through [TaskCompletionWriter].
      * - I3: only a tick completes; an empty checklist has no item to tick.
+     *
+     * An untick on an unfinished task can still clear flags (left by a merge of two devices); more than the change limit
+     * allows are one `edit` group.
      */
     override suspend fun setChecklistItemChecked(id: ChecklistItemId, checked: Boolean): ChecklistItemResult =
-        writeTransaction {
-            val row = checklistDao.findItem(id.value) ?: return@writeTransaction ChecklistItemNotFound(id)
-            val taskId = row.taskId
-            val stored = checkNotNull(find(taskId)) { "Checklist item $id has no task" }
-            val now = clock.nowForStorage().toStorage()
-            val before = checklistDao.findItems(taskId).toChecklistItems()
-            val plan = planTick(before, id, checked, Instant.fromEpochMilliseconds(now))
-            val completes = plan.completes && !stored.isCompleted
-            val after = if (plan.completes && !completes) plan.items.map { it.unflagged(id) } else plan.items
-            if (after != before && (completes || plan.reopens && stored.isCompleted)) {
-                completion.declareGroup(this, taskId, completed = completes)
+        writeTransaction { setChecked(currentItem(id), checked) }
+
+    private suspend fun WriteScope.setChecked(id: ChecklistItemId, checked: Boolean): ChecklistItemResult {
+        val row = checklistDao.findItem(id.value) ?: return ChecklistItemNotFound(id)
+        val taskId = row.taskId
+        val stored = checkNotNull(find(taskId)) { "Checklist item $id has no task" }
+        val now = clock.nowForStorage().toStorage()
+        val before = checklistDao.findItems(taskId).toChecklistItems()
+        val plan = planTick(before, id, checked, Instant.fromEpochMilliseconds(now))
+        val completes = plan.completes && !stored.isCompleted
+        val after = if (plan.completes && !completes) plan.items.map { it.unflagged(id) } else plan.items
+        if (after != before && (completes || plan.reopens && stored.isCompleted)) {
+            completion.declareGroup(this, taskId, completed = completes)
+        } else {
+            val changed = before.zip(after).filter { (old, new) -> old != new }.map { (_, new) -> new.id.value }
+            budget.groupIfOver(this, WireChanges().add(SyncEntity.TASK_ITEM, changed), "items_untick") {
+                put("taskId", taskId)
+                put("itemId", id.value)
             }
-            completion.writeTicks(before, after, now)
-            when {
-                // The last open item was just ticked, so the choice has no item to act on (D-53 I1, unchanged by D-91).
-                completes -> completion.complete(this, taskId, now, OpenSubtaskChoice.COMPLETE_ALL)
-                plan.reopens -> completion.reopen(this, taskId, now)
-            }
-            val task = checkNotNull(find(taskId))
-            val item = checkNotNull(readChecklistItem(id.value))
-            if (after != before) ChecklistItemUpdated(task, item) else ChecklistItemUnchanged(task, item)
         }
+        completion.writeTicks(before, after, now)
+        when {
+            // The last open item was just ticked, so the choice has no item to act on (D-53 I1, unchanged by D-91).
+            completes -> completion.complete(this, taskId, now, OpenSubtaskChoice.COMPLETE_ALL)
+            plan.reopens -> completion.reopen(this, taskId, now)
+        }
+        val task = checkNotNull(find(taskId))
+        val item = checkNotNull(readChecklistItem(id.value))
+        return if (after != before) ChecklistItemUpdated(task, item) else ChecklistItemUnchanged(task, item)
+    }
 
     /** The stored item with its visible position, read inside the caller's transaction; null when it is gone. */
     private suspend fun readChecklistItem(id: String): ChecklistItem? =
@@ -1096,7 +1226,7 @@ class TaskRepository internal constructor(
                 val owner = checkNotNull(find(existing.taskId)) { "Checklist item $newId has no task" }
                 return@writeTransaction ChecklistItemUnchanged(owner, checkNotNull(readChecklistItem(existing.id)))
             }
-            val source = checklistDao.findItem(id.value) ?: return@writeTransaction ChecklistItemNotFound(id)
+            val source = checklistDao.findItem(currentItem(id).value) ?: return@writeTransaction ChecklistItemNotFound(id)
             val taskId = source.taskId
             val now = clock.nowForStorage().toStorage()
             val items = checklistDao.findItems(taskId)
@@ -1120,40 +1250,59 @@ class TaskRepository internal constructor(
     /**
      * Deletes item [id], in one immediate write transaction that writes no other item (AC-TA16). The Undo record keeps
      * the item as stored, with its visible position, and the task's `completed_at` then (M3). No completion is written, so
-     * a task whose
-     * remaining items are all checked stays open (AC-TA18). Writes only `task_checklist_items` (AC-TA20).
+     * a task whose remaining items are all checked stays open (AC-TA18). Writes only `task_checklist_items` (AC-TA20).
+     * While changes are captured, the record names a new id for the restored item ([DeletedSubtask.restoredId]), and for an
+     * item that is itself a restored one the subtask it stands for ([DeletedSubtask.originalId]).
      */
     override suspend fun deleteChecklistItem(id: ChecklistItemId): DeleteChecklistItemResult = writeTransaction {
-        val row = checklistDao.findItem(id.value) ?: return@writeTransaction ChecklistItemNotFound(id)
+        val row = checklistDao.findItem(currentItem(id).value) ?: return@writeTransaction ChecklistItemNotFound(id)
         val taskId = row.taskId
         val task = checkNotNull(find(taskId)) { "Checklist item $id has no task" }
         val shown = row.toChecklistItem(checklistDao.itemRank(row.id))
-        checklistDao.deleteItems(listOf(id.value))
+        val original = syncDao.findItemLife(row.id).firstOrNull { it.kind == "create" }?.intent?.let(::restoredItem)
+        checklistDao.deleteItems(listOf(row.id))
+        val restoredId = if (syncDao.captureEnabled() == true) ChecklistItemId.random() else shown.id
         ChecklistItemDeleted(
             task = checkNotNull(find(taskId)),
-            deleted = DeletedSubtask(task.id, shown, parentCompletedAt = task.completedAt),
+            deleted = DeletedSubtask(task.id, shown, task.completedAt, restoredId, original?.let(::ChecklistItemId)),
         )
     }
 
     /**
-     * Puts [deleted]'s item back, in one immediate write transaction (AC-TA17): same id, title, tick and template source,
-     * at its old position limited to the current count, as one inserted row ([insertItemAt]). The completion flag comes
-     * back only while the task is completed with the very completion the delete saw (M3); otherwise the item returns
+     * Puts [deleted]'s item back as [DeletedSubtask.restoredId], in one immediate write transaction (AC-TA17): same title,
+     * tick and template source, at its old position limited to the current count, as one inserted row ([insertItemAt]).
+     * The completion flag comes back only while the task is completed with the very completion the delete saw (M3); otherwise the item returns
      * unflagged. No completion is written, so an open item restored into a completed task leaves it completed (AC-TA19).
+     * A repeated Undo finds the restored item and changes nothing; once that item was deleted too, it is not found.
+     *
+     * An item that is still here under its own id, or the one it stood for, was not deleted after all: the server refused it, or
+     * synchronization made one of it and the restored one. Nothing is added then, and a notice that says so is answered. Until the server has answered the delete, the restored item is
+     * noted as standing for the deleted one ([WriteScope.restores]).
      */
-    override suspend fun restoreChecklistItem(deleted: DeletedSubtask): ChecklistItemResult = writeTransaction {
+    override suspend fun restoreChecklistItem(deleted: DeletedSubtask): ChecklistItemResult {
+        val result = writeTransaction { restoreItem(deleted) }
+        if (result !is ChecklistItemNotFound) usedUndos.update { it + deleted.restoredId.value }
+        return result
+    }
+
+    private suspend fun WriteScope.restoreItem(deleted: DeletedSubtask): ChecklistItemResult {
         val item = deleted.item
-        checklistDao.findItem(item.id.value)?.let { existing ->
-            val owner = checkNotNull(find(existing.taskId)) { "Checklist item ${item.id} has no task" }
-            return@writeTransaction ChecklistItemUnchanged(owner, checkNotNull(readChecklistItem(existing.id)))
+        val id = deleted.restoredId
+        val names = listOfNotNull(id, currentItem(id), item.id, currentItem(item.id), deleted.originalId).distinct()
+        names.firstNotNullOfOrNull { checklistDao.findItem(it.value) }?.let { existing ->
+            val owner = checkNotNull(find(existing.taskId)) { "Checklist item $id has no task" }
+            if (existing.id != id.value) conflictDao.deleteSubtaskNotices(existing.id)
+            return ChecklistItemUnchanged(owner, checkNotNull(readChecklistItem(existing.id)))
         }
-        val task = find(deleted.taskId.value) ?: return@writeTransaction ChecklistItemNotFound(item.id)
+        if (id != item.id && id.value in usedUndos.value) return ChecklistItemNotFound(item.id)
+        val task = find(deleted.taskId.value) ?: return ChecklistItemNotFound(item.id)
+        if (findTakenItemIds(listOf(id.value)).isNotEmpty()) return ChecklistItemNotFound(item.id)
         val now = clock.nowForStorage().toStorage()
         val items = checklistDao.findItems(task.id.value)
         val index = item.position.coerceIn(0, items.size)
         val flagged = item.checkedByCompletion && task.completedAt != null && task.completedAt == deleted.parentCompletedAt
         val restored = TaskChecklistItemEntity(
-            id = item.id.value,
+            id = id.value,
             taskId = task.id.value,
             title = item.title,
             titleKey = searchKey(item.title),
@@ -1165,18 +1314,23 @@ class TaskRepository internal constructor(
             createdAt = now,
             updatedAt = now,
         )
+        // The delete that has no answer yet: of the subtask that the item stood for, or of the item itself.
+        if (id != item.id) listOfNotNull(deleted.originalId, item.id).firstOrNull { isBeingDeleted(it) }?.let { restores(it.value) }
         insertItemAt(index, restored, items, now)
-        ChecklistItemUpdated(
+        return ChecklistItemUpdated(
             checkNotNull(find(task.id.value)),
-            checkNotNull(readChecklistItem(item.id.value)),
+            checkNotNull(readChecklistItem(id.value)),
         )
     }
 
+    private suspend fun isBeingDeleted(id: ChecklistItemId): Boolean = syncDao.findItemLife(id.value).any { it.kind == "delete" }
+
     /**
      * Inserts [row] at [index] of its task's stored [items] (in display order) with a new sort key. No other item is
-     * written unless the neighbors share a key ([SortKeys.assign]), which only a merge of two devices can cause.
+     * written unless the neighbors share a key ([SortKeys.assign]), which only a merge of two devices can cause. When that
+     * writes more rows than the change limit allows, the insert and the new keys are one `edit` group.
      */
-    private suspend fun insertItemAt(
+    private suspend fun WriteScope.insertItemAt(
         index: Int,
         row: TaskChecklistItemEntity,
         items: List<TaskChecklistItemEntity>,
@@ -1184,6 +1338,11 @@ class TaskRepository internal constructor(
     ) {
         val order = items.map { Keyed(it.id, it.sortKey) }.toMutableList().apply { add(index, Keyed(row.id, null)) }
         val keys = SortKeys.assign(order)
+        budget.groupIfOver(this, WireChanges().add(SyncEntity.TASK_ITEM, keys.keys), "reorder") {
+            put("taskId", row.taskId)
+            put("itemId", row.id)
+            put("toIndex", index)
+        }
         items.forEach { item ->
             keys[item.id]?.let { checklistDao.updateStructure(item.id, item.title, item.titleKey, it, now) }
         }
@@ -1284,7 +1443,8 @@ class TaskRepository internal constructor(
 
     /**
      * Applies an edit to [stored] inside the caller's write transaction: [details] are [draft]'s validated fields. A change
-     * of the series, and a save that switches between notes and a checklist, is one all-or-nothing group for the server.
+     * of the series, and a save that switches between notes and a checklist, is one all-or-nothing group for the server. So
+     * is any other save that changes more subtasks than the change limit allows.
      */
     private suspend fun WriteScope.editStored(
         stored: Task,
@@ -1296,7 +1456,7 @@ class TaskRepository internal constructor(
         val repeat = draft.repeat
         val end = draft.repeatEnd
         suspend fun seriesGroup(type: String) = group(
-            WriteIntent(GroupKind.SERIES, type) {
+            WriteIntent(GroupKind.SERIES, type, chainOf = stored.occurrence?.seriesId?.value) {
                 put("taskId", stored.id.value)
                 put("seriesId", stored.occurrence?.seriesId?.value)
                 put("occurrenceDate", stored.occurrence?.occurrenceDate?.toStorage())
@@ -1305,6 +1465,7 @@ class TaskRepository internal constructor(
             },
         )
         suspend fun saveInPlace(now: Long): EditTaskResult {
+            val checklist = planChecklist(stored.id, details)
             if (details.contentMode != stored.contentMode) {
                 group(
                     WriteIntent(GroupKind.CONTENT, "content_switch") {
@@ -1312,8 +1473,17 @@ class TaskRepository internal constructor(
                         putDraft(draft)
                     },
                 )
+            } else {
+                // The goal is written after the save ([applyGoal]), in the same transaction and to the same row.
+                val rowChanges = changesRow(stored, details) || existingGoal(draft.goalId) != stored.goalId?.value
+                val changes = WireChanges().add(SyncEntity.TASK_ITEM, checklist.changedIds)
+                if (rowChanges) changes.add(SyncEntity.TASK, listOf(stored.id.value))
+                budget.groupIfOver(this, changes, "task_save") {
+                    put("taskId", stored.id.value)
+                    putDraft(draft)
+                }
             }
-            return readBack(stored.id, saveRow(stored.id, details, now))
+            return readBack(stored.id, saveRow(stored.id, details, checklist, now))
         }
         val now = clock.nowForStorage().toStorage()
         val occurrence = stored.occurrence?.takeIf { it.repeatsAfter }
@@ -1358,7 +1528,7 @@ class TaskRepository internal constructor(
                 dao.deleteUnfinishedAfter(series.id, date.toStorage())
                 // Nothing is generated, so the deleted rows' goal links go with them (D-114).
                 clearChainFrom(series.chainId, series.positionOf(date), series.id, stored.id.value, now)
-                saveRow(stored.id, details, now)
+                saveRow(stored.id, details, planChecklist(stored.id, details), now)
                 checklistDao.deleteOrphans()
                 readBack(stored.id, changedRows = 1)
             }
@@ -1637,26 +1807,30 @@ class TaskRepository internal constructor(
     ) {
         val items = checklistDao.findSeriesItems(series.id)
         occurrenceDates(series.schedule(), LocalDate.parse(series.anchorDate), range.lower, range.upper)
-            .forEach { insertOccurrence(series, it, items, now, goalCarry[it]) }
+            .forEach { date -> planOccurrence(series, date, items, now, goalCarry[date])?.let { insertOccurrence(it) } }
+    }
+
+    /** An occurrence that generation inserts: its [row] and its own copies of the template [items]. */
+    private class NewOccurrence(val row: TaskEntity, val items: List<TaskChecklistItemEntity>) {
+        val changes: Int get() = 1 + items.size
     }
 
     /**
-     * Inserts the occurrence of [series] on [date], with the ids every device derives for it ([OccurrenceIds], P-77),
-     * unless its slot is taken: its row or its (series, date) exists, the server deleted it, or its delete waits to be
-     * sent ([SyncDao.isOccurrenceTaken]). Only an inserted row gets its own unchecked, unflagged copy of the series'
-     * template [items], with the same sort keys. [goalId] links only an inserted row (D-114): when an adopted or edited
-     * row already holds the date, nothing is written and that row keeps its own goal. An occurrence is a generated change,
-     * except one that takes over the user's goal, which therefore never counts as untouched.
+     * The occurrence of [series] on [date], with the ids every device derives for it ([OccurrenceIds], P-77), or null when
+     * its slot is taken: its row or its (series, date) exists, the server deleted it, or its delete waits to be sent
+     * ([SyncDao.isOccurrenceTaken]). It gets its own unchecked, unflagged copy of the series' template [items], with the
+     * same sort keys. [goalId] links only a new row (D-114): when an adopted or edited row already holds the date, that row
+     * keeps its own goal. Reads only.
      */
-    private suspend fun WriteScope.insertOccurrence(
+    private suspend fun planOccurrence(
         series: TaskSeriesEntity,
         date: LocalDate,
         items: List<SeriesChecklistItemEntity>,
         now: Long,
         goalId: String? = null,
-    ) {
+    ): NewOccurrence? {
         val row = series.occurrenceRow(date, now).copy(goalId = goalId)
-        if (syncDao.isOccurrenceTaken(row.id, series.id, date.toStorage())) return
+        if (syncDao.isOccurrenceTaken(row.id, series.id, date.toStorage())) return null
         val copies = items.map { item ->
             TaskChecklistItemEntity(
                 id = ids.item(row.id, item.id),
@@ -1672,13 +1846,23 @@ class TaskRepository internal constructor(
                 updatedAt = now,
             )
         }
-        val taken = copies.chunked(ITEM_ID_CHUNK).flatMapTo(mutableSetOf()) { chunk -> syncDao.findTakenItemIds(chunk.map { it.id }) }
-        val free = copies.filterNot { it.id in taken }
-        asOrigin(if (goalId == null) WriteOrigin.GENERATED else WriteOrigin.USER) {
-            dao.insert(row)
-            if (free.isNotEmpty()) checklistDao.insertItems(free)
-        }
+        val taken = findTakenItemIds(copies.map { it.id })
+        return NewOccurrence(row, copies.filterNot { it.id in taken })
     }
+
+    /** The [ids] that no new subtask may get ([SyncDao.findTakenItemIds]). */
+    private suspend fun findTakenItemIds(ids: List<String>): Set<String> =
+        ids.chunked(ITEM_ID_CHUNK).flatMapTo(mutableSetOf()) { syncDao.findTakenItemIds(it) }
+
+    /**
+     * Inserts [occurrence] as a generated change, except one that takes over the user's goal, which therefore never counts
+     * as untouched.
+     */
+    private suspend fun WriteScope.insertOccurrence(occurrence: NewOccurrence) =
+        asOrigin(if (occurrence.row.goalId == null) WriteOrigin.GENERATED else WriteOrigin.USER) {
+            dao.insert(occurrence.row)
+            if (occurrence.items.isNotEmpty()) checklistDao.insertItems(occurrence.items)
+        }
 
     /** The intent of a new repeating task. */
     private fun seriesCreate(id: TaskId, draft: TaskDraft) = WriteIntent(GroupKind.SERIES, "series_create") {
@@ -1751,6 +1935,12 @@ class TaskRepository internal constructor(
             details.priority != stored.priority || details.plannedTime != stored.plannedTime ||
             repeat != occurrence.schedule || end != occurrence.end
 
+    /** Whether [updateDetails] changes the stored row: the comparison of [TaskDao.updateDetails]. */
+    private fun changesRow(stored: Task, details: Details): Boolean =
+        details.title != stored.title || details.categoryId != stored.categoryId || details.notes != stored.notes ||
+            details.weekStart != stored.weekStart || details.dueDate != stored.dueDate || details.reminderAt != stored.reminderAt ||
+            details.contentMode != stored.contentMode || details.priority != stored.priority || details.plannedTime != stored.plannedTime
+
     private suspend fun updateDetails(id: TaskId, details: Details, now: Long): Int = dao.updateDetails(
         id = id.value,
         title = details.title,
@@ -1768,37 +1958,68 @@ class TaskRepository internal constructor(
     )
 
     /**
-     * Writes the row's fields and applies its checklist ([saveChecklist]); returns the rows changed. A change to the
-     * items alone still records `updated_at` on the row.
+     * Writes the row's fields and applies its [checklist]; returns the rows changed. A change to the items alone still
+     * records `updated_at` on the row.
      */
-    private suspend fun saveRow(id: TaskId, details: Details, now: Long): Int {
+    private suspend fun saveRow(id: TaskId, details: Details, checklist: ChecklistPlan, now: Long): Int {
         val rowChanged = updateDetails(id, details, now)
-        val itemsChanged = saveChecklist(id, details, now)
-        return if (rowChanged == 0 && itemsChanged) dao.touch(id.value, now) else rowChanged
+        writeChecklist(id, checklist, now)
+        return if (rowChanged == 0 && checklist.changedIds.isNotEmpty()) dao.touch(id.value, now) else rowChanged
+    }
+
+    /** What a save changes in the stored subtasks: the [removed] ids, and each [rewritten] or [added] item with its sort key. */
+    private class ChecklistPlan(
+        val removed: List<String>,
+        val rewritten: List<Pair<ChecklistDraftItem, String>>,
+        val added: List<Pair<ChecklistDraftItem, String>>,
+    ) {
+        val changedIds: List<String> = removed + (rewritten + added).map { (item, _) -> item.id.value }
     }
 
     /**
-     * Applies the draft's checklist to the row's stored items by id (finding 8): ids no longer in it are deleted, new
+     * Compares the draft's checklist with the row's stored items by id (finding 8): ids no longer in it are deleted, new
      * ids are inserted unchecked and unflagged, and existing ids get only their title and sort key. The keys that change
      * are those of the items the user moved and of as few others as possible ([SortKeys.assign]), so a moved item is one
-     * row. Never writes a tick or completion flag of an existing item. A notes-mode save has no items, so it deletes every stored one (U-2).
-     * It never completes a task (I3) and, since D-91 (Q1 agent default, withdrawing I5), never reopens one: an item added
-     * to a completed task stays open and the task stays completed (AC-TA19). Returns whether any item changed.
+     * row and an item moved back to its place is none. A notes-mode save has no items, so it deletes every stored one
+     * (U-2). An id to insert that is taken, as after a delete the editor did not see ("Keep mine"), is replaced by a new
+     * one everywhere in the plan. Reads only.
      */
-    private suspend fun saveChecklist(id: TaskId, details: Details, now: Long): Boolean {
-        val storedKeys = checklistDao.findItems(id.value).associate { it.id to it.sortKey }
-        val draftIds = details.checklist.mapTo(mutableSetOf()) { it.id.value }
-        val removed = storedKeys.keys.filterNot { it in draftIds }
-        val deleted = if (removed.isEmpty()) 0 else checklistDao.deleteItems(removed)
-        val newKeys = SortKeys.assign(details.checklist.map { Keyed(it.id.value, storedKeys[it.id.value]) }, details.movedItems)
-        val (existing, added) = details.checklist.partition { it.id.value in storedKeys }
-        val changed = existing.sumOf { item ->
-            val key = newKeys[item.id.value] ?: storedKeys.getValue(item.id.value)
+    private suspend fun planChecklist(id: TaskId, details: Details): ChecklistPlan {
+        val stored = checklistDao.findItems(id.value).associateBy { it.id }
+        val newIds = findTakenItemIds(details.checklist.map { it.id.value }.filterNot { it in stored })
+            .associateWith { ChecklistItemId.random() }
+        val items = details.checklist.map { item -> newIds[item.id.value]?.let { item.copy(id = it) } ?: item }
+        val movedItems = details.movedItems.mapTo(mutableSetOf()) { newIds[it]?.value ?: it }
+        val draftIds = items.mapTo(mutableSetOf()) { it.id.value }
+        val newKeys = SortKeys.assign(items.map { Keyed(it.id.value, stored[it.id.value]?.sortKey) }, movedItems)
+        val (existing, added) = items.partition { it.id.value in stored }
+        return ChecklistPlan(
+            removed = stored.keys.filterNot { it in draftIds },
+            rewritten = existing.mapNotNull { item ->
+                val before = stored.getValue(item.id.value)
+                val key = newKeys[before.id] ?: before.sortKey
+                (item to key).takeIf { item.title != before.title || key != before.sortKey }
+            },
+            added = added.map { it to newKeys.getValue(it.id.value) },
+        )
+    }
+
+    /**
+     * Applies [plan] to the row's items. Never writes a tick or completion flag of an existing item. It never completes a
+     * task (I3) and, since D-91 (Q1 agent default, withdrawing I5), never reopens one: an item added to a completed task
+     * stays open and the task stays completed (AC-TA19).
+     */
+    private suspend fun writeChecklist(id: TaskId, plan: ChecklistPlan, now: Long) {
+        plan.removed.chunked(MAX_BOUND_IDS).forEach { checklistDao.deleteItems(it) }
+        plan.rewritten.forEach { (item, key) ->
             checklistDao.updateStructure(item.id.value, item.title, searchKey(item.title), key, now)
         }
-        insertItems(id, added, added.map { newKeys.getValue(it.id.value) }, now)
-        return deleted > 0 || changed > 0 || added.isNotEmpty()
+        insertItems(id, plan.added.map { it.first }, plan.added.map { it.second }, now)
     }
+
+    /** [planChecklist] and [writeChecklist] in one, for a save that is a group whatever its size. */
+    private suspend fun saveChecklist(id: TaskId, details: Details, now: Long) =
+        writeChecklist(id, planChecklist(id, details), now)
 
     /** Inserts [items] with their sort [keys] as unchecked, unflagged items of [taskId]; a reused id throws. */
     private suspend fun insertItems(taskId: TaskId, items: List<ChecklistDraftItem>, keys: List<String>, now: Long) {

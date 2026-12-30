@@ -296,7 +296,7 @@ class AccountControllerTest {
             AuthResult.Offline to AccountAlert.OFFLINE,
             AuthResult.Unexpected to AccountAlert.UNEXPECTED,
             problem(AuthProblem.RATE_LIMITED) to AccountAlert.RATE_LIMITED,
-            problem(AuthProblem.SYNC_BUSY) to AccountAlert.UNEXPECTED,
+            problem(AuthProblem.SYNC_BUSY) to AccountAlert.BUSY,
         )) {
             api.signIn = answer
             accounts.setPassword(password)
@@ -428,7 +428,7 @@ class AccountControllerTest {
     // ---- Rule 6: one account ----
 
     @Test
-    fun aStoredSessionAllowsOnlySignOut() = runTest {
+    fun aStoredSessionLetsNobodyElseIn() = runTest {
         store.credential = active()
         val accounts = controller()
         assertEquals(AccountStatus.SignedIn(email), accounts.uiState.status)
@@ -460,7 +460,7 @@ class AccountControllerTest {
 
         assertEquals("sign-out token-b", api.calls.last())
         assertEquals(AccountStatus.Ended(email), accounts.uiState.status)
-        assertEquals(AccountNotice.REFUSED, accounts.uiState.notice)
+        assertEquals(AccountNotice.REFUSED_NEW_ACCOUNT, accounts.uiState.notice)
         assertEquals(AccountPage.SIGN_IN, accounts.form.page)
         assertIs<StoredCredential.Ended>(store.credential, "nothing of the other account is stored")
 
@@ -491,6 +491,26 @@ class AccountControllerTest {
         runCurrent()
         assertEquals(AccountNotice.REFUSED, accounts.uiState.notice)
         assertEquals(AccountPage.WELCOME, accounts.form.page)
+    }
+
+    /** The page with the password would leave a Google account without a way in. */
+    @Test
+    fun whatFailsAfterGooglesCodeLeadsBackToGooglesChoice() = runTest {
+        store.credential = ended()
+        val refused = atGoogleCode()
+        api.verifyGoogle = AuthResult.Ok(FakeAuthApi.session(ACCOUNT_B, "token-b"))
+        refused.setCode("001234")
+        submit(refused)
+        assertEquals(AccountNotice.REFUSED, refused.uiState.notice)
+        assertEquals(AccountPage.WELCOME, refused.form.page)
+
+        store.failsToSave = true
+        val unsaved = atGoogleCode()
+        api.verifyGoogle = AuthResult.Ok(FakeAuthApi.session(ACCOUNT_A, "token-a"))
+        unsaved.setCode("001234")
+        submit(unsaved)
+        assertEquals(AccountNotice.UNSAVED, unsaved.uiState.notice)
+        assertEquals(AccountPage.WELCOME, unsaved.form.page)
     }
 
     @Test
@@ -574,7 +594,7 @@ class AccountControllerTest {
         store.credential = StoredCredential.Ended(ACCOUNT_B, email, deleted = true)
         submit(accounts)
         assertEquals(AccountStatus.Deleted(email), accounts.uiState.status)
-        assertEquals(AccountNotice.REFUSED, accounts.uiState.notice)
+        assertEquals(AccountNotice.REFUSED_NEW_ACCOUNT, accounts.uiState.notice)
         assertNull(accounts.uiState.form)
     }
 
@@ -613,7 +633,9 @@ class AccountControllerTest {
             runCurrent()
             assertEquals(AccountStatus.Deleted(email), uiState.status)
             open()
-            assertNull(uiState.form, "only Sign out is offered")
+            assertEquals(email, uiState.form?.email, "a sign-in can cancel the deletion")
+            goTo(AccountPage.REGISTER)
+            assertEquals(AccountPage.WELCOME, uiState.form?.page)
         }
         assertTrue(assertIs<StoredCredential.Ended>(store.credential).deleted)
         assertEquals(AccountStatus.Deleted(email), controller().uiState.status, "also after a restart")

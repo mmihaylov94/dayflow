@@ -52,7 +52,8 @@ private val RowShape = RoundedCornerShape(12.dp)
  * chevron), Profile settings (disabled visually and semantically, with no click action), and Log out at the bottom
  * (disabled). The bottom bar shows Profile selected; there is no Add button. The toolbar arrow and system Back call
  * [onBack] (to the last of Weekly and Inbox). Stateless; the app stays offline.
- * [accountCard] is the Dayflow account of V3-14, shown under the profile card; null in the everyday app.
+ * [accountCard] is the Dayflow account of V3-14, shown under the profile card; null in the everyday app. [onLogOut] enables
+ * Log out while this device knows an account (V3-16); null, as always in the everyday app, leaves it disabled.
  */
 @Composable
 fun ProfileScreen(
@@ -67,6 +68,7 @@ fun ProfileScreen(
     onOpenCategories: () -> Unit = {},
     onOpenBackup: (() -> Unit)? = null,
     accountCard: (@Composable () -> Unit)? = null,
+    onLogOut: (() -> Unit)? = null,
 ) {
     ListScreen(
         title = PlannerText.PROFILE,
@@ -110,7 +112,7 @@ fun ProfileScreen(
                 }
                 Spacer(Modifier.height(14.dp))
                 Spacer(Modifier.weight(1f))
-                ProfileRow(PlannerText.LOG_OUT, PlannerIcons.LogOut, onClick = null)
+                ProfileRow(PlannerText.LOG_OUT, PlannerIcons.LogOut, onClick = onLogOut)
             }
         }
     }
