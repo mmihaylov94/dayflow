@@ -28,7 +28,8 @@ data class AccountUiState(
  * What only this device has. [conflicts] counts the entries that wait for a decision, not the notices. The counts and whether
  * there is a draft are what the user sees; the rest tells changes apart that only look the same: [newestChange], which grows
  * with every change on this device and is 0 when none waits, [conflictIds], and [draft], the time in milliseconds at which the
- * editor's draft was last written, null without one.
+ * editor's draft was last written, null without one. [restoreId] is a restore while signed in that has not finished, null
+ * without one: it goes with the data.
  */
 data class WaitingChanges(
     val pending: Int = 0,
@@ -36,29 +37,37 @@ data class WaitingChanges(
     val newestChange: Long = 0,
     val conflictIds: Set<String> = emptySet(),
     val draft: Long? = null,
+    val restoreId: String? = null,
 ) {
     /** Nothing waits for the server. No sync keeps a [draft]. */
     val isSynced: Boolean get() = pending == 0 && conflicts == 0
-    val isEmpty: Boolean get() = isSynced && draft == null
+    val isEmpty: Boolean get() = isSynced && draft == null && restoreId == null
 
     /** Whether someone who agreed to lose [agreed] loses nothing more and nothing else. */
     fun isWithin(agreed: WaitingChanges): Boolean =
         pending <= agreed.pending && conflicts <= agreed.conflicts && newestChange <= agreed.newestChange &&
-            agreed.conflictIds.containsAll(conflictIds) && (draft == null || draft == agreed.draft)
+            agreed.conflictIds.containsAll(conflictIds) && (draft == null || draft == agreed.draft) &&
+            (restoreId == null || restoreId == agreed.restoreId)
 }
 
 /**
  * [SYNCING]: the last changes are sent first, for a short time. [ASKING]: nothing happens before the answer. [REMOVING]: it
- * can no longer be stopped. [FAILED]: the removal began and stopped, so finishing it is all that is left.
+ * can no longer be stopped. [FAILED]: the removal began and stopped, so finishing it is all that is left. [UNFINISHED]:
+ * something else has to end first, which the user is told before it happens. [RESOLVING]: it is being ended.
  */
-enum class LogoutStep { SYNCING, ASKING, REMOVING, FAILED }
+enum class LogoutStep { SYNCING, ASKING, REMOVING, FAILED, UNFINISHED, RESOLVING }
+
+/** What a logout ends first: the migration of this device's data, or a restore for the whole account. */
+enum class UnfinishedWork { SETUP, RESTORE }
 
 /**
  * Why the question is asked again. Nothing was removed in any of these cases. [MORE_WAITING]: something else would be lost
  * than was agreed to. [FAILED]: the removal could not begin. [UNFINISHED]: the app closed after the confirmation, and at its
- * next start something else would be lost, or it could not tell.
+ * next start something else would be lost, or it could not tell. [UPLOAD_UNCLEAR]: the first question; the account may already
+ * hold this device's data, because the server has not answered. [RESTORE_UNCLEAR]: a restore could neither be finished nor
+ * cancelled, so it goes with the data.
  */
-enum class LogoutProblem { MORE_WAITING, FAILED, UNFINISHED }
+enum class LogoutProblem { MORE_WAITING, FAILED, UNFINISHED, UPLOAD_UNCLEAR, RESTORE_UNCLEAR }
 
 /** [removesData]: false on an installation whose tasks never joined the account; they stay. [waiting] would be lost. */
 data class LogoutState(
@@ -66,6 +75,8 @@ data class LogoutState(
     val removesData: Boolean = true,
     val waiting: WaitingChanges = WaitingChanges(),
     val problem: LogoutProblem? = null,
+    /** Only while it is asked about or being ended. */
+    val unfinished: UnfinishedWork? = null,
 )
 
 /** The account as this device knows it. Whether the planner waits for it is [AccountController.gate]. */
@@ -126,6 +137,24 @@ interface AccountSync {
     /** Ends synchronization for a sign-out, then runs [forget], which removes the credentials. Throws when any of it failed. */
     suspend fun leave(forget: suspend () -> Unit)
 
+    /** What a logout has to end first, or null. */
+    suspend fun unfinished(): UnfinishedWork? = null
+
+    /**
+     * Ends a restore in progress before a logout: cancels it, or finishes it where the account has the backup's data already.
+     * It asks the server for a short time only. False when the restore is still there.
+     */
+    suspend fun endRestore(): Boolean = true
+
+    /**
+     * Finds out, before a sign-out ends the session, what became of an unfinished migration of this device's data. It asks
+     * the server for a short time only, and only where the answer is open. [leave] then gives the migration up.
+     */
+    suspend fun endSetup(): SetupExit = SetupExit.NONE
+
+    /** Gives an unfinished migration up because its account is gone. This device's data stays, and nothing is asked. */
+    suspend fun dropSetup() = Unit
+
     /** What would be lost with this device's data, read now, once the writes that are on their way have ended. */
     suspend fun waiting(): WaitingChanges
 
@@ -136,6 +165,12 @@ interface AccountSync {
      */
     suspend fun remove(block: suspend () -> Boolean): Boolean
 }
+
+/**
+ * What a sign-out during the migration of this device's data leaves in the account. [NONE]: there is no migration. [CLEAR]:
+ * nothing of this device is there. [UPLOADED]: the data is there. [UNCLEAR]: it may be there, and the server did not say.
+ */
+enum class SetupExit { NONE, CLEAR, UPLOADED, UNCLEAR }
 
 enum class AccountNotice {
     /** Another account than the device's signed in; its session was given back. */
@@ -278,6 +313,8 @@ data class AccountForm(
     val waiting: WaitingChanges? = null,
     /** From [AccountPage.DELETE] on: whether this device's tasks go too. They stay where they never joined the account. */
     val removesData: Boolean = false,
+    /** What a deletion ends as well. */
+    val unfinished: UnfinishedWork? = null,
     val way: DeletionWay = DeletionWay.CODE,
     /** On [AccountPage.DELETE_PROOF]: a code was asked for, so there is one to enter. */
     val isCodeSent: Boolean = false,

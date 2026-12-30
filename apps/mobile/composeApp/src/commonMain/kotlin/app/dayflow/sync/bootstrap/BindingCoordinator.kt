@@ -6,6 +6,8 @@ import app.dayflow.account.AccountSync
 import app.dayflow.account.AccountSyncState
 import app.dayflow.account.BindingState
 import app.dayflow.account.FirstSyncStep
+import app.dayflow.account.SetupExit
+import app.dayflow.account.UnfinishedWork
 import app.dayflow.account.WRITES_LIMIT
 import app.dayflow.account.WaitingChanges
 import app.dayflow.account.attempt
@@ -25,6 +27,11 @@ import app.dayflow.sync.SyncScheduler
 import app.dayflow.sync.SyncSession
 import app.dayflow.sync.SyncStatus
 import app.dayflow.sync.SyncTrigger
+import app.dayflow.sync.migration.MigrationStore
+import app.dayflow.sync.migration.RoomMigrations
+import app.dayflow.sync.migration.RoomSyncNotices
+import app.dayflow.sync.migration.SyncNotice
+import app.dayflow.sync.restore.RoomAccountRestores
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -37,8 +44,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.update
 
-/** What the binding allows next. [NOT_FRESH]: this device has data of its own, so nothing was bound or changed. */
-internal enum class BindingStep { NOT_SIGNED_IN, NOT_FRESH, BOOTSTRAP, READY }
+/**
+ * What the binding allows next. [NOT_FRESH]: this device has data of its own, so nothing was bound or changed. [MIGRATE]:
+ * that data is on its way into the account. [WAITING]: the same, and only the user can go on.
+ */
+internal enum class BindingStep { NOT_SIGNED_IN, NOT_FRESH, BOOTSTRAP, READY, MIGRATE, WAITING }
 
 /** Binds the database to the signed-in account. */
 internal interface BindingCoordinator {
@@ -63,6 +73,8 @@ internal class RoomBindingCoordinator(
 ) : BindingCoordinator {
     private val writer = PlannerWriter(database, epoch)
     private val dao = database.bindingDao()
+    private val migrations = MigrationStore(database, epoch)
+    private val notices = RoomSyncNotices(database, epoch)
 
     override suspend fun ensure(session: SyncSession?, email: String?): BindingStep {
         if (isRestored(binding())) resetRestored(installationId())
@@ -75,11 +87,30 @@ internal class RoomBindingCoordinator(
         return stepOf(binding.state)
     }
 
-    /** Whether the planner may show: this device has data of its own, or the account's has arrived. */
+    /**
+     * Binds a device with data of its own, for a migration the user has confirmed. [prepare] runs in the same transaction,
+     * just before every change is captured, and stores the migration's state; when it throws, nothing has changed.
+     */
+    suspend fun beginMigration(session: SyncSession, email: String?, prepare: suspend () -> Unit): BindingStep {
+        if (isRestored(binding())) resetRestored(installationId())
+        return begin(session, email, prepare)
+    }
+
+    /**
+     * Whether the planner may show: this device has data of its own, or the account's has arrived. During a migration it stays
+     * open, also when the user deletes the last task.
+     */
     suspend fun isPlannerReady(): Boolean {
-        if (database.hasUserData()) return true
+        if (database.hasUserData() || migrations.active() != null) return true
         val binding = binding()
         return binding.state == BindingState.BOUND && !isRestored(binding)
+    }
+
+    /** What has to end before this device leaves its account. */
+    suspend fun unfinished(): UnfinishedWork? = when {
+        database.replaceJournalDao().exists() -> UnfinishedWork.RESTORE
+        migrations.active() != null -> UnfinishedWork.SETUP
+        else -> null
     }
 
     /** What only this device has, once the writes that are on their way have ended. */
@@ -89,24 +120,37 @@ internal class RoomBindingCoordinator(
     }
 
     /**
-     * Gives up a first bootstrap, so that any account may sign in. Nothing of an account is on the device yet. A device with
-     * user data, or a bound one, stays as it is.
+     * Gives up a first bootstrap or a migration, so that any account may sign in. Nothing of an account is on the device yet,
+     * and its own data stays. Any other device with user data, or a bound one, stays as it is.
      */
     suspend fun abandon() {
         if (binding().state != BindingState.MIGRATING) return
         writer.write(WriteOrigin.REMOTE) {
-            if (binding().state == BindingState.MIGRATING && !database.hasUserData()) clearMetadata()
+            if (binding().state == BindingState.MIGRATING && (migrations.active() != null || !database.hasUserData())) clearMetadata()
         }
     }
 
-    private suspend fun begin(session: SyncSession, email: String?): BindingStep = writer.write(WriteOrigin.REMOTE) {
+    /** Gives up a migration alone, and leaves [notice] about it. This device's data stays, and nothing of it was sent or counts. */
+    suspend fun abandonMigration(notice: SyncNotice.Kind?) = writer.write(WriteOrigin.REMOTE) {
+        if (migrations.active() == null) return@write
+        clearMetadata()
+        if (notice != null) notices.add(notice)
+    }
+
+    private suspend fun begin(
+        session: SyncSession,
+        email: String?,
+        prepare: (suspend () -> Unit)? = null,
+    ): BindingStep = writer.write(WriteOrigin.REMOTE) {
         val state = binding().state
         when {
             state != BindingState.NONE -> stepOf(state)
-            database.hasUserData() -> BindingStep.NOT_FRESH
+            prepare == null && database.hasUserData() -> BindingStep.NOT_FRESH
             else -> {
+                prepare?.invoke()
+                // The last statement: capture is on after it, and this transaction has no context for a planner row.
                 check(dao.beginBinding(session.accountId, email, session.installationId) == 1) { "The binding was not started" }
-                BindingStep.BOOTSTRAP
+                if (prepare == null) BindingStep.BOOTSTRAP else BindingStep.WAITING
             }
         }
     }
@@ -126,6 +170,7 @@ internal class RoomBindingCoordinator(
         database.stageDao().deleteStageMeta()
         dao.deleteReplaceJournal()
         dao.deleteRuntime()
+        database.migrationDao().deleteRecord()
         dao.clearBinding()
     }
 
@@ -137,7 +182,11 @@ internal class RoomBindingCoordinator(
 
     private val SyncBindingRow.state: BindingState get() = BindingState.of(bindingState)
 
-    private fun stepOf(state: BindingState): BindingStep = if (state == BindingState.BOUND) BindingStep.READY else BindingStep.BOOTSTRAP
+    private suspend fun stepOf(state: BindingState): BindingStep {
+        if (state == BindingState.BOUND) return BindingStep.READY
+        val migration = migrations.active() ?: return BindingStep.BOOTSTRAP
+        return if (migration.isWaiting) BindingStep.WAITING else BindingStep.MIGRATE
+    }
 }
 
 /** [AccountSync] on [coordinator] and [engine]. [ensure] is [RoomBindingCoordinator.ensure] with the stored session. */
@@ -147,6 +196,8 @@ internal class RoomAccountSync(
     private val ensure: suspend () -> BindingStep,
     private val engine: SyncEngine,
     private val scheduler: SyncScheduler,
+    private val migrations: RoomMigrations? = null,
+    private val restores: RoomAccountRestores? = null,
 ) : AccountSync {
     private val rechecks = MutableStateFlow(0)
 
@@ -174,7 +225,7 @@ internal class RoomAccountSync(
         }
     }
 
-    override suspend fun settle(): Boolean = ensure() == BindingStep.BOOTSTRAP
+    override suspend fun settle(): Boolean = ensure().let { it == BindingStep.BOOTSTRAP || it == BindingStep.MIGRATE }
 
     override suspend fun run(trigger: SyncTrigger): Boolean {
         val outcome = engine.run(trigger)
@@ -190,8 +241,22 @@ internal class RoomAccountSync(
         engine.shutDown {
             scheduler.cancelAll()
             coordinator.abandon()
+            migrations?.clearAfterSignOut()
             forget()
         }
+        rechecks.update { it + 1 }
+    }
+
+    /** A restore that nothing here can end only stays part of what the logout removes. */
+    override suspend fun unfinished(): UnfinishedWork? = coordinator.unfinished().takeIf { it != UnfinishedWork.RESTORE || restores != null }
+
+    override suspend fun endRestore(): Boolean = restores?.endForLogout() ?: false
+
+    override suspend fun endSetup(): SetupExit = migrations?.endSetup() ?: SetupExit.NONE
+
+    override suspend fun dropSetup() {
+        if (migrations == null) return
+        migrations.drop()
         rechecks.update { it + 1 }
     }
 

@@ -53,6 +53,39 @@ class RestoreCoordinatorTest {
         assertEquals(RestoreState.Idle, coordinator.state.value)
     }
 
+    /** M1 of the plan's review: a restore into the account reopens the draft like any other. */
+    @Test
+    fun aRestoreIntoTheAccountAsksForTheDraftToo() = runTest(timeout = 30.seconds) {
+        val id = assertNotNull(coordinator.begin())
+        coordinator.finish(id, RestoreOutcome.AccountRestored(summary = null))
+        assertTrue(coordinator.acknowledge(id))
+        assertFalse(coordinator.acknowledge(id))
+    }
+
+    @Test
+    fun aStoredIdBeginsAgainAndLaterOnesAreGreater() = runTest(timeout = 30.seconds) {
+        val stored = clock.now().toEpochMilliseconds() + 5_000
+        assertTrue(coordinator.begin(stored))
+        assertEquals(RestoreState.Restoring(stored), coordinator.state.value)
+        assertFalse(coordinator.begin(stored), "one restore at a time")
+        coordinator.release(stored + 1)
+        assertEquals(RestoreState.Restoring(stored), coordinator.state.value, "another id releases nothing")
+        coordinator.release(stored)
+        assertEquals(RestoreState.Idle, coordinator.state.value)
+        assertTrue(assertNotNull(coordinator.begin()) > stored)
+    }
+
+    @Test
+    fun theOpenEditorIsAskedToSaveItsDraft() = runTest(timeout = 30.seconds) {
+        coordinator.flushDraft()
+        var saved = 0
+        coordinator.setDraftFlush { saved++ }
+        coordinator.flushDraft()
+        coordinator.setDraftFlush(null)
+        coordinator.flushDraft()
+        assertEquals(1, saved)
+    }
+
     @Test
     fun idsIncreaseEvenWhenTheClockDoesNot() = runTest(timeout = 30.seconds) {
         val first = assertNotNull(coordinator.begin())

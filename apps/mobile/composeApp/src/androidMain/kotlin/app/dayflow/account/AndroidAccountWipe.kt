@@ -11,6 +11,12 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Where a signed-in restore keeps its copy of the backup. It never leaves the device. */
+internal fun restoreFiles(context: Context) = File(context.noBackupFilesDir, "restore")
+
+/** Where a migration keeps the automatic backup and what it uploads. */
+internal fun migrationFiles(context: Context) = File(context.filesDir, "sync")
+
 /** What [AndroidAccountWipe] has just finished. Tests stop it there. */
 internal enum class WipeStep { DATABASE, REMINDERS, CREDENTIALS, WORK, FILES }
 
@@ -33,11 +39,8 @@ class AndroidAccountWipe internal constructor(
 ) : AccountWipe {
     private val marker = LogoutMarker(context)
 
-    /**
-     * Private copies of planner data outside the database: the payload of a signed-in restore and the upload snapshot. The
-     * automatic backup before a migration must be added here with the code that writes it.
-     */
-    private val copies = listOf(File(context.noBackupFilesDir, "restore"), File(context.filesDir, "sync"))
+    /** Private copies of planner data outside the database. */
+    private val copies = listOf(restoreFiles(context), migrationFiles(context))
 
     override suspend fun pending(): PendingWipe? = withContext(io) { marker.read() }
 

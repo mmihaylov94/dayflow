@@ -1,0 +1,117 @@
+package app.dayflow.sync.migration
+
+import app.dayflow.data.TestDatabases
+import app.dayflow.data.rawRows
+import app.dayflow.sync.RowKey
+import app.dayflow.sync.RunOutcome
+import app.dayflow.sync.SyncEntity
+import app.dayflow.sync.conflict.ConflictKind
+import app.dayflow.sync.push.COMPLETION_CHANGED
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+private val PLANNED = task("a-planned")
+private val BACKLOG = task("a-backlog")
+private val SERIES_TASK = task("a-series-task")
+private val RUN = RowKey(SyncEntity.GOAL, "a-run")
+
+/** What the user is asked after adding a device's data to an account that has some of it differently (AC-MG3). */
+@RunWith(RobolectricTestRunner::class)
+class MergeEntriesTest {
+    private val databases = TestDatabases()
+
+    @AfterTest
+    fun tearDown() = databases.closeAndDeleteAll()
+
+    private fun JsonObject.with(vararg columns: Pair<String, String>) = JsonObject(this + columns.associate { (name, value) -> name to JsonPrimitive(value) })
+
+    private suspend fun MigrationScene.merge(change: suspend () -> Unit = {}) {
+        process.confirm(MigrationChoice.MERGE)
+        change()
+        process.migrations.skipExport()
+        assertEquals(RunOutcome.COMPLETED, process.run())
+        assertConverged()
+    }
+
+    /** One of each: exactly one entry per difference, and none about a default category that this device never changed. */
+    @Test
+    fun eachDifferenceIsAskedOnce() = databases.migration {
+        val mine = rows()
+        val occurrence = task(checkNotNull(database.rawRows("SELECT id FROM tasks WHERE occurrence_date = '2026-12-21'").single().single()))
+        val category = RowKey(SyncEntity.CATEGORY, "a-user")
+        val fitness = RowKey(SyncEntity.CATEGORY, "fitness")
+        val items = mine.filter { (key, values) -> key.entity == SyncEntity.TASK_ITEM && values["task_id"] == JsonPrimitive(SERIES_TASK.id) }
+        assertEquals(2, items.size)
+        val moved = mine.filterKeys { it.entity == SyncEntity.TASK_ITEM }.filterValues { it["task_id"] == JsonPrimitive(occurrence.id) }
+        fill(
+            mine - category - occurrence - items.keys - moved.keys +
+                (PLANNED to mine.getValue(PLANNED).with("title" to "Theirs", "completed_at" to "2026-12-20T10:00:00.000Z")) +
+                (fitness to mine.getValue(fitness).with("name" to "Sport")) +
+                (RowKey(SyncEntity.CATEGORY, "c-theirs") to mine.getValue(category)) +
+                (task("their-occurrence") to mine.getValue(occurrence)),
+            BACKLOG, SERIES_TASK,
+        )
+        merge()
+        val entries = entries()
+        assertEquals(
+            setOf(
+                listOf(ConflictKind.FIELD, "field_conflict", PLANNED, "title"),
+                listOf(ConflictKind.NOTICE, COMPLETION_CHANGED, PLANNED, "completion"),
+                listOf(ConflictKind.DELETED, "deleted", BACKLOG, null),
+                listOf(ConflictKind.DELETED, "deleted", SERIES_TASK, null),
+                listOf(ConflictKind.NOTICE, "name_taken", category, "name"),
+                listOf(ConflictKind.COPY, "natural_key_conflict", occurrence, null),
+            ),
+            entries.map { listOf(it.kind, it.code, it.key, it.unit) }.toSet(),
+        )
+        assertEquals(6, entries.size)
+        val title = entries.single { it.kind == ConflictKind.FIELD }
+        assertEquals(mine.getValue(PLANNED)["title"], title.local)
+        assertEquals(JsonPrimitive("Theirs"), title.server)
+        val lost = entries.single { it.key == SERIES_TASK }.snapshot
+        assertEquals(items.keys + SERIES_TASK, lost?.rows?.keys)
+        assertEquals(mine.getValue(SERIES_TASK)["title"], lost?.rows?.get(SERIES_TASK)?.get("title"))
+        assertEquals("Sport", database.rawRows("SELECT name FROM categories WHERE id = 'fitness'").single().single())
+        assertTrue(SERIES_TASK !in rows())
+    }
+
+    /** The user went on with the rows while they were on their way: their last word counts, and it asks once. */
+    @Test
+    fun whatChangedSinceTheUploadAsksForItself() = databases.migration {
+        val mine = rows()
+        fill(
+            mine + (PLANNED to mine.getValue(PLANNED).with("title" to "Theirs")) + (RUN to mine.getValue(RUN).with("name" to "Theirs")),
+            BACKLOG, SERIES_TASK,
+        )
+        merge {
+            process.edit("UPDATE tasks SET title = 'Mine' WHERE id = 'a-planned'")
+            process.edit("UPDATE tasks SET title = 'Kept' WHERE id = 'a-backlog'")
+            process.edit("DELETE FROM task_checklist_items WHERE task_id = 'a-series-task'", "DELETE FROM tasks WHERE id = 'a-series-task'")
+            process.edit("DELETE FROM goals WHERE id = 'a-run'")
+        }
+        val entries = entries()
+        assertEquals(JsonPrimitive("Mine"), entries.single { it.key == PLANNED }.local)
+        assertEquals(JsonPrimitive("Kept"), entries.single { it.key == BACKLOG }.snapshot?.rows?.get(BACKLOG)?.get("title"))
+        assertTrue(entries.none { it.key == SERIES_TASK }, "deleted on both sides")
+        assertTrue(RUN in rows(), "nobody here has seen the account's version, so it is not deleted")
+        assertEquals(1, entries.count { it.key == RUN })
+        assertEquals(entries.size, entries.map { it.key to it.unit }.toSet().size)
+    }
+
+    /** The same data twice, as after a sign-out during the first upload, is no difference at all. */
+    @Test
+    fun theSameDataAsksNothing() = databases.migration {
+        fill(rows())
+        val before = rows()
+        merge()
+        assertEquals(before, rows())
+        assertEquals(emptyList(), entries())
+        assertEquals(listOf(SyncNotice.Kind.DONE), notices())
+    }
+}

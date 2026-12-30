@@ -149,7 +149,10 @@ object ConflictsText {
 
     // The entry's one line in the list, and what happened
 
-    private val ConflictDetails.isReplacedOccurrence: Boolean get() = item == ConflictItem.TASK && code == "replaced"
+    private val ConflictDetails.isReplacedOccurrence: Boolean get() = item == ConflictItem.TASK && code == "replaced" && !isRestored
+
+    /** The account lacks it because a backup was restored there. An occurrence can only lose its repeat, whatever took it. */
+    private val ConflictDetails.isRestored: Boolean get() = code == "replaced" && item != ConflictItem.SERIES && ConflictAction.RESTORE in actions
 
     internal val ConflictDetails.isTooLarge: Boolean get() = kind == ConflictKind.INVALID && code == UNSYNCABLE
 
@@ -161,6 +164,7 @@ object ConflictsText {
         ConflictKind.INVARIANT -> "Your change doesn't fit any more"
         ConflictKind.DELETED -> when {
             details.item == ConflictItem.SERIES -> "The repeating task is no longer in your account"
+            details.isRestored -> "Removed by a restore, changed here"
             details.isReplacedOccurrence -> "Its repeat was changed on another device"
             else -> "Deleted on another device, changed here"
         }
@@ -235,6 +239,7 @@ object ConflictsText {
                 "This repeating task is no longer in your account, but you added or changed ${if (tasks == 1) "one" else "$tasks"} of its tasks here." +
                     if (details.isRowMissing) "" else " You can bring ${if (tasks == 1) "it back as a one-off task" else "those back as one-off tasks"}. The repeat doesn't come back."
             details.item == ConflictItem.SERIES -> "This repeating task is no longer in your account, but you changed it here."
+            details.isRestored -> "A backup was restored for your account, and it doesn't have this $noun. You changed the $noun here. This is your version."
             details.isReplacedOccurrence -> "You changed this task here, and its repeat was changed on another device, so this one was removed." + withoutRepeat(details)
             ConflictAction.RESTORE_ONE_OFF in details.actions -> "You changed this $noun here, and it was deleted on another device." + withoutRepeat(details)
             else -> "You changed this $noun here, and it was deleted on another device. This is your version."

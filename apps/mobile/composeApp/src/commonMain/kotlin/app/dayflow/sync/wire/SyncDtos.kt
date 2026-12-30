@@ -135,12 +135,12 @@ internal class FieldErrorDto(val field: String, val code: String)
 private val UUID = Regex("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 
 /** In lower case, as the signed-in account's ID is stored. */
-private fun accountId(text: String): String {
+internal fun accountId(text: String): String {
     require(UUID.matches(text)) { "The account ID is malformed" }
     return text.lowercase()
 }
 
-private fun rowKey(entity: String, id: String): RowKey =
+internal fun rowKey(entity: String, id: String): RowKey =
     RowKey(requireNotNull(SyncEntity.entries.firstOrNull { it.wire == entity }) { "Unknown entity" }, id)
 
 private fun tombstoneReason(reason: String?): TombstoneReason = when (reason) {

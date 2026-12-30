@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 
 /** Whether the reminders caught up with a committed restore. */
@@ -30,6 +31,18 @@ sealed interface RestoreOutcome {
     data class Restored(
         val summary: BackupSummary,
         val notificationsUnavailable: Boolean,
+        val exactTimingUnavailable: Boolean = false,
+        val reminderSync: ReminderSync = ReminderSync.Done,
+    ) : RestoreOutcome
+
+    /**
+     * The account's data and the data on this device were replaced by a restore while signed in. [summary] is null when the
+     * private copy of the backup could no longer be read, so the device has the account's part of it only. The rest is as in
+     * [Restored].
+     */
+    data class AccountRestored(
+        val summary: BackupSummary?,
+        val notificationsUnavailable: Boolean = false,
         val exactTimingUnavailable: Boolean = false,
         val reminderSync: ReminderSync = ReminderSync.Done,
     ) : RestoreOutcome
@@ -60,6 +73,7 @@ sealed interface RestoreState {
 class RestoreCoordinator(val dataEpoch: StateFlow<Long>, private val clock: Clock = Clock.System) {
     private val current = MutableStateFlow<RestoreState>(RestoreState.Idle)
     private val lastId = MutableStateFlow(0L)
+    private val draftFlush = MutableStateFlow<(suspend () -> Unit)?>(null)
 
     val state: StateFlow<RestoreState> = current.asStateFlow()
 
@@ -73,6 +87,36 @@ class RestoreCoordinator(val dataEpoch: StateFlow<Long>, private val clock: Cloc
         return if (current.compareAndSet(RestoreState.Idle, RestoreState.Restoring(id))) id else null
     }
 
+    /**
+     * As [begin], with the [storedId] of a restore that an earlier try or process has started, so that what it left behind is
+     * recognized. Later ids are greater than it. False when not Idle.
+     */
+    fun begin(storedId: Long): Boolean {
+        if (!current.compareAndSet(RestoreState.Idle, RestoreState.Restoring(storedId))) return false
+        lastId.update { maxOf(it, storedId) }
+        return true
+    }
+
+    /** Restoring [id] -> Idle without a result: nothing was replaced, and it is tried again later. Ignored for another id. */
+    fun release(id: Long) {
+        current.compareAndSet(RestoreState.Restoring(id), RestoreState.Idle)
+    }
+
+    /** [flush] writes what the open editor holds and has not saved yet; null when no editor is open. */
+    fun setDraftFlush(flush: (suspend () -> Unit)?) {
+        draftFlush.value = flush
+    }
+
+    /** The planner that set [flush] is gone. The one of a planner that came after it stays. */
+    fun clearDraftFlush(flush: suspend () -> Unit) {
+        draftFlush.compareAndSet(flush, null)
+    }
+
+    /** Saves the open editor's draft before its data is replaced. It returns when the draft is stored. */
+    suspend fun flushDraft() {
+        draftFlush.value?.invoke()
+    }
+
     /** Restoring [id] -> Finished with [outcome]; ignored for another id. */
     fun finish(id: Long, outcome: RestoreOutcome) {
         current.compareAndSet(RestoreState.Restoring(id), RestoreState.Finished(id, outcome))
@@ -80,12 +124,13 @@ class RestoreCoordinator(val dataEpoch: StateFlow<Long>, private val clock: Cloc
 
     /**
      * Done, Back on the result, Cancel or Try again on a failure: Finished [id] -> Idle. Returns true exactly once, and
-     * only for a [RestoreOutcome.Restored] outcome: the caller then reopens the stored (restored) draft.
+     * only when the data was replaced ([RestoreOutcome.Restored] or [RestoreOutcome.AccountRestored]): the caller then reopens
+     * the stored draft.
      */
     fun acknowledge(id: Long): Boolean {
         val finished = current.value as? RestoreState.Finished ?: return false
         if (finished.id != id || !current.compareAndSet(finished, RestoreState.Idle)) return false
-        return finished.outcome is RestoreOutcome.Restored
+        return finished.outcome != RestoreOutcome.Failed
     }
 
     /** Suspends while a restore is [RestoreState.Restoring]; returns the state after it (Idle or Finished). */

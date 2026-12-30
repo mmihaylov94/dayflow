@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -31,6 +32,23 @@ class DataEpochCounter internal constructor() {
 
     /** The current epoch; observers adopt a replacement when it grows. [keepsDataSince] tells what kind it was. */
     val value: StateFlow<Long> = EpochFlow(current, lastOther, writes)
+
+    /** The last epoch that reported what it refused, and how many writes that were. */
+    private val lastReporting = MutableStateFlow(0L)
+    private val refused = MutableStateFlow(0)
+
+    /** The writes that a restore into the account, or account data in place of this device's, has refused in this process. What they would have changed is not stored. */
+    internal val refusedWrites: StateFlow<Int> = refused.asStateFlow()
+
+    /** Called before a replacement whose refused writes are worth a word to the user. When it fails, the next try calls it again. */
+    internal fun reportNextRefused() {
+        lastReporting.value = current.value + 1
+    }
+
+    /** A write that began under epoch [started] was refused. */
+    internal fun onRefused(started: Long) {
+        if (started < lastReporting.value) refused.update { it + 1 }
+    }
 
     /** A write of a screen is still on its way, for example a draft that is saved a moment after the last letter. */
     internal val hasOpenWrites: Boolean get() = writes.value.isNotEmpty()
@@ -106,7 +124,10 @@ class DataSupersededException(val startedUnder: Long, val current: Long) :
 internal suspend fun DataEpochCounter.requireCurrent() {
     val tagged = currentCoroutineContext()[DataEpoch] ?: return
     val now = value.value
-    if (tagged.value != now) throw DataSupersededException(tagged.value, now)
+    if (tagged.value != now) {
+        onRefused(tagged.value)
+        throw DataSupersededException(tagged.value, now)
+    }
     tagged.passed++
 }
 

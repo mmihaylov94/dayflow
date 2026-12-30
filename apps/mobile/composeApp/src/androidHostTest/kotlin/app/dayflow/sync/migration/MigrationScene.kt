@@ -1,0 +1,321 @@
+package app.dayflow.sync.migration
+
+import app.dayflow.account.Account
+import app.dayflow.account.AccountController
+import app.dayflow.account.AccountWipe
+import app.dayflow.account.AuthResult
+import app.dayflow.account.StoredCredential
+import app.dayflow.account.StoredSession
+import app.dayflow.backup.AndroidPrivateDirectory
+import app.dayflow.backup.BackupAppVersion
+import app.dayflow.backup.BackupCodec
+import app.dayflow.backup.BackupDecodeResult
+import app.dayflow.backup.BackupFileHandle
+import app.dayflow.backup.BackupFileIo
+import app.dayflow.backup.BackupPlatform
+import app.dayflow.backup.DeliveredMark
+import app.dayflow.backup.ExportOutcome
+import app.dayflow.backup.InMemoryBackupFileIo
+import app.dayflow.backup.PrivateDirectory
+import app.dayflow.backup.ReminderSync
+import app.dayflow.backup.RestoreCoordinator
+import app.dayflow.backup.Sha256BackupDigest
+import app.dayflow.backup.seedPopulated
+import app.dayflow.data.DataEpochCounter
+import app.dayflow.data.DayflowDatabase
+import app.dayflow.data.PlannerWriter
+import app.dayflow.data.RoomAccountBinding
+import app.dayflow.data.TestDatabases
+import app.dayflow.data.exec
+import app.dayflow.data.rawRows
+import app.dayflow.data.readPlanner
+import app.dayflow.data.synced
+import app.dayflow.sync.RoomSyncEngine
+import app.dayflow.sync.RoomSyncRuntimeStore
+import app.dayflow.sync.RowKey
+import app.dayflow.sync.RunOutcome
+import app.dayflow.sync.ServerRow
+import app.dayflow.sync.SyncEntity
+import app.dayflow.sync.SyncSession
+import app.dayflow.sync.SyncSurroundings
+import app.dayflow.sync.SyncTrigger
+import app.dayflow.sync.WireValues
+import app.dayflow.sync.bootstrap.RoomAccountSync
+import app.dayflow.sync.bootstrap.RoomBindingCoordinator
+import app.dayflow.sync.bootstrap.RoomBootstrapper
+import app.dayflow.sync.bootstrap.SnapshotServer
+import app.dayflow.sync.conflict.RoomConflictStore
+import app.dayflow.sync.engine.RecordingScheduler
+import app.dayflow.sync.pull.ACCOUNT
+import app.dayflow.sync.pull.PlannerServer
+import app.dayflow.sync.rows.RoomServerRowWriter
+import app.dayflow.sync.rows.wireOf
+import app.dayflow.sync.restore.LocalPhase
+import app.dayflow.sync.restore.ReplaceJournal
+import app.dayflow.sync.restore.RestorePayload
+import app.dayflow.sync.restore.RestoreRunner
+import app.dayflow.sync.restore.RoomAccountRestores
+import app.dayflow.sync.syncParts
+import app.dayflow.testing.FakeAuthApi
+import app.dayflow.testing.FakeCredentialStore
+import app.dayflow.testing.FakeGoogle
+import app.dayflow.testing.TestClock
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import kotlin.uuid.Uuid
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+
+internal const val EMAIL = "sam@example.invalid"
+
+/** One installation with data of its own. Its files outlive a [MigrationProcess]; everything in one is the production code. */
+internal class MigrationScene(private val databases: TestDatabases) {
+    private val name = databases.newName()
+    var database: DayflowDatabase = databases.open(name)
+        private set
+    val root = File(databases.context.cacheDir, "sync-${Uuid.random()}")
+
+    /** The private copies of a restore. */
+    val copies = File(databases.context.cacheDir, "restore-${Uuid.random()}")
+    val clock = TestClock(Instant.parse("2026-12-28T09:00:00Z"))
+    val credentials = FakeCredentialStore(StoredCredential.Active(StoredSession("token", ACCOUNT, EMAIL)))
+    val auth = FakeAuthApi().apply { account = AuthResult.Ok(Account(ACCOUNT, EMAIL)) }
+
+    /** An account that has never held anything, until a test fills it. */
+    val account = PlannerServer(emptyMap())
+    val server = SnapshotServer(account)
+    val uploads = MigrationServer(account, clock)
+    val documents = InMemoryBackupFileIo()
+    val marks = listOf(DeliveredMark("a-planned", "2026-12-09T14:00"))
+    lateinit var process: MigrationProcess
+        private set
+
+    /** Where exports go. */
+    var exports: BackupFileIo = documents
+    val target = object : BackupFileIo {
+        override suspend fun write(handle: BackupFileHandle, bytes: ByteArray) = exports.write(handle, bytes)
+        override suspend fun read(handle: BackupFileHandle, maxBytes: Long) = exports.read(handle, maxBytes)
+    }
+
+    /** The logout marker is set: no session is given out. */
+    @Volatile
+    var isLoggingOut = false
+
+    fun start() = MigrationProcess(this).also { process = it }
+
+    /** Ends the process with everything it held. */
+    suspend fun restart() {
+        failures += process.failures
+        process.end()
+        databases.close(database)
+        database = databases.open(name)
+        start()
+    }
+
+    /** The planner of a used v2 installation, without the rows that only a very old one has. */
+    suspend fun seed() {
+        seedPopulated(database, clock)
+        database.exec("DELETE FROM tasks WHERE id = 'a-legacy-wednesday'")
+        database.exec("DELETE FROM list_items WHERE id = 'a-dangling'")
+        database.exec("DELETE FROM lists WHERE id = 'a-shopping'")
+    }
+
+    /** Unexpected failures of runs in every process so far, which the test clears when it means them. */
+    val failures = ArrayList<String>()
+
+    /** What the reminders do around the replacement of a restore. */
+    var replacing: suspend (restoreId: Long, marks: List<DeliveredMark>, commit: suspend () -> Unit) -> ReminderSync = { _, _, commit ->
+        commit()
+        ReminderSync.Done
+    }
+
+    /** The free storage that the private copies see. */
+    var freeBytes: Long? = null
+
+    suspend fun rows(): Map<RowKey, WireValues> = database.backupDao().readPlanner().synced()
+        .flatMap { (entity, rows) -> rows.map { (id, row) -> RowKey(entity, id) to wireOf(entity, row.values) } }.toMap()
+
+    /** The account as another device left it. */
+    fun fill(rows: Map<RowKey, WireValues>, vararg deleted: RowKey) {
+        account.rows.clear()
+        account.lastRevision = 0
+        account.commit(*rows.filterKeys { it !in deleted }.map { (key, values) -> ServerRow.Live(key, 0, values) }.toTypedArray(), *deleted.map(::tombstone).toTypedArray())
+    }
+
+    fun live(): Map<RowKey, WireValues> = account.rows.values.filterIsInstance<ServerRow.Live>().associate { it.key to it.values }
+
+    /** Nothing waits, and the planner is exactly what the account holds. */
+    suspend fun assertConverged() {
+        assertEquals("bound", binding().first())
+        assertEquals(emptyList(), database.rawRows("SELECT * FROM sync_outbox"))
+        val (here, there) = rows() to live()
+        assertEquals(emptySet(), (here.keys + there.keys).filterTo(HashSet()) { here[it] != there[it] })
+        val revisions = database.rawRows("SELECT entity, id, known_revision FROM sync_row_state").associate { (it[0] to it[1]) to it[2]?.toLong() }
+        account.rows.values.filterIsInstance<ServerRow.Live>().forEach { assertEquals(it.revision, revisions[it.key.entity.wire to it.key.id], "${it.key}") }
+    }
+
+    suspend fun binding(): List<String?> =
+        database.rawRows("SELECT binding_state, account_id, capture_enabled, upload_mode, upload_id FROM sync_state").single()
+
+    /** Nothing of the migration is left but the planner. */
+    suspend fun assertReleased() {
+        assertEquals(listOf<String?>("none", null, "0", null, null), binding())
+        assertEquals(emptyList(), database.rawRows("SELECT * FROM sync_outbox"))
+        assertEquals(emptyList(), database.rawRows("SELECT 1 FROM app_preferences WHERE `key` = 'sync_migration'"))
+        assertEquals(emptyList(), root.list().orEmpty().toList())
+    }
+
+    suspend fun notices(): List<SyncNotice.Kind> = process.notices.open.first().map { it.kind }
+
+    suspend fun entries() = RoomConflictStore(database).observe().first()
+
+    fun file(name: String): File = checkNotNull(root.walk().singleOrNull { it.isFile && it.name.startsWith(name) }) { "No single $name file" }
+
+    fun backupIn(target: String) = assertIs<BackupDecodeResult.Decoded>(BackupCodec.decode(documents.files.getValue(target), Sha256BackupDigest)).snapshot
+
+    fun close() {
+        root.deleteRecursively()
+        copies.deleteRecursively()
+    }
+}
+
+internal class MigrationProcess(private val device: MigrationScene) {
+    private val job: Job = SupervisorJob()
+    private val scope = CoroutineScope(job + Dispatchers.Default)
+    private val main = Dispatchers.Default.limitedParallelism(1)
+    private val database = device.database
+    val epoch = DataEpochCounter()
+    val scheduler = RecordingScheduler()
+    var reconciled = 0
+        private set
+    private val platform = object : BackupPlatform {
+        override val appVersion = BackupAppVersion("test", 1)
+        override suspend fun deliveredMarks() = device.marks
+        override suspend fun replaceData(restoreId: Long, restoredDelivered: List<DeliveredMark>, commit: suspend () -> Unit): ReminderSync =
+            device.replacing(restoreId, restoredDelivered, commit)
+        override suspend fun remindersExpected() = false
+        override fun log(message: String, error: Throwable?) = println("$message: ${error?.stackTraceToString()}")
+    }
+
+    private suspend fun session(): SyncSession? =
+        device.credentials.session?.takeUnless { device.isLoggingOut }?.let { SyncSession(it.token, it.accountId, device.credentials.installationId()) }
+
+    val coordinator = RoomBindingCoordinator(database, epoch, device.credentials::installationId)
+    val store = MigrationStore(database, epoch)
+    val notices = RoomSyncNotices(database, epoch)
+    val directory = AndroidPrivateDirectory(device.root) { null }
+    private val files = MigrationFiles(database, directory, Sha256BackupDigest, device.clock, platform.appVersion)
+    private val conflicts = RoomConflictStore(database)
+    val bootstrapper = RoomBootstrapper(
+        database, epoch, device.server, RoomServerRowWriter(database, conflicts, device.clock), conflicts, RoomSyncRuntimeStore(database, epoch),
+        device.clock, pageRows = 5,
+    )
+    private val runner = MigrationRunner(
+        database, epoch, store, files, directory, device.uploads,
+        bootstrapper,
+        MergeEntries(database, conflicts, device.clock), notices, platform::deliveredMarks, coordinator::abandonMigration, chunkBytes = 2_048,
+    )
+    val restores = RestoreCoordinator(epoch.value, device.clock)
+    private val copies = AndroidPrivateDirectory(device.copies) { device.documents.files[it.value]?.inputStream() }.let { files ->
+        object : PrivateDirectory by files {
+            override suspend fun usableBytes() = device.freeBytes ?: files.usableBytes()
+        }
+    }
+    private val payloads = RestorePayload(copies, device.documents, Sha256BackupDigest, device.clock, platform.appVersion)
+    val journals = ReplaceJournal(database, epoch, notices)
+    private val restorer = RestoreRunner(
+        journals, payloads, UploadSession(device.uploads, copies, chunkBytes = 2_048), bootstrapper,
+        LocalPhase(database, epoch, journals, payloads, Sha256BackupDigest, bootstrapper, notices, platform, restores),
+    )
+    val failures = ArrayList<String>()
+    val engine = RoomSyncEngine(
+        database = database,
+        epoch = epoch,
+        parts = syncParts(database, epoch, device.clock, device.server),
+        sessions = { session() },
+        bind = { coordinator.ensure(it, EMAIL) },
+        app = SyncSurroundings(scope, scheduler, 1, { reconciled++ }, { failures += it }),
+        clock = device.clock,
+        random = { 0.0 },
+        migration = runner,
+        restore = restorer,
+    )
+    val migrations = RoomMigrations(
+        database, coordinator, store, files, runner, notices, engine, engine,
+        account = { session()?.let { SetupAccount(it, EMAIL) } },
+        syncApi = device.server, migrationApi = device.uploads, documents = device.target, digest = Sha256BackupDigest, platform = platform,
+        // A run that is asked for has begun when the call returns, so [run] joins it.
+        scope = CoroutineScope(job + Dispatchers.Unconfined),
+    )
+    val restore = RoomAccountRestores(
+        database, epoch, journals, payloads, restorer, notices, restores, engine, engine,
+        account = { session()?.let { SetupAccount(it, EMAIL) } },
+        syncApi = device.server, migrationApi = device.uploads, digest = Sha256BackupDigest, clock = device.clock,
+        scope = CoroutineScope(job + Dispatchers.Unconfined),
+    )
+    val sync = RoomAccountSync(database, coordinator, { coordinator.ensure(session(), EMAIL) }, engine, scheduler, migrations, restore)
+
+    /** The removal of the account's data; only its database part. */
+    var wipe: AccountWipe? = null
+    private val accounts by lazy {
+        AccountController(
+            device.auth, device.credentials, RoomAccountBinding(database, epoch), FakeGoogle(), CoroutineScope(job + main), device.clock, sync, wipe = wipe,
+        )
+    }
+
+    suspend fun run(): RunOutcome = withContext(Dispatchers.Default) { withTimeout(60.seconds) { engine.run(SyncTrigger.MANUAL) } }
+
+    /** A change of the planner as a repository makes it. */
+    suspend fun edit(vararg sql: String) = PlannerWriter(database, epoch).write { sql.forEach { database.exec(it) } }
+
+    /** From the first look to the point where the upload may begin. */
+    suspend fun confirm(choice: MigrationChoice = MigrationChoice.UPLOAD) {
+        assertIs<MigrationLook.Ready>(migrations.look())
+        assertEquals(ConfirmOutcome.Started, migrations.confirm(choice))
+    }
+
+    suspend fun <T> background(block: suspend () -> T): T = withContext(Dispatchers.Default) { withTimeout(60.seconds) { block() } }
+
+    suspend fun export(target: String = "exported") = assertIs<ExportOutcome.Exported>(migrations.export(BackupFileHandle(target)))
+
+    suspend fun step(): MigrationStep? = store.find()?.record?.step
+
+    suspend fun <T> ui(block: AccountController.() -> T): T = withContext(main) { accounts.block() }
+
+    /** Real time only bounds a hang. */
+    suspend fun await(what: String, condition: AccountController.() -> Boolean) = try {
+        withContext(Dispatchers.Default) { withTimeout(20.seconds) { while (!ui(condition)) delay(5.milliseconds) } }
+    } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+        throw AssertionError("$what: ${ui { "$gate $uiState" }}", e)
+    }
+
+    suspend fun end() = job.cancelAndJoin()
+}
+
+/** Runs [block] on a signed-in installation with data that belongs to no account. */
+internal fun TestDatabases.migration(block: suspend MigrationScene.() -> Unit) = runBlocking {
+    val scene = MigrationScene(this@migration)
+    try {
+        scene.seed()
+        scene.start()
+        scene.block()
+        assertEquals(emptyList(), scene.failures + scene.process.failures)
+    } finally {
+        scene.process.end()
+        scene.close()
+    }
+}
+
+internal fun task(id: String) = RowKey(SyncEntity.TASK, id)

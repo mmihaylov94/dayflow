@@ -297,6 +297,14 @@ class WeeklyPlannerViewModel(
     /** The start-up draft load was skipped because a restore result was showing; acknowledging it loads the draft. */
     private var startupDraftDeferred = false
 
+    /** As [flushDraft], and returns when the draft is stored: a restore into the account is about to replace it. */
+    private val storeDraft: suspend () -> Unit = {
+        viewModelScope.launch {
+            flushDraft()
+            draftJob?.join()
+        }.join()
+    }
+
     init {
         // The catalog first, so the first week emission already groups by it.
         observeCategories()
@@ -309,6 +317,7 @@ class WeeklyPlannerViewModel(
         observeGoalChoices()
         prepare()
         restartMidnightTimer()
+        restore?.setDraftFlush(storeDraft)
         observeRestore()
         restoreDraft()
     }
@@ -2256,6 +2265,10 @@ class WeeklyPlannerViewModel(
             pending?.cancelAndJoin()
             writeDraft()
         }
+    }
+
+    override fun onCleared() {
+        restore?.clearDraftFlush(storeDraft)
     }
 
     /**

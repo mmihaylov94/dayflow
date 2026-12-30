@@ -1,0 +1,100 @@
+package app.dayflow.sync.restore
+
+import app.dayflow.account.WRITES_LIMIT
+import app.dayflow.backup.BackupDigest
+import app.dayflow.backup.BackupPlatform
+import app.dayflow.backup.ReminderSync
+import app.dayflow.backup.RestoreCoordinator
+import app.dayflow.backup.RestoreOutcome
+import app.dayflow.data.DataEpochCounter
+import app.dayflow.data.DayflowDatabase
+import app.dayflow.data.PREFERENCE_PENDING_RESTORE
+import app.dayflow.data.SyncReplaceJournalEntity
+import app.dayflow.sync.SyncSession
+import app.dayflow.sync.bootstrap.BootstrapReason
+import app.dayflow.sync.bootstrap.RoomBootstrapper
+import app.dayflow.sync.migration.RoomSyncNotices
+import app.dayflow.sync.migration.SyncNotice
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * The part of a restore that takes place on this device: the account's data, which is the backup's, and the device's own
+ * parts of the backup replace what is here, in one transaction. Only this part closes the planner. It cannot be stopped, and
+ * when it fails, nothing has changed and it begins again later.
+ */
+internal class LocalPhase(
+    private val database: DayflowDatabase,
+    private val epoch: DataEpochCounter,
+    private val journals: ReplaceJournal,
+    private val payloads: RestorePayload,
+    private val digest: BackupDigest,
+    private val bootstrapper: RoomBootstrapper,
+    private val notices: RoomSyncNotices,
+    private val platform: BackupPlatform,
+    private val coordinator: RestoreCoordinator,
+) {
+    /**
+     * With the whole account staged. False: the result of an earlier restore is still on the screen, so nothing was done.
+     */
+    suspend fun run(session: SyncSession, journal: SyncReplaceJournalEntity, moreWaiting: Boolean): Boolean = withContext(NonCancellable) {
+        val stored = journal.localRestoreId
+        val id = if (stored == null) coordinator.begin() ?: return@withContext false else stored.takeIf(coordinator::begin) ?: return@withContext false
+        var isCommitted = false
+        var backup: RestoredBackup? = null
+        try {
+            // Stored before the marks are recorded under it, so that a later try finds them again.
+            val current = journal.copy(localRestoreId = id).also { if (stored == null) journals.save(it) }
+            // For a limited time: nobody can go on until this ends.
+            withTimeoutOrNull(WRITES_LIMIT) { coordinator.flushDraft() }
+            epoch.awaitWrites(WRITES_LIMIT)
+            backup = payloads.read(current.restoreId, current.payload)
+            epoch.reportNextRefused()
+            val sync = platform.replaceData(id, backup?.snapshot?.reminderDelivery.orEmpty()) {
+                replace(session, current, backup, moreWaiting)
+                isCommitted = true
+            }
+            finish(id, backup, sync, areRemindersExpected())
+        } catch (e: Exception) {
+            if (!isCommitted) throw e
+            platform.log("The restore is complete; the reminder work after it failed and is retried", e)
+            finish(id, backup, ReminderSync.Pending, areRemindersExpected())
+        } finally {
+            // Never after the commit: what is on the device now is the backup.
+            if (isCommitted) finish(id, backup, ReminderSync.Pending, needsReminders = false) else coordinator.release(id)
+        }
+        true
+    }
+
+    /** The result shows a line about the access to reminders only while that is missing, so nothing here asks for it. */
+    private fun finish(id: Long, backup: RestoredBackup?, sync: ReminderSync, needsReminders: Boolean) =
+        coordinator.finish(id, RestoreOutcome.AccountRestored(backup?.summary, needsReminders, needsReminders, sync))
+
+    private suspend fun areRemindersExpected(): Boolean = try {
+        platform.remindersExpected()
+    } catch (e: Exception) {
+        platform.log("The restored reminders could not be read", e)
+        false
+    }
+
+    /** [backup] is null when the private copy is damaged: the device keeps its own parts then. */
+    private suspend fun replace(session: SyncSession, journal: SyncReplaceJournalEntity, backup: RestoredBackup?, moreWaiting: Boolean) {
+        bootstrapper.commit(session, BootstrapReason.RESTORE, moreWaiting, journal.cutoffTxSeq) { replaceRows ->
+            check(database.replaceJournalDao().find() == journal) { "The restore changed since the account was downloaded" }
+            // First, because the replay can give a subtask in the draft its old ID back.
+            val now = database.sectionFingerprints(digest)
+            val kept = DeviceSection.entries.filterTo(HashSet()) { now[it] != journal.fingerprint(it) }
+            replaceRows()
+            if (backup != null) database.writeSections(backup.snapshot, kept)
+            database.replaceJournalDao().deleteStrayCollapsedCategories()
+            database.backupDao().putPreference(PREFERENCE_PENDING_RESTORE, journal.localRestoreId.toString())
+            when {
+                backup == null -> notices.add(SyncNotice.Kind.RESTORE_PARTIAL)
+                kept.isNotEmpty() -> notices.add(SyncNotice.Kind.RESTORE_KEPT, kept.sumOf { it.flag })
+            }
+            check(database.bindingDao().deleteReplaceJournal() == 1) { "The restore is not there any more" }
+            0
+        }
+    }
+}

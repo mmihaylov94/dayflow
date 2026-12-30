@@ -287,6 +287,7 @@ data class BackupMetadata(
 )
 
 /** What a backup contains, for the export result and the restore preview. */
+@Serializable
 data class BackupCounts(
     val tasks: Int,
     val completedTasks: Int,

@@ -138,6 +138,24 @@ class WriteHelperGateTest {
         assertEquals(steps, steps.sortedBy { begin.indexOf(it).also { at -> assertTrue(at >= 0, begin) } })
     }
 
+    /**
+     * The one exception to the fresh check: a migration the user confirmed binds a device with data of its own. Its files and
+     * its state are written before capture begins, because the transaction has no context for a write after that, and the
+     * binding itself stays the last statement.
+     */
+    @Test
+    fun onlyAPreparedMigrationBindsADeviceWithData() {
+        val coordinator = compact(withoutComments(mainCode().getValue("BindingCoordinator.kt")))
+        val begin = coordinator.substringAfter("private suspend fun begin(").substringBefore("private suspend fun ")
+        val steps = listOf("prepare == null && database.hasUserData() -> BindingStep.NOT_FRESH", "prepare?.invoke()", "dao.beginBinding(")
+        assertEquals(steps, steps.sortedBy { begin.indexOf(it).also { at -> assertTrue(at >= 0, begin) } })
+        assertTrue(Regex("dao\\.beginBinding\\([^)]*\\) == 1\\) \\{ [^}]* \\} if \\(prepare == null\\) BindingStep\\.BOOTSTRAP else BindingStep\\.WAITING").containsMatchIn(begin), begin)
+
+        assertEquals(2, Regex("(?<!fun )\\bbegin\\(").findAll(coordinator).count(), "the fresh check and the migration")
+        val callers = mainCode().mapValues { (_, text) -> Regex("\\.beginMigration\\(").findAll(text).count() }.filterValues { it > 0 }
+        assertEquals(mapOf("RoomMigrations.kt" to 1), callers)
+    }
+
     /** The scan itself: a write in a helper lambda or in a private function called only from one passes; others fail. */
     @Test
     fun theScanFlagsOnlyAnUnguardedWrite() {

@@ -39,6 +39,12 @@ import app.dayflow.account.ui.AccountText
 import app.dayflow.account.ui.FirstSyncText
 import app.dayflow.account.ui.PageAction
 import app.dayflow.planner.PlannerIcons
+import app.dayflow.sync.migration.MigrationPhase
+import app.dayflow.sync.migration.SyncNotice
+import app.dayflow.sync.migration.ui.CardStatus
+import app.dayflow.sync.migration.ui.SetupCardModel
+import app.dayflow.sync.migration.ui.SetupText
+import app.dayflow.sync.migration.ui.SetupViewModel
 import app.dayflow.planner.PoliteAnnouncement
 import kotlinx.coroutines.delay
 
@@ -53,12 +59,13 @@ internal class ShownConflicts(val summary: String, val badge: Int?) {
 /**
  * Everything the account card on Profile shows and does for the state of [accounts], but its looks (V3-16). [conflicts] are
  * the open entries, shown whatever the account's state is, because an entry may hold the only copy of a change.
- * [onExportBackup] opens the Backup page; null where there is none.
+ * [onExportBackup] opens the Backup page; null where there is none. [setup] brings this device's data into the account.
  */
 internal class AccountCardModel(
     private val accounts: AccountController,
     private val conflicts: ConflictCounts,
     private val times: SyncTimes,
+    private val setup: SetupViewModel? = null,
     private val onExportBackup: (() -> Unit)?,
 ) {
     private val status = accounts.uiState.status
@@ -77,17 +84,32 @@ internal class AccountCardModel(
     /** What went wrong with the last sign-in. */
     val notice: String? = accounts.uiState.notice?.let { AccountText.noticeOnProfile(it) }
 
-    val sync: ShownSync? = accounts.syncState?.let { state ->
+    private val restoreCard = setup?.takeIf { status is AccountStatus.SignedIn && isBound }?.restoreCard(accounts.overview?.status)
+
+    /** Hidden while a restore is under way: nothing is synchronized until it has ended, and it has a line of its own. */
+    val sync: ShownSync? = accounts.syncState?.takeIf { restoreCard == null }?.let { state ->
         accounts.overview?.let { ShownSync(state, SyncText.title(state, it.pending), SyncText.details(state, it, times)) }
     }
 
+    private val setupCard = setup?.takeIf { status is AccountStatus.SignedIn && !isBound }
+        ?.let { SetupCardModel(it, accounts.overview?.status, accounts.hasUnboundData) }
+
+    /** How far this device's data is on its way into the account, or a backup on its way there. */
+    val setupStatus: CardStatus? = restoreCard?.status ?: setupCard?.status
+
+    /** Results that stay until they are dismissed. */
+    val notices: List<SyncNotice> = setup?.openNotices.orEmpty()
+
     val lines: List<String> = when (status) {
         AccountStatus.Loading -> emptyList()
-        AccountStatus.NotSignedIn -> listOfNotNull(AccountText.PLAN_WITHOUT, EXISTING.takeIf { accounts.hasUnboundData })
+        AccountStatus.NotSignedIn -> listOfNotNull(
+            AccountText.PLAN_WITHOUT,
+            (if (setup == null) EXISTING else SetupText.SIGNED_OUT).takeIf { accounts.hasUnboundData },
+        )
         is AccountStatus.SignedIn -> listOfNotNull(
             AccountText.EMAIL_UNKNOWN.takeIf { status.email == null },
-            EXISTING.takeIf { accounts.hasUnboundData },
-        )
+            EXISTING.takeIf { setup == null && accounts.hasUnboundData },
+        ) + setupCard?.lines.orEmpty()
         is AccountStatus.Ended ->
             if (!status.isAccountReadable) listOf(AccountText.ACCOUNT_UNREADABLE, AccountText.TASKS_STAY)
             else listOfNotNull(
@@ -96,6 +118,7 @@ internal class AccountCardModel(
                     .takeIf { accounts.uiState.notice != AccountNotice.REFUSED_NEW_ACCOUNT },
                 AccountText.NOTHING_REMOVED,
                 SyncText.afterSignIn(pending).takeIf { isBound && pending > 0 },
+                SetupText.AFTER_SIGN_IN.takeIf { !isBound && setup != null && setup.state.phase != MigrationPhase.NONE },
             )
         is AccountStatus.Deleted -> listOf(
             AccountText.deletedBody(status.email),
@@ -118,6 +141,8 @@ internal class AccountCardModel(
             AccountStatus.NotSignedIn -> offer(AccountText.START, isPrimary = true, onClick = accounts::open)
             is AccountStatus.SignedIn -> {
                 if (isBound) offer(AccountText.SYNC_NOW, isIdle && canSync(), isPrimary = true, onClick = accounts::syncNow)
+                restoreCard?.let { addAll(it.actions(isIdle && setup?.mayCancelRestore == true)) }
+                setupCard?.let { addAll(it.actions(isIdle)) }
                 offer(AccountText.MANAGE_ACCOUNT) { accounts.openAccount() }
             }
             is AccountStatus.Ended -> {
@@ -141,7 +166,7 @@ internal class AccountCardModel(
     /** The status when it lasts; null while it only comes and goes, as syncing does and what waits for it. */
     val lasting: String? = when (status) {
         is AccountStatus.Ended, is AccountStatus.Deleted -> title
-        else -> sync?.takeIf { it.state.isLasting }?.title
+        else -> setupStatus?.title ?: sync?.takeIf { it.state.isLasting }?.title
     }
 
     /**
@@ -179,9 +204,14 @@ internal val SyncState.icon: ImageVector?
 
 /** The status with its icon, read as one. It is no live region, because it also shows what comes and goes: [rememberStatusSpeech]. */
 @Composable
-internal fun SyncStatusLine(sync: ShownSync) = Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+internal fun SyncStatusLine(sync: ShownSync) = StatusLine(sync.state.icon, sync.title, sync.details)
+
+/** [icon]: null for a spinner. */
+@Composable
+internal fun StatusLine(icon: ImageVector?, title: String, details: List<String>, modifier: Modifier = Modifier) = Row(
+    modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+) {
     val scheme = MaterialTheme.colorScheme
-    val icon = sync.state.icon
     if (icon == null) {
         CircularProgressIndicator(Modifier.padding(top = 2.dp).size(20.dp).clearAndSetSemantics {}, strokeWidth = 2.5.dp)
     } else {
@@ -191,8 +221,8 @@ internal fun SyncStatusLine(sync: ShownSync) = Row(Modifier.fillMaxWidth().seman
         )
     }
     Column(Modifier.padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(sync.title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
-        sync.details.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant) }
+        Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
+        details.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant) }
     }
 }
 

@@ -10,6 +10,7 @@ import app.dayflow.account.LogoutMarker
 import app.dayflow.backup.AndroidBackupFileIo
 import app.dayflow.backup.BackupAppVersion
 import app.dayflow.backup.BackupController
+import app.dayflow.backup.BackupPlatform
 import app.dayflow.backup.PostRestoreNotice
 import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.backup.SharedPreferencesPostRestoreNotice
@@ -84,13 +85,16 @@ class DayflowApplication : Application(), ReminderHost {
     /** The one-time "Backup restored" notice, raised by the reminder recovery after a relaunch (owner answer Q3). */
     val postRestoreNotice: PostRestoreNotice by lazy { SharedPreferencesPostRestoreNotice(this) }
 
+    /** What backups and restores need of this app, for [backupController] and the channel's synchronization. */
+    val backupPlatform: BackupPlatform by lazy { ReminderBackupPlatform(reminderReconciler, appVersion()) }
+
     /** Backup and restore (v2 section 5). A restore commits under [reminderReconciler]'s lock. */
     val backupController: BackupController by lazy {
         BackupController(
             store = storage.backup,
             io = AndroidBackupFileIo(this),
             digest = Sha256BackupDigest,
-            platform = ReminderBackupPlatform(reminderReconciler, appVersion()),
+            platform = backupPlatform,
             coordinator = restoreCoordinator,
         )
     }

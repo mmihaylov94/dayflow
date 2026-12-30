@@ -34,6 +34,9 @@ interface BackupFileIo {
      * [maxBytes], and with [BackupIoFailure.Failed] when it cannot be read.
      */
     suspend fun read(handle: BackupFileHandle, maxBytes: Long): ByteArray
+
+    /** The size of [handle] in bytes as its provider states it, or null when it does not. It can be wrong. */
+    suspend fun sizeOf(handle: BackupFileHandle): Long? = null
 }
 
 /**

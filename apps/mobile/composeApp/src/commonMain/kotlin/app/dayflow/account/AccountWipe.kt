@@ -53,7 +53,7 @@ internal val WRITES_LIMIT = 5.seconds
 internal suspend fun DayflowDatabase.waitingChanges(): WaitingChanges {
     val waiting = syncStateDao().countWaiting()
     val open = syncStateDao().findOpenConflictIds()
-    return WaitingChanges(waiting.pending, open.size, waiting.newest, open.toSet(), waiting.draft)
+    return WaitingChanges(waiting.pending, open.size, waiting.newest, open.toSet(), waiting.draft, waiting.restoreId)
 }
 
 /**

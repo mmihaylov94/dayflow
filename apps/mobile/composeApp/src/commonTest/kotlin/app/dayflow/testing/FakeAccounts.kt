@@ -23,6 +23,7 @@ import app.dayflow.account.SignInOutcome
 import app.dayflow.account.SignedInDevice
 import app.dayflow.account.StoredCredential
 import app.dayflow.account.StoredSession
+import app.dayflow.account.UnfinishedWork
 import app.dayflow.account.WaitingChanges
 import app.dayflow.sync.SyncTrigger
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -198,6 +199,20 @@ class FakeAccountSync(var needsData: Boolean = false) : AccountSync {
     }
 
     override suspend fun waiting() = waiting
+
+    /** What has to end before a logout, and how the end of a restore goes. */
+    var work: UnfinishedWork? = null
+    var onEndRestore: suspend () -> Unit = {}
+    var restoreEnds = 0
+        private set
+
+    override suspend fun unfinished() = work
+
+    override suspend fun endRestore(): Boolean {
+        restoreEnds++
+        onEndRestore()
+        return work == null
+    }
 
     override suspend fun remove(block: suspend () -> Boolean): Boolean {
         calls += "stop"

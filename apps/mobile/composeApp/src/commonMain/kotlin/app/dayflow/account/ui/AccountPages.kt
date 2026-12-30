@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentType
@@ -352,8 +353,12 @@ private fun BeforeDeletion(block: PageBlock.BeforeDeletion) = Surface(
 
 /** What would be lost, each read as one line: both counts, zeros included, and the editor's draft if there is one. */
 @Composable
-internal fun WaitingCounts(waiting: WaitingChanges) = Column {
-    AccountText.counts(waiting).forEach { (label, count) ->
+internal fun WaitingCounts(waiting: WaitingChanges) = CountRows(AccountText.counts(waiting))
+
+/** [counts] below each other, each read as one line. */
+@Composable
+internal fun CountRows(counts: List<Pair<String, Int>>) = Column {
+    counts.forEach { (label, count) ->
         Row(
             Modifier.fillMaxWidth().heightIn(min = 44.dp).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically,
@@ -521,6 +526,8 @@ private fun PageLink(text: String, enabled: Boolean, onClick: () -> Unit) {
 /** A filled or outlined button as wide as its label. */
 @Composable
 internal fun PageButton(action: PageAction, modifier: Modifier = Modifier) {
+    @Suppress("NAME_SHADOWING")
+    val modifier = action.tag?.let { modifier.testTag(it) } ?: modifier
     val label: @Composable () -> Unit = { Text(action.label, textAlign = TextAlign.Center) }
     if (action.style == PageAction.Style.PRIMARY) {
         Button(action.onClick, modifier.heightIn(min = 48.dp), action.isEnabled) { label() }

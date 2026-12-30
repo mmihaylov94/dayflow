@@ -73,7 +73,11 @@ internal val BannerCause.icon: ImageVector
 
 /** One row in the list, so it scrolls away with it. [BannerAnnouncement] speaks it. */
 @Composable
-internal fun SyncBanner(cause: BannerCause, onAction: () -> Unit) {
+internal fun SyncBanner(cause: BannerCause, onAction: () -> Unit) = Banner(cause.icon, cause.text, cause.action, onAction)
+
+/** As [SyncBanner], for any other cause. */
+@Composable
+internal fun Banner(icon: ImageVector, text: String, label: String?, onAction: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -83,9 +87,9 @@ internal fun SyncBanner(cause: BannerCause, onAction: () -> Unit) {
     ) {
         val style = MaterialTheme.typography.bodyMedium
         BannerRow(style.fontSize) {
-            Icon(cause.icon, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
-            Text(cause.text, style = style, modifier = Modifier.padding(vertical = 10.dp))
-            cause.action?.let { TextButton(onAction, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = ACTION_INSET)) { Text(it) } }
+            Icon(icon, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
+            Text(text, style = style, modifier = Modifier.padding(vertical = 10.dp))
+            label?.let { TextButton(onAction, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = ACTION_INSET)) { Text(it) } }
         }
     }
 }

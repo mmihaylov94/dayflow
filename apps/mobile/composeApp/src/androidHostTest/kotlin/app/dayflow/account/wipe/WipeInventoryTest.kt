@@ -70,6 +70,22 @@ class WipeInventoryTest {
         assertEquals(stores.mapValues { it.value.first }.toSortedMap(), found.toSortedMap())
     }
 
+    /** D-166: the everyday app builds nothing that brings its data into an account, and nothing that restores one. */
+    @Test
+    fun everydayNeverMeetsTheMigration() {
+        val names = Regex("\\b(?:createSyncConnection|createAccountSync|createConflictResolver)\\b\\(|\\b(?:AndroidPrivateDirectory|RoomMigrations|MigrationRunner|KtorMigrationApi|RoomAccountRestores|RestoreRunner|RestorePayload|ReplaceJournal|LocalPhase)\\b")
+        val uses = sources("../androidApp/src").flatMap { file -> names.findAll(code(file)).map { file.invariantSeparatorsPath.substringAfter("/src/") to it.value } }
+        assertEquals(
+            setOf(
+                "dev/kotlin/app/dayflow/Sync.kt" to "createSyncConnection(",
+                "dev/kotlin/app/dayflow/Sync.kt" to "createConflictResolver(",
+                "dev/kotlin/app/dayflow/Accounts.kt" to "createAccountSync(",
+            ),
+            uses.toSet(),
+        )
+        assertEquals(3, uses.size)
+    }
+
     /** D-166: the everyday app has no logout, looks for none and starts as before. */
     @Test
     fun everydayNeverMeetsTheWipe() {

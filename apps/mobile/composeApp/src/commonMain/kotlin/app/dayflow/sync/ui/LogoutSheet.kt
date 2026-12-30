@@ -36,6 +36,7 @@ import app.dayflow.account.AccountProgress
 import app.dayflow.account.AccountStatus
 import app.dayflow.account.LogoutProblem
 import app.dayflow.account.LogoutStep
+import app.dayflow.account.UnfinishedWork
 import app.dayflow.account.WaitingChanges
 import app.dayflow.account.ui.AccountProgressNote
 import app.dayflow.account.ui.AccountText
@@ -62,6 +63,17 @@ internal object LogoutText {
     const val EXPORTS_KEPT = "Files you exported are kept."
     const val OFFLINE = "You're offline. You can still log out, but your account may count this device as signed in for a while."
     const val LOSES = "Logging out removes the account's data from this device, and these can't be brought back. $EXPORTS_KEPT"
+    const val RESTORE_DISCARDED = "The unfinished restore is discarded on this device. Your account may already have the backup's data."
+    const val QUESTION_UNCLEAR = "Log out now?"
+    const val TASKS_STAY = "The tasks on this device stay here either way."
+    const val SETUP_UNFINISHED = "Setting up sync is unfinished"
+    const val SETUP_UNFINISHED_BODY = "Dayflow first cancels it. The tasks on this device stay here."
+    const val RESTORE_UNFINISHED = "A restore is unfinished"
+    const val RESTORE_UNFINISHED_BODY = "Dayflow first cancels it or, if your account already has the backup's data, finishes it. " +
+        "Then it shows what would be lost."
+    const val CANCELLING_UPLOAD = "Cancelling the upload…"
+    const val FINISHING_RESTORE = "Finishing the restore…"
+    const val SKIP = "Skip"
     const val FAILED = "Couldn't finish logging out"
     const val FAILED_BODY = "Some of your data may still be on this device. Try again to remove the rest."
 
@@ -74,6 +86,8 @@ internal object LogoutText {
     fun problem(problem: LogoutProblem): String = when (problem) {
         LogoutProblem.MORE_WAITING -> "Something changed on this device in the meantime, so nothing was removed. Check again what would be lost."
         LogoutProblem.FAILED -> "Something went wrong, so you weren't logged out and nothing was removed. Try again."
+        LogoutProblem.UPLOAD_UNCLEAR -> "Dayflow can't be reached. Your account may already contain this device's data."
+        LogoutProblem.RESTORE_UNCLEAR -> "Dayflow can't be reached, so the restore can't be finished or cancelled."
         LogoutProblem.UNFINISHED -> "Dayflow closed before it finished logging out, and nothing was removed. Check again what would be lost."
     }
 
@@ -90,6 +104,9 @@ internal object LogoutText {
         }
     }
 }
+
+internal const val CONTINUE_TAG = "logout_continue"
+internal const val SKIP_TAG = "logout_skip"
 
 /** One step of logging out. [isStacked]: the actions are below each other. [onDismiss]: Back and a tap outside; null: neither leaves. */
 internal class ShownLogout(
@@ -122,6 +139,24 @@ internal fun logoutOf(accounts: AccountController, export: BackupExport?): Shown
     return when (logout.step) {
         LogoutStep.SYNCING ->
             ShownLogout(LogoutText.TITLE, progress = LogoutText.SYNCING, actions = listOf(cancel(accounts::cancelLogout)), onDismiss = accounts::cancelLogout)
+        LogoutStep.UNFINISHED -> {
+            val isRestore = logout.unfinished == UnfinishedWork.RESTORE
+            ShownLogout(
+                if (isRestore) LogoutText.RESTORE_UNFINISHED else LogoutText.SETUP_UNFINISHED,
+                lines = listOf(if (isRestore) LogoutText.RESTORE_UNFINISHED_BODY else LogoutText.SETUP_UNFINISHED_BODY),
+                actions = listOf(
+                    cancel(accounts::cancelLogout),
+                    PageAction(AccountText.CONTINUE, style = PageAction.Style.PRIMARY, onClick = accounts::continueLogout).tagged(CONTINUE_TAG),
+                ),
+                onDismiss = accounts::cancelLogout,
+            )
+        }
+        LogoutStep.RESOLVING -> ShownLogout(
+            LogoutText.TITLE,
+            progress = if (logout.unfinished == UnfinishedWork.RESTORE) LogoutText.FINISHING_RESTORE else LogoutText.CANCELLING_UPLOAD,
+            actions = listOf(cancel(accounts::cancelLogout), PageAction(LogoutText.SKIP, onClick = accounts::skipLogoutSync).tagged(SKIP_TAG)),
+            onDismiss = accounts::cancelLogout,
+        )
         LogoutStep.REMOVING -> removing
         LogoutStep.FAILED -> ShownLogout(
             LogoutText.FAILED,
@@ -129,6 +164,7 @@ internal fun logoutOf(accounts: AccountController, export: BackupExport?): Shown
             actions = listOf(PageAction(AccountText.TRY_AGAIN, style = PageAction.Style.PRIMARY, onClick = accounts::confirmLogout)),
         )
         LogoutStep.ASKING -> when {
+            logout.problem == LogoutProblem.UPLOAD_UNCLEAR -> question(accounts, problem + LogoutText.TASKS_STAY, title = LogoutText.QUESTION_UNCLEAR)
             !logout.removesData -> question(accounts, problem + LogoutText.DATA_STAYS)
             logout.waiting.isEmpty -> question(accounts, problem + nothingLost(accounts), export)
             else -> losing(accounts, problem, logout.waiting, export)
@@ -142,10 +178,15 @@ private fun leaving(accounts: AccountController, export: BackupExport?): (() -> 
 
 private fun cancel(leave: (() -> Unit)?) = PageAction(AccountText.CANCEL, isEnabled = leave != null) { leave?.invoke() }
 
-private fun question(accounts: AccountController, lines: List<String>, export: BackupExport? = null): ShownLogout {
+private fun question(
+    accounts: AccountController,
+    lines: List<String>,
+    export: BackupExport? = null,
+    title: String = LogoutText.QUESTION,
+): ShownLogout {
     val leave = leaving(accounts, export)
     return ShownLogout(
-        LogoutText.QUESTION,
+        title,
         lines = lines,
         // Started for an earlier question, or on the Backup page.
         export = export?.phase,
@@ -181,14 +222,18 @@ private fun losing(
     val isIdle = export?.isRunning != true
     return ShownLogout(
         LogoutText.QUESTION_LOSING,
-        lines = problem + listOfNotNull(if (waiting.isSynced) null else LogoutText.reason(status, accounts.syncState)),
+        lines = problem + listOfNotNull(
+            if (waiting.restoreId != null) LogoutText.RESTORE_DISCARDED
+            else if (waiting.isSynced) null else LogoutText.reason(status, accounts.syncState),
+        ),
         lost = waiting,
         afterLost = LogoutText.LOSES,
         export = export?.phase,
         actions = listOfNotNull(
             when (status) {
                 // No sync keeps a draft.
-                is AccountStatus.SignedIn -> if (waiting.isSynced) null else PageAction(AccountText.SYNC_NOW, isIdle, PageAction.Style.PRIMARY, accounts::logOut)
+                // Nothing else is sent while a restore is unfinished.
+                is AccountStatus.SignedIn -> if (waiting.isSynced || waiting.restoreId != null) null else PageAction(AccountText.SYNC_NOW, isIdle, PageAction.Style.PRIMARY, accounts::logOut)
                 is AccountStatus.Ended -> PageAction(AccountText.SIGN_IN_AGAIN, isIdle, PageAction.Style.PRIMARY, accounts::open)
                 else -> null
             },

@@ -3,6 +3,7 @@ package app.dayflow.backup
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -55,6 +56,20 @@ class AndroidBackupFileIo(
                 }
                 out.toByteArray()
             }
+        }
+    }
+
+    /** The size is only a hint, so a provider that fails here states none. */
+    override suspend fun sizeOf(handle: BackupFileHandle): Long? = withContext(ioContext) {
+        try {
+            resolver.query(Uri.parse(handle.value), arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                val column = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (column >= 0 && cursor.moveToFirst() && !cursor.isNull(column)) cursor.getLong(column).takeIf { it >= 0 } else null
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: RuntimeException) {
+            null
         }
     }
 
