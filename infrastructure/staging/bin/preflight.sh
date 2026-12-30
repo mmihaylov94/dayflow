@@ -47,26 +47,53 @@ else
 fi
 
 # The instance role can read Dayflow's secrets, so no container may obtain its credentials: neither
-# with a token (hop limit above 1) nor without one (IMDSv1). Anything but a clear "blocked" stops.
+# with a token (hop limit above 1) nor without one (IMDSv1). The probe reports one word for each of
+# the two requests, never what the service answered. Only a clear "blocked" passes.
 probe='
+export LC_ALL=C
 request() {
-  local line="" start="$1"
-  shift
-  exec 3<> /dev/tcp/169.254.169.254/80 || return 0
-  { printf "%s HTTP/1.1\r\nHost: 169.254.169.254\r\nConnection: close\r\nContent-Length: 0\r\n" "$start"
+  local target="/dev/tcp/$1/$2" start="$3" line="" code=0
+  shift 3
+  exec 3<> "$target" || return 1
+  echo connected
+  { printf "%s HTTP/1.1\r\nHost: metadata\r\nConnection: close\r\nContent-Length: 0\r\n" "$start"
     if (($# > 0)); then printf "%s\r\n" "$@"; fi
     printf "\r\n"; } >&3
-  IFS= read -r -t 4 line <&3 || true
-  if [[ "$line" == *" 200 "* ]]; then echo reachable; fi
+  IFS= read -r -t 4 line <&3 || code=$?
+  if [[ "$line" =~ ^HTTP/1\.[01]\ ([0-9][0-9][0-9]) ]]; then echo "status=${BASH_REMATCH[1]}"
+  elif ((code > 128)); then echo status=silent
+  else echo status=garbled; fi
 }
 export -f request
-found="$(timeout 6 bash -c "request \"\$@\"" _ "PUT /latest/api/token" "X-aws-ec2-metadata-token-ttl-seconds: 60" 2> /dev/null
-  timeout 6 bash -c "request \"\$@\"" _ "GET /latest/meta-data/" 2> /dev/null)"
-if [[ -z "$found" ]]; then echo blocked; fi'
+report() {
+  local name="$1" reply code=0
+  shift
+  reply="$(timeout 6 bash -c "request \"\$@\"" _ "$@" 2>&1)" || code=$?
+  case "$reply" in
+    *status=*) reply="${reply##*status=}" ;;
+    *connected*) reply=interrupted ;;
+    *"Connection refused"*) reply=refused ;;
+    *"No route to host"* | *"etwork is unreachable"*) reply=unreachable ;;
+    *"Connection timed out"*) reply=timeout ;;
+    *) if ((code == 124)); then reply=timeout; else reply="error$code"; fi ;;
+  esac
+  echo "$name $reply"
+}
+report token "$1" "$2" "PUT /latest/api/token" "X-aws-ec2-metadata-token-ttl-seconds: 60"
+report data "$1" "$2" "GET /latest/meta-data/"'
 for network in bridge dayflow-egress dayflow-edge; do
   if [[ "$network" != bridge ]] && ! bounded 30 docker network inspect "$network" > /dev/null 2>&1; then continue; fi
+  status=0
   answer="$(bounded 120 docker run --rm --network "$network" --read-only --cap-drop ALL --security-opt no-new-privileges \
-    --entrypoint bash "$DAYFLOW_POSTGRES_IMAGE" -c "$probe" < /dev/null)" || true
-  [[ "$answer" == blocked ]] || die "containers on the network $network can reach the instance metadata service (README.md, instance role)"
+    --entrypoint bash "$DAYFLOW_POSTGRES_IMAGE" -c "$probe" _ 169.254.169.254 80 < /dev/null)" || status=$?
+  token="$(sed -nE 's/^token ([a-z0-9]+)$/\1/p' <<< "$answer")" data="$(sed -nE 's/^data ([a-z0-9]+)$/\1/p' <<< "$answer")"
+  if [[ "$token" == 2?? || "$data" == 2?? ]]; then
+    die "containers on the network $network can reach the instance metadata service (README.md, instance role)"
+  fi
+  # With hop limit 1 the connection opens and the token never arrives. Without a token the service
+  # must refuse; silence there explains nothing.
+  [[ "$status" == 0 && "$token" =~ ^(refused|unreachable|timeout|silent|400|401|403|404|405)$ \
+    && "$data" =~ ^(refused|unreachable|timeout|400|401|403|404|405)$ ]] \
+    || die "no clear answer whether containers on the network $network can reach the instance metadata service (container exit $status, token request: ${token:-none}, data request: ${data:-none}); README.md, instance role"
 done
 note 'preflight passed'

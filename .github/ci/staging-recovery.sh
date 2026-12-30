@@ -28,6 +28,7 @@ client_ready() { client expect GET /health/ready 200; }
 step 'Images and host'
 build_images
 install_host
+metadata_rule -I # a runner on AWS lets containers reach its metadata service
 setting POSTGRES_IMAGE "$(publish dayflow-ci-postgres:1 127.0.0.1:5000/dayflow-staging-postgres 1)"
 image="$(publish dayflow-ci-backend:1 "$BACKEND_REPOSITORY" 1)"
 

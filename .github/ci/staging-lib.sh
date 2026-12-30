@@ -79,11 +79,16 @@ finish() {
         echo "-- $container"
         docker logs --tail 25 "$container" 2>&1
       done
+      echo '-- simulated metadata service'
+      if [[ -e "$work/metadata.log" ]]; then tail -n 10 "$work/metadata.log"; fi
       echo '-- calls of the fake AWS CLI'
       sudo tail -n 20 "$calls"
       echo '::endgroup::'
     } 2>&1 | sanitize
   fi
+  stop_metadata > /dev/null 2>&1
+  while metadata_rule -D > /dev/null 2>&1; do :; done
+  metadata_rule -D -i docker0 > /dev/null 2>&1
   # Only what this rehearsal created; the runner itself is discarded afterwards.
   sudo systemctl stop 'dayflow-*' > /dev/null 2>&1
   for project in dayflow-staging dayflow-restore; do
@@ -204,6 +209,46 @@ start_mail() {
   docker run --detach --name dayflow-ci-mail --network host --restart unless-stopped --env MP_DISABLE_VERSION_CHECK=true \
     --volume "$tls:/etc/dayflow-ci:ro" "$MAILPIT" "${options[@]}" > /dev/null
   until_true 30 'the mail server is ready' curl -fsS --max-time 5 http://127.0.0.1:8025/readyz
+}
+
+# ---- Instance metadata ---------------------------------------------------------------------------
+
+# GitHub's runners are cloud machines (Azure or AWS), and on AWS containers reach the metadata
+# service of the runner. So this service is blocked with the firewall rule of README.md, and what
+# preflight.sh finds without the rule is tested against a simulated one.
+
+# metadata_rule -I|-D [<more conditions>]: adds or removes the rule.
+metadata_rule() {
+  sudo iptables --wait 10 "$1" DOCKER-USER "${@:2}" -d 169.254.169.254 -p tcp -j REJECT --reject-with tcp-reset
+}
+
+metadata_net=dayflow-ci-md
+# start_metadata <container subnet...>: these containers reach the simulated service through the
+# runner's routing, like the real one. The runner itself keeps its own.
+start_metadata() {
+  local subnet
+  mkdir "$work/metadata"
+  keep "$(openssl rand -hex 16)"
+  tail -n 1 "$work/secrets" > "$work/metadata/body"
+  echo open > "$work/metadata/mode"
+  sudo ip netns add "$metadata_net"
+  sudo ip link add "$metadata_net" type veth peer name eth0 netns "$metadata_net"
+  sudo ip address add 172.30.245.1/30 dev "$metadata_net"
+  sudo ip link set "$metadata_net" up
+  sudo ip -n "$metadata_net" address add 172.30.245.2/30 dev eth0
+  sudo ip -n "$metadata_net" address add 169.254.169.254/32 dev lo
+  sudo ip -n "$metadata_net" link set lo up
+  sudo ip -n "$metadata_net" link set eth0 up
+  sudo ip route add 169.254.169.254/32 via 172.30.245.2 table 4200
+  for subnet in "$@"; do sudo ip rule add from "$subnet" to 169.254.169.254/32 lookup 4200 priority 100; done
+  # shellcheck disable=SC2024 # the log is this user's
+  sudo ip netns exec "$metadata_net" env CI=true "$(command -v node)" "$ci/metadata.mjs" "$work/metadata" > "$work/metadata.log" 2>&1 &
+  until_true 15 'the simulated metadata service answers' sudo ip netns exec "$metadata_net" curl -fsS --max-time 2 http://169.254.169.254/
+}
+stop_metadata() {
+  while sudo ip rule del lookup 4200 priority 100 2> /dev/null; do :; done
+  sudo ip netns pids "$metadata_net" 2> /dev/null | xargs --no-run-if-empty sudo kill
+  sudo ip netns del "$metadata_net" 2> /dev/null || true
 }
 
 # ---- Images --------------------------------------------------------------------------------------

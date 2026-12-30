@@ -48,7 +48,11 @@ Decide these from the audit of the existing host, before anything is changed the
    already has; never replace that role. **Stop condition:** containers must not reach the instance
    metadata service, because the role can read Dayflow's secrets. Require IMDSv2 with hop limit 1.
    If another application needs a larger limit or IMDSv1, do not deploy: that needs a decision.
-   `preflight.sh` tests it from containers and stops.
+   One remedy to decide on is a firewall rule for all containers, which also cuts off every other
+   application's containers: `iptables -I DOCKER-USER -d 169.254.169.254 -p tcp -j REJECT
+   --reject-with tcp-reset`. It is lost at a reboot, so it needs a unit that sets it before Docker
+   starts containers. `preflight.sh` tests every network from a container. It stops when the service
+   is reachable, and also when the answer is unclear; the message then names the two results.
 5. **Memory.** The containers may use up to 768 MB each. Check that the host has it to spare.
 
 ## First installation

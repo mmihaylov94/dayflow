@@ -3,11 +3,13 @@
 // but no Docker, AWS or network: the scripts run against the fakes at the end of this file. What the
 // fakes cannot show (real containers, S3, recovery) is the CI rehearsal's job.
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { type AddressInfo, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
+import { promisify } from 'node:util';
 import { checkStatic, composeConfig, type Inputs, logFilters, main, readInputs, scanLine, STAGING } from './check-staging.ts';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '..', '..');
@@ -270,7 +272,7 @@ class Host {
     }
     const migrations = `${INPUTS.migrations.join('\n')}\n`;
     const answers: Record<string, string> = {
-      labels: `${NEW_REVISION} 1\n`, applied: migrations, known: migrations, archive: '1\n', metadata: 'blocked\n', listening: 'LISTEN\n', members: '', log: '', fail: '',
+      labels: `${NEW_REVISION} 1\n`, applied: migrations, known: migrations, archive: '1\n', metadata: 'token silent\ndata 401\n', listening: 'LISTEN\n', members: '', log: '', fail: '',
       info: info(backup('full', NOW - 20 * DAY), backup('full', NOW - 6 * DAY), backup('diff', NOW - 3600)),
       verify: 'stanza: dayflow\nstatus: ok\n',
     };
@@ -396,9 +398,54 @@ describe('preflight.sh', PARALLEL, () => {
 
   test('stops when a container reaches the instance credentials, or the answer is unclear', async () => {
     const h = host();
-    for (const answer of ['reachable\n', '']) {
+    for (const answer of ['token 200\ndata 401\n', 'token silent\ndata 200\n']) {
       h.write('fake/metadata', answer);
-      await h.fails(/can reach the instance metadata service/, 'preflight.sh');
+      await h.fails(/: containers on the network bridge can reach the instance metadata service/, 'preflight.sh');
+    }
+    const unclear: [string, RegExp][] = [
+      ['', /token request: none, data request: none/], ['token silent\n', /data request: none/],
+      ['token 503\ndata 429\n', /container exit 0, token request: 503, data request: 429/], ['token silent\ndata silent\n', /data request: silent/],
+      ['token garbled\ndata refused\n', /token request: garbled/],
+    ];
+    for (const [answer, reason] of unclear) {
+      h.write('fake/metadata', answer);
+      const output = await h.fails(/: no clear answer whether containers on the network bridge can reach/, 'preflight.sh');
+      assert.match(output, reason);
+    }
+    h.write('fake/metadata', 'token refused\ndata refused\n');
+    await h.passes('preflight.sh');
+    h.write('fake/fail', '--entrypoint bash');
+    await h.fails(/no clear answer .*container exit 1/, 'preflight.sh');
+  });
+
+  test('the probe reports one word for each request and nothing of the answer', async () => {
+    const script = INPUTS.files[`${STAGING}/bin/preflight.sh`] ?? '';
+    const probe = /^probe='\n([^']+)'$/m.exec(script)?.[1];
+    assert.ok(probe);
+    const ask = async (port: number): Promise<string> =>
+      (await promisify(execFile)(BASH, ['-c', probe, '_', '127.0.0.1', String(port)], { env: { ...process.env, PATH: `/usr/bin${path.delimiter}${process.env['PATH'] ?? ''}` } })).stdout;
+    // [answer to PUT, answer to GET, expected]
+    const cases: [string | undefined, string | undefined, string][] = [
+      ['HTTP/1.1 200 OK\r\n\r\nprivate-token', 'HTTP/1.1 401 Unauthorized\r\n\r\nprivate', 'token 200\ndata 401\n'],
+      [undefined, 'HTTP/1.0 503 Busy\r\n\r\nprivate', 'token silent\ndata 503\n'],
+      ['private nonsense\r\n', '', 'token garbled\ndata garbled\n'],
+    ];
+    for (const [put, get, expected] of cases) {
+      const server = createServer((socket) => {
+        socket.on('error', () => undefined);
+        socket.once('data', (data) => {
+          const answer = data.toString().startsWith('PUT ') ? put : get;
+          if (answer !== undefined) socket.end(answer);
+        });
+      });
+      await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+      const { port } = server.address() as AddressInfo;
+      try {
+        assert.equal(await ask(port), expected);
+      } finally {
+        await new Promise((resolve) => { server.close(resolve); });
+      }
+      if (expected.includes('garbled')) assert.equal(await ask(port), 'token refused\ndata refused\n');
     }
   });
 

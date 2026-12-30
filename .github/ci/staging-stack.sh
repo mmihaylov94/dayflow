@@ -49,16 +49,31 @@ docker run --rm --network none --entrypoint pgbackrest dayflow-ci-postgres:1 ver
 step 'Host: install the bundle, the settings and the test services'
 install_host
 
-step 'Preflight: a container that reaches instance credentials stops everything'
-docker network create --subnet 169.254.169.248/29 --gateway 169.254.169.249 dayflow-egress > /dev/null
-docker run --detach --name dayflow-ci-metadata --network dayflow-egress --ip 169.254.169.254 dayflow-ci-backend:1 \
-  node -e "require('node:http').createServer((request, response) => response.end('x')).listen(80)" > /dev/null
+step 'Preflight: containers that reach instance credentials stop everything'
 POSTGRES_IMAGE="$(publish dayflow-ci-postgres:1 127.0.0.1:5000/dayflow-staging-postgres 1)"
 setting POSTGRES_IMAGE "$POSTGRES_IMAGE"
-until_true 20 'the simulated metadata service runs' docker exec dayflow-ci-metadata node -e "fetch('http://127.0.0.1').then(() => process.exit(0), () => process.exit(1))"
-host_fails 'network dayflow-egress can reach the instance metadata service' preflight.sh --first-install
-docker rm --force dayflow-ci-metadata > /dev/null
+docker network create --subnet 172.30.246.0/28 dayflow-egress > /dev/null
+start_metadata "$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Subnet}}')" 172.30.246.0/28
+host_fails 'on the network bridge can reach the instance metadata service' preflight.sh --first-install
+
+step 'Preflight: the firewall rule of README.md is what keeps containers out'
+metadata_rule -I -i docker0
+host_fails 'on the network dayflow-egress can reach the instance metadata service' preflight.sh --first-install
+metadata_rule -D -i docker0
+metadata_rule -I
+host_ok preflight.sh --first-install
+metadata_rule -D
+host_fails 'on the network bridge can reach the instance metadata service' preflight.sh --first-install
+
+step 'Preflight: hop limit 1 passes too, an unclear answer does not'
+echo hop-limit > "$work/metadata/mode"
+host_ok preflight.sh --first-install
+echo failing > "$work/metadata/mode"
+host_fails 'no clear answer .*network bridge .*container exit 0, token request: 503, data request: 503' preflight.sh --first-install
+stop_metadata
 docker network rm dayflow-egress > /dev/null
+# From here on the rule keeps containers away from the runner's own service.
+metadata_rule -I
 host_ok preflight.sh --first-install
 
 step 'Images: only by digest from the registry'
@@ -276,7 +291,10 @@ contained 172.30.244.10 expect GET /health/ready 200
 contained 172.30.244.10 forged
 contained 172.30.244.11 expect GET /v1/auth/account 401
 ok 'another client keeps its own budget'
+backend_address() { docker inspect --format '{{(index .NetworkSettings.Networks "dayflow-proxy").IPAddress}}' dayflow-staging-backend-1; }
+before="$(backend_address)"
 host_ok stack.sh apply-config
+echo "address of the backend for the proxy: before $before, now $(backend_address)"
 contained 172.30.244.11 expect GET /health/ready 200
 ok 'the proxy finds a replaced backend container'
 docker run --detach --name dayflow-ci-stranger --network dayflow-proxy dayflow-ci-client:1 node -e 'setTimeout(() => {}, 600000)' > /dev/null
