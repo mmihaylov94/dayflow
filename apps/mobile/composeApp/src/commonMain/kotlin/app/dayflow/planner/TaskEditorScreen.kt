@@ -53,6 +53,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,6 +103,7 @@ import app.dayflow.task.countCodePoints
 import app.dayflow.theme.CategoryGlyph
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -111,6 +113,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.material3.HorizontalDivider
@@ -210,11 +213,14 @@ fun TaskEditorScreen(
     // with nothing focused and the keyboard closed.
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    val windowInfo = LocalWindowInfo.current
     val currentActions by rememberUpdatedState(actions)
     LaunchedEffect(editor.target, editor.newTaskId, editor.requestsTitleFocus) {
         if (editor.requestsTitleFocus) {
             withFrameNanos { }
             title.focus.requestFocus()
+            // The category dialog may still have the window's focus; Android 8 ignores show() until it is back.
+            snapshotFlow { windowInfo.isWindowFocused }.first { it }
             keyboard?.show()
             currentActions.onTitleFocusHandled()
         } else if (editor.target is EditorTarget.Existing) {

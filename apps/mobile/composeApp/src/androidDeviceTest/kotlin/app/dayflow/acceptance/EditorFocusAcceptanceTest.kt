@@ -71,6 +71,12 @@ class EditorFocusAcceptanceTest {
         assertTrue(rule.activity.imeVisible(), "the keyboard is open")
     }
 
+    /** Only with the keyboard connected, whose first commit could otherwise put the empty title back over the typed one. */
+    private fun typeTitle() {
+        assertTitleFocusedWithKeyboard()
+        rule.editorField("Title").performTextInput("Gym")
+    }
+
     @Test
     fun titleIsFocusedWithTheKeyboardAfterTheAddButtonAndACategory() {
         start()
@@ -133,7 +139,7 @@ class EditorFocusAcceptanceTest {
     private fun saveWithNoWeekdayChosen() {
         start()
         rule.openNewTaskEditor(TestCategories.WORK_TASKS)
-        rule.editorField("Title").performTextInput("Gym")
+        typeTitle()
         rule.expandMore()
         rule.onNode(hasText(PlannerText.repeatName(app.dayflow.task.RepeatRule.WEEKLY)) and isSelectable()).performScrollTo().performClick()
         rule.onNode(hasText(PlannerText.CHOOSE_DAYS) and isSelectable()).performScrollTo().performClick()
@@ -154,7 +160,7 @@ class EditorFocusAcceptanceTest {
         rule.onNodeWithText(TestCategories.WORK_TASKS.name).performClick()
         rule.awaitText(PlannerText.NEW_TASK)
         rule.waitForIdle()
-        rule.editorField("Title").performTextInput("Gym")
+        typeTitle()
         rule.expandMore()
         rule.onNode(hasText(PlannerText.repeatName(app.dayflow.task.RepeatRule.DAILY)) and isSelectable()).performScrollTo().performClick()
         rule.waitForIdle()
@@ -210,7 +216,7 @@ class EditorFocusAcceptanceTest {
     private fun saveADeadlineOutsideTheWeek() {
         start()
         rule.openNewTaskEditor(TestCategories.WORK_TASKS)
-        rule.editorField("Title").performTextInput("Gym")
+        typeTitle()
         rule.expandMore()
         rule.onNode(hasText(PlannerText.TODAY) and isSelectable()).performScrollTo().performClick()
         rule.onNodeWithContentDescription(PlannerText.CHANGE_WEEK_LABEL).performScrollTo().performClick()
@@ -231,7 +237,7 @@ class EditorFocusAcceptanceTest {
     private fun saveARepeatReminderOutsideItsWindow() {
         start()
         rule.openNewTaskEditor(TestCategories.WORK_TASKS)
-        rule.editorField("Title").performTextInput("Gym")
+        typeTitle()
         rule.expandMore()
         rule.onNode(hasText(PlannerText.repeatName(app.dayflow.task.RepeatRule.DAILY)) and isSelectable()).performScrollTo().performClick()
         rule.onNodeWithText(PlannerText.SET_REMINDER).performScrollTo().performClick()
@@ -268,8 +274,12 @@ class EditorFocusAcceptanceTest {
         captureScreen("r1-focus-reminder")
     }
 
+    /** The keyboard moves the page while it opens or closes, and a tap that meets it lands beside its target. */
     private fun collapseMore() {
+        rule.activity.awaitImeSettled()
+        rule.waitForIdle()
         rule.onNodeWithText(PlannerText.MORE).performScrollTo().performClick()
+        rule.activity.awaitImeSettled()
         rule.waitForIdle()
     }
 
