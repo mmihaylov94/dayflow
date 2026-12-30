@@ -50,8 +50,10 @@ if [[ "$mode" == --first-install ]]; then
   export DAYFLOW_BACKEND_IMAGE="$image"
   compose up -d --wait --wait-timeout 240 postgres < /dev/null || failed 'PostgreSQL did not start'
   bash "$BUNDLE_DIR/bin/backup.sh" init || failed 'the backup repository could not be created'
+  require_finished_migrations
 else
   require_applied_password
+  require_finished_migrations
   bash "$BUNDLE_DIR/bin/preflight.sh"
   bash "$BUNDLE_DIR/bin/check.sh" --gate || die 'recovery is not assured; nothing was changed'
   # The moment to return to if this release damages data. restore.sh takes the time; the name puts it
@@ -64,7 +66,8 @@ else
   compare_schema "$image"
   [[ "$breaking_unknown" == false ]] || die 'that version cannot work with the current schema; deploy a newer one or restore (RECOVERY.md)'
   if [[ "$breaking_added" == true ]]; then
-    [[ "$mode" == --maintenance ]] || die 'the running version cannot work with this schema; see the maintenance procedure in README.md'
+    # In an open maintenance nothing runs that the migration could break, so a release from GitHub may end it.
+    [[ "$mode" == --maintenance || -n "$DAYFLOW_MAINTENANCE" ]] || die 'the running version cannot work with this schema; see the maintenance procedure in README.md'
     # Recorded before anything changes, so nothing starts the old version from here on.
     DAYFLOW_MAINTENANCE="$revision"
     write_release
@@ -80,7 +83,7 @@ if [[ "$mode" == --first-install || -n "$DAYFLOW_MAINTENANCE" ]]; then returns=f
 
 # Prisma's output names the server and the migrations only; the job log keeps it on the host.
 DAYFLOW_BACKEND_IMAGE="$image" COMPOSE_LIMIT=900 compose run --rm -T migrate < /dev/null \
-  || failed "the migration failed; $([[ "$returns" == true ]] && echo 'the old version is still serving' || echo 'the backend is stopped')"
+  || failed "the migration failed; $([[ "$returns" == true ]] && echo 'the old version is still serving' || echo 'the backend is stopped'); next: migration.sh '$image' (RECOVERY.md, a migration did not finish)"
 
 if ! start_backend "$image"; then
   note 'the new version did not become ready'

@@ -47,6 +47,7 @@ needed="$(du -sk "$DAYFLOW_PG_DIR" | cut -f1)" free="$(df -Pk "$DAYFLOW_DATA_DIR
 ((free > needed + 1048576)) || die 'not enough free space for a second copy of the database'
 
 bash "$BUNDLE_DIR/bin/render-config.sh"
+require_image_space "$DAYFLOW_POSTGRES_IMAGE"
 for directory in "$DAYFLOW_RESTORE_DIR" "$DAYFLOW_RESTORE_DIR/18" "$DAYFLOW_RESTORE_DIR/18/docker"; do
   install -d -m 0700 -o "$PG_UID" -g "$PG_UID" "$directory"
 done

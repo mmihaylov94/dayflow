@@ -5,9 +5,9 @@
 #
 # It builds both images, installs a first release with the real scripts, and checks the network
 # boundary, the proxy in both variants, mail over STARTTLS with its failure cases, the purge,
-# releases that fail, breaking migrations with a maintenance that fails and is repaired, restarts of
-# the Docker daemon and the shutdown. Last, no log may hold a secret. staging-recovery.sh does the
-# same for backups and restores.
+# releases that fail, breaking migrations with a maintenance that fails and is repaired, migrations
+# that do not finish, restarts of the Docker daemon and the shutdown. Last, no log may hold a
+# secret. staging-recovery.sh does the same for backups and restores.
 source "$(dirname "${BASH_SOURCE[0]}")/staging-lib.sh"
 
 in_postgres_image() { docker run --rm --read-only --cap-drop ALL "$@"; }
@@ -18,7 +18,7 @@ ready() { client expect GET /health/ready 200; }
 step 'Images: build'
 build_images
 # Release 2 is the same code; 3 never starts; 4 brings a migration; 5 brings another one and never
-# starts; 6 is 5 repaired.
+# starts; 6 is 5 repaired; 7 brings a migration that fails in its SQL; 8 is 7 repaired.
 derive() { docker build --quiet --tag "dayflow-ci-backend:$1" - > /dev/null; }
 derive 2 << EOF
 FROM dayflow-ci-backend:1
@@ -48,6 +48,22 @@ derive 6 << EOF
 FROM dayflow-ci-backend:5
 LABEL org.opencontainers.image.revision=$(revision 6)
 CMD ["node", "dist/main.js"]
+EOF
+third=20990103000000_ci_third
+derive 7 << EOF
+FROM dayflow-ci-backend:6
+LABEL org.opencontainers.image.revision=$(revision 7)
+USER root
+RUN mkdir prisma/migrations/$third && printf 'BEGIN;\nCREATE TABLE ci_third (id integer NOT NULL, CONSTRAINT ci_third_pkey PRIMARY KEY (id));\nSELECT 1 / 0;\nCOMMIT;\n' > prisma/migrations/$third/migration.sql
+RUN printf '\nmodel ci_third {\n  id Int @id\n}\n' >> prisma/schema.prisma
+USER node
+EOF
+derive 8 << EOF
+FROM dayflow-ci-backend:7
+LABEL org.opencontainers.image.revision=$(revision 8)
+USER root
+RUN sed -i '/^SELECT 1/d' prisma/migrations/$third/migration.sql
+USER node
 EOF
 
 step 'Images: one backend image, unprivileged, without test tools or secrets (B2)'
@@ -84,10 +100,11 @@ step 'Programs on the host: the rule by user of README.md lets only root through
 sudo ip rule add to 169.254.169.254/32 iif lo lookup 4200 priority 100
 reaches() { sudo -u "$1" curl -s -o /dev/null --max-time 5 http://169.254.169.254/latest/meta-data/; }
 reaches nobody || fail 'an ordinary user does not reach the simulated service, so this step would prove nothing'
-sudo iptables --wait 10 --append OUTPUT --proto tcp --destination 169.254.169.254 --match owner ! --uid-owner root --jump REJECT
+sudo systemctl enable --now dayflow-metadata.service > /dev/null 2>&1 || fail 'the unit did not start'
 if reaches nobody; then fail 'an ordinary user still reaches the service'; fi
 reaches root || fail 'root no longer reaches the service'
-sudo iptables --wait 10 --delete OUTPUT --proto tcp --destination 169.254.169.254 --match owner ! --uid-owner root --jump REJECT
+sudo systemctl disable --now dayflow-metadata.service > /dev/null 2>&1 || fail 'the unit did not stop'
+reaches nobody || fail 'the rule stayed after the unit had stopped'
 sudo ip rule del to 169.254.169.254/32 iif lo lookup 4200 priority 100
 ok 'only root reaches the service'
 
@@ -104,11 +121,11 @@ host_ok preflight.sh --first-install
 
 step 'Images: only by digest from the registry'
 declare -A IMAGES=()
-for number in {1..6}; do IMAGES[$number]="$(publish "dayflow-ci-backend:$number" "$BACKEND_REPOSITORY" "$number")"; done
+for number in {1..8}; do IMAGES[$number]="$(publish "dayflow-ci-backend:$number" "$BACKEND_REPOSITORY" "$number")"; done
 # The proxy test needs one local copy; the releases must come from the registry.
 docker tag dayflow-ci-backend:1 dayflow-ci-client:1
-docker image rm --force dayflow-ci-backend:{1..6} > /dev/null
-for number in {1..6}; do
+docker image rm --force dayflow-ci-backend:{1..8} > /dev/null
+for number in {1..8}; do
   if docker image inspect "${IMAGES[$number]}" > /dev/null 2>&1; then fail "release $number is still on the host, so nothing would be pulled"; fi
 done
 host_fails 'the image must be' deploy.sh "$BACKEND_REPOSITORY:1" "$(revision 1)" --first-install
@@ -303,6 +320,44 @@ host_ok deploy.sh "${IMAGES[6]}" "$(revision 6)"
 [[ "$(recorded BACKEND_IMAGE)" == "${IMAGES[6]}" && -z "$(recorded MAINTENANCE)" ]] || fail 'the repair is not recorded'
 client synced "$work/two" kept
 host_fails 'cannot work with the current schema' deploy.sh "${IMAGES[1]}" "$(revision 1)" --maintenance
+client synced "$work/two" kept
+
+# RECOVERY.md, "A migration did not finish", as an operator does it.
+has_third() { [[ "$(db "SELECT to_regclass('public.ci_third');")" == ci_third ]]; }
+lacks_third() { grep -Eq '^ *- ci_third$' "$work/output"; }
+fail_third() {
+  host_fails 'the migration failed; the backend is stopped' deploy.sh "${IMAGES[7]}" "$(revision 7)" --maintenance
+  if has_third; then fail 'a part of the failed migration stayed'; fi
+  expect_no_backend 'after the failed migration'
+}
+step 'Release 7 fails in the SQL of its migration: the way out, back to the recorded release (B19)'
+echo "breaking $third" | sudo tee -a "$bundle/schema-compat.txt" > /dev/null
+fail_third
+host_fails "$third did not finish" deploy.sh "${IMAGES[6]}" "$(revision 6)"
+host_ok migration.sh "${IMAGES[7]}"
+grep -Fq '[+] Added tables' "$work/output" && lacks_third || fail 'the comparison does not show the missing table'
+host_ok migration.sh "${IMAGES[7]}" --rolled-back "$third"
+host_ok deploy.sh "${IMAGES[6]}" "$(revision 6)"
+[[ -z "$(recorded MAINTENANCE)" ]] || fail 'the maintenance is still open'
+client synced "$work/two" kept
+
+step 'Release 7 fails once more: the way out, forward with release 8 as from GitHub (B19)'
+fail_third
+host_ok migration.sh "${IMAGES[7]}" --rolled-back "$third"
+host_ok deploy.sh "${IMAGES[8]}" "$(revision 8)"
+has_third || fail 'the corrected migration was not applied'
+[[ "$(recorded BACKEND_IMAGE)" == "${IMAGES[8]}" && -z "$(recorded MAINTENANCE)" ]] || fail 'the repair is not recorded'
+client synced "$work/two" kept
+
+step 'A migration that was applied, but whose end was not recorded: the other answer (B19)'
+# What a crash between the COMMIT of the migration and the note of Prisma leaves.
+db "UPDATE _prisma_migrations SET finished_at = NULL WHERE migration_name = '$third' AND rolled_back_at IS NULL;"
+host_fails "$third did not finish" deploy.sh "${IMAGES[8]}" "$(revision 8)"
+ready
+host_ok migration.sh "${IMAGES[8]}"
+if lacks_third; then fail 'the comparison misses a table that is there'; fi
+host_ok migration.sh "${IMAGES[8]}" --applied "$third"
+host_ok deploy.sh "${IMAGES[8]}" "$(revision 8)"
 client synced "$work/two" kept
 
 # ------------------------------------------------------------------------------------------------

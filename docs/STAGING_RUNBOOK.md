@@ -169,14 +169,16 @@ sudo ss -ltn 'sport = :3180'
 Windows Command Prompt:
 
 ```bat
-aws ec2 describe-instances --instance-ids %INSTANCE_ID% --query "Reservations[].Instances[].{Type:InstanceType,Arch:Architecture,Zone:Placement.AvailabilityZone,Role:IamInstanceProfile.Arn,Tokens:MetadataOptions.HttpTokens,Hops:MetadataOptions.HttpPutResponseHopLimit,Groups:SecurityGroups[].GroupId,Address:PublicIpAddress}"
+aws ec2 describe-instances --instance-ids %INSTANCE_ID% --query "Reservations[].Instances[].{Type:InstanceType,Arch:Architecture,Zone:Placement.AvailabilityZone,Role:IamInstanceProfile.Arn,Tokens:MetadataOptions.HttpTokens,Hops:MetadataOptions.HttpPutResponseHopLimit,Ipv6:MetadataOptions.HttpProtocolIpv6,Groups:SecurityGroups[].GroupId,Address:PublicIpAddress}"
 aws ec2 describe-addresses --filters "Name=instance-id,Values=%INSTANCE_ID%"
 aws ec2 describe-security-groups --group-ids <security-group-id> --query "SecurityGroups[].IpPermissions"
 ```
 
 - **Expect:** an Elastic IP address, so the address survives a stop; ports 443 and 80 open; SSH only
   from addresses that you know. Ports 5432 and 3180 must not be open.
-- Write down `Tokens`, `Hops` and `Role`. You need them to go back in step B7.
+- **Expect** `Ipv6` to be `disabled`, the default. `enabled` opens the metadata service at a second address, which the rule
+  of A5 and the tests of Dayflow do not cover. B7 turns it off; ask in A5 whether something needs it.
+- Write down `Tokens`, `Hops`, `Ipv6` and `Role`. You need them to go back in step B7.
 
 ### A5. Who uses the metadata service
 
@@ -213,8 +215,7 @@ sudo docker ps -q | xargs -r sudo docker inspect --format '{{.Name}} network={{.
   - you trust each of them with everything that Dayflow stores; or
   - only root may use the service. The rule, its limits and what it can break are in the
     [README](../infrastructure/staging/README.md#adaptation-points), point 4. CI rehearses the rule, not your server.
-    Check it afterwards: `sudo -u nobody curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://169.254.169.254/latest/meta-data/`
-    prints `000`, and with `sudo` alone `401`. Repeat this check after a reboot; or
+    You install and check it in [step B9](#b9-give-the-server-its-permissions), after B7; or
   - Dayflow gets a server of its own.
 
 ### A6. A way back for the server itself
@@ -372,7 +373,12 @@ Windows Command Prompt:
 
 - Paste it, then delete the empty line that follows it. Windows can keep and synchronize a clipboard
   history (*Settings → System → Clipboard*): turn both off before, or clear it afterwards.
-- `registration-emails`: you and the test addresses for stages C and D, separated by commas, no spaces.
+- `registration-emails`: separated by commas, no spaces. Each account is new only once, so plan them now:
+  - your own address. Use it for nothing before [step F6](#f6-your-account-and-whose-data-it-is);
+  - at least three test addresses for stages C and D. One is a Google account (C5); one is used for nothing before
+    [step D6](#d6-a-copy-of-your-real-data);
+  - one more **Google** account for [step E6](#e6-the-new-apk-on-an-emulator), used for nothing before. Each repetition of
+    E6 needs another one. To add an address later, store the longer list, then run `stack.sh apply-config`.
 - **Write `backup-cipher-pass` down and keep it away from AWS**, for example in your password manager and
   on paper. Without it no backup can ever be read.
 
@@ -462,14 +468,14 @@ after A5 was clear. It must happen **before** B9.
 Windows Command Prompt:
 
 ```bat
-aws ec2 modify-instance-metadata-options --instance-id %INSTANCE_ID% --http-tokens required --http-put-response-hop-limit 1
+aws ec2 modify-instance-metadata-options --instance-id %INSTANCE_ID% --http-tokens required --http-put-response-hop-limit 1 --http-protocol-ipv6 disabled
 ```
 
 Then open each of your other applications and use it for a moment.
 
 - **Expect:** they work as before.
-- **Go back:** the same command with the two values from your notes (`optional` or `required`, and the
-  old number). Then stop: without this protection, Dayflow must not be deployed.
+- **Go back:** the same command with the three values from your notes (`optional` or `required`, the
+  old number, `enabled` or `disabled`). Then stop: without this protection, Dayflow must not be deployed.
 
 ### B8. Tools on the host
 
@@ -487,7 +493,30 @@ Repeat A1 afterwards.
 **[ACCESS]** From here the server can read Dayflow's parameters. So can everything that runs as root on it, and
 every program that you accepted in A5.
 
-- **Stop** if A5 has no written decision yet.
+- **Stop** if A5 has no written decision yet, or if B7 is not done.
+
+**Only if you decided in A5 that only root may use the service:** install the rule now, before the server gets its
+permissions. **[HOST]** It cuts off every program that uses the server's role without being root. Windows Command Prompt:
+
+```bat
+git show %REVISION%:infrastructure/staging/systemd/dayflow-metadata.service > "%TEMP%\dayflow-metadata.service"
+scp "%TEMP%\dayflow-metadata.service" %SSH_HOST%:dayflow-metadata.service
+```
+
+Linux server. The first two commands make the rule permanent, the last two are **the check of the rule**:
+
+```bash
+sudo install -m 0644 ~/dayflow-metadata.service /etc/systemd/system/dayflow-metadata.service
+sudo systemctl daemon-reload && sudo systemctl enable --now dayflow-metadata.service
+sudo -u nobody curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://169.254.169.254/latest/meta-data/
+sudo curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://169.254.169.254/latest/meta-data/
+```
+
+- **Expect:** `000`, then `401`. `200` for root means that B7 is not done.
+- **Stop** at any other answer, and do not attach the policy below.
+- **Repeat the check** after every reboot and [every month](#every-month): another firewall program can remove the rule. If it
+  prints something else than `000`, detach the policy (below) until the rule holds again.
+- **Go back:** `sudo systemctl disable --now dayflow-metadata.service`, after detaching the policy.
 
 `Role` from A4 ends with the name of the *instance profile*. Windows Command Prompt:
 
@@ -873,7 +902,7 @@ Repeat the `curl.exe -I` commands of A2 and use each of your applications.
 - **Expect:** the same answers as before Dayflow. **Stop** and go to [stage G](#stage-g-rollback) otherwise.
 
 A reboot of the whole server is a stronger test. It interrupts all your applications: only with a separate
-go-ahead.
+go-ahead. With the rule of B9, repeat [its check](#b9-give-the-server-its-permissions) after every reboot.
 
 **Record for stage C:** the revision, the digest, the time of the first backup, each table row with its
 result, and the two alert mails.
@@ -978,7 +1007,7 @@ Turn off flight mode on both emulators and sign in with the same account.
 - **Expect:** the app asks nothing about its data. Both load everything from the account, with no doubled
   entries, and the task that you changed offline arrives.
 - Then restore one of the two exports on one emulator, signed in, as the last step of a real recovery.
-  **Expect:** the other one follows.
+  **Expect:** the other one follows. In a real recovery only a file without the damage may be used.
 - If a step fails, correct the cause and run the **same** command again. Do not start the old directory.
 
 ### D5. Going back to an earlier version
@@ -1136,7 +1165,7 @@ only test of the activated app before your phone: the update, the refused way ba
 sync and the last resort. It uses invented data and needs the copy of the installed app from [step F1](#f1-a-fresh-export-away-from-the-phone):
 do F1 first, it changes nothing on the phone.
 
-- **Stop** at any difference. Correct the app, build a new APK and repeat E5 and E6.
+- **Stop** at any difference. Correct the app, build a new APK and repeat E5 and E6, with another Google account ([B5](#b5-secrets)).
 
 **Record for stage E:** the decision, the pull request, the commit, the APK's SHA-256, the certificate's
 SHA-256, and the date and result of run 2.
@@ -1164,7 +1193,8 @@ never mixed up with it. Use the same Command Prompt as in E5, with `adb` on the 
 
 On the phone: *Profile → Backup and restore → Export backup*, into *Download*. Then copy the file, and the installed
 app itself, to the computer. The copy of the app is needed in E6, F2 and F3, and for the last way back in stage G.
-If you did this for E6 already and changed anything on the phone since, export again now, and once more right before F4.
+**Do not change the planner between this step and F4.** If you did, also since E6, repeat F1 and F2: only a tested file
+with counts that still fit is worth something.
 
 Windows Command Prompt:
 
@@ -1233,6 +1263,7 @@ With the copy of the installed app from F1. Windows Command Prompt:
 
 - **Stop** if [step E6](#e6-the-new-apk-on-an-emulator) or [step F2](#f2-prove-that-the-export-can-be-restored) has not passed with exactly
   this APK, or if F3 showed two different certificates.
+- **Stop** if you changed the planner after the export of F1. Repeat F1 and F2.
 
 Go-ahead. Close Dayflow on the phone, **turn on flight mode** and connect the cable: `adb` keeps working. Do not open the
 app yet. Check that the serial is the one of the phone, then:
@@ -1359,17 +1390,21 @@ sudo bash /opt/dayflow/staging/bin/rollback.sh
 - If it says that *a maintenance did not finish*, only PostgreSQL runs, also after a reboot. That is on purpose: the old
   version cannot work with the new schema. Release a corrected version, or restore
   ([README](../infrastructure/staging/README.md#releases)).
+- If it says that *the migration failed* or that a migration *did not finish*, no release works until you have answered what
+  happened to it: [A migration did not finish](../infrastructure/staging/RECOVERY.md#a-migration-did-not-finish).
 
 ### G2. The server's data
 
 For: data that is wrong or gone **on the server**. A backend that does not start is not a reason.
 Follow [RECOVERY](../infrastructure/staging/RECOVERY.md#before-you-decide) from the beginning. In short:
 
-1. Turn on flight mode on every device and export there. No device goes online before its export is saved.
+1. Turn on flight mode on every device and export there. No device goes online before its export is saved. Look which
+   exports hold the damage.
 2. Restore a copy, compare, and only then decide about promoting.
 3. After `stack.sh open`, sign in again on each device. It takes the server's older data without asking, and keeps only
    changes that were never sent.
-4. On one device, signed in, restore the fullest export. Otherwise everything after the restore point is missing.
+4. On one device, signed in, restore the fullest export **that does not hold the damage**. If every export holds it, restore
+   none. Then enter by hand what is missing since the restore point.
 
 You rehearsed this in D4.
 
@@ -1414,9 +1449,14 @@ For when you want your server back as it was. Export on every device first. **[H
 ```bash
 sudo systemctl disable --now dayflow-check.timer dayflow-purge.timer dayflow-backup-full.timer dayflow-backup-diff.timer dayflow-backup-check.timer dayflow-backup-verify.timer
 sudo systemctl disable --now dayflow-staging.service
+sudo docker rm dayflow-staging-backend-1 dayflow-staging-postgres-1
 ```
 
-Then the proxy file (G4), the DNS record, and the stacks `dayflow-staging-uptime` and `dayflow-staging-monitoring`.
+The last command matters: Docker can start a stopped container again when it starts itself. The database is in its own
+directory and stays. If it says that a container does not exist, that one is gone already.
+
+If you installed the rule of B9, detach the policy first, then remove the rule. Then the proxy file (G4), the DNS record,
+and the stacks `dayflow-staging-uptime` and `dayflow-staging-monitoring`.
 Nothing of this deletes data. The volume, the bucket and the images stay and still cost money. Deleting them
 is final and a decision for another day, after a verified export.
 
@@ -1450,6 +1490,8 @@ A release that says it needs `--maintenance` interrupts the service. Follow the 
 - Look at the alarms, the free space, the certificate's end date and the AWS bill. Remove old images
   ([README](../infrastructure/staging/README.md#releases)).
 - Install the system's security updates, at a quiet time.
+- If only root may use the metadata service: repeat [the check of the rule](#b9-give-the-server-its-permissions), after the updates and
+  their reboot.
 
 ## Remaining risks
 

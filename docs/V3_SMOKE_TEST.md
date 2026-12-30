@@ -12,7 +12,7 @@ found there cannot reach the server or another device. So finish each part befor
 ## Rules
 
 - **Have the export of [step F1](STAGING_RUNBOOK.md#f1-a-fresh-export-away-from-the-phone)** on your computer, and the
-  counts of step F2 on paper.
+  counts of step F2 on paper. Both are worth something only if you did not change the planner since.
 - **Change only test items.** Begin their names with `TEST`. The check tells you when to delete them.
 - **Never do these here:** uninstall, clear the app's data, log out, delete the account, restore a backup.
   [They are checked elsewhere](#not-on-your-phone).

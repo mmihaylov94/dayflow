@@ -151,12 +151,23 @@ archive_now() {
   die 'the WAL archive does not accept new segments (RECOVERY.md, backup failures)'
 }
 
-applied_migrations() {
+# migrations_where <condition>: names in Prisma's table, without attempts that were answered as rolled back.
+migrations_where() {
   local exists
   exists="$(sql <<< "SELECT to_regclass('public._prisma_migrations') IS NOT NULL;")" || return 1
   if [[ "$exists" == t ]]; then
-    sql <<< 'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;' | sort
+    sql <<< "SELECT migration_name FROM _prisma_migrations WHERE $1 AND rolled_back_at IS NULL;" | sort
   fi
+}
+applied_migrations() { migrations_where 'finished_at IS NOT NULL'; }
+unfinished_migration() { migrations_where 'finished_at IS NULL'; }
+
+# After a migration that failed or was interrupted Prisma refuses every later one (P3009), until the
+# operator has said what happened to it.
+require_finished_migrations() {
+  local open
+  open="$(unfinished_migration)" || die 'the applied migrations could not be read'
+  [[ -z "$open" ]] || die "the migration $open did not finish; bin/migration.sh is the way out (RECOVERY.md, a migration did not finish)"
 }
 
 image_migrations() {
@@ -203,11 +214,23 @@ require_applied_password() {
     || die 'the stored database password is not applied, or PostgreSQL does not run; run stack.sh apply-config first'
 }
 
+# require_image_space [<image>]: before a pull; nothing is checked for an image that is here already.
+# Images are on Docker's disk, which the other applications use too. Starting value: 3 GiB free. Old
+# images go by hand (README.md, releases).
+require_image_space() {
+  local images free
+  if (($# > 0)) && bounded 30 docker image inspect "$1" > /dev/null 2>&1; then return 0; fi
+  images="$(bounded 30 docker info --format '{{.DockerRootDir}}' < /dev/null)" || die 'the Docker daemon does not answer'
+  free="$(df -Pk "$images" | awk 'NR == 2 { print $4 }')"
+  ((free >= 3145728)) || die "the disk of Docker's images has less than 3 GiB free; remove old Dayflow images (README.md, releases)"
+}
+
 require_image() {
   [[ "$1" =~ ^[a-z0-9.:/_-]+@sha256:[0-9a-f]{64}$ && "${1%@*}" == "$DAYFLOW_BACKEND_REPOSITORY" ]] \
     || die 'the image must be DAYFLOW_BACKEND_REPOSITORY@sha256:<digest>'
   [[ "$2" =~ ^[0-9a-f]{40}$ ]] || die 'the revision must be a full commit ID'
   if ! bounded 30 docker image inspect "$1" > /dev/null 2>&1; then
+    require_image_space
     local registry="${1%%/*}"
     if [[ "$registry" == *.dkr.ecr.*.amazonaws.com ]]; then
       bounded 60 aws ecr get-login-password --region "$DAYFLOW_REGION" < /dev/null \

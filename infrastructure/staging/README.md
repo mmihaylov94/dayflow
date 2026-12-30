@@ -63,10 +63,12 @@ Decide these from the audit of the existing host, before anything is changed the
    message then names the two results.
    **It does not test the host itself.** A program that does not run as root, and a container with
    `network_mode: host`, still reach the service. Either trust each of them with everything that Dayflow
-   stores, or let only root through ([rule by AWS](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-metadata-limiting-access.html)):
-   `iptables --append OUTPUT --proto tcp --destination 169.254.169.254 --match owner ! --uid-owner root
-   --jump REJECT`. It cuts off every other program that uses the role without being root, does not stop
-   a host-network container that runs as root, and is lost at a reboot like the rule above.
+   stores, or let only root through ([rule by AWS](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-metadata-limiting-access.html)).
+   `systemd/dayflow-metadata.service` sets that rule at every start, once it is enabled (runbook, step B9). It cuts off
+   every other program that uses the role without being root, and does not stop a host-network
+   container that runs as root. It covers only IPv4: the IPv6 endpoint must stay
+   [disabled](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-IMDS-existing-instances.html), its default. Another firewall
+   program may remove the rule, so check it after each reboot and every month.
 5. **Memory.** The containers may use up to 768 MB each. Check that the host has it to spare.
 
 ## First installation
@@ -115,9 +117,13 @@ Every step needs the owner's approval at the time. Nothing below has been run. T
   `backup.sh diff`, then run `deploy.sh … --maintenance` on the host. The backend goes before the
   migration, and the old version does not return after a failure. `release.env` records the open
   maintenance first, so also a reboot, `stack.sh` and a failed later release start only PostgreSQL, the
-  purge waits and `rollback.sh` refuses. To end it, deploy a corrected version, also from GitHub. If
-  the migration itself was never applied, the old version is accepted again: deploy its image and
-  revision from `release.env`. Otherwise restore ([RECOVERY.md](RECOVERY.md)).
+  purge waits and `rollback.sh` refuses. To end it, deploy a corrected version, also from GitHub and
+  without `--maintenance`. If the migration was never applied, the old version is accepted again:
+  deploy its image and revision from `release.env`. Otherwise restore ([RECOVERY.md](RECOVERY.md)).
+- **A migration that failed or was interrupted** stops every later release until you have said what
+  happened to it: [A migration did not finish](RECOVERY.md#a-migration-did-not-finish).
+- **Write every migration as one transaction**: `BEGIN;` first, `COMMIT;` last. Prisma sends the statements
+  one by one, so without it a failure leaves a part of them. `infra:staging:validate` checks it.
 - **Old images** stay on the disk. Look at them now and then, and remove all but the two of `release.env`
   one by one. Never use `docker system prune` here, because it also takes from the other applications:
 
@@ -151,7 +157,7 @@ Route 53 check does not validate the certificate, so monitor its renewal where i
 | Structure, inventory, classification, exact log filters, no live value in the files | `infra:staging:validate` |
 | Order and failure paths of the scripts | The same command, with fake Docker and AWS commands |
 | Reopening after a restore | Backend integration tests on PostgreSQL |
-| Images, networks, both proxies, mail over STARTTLS, releases, a failed maintenance and its repair, purge, restart | CI job *Staging stack rehearsal*, on a simulated host |
-| Backups, restore to a moment and to the newest state, promotion, a restart while closed, backup failure | CI job *Staging recovery rehearsal*, against a local S3 service |
+| Images, networks, both proxies, mail over STARTTLS, releases, a failed maintenance and its repair, a migration that did not finish, purge, restart | CI job *Staging stack rehearsal*, on a simulated host |
+| Backups, restore to a moment and to the newest state, promotion, a restart while closed, a failed maintenance left by a restore, backup failure | CI job *Staging recovery rehearsal*, against a local S3 service |
 | The deployment workflow stops without its protections | `ci-lint`, with fake commands. It never ran against AWS |
 | Real mail, AWS permissions, certificate, phone, alerts | Not yet: only the live system can show them |

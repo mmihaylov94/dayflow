@@ -74,6 +74,9 @@ describe('static checks', () => {
     ['a secret-shaped value', 'config/backend.env.template', '@AUTH_SECRET@', secret, /secret-shaped value/],
     ['an unclassified migration (B19)', 'schema-compat.txt', 'compatible 20261220010000_planner\n', '', /classify the migration 20261220010000_planner/],
     ['a line for no migration', 'schema-compat.txt', 'compatible 20261220010000_planner', 'compatible 20261220010000_planner\ncompatible 20300101000000_x', /20300101000000_x does not exist/],
+    ['a migration without a transaction', 'apps/backend/prisma/migrations/20261220120000_sync_push/migration.sql', '\nBEGIN;\n', '\n', /20261220120000_sync_push: BEGIN; must open/],
+    ['a statement after the transaction', 'apps/backend/prisma/migrations/20261220120000_sync_push/migration.sql', /$/, 'SELECT 1;\n', /20261220120000_sync_push: BEGIN; must open/],
+    ['two transactions', 'apps/backend/prisma/migrations/20261220120000_sync_push/migration.sql', /\nCOMMIT;/, '\nCOMMIT;\nBEGIN;\nCOMMIT;', /20261220120000_sync_push: BEGIN; must open/],
     ['an unknown class', 'schema-compat.txt', 'compatible 20261220010000_planner', 'fine 20261220010000_planner', /is not "<compatible/],
     ['a small push limit', 'proxy/nginx.conf.example', 'client_max_body_size 17m', 'client_max_body_size 8m', /sync\/push must accept/],
     ['a short commit timeout', 'proxy/nginx.conf.example', '330s', '100s', /wait longer than a commit/],
@@ -218,6 +221,7 @@ case "$input" in
   *pg_switch_wal*) echo 000000010000000000000005 ;;
   *"left(last_archived_wal"*) echo t ;;
   *to_regclass*) echo t ;;
+  *"finished_at IS NULL"*) cat "$FAKE/unfinished" ;;
   *"SELECT migration_name"*) cat "$FAKE/applied" ;;
   *pg_ls_archive_statusdir*) cat "$FAKE/archive" ;;
   *pg_ls_waldir*) echo 33554432 ;;
@@ -285,7 +289,7 @@ class Host {
     }
     const migrations = `${INPUTS.migrations.join('\n')}\n`;
     const answers: Record<string, string> = {
-      labels: `${NEW_REVISION} 1\n`, applied: migrations, known: migrations, archive: '1\n', metadata: 'token silent\ndata 401\n', listening: 'LISTEN\n', members: '', log: '', fail: '', kill: '', meanwhile: '', 'docker-free': '9999999\n',
+      labels: `${NEW_REVISION} 1\n`, applied: migrations, unfinished: '', known: migrations, archive: '1\n', metadata: 'token silent\ndata 401\n', listening: 'LISTEN\n', members: '', log: '', fail: '', kill: '', meanwhile: '', 'docker-free': '9999999\n',
       info: info(backup('full', NOW - 20 * DAY), backup('full', NOW - 6 * DAY), backup('diff', NOW - 3600)),
       verify: 'stanza: dayflow\nstatus: ok\n',
     };
@@ -632,6 +636,66 @@ describe('deploy.sh and rollback.sh', PARALLEL, () => {
     step(h.log(), BACKEND_UP);
   });
 
+  test('a migration that did not finish stops every release before anything changes (B19)', async () => {
+    const h = host();
+    h.write('fake/unfinished', '20261219180000_google_deletion\n');
+    for (const mode of [[], ['--maintenance']]) await h.fails(/20261219180000_google_deletion did not finish; bin\/migration\.sh/, 'deploy.sh', NEW, NEW_REVISION, ...mode);
+    never(h.log(), /pg_create_restore_point|-T migrate|--stop|up -d/);
+    assert.doesNotMatch(h.read('state/release.env'), /MAINTENANCE/);
+  });
+
+  test('migration.sh shows the unfinished migration and passes on only the answer of the operator', async () => {
+    const h = host();
+    const open = '20261219180000_google_deletion';
+    await h.fails(/every migration is finished/, 'migration.sh', NEW);
+    h.write('fake/unfinished', `${open}\n`);
+    assert.match(await h.passes('migration.sh', NEW), new RegExp(`unfinished: ${open}`));
+    inOrder(h.log(), new RegExp(`cat prisma/migrations/${open}/migration\\.sql`), /-T migrate .* migrate diff --from-config-datasource --to-schema prisma\/schema\.prisma \[b+\]/);
+    never(h.log(), /migrate resolve/);
+    await h.fails(/the unfinished migration is/, 'migration.sh', NEW, '--applied', '20261220010000_planner');
+    await h.fails(/usage/, 'migration.sh', NEW, '--applied');
+    await h.fails(/usage/, 'migration.sh', `other.invalid/x${digest('b')}`);
+    never(h.log(), /migrate resolve/);
+    for (const answer of ['--rolled-back', '--applied']) {
+      await h.passes('migration.sh', NEW, answer, open);
+      step(h.log(), new RegExp(`-T migrate .* migrate resolve ${answer} ${open} \\[b+\\]`));
+    }
+    never(h.log(), /--stop|up -d/);
+  });
+
+  test('a breaking migration that never happened: the recorded or a corrected version ends the maintenance, without --maintenance (B19)', async () => {
+    for (const recorded of [true, false]) {
+      const h = host();
+      const without = h.read('fake/known').replace('20261219180000_google_deletion\n', '');
+      h.write('fake/applied', without);
+      h.write('fake/fail', '-T migrate\n');
+      await h.fails(new RegExp(`the migration failed; the backend is stopped; next: migration\\.sh '${NEW}'`), 'deploy.sh', NEW, NEW_REVISION, '--maintenance');
+      h.write('fake/fail', '');
+      if (recorded) {
+        h.write('fake/known', without);
+        h.write('fake/labels', `${OLD_REVISION} 1\n`);
+      }
+      await h.passes('deploy.sh', ...(recorded ? [OLD, OLD_REVISION] : [NEW, NEW_REVISION]));
+      step(h.log(), recorded ? OLD_UP : NEW_UP);
+      assert.match(h.read('state/release.env'), /^DAYFLOW_MAINTENANCE=$/m);
+    }
+  });
+
+  test('every script that pulls an image checks the space first', async () => {
+    const h = host();
+    h.write('fake/docker-free', '3145727\n');
+    h.write('fake/fail', 'image inspect registry\n');
+    h.write('state/release.env', h.read('state/release.env').replace('PREVIOUS_IMAGE=', `PREVIOUS_IMAGE=${NEW}`).replace('PREVIOUS_REVISION=', `PREVIOUS_REVISION=${NEW_REVISION}`));
+    for (const [script, ...args] of [['deploy.sh', NEW, NEW_REVISION], ['rollback.sh'], ['stack.sh', 'apply-config'], ['restore.sh', 'case-1', '--latest']] as [string, ...string[]][]) {
+      await h.fails(/less than 3 GiB free/, script, ...args);
+    }
+    never(h.log(), /docker pull|up -d|run --rm -T/);
+
+    // A start after a boot needs no space when the image is there.
+    h.write('fake/fail', '');
+    await h.passes('stack.sh', 'start');
+  });
+
   test('a stored but unapplied database password stops a release and a rollback before anything changes', async () => {
     const h = host();
     h.write('fake/fail', 'cmp -s\n');
@@ -759,7 +823,7 @@ describe('restore, promotion and purge', PARALLEL, () => {
     assert.ok(h.has('state/closed'));
     h.write('fake/fail', '');
     await h.passes('stack.sh', 'open');
-    inOrder(h.log(), OLD_UP, /systemctl start dayflow-backup-full\.timer/);
+    inOrder(h.log(), OLD_UP, /systemctl start dayflow-backup-full\.timer/, /--type=diff backup/);
     assert.ok(!h.has('state/closed'));
     assert.match(await h.passes('purge.sh'), /held after a restore/);
     never(h.log(), /-T purge|PurgeSuccess/);
@@ -768,6 +832,20 @@ describe('restore, promotion and purge', PARALLEL, () => {
     await h.passes('purge.sh', '--confirm-pending', '2');
     await h.passes('purge.sh');
     inOrder(h.log(), /-T purge/, /PurgeSuccess/);
+  });
+
+  test('a promotion stops, closed, when the copy holds a migration that did not finish', async () => {
+    const h = host();
+    mkdirSync(path.join(h.root, 'data', 'pg-case-1', '18', 'docker'), { recursive: true });
+    h.write('data/pg-case-1/18/docker/PG_VERSION', '18\n');
+    h.write('state/release.env', `${h.read('state/release.env')}DAYFLOW_MAINTENANCE=${NEW_REVISION}\n`);
+    h.write('fake/unfinished', '20261219180000_google_deletion\n');
+    await h.fails(/did not finish; bin\/migration\.sh/, 'promote-restore.sh', 'case-1', '--devices-exported');
+    never(h.log(), /-T migrate|reopen_restore/);
+    assert.match(h.read('state/release.env'), new RegExp(`^DAYFLOW_MAINTENANCE=${NEW_REVISION}$`, 'm'));
+    assert.ok(h.has('state/closed'));
+    h.write('fake/unfinished', '');
+    await h.passes('promote-restore.sh', 'case-1', '--devices-exported');
   });
 
   test('a promotion ends an unfinished maintenance only when the recorded version fits the copy', async () => {

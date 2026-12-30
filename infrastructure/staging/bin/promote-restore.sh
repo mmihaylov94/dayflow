@@ -49,6 +49,9 @@ archive_now
 compose exec -T postgres bash -c '! compgen -G "$PGDATA/pg_wal/archive_status/*.history.ready" > /dev/null' < /dev/null \
   || die 'the timeline history was not archived'
 
+# The restored moment may lie between a failed migration and its answer. Only an answered one shows
+# what the schema is.
+require_finished_migrations
 # The restored database may be older than a maintenance that did not finish. The recorded version
 # then fits again; otherwise stack.sh open leaves the backend off until a newer one is deployed.
 if [[ -n "$DAYFLOW_MAINTENANCE" ]]; then

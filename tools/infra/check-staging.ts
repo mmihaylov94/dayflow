@@ -12,7 +12,7 @@
 //      variable has a source, no placeholder is a valid value, mail uses 587 with STARTTLS;
 //    - public repository (B18): no key, secret-shaped value, account ID, mail address, public IP
 //      address or foreign host name in any staging file, the deployment or the CI rehearsal;
-//    - migrations: each one is classified in schema-compat.txt (B19);
+//    - migrations: each one is classified in schema-compat.txt (B19) and is one transaction;
 //    - proxy limits not below the backend limits; IAM without wildcards outside a short list;
 //    - monitoring: exact log filters for messages the source really logs, every alarm has a source
 //      and reports, no published value is unwatched;
@@ -77,6 +77,7 @@ export function readInputs(root: string): Inputs {
   const migrations = readdirSync(path.join(root, ...MIGRATIONS.split('/')), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
+  for (const name of migrations) files[`${MIGRATIONS}/${name}/migration.sql`] = read(`${MIGRATIONS}/${name}/migration.sql`).replaceAll('\r\n', '\n');
   return { files, migrations };
 }
 
@@ -397,7 +398,7 @@ function checkConfiguration(files: Record<string, string>): string[] {
 
 const HOSTS = [
   /^dayflow-api\.mihaylov\.io$/, /^smtp\.gmail\.com$/, /(?:^|\.)amazonaws\.com$/, /^apps\.googleusercontent\.com$/, /^token\.actions\.githubusercontent\.com$/,
-  /^(?:apt-archive|www)\.postgresql\.org$/, /^docs\.aws\.amazon\.com$/, /^github\.com$/, /^pgbackrest\.org$/, /^hub\.docker\.com$/, /^myaccount\.google\.com$/,
+  /^(?:apt-archive|www)\.postgresql\.org$/, /^docs\.aws\.amazon\.com$/, /^github\.com$/, /^pgbackrest\.org$/, /^www\.prisma\.io$/, /^hub\.docker\.com$/, /^myaccount\.google\.com$/,
 ];
 const PRIVATE_ADDRESS = /^(?:0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)/;
 
@@ -428,6 +429,17 @@ function checkPublic(files: Record<string, string>): string[] {
 
 // ---- Migrations, proxy --------------------------------------------------------------------------
 
+/**
+ * Prisma sends the statements one by one. Only a transaction of its own makes a migration "all or
+ * nothing", and RECOVERY.md builds on that. The first migration has none and needs none: of its two
+ * statements the first, CREATE SCHEMA IF NOT EXISTS, changes nothing.
+ */
+const FIRST_MIGRATION = '20261217000000_init';
+function isOneTransaction(sql: string): boolean {
+  const code = sql.replace(/^\s*--.*$/gm, '').trim();
+  return /^BEGIN;/.test(code) && /\nCOMMIT;$/.test(code) && (code.match(/^\s*(?:BEGIN|START TRANSACTION|COMMIT|ROLLBACK)\b[^;]*;/gim) ?? []).length === 2;
+}
+
 function checkMigrations({ files, migrations }: Inputs): string[] {
   const errors: string[] = [];
   const classified = new Map<string, number>();
@@ -437,6 +449,12 @@ function checkMigrations({ files, migrations }: Inputs): string[] {
     else classified.set(name, (classified.get(name) ?? 0) + 1);
   }
   for (const name of migrations) if (classified.get(name) !== 1) errors.push(`schema-compat.txt: classify the migration ${name} exactly once (B19)`);
+  for (const name of migrations) {
+    const sql = files[`${MIGRATIONS}/${name}/migration.sql`];
+    if (sql !== undefined && name !== FIRST_MIGRATION && !isOneTransaction(sql)) {
+      errors.push(`${name}: BEGIN; must open the migration and COMMIT; must end it, or a failure leaves half of it (RECOVERY.md, a migration did not finish)`);
+    }
+  }
   for (const name of classified.keys()) if (!migrations.includes(name)) errors.push(`schema-compat.txt: the migration ${name} does not exist`);
   return errors;
 }
@@ -559,13 +577,16 @@ function checkAws(files: Record<string, string>): string[] {
 const DESTRUCTIVE =
   /\bdown\b[^\n]*(?:\s-v\b|--volumes)|\bvolume (?:rm|prune)\b|\bsystem prune\b|\brm\s+(?:-[a-zA-Z]*[rR]|--recursive)|\bfind\b[^\n]*-delete|\bDROP (?:DATABASE|SCHEMA|TABLE)\b|\bstanza-delete\b|\bmkfs/;
 
+/** The only unit without a script: it must work before the bundle and its settings are on the host. */
+const FIREWALL_UNIT = 'systemd/dayflow-metadata.service';
+
 function checkScripts(files: Record<string, string>): string[] {
   const errors: string[] = [];
   for (const [path_, text] of Object.entries(files)) {
     if (!path_.startsWith(`${STAGING}/`)) continue;
     const file = path_.slice(STAGING.length + 1);
     if (text.includes('\r')) errors.push(`${file}: must have LF line endings`);
-    if (file.startsWith('systemd/')) {
+    if (file.startsWith('systemd/') && file !== FIREWALL_UNIT) {
       for (const [, script] of text.matchAll(/^Exec\w+=(?:\/usr\/bin\/bash \/opt\/dayflow\/staging\/)?(\S+)/gm)) {
         if (files[`${STAGING}/${script}`] === undefined) errors.push(`${file}: ${script} is not a script of this bundle`);
       }

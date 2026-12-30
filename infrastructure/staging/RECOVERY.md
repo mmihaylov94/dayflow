@@ -30,7 +30,8 @@ A restore undoes everything after its target, also what a user did on purpose:
 2. **Take every device offline, then export on it.** Turn on flight mode, open *Profile → Backup and
    restore* and choose *Export backup*. **Keep each device offline until its export is saved.** What the
    server loses exists only on the devices, and a device replaces its data by the server's at its
-   first synchronization after the restore. Find out which file is the fullest.
+   first synchronization after the restore. Find out which file is the fullest, and **whether it
+   holds the damage**: a device that synchronized doubled or wrong data has it in its export too.
 3. Choose the target. Before each migration `deploy.sh` prints a restore point `deploy-<revision>-<time>`
    with the time for `--time`. Later you find it in the journal (`journalctl -t dayflow-deploy`, only for
    releases from GitHub). The name holds the same time: `…-20261230T101500Z` is
@@ -89,15 +90,57 @@ Then the devices:
 1. Turn off flight mode and sign in again with the same account. **The app asks nothing about the
    data:** it loads the server's state and replaces its own with it. Only changes that were never sent
    stay; they are sent, or appear under *Sync conflicts* ([reset](../../docs/SYNC_PROTOCOL.md#12-bootstrap-and-full-resynchronization)).
-2. On **one** device of each account, signed in, restore the fullest export (*Profile → Backup and restore*).
-   It replaces the data of the whole account, and the other devices follow. Without this step
-   everything synchronized after the restore point is missing. If the restore point is only
-   minutes old and nothing is missing, leave it out.
-3. What exists only in another device's file must be entered again by hand.
+2. On **one** device of each account, signed in, restore the fullest export **that does not hold the
+   damage** (*Profile → Backup and restore*). It replaces the data of the whole account, and the other
+   devices follow. **If every export holds the damage, restore none:** the damage would come back.
+   Leave it out too if nothing is missing.
+3. Without this step everything synchronized after the restore point is missing. Enter by hand what is
+   still missing then, also what exists only in another device's file.
 
 To return to the replaced database instead, do not start it: its history ends at the promotion.
 Restore from the backups with `--timeline`. Remove its directory by hand only after a rehearsal of
 the new backups.
+
+## A migration did not finish
+
+`deploy.sh` says *the migration failed*, or later *the migration … did not finish*. Prisma leaves the record of
+such a migration open and refuses every later one (error P3009), until somebody says what happened to it. Every release stops until then, before it changes anything. No data
+is lost. An old version that still serves goes on serving.
+
+**1. Look.** The image is the one of the release that failed; `deploy.sh` printed this command then.
+
+```
+migration.sh <image@digest>
+docker logs --tail 50 dayflow-staging-postgres-1
+```
+
+The first command shows the SQL of the migration, then what the database lacks compared with that image. It
+changes nothing. The second one usually shows the reason.
+
+**2. Decide.** Every migration here is one transaction, so PostgreSQL applied all of it or nothing. One of its
+changes is therefore enough to know:
+
+| The comparison | Then the migration was | Answer |
+| --- | --- | --- |
+| Lists with `[+]` or `[*]` what the SQL creates or changes | Never applied. The usual case after an error in the SQL | `migration.sh <image@digest> --rolled-back <migration>` |
+| Names nothing of it, for example *No difference detected* | Applied. Only the record is missing, after a crash | `migration.sh <image@digest> --applied <migration>` |
+| Cannot show it: the SQL changes only rows, checks, triggers or functions | Unknown | Look for one change yourself: `docker exec -it dayflow-staging-postgres-1 psql -U postgres -d dayflow` |
+
+**If you are not sure, do not answer.** Restore to the time that `deploy.sh` printed before the migration. A
+wrong `--applied` starts a version on a schema that it does not fit. A line with `[-]` is not about this migration.
+
+The answer runs [`prisma migrate resolve`](https://www.prisma.io/docs/orm/prisma-migrate/workflows/patching-and-hotfixing#failed-migration) in the service `migrate`. It
+changes only Prisma's record, never the schema.
+
+**3. Deploy.** From GitHub or on the host:
+
+- never applied: a corrected release. If the backend is off, the recorded version serves again too:
+  `deploy.sh` with `DAYFLOW_BACKEND_IMAGE` and `DAYFLOW_BACKEND_REVISION` of `/var/lib/dayflow/release.env`. After that a corrected
+  release with a `breaking` migration needs `--maintenance` again;
+- applied: the same release once more, or a newer one.
+
+When `promote-restore.sh` stops with this message, the restored moment lies between the failure and the answer:
+do steps 1 and 2, then run the promotion again.
 
 ## Backup failures
 

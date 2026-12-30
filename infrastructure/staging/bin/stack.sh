@@ -16,6 +16,7 @@ closed="$DAYFLOW_STATE_DIR/closed" opening=false
 start() {
   [[ -s "$DAYFLOW_PG_DIR/18/docker/PG_VERSION" ]] || die "$DAYFLOW_PG_DIR holds no PostgreSQL 18 database"
   bash "$BUNDLE_DIR/bin/render-config.sh"
+  require_image_space "$DAYFLOW_POSTGRES_IMAGE"
   compose up -d --wait --wait-timeout 280 "$@" postgres < /dev/null || die 'PostgreSQL did not start'
   set_role_password
   if [[ -e "$closed" && "$opening" == false ]]; then
@@ -47,6 +48,8 @@ case "${1:-}" in
     start
     bounded 60 systemctl start "${BACKUP_TIMERS[@]}"
     rm -f "$closed"
+    # The timers skipped their backups while the stack was closed, also the one they just caught up on.
+    bash "$BUNDLE_DIR/bin/backup.sh" diff || die 'the stack is open and serving, but this backup failed; run bin/backup.sh diff'
     note 'open; the account purge stays off until bin/purge.sh --confirm-pending'
     ;;
   *) die 'usage: stack.sh start | stop | apply-config | open' ;;

@@ -110,11 +110,12 @@ below, set up the same way (pnpm, Node, frozen install, no caching), and V3-18 t
   `down -v`.
 - **Staging stack rehearsal** (`staging-stack`, 35 minutes) builds both images of
   [infrastructure/staging](../infrastructure/staging/README.md) and runs its real scripts on the runner: the first
-  installation, a release, a rollback, a maintenance that fails and is repaired, the purge, a restart, both kinds of proxy
+  installation, a release, a rollback, a maintenance that fails and is repaired, migrations that do not finish and their way out, the purge, a restart, both kinds of proxy
   with a test certificate, and mail over STARTTLS. AWS commands, the instance metadata service and the mail server are local substitutes.
 - **Staging recovery rehearsal** (`staging-recovery`, 35 minutes) uses a local S3 service: backups, WAL archiving, a
   point-in-time restore into an isolated copy, its promotion with two test clients, a restart of Docker while the stack
-  is closed, a failing backup, and the restore and promotion of the newest state.
+  is closed, a failing backup, the restore and promotion of the newest state, and a failed maintenance that a restore
+  ends.
 
 Both staging jobs start scripts in `.github/ci` (`staging-stack.sh`, `staging-recovery.sh`), which refuse to run outside
 CI. They need no AWS account and no secret, and they prove nothing about the live server

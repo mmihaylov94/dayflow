@@ -186,7 +186,7 @@ The choices for staging are P-103, for a restored server database P-104 and for 
 
 | Acceptance ID | Requirement | Implementation reference | Test or other evidence | Verification status | Outstanding release-stage requirement |
 | --- | --- | --- | --- | --- | --- |
-| AC-OP1 | Private staging: TLS, private PostgreSQL, encrypted backups, restore drill | `infrastructure/staging/compose.yaml`, `infrastructure/staging/bin/restore.sh` | `check-staging.test.ts › the repository bundle passes`, `backend-ci.yml › Rehearse installation, releases, mail, purge and proxies on a simulated host`, `backend-ci.yml › Rehearse backups, point-in-time restores and promotions on a simulated host`, `staging-recovery.sh › Restore to T1 in isolation (B7)`, `staging-recovery.sh › The newest state, restored and promoted as in step D4 of the runbook (B7, B17)` | Verified automatically; Verified through simulation; Deferred to private staging | [Runbook C3](STAGING_RUNBOOK.md#c3-reachable-and-only-where-it-should-be), [Runbook C6](STAGING_RUNBOOK.md#c6-backups-restart-and-your-other-applications) and [Runbook D1](STAGING_RUNBOOK.md#d1-restore-to-a-moment-in-isolation) |
+| AC-OP1 | Private staging: TLS, private PostgreSQL, encrypted backups, restore drill | `infrastructure/staging/compose.yaml`, `infrastructure/staging/bin/restore.sh` | `check-staging.test.ts › the repository bundle passes`, `backend-ci.yml › Rehearse installation, releases, mail, purge and proxies on a simulated host`, `backend-ci.yml › Rehearse backups, point-in-time restores and promotions on a simulated host`, `staging-recovery.sh › Restore to T1 in isolation (B7)`, `staging-recovery.sh › The newest state, restored and promoted as in step D4 of the runbook (B7, B17)`, [record 5](#records-of-this-task) | Verified automatically; Verified through simulation; Deferred to private staging | [Runbook C3](STAGING_RUNBOOK.md#c3-reachable-and-only-where-it-should-be), [Runbook C6](STAGING_RUNBOOK.md#c6-backups-restart-and-your-other-applications) and [Runbook D1](STAGING_RUNBOOK.md#d1-restore-to-a-moment-in-isolation) |
 | AC-OP2 | Secrets only in the secret store; Google clients per environment | `infrastructure/staging/parameters.tsv`, `infrastructure/staging/bin/render-config.sh` | `check-staging.test.ts › names every wrong parameter, never a value, and writes nothing`, `check-staging.test.ts › the public-file scan finds live values and accepts placeholders`, `staging-stack.sh › Configuration: a wrong value stops before anything is written (B5)` | Verified automatically; Verified through simulation; Deferred to private staging | [Runbook B4](STAGING_RUNBOOK.md#b4-gmail-and-google) and [Runbook B5](STAGING_RUNBOOK.md#b5-secrets) |
 | AC-OP3 | Authentication is rate-limited | `auth/rate.guard.ts`, `auth/client-address.ts` | `auth-scenarios.ts › socket IP limits ignore forged forwarding headers and reset after one minute`, `auth-scenarios.ts › V3-18: behind a trusted proxy each forwarded client has its own IP limit` | Verified with a real isolated backend; Verified through simulation; Deferred to private staging | [Runbook C5](STAGING_RUNBOOK.md#c5-accounts-mail-and-google) behind your real proxy |
 | AC-OP4 | An uptime check that alerts you | `infrastructure/staging/aws/uptime.yaml`, `infrastructure/staging/aws/monitoring.yaml` | `check-staging.test.ts › each log filter matches exactly its own messages`, `staging-stack.sh › Purge: a failure is an event and an alert (B8)`, no simulation covers the uptime check itself | Verified automatically; Verified through simulation; Deferred to private staging | [Runbook C4](STAGING_RUNBOOK.md#c4-monitoring): two alert mails received |
@@ -212,11 +212,12 @@ All of 2026-12-30, with invented data. The emulators were made for these runs.
    - The everyday app was then installed beside it. Each kept its own data, and only the development app had the
      permission for the network.
    - **Not shown:** an export of the new everyday app read by the V3-10 app.
-3. **The live tests.** The complete suite passed at `f5bb6a3`: 87 tests, two or more simulated devices, the real backend
-   and a real PostgreSQL. A "restart" there ends the objects of the app, not a process.
-   - `5f987f8` changed notices of a migration and a restore in the app afterwards. The suite has to be repeated on the final code.
-4. **Moving data and restoring, on two emulators** (Android 16 and 8), with the development app of `8221fc4` and the
+3. **The live tests.** Two or more simulated devices, the real backend and a real PostgreSQL. A "restart" there ends the
+   objects of the app, not a process.
+   - **Final run:** not yet. The last complete run passed at `f5bb6a3`, with 87 tests; the app changed after it.
+4. **Moving data and restoring, on two emulators** (Android 16 and 8), with the development app and the
    disposable live backend. Their databases were compared row by row.
+   - **Commit:** `8221fc4`. The app changed after it, and this record does not cover those changes.
    - **Moving:** the planner of record 1 went into an empty account; into a used one by *Add this device's data*, with one
      conflict; and it was replaced by *Use account data on this device*. The export was left, skipped and saved. The app
      was killed, a commit was refused and an answer was lost: nothing was doubled. A cancelled set-up and a logout during
@@ -226,14 +227,16 @@ All of 2026-12-30, with invented data. The emulators were made for these runs.
      devices, and a delivered one was not shown again. After a logout during a restore no planner data was left in the
      app, and the exported file stayed.
    - **Screens:** light, dark, 200% text and landscape were looked at, not in every combination.
-   - **Found:** two notices stayed after their statement was no longer true. This concerned only the text; `5f987f8` corrected it
-     later, with host tests, and this record does not cover the correction. In the first server run, three
+   - **Found:** two notices stayed after their statement was no longer true. This concerned only the text, and it was corrected
+     later, with host tests. In the first server run, three
      requests also ended with a server error: the remote test database was too slow to start a transaction. A repeated tap
      worked, and it did not happen in the next two runs.
    - **Not shown:** spoken TalkBack, a full disk, Google sign-in, a phone, and a kill at the exact moment of the local
      replacement.
-5. **GitHub.** All checks of pull request #51 passed at `0d0f4aa`, with both staging rehearsals. Later commits changed the
-   staging scripts and the rehearsals; that result does not cover them.
+5. **GitHub.** All checks of pull request #51 passed at `21abdf3`. Backend CI was run 52785943025, with both staging
+   rehearsals.
+   - **Not covered:** the rehearsal steps that were added after that commit: a migration that does not finish, a failed
+     maintenance that a restore ends, the unit that lets only root reach the metadata service, and the backup when the stack opens.
 
 ## Points to decide
 

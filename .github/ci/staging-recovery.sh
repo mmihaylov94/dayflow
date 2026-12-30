@@ -11,6 +11,7 @@
 #   second restore to T0, before the first one's point, and promotion: only base is left
 #   an isolated look at T2 on the abandoned first timeline
 #   after an outage of S3, a third restore, of the newest state, and its promotion
+#   a maintenance that fails, and a fourth restore to the moment before it, with its promotion
 source "$(dirname "${BASH_SOURCE[0]}")/staging-lib.sh"
 
 # moment: a point in time with a quiet second on both sides, so whole seconds are exact.
@@ -222,11 +223,42 @@ host_ok restore.sh newest --latest
 [[ "$(copied_tasks newest)" == again,base,stored ]] || fail "the copy holds: $(copied_tasks newest)"
 host_ok promote-restore.sh newest --devices-exported
 [[ "$(timeline)" == 4 ]] || fail "the third promotion is on timeline $(timeline), expected 4"
+taken="$(backups)"
 host_ok stack.sh open
 client_ready
+[[ "$(backups)" != "$taken" ]] || fail 'opening made no backup in place of the skipped ones'
 host_fails 'the stack is not closed' stack.sh open
 host_ok purge.sh --confirm-pending 0
 client signed-out "$work/phone"
+client sign-in "$work/phone"
+client synced "$work/phone" again,base,stored
+
+# ------------------------------------------------------------------------------------------------
+step 'A maintenance fails, and a restore to the time that deploy.sh printed leaves it (B7, B19)'
+docker build --quiet --tag dayflow-ci-backend:2 - > /dev/null << EOF
+FROM dayflow-ci-backend:1
+LABEL org.opencontainers.image.revision=$(revision 2)
+USER root
+RUN mkdir prisma/migrations/20990101000000_ci_breaking && echo 'CREATE TABLE ci_breaking (id integer);' > prisma/migrations/20990101000000_ci_breaking/migration.sql
+USER node
+CMD ["node", "-e", "process.exit(1)"]
+EOF
+broken="$(publish dayflow-ci-backend:2 "$BACKEND_REPOSITORY" 2)"
+echo 'breaking 20990101000000_ci_breaking' | sudo tee -a "$bundle/schema-compat.txt" > /dev/null
+host_fails 'the backend is stopped' deploy.sh "$broken" "$(revision 2)" --maintenance
+point="$(sed -nE "s/.*restore\.sh <label> --time '([^']+)'.*/\1/p" "$work/output")"
+[[ -n "$point" ]] || fail 'deploy.sh printed no time for a restore'
+breaking() { db "SELECT to_regclass('public.ci_breaking') IS NOT NULL;"; }
+[[ "$(breaking)" == t && "$(recorded MAINTENANCE)" == "$(revision 2)" ]] || fail 'the maintenance is not in the state that this step needs'
+host_ok backup.sh check
+host_ok restore.sh before --time "$point"
+host_ok promote-restore.sh before --devices-exported
+[[ "$(timeline)" == 5 ]] || fail "the fourth promotion is on timeline $(timeline), expected 5"
+[[ "$(breaking)" == f && -z "$(recorded MAINTENANCE)" ]] || fail 'the promotion did not end the maintenance'
+host_ok stack.sh open
+client_ready
+[[ "$(docker inspect --format '{{.Config.Image}}' dayflow-staging-backend-1)" == "$image" ]] || fail 'another version than the recorded one is serving'
+host_ok purge.sh --confirm-pending 0
 client sign-in "$work/phone"
 client synced "$work/phone" again,base,stored
 
