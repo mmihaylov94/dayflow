@@ -44,7 +44,10 @@ app's private files, and the test stand-in for Google (below) is compiled only i
 
 ## The change, file by file
 
-One pull request with nothing else in it. All paths are below `apps/mobile/androidApp`.
+**First, in a pull request of its own:** the keyboard of the sign-in page. After *Verify email* with an incomplete code it can
+stay hidden on Android 16 ([record 6](V3_ACCEPTANCE.md#records-of-this-task)).
+
+Then one pull request with nothing else in it. All paths are below `apps/mobile/androidApp`.
 
 ### Code
 

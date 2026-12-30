@@ -41,9 +41,9 @@ node tools/infra/check-acceptance.ts --final
 
 | Run | Test or other evidence | Verification status | Outstanding release-stage requirement |
 | --- | --- | --- | --- |
-| The complete live suite: two simulated devices against the real backend | `LiveScene.kt › The base of the tests that need the live backend`, [record 3](#records-of-this-task): 87 tests passed at an earlier commit, not yet repeated on the final code | PENDING: live | None |
-| The device tests on Android 16 (API 36) | `HarnessSmokeTest.showsSeededTaskFromFake` | PENDING: emulator | None |
-| The device tests on Android 8 (API 26) | `EditorFocusAcceptanceTest.titleIsFocusedWithTheKeyboardAfterTheAddButtonAndACategory` | PENDING: emulator | None |
+| The complete live suite: two simulated devices against the real backend | `LiveScene.kt › The base of the tests that need the live backend`, [record 3](#records-of-this-task): 87 tests passed, none failed or skipped | Verified with a real isolated backend | None |
+| The device tests on Android 16 (API 36) | `HarnessSmokeTest.showsSeededTaskFromFake`, [record 6](#records-of-this-task): 466 of 467 passed, one fails now and then | Verified on disposable emulators | Correct the keyboard of the sign-in page before the activation |
+| The device tests on Android 8 (API 26) | `EditorFocusAcceptanceTest.titleIsFocusedWithTheKeyboardAfterTheAddButtonAndACategory`, [record 6](#records-of-this-task): all 467 passed | Verified on disposable emulators | None |
 | The new screens of this task: *Set up sync*, *Restore for your whole account?*, logout during a restore | `SetupScreensTest.anEmptyAccountAsksWhoseDataItIsThenForABackup`, `RestoreScreensTest.aFileIsPreparedShownConfirmedAndStarted`, [record 4](#records-of-this-task) | Verified automatically; Verified on disposable emulators | None |
 | An installed version 2 app updated in place, and the way back | `TaskMigrationV16Test.v15RowsKept`, [record 1](#records-of-this-task) | Verified automatically; Verified on disposable emulators | None |
 
@@ -214,10 +214,11 @@ All of 2026-12-30, with invented data. The emulators were made for these runs.
    - **Not shown:** an export of the new everyday app read by the V3-10 app.
 3. **The live tests.** Two or more simulated devices, the real backend and a real PostgreSQL. A "restart" there ends the
    objects of the app, not a process.
-   - **Final run:** not yet. The last complete run passed at `f5bb6a3`, with 87 tests; the app changed after it.
+   - **Final run:** `af6ad31`, 87 tests passed. The app did not change after it.
 4. **Moving data and restoring, on two emulators** (Android 16 and 8), with the development app and the
    disposable live backend. Their databases were compared row by row.
-   - **Commit:** `8221fc4`. The app changed after it, and this record does not cover those changes.
+   - **Commit:** `8221fc4`. Later changes were looked at on Android 16 only: the logout during a set-up and during a restore
+     (`996eea4`, `b668736`), and the dialogs, an ended session and a service that asks for an update (`e340667`).
    - **Moving:** the planner of record 1 went into an empty account; into a used one by *Add this device's data*, with one
      conflict; and it was replaced by *Use account data on this device*. The export was left, skipped and saved. The app
      was killed, a commit was refused and an answer was lost: nothing was doubled. A cancelled set-up and a logout during
@@ -236,6 +237,13 @@ All of 2026-12-30, with invented data. The emulators were made for these runs.
 5. **GitHub.** All checks of pull request #51 passed at `2db94da`. Backend CI was run 52793294340, with both staging
    rehearsals and all their steps.
    - **Not covered:** a failed migration that drops something. The rehearsed ones only create tables.
+6. **The device tests** at `af6ad31`, the final code of the app: 467 tests in 35 classes, and the two of
+   `EditorValidationAcceptanceTest` in landscape with 200% text.
+   - **Android 8:** all passed. The emulator's own system crashed before the last two classes; they were run again.
+   - **Android 16:** all but one passed. `AccountScreensAcceptanceTest.theCodeSurvivesRecreationAndSignsInOnlyWhenItIsSubmitted`
+     failed here and in about a third of the repetitions. *Verify email* with an incomplete code hides the keyboard and
+     shows it again at once, and on a slow device Android can then keep it hidden. The sign-in page is from run 2 and only
+     in the development app. Correct it before the activation.
 
 ## Points to decide
 
@@ -289,21 +297,21 @@ What worked before and must still work. The device tests count again only after 
 
 | Area | Test or other evidence | Verification status | Outstanding release-stage requirement |
 | --- | --- | --- | --- |
-| Weekly planner | `CaptureOffParityTest.writesAndRowsEqualPhaseOne`, `PlannerShortcutsAcceptanceTest.aLeftSwipeOnTheHeaderShowsTheNextWeekAndARightSwipeThePreviousOne` | Verified automatically; PENDING: emulator | None |
+| Weekly planner | `CaptureOffParityTest.writesAndRowsEqualPhaseOne`, `PlannerShortcutsAcceptanceTest.aLeftSwipeOnTheHeaderShowsTheNextWeekAndARightSwipeThePreviousOne` | Verified automatically; Verified on disposable emulators | None |
 | Task creation and editing | `WeeklyPlannerCreationTest.choosingCategoryOnNextWeekOpensEditorInNextWeekAndSavesThere`, `WeeklyPlannerEditorTest.validCreateStoresTaskInEditorWeekAndCategoryAndCloses`, `WeeklyPlannerEditorTest.editUpdatesSameTaskWithoutDuplicate` | Verified automatically | None |
-| Subtask creation and reordering | `SubtaskReorderAcceptanceTest.aHandleDragReordersTheRows`, `SubtaskReorderAcceptanceTest.saveWritesTheNewOrderAndNothingElse`, `SubtaskImeAcceptanceTest.focusAndTheCaretStayInTheTypedRowWhileTheTextContinues`, `SortKeyWritesTest.aSubtaskMoveWritesTheRowTheUserMoved` | Verified automatically; PENDING: emulator | None |
-| Swipe actions | `SwipeFeedbackAcceptanceTest.aReleaseBelowTheThresholdDoesNothingAndSpringsBack`, `SwipeFeedbackAcceptanceTest.aReleasePastTheThresholdActsOnceEachWayWithOneHaptic` | PENDING: emulator | None |
+| Subtask creation and reordering | `SubtaskReorderAcceptanceTest.aHandleDragReordersTheRows`, `SubtaskReorderAcceptanceTest.saveWritesTheNewOrderAndNothingElse`, `SubtaskImeAcceptanceTest.focusAndTheCaretStayInTheTypedRowWhileTheTextContinues`, `SortKeyWritesTest.aSubtaskMoveWritesTheRowTheUserMoved` | Verified automatically; Verified on disposable emulators | None |
+| Swipe actions | `SwipeFeedbackAcceptanceTest.aReleaseBelowTheThresholdDoesNothingAndSpringsBack`, `SwipeFeedbackAcceptanceTest.aReleasePastTheThresholdActsOnceEachWayWithOneHaptic` | Verified on disposable emulators | None |
 | Recurrence | `TaskOccurrenceGenerationTest.generatedOccurrencesAreSeparateTasksCopiedFromTheSeries`, `TaskOccurrenceGenerationTest.parallelPreparationCreatesEachOccurrenceOnce`, `TaskOccurrenceGenerationTest.deletedOccurrenceIsNeverGeneratedAgain` | Verified automatically | None |
 | Reminders | `ReminderReconcilerTest.exactAccessSetsOneExactWakeUpAlarmPerTaskAtTheLocalTime`, `ReminderReconcilerTest.completingCancelsTheAlarmAndTheRecordAndAReopenedPassedReminderNeverFires`, `ReminderReconcilerTest.dailyMinusOneOffsetDeliversEveryDayForTenDaysAcrossReboot` | Verified automatically; Deferred to physical-device testing | [Smoke test](V3_SMOKE_TEST.md), checks 22 and 42 |
-| Categories | `CategoryManagementAcceptanceTest.deletingAUsedCategoryNeedsAReplacementAndMovesItsTasks`, `CategoryManagementAcceptanceTest.draggingTheHandleDownReordersTheCategory`, `SortKeyWritesTest.aCategoryMoveWritesOneRowAndADeleteOnlyItsOwn` | Verified automatically; PENDING: emulator | None |
-| Priorities | `PriorityMarkerAcceptanceTest.aHighRowHasOneHighGlyphAndALowRowOneLowGlyphSpokenByTheirLabels` | PENDING: emulator | None |
+| Categories | `CategoryManagementAcceptanceTest.deletingAUsedCategoryNeedsAReplacementAndMovesItsTasks`, `CategoryManagementAcceptanceTest.draggingTheHandleDownReordersTheCategory`, `SortKeyWritesTest.aCategoryMoveWritesOneRowAndADeleteOnlyItsOwn` | Verified automatically; Verified on disposable emulators | None |
+| Priorities | `PriorityMarkerAcceptanceTest.aHighRowHasOneHighGlyphAndALowRowOneLowGlyphSpokenByTheirLabels` | Verified on disposable emulators | None |
 | Lists | `ListsViewModelTest.moveUpAndDownReorderTheItems`, `ListsViewModelTest.scheduleAsTaskGoesCategoryThenWeekAndCreatesOneTask` | Verified automatically | None |
-| Existing goals | `GoalsAcceptanceTest.createLinkThroughSearchSeeProgressUnlinkAndDeleteKeepingTheTask` | PENDING: emulator | None |
-| Search and filtering | `TaskSearchRepositoryTest.aTextMatchesTheTitleTheNotesOrASubtaskTitle`, `TaskSearchRepositoryTest.filtersCombineWithAndAcrossGroupsAndWithTheText`, `SearchFilterAcceptanceTest.typingShowsMatchingResultsFromEveryWeekAndTheBacklog`, `SearchFilterAcceptanceTest.aCategoryFilterBadgesTheButtonAndNarrowsTheResults` | Verified automatically; PENDING: emulator | None |
-| Backup export and import | `BackupV3FixtureTest.theCommittedFixtureDecodesValidatesAndRestoresLosslessly`, `RestoreScreensTest.withoutAnAccountTheFileIsRestoredOnThisDevice`, `BackupRestoreAcceptanceTest.aRestoreInFlightSurvivesRecreationIgnoresBackAndFinishesWithTheRestoredDataAndDraftOnce` | Verified automatically; PENDING: emulator; Deferred to physical-device testing | [Runbook F2](STAGING_RUNBOOK.md#f2-prove-that-the-export-can-be-restored) |
-| Week picker and today's indicator | `WeekPickerSemanticsAcceptanceTest.todayIsOutlinedInTheSelectedWeekAndInAnotherWeekInLightAndDark`, `WeekPickerSemanticsAcceptanceTest.theWeekThatHoldsTodayIsOneButtonWhoseNameEndsWithTheFullDate` | PENDING: emulator; Deferred to physical-device testing | [Smoke test](V3_SMOKE_TEST.md), check 9 |
-| Android 8 keyboard behavior | `EditorFocusAcceptanceTest.titleIsFocusedWithTheKeyboardAfterTheAddButtonAndACategory`, `EditorFocusAcceptanceTest.aRefusedSaveThatNeedsAWeekFocusesTheWeekControl`, counts only from the run on API 26 | PENDING: emulator | None |
-| Accessibility announcements | `PlannerShortcutsAcceptanceTest.aStoredTickIsAnnouncedPolitelyForASwipeAndForATap`, `TaskDetailSemanticsAcceptanceTest.undoAnnouncesASubtaskThatComesBackUnderANewId`, `SyncProfileAcceptanceTest.aLastingChangeIsAnnouncedPolitelyAndSyncingIsNot`, the tests read what the app hands to TalkBack, not what it says | PENDING: emulator; Deferred to physical-device testing | [Smoke test](V3_SMOKE_TEST.md), check 44 |
+| Existing goals | `GoalsAcceptanceTest.createLinkThroughSearchSeeProgressUnlinkAndDeleteKeepingTheTask` | Verified on disposable emulators | None |
+| Search and filtering | `TaskSearchRepositoryTest.aTextMatchesTheTitleTheNotesOrASubtaskTitle`, `TaskSearchRepositoryTest.filtersCombineWithAndAcrossGroupsAndWithTheText`, `SearchFilterAcceptanceTest.typingShowsMatchingResultsFromEveryWeekAndTheBacklog`, `SearchFilterAcceptanceTest.aCategoryFilterBadgesTheButtonAndNarrowsTheResults` | Verified automatically; Verified on disposable emulators | None |
+| Backup export and import | `BackupV3FixtureTest.theCommittedFixtureDecodesValidatesAndRestoresLosslessly`, `RestoreScreensTest.withoutAnAccountTheFileIsRestoredOnThisDevice`, `BackupRestoreAcceptanceTest.aRestoreInFlightSurvivesRecreationIgnoresBackAndFinishesWithTheRestoredDataAndDraftOnce` | Verified automatically; Verified on disposable emulators; Deferred to physical-device testing | [Runbook F2](STAGING_RUNBOOK.md#f2-prove-that-the-export-can-be-restored) |
+| Week picker and today's indicator | `WeekPickerSemanticsAcceptanceTest.todayIsOutlinedInTheSelectedWeekAndInAnotherWeekInLightAndDark`, `WeekPickerSemanticsAcceptanceTest.theWeekThatHoldsTodayIsOneButtonWhoseNameEndsWithTheFullDate` | Verified on disposable emulators; Deferred to physical-device testing | [Smoke test](V3_SMOKE_TEST.md), check 9 |
+| Android 8 keyboard behavior | `EditorFocusAcceptanceTest.titleIsFocusedWithTheKeyboardAfterTheAddButtonAndACategory`, `EditorFocusAcceptanceTest.aRefusedSaveThatNeedsAWeekFocusesTheWeekControl`, counts only from the run on API 26 | Verified on disposable emulators | None |
+| Accessibility announcements | `PlannerShortcutsAcceptanceTest.aStoredTickIsAnnouncedPolitelyForASwipeAndForATap`, `TaskDetailSemanticsAcceptanceTest.undoAnnouncesASubtaskThatComesBackUnderANewId`, `SyncProfileAcceptanceTest.aLastingChangeIsAnnouncedPolitelyAndSyncingIsNot`, the tests read what the app hands to TalkBack, not what it says | Verified on disposable emulators; Deferred to physical-device testing | [Smoke test](V3_SMOKE_TEST.md), check 44 |
 | Account isolation | `SecondAccountTest.aLogoutAndASignInToAnotherAccount`, `AccountLiveTest.theNextAccountSeesNothingOfTheFirst`, `sync-scenarios.ts › cross-account isolation: the same row IDs and batch ID in two accounts never meet`, `sync-pull-scenarios.ts › read-cross-account-isolation` | Verified automatically; Verified with a real isolated backend | None |
 | Existing synchronization behavior | `SyncPushConformanceTest.everyMergeAndRuleCaseGivesTheServersResult`, `SnapshotConformanceTest.aDeviceShowsTheAccountAfterEveryCase`, `suite.ts › POST /v1/sync/push through the Dayflow HTTP contract`, and the live classes of the first table, [record 3](#records-of-this-task) | Verified automatically; Verified with a real isolated backend | None |
 
@@ -319,7 +327,7 @@ explained in the [smoke test](V3_SMOKE_TEST.md#known-limits).
 | The app after the account was purged | `SessionLiveTest.aRevokedSessionADeletionAndAPurgeAreNotTheSame` | Verified with a real isolated backend; Verified through simulation | None |
 | An account deletion that stopped halfway | `AccountWipeTest.aCrashAfterEachStepIsFinishedByTheNextStart` | Verified automatically | None |
 | Restoring an exported file on a device | `RestoreRunnerTest.filesOfEveryFormatCanBeRestored`, `AccountWipeTest.anExportedFileStaysAndCanBeRestored`, [record 2](#records-of-this-task): without an account, in an older build, [record 4](#records-of-this-task): into an account | Verified automatically; Verified on disposable emulators; Deferred to physical-device testing | [Runbook F2](STAGING_RUNBOOK.md#f2-prove-that-the-export-can-be-restored) |
-| *Back* during a slow export, and the message after leaving it | `AccountScreensAcceptanceTest.backWaitsForTheResultOfARunningExport` | PENDING: emulator | None |
+| *Back* during a slow export, and the message after leaving it | `AccountScreensAcceptanceTest.backWaitsForTheResultOfARunningExport` | Verified on disposable emulators | None |
 | *Cancel export* and the time limit of an export | `BackupViewModelTest.aCancelledExportIsOverAtOnceAndItsLateAnswerChangesNothing`, `BackupViewModelTest.anExportEndsAtItsLimitAndCanBeTriedAgain`, no check on a device | Verified automatically | None |
 | What TalkBack says | `SyncProfileAcceptanceTest.aLastingChangeIsAnnouncedPolitelyAndSyncingIsNot` | Verified on disposable emulators; Deferred to physical-device testing | [Smoke test](V3_SMOKE_TEST.md), check 44 |
 | Most kinds of conflicts and notices from real synchronization on a device | `SeriesLiveTest.aSeriesThatMovedMeanwhileIsAsked`, `DeleteLiveTest.aDeletedCategoryAgainstANewTaskInIt`, `ConflictsAcceptanceTest.theListSpeaksItsCardsAndNoticesAndFocusesItsTop`, the first two without a screen, the last with sample data | Verified with a real isolated backend; Verified on disposable emulators; Deferred to private staging | [D2](#d2-two-devices), a sample |
