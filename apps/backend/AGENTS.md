@@ -129,10 +129,12 @@ Control routes (JSON; errors are `{"error": "..."}`). Send POST bodies as `appli
 | `POST /retention/run` | `{}` | Runs the sync retention once, for every account: `accounts`, `tombstones`, `processedOps`, `skipped`. |
 | `POST /generation/raise` | `email` | Raises the data generation as a committed account replace with unchanged content does: one new revision without rows, older push records removed, older cursors refused. Every device gets 409 `resetRequired`. Answers `dataGeneration` and `lastRevision`. |
 | `POST /sync/drop-response` | `email`, `installationId` | Closes the connection instead of answering the next push of the account, or of that device, that the server answers with 200, so after its commit. Other answers pass and leave it armed. Arm it after the device has signed in. |
+| `POST /migration/drop-response` | `email`, `installationId`, `step` (`open`, `chunk`, `commit`, `abort`) | As `/sync/drop-response`, for the next migration upload request of that step that the server answers with 200 or 201, so after its work is committed. Without `step`, the next one of any kind. |
+| `POST /migration/fail` | `count` (0 to 1000), `answer` (`busy`, `timeout`, `upgrade_required`, `gateway`), `retryAfterSeconds`, `step` | As `/sync/fail`, for the migration upload. `gateway` is the answer of a proxy that cannot reach the backend: 502 with an HTML page, no problem code and none of the application's headers. Without `step`, every step; other steps pass and are not counted. |
 | `POST /sync/fail` | `count` (0 to 1000), `answer` (`busy`, `timeout`, `upgrade_required`), `retryAfterSeconds` | Answers the next `count` sync requests of any device with 503 `sync_busy` and that reason, or 426, before they reach the application. A new request replaces the pending one; `count` 0 cancels it. |
 
 - **Clock.** It only moves forward, and a new run starts at the real time. By default live sessions and mail codes keep their remaining lifetime, so a step of 181 days for the retention does not sign the devices out. With `"expire": true` they age with the clock: idle sessions end after 60 days and codes after 10 minutes. Everything else always ages: purge times, tombstones, push records, migration uploads (7 days), Google nonces and cancellation tokens (5 minutes; request them after the step) and the rate limits, so a step of a day also frees a persona's code limit. The run's own time limit, `sentAt`, the log and the device's clock stay on real time. The jobs do not run by themselves: advance the clock, then run the job.
-- **Failures.** They apply to `/v1/sync` only, not to the migration routes. `timeout` answers pushes only, as the server does; a pull or snapshot passes and is not counted. Without `retryAfterSeconds` the `Retry-After` header is missing, which the real server never does (it sends 5); it is not accepted with `upgrade_required`.
+- **Failures.** `/sync/fail` applies to `/v1/sync` only and `/migration/fail` to `/v1/migration` only; both can be pending together, and `GET /status` lists the second under `pending.migration`. `timeout` answers pushes, or migration commits, only, as the server does; other requests pass and are not counted. Without `retryAfterSeconds` the `Retry-After` header is missing, which the real server never does (it sends 5); it is not accepted with `upgrade_required`.
 - **Dropped response.** While one is armed the server closes every connection after its answer, because `HttpURLConnection` can repeat a request by itself when a reused connection fails, which would hide the drop. In the log the dropped push has `"statusCode":null`; a repeat of the same batch logs `"replay":true`.
 
 ```bash
@@ -140,7 +142,7 @@ curl -s "http://127.0.0.1:3001/codes/latest?email=user1@example.invalid"
 curl -s -H "Content-Type: application/json" -d '{"persona":"user2","nonce":"<nonce>"}' http://127.0.0.1:3001/google/token
 curl -s -H "Content-Type: application/json" -d '{"email":"user1@example.invalid"}' http://127.0.0.1:3001/sessions/expire
 curl -s -H "Content-Type: application/json" -d '{"days":181}' http://127.0.0.1:3001/clock/advance
-touch .dayflow/live/stop
+mkdir -p .dayflow/live && touch .dayflow/live/stop
 ```
 
 The parts that need no database are tested in `test/unit/live-backend.test.ts`.
