@@ -236,7 +236,8 @@ If the account already has data, there is no upload question. You choose *Use ac
 this device's data*. For the first phone and a new account this must not happen: stop and find out why.
 
 You can cancel until the account has accepted the upload. An interrupted upload continues by itself. The app
-keeps its own backup from before the upload until you log out.
+keeps its own backup from before the upload until you log out. The reasons for these rules are P-101 in
+[DECISIONS](DECISIONS.md#proposed-defaults-for-review).
 
 ### One decision for you
 

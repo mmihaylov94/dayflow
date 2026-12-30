@@ -17,7 +17,8 @@ is an expectation, not a result.
 
 The design, the parameters and the meaning of each script are in the
 [staging README](../infrastructure/staging/README.md). Restores and alarms are in
-[RECOVERY](../infrastructure/staging/RECOVERY.md). This document does not repeat them.
+[RECOVERY](../infrastructure/staging/RECOVERY.md). This document does not repeat them. The choices behind them are P-103 and
+P-104 in [DECISIONS](DECISIONS.md#proposed-defaults-for-review).
 
 ## How to use it
 
@@ -928,7 +929,8 @@ Compare the printed values. Then, as a separate decision:
 sudo bash /opt/dayflow/staging/bin/promote-restore.sh rehearsal-<yyyymmdd> --devices-exported
 ```
 
-- **Expect:** `promoted and still closed`. The app cannot synchronize now.
+- **Expect:** `promoted and still closed`. The app cannot synchronize now. Why it stays closed until the next
+  command: P-104.
 
 ```bash
 sudo bash /opt/dayflow/staging/bin/stack.sh open
