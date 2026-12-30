@@ -1,9 +1,16 @@
 package app.dayflow.live
 
+import app.dayflow.data.DataEpochCounter
+import app.dayflow.data.GroupKind
+import app.dayflow.data.WriteIntent
 import app.dayflow.data.rawRows
 import app.dayflow.sync.RunOutcome
+import app.dayflow.sync.SyncSession
 import app.dayflow.sync.conflict.ConflictAction
 import app.dayflow.sync.conflict.ConflictKind
+import app.dayflow.sync.pull.StageOutcome
+import app.dayflow.sync.syncParts
+import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistItemDeleted
 import app.dayflow.task.ChecklistItemUpdated
 import app.dayflow.task.OpenSubtaskChoice
@@ -11,6 +18,7 @@ import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUpdated
+import app.dayflow.task.searchKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -18,10 +26,12 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -61,13 +71,15 @@ class SeriesLiveTest : LiveTest() {
         assertNoEntries()
     }
 
-    /** The same day on both devices, first sent by A. B, or [other], used it before it knew that. */
-    private suspend fun LiveScene.sharedDay(other: LiveDevice = b, use: suspend (TaskId) -> Unit): TaskId {
+    /** The same day, [on], on both devices, first sent by A. B, or [other], used it before it knew that. */
+    private suspend fun LiveScene.sharedDay(
+        other: LiveDevice = b, on: LocalDate = LocalDate(2027, 1, 13), use: suspend (TaskId) -> Unit,
+    ): TaskId {
         val series = daily("Stretch", "Neck", "Back")
         if (other !== b) other.sync()
         a.tasks.prepareOccurrences(a.today, through)
         other.tasks.prepareOccurrences(other.today, through)
-        val day = TaskId(other.occurrences(series).getValue("2027-01-13"))
+        val day = TaskId(other.occurrences(series).getValue("$on"))
         a.sync()
         use(day)
         return day
@@ -111,10 +123,10 @@ class SeriesLiveTest : LiveTest() {
 
     /**
      * Sends what [device] made of a shared day. The server has the day, so it skips the create of the changed subtask [title]
-     * unseen, and that create goes again. The last group of the batch, of [kind], follows it. Of one that the server [takes],
-     * only the subtask's part does; one that it refuses goes again whole, because nothing of it was written.
+     * unseen, and that create goes again. A last group of the batch, of [kind], that the server [takes] is done: the create
+     * follows alone and must not undo it. One that it refuses goes again whole, because nothing of it was written.
      */
-    private suspend fun LiveScene.assertItsPartGoesAgain(device: LiveDevice, day: TaskId, title: String, kind: String, takes: Boolean = true) {
+    private suspend fun LiveScene.assertItsCreateGoesAgain(device: LiveDevice, day: TaskId, title: String, kind: String, takes: Boolean = true) {
         val item = device.item(day, title).id.value
         val shown = device.task(day).let { it.title to it.completedAt } to device.items(day).map { it.title to it.isChecked }
         device.network.requests.clear()
@@ -123,14 +135,12 @@ class SeriesLiveTest : LiveTest() {
         assertEquals(2, device.network.pushes.size)
         fun JsonObject.members() = getValue("changes").jsonArray.map { it.jsonObject.string("id") }.toSet()
         val (group, status) = first.groups.last()
-        val (again, laterStatus) = second.groups.single()
-        assertEquals(listOf(kind, kind), listOf(group, again).map { it.getValue("intent").jsonObject.string("kind") })
-        assertEquals(if (takes) "applied" else "rejected", status)
-        assertEquals(if (takes) setOf(item) else group.members(), again.members())
-        assertEquals(listOf("applied"), listOf(laterStatus))
+        assertEquals(kind to if (takes) "applied" else "rejected", group.getValue("intent").jsonObject.string("kind") to status)
+        val again = second.groups.map { (group, status) -> Triple(group.getValue("intent").jsonObject.string("kind"), group.members(), status) }
+        assertEquals(if (takes) emptyList() else listOf(Triple(kind, group.members(), "applied")), again)
         assertTrue(item in group.members() && day.value in group.members(), "one batch had all of it")
         assertEquals(listOf(item), second.operations.filter { it.string("kind") == "create" }.map { it.string("id") })
-        assertEquals(1 + again.members().size, second.operations.size)
+        assertEquals(1 + again.sumOf { it.second.size }, second.operations.size)
 
         converge(device, a)
         listOf(device, a).forEach {
@@ -153,7 +163,7 @@ class SeriesLiveTest : LiveTest() {
             assertFalse(b.task(day).isCompleted)
             assertFalse(b.item(day, title).isChecked)
             assertEquals(setOf("complete", "reopen"), b.waitingGroups("completion"))
-            assertItsPartGoesAgain(b, day, title, "completion", takes = title == "Neck")
+            assertItsCreateGoesAgain(b, day, title, "completion", takes = title == "Neck")
         }
     }
 
@@ -171,9 +181,108 @@ class SeriesLiveTest : LiveTest() {
             small.edit(day) { copy(title = "Stretch longest") }
         }
         assertEquals(setOf("task_save"), small.waitingGroups("edit"))
-        assertItsPartGoesAgain(small, day, "Neck", "edit")
+        assertItsCreateGoesAgain(small, day, "Neck", "edit")
         assertEquals("Stretch longest", a.task(day).title)
         assertEquals(listOf("Neck", "Lower back", "Legs", "Arms"), a.titles(day))
+    }
+
+    /** The other device's title is in the account, and this one never learned that before the Undo. */
+    @Test
+    fun aCopyRemovedAndRestoredStaysOne() = live("user3") {
+        for (isChanged in listOf(true, false)) {
+            val day = sharedDay { day ->
+                if (isChanged) {
+                    a.edit(day) { copy(checklist = checklist.map { if (it.title == "Neck") it.copy(title = "Shoulders") else it }) }
+                    a.sync()
+                }
+                b.tick()
+                val deleted = assertIs<ChecklistItemDeleted>(b.tasks.deleteChecklistItem(b.item(day, "Neck").id)).deleted
+                b.tick()
+                assertIs<ChecklistItemUpdated>(b.tasks.restoreChecklistItem(deleted))
+            }
+            converge(b, a)
+            listOf(a, b).forEach { assertEquals(listOf(if (isChanged) "Shoulders" else "Neck", "Back"), it.titles(day), it.name) }
+            assertNoEntries()
+        }
+    }
+
+    /** Takes what the account has. The connection was gone again before anything was sent. */
+    private suspend fun LiveScene.pullOnly(device: LiveDevice) {
+        val parts = syncParts(device.database, DataEpochCounter(), device.clock, device.api)
+        val session = device.session()
+        assertIs<StageOutcome.Complete>(parts.stager.stage(SyncSession(session.token, session.accountId, device.installationId)))
+        parts.applier.apply()
+    }
+
+    /**
+     * The last day that is planned, so the change removes no other day and is in the batch of the subtask's create. The series
+     * came first, because the server refuses a change of one that moved since ([aSeriesThatMovedMeanwhileIsAsked]).
+     */
+    @Test
+    fun aTitleSetBackWithASeriesGroupStaysSetBack() = live("user3") {
+        val day = sharedDay(on = through) { day ->
+            b.edit(day) { copy(checklist = checklist.map { if (it.title == "Neck") it.copy(title = "Shoulders") else it }) }
+            pullOnly(b)
+            b.changeFollowing(day)
+        }
+        assertEquals(1, b.waitingGroups("series").size)
+        assertItsCreateGoesAgain(b, day, "Neck", "series")
+        assertEquals(listOf("Neck", "Back"), a.titles(day))
+    }
+
+    private suspend fun LiveDevice.changeFollowing(day: TaskId) = edit(day, ChangeScope.THIS_AND_FOLLOWING) {
+        copy(title = "Stretch longer", checklist = checklist.map { if (it.title == "Shoulders") it.copy(title = "Neck") else it })
+    }
+
+    /** M13: the server refuses the group. The user is asked, with all that the group had, and can save it again. */
+    @Test
+    fun aSeriesThatMovedMeanwhileIsAsked() = live("user3") {
+        val day = sharedDay(on = through) { day ->
+            b.edit(day) { copy(checklist = checklist.map { if (it.title == "Neck") it.copy(title = "Shoulders") else it }) }
+            b.changeFollowing(day)
+        }
+        converge(b, a)
+        listOf(a, b).forEach { assertEquals("Stretch" to listOf("Shoulders", "Back"), it.task(day).title to it.titles(day), it.name) }
+        val entry = b.conflicts().single()
+        assertEquals(ConflictKind.SERIES, entry.kind)
+        assertTrue(ConflictAction.APPLY_AGAIN in entry.actions)
+        val kept = b.entries().single().also { assertEquals("chain_changed", it.code) }.intent.toString()
+        assertTrue("Stretch longer" in kept && "Neck" in kept, "the entry has the change")
+
+        b.changeFollowing(day)
+        converge(b, a)
+        listOf(a, b).forEach { assertEquals("Stretch longer" to listOf("Neck", "Back"), it.task(day).title to it.titles(day), it.name) }
+        assertNoEntries(a)
+    }
+
+    /** The app has no such group with a subtask that stays, so it is written here: a page of notes that becomes a checklist. */
+    @Test
+    fun aTitleSetBackWithAContentGroupStaysSetBack() = live("user3") {
+        val page = a.create(draft("Notes").copy(notes = "Later"))
+        val day = sharedDay { day ->
+            b.edit(day) { copy(checklist = checklist.map { if (it.title == "Neck") it.copy(title = "Shoulders") else it }) }
+            val items = b.database.taskChecklistDao()
+            val item = items.findItems(day.value).single { it.title == "Shoulders" }
+            b.tick()
+            val now = b.clock.now().toEpochMilliseconds()
+            b.write(WriteIntent(GroupKind.CONTENT, "content_switch") { put("taskId", page.value) }) {
+                items.updateStructure(item.id, "Neck", searchKey("Neck"), item.sortKey, now)
+                b.rewrite(day, now, title = "Stretch longer")
+                b.rewrite(page, now, mode = "checklist")
+            }
+        }
+        assertItsCreateGoesAgain(b, day, "Neck", "content")
+        assertEquals("Stretch longer", a.task(day).title)
+    }
+
+    private suspend fun LiveDevice.rewrite(id: TaskId, now: Long, title: String? = null, mode: String? = null) {
+        val row = checkNotNull(database.taskDao().findById(id.value))
+        val name = title ?: row.title
+        val notes = row.notes.takeIf { mode == null }
+        database.taskDao().updateDetails(
+            row.id, name, searchKey(name), row.categoryId, notes, notes?.let(::searchKey), row.weekStart, row.dueDate, row.reminderAt,
+            mode ?: row.contentMode, row.priority, row.plannedTime, now,
+        )
     }
 
     @Test

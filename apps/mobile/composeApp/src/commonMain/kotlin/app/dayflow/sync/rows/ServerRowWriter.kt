@@ -156,6 +156,7 @@ internal class RoomServerRowWriter(
         val now = clock.now()
         // Before anything is overwritten.
         drafts.forEach { conflicts.put(scope, it.entry(now)) }
+        conflicts.closeDeleted(scope, plan.deletedTwice)
         updateServerValues(scope, set, plan)
 
         val written = LinkedHashMap<RowKey, StoredRow>()
@@ -276,13 +277,20 @@ internal class RoomServerRowWriter(
             val key = refusal.key
             refusal.units.forEach units@{ (name, change) ->
                 val unit = MergeUnits.find(key.entity, name) ?: return@units
-                val later = dao.findPendingEntries(key.entity.wire, listOf(key.id)).filter { it.kind == UPDATE && it.columnName in unit.columns }
-                if (later.isEmpty()) return@units
+                val pending = dao.findPendingEntries(key.entity.wire, listOf(key.id))
+                val later = pending.filter { it.kind == UPDATE && it.columnName in unit.columns }
+                val delete = pending.lastOrNull { it.kind == DELETE && it.batchId == null && key.entity == SyncEntity.TASK_ITEM }
+                if (later.isEmpty() && delete == null) return@units
                 val from = try {
                     val columns = unit.columnsOf(change.from)
                     unit.columns.associateWith { WireColumnCodec.toStored(key.entity, it, columns.getValue(it)) }
                 } catch (e: IllegalArgumentException) {
                     // Unreadable here: the later change keeps its own `from` and meets the conflict on the server.
+                    return@units
+                }
+                if (later.isEmpty()) {
+                    // The row that the delete removed, as the server has it.
+                    if (delete != null) from.forEach { (column, value) -> results.storeImageValue(delete.seq, column, value) }
                     return@units
                 }
                 later.distinctBy { it.columnName }.forEach { first ->

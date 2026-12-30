@@ -1,13 +1,17 @@
 package app.dayflow.sync.push
 
 import app.dayflow.data.GroupKind
+import app.dayflow.data.TaskRepository
 import app.dayflow.data.TestDatabases
 import app.dayflow.data.WriteOrigin
+import app.dayflow.data.rawRows
 import app.dayflow.sync.RowKey
 import app.dayflow.sync.SyncEntity.TASK
 import app.dayflow.sync.SyncEntity.TASK_ITEM
 import app.dayflow.sync.bootstrap.BootstrapScene
 import app.dayflow.sync.conflict.ConflictKind
+import app.dayflow.sync.rows.NOTES_TASK
+import app.dayflow.sync.rows.RowWriterHarness
 import app.dayflow.sync.rows.SERIES
 import app.dayflow.sync.rows.generatedKey
 import app.dayflow.sync.rows.gone
@@ -15,12 +19,17 @@ import app.dayflow.sync.rows.json
 import app.dayflow.sync.rows.key
 import app.dayflow.sync.rows.live
 import app.dayflow.sync.rules.text
+import app.dayflow.task.ChecklistItemDeleted
+import app.dayflow.task.ChecklistItemId
+import app.dayflow.task.ChecklistItemUpdated
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.json.JsonNull
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -242,6 +251,189 @@ class SharedOccurrenceTest {
         assertEquals(setOf(neck.id), device.freeze().operations.map { it.text("id") }.toSet())
         assertSettled(Triple(neck, "title", "Neck"), Triple(occurrence, "title", "Two"))
         assertEquals("Two", planner.value(occurrence, "title"))
+    }
+
+    // The same for a group of every kind: what the server took of it stands, and the create that goes again does not undo it.
+
+    private val kinds = listOf(GroupKind.COMPLETION, GroupKind.EDIT, GroupKind.SERIES, GroupKind.CONTENT)
+
+    /** [neck] gets [title] and the day its own, in one group of [kind]. */
+    private suspend fun PushScene.rename(kind: GroupKind, title: String, extra: suspend RowWriterHarness.Local.() -> Unit = {}) =
+        planner.write(intent = intent(kind)) {
+            edit(neck, "title" to title)
+            edit(occurrence, "title" to "One")
+            if (kind == GroupKind.CONTENT) edit(NOTES_TASK, "content_mode" to "checklist", "notes" to null)
+            extra()
+        }
+
+    /** The other device chose the first title too, so the server takes the group, which has the second one. */
+    private fun renamedTwice(block: suspend PushScene.(GroupKind) -> Unit) = kinds.forEach { kind ->
+        shared {
+            account.edit(neck, "title" to "Shoulders")
+            planner.edit(neck, "title" to "Shoulders", "checked_at" to MORNING)
+            rename(kind, "Neck and shoulders")
+            block(kind)
+        }
+    }
+
+    @Test
+    fun aTitleSetBackInAGroupStaysSetBack() = kinds.forEach { kind ->
+        shared {
+            planner.edit(neck, "title" to "Shoulders", "checked_at" to MORNING)
+            rename(kind, "Neck")
+            assertSettled(Triple(neck, "title", "Neck"), Triple(neck, "checked_at", "2027-01-04T07:00:00.000Z"), Triple(occurrence, "title", "One"))
+            assertEquals("Neck", planner.value(neck, "title"), "$kind")
+        }
+    }
+
+    /** Only the create of the changed copy follows. The group is done, so nothing of it is sent twice. */
+    @Test
+    fun aTitleTakenWithAGroupIsKeptAndTheGroupIsNotSentAgain() = renamedTwice { kind ->
+        push()
+        assertEquals(listOf("create 2 base"), device.freeze().summary, "$kind")
+        assertSettled(Triple(neck, "title", "Neck and shoulders"), Triple(neck, "checked_at", "2027-01-04T07:00:00.000Z"))
+        assertEquals("Neck and shoulders", planner.value(neck, "title"), "$kind")
+    }
+
+    @Test
+    fun anEditMadeWhileTheGroupIsOnItsWayPrevails() = renamedTwice { kind ->
+        val batch = device.freeze()
+        val answer = answer(batch)
+        planner.edit(neck, "title" to "Later")
+        apply(batch, answer)
+        assertSettled(Triple(neck, "title", "Later"), Triple(neck, "checked_at", "2027-01-04T07:00:00.000Z"))
+        assertEquals("Later", planner.value(neck, "title"), "$kind")
+    }
+
+    /** Nobody changed it since, so the delete had seen everything. */
+    @Test
+    fun aSubtaskDeletedWhileTheGroupIsOnItsWayStaysDeleted() = renamedTwice {
+        val batch = device.freeze()
+        val answer = answer(batch)
+        planner.delete(neck)
+        apply(batch, answer)
+        assertSettled(Triple(back, "title", "Back"))
+        assertTrue(isDeletedOnServer(neck))
+        assertNull(planner.row(neck))
+    }
+
+    @Test
+    fun anotherDevicesTitleBetweenTheTwoBatchesStands() = renamedTwice {
+        push()
+        account.edit(neck, "title" to "Theirs")
+        assertSettled(Triple(neck, "title", "Theirs"), Triple(neck, "checked_at", "2027-01-04T07:00:00.000Z"))
+    }
+
+    /** M5: the delete had not seen the title that came in between. */
+    @Test
+    fun aDeleteAfterAnotherDevicesTitleIsAskedAbout() = renamedTwice {
+        push()
+        account.edit(neck, "title" to "Theirs")
+        planner.delete(neck)
+        pushAll()
+        assertEquals(ConflictKind.NOTICE to CHANGED, entry().let { it.kind to it.code })
+        assertEquals("Theirs", planner.value(neck, "title"))
+        assertConverged()
+    }
+
+    @Test
+    fun aRepeatedAnswerToTheGroupChangesNothingElse() = renamedTwice {
+        val batch = device.freeze()
+        val answer = answer(batch)
+        device.assertUnchanged(batch)
+        apply(batch, answer)
+        assertSettled(Triple(neck, "title", "Neck and shoulders"))
+    }
+
+    @Test
+    fun aTitleTakenWithAGroupSurvivesAReset() = renamedTwice {
+        push()
+        account.generation++
+        BootstrapScene(this).replay()
+        assertSettled(Triple(neck, "title", "Neck and shoulders"), Triple(neck, "checked_at", "2027-01-04T07:00:00.000Z"))
+    }
+
+    /** The group waits for the subtask that the server has not seen, and the title set back since was taken at once. */
+    @Test
+    fun aGroupThatWaitsDoesNotUndoWhatWasTakenAfterIt() = kinds.forEach { kind ->
+        shared {
+            add()
+            rename(kind, "Shoulders") { edit(added, "title" to "Mine too") }
+            planner.edit(neck, "title" to "Neck")
+            assertSettled(Triple(neck, "title", "Neck"), Triple(added, "title", "Mine too"), Triple(occurrence, "title", "One"))
+            assertEquals("Neck", planner.value(neck, "title"), "$kind")
+        }
+    }
+
+    /**
+     * F001-S4: as before, with a third device's title in between. The group names the subtask's title without changing it, and the
+     * server refuses a group with a value it does not know, so the user is asked. Nothing of either side is lost.
+     */
+    @Test
+    fun aGroupThatWaitsIsAskedAboutWhenAnotherDeviceChangedTheSubtask() = kinds.forEach { kind ->
+        shared {
+            add()
+            rename(kind, "Shoulders") { edit(added, "title" to "Mine too") }
+            planner.edit(neck, "title" to "Neck")
+            push()
+            account.edit(neck, "title" to "Theirs")
+            pushAll()
+            assertConverged()
+            assertEquals("Theirs", planner.value(neck, "title"), "$kind")
+            val entry = entry()
+            assertTrue(listOf("One", "Mine too").all { it in entry.intent.toString() }, "$kind")
+        }
+    }
+
+    /** Whichever device is first, both end with the same subtasks under the same IDs. */
+    @Test
+    fun bothDevicesEndWithTheLastValuesInBothOrders() = kinds.forEach { kind ->
+        for (isFirst in listOf(true, false)) databases.push {
+            val other = PushScene.open(databases, existing = account)
+            listOf(this, other).forEach {
+                it.planner.write(WriteOrigin.GENERATED) {
+                    create(occurrence, *slot)
+                    create(neck, *neckValues)
+                    create(back, *backValues)
+                    edit(SERIES, "generated_through" to "2027-01-05")
+                }
+            }
+            add()
+            planner.edit(neck, "title" to "Shoulders", "checked_at" to MORNING)
+            rename(kind, "Neck")
+            (if (isFirst) listOf(this, other) else listOf(other, this)).forEach { it.pushAll() }
+            repeat(2) { listOf(this, other).forEach { it.pull(); it.pushAll() } }
+            listOf(this, other).forEach { scene ->
+                scene.assertConverged()
+                assertEquals(emptyList(), scene.entries())
+                assertEquals(listOf("Neck", "Back", "Mine"), listOf(neck, back, added).map { scene.planner.value(it, "title") }, "$kind, first $isFirst")
+                assertEquals("$MORNING", scene.planner.value(neck, "checked_at"))
+                assertEquals(3, scene.device.database.rawRows("SELECT id FROM task_checklist_items WHERE task_id = '${occurrence.id}'").size)
+            }
+        }
+    }
+
+    /** Undo of a copy that was removed before anything was sent. The account has the copy, as it was generated or changed since. */
+    @Test
+    fun aCopyRemovedAndRestoredStaysOne() {
+        for (isChanged in listOf(true, false)) for (isTicked in listOf(true, false)) shared {
+            if (isChanged) account.edit(neck, "title" to "Theirs")
+            if (isTicked) planner.edit(neck, "checked_at" to MORNING)
+            val tasks = TaskRepository(device.database, planner.clock)
+            planner.clock.advanceBy(1.minutes)
+            val deleted = assertIs<ChecklistItemDeleted>(tasks.deleteChecklistItem(ChecklistItemId(neck.id))).deleted
+            planner.clock.advanceBy(1.minutes)
+            assertIs<ChecklistItemUpdated>(tasks.restoreChecklistItem(deleted))
+            pushAll()
+            pull()
+            pushAll()
+            assertConverged()
+            assertEquals(emptyList(), entries())
+            val items = device.database.rawRows("SELECT title, checked_at FROM task_checklist_items WHERE task_id = '${occurrence.id}' ORDER BY sort_key, id")
+            val name = "changed $isChanged, ticked $isTicked"
+            assertEquals(listOf(if (isChanged) "Theirs" else "Neck", "Back"), items.map { it[0] }, name)
+            assertEquals(listOf(isTicked, false), items.map { it[1] != null }, name)
+        }
     }
 
     // Changes while the first batch is on its way.

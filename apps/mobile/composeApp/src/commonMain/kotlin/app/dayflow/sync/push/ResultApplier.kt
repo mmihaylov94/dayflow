@@ -13,12 +13,16 @@ import app.dayflow.sync.SyncRuntimeStore
 import app.dayflow.sync.conflict.ConflictEntry
 import app.dayflow.sync.conflict.ConflictStore
 import app.dayflow.sync.conflict.IntendedChange
+import app.dayflow.sync.conflict.isOnlyAbout
 import app.dayflow.sync.rows.EntryDraft
 import app.dayflow.sync.rows.LocalPlanner
 import app.dayflow.sync.rows.ServerRowReport
 import app.dayflow.sync.rows.ServerRowWriter
 import app.dayflow.sync.rows.ServerRows
+import app.dayflow.sync.rows.UPDATE
 import app.dayflow.sync.rows.findRows
+import app.dayflow.sync.rows.key
+import app.dayflow.sync.rows.wireOf
 import app.dayflow.sync.rules.number
 import app.dayflow.sync.wire.ChangeResult
 import app.dayflow.sync.wire.PushResponse
@@ -56,12 +60,13 @@ internal class RoomResultApplier(
     private val results = database.pushResultDao()
     private val outbox = database.outboxDao()
     private val rows = database.serverRowDao()
+    private val restored = RestoredSubtasks(database, conflicts, clock)
 
     override suspend fun apply(batch: FrozenBatch, response: PushResponse): ApplyReport = writer.write(WriteOrigin.REMOTE) {
         val frozen = outbox.findFrozenEntries().filter { it.batchId == batch.request.batchId }
         if (frozen.isEmpty()) return@write ApplyReport(remindersChanged = false, newEntries = 0, resyncRequested = false)
         requireAnswerTo(batch, response)
-        val plan = AnswerPlan(LocalPlanner(rows), frozen, response.revision)
+        val plan = AnswerPlan(LocalPlanner(rows), frozen, response.revision, restored.find(), conflicts.parkedTxSeqs().values.flatten().toSet())
         plan.load()
         batch.changes.zip(response.results).forEach { (change, result) -> plan.take(change, result) }
         plan.finish()
@@ -83,13 +88,17 @@ internal class RoomResultApplier(
 
     private suspend fun carryOut(scope: WriteScope, plan: AnswerPlan, frozen: List<SyncOutboxEntity>): ApplyReport {
         val now = clock.now()
-        suspend fun put(draft: EntryDraft, id: String = newId()) = conflicts.put(
-            scope,
-            ConflictEntry(id, draft.kind, draft.code, draft.key, draft.unit, draft.local, draft.server, draft.snapshot, draft.groupId, draft.intent, now),
-        )
-        plan.drafts.forEach { put(it) }
+        fun entryOf(draft: EntryDraft, id: String) =
+            ConflictEntry(id, draft.kind, draft.code, draft.key, draft.unit, draft.local, draft.server, draft.snapshot, draft.groupId, draft.intent, now)
+        suspend fun put(draft: EntryDraft, id: String = newId()) = conflicts.put(scope, entryOf(draft, id))
+        val drafts = plan.drafts.map { entryOf(it, newId()) }.filterNot { it.isOnlyAbout(plan.gone) }
+        drafts.forEach { conflicts.put(scope, it) }
+        conflicts.closeDeleted(scope, plan.gone)
 
         plan.released.chunked(MAX_BOUND_IDS).forEach { results.releaseEntries(it) }
+        overtake(plan, frozen)
+        plan.putBack.forEach { restored.settle(scope, it) }
+        plan.bringBack.forEach { restored.bringBack(it) }
         (frozen.map { it.seq } + plan.dropped).filter { it !in plan.released }.distinct().chunked(MAX_BOUND_IDS).forEach {
             rows.deleteRowImages(it)
             rows.deletePendingEntries(it)
@@ -104,7 +113,7 @@ internal class RoomResultApplier(
         plan.vanished.forEach { rows.deleteTombstone(it.entity.wire, it.id) }
         plan.shifts.forEach { (key, change) -> addShift(scope, key, change) }
 
-        var entries = plan.drafts.size + report.newEntries
+        var entries = drafts.size + report.newEntries
         var resync = plan.needsResync || report.needsResync || report.held.isNotEmpty()
         val parkings = ArrayList(plan.parkings)
         plan.slots.filter { isStillTaken(it) }.forEach { slot ->
@@ -119,6 +128,16 @@ internal class RoomResultApplier(
         closeSettled(scope, frozen.mapTo(HashSet()) { it.txSeq })
         if (resync) runtime.update { it.copy(resync = true) }
         return ApplyReport(report.remindersChanged, entries, resync)
+    }
+
+    /** Writes [AnswerPlan.overtaken]. A create gives the value as its base too, so it does not change it. */
+    private suspend fun overtake(plan: AnswerPlan, frozen: List<SyncOutboxEntity>) = plan.overtaken.forEach { (seq, columns) ->
+        val entry = frozen.single { it.seq == seq }
+        if (entry.kind == UPDATE) return@forEach columns.values.forEach { results.storeUpdateValue(seq, it) }
+        columns.forEach { (column, value) -> results.storeImageValue(seq, column, value) }
+        val base = entry.fromValue?.let(::readJson) ?: return@forEach
+        val entity = checkNotNull(entry.key).entity
+        outbox.storeBase(seq, JsonObject(base + columns.mapValues { (column, value) -> wireOf(entity, column, value) }).toString())
     }
 
     private suspend fun storeRevision(key: RowKey, revision: Long) {

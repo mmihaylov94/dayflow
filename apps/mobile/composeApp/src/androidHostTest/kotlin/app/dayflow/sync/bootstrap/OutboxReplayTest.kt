@@ -316,6 +316,21 @@ class OutboxReplayTest {
         assertSettles()
     }
 
+    /** A title refused before that delete is a question for as long as the row can come back. */
+    @Test
+    fun aRefusedChangeOfSuchARowIsNoQuestionAnyMore() = databases.reset {
+        account.edit(NOTES_TASK, "title" to "Theirs")
+        planner.edit(NOTES_TASK, "title" to "Mine")
+        val batch = device.freeze()
+        planner.delete(NOTES_TASK)
+        scene.apply(batch, scene.answer(batch))
+        assertEquals(ConflictKind.FIELD to NOTES_TASK, scene.entry().let { it.kind to it.key })
+        forget(NOTES_TASK)
+        replay()
+        assertEquals(emptyList(), scene.entries())
+        assertSettles()
+    }
+
     /** The first push of the create may have been applied, so the delete must follow it. */
     @Test
     fun aDeleteOfARowWhoseCreateWasSentStaysWithIt() = databases.reset {

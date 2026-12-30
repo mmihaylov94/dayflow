@@ -6,6 +6,8 @@ import app.dayflow.data.WriteScope
 import app.dayflow.sync.RowKey
 import app.dayflow.sync.SyncEntity
 import app.dayflow.sync.WireValues
+import app.dayflow.sync.push.restoredBy
+import app.dayflow.sync.rows.CREATE
 import app.dayflow.sync.rules.text
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
@@ -60,6 +62,12 @@ internal interface ConflictStore {
 
     suspend fun close(scope: WriteScope, id: String)
 
+    /**
+     * Closes what is only about changes of [rows], which the user deleted and the account does not have any more. Not what
+     * is about a subtask that Undo brought back under another ID, while the create of that one waits.
+     */
+    suspend fun closeDeleted(scope: WriteScope, rows: Set<RowKey>)
+
     /** The transactions (`tx_seq`) each parked entry keeps from being sent, by entry ID. */
     suspend fun parkedTxSeqs(): Map<String, Set<Long>>
 }
@@ -71,6 +79,7 @@ internal interface ConflictStore {
  */
 internal class RoomConflictStore(database: DayflowDatabase) : ConflictStore {
     private val dao = database.conflictDao()
+    private val results = database.pushResultDao()
 
     override fun observe(): Flow<List<ConflictEntry>> = dao.observeEntries().map { rows -> rows.map(::entryOf) }
 
@@ -100,6 +109,14 @@ internal class RoomConflictStore(database: DayflowDatabase) : ConflictStore {
 
     override suspend fun close(scope: WriteScope, id: String) {
         dao.deleteEntry(id)
+    }
+
+    override suspend fun closeDeleted(scope: WriteScope, rows: Set<RowKey>) {
+        if (rows.isEmpty()) return
+        val deleted = rows - results.findRestoringCreates().mapNotNullTo(HashSet()) { restoredBy(it.intent) }
+        CHANGE_KINDS.flatMap { dao.findEntryRows(it.stored) }
+            .filter { row -> entityOf(row.entity)?.let { RowKey(it, row.entityId) } in deleted }
+            .mapNotNull { find(it.id) }.filter { it.isOnlyAbout(deleted) }.forEach { close(scope, it.id) }
     }
 
     /** Every freeze asks this, so it reads nothing else of the entries. */
@@ -138,6 +155,17 @@ internal class RoomConflictStore(database: DayflowDatabase) : ConflictStore {
         val column = parentColumn(entry.key.entity) ?: return false
         return parentEntity(entry.key.entity) == parent.entity && values.text(column) == parent.id
     }
+}
+
+/** The entries that hold a change the server did not take. */
+private val CHANGE_KINDS = listOf(ConflictKind.FIELD, ConflictKind.SERIES, ConflictKind.INVALID, ConflictKind.INVARIANT)
+
+/** Whether the entry holds nothing but changes of [rows] that wait no more. A change that created a row is more than that. */
+internal fun ConflictEntry.isOnlyAbout(rows: Set<RowKey>): Boolean {
+    if (kind !in CHANGE_KINDS || key !in rows) return false
+    if (kind == ConflictKind.FIELD) return true
+    val change = IntendedChange.from(intent) ?: return false
+    return !change.isReduced && change.txSeqs.isEmpty() && change.ops.isNotEmpty() && change.ops.all { it.kind != CREATE && it.key in rows }
 }
 
 /** The column with the row that [entity]'s rows belong to and are removed with; for a task, its series. */

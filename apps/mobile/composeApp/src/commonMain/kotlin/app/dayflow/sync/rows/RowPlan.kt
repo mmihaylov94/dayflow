@@ -92,6 +92,9 @@ internal class RowPlan(
     /** The rows whose complete server content the device shows after the apply. */
     val known = LinkedHashMap<RowKey, Long>()
     val tombstones = LinkedHashMap<RowKey, Tombstone>()
+
+    /** Rows that were deleted on both sides, so the delete that waited here has nothing left to do. */
+    val deletedTwice = LinkedHashSet<RowKey>()
     val held = LinkedHashSet<RowKey>()
 
     /** The server's rows that a local delete keeps from being shown, with their revisions. */
@@ -406,7 +409,10 @@ internal class RowPlan(
                 survives(row) -> Unit
                 view(key) != null -> going[key] = row.reason.name.lowercase()
                 // Both sides removed it (M6). A generated ID still has to become `deleted` on the server.
-                row.reason != TombstoneReason.REPLACED || !isDeterministic(key) -> kept(key).forEach { drops += it.seq }
+                row.reason != TombstoneReason.REPLACED || !isDeterministic(key) -> {
+                    if (isBeingDeleted(key)) deletedTwice += key
+                    kept(key).forEach { drops += it.seq }
+                }
             }
         }
         refusals.filter { it.code in ABSENT_CODES && it.key !in set && it.key !in going && view(it.key) != null }

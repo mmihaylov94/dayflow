@@ -209,7 +209,7 @@ internal class OutboxReplay(
         suspend fun run(scope: WriteScope): ReplayReport {
             giveCreatesTheirBase()
             dropDecidedDefaults()
-            val aside = settleDeletes()
+            val aside = settleDeletes(scope)
             forgetTheOldAccount()
             val defaults = if (snapshot.isFirst && isEmpty) defaultsToKeep() else emptyList()
             val missing = missingRows(defaults.toSet())
@@ -271,8 +271,9 @@ internal class OutboxReplay(
          * the account records it and no device generates the row again. Returns the rows that must not reach the row writer,
          * because it would settle such a delete by the rules of a pull.
          */
-        private suspend fun settleDeletes(): Set<RowKey> {
+        private suspend fun settleDeletes(scope: WriteScope): Set<RowKey> {
             val aside = HashSet<RowKey>()
+            val settled = HashSet<RowKey>()
             pending.entries.filter { it.key !in local }.map { it.toPair() }.forEach { (key, entries) ->
                 val row = staged[key]
                 if (row is ServerRow.Live || row is ServerRow.Gone && row.reason == TombstoneReason.DELETED) return@forEach
@@ -285,9 +286,13 @@ internal class OutboxReplay(
                     }
                     // Its create may be on the way, and the delete follows it.
                     isCreated && row == null -> Unit
-                    else -> drop(key, entries)
+                    else -> {
+                        drop(key, entries)
+                        settled += key
+                    }
                 }
             }
+            conflicts.closeDeleted(scope, settled)
             return aside
         }
 
