@@ -627,8 +627,13 @@ class AccountController(
         if (page.needsSession && page != AccountPage.DELETE_PROOF && uiState.form?.progress == null) showAccountPage(page)
     }
 
+    /** The server does not say whether an account has a password, so only a sign-in with one shows it. */
+    val canChangePassword: Boolean get() = uiState.signInMethod == SignInMethod.PASSWORD
+
     private fun showAccountPage(page: AccountPage) {
-        if (!mayUse(page) || page == AccountPage.ADD_GOOGLE && uiState.signInMethod == SignInMethod.GOOGLE) return
+        if (!mayUse(page)) return
+        if (page == AccountPage.ADD_GOOGLE && uiState.signInMethod == SignInMethod.GOOGLE) return
+        if (page == AccountPage.CHANGE_PASSWORD && !canChangePassword) return
         show(AccountForm(page, email = email.orEmpty()))
         if (page == AccountPage.DEVICES) checkDevices()
         if (page == AccountPage.DELETE) request = scope.launch { showWaiting() }
@@ -677,7 +682,7 @@ class AccountController(
         val to = when (form.page) {
             AccountPage.WELCOME, AccountPage.DELETION, AccountPage.ACCOUNT, AccountPage.DELETED -> return leave()
             AccountPage.METHODS, AccountPage.DEVICES, AccountPage.DELETE -> return showAccountPage(AccountPage.ACCOUNT)
-            AccountPage.ADD_GOOGLE -> return showAccountPage(AccountPage.METHODS)
+            AccountPage.ADD_GOOGLE, AccountPage.CHANGE_PASSWORD -> return showAccountPage(AccountPage.METHODS)
             AccountPage.DELETE_PROOF -> return showAccountPage(AccountPage.DELETE)
             AccountPage.REGISTER, AccountPage.SIGN_IN -> AccountPage.WELCOME
             AccountPage.CODE -> if (form.isGoogleCode) AccountPage.WELCOME else AccountPage.REGISTER
@@ -714,7 +719,7 @@ class AccountController(
         if (form == null || gate != PlannerGate.OPEN) return
         waiting?.cancel()
         unclearDeletion = null
-        missed = form.copy(password = "", code = "", waitSeconds = 0, focus = null)
+        missed = form.copy(password = "", newPassword = "", code = "", waitSeconds = 0, focus = null)
         uiState = uiState.copy(form = null)
     }
 
@@ -734,6 +739,7 @@ class AccountController(
         AccountField.EMAIL -> email
         AccountField.PASSWORD -> password
         AccountField.CODE -> code
+        AccountField.NEW_PASSWORD -> newPassword
     }
 
     private fun AccountForm.fields(): List<AccountField> = when (page) {
@@ -742,6 +748,7 @@ class AccountController(
         AccountPage.FORGOT -> listOf(AccountField.EMAIL)
         AccountPage.NEW_PASSWORD -> listOf(AccountField.CODE, AccountField.PASSWORD)
         AccountPage.ADD_GOOGLE -> listOf(AccountField.PASSWORD)
+        AccountPage.CHANGE_PASSWORD -> listOf(AccountField.PASSWORD, AccountField.NEW_PASSWORD)
         AccountPage.DELETE_PROOF -> when (way) {
             DeletionWay.PASSWORD -> listOf(AccountField.PASSWORD)
             DeletionWay.CODE -> if (isCodeSent) listOf(AccountField.CODE) else emptyList()
@@ -764,6 +771,8 @@ class AccountController(
     fun setEmail(value: String) = enter(AccountField.EMAIL) { copy(email = value.take(EMAIL_MAX_LENGTH)) }
 
     fun setPassword(value: String) = enter(AccountField.PASSWORD) { copy(password = value) }
+
+    fun setNewPassword(value: String) = enter(AccountField.NEW_PASSWORD) { copy(newPassword = value) }
 
     /** Keeps at most six ASCII digits, so a pasted "123 456" works. It never submits: every try counts. */
     fun setCode(value: String) = enter(AccountField.CODE) { copy(code = value.filter { it in '0'..'9' }.take(CODE_LENGTH)) }
@@ -808,6 +817,7 @@ class AccountController(
             AccountPage.FORGOT -> send(AccountProgress.SENDING) { requestReset(sent) }
             AccountPage.NEW_PASSWORD -> send(AccountProgress.CHANGING_PASSWORD) { confirmReset(sent) }
             AccountPage.ADD_GOOGLE -> addGoogle(sent.password)
+            AccountPage.CHANGE_PASSWORD -> send(AccountProgress.CHANGING_PASSWORD) { changePassword(sent) }
             AccountPage.DELETE_PROOF -> submitProof(sent)
             AccountPage.WELCOME, AccountPage.DELETION, AccountPage.ACCOUNT, AccountPage.METHODS, AccountPage.DEVICES,
             AccountPage.DELETE, AccountPage.DELETED,
@@ -824,19 +834,23 @@ class AccountController(
                     else -> null
                 }
                 AccountField.CODE -> if (form.code.length == CODE_LENGTH) null else AccountFieldError.CODE_INCOMPLETE
-                AccountField.PASSWORD -> {
-                    val length = countCodePoints(form.password)
-                    when {
-                        length == 0 -> AccountFieldError.PASSWORD_MISSING
-                        // The server compares an existing password; only a new one has to follow the rules.
-                        form.page != AccountPage.REGISTER && form.page != AccountPage.NEW_PASSWORD -> null
-                        length < PASSWORD_CODE_POINTS.first -> AccountFieldError.PASSWORD_SHORT
-                        length > PASSWORD_CODE_POINTS.last -> AccountFieldError.PASSWORD_LONG
-                        else -> null
-                    }
-                }
+                // The server compares an existing password; only a new one has to follow the rules.
+                AccountField.PASSWORD ->
+                    passwordError(form.password, isNew = form.page == AccountPage.REGISTER || form.page == AccountPage.NEW_PASSWORD)
+                AccountField.NEW_PASSWORD -> passwordError(form.newPassword, isNew = true)
             }
             if (error != null) put(field, error)
+        }
+    }
+
+    private fun passwordError(password: String, isNew: Boolean): AccountFieldError? {
+        val length = countCodePoints(password)
+        return when {
+            length == 0 -> AccountFieldError.PASSWORD_MISSING
+            !isNew -> null
+            length < PASSWORD_CODE_POINTS.first -> AccountFieldError.PASSWORD_SHORT
+            length > PASSWORD_CODE_POINTS.last -> AccountFieldError.PASSWORD_LONG
+            else -> null
         }
     }
 
@@ -1047,6 +1061,16 @@ class AccountController(
                     fail(answer)
                 }
             }
+        }
+    }
+
+    /** The session of this device stays; the server ends the others with the old password. */
+    private suspend fun changePassword(form: AccountForm) {
+        val current = session ?: return
+        when (val answer = answer { api.changePassword(current.token, form.password, form.newPassword) }) {
+            is AuthResult.Ok -> replace(AccountForm(AccountPage.METHODS, email = email.orEmpty(), info = AccountInfo.OWN_PASSWORD_CHANGED))
+            is AuthResult.Problem -> fail(answer)
+            else -> edit { copy(progress = null, alert = AccountAlert.PASSWORD_UNCLEAR) }
         }
     }
 
@@ -1307,6 +1331,7 @@ class AccountController(
                     AccountPage.SIGN_IN -> return failField(AccountField.PASSWORD, AccountFieldError.CREDENTIALS_WRONG)
                     AccountPage.WELCOME, AccountPage.CODE -> AccountAlert.GOOGLE_UNCONFIRMED
                     AccountPage.ADD_GOOGLE -> return failField(AccountField.PASSWORD, AccountFieldError.LINK_PASSWORD_WRONG)
+                    AccountPage.CHANGE_PASSWORD -> return failField(AccountField.PASSWORD, AccountFieldError.CURRENT_PASSWORD_WRONG)
                     AccountPage.DELETE_PROOF -> when (form.way) {
                         DeletionWay.PASSWORD -> return failField(AccountField.PASSWORD, AccountFieldError.PROOF_PASSWORD_WRONG)
                         DeletionWay.GOOGLE -> AccountAlert.GOOGLE_NOT_YOURS
@@ -1324,6 +1349,8 @@ class AccountController(
                         return failField(AccountField.PASSWORD, AccountFieldError.LINK_PASSWORD_WRONG)
                     "password" in answer.fields && page == AccountPage.DELETE_PROOF ->
                         return failField(AccountField.PASSWORD, AccountFieldError.PROOF_PASSWORD_WRONG)
+                    "currentPassword" in answer.fields && page == AccountPage.CHANGE_PASSWORD ->
+                        return failField(AccountField.PASSWORD, AccountFieldError.CURRENT_PASSWORD_WRONG)
                     else -> AccountAlert.UNEXPECTED
                 }
                 AuthProblem.SYNC_BUSY -> AccountAlert.BUSY

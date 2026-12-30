@@ -74,6 +74,7 @@ import app.dayflow.testing.INSTALLATION
 import app.dayflow.theme.DayflowTheme
 import java.util.Locale
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlinx.coroutines.CoroutineScope
@@ -124,7 +125,29 @@ class AccountScreensAcceptanceTest {
 
     private fun field(label: String): SemanticsNodeInteraction = rule.onNode(hasSetTextAction() and hasText(label))
     private fun button(label: String): SemanticsNodeInteraction = rule.onNode(hasClickAction() and hasText(label))
-    private fun type(label: String, text: String) = field(label).performScrollTo().performTextInput(text)
+
+    /**
+     * Types once the keyboard is connected to the field, as a person has to. A keyboard that connects later still knows the
+     * field as it was before, and what it commits then puts that back over the typed text.
+     */
+    private fun type(label: String, text: String) {
+        openKeyboard(label)
+        field(label).performTextInput(text)
+        rule.waitForIdle()
+    }
+
+    private fun openKeyboard(label: String) {
+        awaitKeyboardSettled()
+        field(label).performScrollTo().performClick()
+        rule.activity.awaitImeVisible()
+        awaitKeyboardSettled()
+    }
+
+    /** The page moves with the keyboard, and a tap or a check that meets it finds its target elsewhere. */
+    private fun awaitKeyboardSettled() {
+        rule.activity.awaitImeSettled()
+        rule.waitForIdle()
+    }
 
     private fun editable(label: String): String =
         field(label).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
@@ -163,6 +186,7 @@ class AccountScreensAcceptanceTest {
 
         button("Verify email").performClick()
         rule.awaitText("Enter all 6 digits of the code.")
+        openKeyboard(AccountText.CODE)
         field(AccountText.CODE).performTextReplacement("123456")
         assertEquals("123456", editable(AccountText.CODE))
         rule.runOnIdle { assertEquals(1, api.formCalls.size, "only the registration was sent") }
@@ -179,8 +203,7 @@ class AccountScreensAcceptanceTest {
         openCodePage()
         field(AccountText.CODE).performScrollTo().performClick()
         rule.activity.awaitImeVisible()
-        rule.activity.awaitImeSettled()
-        rule.waitForIdle()
+        awaitKeyboardSettled()
 
         val limit = rule.activity.bottomLimitPx()
         field(AccountText.CODE).assertCompletelyVisible(0, limit, "code field")
@@ -200,8 +223,7 @@ class AccountScreensAcceptanceTest {
         openCodePage()
         field(AccountText.CODE).performScrollTo().performClick()
         rule.activity.awaitImeVisible()
-        rule.activity.awaitImeSettled()
-        rule.waitForIdle()
+        awaitKeyboardSettled()
 
         val limit = rule.activity.bottomLimitPx()
         field(AccountText.CODE).assertCompletelyVisible(rule.activity.statusBarBottomPx(), limit, "code field")
@@ -369,6 +391,30 @@ class AccountScreensAcceptanceTest {
         back()
         rule.waitForIdle()
         rule.runOnIdle { assertEquals(AccountPage.ACCOUNT, bound.uiState.form?.page) }
+    }
+
+    /** Both fields are passwords, a refusal belongs to the current one, and the result says what it did to the other devices. */
+    @ForcedDisplay(widthDp = 320, fontScale = 2f)
+    @Test
+    fun thePasswordIsChangedWithTheCurrentOne() {
+        openAccountPage(AccountPage.CHANGE_PASSWORD)
+        awaitKeyboardSettled()
+        listOf(AccountText.CURRENT_PASSWORD, AccountText.NEW_PASSWORD).forEach { label ->
+            assertTrue(SemanticsProperties.Password in field(label).performScrollTo().fetchSemanticsNode().config, label)
+        }
+        rule.onNodeWithText(AccountText.CHANGE_PASSWORD_HELP).performScrollTo().assertIsDisplayed()
+        api.changePassword = AuthResult.Problem(AuthProblem.INVALID_CREDENTIALS)
+        type(AccountText.CURRENT_PASSWORD, "not this one")
+        type(AccountText.NEW_PASSWORD, "another long password")
+        button("Change password").performClick()
+        val wrong = "The current password is incorrect."
+        rule.awaitText(wrong)
+        assertEquals(wrong, field(AccountText.CURRENT_PASSWORD).fetchSemanticsNode().config[SemanticsProperties.Error])
+        captureScreen("account-change-password")
+        api.changePassword = AuthResult.Ok(Unit)
+        type(AccountText.CURRENT_PASSWORD, PASSWORD)
+        button("Change password").performClick()
+        rule.awaitText("Your password was changed and your other devices were signed out.")
     }
 
     @Test

@@ -38,10 +38,17 @@ interface AuthApi {
     suspend fun verifyGoogle(challengeToken: String, installationId: String, code: String): AuthResult<Session>
 
     // The operations below act on the signed-in account. Each may also answer SESSION_REVOKED or ACCOUNT_DELETED, which
-    // end the session of [token]; INVALID_CREDENTIALS from [linkGoogle] or [requestDeletion] only refuses the proof.
+    // end the session of [token]; INVALID_CREDENTIALS from [linkGoogle], [changePassword] or [requestDeletion] only refuses
+    // the proof.
 
     /** The installations signed in to the account, this one included. */
     suspend fun devices(token: String): AuthResult<List<SignedInDevice>>
+
+    /**
+     * Sets [newPassword] and ends every session of the account except the one of [token]. [AuthProblem.INVALID_CREDENTIALS]:
+     * [currentPassword] is wrong, or the account has none.
+     */
+    suspend fun changePassword(token: String, currentPassword: String, newPassword: String): AuthResult<Unit>
 
     /** Ends every session of the account except the one of [token]. */
     suspend fun signOutOthers(token: String): AuthResult<Unit>

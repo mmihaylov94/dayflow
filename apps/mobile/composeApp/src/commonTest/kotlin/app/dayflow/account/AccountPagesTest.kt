@@ -19,6 +19,8 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 
+private const val NEW = "another long phrase"
+
 /** The signed-in account's pages: devices, adding Google, deleting the account and cancelling that (AC-AU14). */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountPagesTest {
@@ -128,6 +130,136 @@ class AccountPagesTest {
         restart()
         act { openAccount(AccountPage.ADD_GOOGLE) }
         assertNull(state.form)
+    }
+
+    // ---- Changing the password ----
+
+    private fun AccountScene.changePassword(current: String = PASSWORD, new: String = NEW) = act {
+        setPassword(current)
+        setNewPassword(new)
+        submit()
+        submit()
+    }
+
+    @Test
+    fun aChangedPasswordKeepsThisSession() = accountTest {
+        at(AccountPage.CHANGE_PASSWORD)
+        changePassword()
+        assertEquals(listOf("change-password stored $PASSWORD $NEW"), api.calls)
+        assertEquals(AccountPage.METHODS to AccountInfo.OWN_PASSWORD_CHANGED, form.page to form.info)
+        assertEquals("" to "", form.password to form.newPassword)
+        assertEquals("stored", store.session?.token)
+        assertEquals(AccountStatus.SignedIn(SAM), state.status)
+        assertNothingRemoved()
+    }
+
+    /** Only the new one has to follow the rules; an old one is whatever it is. */
+    @Test
+    fun bothPasswordsAreCheckedBeforeAnythingIsSent() = accountTest {
+        at(AccountPage.CHANGE_PASSWORD)
+        act { submit() }
+        assertEquals(
+            mapOf(AccountField.PASSWORD to AccountFieldError.PASSWORD_MISSING, AccountField.NEW_PASSWORD to AccountFieldError.PASSWORD_MISSING), form.errors,
+        )
+        assertEquals(AccountField.PASSWORD, form.focus)
+        changePassword(current = "old", new = "short")
+        assertEquals(mapOf(AccountField.NEW_PASSWORD to AccountFieldError.PASSWORD_SHORT), form.errors)
+        assertEquals(AccountField.NEW_PASSWORD, form.focus)
+        changePassword(new = "x".repeat(129))
+        assertEquals(mapOf(AccountField.NEW_PASSWORD to AccountFieldError.PASSWORD_LONG), form.errors)
+        assertEquals(emptyList(), api.calls)
+        changePassword(current = "old")
+        assertEquals(listOf("change-password stored old $NEW"), api.calls)
+    }
+
+    @Test
+    fun aWrongCurrentPasswordIsNoEndedSession() = accountTest {
+        at(AccountPage.CHANGE_PASSWORD)
+        for (answer in listOf(refused(AuthProblem.INVALID_CREDENTIALS), refused(AuthProblem.INVALID, null, "currentPassword"))) {
+            api.changePassword = answer
+            changePassword(current = "wrong one here")
+            assertEquals(mapOf(AccountField.PASSWORD to AccountFieldError.CURRENT_PASSWORD_WRONG), form.errors)
+            assertEquals(AccountField.PASSWORD, form.focus)
+            assertEquals("" to NEW, form.password to form.newPassword, "only the wrong one has to be typed again")
+            assertEquals(AccountStatus.SignedIn(SAM), state.status)
+            assertEquals("stored", store.session?.token)
+        }
+        api.changePassword = AuthResult.Ok(Unit)
+        changePassword()
+        assertEquals(AccountInfo.OWN_PASSWORD_CHANGED, form.info)
+    }
+
+    /** Whether it was changed is not known without an answer, and the page says so. */
+    @Test
+    fun everyOtherAnswerKeepsThePageAndWhatWasTyped() = accountTest { test ->
+        at(AccountPage.CHANGE_PASSWORD)
+        val answers = listOf(
+            AuthResult.Offline to AccountAlert.PASSWORD_UNCLEAR,
+            AuthResult.Unexpected to AccountAlert.PASSWORD_UNCLEAR,
+            refused(AuthProblem.RATE_LIMITED) to AccountAlert.RATE_LIMITED,
+            refused(AuthProblem.SYNC_BUSY) to AccountAlert.BUSY,
+            refused(AuthProblem.INVALID, null, "newPassword") to AccountAlert.UNEXPECTED,
+            refused(AuthProblem.INVALID) to AccountAlert.UNEXPECTED,
+        )
+        for ((answer, alert) in answers) {
+            api.changePassword = answer
+            changePassword()
+            assertEquals(AccountPage.CHANGE_PASSWORD to alert, form.page to form.alert)
+            assertEquals(PASSWORD to NEW, form.password to form.newPassword)
+            assertNull(form.progress)
+            assertEquals(AccountStatus.SignedIn(SAM), state.status)
+        }
+        api.changePassword = refused(AuthProblem.RATE_LIMITED, 30)
+        changePassword()
+        assertEquals(30, form.waitSeconds)
+        val calls = api.calls.size
+        act { submit() }
+        assertEquals(calls, api.calls.size, "not before the wait is over")
+        test.advanceTimeBy(30_001)
+        test.runCurrent()
+        api.changePassword = AuthResult.Ok(Unit)
+        act { submit() }
+        assertEquals(AccountInfo.OWN_PASSWORD_CHANGED, form.info)
+    }
+
+    /** It never answers: the page can be left, and the answer changes nothing any more. */
+    @Test
+    fun aChangeWithoutAnAnswerCanBeLeft() = accountTest {
+        val answer = CompletableDeferred<Unit>()
+        api.beforeAnswer = { answer.await() }
+        at(AccountPage.CHANGE_PASSWORD)
+        changePassword()
+        assertEquals(AccountProgress.CHANGING_PASSWORD, form.progress)
+        act { back() }
+        assertEquals(AccountForm(AccountPage.METHODS, email = SAM), form)
+        answer.complete(Unit)
+        act { }
+        assertEquals(AccountForm(AccountPage.METHODS, email = SAM), form)
+    }
+
+    @Test
+    fun anEndedSessionEndsHereToo() {
+        for ((problem, status) in listOf(AuthProblem.SESSION_REVOKED to AccountStatus.Ended(SAM), AuthProblem.ACCOUNT_DELETED to AccountStatus.Deleted(SAM))) {
+            accountTest {
+                at(AccountPage.CHANGE_PASSWORD)
+                api.changePassword = refused(problem)
+                changePassword()
+                assertEquals(status, state.status)
+                assertNothingRemoved()
+            }
+        }
+    }
+
+    /** The server does not say whether there is a password. */
+    @Test
+    fun onlyAPasswordSignInCanChangeIt() {
+        for (method in listOf(SignInMethod.GOOGLE, null)) accountTest {
+            methods.method = method
+            restart()
+            assertFalse(accounts.canChangePassword)
+            act { openAccount(AccountPage.CHANGE_PASSWORD) }
+            assertNull(state.form)
+        }
     }
 
     // ---- Deleting the account ----
@@ -701,6 +833,13 @@ class AccountPagesTest {
         act { setPassword(PASSWORD) }
         assertEquals(SavedAccountForm(AccountPage.METHODS, ""), accounts.savedForm())
         assertFalse(PASSWORD in state.toString())
+        at(AccountPage.CHANGE_PASSWORD)
+        act {
+            setPassword(PASSWORD)
+            setNewPassword(NEW)
+        }
+        assertEquals(SavedAccountForm(AccountPage.METHODS, ""), accounts.savedForm())
+        assertFalse(PASSWORD in state.toString() || NEW in state.toString())
         at(AccountPage.DELETE_PROOF)
         act { chooseDeletionWay(DeletionWay.CODE) }
         act { submit() }

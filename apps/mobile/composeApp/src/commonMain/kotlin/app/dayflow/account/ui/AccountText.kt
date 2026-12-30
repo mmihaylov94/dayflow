@@ -52,6 +52,9 @@ internal object AccountText {
     const val EMAIL = "Email"
     const val PASSWORD = "Password"
     const val NEW_PASSWORD = "New password"
+    const val CURRENT_PASSWORD = "Current password"
+    const val CHANGE_PASSWORD_BODY = "Enter your current password, then choose a new one."
+    const val CHANGE_PASSWORD_HELP = "Your other devices are signed out. This one stays signed in."
     const val PASSWORD_HELP = "Use 12 to 128 characters."
     const val SHOW_PASSWORD = "Show password"
     const val CODE = "6-digit code"
@@ -217,6 +220,7 @@ internal object AccountText {
         AccountPage.ACCOUNT -> "Account"
         AccountPage.METHODS -> "Sign-in methods"
         AccountPage.ADD_GOOGLE -> "Add Google"
+        AccountPage.CHANGE_PASSWORD -> "Change password"
         AccountPage.DEVICES -> "Signed-in devices"
         AccountPage.DELETE -> "Delete account"
         AccountPage.DELETE_PROOF -> "Confirm it's you"
@@ -230,6 +234,7 @@ internal object AccountText {
         AccountPage.FORGOT -> "Send code"
         AccountPage.NEW_PASSWORD -> "Set new password"
         AccountPage.ADD_GOOGLE -> CONTINUE_WITH_GOOGLE
+        AccountPage.CHANGE_PASSWORD -> "Change password"
         AccountPage.DELETE_PROOF -> when {
             form.way == DeletionWay.GOOGLE -> "Continue with Google and delete"
             form.way == DeletionWay.CODE && !form.isCodeSent -> "Send code"
@@ -243,7 +248,9 @@ internal object AccountText {
     fun fieldError(error: AccountFieldError, page: AccountPage): String = when (error) {
         AccountFieldError.EMAIL_MISSING -> "Enter your email."
         AccountFieldError.EMAIL_INVALID -> "Enter a valid email address."
-        AccountFieldError.PASSWORD_MISSING -> if (page.needsSession) "Enter your password." else "Enter a password."
+        // The page to change it has two of them.
+        AccountFieldError.PASSWORD_MISSING ->
+            if (page.needsSession && page != AccountPage.CHANGE_PASSWORD) "Enter your password." else "Enter a password."
         AccountFieldError.PASSWORD_SHORT -> "Use at least 12 characters."
         AccountFieldError.PASSWORD_LONG -> "Use 128 characters or fewer."
         AccountFieldError.CODE_INCOMPLETE -> "Enter all 6 digits of the code."
@@ -251,6 +258,7 @@ internal object AccountText {
         AccountFieldError.CREDENTIALS_WRONG ->
             "The email or password is incorrect. If you never entered your sign-up code, create the account again."
         AccountFieldError.LINK_PASSWORD_WRONG -> "The password is incorrect. If your account has no password, you already sign in with Google."
+        AccountFieldError.CURRENT_PASSWORD_WRONG -> "The current password is incorrect."
         AccountFieldError.PROOF_PASSWORD_WRONG ->
             "The password is incorrect. If you sign in with Google, confirm with Google or an emailed code."
     }
@@ -285,6 +293,8 @@ internal object AccountText {
             "Check again what would be lost, then continue."
         AccountAlert.DELETION_UNCLEAR -> "Dayflow can't be reached, so it isn't clear whether your account is being deleted. " +
             "Nothing was removed from this device. Check your connection, then try again."
+        AccountAlert.PASSWORD_UNCLEAR -> "Dayflow didn't answer, so it isn't clear whether your password was changed. Try again. " +
+            "If your current password is refused then, the new one is already in use."
         AccountAlert.CANCELLATION_EXPIRED -> "This took too long. Sign in again to cancel the deletion."
     }
 
@@ -300,6 +310,7 @@ internal object AccountText {
         AccountInfo.GOOGLE_CANCELLED_KEEPS_CODE -> "Google sign-in was cancelled. You can still use the code you have."
         AccountInfo.PASSWORD_CHANGED -> "Your password was changed and every device was signed out. Sign in with the new password."
         AccountInfo.GOOGLE_ADDED -> "Google was added."
+        AccountInfo.OWN_PASSWORD_CHANGED -> "Your password was changed and your other devices were signed out."
         AccountInfo.OTHERS_SIGNED_OUT -> "Other devices were signed out."
         AccountInfo.DELETION_CANCELLED -> "The deletion was cancelled. Sign in again to continue."
         AccountInfo.LOGGED_OUT -> "You're logged out. The account's tasks were removed from this device."

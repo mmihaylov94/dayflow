@@ -89,7 +89,7 @@ private class Shown(
             is PageBlock.Bullets -> block.lines
             is PageBlock.Section -> listOf(block.title, block.text)
             is PageBlock.BeforeDeletion -> listOfNotNull(block.text, block.problem, block.export?.let(AccountText::export))
-            is PageBlock.Rows, is PageBlock.Links, PageBlock.PasswordField, PageBlock.CodeField -> emptyList()
+            is PageBlock.Rows, is PageBlock.Links, PageBlock.PasswordField, PageBlock.NewPasswordField, PageBlock.CodeField -> emptyList()
         }
     }
 
@@ -159,7 +159,7 @@ class AccountPageModelTest {
         with(shown()) {
             assertEquals("Add Google to sign in with it too. Use the Google account that has the same email, $SAM.", texts[1])
             assertEquals("You signed in with your email and password on this device.", texts[3])
-            assertEquals(listOf("Add Google"), labels)
+            assertEquals(listOf("Add Google", "Change password"), labels)
             tap("Add Google")
         }
         assertEquals(AccountPage.ADD_GOOGLE, form.page)
@@ -197,7 +197,49 @@ class AccountPageModelTest {
         with(shown()) {
             assertEquals("Google was added.", info)
             assertEquals("Added. You can sign in with Google or with your password.", texts[1])
-            assertEquals(emptyList(), labels)
+            assertEquals(listOf("Change password"), labels)
+        }
+    }
+
+    @Test
+    fun aChangedPasswordSaysWhatItDoesToTheOtherDevices() = accountTest {
+        at(AccountPage.METHODS)
+        shown().tap("Change password")
+        assertEquals(AccountPage.CHANGE_PASSWORD, form.page)
+        with(shown()) {
+            assertEquals(listOf("Enter your current password, then choose a new one.", "Your other devices are signed out. This one stays signed in."), texts)
+            assertTrue(blocks.indexOf(PageBlock.PasswordField) in 0 until blocks.indexOf(PageBlock.NewPasswordField))
+            assertEquals(listOf("Change password"), labels)
+            tap("Change password")
+        }
+        assertEquals(List(2) { "Enter a password." }, listOf(AccountField.PASSWORD, AccountField.NEW_PASSWORD).map(shown()::error))
+        api.changePassword = refused(AuthProblem.INVALID_CREDENTIALS)
+        fun change() = act {
+            setPassword(PASSWORD)
+            setNewPassword("another long phrase")
+            submit()
+        }
+        change()
+        assertEquals("The current password is incorrect.", shown().error(AccountField.PASSWORD))
+        for (answer in listOf(AuthResult.Offline, AuthResult.Unexpected)) {
+            api.changePassword = answer
+            change()
+            assertEquals(
+                "Dayflow didn't answer, so it isn't clear whether your password was changed. Try again. If your current password is refused then, " +
+                    "the new one is already in use.",
+                shown().alert,
+            )
+        }
+        val answer = CompletableDeferred<Unit>()
+        api.beforeAnswer = { answer.await() }
+        api.changePassword = AuthResult.Ok(Unit)
+        change()
+        assertFalse(shown().isEnabled("Change password"))
+        answer.complete(Unit)
+        act { }
+        with(shown()) {
+            assertEquals("Sign-in methods", AccountText.title(form.page))
+            assertEquals("Your password was changed and your other devices were signed out.", info)
         }
     }
 
@@ -638,6 +680,13 @@ class AccountPageModelTest {
             assertEquals("", form.password, "$page")
             assertEquals(AccountField.PASSWORD, form.focus, "a new page starts at its empty field")
         }
+        at(AccountPage.CHANGE_PASSWORD)
+        act { setNewPassword(PASSWORD) }
+        assertEquals(listOf("METHODS", ""), saved())
+        act { back() }
+        at(AccountPage.CHANGE_PASSWORD)
+        assertEquals("", form.newPassword)
+        at(AccountPage.DELETE_PROOF)
         act { chooseDeletionWay(DeletionWay.CODE) }
         shown().tap("Send code")
         act { setCode("123456") }
@@ -705,7 +754,7 @@ class AccountPageModelTest {
                         is PageBlock.BeforeDeletion ->
                             (listOfNotNull(block.text, block.problem, block.export?.let(AccountText::export)) + block.actions.map { it.label })
                                 .forEach(::assertPlain)
-                        PageBlock.PasswordField, PageBlock.CodeField -> Unit
+                        PageBlock.PasswordField, PageBlock.NewPasswordField, PageBlock.CodeField -> Unit
                     }
                 }
             }

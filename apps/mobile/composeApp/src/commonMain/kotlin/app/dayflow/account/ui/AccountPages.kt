@@ -247,7 +247,8 @@ internal fun AccountMessages(accounts: AccountController, form: AccountForm, pro
     }
     form.alert?.let { AccountNote(AccountText.alert(it, form.waitSeconds > 0, form.page), isError = true, modifier = modifier()) }
     form.info?.let {
-        val isSuccess = it == AccountInfo.PASSWORD_CHANGED || it == AccountInfo.GOOGLE_ADDED
+        val isSuccess = it == AccountInfo.PASSWORD_CHANGED || it == AccountInfo.GOOGLE_ADDED ||
+            it == AccountInfo.OWN_PASSWORD_CHANGED
         AccountNote(AccountText.info(it), isError = false, isSuccess = isSuccess, modifier = modifier())
     }
     // Outside the live region, or every second would be spoken.
@@ -289,7 +290,12 @@ private fun Block(block: PageBlock, form: AccountForm, accounts: AccountControll
             block.action?.let { SecondaryButton(it.label, it.isEnabled, Modifier.focusRequester(focus.asked), it.onClick) }
         }
         is PageBlock.Rows -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { block.rows.forEach { PageRow(it) } }
-        PageBlock.PasswordField -> PasswordField(AccountText.PASSWORD, form, focus.fields.getValue(AccountField.PASSWORD), accounts)
+        PageBlock.PasswordField -> {
+            val label = if (form.page == AccountPage.CHANGE_PASSWORD) AccountText.CURRENT_PASSWORD else AccountText.PASSWORD
+            PasswordField(label, form, focus.fields.getValue(AccountField.PASSWORD), accounts)
+        }
+        PageBlock.NewPasswordField ->
+            PasswordField(AccountText.NEW_PASSWORD, form, focus.fields.getValue(AccountField.NEW_PASSWORD), accounts, AccountField.NEW_PASSWORD)
         PageBlock.CodeField -> CodeField(form, focus.fields.getValue(AccountField.CODE), accounts, isLast = true)
         is PageBlock.Links -> PageLinks { block.links.forEach { PageLink(it.label, it.isEnabled, it.onClick) } }
         is PageBlock.BeforeDeletion -> BeforeDeletion(block)
@@ -452,8 +458,8 @@ private fun SignInContent(form: AccountForm, status: AccountStatus, accounts: Ac
                 link(AccountText.CHANGE_EMAIL) { accounts.goTo(AccountPage.FORGOT) }
             }
         }
-        AccountPage.DELETION, AccountPage.ACCOUNT, AccountPage.METHODS, AccountPage.ADD_GOOGLE, AccountPage.DEVICES, AccountPage.DELETE,
-        AccountPage.DELETE_PROOF, AccountPage.DELETED,
+        AccountPage.DELETION, AccountPage.ACCOUNT, AccountPage.METHODS, AccountPage.ADD_GOOGLE, AccountPage.CHANGE_PASSWORD,
+        AccountPage.DEVICES, AccountPage.DELETE, AccountPage.DELETE_PROOF, AccountPage.DELETED,
         -> Unit
     }
 }
@@ -570,18 +576,26 @@ private fun CodeField(form: AccountForm, focus: FocusRequester, accounts: Accoun
 
 /** A password with the platform's password semantics, autofill and keyboard. It starts hidden, also after a rotation. */
 @Composable
-private fun PasswordField(label: String, form: AccountForm, focus: FocusRequester, accounts: AccountController) {
+private fun PasswordField(
+    label: String,
+    form: AccountForm,
+    focus: FocusRequester,
+    accounts: AccountController,
+    field: AccountField = AccountField.PASSWORD,
+) {
     var isShown by remember(form.page) { mutableStateOf(false) }
-    val isNew = form.page == AccountPage.REGISTER || form.page == AccountPage.CODE || form.page == AccountPage.NEW_PASSWORD
+    val isNew = field == AccountField.NEW_PASSWORD || form.page == AccountPage.REGISTER || form.page == AccountPage.CODE ||
+        form.page == AccountPage.NEW_PASSWORD
+    val isLast = field == AccountField.NEW_PASSWORD || form.page != AccountPage.CHANGE_PASSWORD
     AccountTextField(
-        field = AccountField.PASSWORD,
+        field = field,
         label = label,
-        value = form.password,
-        onValueChange = accounts::setPassword,
+        value = if (field == AccountField.NEW_PASSWORD) form.newPassword else form.password,
+        onValueChange = if (field == AccountField.NEW_PASSWORD) accounts::setNewPassword else accounts::setPassword,
         form = form,
         onDone = accounts::submit,
         help = AccountText.PASSWORD_HELP.takeIf { isNew },
-        keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = if (isLast) ImeAction.Done else ImeAction.Next),
         transformation = if (isShown) VisualTransformation.None else PasswordVisualTransformation(),
         trailing = {
             IconToggleButton(checked = isShown, onCheckedChange = { isShown = it }, enabled = form.progress == null) {

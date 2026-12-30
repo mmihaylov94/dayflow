@@ -162,7 +162,7 @@ data class AccountMessage(val id: Long, val kind: Kind) {
  */
 enum class AccountPage {
     WELCOME, REGISTER, CODE, SIGN_IN, FORGOT, NEW_PASSWORD, DELETION,
-    ACCOUNT, METHODS, ADD_GOOGLE, DEVICES, DELETE, DELETE_PROOF, DELETED,
+    ACCOUNT, METHODS, ADD_GOOGLE, CHANGE_PASSWORD, DEVICES, DELETE, DELETE_PROOF, DELETED,
     ;
 
     val needsSession: Boolean get() = this in ACCOUNT..DELETE_PROOF
@@ -171,7 +171,8 @@ enum class AccountPage {
 /** How the user proves on [AccountPage.DELETE_PROOF] that the account is theirs. */
 enum class DeletionWay { PASSWORD, CODE, GOOGLE }
 
-enum class AccountField { EMAIL, PASSWORD, CODE }
+/** [PASSWORD] is the only one of its page, or the current one where a [NEW_PASSWORD] takes its place. */
+enum class AccountField { EMAIL, PASSWORD, CODE, NEW_PASSWORD }
 
 enum class AccountFieldError {
     EMAIL_MISSING, EMAIL_INVALID, PASSWORD_MISSING, PASSWORD_SHORT, PASSWORD_LONG, CODE_INCOMPLETE, CODE_WRONG, CREDENTIALS_WRONG,
@@ -181,6 +182,9 @@ enum class AccountFieldError {
 
     /** On [AccountPage.DELETE_PROOF]. */
     PROOF_PASSWORD_WRONG,
+
+    /** On [AccountPage.CHANGE_PASSWORD]. */
+    CURRENT_PASSWORD_WRONG,
 }
 
 /** What went wrong, above the form. */
@@ -205,6 +209,9 @@ enum class AccountAlert {
     /** No answer, and the server cannot say either whether the account is being deleted. */
     DELETION_UNCLEAR,
 
+    /** No answer to a new password, which may be in use all the same. */
+    PASSWORD_UNCLEAR,
+
     /** The offer to cancel a deletion has expired. Another sign-in makes a new one. */
     CANCELLATION_EXPIRED,
 }
@@ -212,7 +219,7 @@ enum class AccountAlert {
 /** A neutral note above the form. */
 enum class AccountInfo {
     CODE_REQUESTED, GOOGLE_CODE_REQUESTED, GOOGLE_CANCELLED, GOOGLE_CANCELLED_KEEPS_CODE, PASSWORD_CHANGED,
-    GOOGLE_ADDED, OTHERS_SIGNED_OUT, DELETION_CANCELLED, LOGGED_OUT,
+    GOOGLE_ADDED, OWN_PASSWORD_CHANGED, OTHERS_SIGNED_OUT, DELETION_CANCELLED, LOGGED_OUT,
 }
 
 /** The request that is running. */
@@ -245,6 +252,7 @@ data class AccountForm(
     val page: AccountPage,
     val email: String = "",
     val password: String = "",
+    val newPassword: String = "",
     val code: String = "",
     val errors: Map<AccountField, AccountFieldError> = emptyMap(),
     val alert: AccountAlert? = null,
@@ -294,7 +302,7 @@ internal fun AccountForm.saved(): SavedAccountForm? = when (page) {
     AccountPage.CODE -> SavedAccountForm(if (isGoogleCode) AccountPage.WELCOME else AccountPage.REGISTER, email)
     AccountPage.NEW_PASSWORD -> SavedAccountForm(AccountPage.FORGOT, email)
     AccountPage.ACCOUNT, AccountPage.METHODS, AccountPage.DEVICES -> SavedAccountForm(page, email = "")
-    AccountPage.ADD_GOOGLE -> SavedAccountForm(AccountPage.METHODS, email = "")
+    AccountPage.ADD_GOOGLE, AccountPage.CHANGE_PASSWORD -> SavedAccountForm(AccountPage.METHODS, email = "")
     // What waits has to be counted and shown again.
     AccountPage.DELETE, AccountPage.DELETE_PROOF -> SavedAccountForm(AccountPage.DELETE, email = "")
     AccountPage.DELETION, AccountPage.DELETED -> null

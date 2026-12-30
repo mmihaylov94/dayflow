@@ -107,6 +107,11 @@ class KtorAuthApi(engine: HttpClientEngine, baseUrl: String) : AuthApi {
                 ?.map { SignedInDevice(it.installationId.lowercase(), it.current) }
         }
 
+    override suspend fun changePassword(token: String, currentPassword: String, newPassword: String) = call(
+        HttpMethod.Post, "/v1/auth/password/change", json.encodeToString(ChangePasswordDto(currentPassword, newPassword)),
+        bearer = token, ::noContent,
+    )
+
     override suspend fun signOutOthers(token: String) =
         call(HttpMethod.Post, "/v1/auth/sign-out-others", body = null, bearer = token, ::noContent)
 

@@ -88,7 +88,7 @@ class AccountTextTest {
         val google = listOf(AccountAlert.GOOGLE_UNAVAILABLE, AccountAlert.GOOGLE_NOT_CONFIGURED, AccountAlert.GOOGLE_UNCONFIRMED)
         google.forEach { alert ->
             assertTrue("your email" in AccountText.alert(alert, false, AccountPage.WELCOME))
-            listOf(AccountPage.ADD_GOOGLE, AccountPage.DELETE_PROOF).forEach { page ->
+            listOf(AccountPage.ADD_GOOGLE, AccountPage.CHANGE_PASSWORD, AccountPage.DELETE_PROOF).forEach { page ->
                 assertFalse("your email" in AccountText.alert(alert, false, page))
             }
         }

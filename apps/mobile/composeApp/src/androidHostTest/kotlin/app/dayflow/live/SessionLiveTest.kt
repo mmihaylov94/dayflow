@@ -1,5 +1,7 @@
 package app.dayflow.live
 
+import app.dayflow.account.AccountField
+import app.dayflow.account.AccountFieldError
 import app.dayflow.account.AccountInfo
 import app.dayflow.account.AccountNotice
 import app.dayflow.account.AccountPage
@@ -138,6 +140,83 @@ class SessionLiveTest : LiveTest() {
         val alone = device("E")
         alone.restore(file)
         assertNotNull(alone.tasks.getTask(shared))
+    }
+
+    private suspend fun LiveDevice.submitEmail(persona: Persona, page: AccountPage, password: String) {
+        await("a page to sign in on") { uiState.status != AccountStatus.Loading && !uiState.isSigningOut }
+        ui {
+            if (uiState.form?.page != page) {
+                open()
+                goTo(page)
+            }
+            setEmail(persona.email)
+            setPassword(password)
+            submit()
+        }
+        await("the answer") { uiState.form?.progress == null }
+    }
+
+    private suspend fun LiveDevice.awaitPlanner() {
+        await("signed in") { uiState.status is AccountStatus.SignedIn && gate == PlannerGate.OPEN }
+        sync()
+    }
+
+    private suspend fun LiveDevice.changePassword(current: String, new: String) {
+        ui {
+            if (uiState.form?.page != AccountPage.CHANGE_PASSWORD) openAccount(AccountPage.CHANGE_PASSWORD)
+            setPassword(current)
+            setNewPassword(new)
+            submit()
+        }
+        await("the answer") { uiState.form?.progress == null }
+    }
+
+    /**
+     * It ends the other sessions with the old password, and none of them loses its work. The persona is one that only
+     * [ResetLiveTest] uses too: an account with a password refuses the Google sign-in that most other tests start with.
+     */
+    @Test
+    fun aChangedPasswordKeepsThisSessionAndEndsTheOthers() = live("workspace", isJoined = false) {
+        startWithoutAccount()
+        val old = "the first long phrase"
+        val new = "the second long phrase"
+        a.submitEmail(persona, AccountPage.REGISTER, old)
+        assertEquals(AccountPage.CODE, a.ui { uiState.form?.page })
+        val code = backend.code(persona)
+        a.ui {
+            setCode(code)
+            submit()
+        }
+        a.awaitPlanner()
+        b.submitEmail(persona, AccountPage.SIGN_IN, old)
+        b.awaitPlanner()
+        a.create(draft("Shared"))
+        converge()
+        val session = a.session()
+
+        a.changePassword("not the right phrase", new)
+        assertEquals(AccountFieldError.CURRENT_PASSWORD_WRONG, a.ui { uiState.form?.errors?.get(AccountField.PASSWORD) })
+        assertIs<AccountStatus.SignedIn>(a.ui { uiState.status })
+        converge()
+
+        val unsent = b.create(draft("Unsent"))
+        val before = b.held()
+        a.changePassword(old, new)
+        assertEquals(AccountInfo.OWN_PASSWORD_CHANGED, a.ui { uiState.form?.info })
+        assertEquals(session.token, a.session().token)
+        a.sync()
+
+        b.runInto<AccountStatus.Ended>(persona.email)
+        b.assertHolds(before)
+        b.submitEmail(persona, AccountPage.SIGN_IN, old)
+        assertEquals(AccountFieldError.CREDENTIALS_WRONG, b.ui { uiState.form?.errors?.get(AccountField.PASSWORD) })
+        b.assertHolds(before)
+        b.submitEmail(persona, AccountPage.SIGN_IN, new)
+        b.awaitPlanner()
+        assertEquals(session.accountId, b.session().accountId)
+        converge()
+        assertEquals("Unsent", a.task(unsent).title)
+        assertNoEntries()
     }
 
     /** What the three devices show differs, because what they know differs. None of them loses anything by itself. */

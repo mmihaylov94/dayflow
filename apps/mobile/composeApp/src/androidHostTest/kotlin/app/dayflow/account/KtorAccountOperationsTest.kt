@@ -26,6 +26,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 private const val PASSWORD = "example phrase only"
+private const val NEW_PASSWORD = "new example phrase"
 private const val ID_TOKEN = "synthetic.google.example"
 
 /** The operations of a signed-in account in [KtorAuthApi], against the shared examples and on Ktor's MockEngine. */
@@ -54,6 +55,9 @@ class KtorAccountOperationsTest {
             googleNonce(token, GoogleNoncePurpose.LINK)
         },
         Operation("linkGoogle", 204, proof + AuthProblem.IDENTITY_CONFLICT) { linkGoogle(token, ID_TOKEN, nonce, PASSWORD) },
+        Operation("changePassword", 204, session + AuthProblem.INVALID + AuthProblem.INVALID_CREDENTIALS) {
+            changePassword(token, PASSWORD, NEW_PASSWORD)
+        },
         Operation("deletionCode", 202, session) { requestDeletionCode(token) },
         Operation("requestDeletion", 202, proof + AuthProblem.INVALID_CODE + AuthProblem.SYNC_BUSY) {
             requestDeletion(token, DeletionProof.Password(PASSWORD))
@@ -104,6 +108,8 @@ class KtorAccountOperationsTest {
         }
         call(204) { linkGoogle(token, ID_TOKEN, nonce, PASSWORD) }.value()
         assertSent(HttpMethod.Post, "/v1/account/identities/google", token, example("GoogleLink"))
+        call(204) { changePassword(token, PASSWORD, NEW_PASSWORD) }.value()
+        assertSent(HttpMethod.Post, "/v1/auth/password/change", token, example("ChangePassword"))
         call(202) { requestDeletionCode(token) }.value()
         assertSent(HttpMethod.Post, "/v1/account/deletion/code", token, null)
     }
@@ -194,12 +200,12 @@ class KtorAccountOperationsTest {
         val code = "012345"
         val shown = listOf(
             cancellation, pending, AuthResult.Ok(pending), DeletionProof.Password(PASSWORD), DeletionProof.Code(code),
-            DeletionProof.Google(ID_TOKEN, nonce), DeletionProofDto(PASSWORD, code, ID_TOKEN, nonce), GoogleLinkDto(ID_TOKEN, nonce, PASSWORD),
+            DeletionProof.Google(ID_TOKEN, nonce), DeletionProofDto(PASSWORD, code, ID_TOKEN, nonce), GoogleLinkDto(ID_TOKEN, nonce, PASSWORD), ChangePasswordDto(PASSWORD, NEW_PASSWORD),
             // An answer that breaks the contract and repeats the credential.
             call(202, with(example("Recovery"), "purgeAt" to JsonPrimitive(cancellation.token))) { signIn("a", "b", "c") },
             call(401, with(problem("invalid_credentials"), "detail" to JsonPrimitive(cancellation.token))) { cancelDeletion(cancellation) },
         ).map { it.toString() }
-        for (text in shown) for (secret in listOf(cancellation.token, PASSWORD, ID_TOKEN, nonce)) assertFalse(secret in text, text)
+        for (text in shown) for (secret in listOf(cancellation.token, PASSWORD, NEW_PASSWORD, ID_TOKEN, nonce)) assertFalse(secret in text, text)
         // Six digits could be part of an object's hash, so the code is looked for only as a named value.
         for (text in shown) assertFalse("code=$code" in text, text)
     }

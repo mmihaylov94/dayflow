@@ -35,6 +35,9 @@ internal sealed interface PageBlock {
     /** Rows that open another page. */
     class Rows(val rows: List<PageAction>) : PageBlock
     data object PasswordField : PageBlock
+
+    /** Below the [PasswordField], which then asks for the current one. */
+    data object NewPasswordField : PageBlock
     data object CodeField : PageBlock
 
     /** Text links next to each other. */
@@ -133,6 +136,10 @@ internal class AccountPageModel(
             )
             AccountPage.METHODS -> methods(form, email, isIdle)
             AccountPage.ADD_GOOGLE -> listOf(PageBlock.Body(AccountText.addGoogleBody(email)), PageBlock.PasswordField)
+            AccountPage.CHANGE_PASSWORD -> listOf(
+                PageBlock.Body(AccountText.CHANGE_PASSWORD_BODY), PageBlock.PasswordField, PageBlock.NewPasswordField,
+                PageBlock.Body(AccountText.CHANGE_PASSWORD_HELP),
+            )
             AccountPage.DEVICES -> devices(form, email)
             AccountPage.DELETE -> deletion(form, email)
             AccountPage.DELETE_PROOF -> proof(form, email, isIdle)
@@ -157,7 +164,10 @@ internal class AccountPageModel(
                 PageAction(AccountText.title(AccountPage.ADD_GOOGLE), isIdle) { accounts.goTo(AccountPage.ADD_GOOGLE) },
             )
         }
-        return listOf(google, PageBlock.Section(AccountText.EMAIL_AND_PASSWORD, AccountText.passwordMethod(method)))
+        val change = if (!accounts.canChangePassword) null else {
+            PageAction(AccountText.title(AccountPage.CHANGE_PASSWORD), isIdle) { accounts.goTo(AccountPage.CHANGE_PASSWORD) }
+        }
+        return listOf(google, PageBlock.Section(AccountText.EMAIL_AND_PASSWORD, AccountText.passwordMethod(method), change))
     }
 
     /** Nothing is said about the devices before they are counted. */
@@ -241,7 +251,7 @@ internal class AccountPageModel(
         return when (form.page) {
             AccountPage.WELCOME, AccountPage.ACCOUNT, AccountPage.METHODS -> emptyList()
             AccountPage.REGISTER, AccountPage.CODE, AccountPage.SIGN_IN, AccountPage.FORGOT, AccountPage.NEW_PASSWORD,
-            AccountPage.ADD_GOOGLE, AccountPage.DELETE_PROOF,
+            AccountPage.ADD_GOOGLE, AccountPage.CHANGE_PASSWORD, AccountPage.DELETE_PROOF,
             -> listOf(primary(AccountText.submit(form), form.canSend, accounts::submit))
             AccountPage.DELETION -> listOf(
                 PageAction(AccountText.NOT_NOW, isIdle, onClick = accounts::back),

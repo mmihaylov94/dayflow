@@ -21,6 +21,9 @@ internal class SignInDto(val email: String, val password: String, val installati
 internal class ConfirmResetDto(val email: String, val code: String, val newPassword: String)
 
 @Serializable
+internal class ChangePasswordDto(val currentPassword: String, val newPassword: String)
+
+@Serializable
 internal class NonceRequestDto(val purpose: String)
 
 @Serializable

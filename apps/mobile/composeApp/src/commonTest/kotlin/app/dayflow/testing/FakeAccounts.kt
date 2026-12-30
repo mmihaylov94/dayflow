@@ -54,6 +54,7 @@ class FakeAuthApi : AuthApi {
     var devices: AuthResult<List<SignedInDevice>> = AuthResult.Ok(listOf(SignedInDevice(INSTALLATION, isCurrent = true)))
     var signOutOthers: AuthResult<Unit> = AuthResult.Ok(Unit)
     var linkGoogle: AuthResult<Unit> = AuthResult.Ok(Unit)
+    var changePassword: AuthResult<Unit> = AuthResult.Ok(Unit)
     var deletionCode: AuthResult<Unit> = AuthResult.Ok(Unit)
     var requestDeletion: AuthResult<Unit> = AuthResult.Ok(Unit)
     var cancelDeletion: AuthResult<Unit> = AuthResult.Ok(Unit)
@@ -88,6 +89,8 @@ class FakeAuthApi : AuthApi {
     override suspend fun googleNonce(token: String, purpose: GoogleNoncePurpose) = answer("nonce ${purpose.id} $token") { nonce() }
     override suspend fun linkGoogle(token: String, idToken: String, nonce: String, password: String) =
         answer("link-google $token $idToken $nonce $password") { linkGoogle }
+    override suspend fun changePassword(token: String, currentPassword: String, newPassword: String) =
+        answer("change-password $token $currentPassword $newPassword") { changePassword }
     override suspend fun requestDeletionCode(token: String) = answer("deletion-code $token") { deletionCode }
     override suspend fun requestDeletion(token: String, proof: DeletionProof) = answer(
         "deletion $token " + when (proof) {
