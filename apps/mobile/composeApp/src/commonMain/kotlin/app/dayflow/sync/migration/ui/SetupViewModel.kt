@@ -14,6 +14,7 @@ import app.dayflow.backup.ui.BackupPhase
 import app.dayflow.backup.ui.BackupPickerKind
 import app.dayflow.backup.ui.BackupPickerRequest
 import app.dayflow.backup.ui.BackupText
+import app.dayflow.backup.ui.EXPORT_LIMIT
 import app.dayflow.sync.SyncStatus
 import app.dayflow.sync.migration.CancelOutcome
 import app.dayflow.sync.migration.ChoiceReason
@@ -30,11 +31,15 @@ import app.dayflow.sync.restore.AccountRestoreState
 import app.dayflow.sync.restore.ui.RestoreCardModel
 import app.dayflow.sync.restore.ui.RestoreText
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
@@ -74,7 +79,8 @@ internal data class SetupUiState(
 /**
  * The pages and the card of "Set up sync" (V3-17) on [migration], whose stored [MigrationState] decides what is under way:
  * this object only remembers the page before a confirmation, so nothing is lost with it. [runAgain] tries a waiting upload
- * once more. What the card says about a [restore] into the account comes from here too.
+ * once more. What the card says about a [restore] into the account comes from here too. An export ends after [exportLimit],
+ * because the provider of the chosen document may never answer.
  */
 class SetupViewModel internal constructor(
     private val migration: MigrationActions,
@@ -84,6 +90,7 @@ class SetupViewModel internal constructor(
     private val clock: Clock = Clock.System,
     private val timeZone: () -> TimeZone = TimeZone::currentSystemDefault,
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val exportLimit: Duration = EXPORT_LIMIT,
 ) : ViewModel(coroutineScope) {
     internal var uiState by mutableStateOf(SetupUiState())
         private set
@@ -202,9 +209,16 @@ class SetupViewModel internal constructor(
         awaiting = null
         val handle = result.handle ?: return
         show(isSavedCopy, BackupPhase.Exporting)
-        exporting = viewModelScope.launch {
+        val export = viewModelScope.launch(start = CoroutineStart.LAZY) {
             val failed = ExportOutcome.Failed(ExportFailure.WriteFailed)
+            val watch = launch {
+                delay(exportLimit)
+                endExport(ExportFailure.TimedOut)
+            }
             val outcome = attempt(failed) { if (isSavedCopy) migration.exportSavedCopy(handle) else migration.export(handle) }
+            // It was given up, and what the document's provider answers now is of no interest.
+            ensureActive()
+            watch.cancel()
             exporting = null
             when (outcome) {
                 is ExportOutcome.Failed -> show(isSavedCopy, BackupPhase.ExportFailed(outcome.reason))
@@ -217,6 +231,8 @@ class SetupViewModel internal constructor(
                 }
             }
         }
+        exporting = export
+        export.start()
     }
 
     private fun show(isSavedCopy: Boolean, phase: BackupPhase) {
@@ -224,11 +240,13 @@ class SetupViewModel internal constructor(
     }
 
     /** Ends the running export. The file it was writing may be incomplete. */
-    internal fun cancelExport() {
+    internal fun cancelExport() = endExport(ExportFailure.Cancelled)
+
+    private fun endExport(reason: ExportFailure) {
         if (!isExporting) return
         exporting?.cancel()
         exporting = null
-        val phase = BackupPhase.ExportFailed(ExportFailure.Cancelled)
+        val phase = BackupPhase.ExportFailed(reason)
         uiState = if (uiState.savedCopy == BackupPhase.Exporting) uiState.copy(savedCopy = phase) else uiState.copy(export = phase)
     }
 

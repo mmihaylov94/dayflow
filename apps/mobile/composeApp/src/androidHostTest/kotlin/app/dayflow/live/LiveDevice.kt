@@ -243,7 +243,7 @@ internal class LiveDevice(
         val journals = ReplaceJournal(database, epoch, notices)
         private val payloads = RestorePayload(copies, documents, Sha256BackupDigest, clock, platform.appVersion)
         private val restorer = RestoreRunner(
-            journals, payloads, UploadSession(uploads, copies, chunkBytes), bootstrapper,
+            epoch, journals, payloads, UploadSession(uploads, copies, chunkBytes), bootstrapper,
             LocalPhase(database, epoch, journals, payloads, Sha256BackupDigest, bootstrapper, notices, platform, restoring),
         )
         val engine = RoomSyncEngine(

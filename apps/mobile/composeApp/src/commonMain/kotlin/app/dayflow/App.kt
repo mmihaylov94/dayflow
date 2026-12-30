@@ -25,6 +25,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.dayflow.account.AccountController
 import app.dayflow.account.AccountPage
 import app.dayflow.account.AccountStatus
+import app.dayflow.account.LogoutState
 import app.dayflow.account.plannerGateOf
 import app.dayflow.account.ui.AccountCard
 import app.dayflow.account.ui.AccountEffects
@@ -249,6 +250,9 @@ private class BackupHost(
     val notice: PostRestoreNotice?,
 )
 
+/** Whether the Backup screen has to come in front for a restore. A logout that the user has begun ends first, or is cancelled. */
+internal fun mustShowRestore(restore: RestoreState, logout: LogoutState?): Boolean = restore != RestoreState.Idle && logout == null
+
 /** Where outside the Backup page a backup can be exported right now; null: nowhere. Always null without accounts. */
 private fun exportPlaceOf(accounts: AccountController?): String? = when {
     accounts?.uiState?.logout != null -> "logout"
@@ -349,8 +353,9 @@ private fun PlannerRoot(
     val restoreIdle = restoreState == RestoreState.Idle
     val state = viewModel.uiState
     // While a restore runs or its result waits, the Backup screen stays in front, also after recreation.
-    LaunchedEffect(restoreIdle, state.destination) {
-        if (!restoreIdle && backupViewModel != null) viewModel.showRestoreInProgress()
+    val isRestoreInFront = mustShowRestore(restoreState, accounts?.uiState?.logout)
+    LaunchedEffect(isRestoreInFront, state.destination) {
+        if (isRestoreInFront && backupViewModel != null) viewModel.showRestoreInProgress()
     }
     val listsState = listsViewModel.uiState
     dateChangeEffect(viewModel::onDateMayHaveChanged)

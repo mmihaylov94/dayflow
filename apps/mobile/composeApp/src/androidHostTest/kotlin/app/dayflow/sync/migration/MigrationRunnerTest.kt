@@ -38,6 +38,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
@@ -103,6 +104,55 @@ class MigrationRunnerTest {
         assertContentEquals(documents.files.getValue("exported"), documents.files.getValue("later"))
         process.migrations.sweep()
         assertTrue(file("backup").exists(), "until the user logs out")
+    }
+
+    /** A link to a task that is long gone is stored by no server, so this device gives it up too. */
+    @Test
+    fun aLinkToNothingIsGivenUpByBoth() {
+        for (isDuringTheUpload in listOf(false, true)) databases.migration {
+            val item = linkToNothing()
+            assertEquals(JsonPrimitive("a-gone"), rows().getValue(item)["linked_task_id"])
+            val isFirst = AtomicBoolean(true)
+            suspend fun checkOff() = process.edit("UPDATE list_items SET checked_at = 5000, linked_task_id = NULL WHERE id = 'a-dangling'")
+            uploads.before = { call ->
+                if (isDuringTheUpload && call == "chunk" && isFirst.getAndSet(false)) checkOff()
+                null
+            }
+            process.confirm()
+            process.migrations.skipExport()
+            assertEquals(RunOutcome.COMPLETED, process.run())
+            if (!isDuringTheUpload) {
+                assertConverged()
+                checkOff()
+                assertEquals(RunOutcome.COMPLETED, process.run())
+            }
+            assertConverged()
+            assertEquals(JsonNull, rows().getValue(item)["linked_task_id"])
+            assertEquals(emptyList(), entries())
+        }
+    }
+
+    /** The server's operator can allow smaller chunks than this app sends, also between two runs. */
+    @Test
+    fun aServerThatTakesOnlySmallChunksGetsSmallOnes() {
+        for (isResumed in listOf(false, true)) databases.migration {
+            process.confirm()
+            process.migrations.skipExport()
+            if (isResumed) {
+                uploads.before = { if (it == "chunk") SyncReply.NoAnswer else null }
+                assertEquals(RunOutcome.OFFLINE, process.run())
+                uploads.before = { null }
+                restart()
+                clock.advanceBy(2.hours)
+            }
+            uploads.maxChunkBytes = 1_000
+            uploads.calls.clear()
+            assertEquals(RunOutcome.COMPLETED, process.run())
+            assertEquals(rows(), live())
+            assertConverged()
+            // The number of chunks is told when a session opens, so the first one is of no use.
+            assertEquals(if (isResumed) listOf("chunk", "open", "abort", "open") else listOf("open", "abort", "open"), uploads.calls.takeWhile { it != "commit" }.dropLastWhile { it == "chunk" })
+        }
     }
 
     private suspend fun MigrationScene.awaitState(matching: (MigrationState) -> Boolean) = awaitMatching(process.migrations.state, matching)

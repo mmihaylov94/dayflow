@@ -296,7 +296,7 @@ V3-17 implements the Android part below in the development app
 only restores locally. Backup format 3 is unchanged. An installation that is bound to an account never uses the local
 restore: `replaceAll` still refuses as its first statement while change capture is on. When the session has ended,
 choosing a file says "This device's data belongs to your account. Sign in again, then restore the backup. You can still
-export a backup." Export works in every state. The protocol is in
+export a backup." An unfinished set-up is named first, also without a session. Export works in every state. The protocol is in
 [SYNC_PROTOCOL](SYNC_PROTOCOL.md#backup-and-restore); the user-visible behavior in
 [V3_SPEC](V3_SPEC.md#7-backup-and-restore-with-an-account).
 

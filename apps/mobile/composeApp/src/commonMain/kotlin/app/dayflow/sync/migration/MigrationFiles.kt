@@ -79,8 +79,13 @@ internal class MigrationFiles(
         directory.delete(file.path)
     }
 
-    /** Removes everything but the directory [keep]. */
-    suspend fun sweep(keep: String?) = directory.list().filter { it != keep }.forEach { directory.delete(it) }
+    /** Removes everything but the files that [keep] names. A process that ended just after a step can have left more. */
+    suspend fun sweep(keep: MigrationRecord?) {
+        directory.list().filter { it != keep?.id }.forEach { directory.delete(it) }
+        if (keep == null) return
+        val named = setOfNotNull(keep.backup.path, keep.upload?.path)
+        directory.list(keep.id).map { "${keep.id}/$it" }.filter { it !in named }.forEach { directory.delete(it) }
+    }
 
     private companion object {
         const val UNFINISHED = ".tmp"

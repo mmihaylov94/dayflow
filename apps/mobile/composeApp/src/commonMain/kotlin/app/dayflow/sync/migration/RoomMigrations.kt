@@ -74,11 +74,11 @@ internal class RoomMigrations(
     override val state: StateFlow<MigrationState> =
         combine(store.observe(), runner.percent, ::stateOf).stateIn(scope, SharingStarted.Eagerly, MigrationState())
 
-    /** Removes the files of a migration that never began or was given up. Call it once at the start of the app. */
+    /** Removes the files that no migration needs any more, or that never belonged to one. Call it once at the start of the app. */
     suspend fun sweep() = lock.exclusively { sweepFiles() }
 
     /** Only under the lock. A record that cannot be read is worked off without its files. */
-    private suspend fun sweepFiles() = files.sweep(keep = store.find()?.record?.id)
+    private suspend fun sweepFiles() = files.sweep(keep = store.find()?.record)
 
     override suspend fun look(): MigrationLook {
         shown = null
@@ -153,21 +153,23 @@ internal class RoomMigrations(
         return outcome
     }
 
+    /**
+     * The lock is not held while [target] is written, which takes as long as the document's provider likes. By then the set-up
+     * can have gone on or ended, and another one can ask for its own export; this one is no answer to that.
+     */
     override suspend fun export(target: BackupFileHandle): ExportOutcome {
-        val outcome = lock.exclusively {
-            val stored = store.active()
-            val record = stored?.record?.takeIf { it.step == MigrationStep.EXPORT } ?: return@exclusively ExportOutcome.Failed(ExportFailure.ReadFailed)
-            val bytes = files.read(record.backup)
-            val written = if (bytes != null) write(bytes, target) else renewAndWrite(record, stored.uploadId, target)
-            if (written is ExportOutcome.Exported) goOn(isExported = true)
-            written
-        }
-        if (outcome is ExportOutcome.Exported) startRun()
-        return outcome
+        val (backup, bytes) = lock.exclusively {
+            val stored = store.active() ?: return@exclusively null
+            val record = stored.record?.takeIf { it.step == MigrationStep.EXPORT } ?: return@exclusively null
+            files.read(record.backup)?.let { record.backup to it } ?: renew(record, stored.uploadId)
+        } ?: return ExportOutcome.Failed(ExportFailure.ReadFailed)
+        val written = write(bytes, target)
+        if (written is ExportOutcome.Exported && lock.exclusively { store.active()?.record?.backup == backup && goOn(isExported = true) }) startRun()
+        return written
     }
 
-    /** The automatic backup is damaged, so a new one of the data as it is now takes its place first. */
-    private suspend fun renewAndWrite(record: MigrationRecord, uploadId: String?, target: BackupFileHandle): ExportOutcome {
+    /** The automatic backup is damaged, so a new one of the data as it is now takes its place. Null when that fails. */
+    private suspend fun renew(record: MigrationRecord, uploadId: String?): Pair<StoredFile, ByteArray>? {
         val renewed = try {
             val (backup, summary) = files.renewBackup(record.id, Uuid.random().toString(), platform.deliveredMarks())
             record.copy(backup = backup, counts = summary.counts, renewed = true)
@@ -175,12 +177,11 @@ internal class RoomMigrations(
             throw e
         } catch (e: Exception) {
             platform.log("The automatic backup could not be made again", e)
-            return ExportOutcome.Failed(ExportFailure.ReadFailed)
+            return null
         }
         store.save(renewed, uploadId)
         files.delete(record.backup)
-        val bytes = files.read(renewed.backup) ?: return ExportOutcome.Failed(ExportFailure.ReadFailed)
-        return write(bytes, target)
+        return files.read(renewed.backup)?.let { renewed.backup to it }
     }
 
     private suspend fun write(bytes: ByteArray, target: BackupFileHandle): ExportOutcome {
@@ -249,17 +250,20 @@ internal class RoomMigrations(
     suspend fun endSetup(): SetupExit {
         val stored = store.active() ?: return SetupExit.NONE
         if (stored.record?.committed == true) return SetupExit.UPLOADED
-        return engine.shutDown {
-            val now = store.active()
-            when {
-                now == null -> SetupExit.NONE
-                now.record?.committed == true -> SetupExit.UPLOADED
-                !now.isUnanswered -> SetupExit.CLEAR
-                else -> when (account()?.let { current -> withTimeoutOrNull(LAST_SYNC_LIMIT) { runner.settle(current.session) } }) {
-                    SetupAnswer.CLEAR -> SetupExit.CLEAR
-                    SetupAnswer.UPLOADED -> SetupExit.UPLOADED
-                    null -> SetupExit.UNCLEAR
-                }
+        return engine.shutDown { exit() }
+    }
+
+    /** [endSetup] with no run active and none able to begin, inside [SyncEngine.shutDown]. */
+    suspend fun exit(): SetupExit {
+        val now = store.active()
+        return when {
+            now == null -> SetupExit.NONE
+            now.record?.committed == true -> SetupExit.UPLOADED
+            !now.isUnanswered -> SetupExit.CLEAR
+            else -> when (account()?.let { current -> withTimeoutOrNull(LAST_SYNC_LIMIT) { runner.settle(current.session) } }) {
+                SetupAnswer.CLEAR -> SetupExit.CLEAR
+                SetupAnswer.UPLOADED -> SetupExit.UPLOADED
+                null -> SetupExit.UNCLEAR
             }
         }
     }

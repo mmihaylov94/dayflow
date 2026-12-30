@@ -17,6 +17,8 @@ import app.dayflow.backup.ExportOutcome
 import app.dayflow.backup.LoadOutcome
 import app.dayflow.backup.ReminderBackupPlatform
 import app.dayflow.backup.RestoreCoordinator
+import app.dayflow.backup.RestoreOutcome
+import app.dayflow.backup.RestoreState
 import app.dayflow.backup.Sha256BackupDigest
 import app.dayflow.backup.populatedSnapshot
 import app.dayflow.data.DataEpoch
@@ -51,10 +53,12 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -88,6 +92,22 @@ class AccountWipeTest {
         process.wipe().wipe()
         assertNew(installation)
         assertTrue(process.epoch.value.value > epoch)
+    }
+
+    /** The next account sees nothing of a restore into this one, and no export of it goes on either (M6). */
+    @Test
+    fun theResultOfARestoreLeavesWithTheAccount() = filled {
+        val restores = process.restores
+        val id = checkNotNull(restores.begin())
+        restores.finish(id, RestoreOutcome.AccountRestored(summary = null))
+        var whenReplaced: RestoreState? = null
+        val watch = CoroutineScope(Dispatchers.Unconfined).launch { process.epoch.value.drop(1).collect { whenReplaced = restores.state.value } }
+        assertFalse(process.wipe().clear(WaitingChanges()))
+        assertIs<RestoreState.Finished>(restores.state.value, "nothing was removed")
+        process.wipe().wipe()
+        watch.cancel()
+        assertEquals(RestoreState.Idle, restores.state.value)
+        assertEquals<RestoreState?>(RestoreState.Idle, whenReplaced, "whoever follows the data finds no restore that explains it")
     }
 
     @Test

@@ -1,8 +1,10 @@
 package app.dayflow.sync.migration
 
+import app.dayflow.account.AccountInfo
 import app.dayflow.account.AccountStatus
 import app.dayflow.account.AuthProblem
 import app.dayflow.account.AuthResult
+import app.dayflow.account.LeaveOutcome
 import app.dayflow.account.LogoutProblem
 import app.dayflow.account.LogoutState
 import app.dayflow.account.LogoutStep
@@ -11,7 +13,9 @@ import app.dayflow.account.StoredSession
 import app.dayflow.account.UnfinishedWork
 import app.dayflow.data.TestDatabases
 import app.dayflow.data.awaitMatching
+import app.dayflow.data.rawRows
 import app.dayflow.sync.RunOutcome
+import app.dayflow.sync.SyncTrigger
 import app.dayflow.sync.bootstrap.PlannerGate
 import app.dayflow.sync.pull.ACCOUNT
 import app.dayflow.sync.wire.SyncReply
@@ -100,6 +104,75 @@ class SignOutDuringMigrationTest {
             assertEquals(size, rows().size)
             assertEquals(emptyList(), entries())
         }
+    }
+
+    /** The set-up goes on while its window is open. What is stored when the user goes on decides, not what the window was about. */
+    @Test
+    fun aSetUpThatFinishesWhileItIsNamedLeadsToTheOrdinaryLogout() = databases.migration {
+        process.wipe = removal()
+        fill(mapOf(task("theirs") to rows().getValue(task("a-backlog"))))
+        process.confirm(MigrationChoice.MERGE)
+        process.await("signed in") { uiState.status is AccountStatus.SignedIn }
+        process.ui { signOut() }
+        process.await("the set-up is named") { uiState.logout?.step == LogoutStep.UNFINISHED }
+        process.migrations.skipExport()
+        assertEquals(RunOutcome.COMPLETED, process.run())
+        assertEquals("bound", binding().first())
+        process.edit("UPDATE tasks SET title = 'Not sent' WHERE id = 'theirs'")
+
+        process.ui { continueLogout() }
+        process.await("the question") { uiState.logout?.step == LogoutStep.ASKING && !uiState.isSigningOut }
+        assertTrue(process.ui { uiState.logout!!.removesData })
+        assertTrue("sign-out token" !in auth.calls)
+        assertIs<StoredCredential.Active>(credentials.credential)
+        process.ui { confirmLogout() }
+        process.await("removed") { uiState.form?.info == AccountInfo.LOGGED_OUT }
+        assertEquals(emptyList(), database.rawRows("SELECT id FROM tasks"))
+        assertReleased()
+    }
+
+    /** Another trigger comes while the server ends the session: before the commit was sent, and with the data in the account. */
+    @Test
+    fun nothingBindsWhileTheSessionEnds() {
+        for (hasArrived in listOf(false, true)) databases.migration {
+            process.wipe = removal()
+            val size = rows().size
+            fill(mapOf(task("theirs") to rows().getValue(task("a-backlog"))))
+            process.confirm(MigrationChoice.MERGE)
+            if (hasArrived) server.onSnapshot = { SyncReply.NoAnswer } else uploads.before = { if (it == "chunk") SyncReply.NoAnswer else null }
+            process.migrations.skipExport()
+            assertEquals(RunOutcome.OFFLINE, process.run())
+            process.await("signed in") { uiState.status is AccountStatus.SignedIn }
+            var outcome: RunOutcome? = null
+            auth.beforeAnswer = { call ->
+                if (call == "sign-out token") {
+                    server.onSnapshot = { null }
+                    uploads.before = { null }
+                    outcome = process.engine.run(SyncTrigger.MANUAL)
+                }
+            }
+            signOut()
+            awaitSignedOut(size)
+            assertEquals(RunOutcome.CANCELLED, outcome)
+            assertTrue(task("theirs") !in rows(), "nothing of the account stays")
+        }
+    }
+
+    /** The last look says what is stored then: a run after the answer has sent the commit. */
+    @Test
+    fun aCommitSentAfterTheAnswerIsAskedAbout() = databases.migration {
+        leaveCommitOpen(hasArrived = true)
+        uploads.before = { SyncReply.NoAnswer }
+        val stored = credentials.credential
+        assertEquals(LeaveOutcome.UNCLEAR, process.background { process.sync.leave(isAgreed = false, mayLeave = { true }) { credentials.credential = StoredCredential.None } })
+        assertEquals(stored, credentials.credential)
+        assertEquals("migrating", binding().first())
+        assertEquals(LeaveOutcome.BOUND, process.background { process.sync.leave(isAgreed = true, mayLeave = { false }) { error("It must not go on") } })
+        assertEquals("migrating", binding().first())
+        uploads.before = { null }
+        uploads.after = { null }
+        assertEquals(RunOutcome.COMPLETED, process.run())
+        assertConverged()
     }
 
     private val question = LogoutState(LogoutStep.ASKING, removesData = false, problem = LogoutProblem.UPLOAD_UNCLEAR)

@@ -69,6 +69,10 @@ internal class MigrationServer(val account: PlannerServer, private val clock: Te
     /** Runs after each request; what it returns takes the place of the answer. */
     var after: suspend (call: String) -> SyncReply<Nothing>? = { null }
 
+    /** The largest chunk the server takes, which its operator can set. */
+    @Volatile
+    var maxChunkBytes = 4 * 1024 * 1024
+
     /** Every session ends, as after the seven days. */
     fun expireAll() = sessions.values.filter { it.state == State.OPEN }.forEach { it.state = State.ENDED }
 
@@ -91,7 +95,7 @@ internal class MigrationServer(val account: PlannerServer, private val clock: Te
         SyncReply.Ok(opened(session))
     }
 
-    private fun opened(session: Session) = OpenedUpload(session.id, session.request.mode, 4 * 1024 * 1024, session.result)
+    private fun opened(session: Session) = OpenedUpload(session.id, session.request.mode, maxChunkBytes, session.result)
 
     /** The session, or the refusal of anything about it. */
     private fun find(uploadId: String): Pair<Session?, SyncReply.Problem?> {
@@ -103,6 +107,7 @@ internal class MigrationServer(val account: PlannerServer, private val clock: Te
     override suspend fun chunk(token: String, uploadId: String, index: Int, bytes: ByteArray): SyncReply<ReceivedChunk> = answer("chunk") {
         val (session, refusal) = find(uploadId)
         if (refusal != null) return@answer refusal
+        if (bytes.size > maxChunkBytes) return@answer problem(413, "payload_too_large")
         checkNotNull(session).chunks[index] = bytes
         SyncReply.Ok(ReceivedChunk(index, session.chunks.size))
     }
@@ -125,9 +130,10 @@ internal class MigrationServer(val account: PlannerServer, private val clock: Te
         val document = Json.parseToJsonElement(bytes.decodeToString()).jsonObject
         val sections = document.getValue("sections").jsonObject
         if (sections.keys != SyncEntity.entries.map { it.wire }.toSet()) return@answer problem(400, "invalid")
-        val rows = SyncEntity.entries.flatMap { entity ->
+        val sent = SyncEntity.entries.flatMap { entity ->
             sections.getValue(entity.wire).jsonArray.map { it.jsonObject }.map { UploadedRow(RowKey(entity, checkNotNull(it.text("id"))), it.getValue("values").jsonObject) }
         }
+        val rows = unlinkDangling(sent, isMerge = request.mode == UploadMode.MERGE)
         val result = when (request.mode) {
             UploadMode.INITIAL -> if (account.rows.isEmpty()) replace(session, rows) else return@answer problem(409, "account_not_empty")
             UploadMode.REPLACE -> {
@@ -143,6 +149,16 @@ internal class MigrationServer(val account: PlannerServer, private val clock: Te
         session.state = State.COMMITTED
         session.result = result
         SyncReply.Ok(result)
+    }
+
+    /** A list item can still name a task that is long gone. The server stores no such link. */
+    private fun unlinkDangling(rows: List<UploadedRow>, isMerge: Boolean): List<UploadedRow> {
+        val tasks = rows.map { it.key }.filterTo(HashSet()) { it.entity == SyncEntity.TASK }
+        if (isMerge) account.rows.values.filterIsInstance<ServerRow.Live>().mapTo(tasks) { it.key }
+        return rows.map { row ->
+            val linked = row.values.text("linked_task_id")
+            if (linked == null || RowKey(SyncEntity.TASK, linked) in tasks) row else UploadedRow(row.key, WireValues(row.values + ("linked_task_id" to JsonNull)))
+        }
     }
 
     private fun replace(session: Session, rows: List<UploadedRow>): UploadResult {

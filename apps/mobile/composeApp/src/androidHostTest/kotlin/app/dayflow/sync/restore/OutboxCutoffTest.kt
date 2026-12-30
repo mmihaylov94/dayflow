@@ -25,6 +25,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlinx.datetime.LocalDate
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -155,8 +156,8 @@ class OutboxCutoffTest {
         assertEquals(listOf(ConflictKind.NOTICE to task("a-backlog")), entries().map { it.kind to it.key })
     }
 
-    private suspend fun MigrationScene.put(kind: ConflictKind, key: RowKey, code: String? = null, unit: String? = null, txSeqs: Set<Long>? = null) {
-        val values = rows().getValue(key)
+    private suspend fun MigrationScene.put(kind: ConflictKind, key: RowKey, code: String? = null, unit: String? = null, txSeqs: Set<Long>? = null, vararg changed: Pair<String, String>) {
+        val values = JsonObject(rows().getValue(key) + changed.associate { (column, value) -> column to JsonPrimitive(value) })
         PlannerWriter(database, process.epoch).write(WriteOrigin.REMOTE) {
             RoomConflictStore(database).put(
                 this,
@@ -172,7 +173,10 @@ class OutboxCutoffTest {
     private suspend fun MigrationScene.transaction(id: String): Long =
         checkNotNull(database.rawRows("SELECT max(tx_seq) FROM sync_outbox WHERE entity_id = '$id'").single().single()).toLong()
 
-    /** m4: an entry goes with the changes that it is about, and stays where it is the only one that still has the user's version. */
+    /**
+     * m4: an entry goes with the changes that it is about, and stays where it is the only one that still has the user's version.
+     * One about a row that was deleted elsewhere goes when the backup brought back exactly that row: a second one would be a copy.
+     */
     @Test
     fun entriesAboutGivenUpChangesCloseAndOthersStay() = databases.restoring {
         backup()
@@ -183,17 +187,18 @@ class OutboxCutoffTest {
         put(ConflictKind.ENDED, task(occurrence), "series_ended")
         put(ConflictKind.FIELD, task("a-backlog"), "field_conflict", unit = "title")
         put(ConflictKind.DELETED, RowKey(SyncEntity.GOAL, "a-read"), "deleted")
+        put(ConflictKind.DELETED, RowKey(SyncEntity.CATEGORY, "a-user"), "deleted", changed = arrayOf("name" to "Only here"))
         put(ConflictKind.COPY, RowKey(SyncEntity.GOAL, "a-run"), "copy")
         startWaitingRestore()
         process.edit("UPDATE goals SET name = 'Later' WHERE id = 'a-run'")
         put(ConflictKind.INVALID, RowKey(SyncEntity.GOAL, "a-run"), "invalid", txSeqs = setOf(transaction("a-run")))
-        assertEquals(6, entries().size)
+        assertEquals(7, entries().size)
 
         finish(converges = false)
 
         assertEquals(
             setOf(
-                ConflictKind.FIELD to "a-backlog", ConflictKind.DELETED to "a-read", ConflictKind.COPY to "a-run",
+                ConflictKind.FIELD to "a-backlog", ConflictKind.DELETED to "a-user", ConflictKind.COPY to "a-run",
             ),
             entries().map { it.kind to it.key.id }.toSet(),
         )

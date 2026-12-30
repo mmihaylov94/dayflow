@@ -16,8 +16,8 @@ interface PrivateDirectory {
     /** The free storage that this app may still use here. */
     suspend fun usableBytes(): Long
 
-    /** The names directly in the directory; empty when it does not exist. */
-    suspend fun list(): List<String>
+    /** The names directly in the directory, or in the one at [path] below it; empty when it does not exist. */
+    suspend fun list(path: String? = null): List<String>
 
     /**
      * Copies the document [source] to [path] and returns what was written. More than [maxBytes] fail with

@@ -11,6 +11,7 @@ import app.dayflow.sync.SyncSession
 import app.dayflow.sync.bootstrap.BootstrapReason
 import app.dayflow.sync.bootstrap.RoomBootstrapper
 import app.dayflow.sync.pull.StageOutcome
+import app.dayflow.sync.push.ApplyReport
 import app.dayflow.sync.push.KnownRevisions
 import app.dayflow.sync.push.OwnRevision
 import app.dayflow.sync.wire.MigrationApi
@@ -193,12 +194,17 @@ internal class MigrationRunner(
             return null
         }
 
-        /** After an initial upload the account is exactly what was uploaded, so no row has to come back. */
+        /**
+         * After an initial upload the account is exactly what was uploaded, so no row has to come back. Only a link of a list item
+         * to a task that is not there is null in the account, so it becomes null here as well; it was shown as no link before.
+         */
         private suspend fun adopt(result: UploadResult, record: MigrationRecord?): MigrationOutcome {
             writer.write(WriteOrigin.REMOTE) {
                 check(store.active()?.row?.accountId == session.accountId) { "The binding changed since the upload" }
                 revisions.advance(result.revisions.map { OwnRevision(it.key, it.revision, previous = null) })
                 result.revisions.forEach { revisions.store(it.key, it.revision) }
+                database.migrationDao().clearLinksToNothing()
+                database.migrationDao().clearSeenLinksToNothing()
                 database.bootstrapDao().setPosition(result.revision, result.dataGeneration)
                 finish(record)
                 notices.add(if (record?.cancel == CancelCause.USER) SyncNotice.Kind.TOO_LATE else SyncNotice.Kind.DONE)
@@ -251,8 +257,15 @@ internal class MigrationRunner(
             }
             // Again: the download can have taken long.
             if (!files.isIntact(record.backup)) return askForExport(record, uploadId)
-            if (!isMerge) epoch.reportNextRefused()
-            val report = bootstrapper.commit(session, if (isMerge) BootstrapReason.MIGRATION else BootstrapReason.FIRST, staged.moreWaiting) { replace ->
+            val report = if (isMerge) replaceRows(record, staged.moreWaiting) else epoch.reportingRefused { replaceRows(record, staged.moreWaiting) }
+            record.upload?.let { files.delete(it) }
+            return MigrationOutcome.Bound(report.remindersChanged)
+        }
+
+        /** The transaction that puts the downloaded account in the place of this device's rows and ends the migration. */
+        private suspend fun replaceRows(record: MigrationRecord, moreWaiting: Boolean): ApplyReport {
+            val isMerge = record.mode == MigrationMode.MERGE
+            return bootstrapper.commit(session, if (isMerge) BootstrapReason.MIGRATION else BootstrapReason.FIRST, moreWaiting) { replace ->
                 check(store.active()?.record == record) { "The migration changed since the download began" }
                 val answer = merged
                 val added = if (answer != null) entries.around(this, answer, replace) else replace().let { 0 }
@@ -264,8 +277,6 @@ internal class MigrationRunner(
                 }
                 added
             }
-            record.upload?.let { files.delete(it) }
-            return MigrationOutcome.Bound(report.remindersChanged)
         }
 
         private suspend fun askForExport(record: MigrationRecord, uploadId: String?): MigrationOutcome {

@@ -40,9 +40,18 @@ class DataEpochCounter internal constructor() {
     /** The writes that a restore into the account, or account data in place of this device's, has refused in this process. What they would have changed is not stored. */
     internal val refusedWrites: StateFlow<Int> = refused.asStateFlow()
 
-    /** Called before a replacement whose refused writes are worth a word to the user. When it fails, the next try calls it again. */
-    internal fun reportNextRefused() {
+    /**
+     * Runs a [replacement] whose refused writes are worth a word to the user. When it did not happen, the next one is another,
+     * and only that one says what is worth a word.
+     */
+    internal suspend fun <T> reportingRefused(replacement: suspend () -> T): T {
+        val before = lastReporting.value
         lastReporting.value = current.value + 1
+        try {
+            return replacement()
+        } finally {
+            if (current.value < lastReporting.value) lastReporting.value = before
+        }
     }
 
     /** A write that began under epoch [started] was refused. */

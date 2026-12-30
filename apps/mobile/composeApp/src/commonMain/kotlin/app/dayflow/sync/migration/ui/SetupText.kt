@@ -127,7 +127,8 @@ internal object SetupText {
             "The copy of your data was damaged before it was sent. Nothing was uploaded. Set up sync again."
         SyncNotice.Kind.ANSWER_LOST -> "This device is synced" to
             "Your account can't say any more which items differed, so its version was kept. Your own versions are in the backup made before sync."
-        SyncNotice.Kind.RESTORE_CANCELLED -> "The restore was cancelled" to "Your account's data was not changed."
+        // Also when nobody cancelled it: the account can have dropped it.
+        SyncNotice.Kind.RESTORE_CANCELLED -> "The restore was stopped" to "Your account's data was not changed."
         SyncNotice.Kind.RESTORE_TOO_LATE -> "It was too late to cancel the restore" to "Your account already had the backup's data."
         SyncNotice.Kind.RESTORE_REFUSED -> "Your account didn't accept the backup" to "Your data was not changed."
         SyncNotice.Kind.RESTORE_DAMAGED -> "The restore couldn't be finished" to

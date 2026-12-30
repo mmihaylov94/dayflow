@@ -2,15 +2,11 @@ package app.dayflow.sync.restore
 
 import app.dayflow.account.AccountInfo
 import app.dayflow.account.AccountStatus
-import app.dayflow.account.AccountWipe
 import app.dayflow.account.AuthProblem
 import app.dayflow.account.AuthResult
 import app.dayflow.account.LogoutProblem
 import app.dayflow.account.LogoutState
 import app.dayflow.account.LogoutStep
-import app.dayflow.account.PendingWipe
-import app.dayflow.account.PlannerWipe
-import app.dayflow.account.StoredCredential
 import app.dayflow.account.UnfinishedWork
 import app.dayflow.account.WaitingChanges
 import app.dayflow.data.TestDatabases
@@ -36,25 +32,6 @@ class LogoutDuringRestoreTest {
 
     @AfterTest
     fun tearDown() = databases.closeAndDeleteAll()
-
-    /** The database part of the removal, with the same mark and the same check of what was agreed to. */
-    private fun MigrationScene.removal(): AccountWipe = object : AccountWipe {
-        private val planner = PlannerWipe(database, process.epoch, clock)
-        override suspend fun pending(): PendingWipe? = null
-        override suspend fun begin(agreed: WaitingChanges) {
-            isLoggingOut = true
-        }
-        override suspend fun cancel() {
-            isLoggingOut = false
-        }
-        override suspend fun clear(agreed: WaitingChanges) = planner.clear(agreed)
-        override suspend fun wipe() {
-            planner.clear()
-            copies.deleteRecursively()
-            credentials.credential = StoredCredential.None
-            isLoggingOut = false
-        }
-    }
 
     private suspend fun MigrationScene.askToLogOut() {
         process.wipe = removal()

@@ -253,7 +253,7 @@ internal class RoomSyncEngine(
 
     /** Works on the restore in progress. Null when it has ended and the run goes on. */
     private suspend fun restore(restore: RestoreRunner, session: SyncSession): RunOutcome? =
-        when (val outcome = withContext(DataEpoch(epoch.value.value)) { restore.run(session) }) {
+        when (val outcome = restore.run(session)) {
             RestoreProgress.Ended -> null
             // The user has to look at the last result first.
             RestoreProgress.Waiting -> retry(Verdict.Retry(SyncFailure.LOCAL))

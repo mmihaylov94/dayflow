@@ -35,7 +35,7 @@ class AndroidPrivateDirectory(
         checkNotNull(generateSequence(root.absoluteFile) { it.parentFile }.firstOrNull { it.exists() }).usableSpace
     }
 
-    override suspend fun list(): List<String> = withContext(io) { root.list().orEmpty().sorted() }
+    override suspend fun list(path: String?): List<String> = withContext(io) { (if (path == null) root else file(path)).list().orEmpty().sorted() }
 
     override suspend fun copyIn(source: BackupFileHandle, path: String, maxBytes: Long): FileSeal = withContext(io) {
         val target = file(path)

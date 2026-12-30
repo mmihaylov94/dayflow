@@ -134,8 +134,13 @@ interface AccountSync {
      */
     suspend fun run(trigger: SyncTrigger): Boolean
 
-    /** Ends synchronization for a sign-out, then runs [forget], which removes the credentials. Throws when any of it failed. */
-    suspend fun leave(forget: suspend () -> Unit)
+    /**
+     * Ends synchronization for a sign-out that keeps this device's data, then runs [forget], which ends the session and removes
+     * the credentials. All of it is one step, in which no run can begin, and so is the look before it: unless [mayLeave] says
+     * so, or when a set-up has sent something that nobody has answered, nothing changes. [isAgreed]: the user knows that the
+     * account may have this device's data, so nobody is asked. Throws when any of it failed.
+     */
+    suspend fun leave(isAgreed: Boolean, mayLeave: suspend () -> Boolean, forget: suspend () -> Unit): LeaveOutcome
 
     /** What a logout has to end first, or null. */
     suspend fun unfinished(): UnfinishedWork? = null
@@ -148,7 +153,7 @@ interface AccountSync {
 
     /**
      * Finds out, before a sign-out ends the session, what became of an unfinished migration of this device's data. It asks
-     * the server for a short time only, and only where the answer is open. [leave] then gives the migration up.
+     * the server for a short time only, and only where the answer is open. [leave] then looks again and gives the migration up.
      */
     suspend fun endSetup(): SetupExit = SetupExit.NONE
 
@@ -171,6 +176,12 @@ interface AccountSync {
  * nothing of this device is there. [UPLOADED]: the data is there. [UNCLEAR]: it may be there, and the server did not say.
  */
 enum class SetupExit { NONE, CLEAR, UPLOADED, UNCLEAR }
+
+/**
+ * What became of [AccountSync.leave]. [BOUND]: this device's data belongs to the account by now, so leaving would remove it.
+ * [UNCLEAR]: as [SetupExit.UNCLEAR]. Only after [LEFT] is the account gone from this device.
+ */
+enum class LeaveOutcome { LEFT, BOUND, UNCLEAR }
 
 enum class AccountNotice {
     /** Another account than the device's signed in; its session was given back. */

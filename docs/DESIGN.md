@@ -297,7 +297,7 @@ On an installation whose tasks never joined the account, Log out only ends the s
 
 #### Set up sync (V3-17)
 
-For an installation that has data of its own, designed first in the prototype ("Open a state", group for setting up sync) and implemented in the development app. **Status: host-tested, and run against the real server without a phone. The screens have not been walked through on a device yet.**
+For an installation that has data of its own, designed first in the prototype ("Open a state", group for setting up sync) and implemented in the development app. **Status: host-tested, run against the real server, and tried on two emulators (API 36 and 26): in light theme on both, and on one also in dark theme with 200% text, with the choice page rotated and the keyboard open on the sign-in page. Not tried on a phone, nor with spoken TalkBack.**
 
 1. **Start.** The card says "This device's data isn't synced yet." and "Nothing is uploaded until you confirm it." with **Set up sync**. The app looks into the account first (`setup-check`, `setup-offline`, `setup-failed`).
 2. **Whose data.** "Upload this device's data to {email}?" with the counts and "Only continue if this data belongs in that account." (`setup-own`).
@@ -312,11 +312,11 @@ The Backup page then has the section "Backup made before sync" with **Export it*
 
 The Backup page of a synced installation says "Replace everything in your account, on every device, with a backup file." The preview is the one of the local restore; only what follows differs. Same status as above.
 
-- **Private copy.** "Making a private copy…" comes before the preview (`restore-prepare`). What prevents it reads "Can't restore now" with the reason: not enough storage, no copy, another restore, an unfinished set-up, something changed, or an ended session: "This device's data belongs to your account. Sign in again, then restore the backup. You can still export a backup." (`restore-block-…`).
+- **Private copy.** "Making a private copy…" comes before the preview (`restore-prepare`). What prevents it reads "Can't restore now" with the reason: not enough storage, no copy, another restore, an unfinished set-up (also when the session has ended), something changed, or an ended session: "This device's data belongs to your account. Sign in again, then restore the backup. You can still export a backup." (`restore-block-…`).
 - **Confirmation.** "Restore for your whole account?" names the account and the changes that aren't synced and will be replaced too, and offers the export. It ends with "Changes you make from now on are kept and applied afterwards. If you change something that is different in the backup, you decide in Sync conflicts." (`restore-confirm`). Only here a connection is needed (`restore-offline`).
 - **Progress** is on the account card and on the Backup page. The planner stays open, with the banner, until this device's data is replaced. **Cancel restore** is offered until the account has the backup. When its answer is missing, the card says "The restore is cancelled when you're online again" (`restore-upload` to `restore-newer`).
 - **This device's turn** uses the page of the local restore, Restoring and then the result, and closes the planner for that moment only.
-- **Results** on the account card: cancelled, too late to cancel, not accepted, damaged copy, parts of this device that were kept, parts of the backup that are missing here, and "One change wasn't saved" (`note-…`). The last one can also follow "Use account data on this device". Confirming a new restore ends the first four; the others stay until they are dismissed.
+- **Results** on the account card: stopped (also when nobody cancelled it), too late to cancel, not accepted, damaged copy, parts of this device that were kept, parts of the backup that are missing here, and "One change wasn't saved" (`note-…`). The last one can also follow "Use account data on this device". Confirming a new restore ends the first four; the others stay until they are dismissed.
 
 #### Account page
 

@@ -2842,7 +2842,7 @@ const setupNotes={
   refused:['ErrorOutline','Your data couldn’t be uploaded','Your account didn’t accept it, and trying again won’t help until Dayflow is updated. Your tasks are still on this device.'],
   damaged:['ErrorOutline','Setting up sync was stopped','The copy of your data was damaged before it was sent. Nothing was uploaded. Set up sync again.'],
   'answer-lost':['InfoOutline','This device is synced','Your account can’t say any more which items differed, so its version was kept. Your own versions are in the backup made before sync.'],
-  'r-cancelled':['InfoOutline','The restore was cancelled','Your account’s data was not changed.'],
+  'r-cancelled':['InfoOutline','The restore was stopped','Your account’s data was not changed.'],
   'r-late':['InfoOutline','It was too late to cancel the restore','Your account already had the backup’s data.'],
   'r-refused':['ErrorOutline','Your account didn’t accept the backup','Your data was not changed.'],
   'r-damaged':['ErrorOutline','The restore couldn’t be finished','The restore could not be finished because its saved copy was damaged. Your data was not changed. Choose the backup again.'],
@@ -2964,8 +2964,8 @@ function logoutUnfinished(m){
   if(m.step==='unfinished')return a.restore?{title:'A restore is unfinished',body:'<p>Dayflow first cancels it or, if your account already has the backup’s data, finishes it. Then it shows what would be lost.</p>',buttons:cancelButton()+confirmButton('logout-resolve','Continue')}:
     {title:'Setting up sync is unfinished',body:'<p>Dayflow first cancels it. The tasks on this device stay here.</p>',buttons:cancelButton()+confirmButton('logout-resolve','Continue')};
   if(m.step==='resolve')return {title:'Log out',body:busyCard(what==='restore'?'Finishing the restore…':'Cancelling the upload…'),buttons:cancelButton()+cmd('logout-unclear','Skip','','pill')};
-  if(m.step==='unclear')return a.restore?{title:'Log out and lose these?',stack:true,body:'<p>Dayflow can’t be reached, so the restore can’t be finished or cancelled. It is discarded on this device. Your account may already have the backup’s data.</p>'+unsentCounts()+exportLine(),buttons:exportButton()+cmd('logout-go','Log out and delete local data','','pill dangerpill')+cancelButton()}:
-    {title:'Log out now?',body:'<p>Dayflow can’t be reached. Your account may already contain this device’s data. The tasks on this device stay here either way.</p>',buttons:cancelButton()+confirmButton('logout-go','Log out')};
+  if(m.step==='unclear')return a.restore?{title:'Log out and lose these?',stack:true,body:'<p>There is no answer yet, so the restore can’t be finished or cancelled. It is discarded on this device. Your account may already have the backup’s data.</p>'+unsentCounts()+exportLine(),buttons:exportButton()+cmd('logout-go','Log out and delete local data','','pill dangerpill')+cancelButton()}:
+    {title:'Log out now?',body:'<p>There is no answer yet. Your account may already contain this device’s data. The tasks on this device stay here either way.</p>',buttons:cancelButton()+confirmButton('logout-go','Log out')};
   return null;
 }
 function handleSetupAction(a,id){

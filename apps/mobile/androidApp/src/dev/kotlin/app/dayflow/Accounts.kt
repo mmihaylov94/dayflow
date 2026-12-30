@@ -29,8 +29,8 @@ internal fun createAccounts(host: AccountsHost): AccountController? {
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         sync = host.sync?.let { createAccountSync(host.storage, credentials, it) },
         wipe = host.sync?.let {
-            val reminders = (host.application as DayflowApplication).reminderReconciler
-            createAccountWipe(host.application, host.storage, reminders, credentials, it.scheduler)
+            val app = host.application as DayflowApplication
+            createAccountWipe(app, host.storage, app.reminderReconciler, credentials, it.scheduler, app.restoreCoordinator)
         },
         signInMethods = SignInMethodFile(File(host.application.noBackupFilesDir, "${AndroidCredentialStore.DIRECTORY}/sign-in-method")),
     )

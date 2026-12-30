@@ -1,5 +1,7 @@
 package app.dayflow.sync.restore
 
+import app.dayflow.data.DataEpoch
+import app.dayflow.data.DataEpochCounter
 import app.dayflow.data.SyncReplaceJournalEntity
 import app.dayflow.sync.SyncSession
 import app.dayflow.sync.bootstrap.RoomBootstrapper
@@ -13,6 +15,7 @@ import app.dayflow.sync.wire.UploadMode
 import app.dayflow.sync.wire.UploadResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 
 internal sealed interface RestoreProgress {
     /** No restore is in progress any more, whatever became of it. */
@@ -30,10 +33,14 @@ internal sealed interface RestoreProgress {
 
 /**
  * Takes a confirmed restore from its stored phase to the end (`docs/SYNC_PROTOCOL.md` section 14, "Account replace
- * journal"). The engine calls [run] under its lock and with the current data epoch, before anything is sent or pulled. Only
- * an answer of Dayflow's own decides whether the account has the backup; everything else leaves the question open.
+ * journal"). The engine calls [run] under its lock, before anything is sent or pulled. Only an answer of Dayflow's own decides
+ * whether the account has the backup; everything else leaves the question open.
+ *
+ * Every step writes under the data epoch in which the run began, but not what follows the replacement: that is work on the
+ * new data ([LocalPhase]). So whoever calls [run] must not put an epoch around it.
  */
 internal class RestoreRunner(
+    private val epoch: DataEpochCounter,
     private val journals: ReplaceJournal,
     private val payloads: RestorePayload,
     private val uploads: UploadSession,
@@ -58,13 +65,16 @@ internal class RestoreRunner(
 
     private inner class Run(private val session: SyncSession) {
         private var sessions = 0
+        private val started = epoch.value.value
+
+        private suspend fun <T> tagged(step: suspend () -> T): T = withContext(DataEpoch(started)) { step() }
 
         suspend fun toEnd(): RestoreProgress {
             while (true) {
                 val journal = journals.find() ?: return RestoreProgress.Ended
                 val end = when (journal.step) {
-                    RestorePhase.UPLOADING -> if (isIntact(journal)) upload(journal) else giveUp(journal, SyncNotice.Kind.RESTORE_DAMAGED)
-                    RestorePhase.COMMITTING -> isIntact(journal).let { if (it && !journal.cancelRequested) commit(journal) else cancel(journal, it) }
+                    RestorePhase.UPLOADING -> tagged { if (isIntact(journal)) upload(journal) else giveUp(journal, SyncNotice.Kind.RESTORE_DAMAGED) }
+                    RestorePhase.COMMITTING -> tagged { isIntact(journal).let { if (it && !journal.cancelRequested) commit(journal) else cancel(journal, it) } }
                     RestorePhase.SERVER_REPLACED -> restoreHere(journal)
                 }
                 if (end != null) return end
@@ -160,13 +170,13 @@ internal class RestoreRunner(
         }
 
         private suspend fun restoreHere(journal: SyncReplaceJournalEntity): RestoreProgress {
-            val staged = when (val outcome = bootstrapper.stageAnew(session)) {
+            val staged = when (val outcome = tagged { bootstrapper.stageAnew(session) }) {
                 is StageOutcome.Complete -> outcome
                 is StageOutcome.Failed -> return RestoreProgress.Failed(outcome.reply)
                 StageOutcome.WrongAccount -> return RestoreProgress.WrongAccount
             }
             try {
-                if (!localPhase.run(session, journal, staged.moreWaiting)) return RestoreProgress.Waiting
+                if (!localPhase.run(session, journal, staged.moreWaiting, started)) return RestoreProgress.Waiting
             } catch (e: Exception) {
                 isShortOfSpace.value = payloads.isShortOfSpace()
                 throw e

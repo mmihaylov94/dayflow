@@ -56,8 +56,14 @@ class WriteHelperGateTest {
         assertEquals(1, Regex("epoch\\.advance\\(").findAll(writer).count(), "an ordinary write never advances the epoch")
         assertTrue("fun <R> replace(keepsViews: Boolean = false," in writer, "other data is assumed unless the caller says otherwise")
         val keeping = mainCode().filterValues { Regex("\\breplace\\(keepsViews = |\\badvance\\(keepsViews = ").containsMatchIn(it) }
-        assertEquals(setOf("Bootstrapper.kt"), keeping.keys, "only a reset or repair lets the screens go on")
-        assertTrue("writer.replace(keepsViews = reason != BootstrapReason.FIRST)" in compact(keeping.getValue("Bootstrapper.kt")))
+        assertEquals(setOf("Bootstrapper.kt"), keeping.keys, "only a reset, a repair and the end of a merge let the screens go on")
+        assertTrue(
+            "if (reason == BootstrapReason.RESTORE) return writer.replace { replaceData(session, reason, moreWaiting, cutoff, around) } " +
+                "return writer.replace(keepsViews = reason != BootstrapReason.FIRST) { replaceData(" in compact(keeping.getValue("Bootstrapper.kt")),
+            "a restore and the account's data for the first time are other data",
+        )
+        val replacing = mainCode().filterValues { Regex("\\bwriter\\.replace\\b").containsMatchIn(it) }
+        assertEquals(setOf("AccountWipe.kt", "BindingCoordinator.kt", "Bootstrapper.kt"), replacing.keys, "nothing else replaces the data")
         val run = writer.substringAfter("suspend fun <R> run(").substringBefore("private object")
         val steps = listOf("dao.captureEnabled()", "dao.advanceTxSeq()", "dao.openContext(origin.id)", ".block() dao.closeContext()", "return result")
         assertEquals(steps, steps.sortedBy { run.indexOf(it).also { at -> assertTrue(at >= 0, "$run") } })
@@ -77,6 +83,19 @@ class WriteHelperGateTest {
         assertTrue("override suspend fun belongsToAccount(): Boolean = syncDao.captureEnabled() == true" in store)
         assertTrue("connection.immediateTransaction { dao.deletePreference(PREFERENCE_PENDING_RESTORE, id.toString()) }" in store)
         assertTrue(store.indexOf("syncContext.run") > store.indexOf("suspend fun replaceAll("))
+    }
+
+    /** What a restore writes beside the synchronized rows belongs to its one replacement. */
+    @Test
+    fun aRestoreWritesItsSectionsInTheReplacement() {
+        val callers = mainCode().filterValues { Regex("\\.writeSections\\(").containsMatchIn(it) }
+        assertEquals(setOf("LocalPhase.kt"), callers.keys - "DeviceSections.kt")
+        val phase = compact(callers.getValue("LocalPhase.kt"))
+        val block = phase.substring(phase.indexOf("bootstrapper.commit(").let { phase.indexOf('{', it) }.let { it until matchBrace(phase, it) })
+        for (write in listOf("replaceRows()", "database.writeSections(", "putPreference(", "deleteReplaceJournal()", "deleteStrayCollapsedCategories()")) {
+            assertTrue(write in block, "$write belongs in the replacement: $block")
+            assertEquals(phase.split(write).size, block.split(write).size, "$write is nowhere else")
+        }
     }
 
     @Test

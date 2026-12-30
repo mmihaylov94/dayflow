@@ -48,7 +48,7 @@ internal class RestoredBackup(val summary: BackupSummary, val snapshot: BackupSn
 /**
  * The private copy of a backup that is restored into an account, in a directory named as the restore ID. The chosen file is
  * read once. What is checked, sent and restored afterwards is this copy, so the restore can finish when the file is gone.
- * The engine's lock guards the directory, so nothing here is called without it.
+ * The engine's lock guards the directory, so nothing here is called without it, except that [create] takes it itself.
  */
 internal class RestorePayload(
     private val directory: PrivateDirectory,
@@ -69,32 +69,24 @@ internal class RestorePayload(
         val createdAt: Long,
     )
 
-    /** Copies [source] for the restore [id] into [accountId]. Without [PayloadOutcome.Ready] nothing is left behind. */
-    suspend fun create(id: String, accountId: String, source: BackupFileHandle): PayloadOutcome {
+    /**
+     * Copies [source] for the restore [id] into [accountId]. The provider of the document can take as long as it likes, so the
+     * lock is not held meanwhile: until [exclusively] runs the rest, all there is is an unfinished directory of this [id], which
+     * a sweep can take away. Without [PayloadOutcome.Ready] nothing is left behind.
+     */
+    suspend fun create(
+        id: String,
+        accountId: String,
+        source: BackupFileHandle,
+        exclusively: suspend (rest: suspend () -> PayloadOutcome) -> PayloadOutcome,
+    ): PayloadOutcome {
         val draft = "$id$UNFINISHED"
         var isReady = false
         try {
             val stated = documents.sizeOf(source)
             if (stated != null) missing(2 * stated)?.let { return it }
             val payload = directory.copyIn(source, "$draft/$PAYLOAD", BackupFormat.MAX_FILE_BYTES)
-            // A size that nobody stated, or a wrong one: the document still has to be written.
-            missing(payload.size)?.let { return it }
-            val bytes = directory.read("$draft/$PAYLOAD", BackupFormat.MAX_FILE_BYTES) ?: return PayloadOutcome.Failed
-            val backup = when (val read = readBackup(bytes)) {
-                is Reading.Good -> read.backup
-                is Reading.Bad -> return PayloadOutcome.Invalid(read.problem)
-            }
-            val document = uploadDocument(backup.snapshot.synced())
-            if (document.size > MAX_UPLOAD_BYTES) return PayloadOutcome.Invalid(BackupProblem.TooLarge)
-            val upload = directory.write("$draft/$UPLOAD", document)
-            val manifest = Manifest(
-                id, accountId, payload, upload, backup.summary.metadata.formatVersion, appVersion.name, appVersion.code, clock.now().toEpochMilliseconds(),
-            )
-            directory.write("$draft/$MANIFEST", Json.encodeToString(manifest).encodeToByteArray())
-            directory.publish(draft, id)
-            if (!isIntact(id, payload) || !isUploadIntact(id, upload)) return PayloadOutcome.Failed
-            isReady = true
-            return PayloadOutcome.Ready(payload, upload, backup)
+            return exclusively { finish(id, accountId, payload).also { isReady = it is PayloadOutcome.Ready } }
         } catch (e: CancellationException) {
             throw e
         } catch (e: BackupIoException) {
@@ -105,6 +97,28 @@ internal class RestorePayload(
                 directory.delete(id)
             }
         }
+    }
+
+    /** Checks the copy, writes what is sent beside it and gives the directory its name. */
+    private suspend fun finish(id: String, accountId: String, payload: FileSeal): PayloadOutcome {
+        val draft = "$id$UNFINISHED"
+        // A size that nobody stated, or a wrong one: the document still has to be written.
+        missing(payload.size)?.let { return it }
+        val bytes = directory.read("$draft/$PAYLOAD", BackupFormat.MAX_FILE_BYTES) ?: return PayloadOutcome.Failed
+        val backup = when (val read = readBackup(bytes)) {
+            is Reading.Good -> read.backup
+            is Reading.Bad -> return PayloadOutcome.Invalid(read.problem)
+        }
+        val document = uploadDocument(backup.snapshot.synced())
+        if (document.size > MAX_UPLOAD_BYTES) return PayloadOutcome.Invalid(BackupProblem.TooLarge)
+        val upload = directory.write("$draft/$UPLOAD", document)
+        val manifest = Manifest(
+            id, accountId, payload, upload, backup.summary.metadata.formatVersion, appVersion.name, appVersion.code, clock.now().toEpochMilliseconds(),
+        )
+        directory.write("$draft/$MANIFEST", Json.encodeToString(manifest).encodeToByteArray())
+        directory.publish(draft, id)
+        if (!isIntact(id, payload) || !isUploadIntact(id, upload)) return PayloadOutcome.Failed
+        return PayloadOutcome.Ready(payload, upload, backup)
     }
 
     private suspend fun missing(needed: Long): PayloadOutcome.NoSpace? =

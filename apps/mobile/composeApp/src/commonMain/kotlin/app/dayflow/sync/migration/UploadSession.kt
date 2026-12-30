@@ -8,7 +8,7 @@ import app.dayflow.sync.wire.UploadMode
 import app.dayflow.sync.wire.UploadRequest
 import app.dayflow.sync.wire.UploadResult
 
-/** Small enough for a slow connection; the server takes up to four times as much. */
+/** Small enough for a slow connection. A server can be set to take less, and says so when a session opens. */
 internal const val UPLOAD_CHUNK_BYTES = 1024 * 1024
 
 internal sealed interface UploadOutcome {
@@ -53,25 +53,37 @@ internal class UploadSession(
         onSent: (percent: Int) -> Unit = {},
     ): UploadOutcome {
         val size = file.seal.size
-        val chunks = ((size + chunkBytes - 1) / chunkBytes).toInt()
-        val id = uploadId ?: when (val reply = api.open(token, UploadRequest(file.mode, file.restoreId, size, chunks, file.seal.sha256))) {
-            is SyncReply.Ok -> {
-                val opened = reply.value
-                if (opened.mode != file.mode || opened.maxChunkBytes < chunkBytes) return UploadOutcome.Failed(SyncReply.Unreadable)
-                onOpened(opened.uploadId)
-                opened.result?.let { return committed(opened.uploadId, file.mode, it) }
-                opened.uploadId
+        var bytes = chunkBytes
+        var id = uploadId
+        while (id == null) {
+            val opened = when (val reply = api.open(token, UploadRequest(file.mode, file.restoreId, size, chunksOf(size, bytes), file.seal.sha256))) {
+                is SyncReply.Ok -> reply.value
+                else -> return decided(reply)
             }
-            else -> return decided(reply)
+            if (opened.mode != file.mode || opened.maxChunkBytes < 1) return UploadOutcome.Failed(SyncReply.Unreadable)
+            if (opened.result == null && opened.maxChunkBytes < bytes) {
+                // The number of chunks belongs to the session, so another one takes its place. If this fails, it ends by itself.
+                api.abort(token, opened.uploadId)
+                bytes = opened.maxChunkBytes
+                continue
+            }
+            onOpened(opened.uploadId)
+            opened.result?.let { return committed(opened.uploadId, file.mode, it) }
+            id = opened.uploadId
         }
+        val chunks = chunksOf(size, bytes)
         for (index in 0 until chunks) {
-            val reply = api.chunk(token, id, index, files.readRange(file.path, index.toLong() * chunkBytes, chunkBytes))
+            val reply = api.chunk(token, id, index, files.readRange(file.path, index.toLong() * bytes, bytes))
+            // A session from an earlier process may have been opened for smaller chunks. Nobody knows, so a new one is needed.
+            if (uploadId != null && (reply as? SyncReply.Problem)?.let { it.status == 413 && it.code != null } == true) return UploadOutcome.Superseded
             if (reply !is SyncReply.Ok) return decided(reply)
             onSent((index + 1) * 100 / chunks)
         }
         beforeCommit()
         return commit(token, id, file.mode)
     }
+
+    private fun chunksOf(size: Long, bytes: Int): Int = ((size + bytes - 1) / bytes).toInt()
 
     /** Asks for the answer of a commit that may have been applied already: the server keeps it. */
     suspend fun commit(token: String, uploadId: String, mode: UploadMode): UploadOutcome = when (val reply = api.commit(token, uploadId)) {

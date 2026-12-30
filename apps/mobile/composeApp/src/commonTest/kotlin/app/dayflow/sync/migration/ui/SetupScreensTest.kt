@@ -12,6 +12,7 @@ import app.dayflow.backup.BackupSummary
 import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.ExportOutcome
 import app.dayflow.backup.ui.BackupPhase
+import app.dayflow.backup.ui.EXPORT_LIMIT
 import app.dayflow.sync.SyncStatus
 import app.dayflow.sync.migration.CancelOutcome
 import app.dayflow.sync.migration.ChoiceReason
@@ -37,8 +38,13 @@ import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 
 private const val GOES_ON = "You can keep planning. Changes are synced afterwards."
@@ -316,6 +322,43 @@ class SetupScreensTest {
         test.tap("Cancel")
         assertEquals("cancel", migration.calls.last())
         assertEquals("Setting up sync was cancelled", setup.uiState.message)
+    }
+
+    /** The provider of the document may never answer, and what it says after that is not about anything on the screen. */
+    @Test
+    fun anExportThatTakesTooLongEndsByItself() = setupTest { test ->
+        migration.state.value = MigrationState(MigrationPhase.EXPORT, MigrationChoice.UPLOAD)
+        test.runCurrent()
+        setup.goOn()
+        val export = CompletableDeferred<ExportOutcome>()
+        // The write itself cannot be stopped; what comes after it is.
+        migration.exported = {
+            val outcome = withContext(NonCancellable) { export.await() }
+            currentCoroutineContext().ensureActive()
+            outcome
+        }
+        test.tap("Export backup")
+        test.answerPicker("a")
+        test.advanceTimeBy(EXPORT_LIMIT)
+        assertEquals(BackupPhase.Exporting, page().export)
+        test.runCurrent()
+        assertEquals(BackupPhase.ExportFailed(ExportFailure.TimedOut), page().export)
+        export.complete(exported)
+        test.runCurrent()
+        assertEquals(BackupPhase.ExportFailed(ExportFailure.TimedOut), page().export)
+        assertNull(setup.uiState.message)
+
+        // A later one has the whole time again.
+        val second = CompletableDeferred<ExportOutcome>()
+        migration.exported = { second.await() }
+        test.tap("Export backup")
+        test.answerPicker("b")
+        test.advanceTimeBy(EXPORT_LIMIT / 2)
+        second.complete(exported)
+        test.runCurrent()
+        assertNull(setup.uiState.page)
+        test.advanceTimeBy(EXPORT_LIMIT)
+        assertEquals("Backup saved", setup.uiState.message)
     }
 
     @Test

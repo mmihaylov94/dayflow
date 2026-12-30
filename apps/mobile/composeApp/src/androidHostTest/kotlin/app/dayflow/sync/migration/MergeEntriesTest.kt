@@ -1,8 +1,10 @@
 package app.dayflow.sync.migration
 
 import app.dayflow.data.PlannerWriter
+import app.dayflow.data.TaskRepository
 import app.dayflow.data.TestDatabases
 import app.dayflow.data.WriteOrigin
+import app.dayflow.data.exec
 import app.dayflow.data.rawRows
 import app.dayflow.sync.RowKey
 import app.dayflow.sync.RunOutcome
@@ -21,6 +23,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.runner.RunWith
@@ -147,6 +151,51 @@ class MergeEntriesTest {
         assertTrue(RUN in rows(), "nobody here has seen the account's version, so it is not deleted")
         assertEquals(1, entries.count { it.key == RUN })
         assertEquals(entries.size, entries.map { it.key to it.unit }.toSet().size)
+    }
+
+    /**
+     * M18, M19, M31: the account has an earlier state of this planner. The same step taken at another time is no difference,
+     * and neither is how far a series was generated. The later mark counts, so what was deleted here does not come back.
+     */
+    @Test
+    fun whatMeansTheSameAsksNothing() {
+        for (isScheduleSame in listOf(true, false)) databases.migration {
+            database.exec("UPDATE tasks SET completed_at = 1000 WHERE id = 'a-series-task'")
+            database.exec("UPDATE task_checklist_items SET checked_at = 1000 WHERE task_id = 'a-series-task'")
+            val mine = rows()
+            val checked = mine.entries.first { (key, values) -> key.entity == SyncEntity.TASK_ITEM && values["task_id"] == JsonPrimitive(SERIES_TASK.id) }.key
+            val series = mine.keys.single { it.entity == SyncEntity.TASK_SERIES }
+            assertEquals(JsonPrimitive("2026-12-27"), mine.getValue(series)["generated_through"])
+            val later = mine.filter { (key, values) -> key.entity == SyncEntity.TASK && values["occurrence_date"] == JsonPrimitive("2026-12-21") }.keys
+            val laterItems = mine.filterValues { values -> later.any { values["task_id"] == JsonPrimitive(it.id) } }.keys
+            var account = mine.getValue(series).with("generated_through" to "2026-12-13")
+            if (!isScheduleSame) account = account.with("planned_time" to "07:15")
+            fill(
+                mine - later - laterItems + (series to account) +
+                    (SERIES_TASK to mine.getValue(SERIES_TASK).with("completed_at" to "2026-12-08T10:00:00.000Z")) +
+                    (checked to mine.getValue(checked).with("checked_at" to "2026-12-08T10:00:00.000Z")),
+            )
+            merge()
+            assertEquals(if (isScheduleSame) emptyList() else listOf<Any?>("recurrence"), entries().map { it.unit })
+            assertEquals(if (isScheduleSame) 0 else 1, process.notices.open.first().single().open)
+            assertEquals(JsonPrimitive(if (isScheduleSame) "2026-12-27" else "2026-12-13"), live().getValue(series)["generated_through"])
+            TaskRepository(database, clock, epoch = process.epoch).prepareOccurrences(LocalDate(2026, 12, 13), LocalDate(2026, 12, 27))
+            val days = database.rawRows("SELECT occurrence_date FROM tasks WHERE occurrence_date IS NOT NULL ORDER BY 1").map { it.single() }
+            // The account's series has another schedule, so its own mark counts, and no day of it may be missing.
+            assertEquals(listOfNotNull("2026-12-07", "2026-12-14".takeIf { !isScheduleSame }, "2026-12-21"), days)
+        }
+    }
+
+    /** The account holds no link to a task that is gone, and the device shows such an item as one without a link. */
+    @Test
+    fun aLinkToNothingIsNoDifference() = databases.migration {
+        val item = linkToNothing()
+        val mine = rows()
+        val stored = mine + (item to JsonObject(mine.getValue(item) + ("linked_task_id" to JsonNull)))
+        fill(stored)
+        merge()
+        assertEquals(emptyList(), entries())
+        assertEquals(stored, rows())
     }
 
     /** The same data twice, as after a sign-out during the first upload, is no difference at all. */

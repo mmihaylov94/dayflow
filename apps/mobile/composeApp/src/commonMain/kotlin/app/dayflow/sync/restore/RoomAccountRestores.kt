@@ -11,7 +11,6 @@ import app.dayflow.account.waitingChanges
 import app.dayflow.backup.BackupDigest
 import app.dayflow.backup.BackupFileHandle
 import app.dayflow.backup.RestoreCoordinator
-import app.dayflow.data.DataEpoch
 import app.dayflow.data.DataEpochCounter
 import app.dayflow.data.DayflowDatabase
 import app.dayflow.data.PlannerWriter
@@ -35,13 +34,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * [AccountRestoreActions] on Room. Like a run, everything that touches the private copy or the journal holds the engine's
- * lock, and so does the removal of an account's data, so no copy can appear after it. [account] gives nothing while the app
- * is logging out.
+ * lock, and so does the removal of an account's data, so no copy can appear after it. Only the chosen document is read
+ * without the lock, because its provider may never answer. [account] gives nothing while the app is logging out.
  */
 internal class RoomAccountRestores(
     private val database: DayflowDatabase,
@@ -67,6 +65,9 @@ internal class RoomAccountRestores(
 
     private var prepared: Prepared? = null
 
+    /** The last choice of a file, whose copy may still be on its way. Only under the lock. */
+    private var copying: String? = null
+
     override val state: StateFlow<AccountRestoreState> =
         combine(journals.observe(), runner.percent, runner.isShortOfSpace, ::stateOf).stateIn(scope, SharingStarted.Eagerly, AccountRestoreState())
 
@@ -83,22 +84,33 @@ internal class RoomAccountRestores(
     /** Removes the copies that no restore needs. Call it once at the start of the app, before one can be made. */
     suspend fun sweep() = lock.exclusively { payloads.sweep(keep = journals.find()?.restoreId) }
 
-    override suspend fun prepare(source: BackupFileHandle): PrepareOutcome = lock.exclusively {
-        val current = account() ?: return@exclusively PrepareOutcome.NotAvailable
-        if (journals.find() != null) return@exclusively PrepareOutcome.Unfinished(UnfinishedWork.RESTORE)
-        val binding = database.syncDao().findBinding()
-        when {
-            binding?.bindingState == BindingState.MIGRATING.id -> return@exclusively PrepareOutcome.Unfinished(UnfinishedWork.SETUP)
-            binding?.bindingState != BindingState.BOUND.id || binding.accountId != current.session.accountId ->
-                return@exclusively PrepareOutcome.NotAvailable
-        }
-        prepared = null
-        payloads.sweep(keep = null)
+    override suspend fun prepare(source: BackupFileHandle): PrepareOutcome {
         val id = Uuid.random().toString()
-        when (val outcome = payloads.create(id, current.session.accountId, source)) {
+        var current: SetupAccount? = null
+        val refusal = lock.exclusively {
+            current = account()
+            refusal(current).also {
+                if (it != null) return@also
+                // A copy that is still being made for an earlier choice is not wanted any more.
+                copying = id
+                prepared = null
+                payloads.sweep(keep = null)
+            }
+        }
+        val asked = current
+        if (refusal != null || asked == null) return refusal ?: PrepareOutcome.NotAvailable
+        val outcome = payloads.create(id, asked.session.accountId, source) { rest ->
+            lock.exclusively {
+                val now = account()
+                val isWanted = copying == id && now?.session?.accountId == asked.session.accountId && refusal(now) == null
+                if (!isWanted) return@exclusively PayloadOutcome.Failed
+                rest().also { if (it is PayloadOutcome.Ready) prepared = Prepared(id, asked.session.accountId, it) }
+            }
+        }
+        return when (outcome) {
             is PayloadOutcome.Ready -> {
-                prepared = Prepared(id, current.session.accountId, outcome)
-                PrepareOutcome.Ready(id, outcome.backup.summary, database.useReaderConnection { it.deferredTransaction { database.waitingChanges() } }.pending, current.email)
+                val waiting = database.useReaderConnection { it.deferredTransaction { database.waitingChanges() } }
+                PrepareOutcome.Ready(id, outcome.backup.summary, waiting.pending, asked.email)
             }
             is PayloadOutcome.NoSpace -> PrepareOutcome.NoSpace(outcome.missingBytes)
             is PayloadOutcome.Invalid -> PrepareOutcome.Invalid(outcome.problem)
@@ -106,9 +118,23 @@ internal class RoomAccountRestores(
         }
     }
 
+    /** Why [current] cannot restore a backup now, or null. Only under the lock. */
+    private suspend fun refusal(current: SetupAccount?): PrepareOutcome? {
+        val binding = database.syncDao().findBinding()
+        return when {
+            // Also without a session: nothing of the account is here yet.
+            binding?.bindingState == BindingState.MIGRATING.id -> PrepareOutcome.Unfinished(UnfinishedWork.SETUP)
+            current == null -> PrepareOutcome.NotAvailable
+            journals.find() != null -> PrepareOutcome.Unfinished(UnfinishedWork.RESTORE)
+            binding?.bindingState != BindingState.BOUND.id || binding.accountId != current.session.accountId -> PrepareOutcome.NotAvailable
+            else -> null
+        }
+    }
+
     override suspend fun discard(id: String) = lock.exclusively {
         if (journals.find()?.restoreId == id) return@exclusively
         if (prepared?.id == id) prepared = null
+        if (copying == id) copying = null
         payloads.delete(id)
     }
 
@@ -126,7 +152,11 @@ internal class RoomAccountRestores(
             val now = account()
             val copy = prepared?.takeIf { it.id == id && it.accountId == now?.session?.accountId } ?: return@exclusively ConfirmRestoreOutcome.CHANGED
             if (!payloads.isIntact(id, copy.copy.payload) || !payloads.isUploadIntact(id, copy.copy.upload)) return@exclusively ConfirmRestoreOutcome.CHANGED
-            if (attempt { begin(copy) } == true) ConfirmRestoreOutcome.STARTED.also { prepared = null } else ConfirmRestoreOutcome.FAILED
+            if (attempt { begin(copy) } != true) return@exclusively ConfirmRestoreOutcome.FAILED
+            prepared = null
+            // What an earlier restore ran into says nothing about this one, which can be another account's.
+            runner.isShortOfSpace.value = false
+            ConfirmRestoreOutcome.STARTED
         }
         if (outcome == ConfirmRestoreOutcome.STARTED) startRun()
         return outcome
@@ -190,7 +220,7 @@ internal class RoomAccountRestores(
         val session = account()?.session ?: return@shutDown false
         // The part on this device cannot be stopped, so it can take longer than this.
         withTimeoutOrNull(LAST_SYNC_LIMIT) {
-            withContext(DataEpoch(epoch.value.value)) { attempt { runner.run(session) } }
+            attempt { runner.run(session) }
         }
         journals.find() == null
     }

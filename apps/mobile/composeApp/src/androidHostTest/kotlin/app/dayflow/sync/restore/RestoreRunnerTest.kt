@@ -1,19 +1,35 @@
 package app.dayflow.sync.restore
 
+import android.content.Intent
+import android.net.Uri
 import app.dayflow.account.StoredCredential
 import app.dayflow.account.StoredSession
 import app.dayflow.account.UnfinishedWork
+import app.dayflow.backup.BackupAppVersion
 import app.dayflow.backup.BackupFileHandle
+import app.dayflow.backup.BackupPlatform
 import app.dayflow.backup.BackupProblem
 import app.dayflow.backup.BackupSnapshot
+import app.dayflow.backup.DeliveredMark
+import app.dayflow.backup.InMemoryPostRestoreNotice
+import app.dayflow.backup.ReminderBackupPlatform
 import app.dayflow.backup.ReminderSync
 import app.dayflow.backup.RestoreOutcome
 import app.dayflow.backup.RestoreState
 import app.dayflow.data.DataEpoch
 import app.dayflow.data.DataSupersededException
+import app.dayflow.data.RoomBackupStore
+import app.dayflow.data.TaskRepository
 import app.dayflow.data.TestDatabases
+import app.dayflow.data.awaitMatching
 import app.dayflow.data.exec
 import app.dayflow.data.rawRows
+import app.dayflow.reminder.InMemoryRestoreJournal
+import app.dayflow.reminder.ReminderAlarms
+import app.dayflow.reminder.ReminderNotifications
+import app.dayflow.reminder.ReminderReconciler
+import app.dayflow.reminder.ScheduledReminderStore
+import app.dayflow.reminder.openTaskUri
 import app.dayflow.sync.RowKey
 import app.dayflow.sync.RunOutcome
 import app.dayflow.sync.SyncSession
@@ -23,10 +39,12 @@ import app.dayflow.sync.conflict.ConflictKind
 import app.dayflow.sync.migration.CancelOutcome
 import app.dayflow.sync.migration.MigrationScene
 import app.dayflow.sync.migration.SyncNotice
+import app.dayflow.sync.migration.migration
 import app.dayflow.sync.migration.task
 import app.dayflow.sync.pull.ACCOUNT
 import app.dayflow.sync.wire.SyncReply
 import app.dayflow.sync.WireValues
+import app.dayflow.task.TaskId
 import java.io.IOException
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -39,6 +57,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -197,6 +216,66 @@ class RestoreRunnerTest {
         assertEquals("Before", value("tasks", "a-planned", "title"), "nothing was given up")
         assertEquals(RestoreState.Idle, process.restores.state.value)
         assertEquals(emptyList(), copies.list().orEmpty().toList())
+    }
+
+    /** The device's reminders as the app has them. */
+    private fun MigrationScene.reminders(): BackupPlatform {
+        val context = databases.context
+        val tasks = TaskRepository(database, clock, epoch = process.epoch)
+        val notifications = ReminderNotifications(context, android.R.drawable.ic_dialog_info, "Reminders", "Reminders") { Intent(Intent.ACTION_VIEW, Uri.parse(openTaskUri(it))) }
+        val reconciler = ReminderReconciler(
+            tasks, { null }, ScheduledReminderStore(context), ReminderAlarms(context), notifications, clock, { TimeZone.UTC },
+            pending = RoomBackupStore(database, epoch = process.epoch), journal = InMemoryRestoreJournal(), notice = InMemoryPostRestoreNotice(),
+        )
+        return ReminderBackupPlatform(reconciler, BackupAppVersion("test", 1))
+    }
+
+    /**
+     * The backup is from before today, so the check after the replacement has days to generate. That is work on the new data,
+     * and nothing of it may be refused as if it had begun before.
+     */
+    @Test
+    fun theReminderWorkAfterTheReplacementIsNotRefused() {
+        for (isLoggingOut in listOf(false, true)) databases.restoring {
+            backup { file -> file.copy(reminderDelivery = marks) }
+            val reminders = reminders()
+            replacing = reminders::replaceData
+            if (isLoggingOut) {
+                uploads.after = { if (it == "commit") SyncReply.NoAnswer else null }
+                startRestore()
+                assertEquals(RunOutcome.OFFLINE, process.run())
+                goOnline()
+                assertTrue(process.restore.endForLogout())
+            } else {
+                startRestore()
+                assertEquals(RunOutcome.COMPLETED, process.run())
+            }
+            val outcome = assertIs<RestoreOutcome.AccountRestored>(assertIs<RestoreState.Finished>(process.restores.state.value).outcome)
+            assertEquals(ReminderSync.Done, outcome.reminderSync)
+            // Whoever counts the refused writes has had the time to.
+            assertEquals(0, process.epoch.refusedWrites.value)
+            assertEquals(if (isLoggingOut) listOf(SyncNotice.Kind.RESTORE_TOO_LATE) else emptyList(), notices())
+            val next = database.rawRows("SELECT id FROM tasks WHERE occurrence_date = '2027-01-04'").single().single()
+            assertEquals("2027-01-04T18:00", ScheduledReminderStore(databases.context).scheduled()[TaskId(checkNotNull(next))].toString())
+            assertEquals(marks, reminders.deliveredMarks(), "the backup's marks came with it")
+        }
+    }
+
+    /** What the backup says was shown is passed on with it, so no reminder is shown twice. */
+    @Test
+    fun theDeliveryMarksOfTheBackupArePassedOn() = databases.restoring {
+        val delivered = listOf(DeliveredMark("a-planned", "2026-12-09T14:00"), DeliveredMark("a-backlog", "2026-12-10T08:15"))
+        backup { file -> file.copy(reminderDelivery = delivered) }
+        var passed = emptyList<DeliveredMark>()
+        replacing = { _, marks, commit ->
+            passed = marks
+            commit()
+            ReminderSync.Done
+        }
+        startRestore()
+        assertEquals(RunOutcome.COMPLETED, process.run())
+        assertRestored()
+        assertEquals(delivered.toSet(), passed.toSet())
     }
 
     @Test
@@ -549,6 +628,37 @@ class RestoreRunnerTest {
         assertEquals(emptyList(), copies.list().orEmpty().toList())
         assertEquals(before, rows())
         assertEquals(emptyList(), uploads.calls.toList())
+    }
+
+    /** The set-up is what stands in the way, and the user is told so also when the session has ended. */
+    @Test
+    fun anUnfinishedSetUpIsNamedWithoutASession() = databases.migration {
+        backup()
+        process.confirm()
+        credentials.credential = StoredCredential.None
+        assertEquals(PrepareOutcome.Unfinished(UnfinishedWork.SETUP), process.restore.prepare(BackupFileHandle(BACKUP)))
+        assertEquals(emptyList(), copies.list().orEmpty().toList())
+    }
+
+    /** Too little space stopped the last restore. It ended with its account, and the next one is another matter. */
+    @Test
+    fun aNewRestoreIsNotShortOfSpaceBecauseOfAnEarlierOne() = databases.restoring {
+        backup()
+        startWaitingRestore()
+        goOnline()
+        replacing = { _, _, _ -> throw IOException("full") }
+        freeBytes = 1
+        assertEquals(RunOutcome.OFFLINE, process.run())
+        process.failures.clear()
+        awaitMatching(process.restore.state) { it.needsStorage }
+        freeBytes = null
+        // What a logout leaves of it.
+        process.journals.remove(null)
+        startWaitingRestore()
+        goOnline()
+        server.onSnapshot = { SyncReply.NoAnswer }
+        assertEquals(RunOutcome.OFFLINE, process.run())
+        assertFalse(awaitMatching(process.restore.state) { it.phase == AccountRestorePhase.DEVICE }.needsStorage)
     }
 
     /** m10: the sweep removes what nobody needs, and never the copy of a restore in progress. */

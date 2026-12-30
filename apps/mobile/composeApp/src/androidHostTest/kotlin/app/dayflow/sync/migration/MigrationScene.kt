@@ -4,8 +4,11 @@ import app.dayflow.account.Account
 import app.dayflow.account.AccountController
 import app.dayflow.account.AccountWipe
 import app.dayflow.account.AuthResult
+import app.dayflow.account.PendingWipe
+import app.dayflow.account.PlannerWipe
 import app.dayflow.account.StoredCredential
 import app.dayflow.account.StoredSession
+import app.dayflow.account.WaitingChanges
 import app.dayflow.backup.AndroidPrivateDirectory
 import app.dayflow.backup.BackupAppVersion
 import app.dayflow.backup.BackupCodec
@@ -15,6 +18,7 @@ import app.dayflow.backup.BackupFileIo
 import app.dayflow.backup.BackupPlatform
 import app.dayflow.backup.DeliveredMark
 import app.dayflow.backup.ExportOutcome
+import app.dayflow.backup.FileSeal
 import app.dayflow.backup.InMemoryBackupFileIo
 import app.dayflow.backup.PrivateDirectory
 import app.dayflow.backup.ReminderSync
@@ -125,12 +129,24 @@ internal class MigrationScene(private val databases: TestDatabases) {
         start()
     }
 
-    /** The planner of a used v2 installation, without the rows that only a very old one has. */
+    /**
+     * The planner of a used v2 installation, with the task of an old one that has no Monday. An old one can also have a list item
+     * that links to nothing. No account can hold that link, so with it the two sides never have the same rows as before; it has
+     * tests of its own ([linkToNothing]).
+     */
     suspend fun seed() {
         seedPopulated(database, clock)
-        database.exec("DELETE FROM tasks WHERE id = 'a-legacy-wednesday'")
-        database.exec("DELETE FROM list_items WHERE id = 'a-dangling'")
         database.exec("DELETE FROM lists WHERE id = 'a-shopping'")
+        database.exec("DELETE FROM list_items WHERE id = 'a-dangling'")
+    }
+
+    /** Adds a list item whose task is long gone, before anything of this device has been captured. */
+    suspend fun linkToNothing(): RowKey {
+        database.exec(
+            "INSERT INTO list_items (id, list_id, title, sort_key, checked_at, linked_task_id, created_at, updated_at) " +
+                "SELECT 'a-dangling', list_id, 'Gone task', 'k', NULL, 'a-gone', 1000, 2000 FROM list_items LIMIT 1",
+        )
+        return RowKey(SyncEntity.LIST_ITEM, "a-dangling")
     }
 
     /** Unexpected failures of runs in every process so far, which the test clears when it means them. */
@@ -141,6 +157,9 @@ internal class MigrationScene(private val databases: TestDatabases) {
         commit()
         ReminderSync.Done
     }
+
+    /** Runs before a chosen document is read into the private copy. */
+    var onCopy: suspend (BackupFileHandle) -> Unit = {}
 
     /** The free storage that the private copies see. */
     var freeBytes: Long? = null
@@ -189,6 +208,26 @@ internal class MigrationScene(private val databases: TestDatabases) {
 
     fun backupIn(target: String) = assertIs<BackupDecodeResult.Decoded>(BackupCodec.decode(documents.files.getValue(target), Sha256BackupDigest)).snapshot
 
+    /** The database part of the removal, with the same mark and the same check of what was agreed to. */
+    fun removal(): AccountWipe = object : AccountWipe {
+        private val planner = PlannerWipe(database, process.epoch, clock)
+        override suspend fun pending(): PendingWipe? = null
+        override suspend fun begin(agreed: WaitingChanges) {
+            isLoggingOut = true
+        }
+        override suspend fun cancel() {
+            isLoggingOut = false
+        }
+        override suspend fun clear(agreed: WaitingChanges) = planner.clear(agreed)
+        override suspend fun wipe() {
+            planner.clear()
+            copies.deleteRecursively()
+            root.deleteRecursively()
+            credentials.credential = StoredCredential.None
+            isLoggingOut = false
+        }
+    }
+
     fun close() {
         root.deleteRecursively()
         copies.deleteRecursively()
@@ -235,12 +274,16 @@ internal class MigrationProcess(private val device: MigrationScene) {
     private val copies = AndroidPrivateDirectory(device.copies) { device.documents.files[it.value]?.inputStream() }.let { files ->
         object : PrivateDirectory by files {
             override suspend fun usableBytes() = device.freeBytes ?: files.usableBytes()
+            override suspend fun copyIn(source: BackupFileHandle, path: String, maxBytes: Long): FileSeal {
+                device.onCopy(source)
+                return files.copyIn(source, path, maxBytes)
+            }
         }
     }
     private val payloads = RestorePayload(copies, device.documents, Sha256BackupDigest, device.clock, platform.appVersion)
     val journals = ReplaceJournal(database, epoch, notices)
     private val restorer = RestoreRunner(
-        journals, payloads, UploadSession(device.uploads, copies, chunkBytes = 2_048), bootstrapper,
+        epoch, journals, payloads, UploadSession(device.uploads, copies, chunkBytes = 2_048), bootstrapper,
         LocalPhase(database, epoch, journals, payloads, Sha256BackupDigest, bootstrapper, notices, platform, restores),
     )
     val failures = ArrayList<String>()

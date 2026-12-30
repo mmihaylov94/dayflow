@@ -86,8 +86,8 @@ internal object LogoutText {
     fun problem(problem: LogoutProblem): String = when (problem) {
         LogoutProblem.MORE_WAITING -> "Something changed on this device in the meantime, so nothing was removed. Check again what would be lost."
         LogoutProblem.FAILED -> "Something went wrong, so you weren't logged out and nothing was removed. Try again."
-        LogoutProblem.UPLOAD_UNCLEAR -> "Dayflow can't be reached. Your account may already contain this device's data."
-        LogoutProblem.RESTORE_UNCLEAR -> "Dayflow can't be reached, so the restore can't be finished or cancelled."
+        LogoutProblem.UPLOAD_UNCLEAR -> "There is no answer yet. Your account may already contain this device's data."
+        LogoutProblem.RESTORE_UNCLEAR -> "There is no answer yet, so the restore can't be finished or cancelled."
         LogoutProblem.UNFINISHED -> "Dayflow closed before it finished logging out, and nothing was removed. Check again what would be lost."
     }
 

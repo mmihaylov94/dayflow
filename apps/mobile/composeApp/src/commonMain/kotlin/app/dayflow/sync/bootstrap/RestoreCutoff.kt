@@ -51,12 +51,26 @@ internal class RestoreCutoff(private val database: DayflowDatabase, private val 
 
         Later(staged).run()
         closeAnswered(scope, given)
+        closeRestored(scope, staged)
     }
 
     /** The question of an ended series was about a change that the user has given up. */
     private suspend fun closeAnswered(scope: WriteScope, given: Set<RowKey>) = conflictDao.findEntryRows(ENDED).forEach { entry ->
         val key = entityOf(entry.entity)?.let { RowKey(it, entry.entityId) }
         if (key in given && rowDao.findPendingEntries(entry.entity, listOf(entry.entityId)).isEmpty()) conflicts.close(scope, entry.id)
+    }
+
+    /**
+     * A row was deleted elsewhere, and the backup brought back exactly what the entry still has. Restoring it from there would
+     * make a second one. Where anything differs, the entry can be the only place that has the user's version.
+     */
+    private suspend fun closeRestored(scope: WriteScope, staged: Map<RowKey, ServerRow>) = conflictDao.findEntryRows(DELETED).forEach { entry ->
+        val lost = conflicts.find(entry.id)?.snapshot?.rows.orEmpty()
+        val isBack = lost.isNotEmpty() && lost.all { (key, values) ->
+            val row = (staged[key] as? ServerRow.Live)?.values
+            row != null && (row.keys - NOT_CONTENT).all { row[it] == values[it] }
+        }
+        if (isBack) conflicts.close(scope, entry.id)
     }
 
     /** The changes after the confirmation. */
@@ -199,8 +213,10 @@ internal class RestoreCutoff(private val database: DayflowDatabase, private val 
         }
 
         /**
-         * A delete of exactly what the backup brought back is one of the restored row. Any other keeps what it had seen, so
-         * the server refuses it and the user is told that the row is still there. The place of a row is not part of it (M10).
+         * A delete of exactly what the backup brought back is one of the restored row. Any other keeps what it had seen: when
+         * the account's row has changed since, the server refuses it, and the user is told that the row is still there. The
+         * place of a row is not part of it (M10). An edit that was never sent and the delete after it are one delete of the row
+         * as the account knew it, as always, so it applies if the restore left that row as it was.
          */
         private suspend fun rebaseDeletes() = pending.forEach { (key, entries) ->
             val row = staged[key] as? ServerRow.Live ?: return@forEach
@@ -218,6 +234,7 @@ internal class RestoreCutoff(private val database: DayflowDatabase, private val 
 
     private companion object {
         const val ENDED = "ended"
+        const val DELETED = "deleted"
         val NOT_CONTENT = setOf("sort_key", GENERATED_THROUGH)
     }
 }

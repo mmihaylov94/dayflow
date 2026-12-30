@@ -28,9 +28,12 @@ internal class AccountRemoval(
     private val wipe: AccountWipe?,
     private val scope: CoroutineScope,
 ) {
-    /** Null when it cannot be read. Only a bound database holds the account's data; anything else stays. */
+    /** Only a bound database holds the account's data; anything else stays. Throws when it cannot be read. */
+    suspend fun removesData(): Boolean = sync != null && wipe != null && bindings.read().state == BindingState.BOUND
+
+    /** Null when it cannot be read. */
     suspend fun look(): LocalAccount? = attempt {
-        if (sync == null || wipe == null || bindings.read().state != BindingState.BOUND) {
+        if (sync == null || !removesData()) {
             LocalAccount(removesData = false, WaitingChanges(), sync?.unfinished())
         } else {
             LocalAccount(removesData = true, sync.waiting(), sync.unfinished())

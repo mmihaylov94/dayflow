@@ -1,5 +1,8 @@
 package app.dayflow.backup
 
+import app.dayflow.account.LogoutState
+import app.dayflow.account.LogoutStep
+import app.dayflow.mustShowRestore
 import app.dayflow.testing.TestClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -60,6 +63,30 @@ class RestoreCoordinatorTest {
         coordinator.finish(id, RestoreOutcome.AccountRestored(summary = null))
         assertTrue(coordinator.acknowledge(id))
         assertFalse(coordinator.acknowledge(id))
+    }
+
+    /** The data that the result is about leaves the device. */
+    @Test
+    fun aForgottenResultIsOver() = runTest(timeout = 30.seconds) {
+        val id = assertNotNull(coordinator.begin())
+        coordinator.forgetResult()
+        assertEquals(RestoreState.Restoring(id), coordinator.state.value, "a restore that runs has no result yet")
+        coordinator.finish(id, restored)
+        coordinator.forgetResult()
+        assertEquals(RestoreState.Idle, coordinator.state.value)
+        assertFalse(coordinator.acknowledge(id))
+    }
+
+    /** A logout that the user has begun stays in front; the result is shown when it is cancelled. */
+    @Test
+    fun aRestoreComesInFrontOnlyWithoutALogout() {
+        val logout = LogoutState(LogoutStep.ASKING, removesData = true)
+        val states = listOf(RestoreState.Restoring(1), RestoreState.Finished(1, restored))
+        states.forEach {
+            assertTrue(mustShowRestore(it, logout = null))
+            assertFalse(mustShowRestore(it, logout))
+        }
+        assertFalse(mustShowRestore(RestoreState.Idle, logout = null))
     }
 
     @Test

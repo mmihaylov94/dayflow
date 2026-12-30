@@ -15,6 +15,7 @@ import app.dayflow.account.DeletionProof
 import app.dayflow.account.GoogleIdentityProvider
 import app.dayflow.account.GoogleIdentityResult
 import app.dayflow.account.GoogleNoncePurpose
+import app.dayflow.account.LeaveOutcome
 import app.dayflow.account.PendingWipe
 import app.dayflow.account.Session
 import app.dayflow.account.SignInMethod
@@ -192,10 +193,12 @@ class FakeAccountSync(var needsData: Boolean = false) : AccountSync {
         return hasResult
     }
 
-    override suspend fun leave(forget: suspend () -> Unit) {
+    override suspend fun leave(isAgreed: Boolean, mayLeave: suspend () -> Boolean, forget: suspend () -> Unit): LeaveOutcome {
         calls += "leave"
         if (failsToLeave) throw IllegalStateException("storage")
+        if (!mayLeave()) return LeaveOutcome.BOUND
         forget()
+        return LeaveOutcome.LEFT
     }
 
     override suspend fun waiting() = waiting

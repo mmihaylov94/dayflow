@@ -175,7 +175,7 @@ fun createSyncConnection(
     val journals = ReplaceJournal(database, epoch, notices)
     val payloads = RestorePayload(copies, documents, Sha256BackupDigest, clock, platform.appVersion)
     val restorer = RestoreRunner(
-        journals, payloads, UploadSession(uploads, copies), bootstrapper,
+        epoch, journals, payloads, UploadSession(uploads, copies), bootstrapper,
         LocalPhase(database, epoch, journals, payloads, Sha256BackupDigest, bootstrapper, notices, platform, coordinator),
     )
     val syncEngine = RoomSyncEngine(

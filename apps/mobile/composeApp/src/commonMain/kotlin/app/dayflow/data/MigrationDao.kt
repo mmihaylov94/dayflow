@@ -41,6 +41,29 @@ interface MigrationDao {
     @Query("SELECT EXISTS (SELECT 1 FROM sync_stage_rows)")
     suspend fun hasStagedRows(): Boolean
 
+    /**
+     * Series operations leave links of list items to tasks that they removed. A task that was deleted after the upload is still
+     * in the account until the delete is sent, so the link to it stays.
+     */
+    @Query(
+        """
+        UPDATE list_items SET linked_task_id = NULL
+        WHERE linked_task_id NOT IN (SELECT id FROM tasks)
+            AND linked_task_id NOT IN (SELECT entity_id FROM sync_outbox WHERE entity = 'task' AND kind = 'delete')
+        """,
+    )
+    suspend fun clearLinksToNothing(): Int
+
+    /** As [clearLinksToNothing], for what the changes that wait have started from. */
+    @Query(
+        """
+        UPDATE sync_outbox SET from_value = NULL
+        WHERE entity = 'list_item' AND column_name = 'linked_task_id' AND from_value NOT IN (SELECT id FROM tasks)
+            AND from_value NOT IN (SELECT entity_id FROM sync_outbox WHERE entity = 'task' AND kind = 'delete')
+        """,
+    )
+    suspend fun clearSeenLinksToNothing(): Int
+
     /** With the conflicts that wait for a decision, read together ([SyncStateDao.findOpenConflictIds]). */
     @Query(
         """

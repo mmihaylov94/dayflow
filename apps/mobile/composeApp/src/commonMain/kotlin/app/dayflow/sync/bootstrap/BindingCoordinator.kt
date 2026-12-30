@@ -6,6 +6,7 @@ import app.dayflow.account.AccountSync
 import app.dayflow.account.AccountSyncState
 import app.dayflow.account.BindingState
 import app.dayflow.account.FirstSyncStep
+import app.dayflow.account.LeaveOutcome
 import app.dayflow.account.SetupExit
 import app.dayflow.account.UnfinishedWork
 import app.dayflow.account.WRITES_LIMIT
@@ -238,14 +239,23 @@ internal class RoomAccountSync(
     }
 
     /** The credentials go last: a step that fails before leaves an account that can be signed out of again. */
-    override suspend fun leave(forget: suspend () -> Unit) {
-        engine.shutDown {
-            scheduler.cancelAll()
-            coordinator.abandon()
-            migrations?.clearAfterSignOut()
-            forget()
+    override suspend fun leave(isAgreed: Boolean, mayLeave: suspend () -> Boolean, forget: suspend () -> Unit): LeaveOutcome {
+        val outcome = engine.shutDown {
+            when {
+                !mayLeave() -> LeaveOutcome.BOUND
+                // A run since the last look can have sent the commit.
+                !isAgreed && migrations?.exit() == SetupExit.UNCLEAR -> LeaveOutcome.UNCLEAR
+                else -> {
+                    scheduler.cancelAll()
+                    coordinator.abandon()
+                    migrations?.clearAfterSignOut()
+                    forget()
+                    LeaveOutcome.LEFT
+                }
+            }
         }
         rechecks.update { it + 1 }
+        return outcome
     }
 
     /** A restore that nothing here can end only stays part of what the logout removes. */

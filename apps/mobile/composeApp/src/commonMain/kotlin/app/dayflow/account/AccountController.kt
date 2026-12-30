@@ -443,28 +443,25 @@ class AccountController(
 
     /**
      * [isAgreed]: the user has read that the account may already hold this device's data. [isSettled]: what became of an
-     * upload of it is known.
+     * upload of it was known a moment ago. Whether the data stays is decided by what is stored when nothing can change it any
+     * more ([AccountSync.leave]).
      */
     private fun endHere(isAgreed: Boolean = false, isSettled: Boolean = false) {
         refreshing?.cancel()
         leave()
         uiState = uiState.copy(isSigningOut = true, notice = null, logout = null)
         scope.launch {
-            if (isAgreed) {
-                // The answer can have come since, and then the device belongs to the account.
-                if (removal.look()?.removesData == true) {
-                    uiState = uiState.copy(isSigningOut = false)
-                    return@launch logOut()
-                }
-            } else if (!isSettled && askAboutUnfinished()) {
+            if (!isAgreed && !isSettled && askAboutUnfinished()) {
                 uiState = uiState.copy(isSigningOut = false)
                 return@launch
             }
-            val isEnded = session?.let { removal.revoke(it.token) } ?: true
-            val isForgotten = forget()
+            var isEnded = true
+            val outcome = forget(isAgreed) { isEnded = session?.let { removal.revoke(it.token) } ?: true }
             uiState = uiState.copy(isSigningOut = false)
             when {
-                !isForgotten -> onExitFailed()
+                outcome == null -> onExitFailed()
+                outcome == LeaveOutcome.BOUND -> logOut()
+                outcome == LeaveOutcome.UNCLEAR -> askAboutUpload(LogoutProblem.UPLOAD_UNCLEAR)
                 !isEnded -> announce(AccountMessage.Kind.SIGNED_OUT_OFFLINE)
                 // It speaks of the tasks on this device, and a closed planner has none.
                 gate == PlannerGate.OPEN -> announce(AccountMessage.Kind.SIGNED_OUT)
@@ -472,15 +469,26 @@ class AccountController(
         }
     }
 
-    /** Forgets the credentials and keeps the data. Returns false, with nothing changed, when it failed. */
-    private suspend fun forget(): Boolean {
-        attempt { if (sync != null) sync.leave { store.clear() } else store.clear() } ?: return false
+    /** Ends the session with [endSession], forgets the credentials and keeps the data. Null when it failed; the credentials are then still there. */
+    private suspend fun forget(isAgreed: Boolean, endSession: suspend () -> Unit): LeaveOutcome? {
+        val clear: suspend () -> Unit = {
+            endSession()
+            store.clear()
+        }
+        val outcome = attempt {
+            if (sync != null) sync.leave(isAgreed, { !removal.removesData() }, clear) else LeaveOutcome.LEFT.also { clear() }
+        }
+        if (outcome != LeaveOutcome.LEFT) return outcome
         signInMethods?.let { attempt { it.save(null) } }
         session = null
         unclearDeletion = null
         uiState = uiState.copy(status = findOwner(StoredCredential.None, attempt { bindings.read() }), signInMethod = null)
         synchronize(SyncTrigger.MANUAL)
-        return true
+        return outcome
+    }
+
+    private fun askAboutUpload(problem: LogoutProblem) {
+        uiState = uiState.copy(logout = LogoutState(LogoutStep.ASKING, removesData = false, problem = problem))
     }
 
     private fun onExitFailed() {
@@ -530,7 +538,7 @@ class AccountController(
                 var exit: SetupExit? = null
                 skippable { exit = attempt { sync.endSetup() } }
                 if (exit != null && exit != SetupExit.UNCLEAR) return@launch endHere(isSettled = true)
-                uiState = uiState.copy(logout = LogoutState(LogoutStep.ASKING, removesData = false, problem = LogoutProblem.UPLOAD_UNCLEAR))
+                askAboutUpload(LogoutProblem.UPLOAD_UNCLEAR)
             } else {
                 skippable { attempt { sync.endRestore() } }
                 // What is stored decides, because a skipped request can have had its answer.
@@ -1273,7 +1281,8 @@ class AccountController(
             uiState = uiState.copy(logout = null)
         } else if (attempt { sync?.dropSetup(); bindings.read() }?.state == BindingState.NONE) {
             uiState = uiState.copy(isSigningOut = true, notice = null)
-            val isForgotten = forget()
+            // The server has ended the session already.
+            val isForgotten = forget(isAgreed = true) {} == LeaveOutcome.LEFT
             uiState = uiState.copy(isSigningOut = false)
             if (isForgotten) {
                 uiState = uiState.copy(form = done)

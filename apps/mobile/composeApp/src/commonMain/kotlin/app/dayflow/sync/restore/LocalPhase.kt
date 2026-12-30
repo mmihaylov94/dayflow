@@ -6,6 +6,7 @@ import app.dayflow.backup.BackupPlatform
 import app.dayflow.backup.ReminderSync
 import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.backup.RestoreOutcome
+import app.dayflow.data.DataEpoch
 import app.dayflow.data.DataEpochCounter
 import app.dayflow.data.DayflowDatabase
 import app.dayflow.data.PREFERENCE_PENDING_RESTORE
@@ -37,23 +38,25 @@ internal class LocalPhase(
 ) {
     /**
      * With the whole account staged. False: the result of an earlier restore is still on the screen, so nothing was done.
+     * [started] is the data epoch of the run, for the writes up to the replacement. The reminder work after it has none.
      */
-    suspend fun run(session: SyncSession, journal: SyncReplaceJournalEntity, moreWaiting: Boolean): Boolean = withContext(NonCancellable) {
+    suspend fun run(session: SyncSession, journal: SyncReplaceJournalEntity, moreWaiting: Boolean, started: Long): Boolean = withContext(NonCancellable) {
         val stored = journal.localRestoreId
         val id = if (stored == null) coordinator.begin() ?: return@withContext false else stored.takeIf(coordinator::begin) ?: return@withContext false
         var isCommitted = false
         var backup: RestoredBackup? = null
         try {
             // Stored before the marks are recorded under it, so that a later try finds them again.
-            val current = journal.copy(localRestoreId = id).also { if (stored == null) journals.save(it) }
+            val current = journal.copy(localRestoreId = id).also { if (stored == null) withContext(DataEpoch(started)) { journals.save(it) } }
             // For a limited time: nobody can go on until this ends.
             withTimeoutOrNull(WRITES_LIMIT) { coordinator.flushDraft() }
             epoch.awaitWrites(WRITES_LIMIT)
             backup = payloads.read(current.restoreId, current.payload)
-            epoch.reportNextRefused()
-            val sync = platform.replaceData(id, backup?.snapshot?.reminderDelivery.orEmpty()) {
-                replace(session, current, backup, moreWaiting)
-                isCommitted = true
+            val sync = epoch.reportingRefused {
+                platform.replaceData(id, backup?.snapshot?.reminderDelivery.orEmpty()) {
+                    withContext(DataEpoch(started)) { replace(session, current, backup, moreWaiting) }
+                    isCommitted = true
+                }
             }
             finish(id, backup, sync, areRemindersExpected())
         } catch (e: Exception) {

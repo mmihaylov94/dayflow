@@ -1,6 +1,7 @@
 package app.dayflow.account
 
 import android.content.Context
+import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.data.DayflowStorage
 import app.dayflow.reminder.ReminderReconciler
 import app.dayflow.reminder.reconcileSafely
@@ -91,8 +92,8 @@ class AndroidAccountWipe internal constructor(
 }
 
 /**
- * The [AccountWipe] over the app's one [storage], [reminders] and [credentials], for the dev channel only; everyday calls
- * nothing of it. [reminders] and [credentials] must pause while a [LogoutMarker] is set.
+ * The [AccountWipe] over the app's one [storage], [reminders], [credentials] and [restores], for the dev channel only; everyday
+ * calls nothing of it. [reminders] and [credentials] must pause while a [LogoutMarker] is set.
  */
 fun createAccountWipe(
     context: Context,
@@ -100,4 +101,5 @@ fun createAccountWipe(
     reminders: ReminderReconciler,
     credentials: AndroidCredentialStore,
     scheduler: SyncScheduler,
-): AccountWipe = AndroidAccountWipe(context, PlannerWipe(storage.database, storage.dataEpoch), reminders, credentials, scheduler)
+    restores: RestoreCoordinator,
+): AccountWipe = AndroidAccountWipe(context, PlannerWipe(storage.database, storage.dataEpoch, restores = restores), reminders, credentials, scheduler)

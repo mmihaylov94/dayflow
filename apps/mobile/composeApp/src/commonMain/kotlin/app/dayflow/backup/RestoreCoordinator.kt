@@ -133,6 +133,12 @@ class RestoreCoordinator(val dataEpoch: StateFlow<Long>, private val clock: Cloc
         return finished.outcome != RestoreOutcome.Failed
     }
 
+    /** Finished -> Idle without a reload: the data that the result is about leaves this device with its account. */
+    fun forgetResult() {
+        val finished = current.value as? RestoreState.Finished ?: return
+        current.compareAndSet(finished, RestoreState.Idle)
+    }
+
     /** Suspends while a restore is [RestoreState.Restoring]; returns the state after it (Idle or Finished). */
     suspend fun awaitNotRestoring(): RestoreState = current.first { it !is RestoreState.Restoring }
 }
