@@ -16,6 +16,7 @@ import app.dayflow.task.ChecklistItemUpdated
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.RepeatRule
 import app.dayflow.task.RepeatSchedule
+import app.dayflow.task.TaskDeleted
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.searchKey
@@ -23,8 +24,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
+import kotlin.uuid.Uuid
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
@@ -299,6 +302,57 @@ class SeriesLiveTest : LiveTest() {
         b.choose(ConflictAction.RESTORE)
         converge(b, a)
         listOf(a, b).forEach { assertEquals(setOf("Neck" to true, "Back" to false), it.items(day).map { item -> item.title to item.isChecked }.toSet()) }
+        assertNoEntries()
+    }
+
+    /** M25: the days were generated offline here, and one of them was deleted there before they were sent. */
+    @Test
+    fun aDayGeneratedHereAndDeletedThereGoes() = live("user3") {
+        val series = daily("Stretch", "Neck", "Back")
+        listOf(a, b).forEach { it.tasks.prepareOccurrences(it.today, through) }
+        val (day, changed) = listOf("2027-01-12", "2027-01-13").map { TaskId(a.occurrences(series).getValue(it)) }
+        for (gone in listOf(day, changed)) {
+            a.tick()
+            assertIs<TaskDeleted>(a.tasks.deleteTask(gone))
+        }
+        a.sync()
+        b.edit(changed) { copy(title = "Stretch longer") }
+        b.network.requests.clear()
+        converge(b, a)
+        listOf(a, b).forEach { assertEquals(12, it.occurrences(series).size, it.name) }
+        // Only the one that the user had changed is asked about.
+        assertEquals(ConflictKind.DELETED to changed.value, b.entries().single().let { it.kind to it.key.id })
+        b.choose(ConflictAction.DISCARD)
+        converge(b, a)
+        assertNoEntries()
+    }
+
+    /** M28: a day from before the shared IDs, under an ID of its own. */
+    @Test
+    fun aDayUnderTwoIdsBecomesOneDayAndOneTask() = live("user3") {
+        val series = daily("Stretch")
+        a.tasks.prepareOccurrences(a.today, through)
+        a.sync()
+        val theirs = a.occurrences(series).getValue("2027-01-13")
+        val own = TaskId(Uuid.random().toString())
+        b.write {
+            val like = checkNotNull(b.database.taskDao().findById(b.occurrences(series).getValue("2027-01-04")))
+            b.database.taskDao().insert(
+                like.copy(
+                    id = own.value, occurrenceDate = "2027-01-13", dueDate = "2027-01-13", weekStart = "2027-01-11",
+                    title = "Mine", titleKey = searchKey("Mine"),
+                ),
+            )
+        }
+        converge(b, a)
+        listOf(a, b).forEach { device ->
+            assertEquals(theirs, device.occurrences(series).getValue("2027-01-13"), device.name)
+            assertEquals("Mine" to null, device.task(own).let { it.title to it.occurrence })
+        }
+        assertEquals(ConflictKind.COPY to own.value, b.entries().single().let { it.kind to it.key.id })
+        b.choose(ConflictAction.DELETE_COPY)
+        converge(b, a)
+        assertNull(a.tasks.getTask(own))
         assertNoEntries()
     }
 

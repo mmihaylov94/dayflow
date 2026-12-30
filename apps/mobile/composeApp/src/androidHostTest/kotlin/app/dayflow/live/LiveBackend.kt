@@ -108,6 +108,17 @@ internal class LiveBackend(val url: String) {
 /** One request as it left the device. */
 internal class Sent(val method: String, val path: String, private val headers: Headers, val bytes: ByteArray) {
     val isPush: Boolean get() = path.startsWith("/v1/sync/push")
+
+    /** For a request of a migration upload: `open`, `chunk`, `commit` or `abort`. */
+    val step: String?
+        get() = when {
+            !path.startsWith("/v1/migration/uploads") -> null
+            path.endsWith("/commit") -> "commit"
+            path.endsWith("/abort") -> "abort"
+            "/chunks/" in path -> "chunk"
+            else -> "open"
+        }
+
     val batchId: String? get() = headers["Idempotency-Key"]
 
     /** The body of a push. */

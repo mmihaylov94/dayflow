@@ -176,7 +176,7 @@ P-70, approved on 2026-12-27 (D-197), realizing D-159 and D-165.
 
 - **Offline use is gated by the local account binding, not by the token.** The binding (`sync_state`: account ID, email, `binding_state`) has the states `none`, `migrating` (an upload or bootstrap in progress) and `bound`. Only `bound` counts as signed in. A verified session alone leaves the binding `none`. Every path to `bound`, the fresh-install bootstrap included, starts with a transaction that sets `migrating` and turns capture on, so writes made meanwhile are captured; `bound` is set only when that upload or bootstrap commits. There is no direct step from `none` to `bound` ([Existing data migration protocol](SYNC_PROTOCOL.md#14-existing-data-migration-protocol)).
 - **Planner gate.** The planner opens when the binding is `bound`. It also opens while the binding is `migrating` on a device that has user data: that device's upload or bootstrap is in progress and its edits are captured (AC-MG13). A fresh install, one with no user data, waits until its bootstrap commits.
-- **Development order.** V3-14 delivered sign-in, V3-15b binds a fresh installation and gates the dev flavor's planner, and V3-16 delivers the account controls. A dev installation that already holds data stays unbound and local until the migration (V3-17): for it, Sign out only ends the session and forgets the account. The everyday flavor has no accounts until V3-19.
+- **Development order.** V3-14 delivered sign-in, V3-15b binds a fresh installation and gates the dev flavor's planner, and V3-16 delivers the account controls. V3-17 lets a dev installation that already holds data join an account after the user confirms it; until then it stays unbound and local, and Log out only ends the session and forgets the account. The everyday flavor has no accounts until V3-19.
 - **Three signals.** An ended session (401 `session_revoked`), a deleted account (401 `account_deleted`) and a sign-in to a different account are kept apart, whether the sync engine or an account call finds them; none removes anything. A new account with the same email is refused with its own reason.
 - **Offline.** A bound installation opens the planner, reads and writes without a connection and across restarts, including during a backend outage (AC-AU3).
 - **Revocation** is learned at the next server contact (401 `session_revoked`). A positive `account_deleted` signal follows section 11. The planner stays usable, sync pauses, and a banner asks the user to sign in. Signing in to the **same** account resumes with the outbox intact (AC-AU11). An expired session behaves the same way.
@@ -187,7 +187,7 @@ The sync status values for these cases are in [Scheduling and status](SYNC_PROTO
 
 ## 10. Sign-out, switching and isolation
 
-P-70 and P-71, approved on 2026-12-27 (D-197, D-200). Logout is implemented in the development app; logout during a signed-in restore and the automatic pre-migration backup arrive with V3-17.
+P-70 and P-71, approved on 2026-12-27 (D-197, D-200). Logout is implemented in the development app, since V3-17 also during a signed-in restore and while sync is being set up.
 
 **One account per installation.** Signing in to a different account is refused until the user signs out (AC-AU13). A device belongs to nobody only while neither `session.bin` nor `account.json` exists and the binding names no account. If one of the files exists but nothing readable names the account (a malformed or truncated `account.json`, one without a valid account ID, or a read error), every sign-in is refused, also the same account's, and the new session is ended on the server. The app says that this device's account can't be read and offers Sign out. What names the account is a decrypted `session.bin`, a valid `account.json`, the account binding, or the session in memory; they must all agree with the new session. After a read error the store is asked again before a session is taken, so an error that has passed lets the same account return and still refuses another one. Per-account database files were rejected: they would rewrite the single storage in `DayflowApplication`, the reminders and the backup.
 
@@ -228,6 +228,16 @@ If the server cannot be reached, the local wipe still happens; that session then
 - **Offline, in `committing` or `server-replaced`:** the restore cannot be resolved or finished. The logout warning also says that the restore in progress is discarded on this device, and offers only **Export backup**, **Log out and delete local data** and **Cancel**. Logging out deletes the journal with the rest of the database and the restore payload directory with the other files. The account then holds either its previous data or the restored backup, decided by the server alone: in `server-replaced` it holds the backup; in `committing`, a commit that never reached the server cannot happen later, because nothing on the device sends it again, and an upload session that was never committed expires.
 
 Logout never waits for a connection, so a restore cannot keep the user signed in or lock the planner.
+
+**As built (V3-17).** The logout window names the unfinished restore first, and nothing is cancelled before the user goes on. The app then tries to end the restore for at most 10 seconds, which the user can skip; the part on this device cannot be stopped once it has begun. What the journal says afterwards decides. If the restore has ended, the ordinary logout follows, with its last synchronization and its question. Otherwise the question says that the restore is discarded on this device. The restore ID belongs to what the user agrees to lose, so a restore that begins or ends before the removal makes the app ask again. The wipe also removes the record and the notices of a migration or restore and both private directories.
+
+**Logout while sync is being set up (V3-17).** The device's own data is not part of the account yet, or nobody knows whether it is. So nothing is removed from the device: the logout ends the session and releases the binding, and the planner stays.
+
+- **No commit was sent:** the migration is cancelled on the device.
+- **A commit has no answer:** the app sends the abort, for at most 10 seconds. `aborted` means that nothing was uploaded. `already_committed` means that the account has the data as well; the planner stays here too.
+- **No answer to that either:** the window says that the account may or may not have the data, and the user confirms once more. The device never sends the commit again.
+
+An account that is deleted meanwhile ends a migration in the same way. A restore waits instead, because its device is bound; it goes on if the deletion is taken back.
 
 ## 11. Account deletion and recovery
 

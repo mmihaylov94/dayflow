@@ -291,7 +291,12 @@ All three live in `apps/mobile/composeApp/src/androidHostTest/resources/backup/`
 Status: specified by V3-01; the owner approved P-85 and P-93 (with its F002 amendment) on 2026-12-23 as D-184 and
 D-186 in the [decision log](DECISIONS.md). V3-09 implements the server side, the `replace` upload and commit, which
 accepts only the synced sections ([as implemented](SYNC_PROTOCOL.md#migration-upload-and-replace-as-implemented-v3-09));
-the Android part below remains planned (V3-17). Until then, an installation bound to an account (dev app only) refuses a local restore: choosing a backup file says "Restoring a backup into an account comes in a later version. You can still export a backup.", and `replaceAll` refuses as its first statement while change capture is on, so nothing changes. Export works as before. Backup format 3 is unchanged. The protocol is in
+V3-17 implements the Android part below in the development app
+([as built](SYNC_PROTOCOL.md#migration-and-restore-on-android-as-built-v3-17)); the everyday app has no accounts, so it
+only restores locally. Backup format 3 is unchanged. An installation that is bound to an account never uses the local
+restore: `replaceAll` still refuses as its first statement while change capture is on. When the session has ended,
+choosing a file says "This device's data belongs to your account. Sign in again, then restore the backup. You can still
+export a backup." Export works in every state. The protocol is in
 [SYNC_PROTOCOL](SYNC_PROTOCOL.md#backup-and-restore); the user-visible behavior in
 [V3_SPEC](V3_SPEC.md#7-backup-and-restore-with-an-account).
 
@@ -321,7 +326,7 @@ the Android part below remains planned (V3-17). Until then, an installation boun
   they replace the account on the server before this device replaces its local data. The planner stays usable while
   the backup uploads: changes made after the confirmation are replayed onto the restored data, and only the changes
   made before it are discarded (AC-MG8, AC-MG14, AC-MG15). Every device-local section of the file, decoded from the
-  payload, is applied on this device only, as a restore does today: `legacyChecklistTrips` and `legacyChecklistTripItems` (the trip tables),
+  payload, is applied on this device only, as a local restore does: `legacyChecklistTrips` and `legacyChecklistTripItems` (the trip tables),
   `editorDraft` (the editor draft with its items and removed items), `collapsedCategories`, `appPreferences` (the Show
   completed preference) and `reminderDelivery` (the delivered reminder marks, merged through the restore journal).
   The exception: a draft, the collapsed categories or Show completed that the user changed after confirming keeps the
@@ -331,7 +336,12 @@ the Android part below remains planned (V3-17). Until then, an installation boun
   `generatedThrough` becomes the account's value, so occurrences after it are generated again on every device, and
   rows that are not in the file are removed on every device. Cancel is possible until the server has replaced the
   account; a cancel, a refused commit or an interrupted upload keeps every local change.
+- **Changes after the confirmation.** A change made after confirming wins where the backup has the value that this device
+  had at the confirmation. Where they differ, the backup's value is shown and the later change waits in Sync conflicts,
+  so the user decides (M35).
 - **The automatic pre-migration backup** written before an existing installation's data is uploaded to an account is
   an ordinary format 3 file in app-private storage, from the same read as the upload
   ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#upload-snapshot)). It is excluded from Android Auto Backup and deleted at logout;
-  the copy the user exports is the user's own file. A v2 build restores it, which is the rollback route.
+  the copy the user exports is the user's own file. After the migration the Backup page offers the same file again under
+  "Backup made before sync", until the logout. If it is found damaged before the device's data is replaced, a new one of the
+  present data takes its place. A v2 build restores it, which is the rollback route.

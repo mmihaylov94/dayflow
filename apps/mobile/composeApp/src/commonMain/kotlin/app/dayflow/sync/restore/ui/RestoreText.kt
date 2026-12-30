@@ -25,7 +25,9 @@ internal object RestoreText {
     const val RESTORE_ACTION = "Restore…"
 
     const val CONFIRM_TITLE = "Restore for your whole account?"
-    const val LATER_CHANGES = "Changes you make from now on are kept and applied afterwards."
+    /** The later change of a value that the backup replaces with another one becomes a question (M35). */
+    const val LATER_CHANGES = "Changes you make from now on are kept and applied afterwards. " +
+        "If you change something that is different in the backup, you decide in Sync conflicts."
     const val RESTORE = "Restore"
     const val STARTING = "Starting the restore…"
 

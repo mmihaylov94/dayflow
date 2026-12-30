@@ -217,7 +217,7 @@ Designed in development run 2 (D-200), first in the prototype and before any And
 - **Getting your tasks.** After sign-in: the heading "Getting your tasks", an indeterminate bar and a running count such as "240 items so far" (`first-sync`). It starts again by itself after a restart.
 - **Failure.** "Couldn't get your tasks" with the reason, "You're still signed in as {email}, and nothing in your account has changed.", **Log out** and **Try again** (`first-offline`, `first-error`). A version that is too old says "Update Dayflow to continue" (`first-upgrade`). A version newer than the service says "This version can't sync yet" with "It's newer than the Dayflow service, so it can't get your tasks yet. Syncing starts by itself once the service is updated."
 - **Done.** The planner opens on the current week with "You're signed in and ready to plan." (`first-done`). It works offline from then on.
-- **An installation that already has tasks** is never closed, and nothing is uploaded. Its card says "The tasks on this device stay only here: nothing is uploaded. Adding them to your account comes in a later version of Dayflow." It has no Sync now and no sync status (`profile-none`, `profile-in`).
+- **An installation that already has tasks** is never closed, and nothing is uploaded. Signed out, its card says "The tasks on this device stay only here: nothing is uploaded. After you sign in, you choose whether to add them to your account." Signed in, it offers **Set up sync** ([Set up sync](#set-up-sync-v3-17)) and has no Sync now and no sync status (`profile-none`, `setup-card`).
 
 #### Account card on Profile
 
@@ -252,6 +252,8 @@ Weekly and the Backlog show at most one banner, as the first item of the scrolli
 | Update Dayflow to sync. You can keep planning. | None, because this private build has no update page to open | `banner-upgrade` |
 | This version can't sync yet. You can keep planning. | None | `banner-newer` |
 | Not connected. Your changes stay on this device and sync later. | None | `banner-offline` |
+
+While a restore into the account runs and the session has not ended, its banner takes the place of all of these: "Restoring a backup. Changes you make now are kept and applied afterwards." with See details, which opens Profile (`restore-banner`).
 
 A waiting sync, a sync error and conflicts show only on Profile.
 
@@ -289,7 +291,32 @@ One window from Profile's Log out row. It is a centered dialog, not a bottom she
 4. The export opens the system save screen and returns to the window with "Backup saved" or "Couldn't save the backup" (`logout-exported`, `logout-export-failed`). While the backup is being saved, **Cancel export** takes the place of Export backup, and joins the buttons of "Log out?" (`logout-exporting`). It ends the export at once: "Export cancelled. The file you chose may be incomplete." (`logout-export-cancelled`). Cancel, Back and a tap outside wait for the result, for up to 10 seconds; after that the window can be left again. Both Log out buttons stay disabled until the export ends, also when the window is opened again. After 2 minutes the export ends by itself: "Couldn't save the backup. It took too long. The file you chose may be incomplete. Choose another place and try again." (`logout-export-slow`). A save screen that closed without an answer leaves the window as it was. If the export ends after the window was left, a short message says how it went. "Before you delete" has the same Cancel export and holds its exits and Continue the same way. The Backup page has no Cancel export, and in the everyday app an export has no time limit.
 5. "Removing your data from this device…" can't be cancelled (`logout-work`). Then the welcome page opens with "You're logged out. The account's tasks were removed from this device." (`logout-done`).
 
+While sync is being set up or a restore runs, the window first says so, and nothing is cancelled before the user goes on (`setup-logout`, `restore-logout`). Then Dayflow asks the account how it ended, for a few seconds (`restore-logout-resolve`). Without an answer the user confirms once more: after a set-up, that the account may or may not have the data, which stays on this device; after a restore, that it is discarded on this device (`setup-logout-unclear`, `restore-logout-offline`).
+
 On an installation whose tasks never joined the account, Log out only ends the session: "The tasks on this device stay here, because they aren't part of your account." (`logout-local`).
+
+#### Set up sync (V3-17)
+
+For an installation that has data of its own, designed first in the prototype ("Open a state", group for setting up sync) and implemented in the development app. **Status: host-tested, and run against the real server without a phone. The screens have not been walked through on a device yet.**
+
+1. **Start.** The card says "This device's data isn't synced yet." and "Nothing is uploaded until you confirm it." with **Set up sync**. The app looks into the account first (`setup-check`, `setup-offline`, `setup-failed`).
+2. **Whose data.** "Upload this device's data to {email}?" with the counts and "Only continue if this data belongs in that account." (`setup-own`).
+3. **The account has data.** Two cards with one button each, and no preselected answer: **Use account data on this device** ("This device's data is replaced by your account's. Nothing is uploaded.") and **Add this device's data** ("Both are combined. Where the same item differs, your account's version stays and you decide.") (`setup-choice`). The question returns when another device was faster (`setup-choice-again`) or when the account turned out to be empty, which offers only adding (`setup-choice-empty`).
+4. **Export a backup first**, or skip it after "You won't be able to roll back to the previous version." (`setup-export`, `setup-skip`). The question comes back with a new backup if the first one can't be read any more (`setup-fresh`).
+5. **Progress** is on the account card and never closes the planner: uploading with a percentage, waiting for a connection, finishing, getting the account's data, or cancelling when online again (`setup-upload` to `setup-cancelling`). **Try again** shows only for an error, because everything else goes on by itself. After a session ended, the card adds "Setting up sync goes on after you sign in." (`setup-ended`).
+6. **Results** stay on the card until they are dismissed: synced (with the number of differences to decide), the account's data, too late to cancel, not accepted, a damaged copy, or differences that the account no longer knows (`setup-done` and the states after it). A cancel that the device decides alone shows only the short message "Setting up sync was cancelled"; one that the account had to confirm stays as a result.
+
+The Backup page then has the section "Backup made before sync" with **Export it**, until the logout (`setup-saved`).
+
+#### Restore into the account (V3-17)
+
+The Backup page of a synced installation says "Replace everything in your account, on every device, with a backup file." The preview is the one of the local restore; only what follows differs. Same status as above.
+
+- **Private copy.** "Making a private copy…" comes before the preview (`restore-prepare`). What prevents it reads "Can't restore now" with the reason: not enough storage, no copy, another restore, an unfinished set-up, something changed, or an ended session: "This device's data belongs to your account. Sign in again, then restore the backup. You can still export a backup." (`restore-block-…`).
+- **Confirmation.** "Restore for your whole account?" names the account and the changes that aren't synced and will be replaced too, and offers the export. It ends with "Changes you make from now on are kept and applied afterwards. If you change something that is different in the backup, you decide in Sync conflicts." (`restore-confirm`). Only here a connection is needed (`restore-offline`).
+- **Progress** is on the account card and on the Backup page. The planner stays open, with the banner, until this device's data is replaced. **Cancel restore** is offered until the account has the backup. When its answer is missing, the card says "The restore is cancelled when you're online again" (`restore-upload` to `restore-newer`).
+- **This device's turn** uses the page of the local restore, Restoring and then the result, and closes the planner for that moment only.
+- **Results** on the account card: cancelled, too late to cancel, not accepted, damaged copy, parts of this device that were kept, parts of the backup that are missing here, and "One change wasn't saved" (`note-…`). The last one can also follow "Use account data on this device".
 
 #### Account page
 
