@@ -72,7 +72,7 @@ P-65, approved.
 
 An invited password registration returns 202. A repeated request for an already verified account changes nothing. A repeated pending registration replaces its password hash only when a new code is issued. Resend keeps the hash. Both supersede the old code and preserve rolling limits. Verification requires the matching password and latest code. Either mismatch costs one attempt. Recheck the invitation before activation. Concurrent submissions serialize on normalized email, and only the transaction that consumes the code creates an account, password identity and first session.
 
-Unknown and pending identities receive the same sign-in error as a wrong password. Reset requests and verification resends answer 202 even when ineligible, locked or capped. Reset confirmation accepts a new password and code in one transaction. It revokes all sessions because there is no authenticated caller to retain. A signed-in change requires the current password and preserves only that session. No endpoint returns the code.
+Unknown and pending identities receive the same sign-in error as a wrong password. Reset requests and verification resends answer 202 even when ineligible, locked or capped. Reset confirmation accepts a new password and code in one transaction. It revokes all sessions because there is no authenticated caller to retain. A signed-in change requires the current password and preserves only that session; the dev app offers it on Sign-in methods after a password sign-in, and a wrong current password is not an ended session. No endpoint returns the code.
 
 A password registration stays **pending** on the server until its email code is verified. A pending account gets no session and holds no data, and the device makes no account binding for it ([section 9](#9-offline-access-and-revocation)). Verification creates the first session. Because a pending account never has a session, data or binding, discarding it ([section 6](#6-account-linking-and-duplicate-prevention)) can never affect a signed-in device (AC-AU5, AC-AU8).
 
@@ -141,7 +141,7 @@ A different Google subject can never replace an existing link. A conflict return
 
 A third-party mailbox code authorizes new registration only. It never substitutes for the existing password when linking.
 
-In the dev app (V3-16), Sign-in methods offers Add Google after a password sign-in. The server does not report which methods an account has, so the app shows only how this device signed in, and it cannot add a password to an account made with Google.
+In the dev app (V3-16), Sign-in methods offers Add Google after a password sign-in. The server does not report which methods an account has, so the app shows only how this device signed in, and it cannot add a password to an account made with Google. For the same reason it offers Change password only after a password sign-in.
 
 Discarding the pending account defeats pre-registration takeover, where an attacker registers the victim's email before the victim first uses Google ([section 14](#14-threats-and-mitigations)). A pending account holds nothing ([Verification before binding](#verification-before-binding)), so nothing is lost. Always linking by email (takeover) and never linking (duplicate accounts) were rejected.
 
@@ -202,10 +202,21 @@ P-70 and P-71, approved on 2026-12-27 (D-197, D-200). Logout is implemented in t
 
 1. Logout first tries to sync.
 2. If changes are still pending or conflicts are unresolved, the user sees the counts with **Sync now**, **Export backup**, **Log out and delete local data** and **Cancel**. With nothing waiting, the app still asks: **Log out** or **Cancel**.
-3. Logging out revokes this device's session when the server is reachable and wipes the device: the database (synced, device-local, staging and journal tables), drafts, preferences, alarms, notifications, the token, the sync state, the automatic pre-migration backup, the upload snapshot file and the restore payload directory (`noBackupFilesDir/restore/`, `.tmp` directories included). Files the user exported are untouched (AC-AU12). The wipe is a whole-data replace and advances the data epoch ([Data epoch](SYNC_PROTOCOL.md#data-epoch)).
+3. Logging out wipes the device and revokes this device's session when the server is reachable. The wipe covers: the database (synced, device-local, staging and journal tables), drafts, preferences, alarms, notifications, the token, the sync state, the automatic pre-migration backup, the upload snapshot file and the restore payload directory (`noBackupFilesDir/restore/`, `.tmp` directories included). Files the user exported are untouched (AC-AU12). The wipe is a whole-data replace and advances the data epoch ([Data epoch](SYNC_PROTOCOL.md#data-epoch)).
 4. The welcome screen opens.
 
-**As built.** The last synchronization waits at most 10 seconds and can be cancelled, and the revocation waits at most 5 seconds (limits chosen in run 2); any failure of the revocation is ignored. If more, or something different, is waiting when the user confirms than was shown (the counts, the newest change and the conflict IDs are compared), the app asks again, and says why. On confirmation the app recounts and atomically writes the marker `noBackupFilesDir/logout-pending`, which holds what the user agreed to lose, or that the removal has begun. Then the sync engine is stopped, scheduled work is cancelled, the session is revoked and one `replace` transaction clears the tables and adds the default categories; reminders, credentials and private files follow, and the marker goes last. A removal that has begun is always finished at the next start, without the network. If the process died earlier and the next start finds something else waiting than the user agreed to lose, or cannot read the marker, the marker is withdrawn and the planner opens with the logout question on top. While the marker is there, reminders do nothing and the planner stays loading. During an account deletion whose page was left, the planner is held closed from the start of the removal until the wipe ends; if the removal fails, it opens again. During a logout, a dialog blocks input, but an occurrence generated or a draft saved between the last recount and the wipe is still lost. That can take about 5 seconds, while the session is revoked. A local restore already running finishes first; one started meanwhile is refused. The installation ID, the Keystore key, WorkManager's own database, the record that notification permission was asked and the outbox's sequence counter stay. Deleted rows can remain in unused database pages.
+**As built.** The last synchronization waits at most 10 seconds and can be cancelled, and the revocation waits at most 5 seconds (limits chosen in run 2); any failure of the revocation is ignored. If more, or something different, is waiting when the user confirms than was shown (the counts, the newest change, the conflict IDs and the time of the editor's unsaved draft are compared), the app asks again, and says why. The steps after the confirmation are:
+
+1. Recount, and atomically write the marker `noBackupFilesDir/logout-pending` with what the user agreed to lose.
+2. Stop the sync engine and cancel its scheduled work. The logout waits here, or already at the recount of step 1, for a synchronization transaction that is open, because only then its changes can be counted. This is local work without network, so it has no timer. If the app ends meanwhile, the open transaction is rolled back; before the marker nothing else has changed, and after it the next start counts again, as described below.
+3. Let the writes that a screen has already started end, for at most 5 seconds.
+4. In one `replace` transaction, count again, clear the tables and add the default categories. If something else is waiting, or a screen is still writing, the transaction is rolled back: the marker is withdrawn, the session, the planner and its reminders are as before, and the question returns. After a deletion on the server no question returns: the data stays on the device, which shows the account as scheduled for deletion. Reminders are cleared under the same lock, only after this commit.
+5. Note in the marker that the removal has begun, then ask the server to revoke the session.
+6. Clear the credentials, private files and whatever is left of the reminders; the marker goes last.
+
+So nothing can be written between the last count and the removal, and nothing waits for the network before the data is gone. A write that a screen starts later carries the old data epoch and is refused, also after another account has signed in. If the process dies before step 4 commits, the next start counts again and either finishes what was agreed to or withdraws the marker and opens the planner with the logout question on top; it also does the latter when it cannot read the marker. If it dies between the commit and step 5, it finds an empty planner, which is within whatever was agreed to, and finishes. From step 5 on the removal is always finished at the next start, without the network. In the last two cases the session may stay valid on the server. While the marker is there, reminders do nothing and the planner stays loading. During an account deletion whose page was left, the planner is held closed from the start of the removal until the wipe ends; if the removal fails, it opens again. A local restore already running finishes first; one started meanwhile is refused. The installation ID, the Keystore key, WorkManager's own database, the record that notification permission was asked and the outbox's sequence counter stay. Deleted rows can remain in unused database pages.
+
+A running export still reads the data, so the removal waits for it. In the app with accounts an export ends after 2 minutes or with **Cancel export**, and a save screen that closed without an answer is given up when the app is in front again. Nothing waits for a document provider that hangs, and what it answers later changes nothing. No file is deleted, so the chosen file may be incomplete. The result of an export is forgotten with the data, so the next account does not see it.
 
 If the server cannot be reached, the local wipe still happens; that session then stays valid on the server until it expires or the user chooses Sign out other devices elsewhere. Keeping local data after logout was rejected, because it would leak into the next account.
 
@@ -415,16 +426,16 @@ flowchart TD
     S["Log out"] --> T["Try to sync"]
     T --> P{"Pending changes or unresolved conflicts?"}
     P -- No --> Q["Ask: Log out or Cancel"]
-    Q -- "Log out" --> W["Revoke session if online, wipe device data"]
+    Q -- "Log out" --> R
     Q -- Cancel --> K
     P -- Yes --> D["Show counts: Sync now, Export backup, Log out and delete local data, Cancel"]
     D -- "Sync now" --> T
     D -- "Export backup" --> E["Save picker, then back to the choice"]
     E --> D
     D -- Cancel --> K["Stay signed in"]
-    D -- "Log out and delete local data" --> R{"Something else waiting than was shown?"}
-    R -- Yes --> D
-    R -- No --> W
+    D -- "Log out and delete local data" --> R{"Count and clear in one transaction: something else waiting than was shown?"}
+    R -- "Yes, nothing is removed" --> D
+    R -- No --> W["Planner data is gone; revoke session if online; clear the rest"]
     W --> H["Welcome screen"]
 ```
 

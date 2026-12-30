@@ -4,7 +4,7 @@ Status: V3-01 through V3-14 are implemented. V3-15a, V3-15b and V3-16 are implem
 
 Run one block at a time with the user-level Kordrun plugin. The workflow starts from `origin/main`. Land the [specification](V3_SPEC.md) and this plan there first (V3-01), then review and merge each task's PR before starting any task that depends on it. Use `/kordrun:follow-up` for corrections to an existing task. Each prompt authorizes only its own V3 slice beyond the v2 baseline.
 
-**Approval before start.** Every task lists the proposals it needs under "Requires owner approval of". A task starts only after the owner has approved those proposals in the [decision log](DECISIONS.md), which is the only record of approvals; a task block that still calls a proposal pending is out of date where the log says otherwise. Only D-206 and D-208 are pending (proposed in development run 2). The headline decisions are in [V3_SPEC section 10](V3_SPEC.md#10-decisions-for-owner-review).
+**Approval before start.** Every task lists the proposals it needs under "Requires owner approval of". A task starts only after the owner has approved those proposals in the [decision log](DECISIONS.md), which is the only record of approvals; a task block that still calls a proposal pending is out of date where the log says otherwise. D-206 and D-208, proposed in development run 2, are retained by the owner's direction of 2026-12-29 (PR #50 follow-up). The headline decisions are in [V3_SPEC section 10](V3_SPEC.md#10-decisions-for-owner-review).
 
 ## Development runs and release stage
 
