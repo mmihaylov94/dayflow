@@ -1178,6 +1178,8 @@ class AccountController(
             beginRemoval()
             edit { copy(progress = AccountProgress.REMOVING_DATA) }
             if (removeData(form.waiting ?: WaitingChanges(), token = null) == Removal.DONE) return onRemoved(done)
+            // Its message, if the mark could be taken back only at a second try. There is no question to return to.
+            uiState = uiState.copy(logout = null)
         } else if (attempt { bindings.read() }?.state == BindingState.NONE) {
             uiState = uiState.copy(isSigningOut = true, notice = null)
             val isForgotten = forget()

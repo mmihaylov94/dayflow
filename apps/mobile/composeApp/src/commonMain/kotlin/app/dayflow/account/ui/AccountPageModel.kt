@@ -180,7 +180,7 @@ internal class AccountPageModel(
             },
             lost = lost,
             isSyncing = isSyncing,
-            problem = syncProblem?.takeIf { lost != null }?.let { "$it." },
+            problem = syncProblem?.takeIf { lost?.isSynced == false }?.let { "$it." },
             actions = listOfNotNull(
                 if (isSyncing || lost != null && lost.pending > 0) {
                     PageAction(AccountText.SYNC_NOW, isFree) { if (!isExporting) accounts.syncBeforeDeletion() }

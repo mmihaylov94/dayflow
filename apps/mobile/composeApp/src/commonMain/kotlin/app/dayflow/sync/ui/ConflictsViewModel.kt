@@ -5,9 +5,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.dayflow.data.DataEpoch
 import app.dayflow.data.TaskOperations
 import app.dayflow.data.keepsDataSince
+import app.dayflow.data.launchWrite
 import app.dayflow.data.repeatingOnReset
 import app.dayflow.sync.conflict.ConflictAction
 import app.dayflow.sync.conflict.ConflictDetails
@@ -18,7 +18,6 @@ import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.TaskChecklist
 import app.dayflow.task.TaskId
-import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -257,7 +256,7 @@ class ConflictsViewModel(
     private fun launchWork(id: String, block: suspend () -> Unit) {
         if (uiState.isWorking) return
         uiState = uiState.copy(isWorking = true)
-        work = viewModelScope.launch(if (dataEpoch != null) DataEpoch(viewEpoch) else EmptyCoroutineContext) {
+        work = viewModelScope.launchWrite(dataEpoch, viewEpoch) {
             try {
                 block()
                 uiState = uiState.withoutClosed()

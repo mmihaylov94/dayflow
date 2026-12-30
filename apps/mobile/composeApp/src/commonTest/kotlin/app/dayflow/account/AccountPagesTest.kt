@@ -462,6 +462,33 @@ class AccountPagesTest {
         }
     }
 
+    /** The mark could be taken back only at the second try, and then nothing is being removed any more (F001-A2). */
+    @Test
+    fun aRemovalThatIsTakenBackAtTheSecondTryLeavesNoMessage() {
+        val failures = listOf<AccountScene.() -> Unit>(
+            { sync.failsToLeave = true },
+            { wipe.beforeMarker = { sync.waiting = WaitingChanges(pending = 1, newestChange = 9) } },
+        )
+        for (fail in failures) for (isLeft in listOf(false, true)) accountTest {
+            var refusals = 1
+            wipe.beforeCancel = { if (refusals-- > 0) throw IllegalStateException("disk full") }
+            at(AccountPage.DELETE_PROOF)
+            if (isLeft) {
+                leaveWhileDeleting { fail() }
+            } else {
+                fail()
+                confirmDeletion()
+            }
+            assertEquals(LogoutStep.FAILED, state.logout?.step, "the mark is still there")
+            act { confirmLogout() }
+            assertNull(state.logout)
+            assertEquals(PlannerGate.OPEN, accounts.gate)
+            assertEquals(AccountStatus.Deleted(SAM), state.status)
+            assertNull(state.form)
+            assertNothingRemoved()
+        }
+    }
+
     /** The account was as usual after that request, so a later deletion is another one. */
     @Test
     fun anUnclearDeletionIsForgottenOnceTheServerKnowsTheAccount() {

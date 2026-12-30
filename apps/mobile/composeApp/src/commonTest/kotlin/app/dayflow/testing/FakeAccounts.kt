@@ -196,17 +196,15 @@ class FakeAccountSync(var needsData: Boolean = false) : AccountSync {
 
     override suspend fun waiting() = waiting
 
-    override suspend fun remove(agreed: WaitingChanges?, block: suspend () -> Unit): Boolean {
+    override suspend fun remove(block: suspend () -> Boolean): Boolean {
         calls += "stop"
         if (failsToLeave) throw IllegalStateException("storage")
-        if (agreed != null && !waiting.isWithin(agreed)) return false
         isStopped = true
         try {
-            block()
+            return block()
         } finally {
             isStopped = false
         }
-        return true
     }
 }
 
@@ -222,7 +220,13 @@ class FakeAccountWipe(private val store: FakeCredentialStore, private val bindin
     /** Runs before the marker is written. */
     var beforeMarker: suspend () -> Unit = {}
 
-    /** Runs with the marker written, before anything is removed. */
+    /** Runs before the look at what waits, which decides whether the data goes. */
+    var beforeData: suspend () -> Unit = {}
+
+    /** How often the data went after such a look. */
+    var clears = 0
+
+    /** Runs with the marker written, before the rest is removed. */
     var afterMarker: suspend () -> Unit = {}
 
     /** Runs before the marker is taken back. */
@@ -243,13 +247,26 @@ class FakeAccountWipe(private val store: FakeCredentialStore, private val bindin
         agreed = null
     }
 
+    override suspend fun clear(agreed: WaitingChanges): Boolean {
+        beforeData()
+        if (!sync.waiting.isWithin(agreed)) return false
+        removeData()
+        clears++
+        hasBegun = true
+        return true
+    }
+
+    private fun removeData() {
+        bindings.binding = AccountBinding(BindingState.NONE, accountId = null, email = null, installationId = null)
+        sync.waiting = WaitingChanges()
+        sync.states.value = AccountSyncState(isPlannerReady = false, isBound = false)
+    }
+
     override suspend fun wipe() {
         isMarked = true
         hasBegun = true
         afterMarker()
-        bindings.binding = AccountBinding(BindingState.NONE, accountId = null, email = null, installationId = null)
-        sync.waiting = WaitingChanges()
-        sync.states.value = AccountSyncState(isPlannerReady = false, isBound = false)
+        removeData()
         store.credential = StoredCredential.None
         isMarked = false
         hasBegun = false

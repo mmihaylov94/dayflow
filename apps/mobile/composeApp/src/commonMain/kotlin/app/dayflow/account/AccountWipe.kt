@@ -9,6 +9,7 @@ import app.dayflow.data.PlannerWriter
 import app.dayflow.task.SortKeys
 import app.dayflow.task.categoryNameKey
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * A confirmed removal that an earlier process has not finished. [hasBegun]: something may be gone already, so going on is
@@ -31,11 +32,28 @@ interface AccountWipe {
      */
     suspend fun begin(agreed: WaitingChanges)
 
-    /** Takes [begin] back. Only before [wipe] has run: afterwards the only way is on. */
+    /** Takes [begin] back. Only before [clear] has succeeded or [wipe] has run: afterwards the only way is on. */
     suspend fun cancel()
 
-    /** Runs the removal, or finishes a pending one. It first marks that it has begun. When it throws, it is still pending. */
+    /**
+     * Removes the planner's data if nothing else would go with it than [agreed]. Both are one step: nothing can be written
+     * between the look at it and the removal, and nothing afterwards that began before. False: something else is there or
+     * still being written, and nothing was removed. It also throws only when nothing was removed. [wipe] has to follow.
+     */
+    suspend fun clear(agreed: WaitingChanges): Boolean
+
+    /** Removes everything, whatever waits, or finishes a pending removal. When it throws, it is still pending. */
     suspend fun wipe()
+}
+
+/** How long a look at what would be lost waits for the writes that are on their way. */
+internal val WRITES_LIMIT = 5.seconds
+
+/** What only this device has. Inside the caller's transaction, so that all of it belongs together. */
+internal suspend fun DayflowDatabase.waitingChanges(): WaitingChanges {
+    val waiting = syncStateDao().countWaiting()
+    val open = syncStateDao().findOpenConflictIds()
+    return WaitingChanges(waiting.pending, open.size, waiting.newest, open.toSet(), waiting.draft)
 }
 
 /**
@@ -45,23 +63,41 @@ interface AccountWipe {
  */
 internal class PlannerWipe(
     private val database: DayflowDatabase,
-    epoch: DataEpochCounter,
+    private val epoch: DataEpochCounter,
     private val clock: Clock = Clock.System,
 ) {
     private val writer = PlannerWriter(database, epoch)
 
-    /** One transaction. It advances the data epoch, so an edit that began before it writes nothing. */
-    suspend fun clear() {
-        writer.replace {
-            clearPlanner()
-            clearSync()
-            // Capture is off from here on, as for the seed of a new file.
-            database.backupDao().insertCategories(defaultCategories())
+    /** Lets the writes that are on their way end first, so that they count. */
+    suspend fun awaitWrites() = epoch.awaitWrites(WRITES_LIMIT)
+
+    /**
+     * One transaction. It advances the data epoch, so an edit that began before it writes nothing. With [agreed] it is rolled
+     * back, and the answer is false, when something else waits or a screen is still writing: that write would be refused
+     * afterwards without a word.
+     */
+    suspend fun clear(agreed: WaitingChanges? = null): Boolean {
+        try {
+            writer.replace {
+                // The writer is held, so what is counted here is what is removed.
+                if (agreed != null && !database.waitingChanges().isWithin(agreed)) throw NotAgreedException()
+                clearPlanner()
+                clearSync()
+                // Capture is off from here on, as for the seed of a new file.
+                database.backupDao().insertCategories(defaultCategories())
+                if (agreed != null && epoch.hasOpenWrites) throw NotAgreedException()
+            }
+        } catch (_: NotAgreedException) {
+            return false
         }
         // Deleted rows can remain in the log and in unused pages of the file. This empties the log if nobody reads now; the
         // unused pages are overwritten only as the file is used again.
         attempt { database.useReaderConnection { it.usePrepared("PRAGMA wal_checkpoint(TRUNCATE)") { result -> result.step() } } }
+        return true
     }
+
+    /** Rolls [clear] back. */
+    private class NotAgreedException : Exception("Something else would be lost")
 
     private suspend fun clearPlanner() = with(database.backupDao()) {
         deleteTasks()

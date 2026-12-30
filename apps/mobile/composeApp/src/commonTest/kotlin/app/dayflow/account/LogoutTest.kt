@@ -36,6 +36,7 @@ class LogoutTest {
         val order = mutableListOf<String>()
         api.beforeAnswer = { order += "$it, stopped=${sync.isStopped}" }
         wipe.beforeMarker = { order += "marker, stopped=${sync.isStopped}" }
+        wipe.beforeData = { order += "data, stopped=${sync.isStopped}" }
         wipe.afterMarker = { order += "wipe, stopped=${sync.isStopped}" }
         act { logOut() }
         assertEquals(asking(), state.logout)
@@ -49,7 +50,10 @@ class LogoutTest {
             logOut()
             open()
         }
-        assertEquals(listOf("marker, stopped=false", "sign-out stored, stopped=true", "wipe, stopped=true"), order)
+        assertEquals(
+            listOf("marker, stopped=false", "data, stopped=true", "sign-out stored, stopped=true", "wipe, stopped=true"), order,
+            "no change can come between the last look at the data and its removal, whatever the network does",
+        )
         assertRemoved()
         assertEquals(AccountPage.WELCOME to AccountInfo.LOGGED_OUT, form.page to form.info)
         assertEquals(PlannerGate.SIGN_IN, accounts.gate)
@@ -106,7 +110,7 @@ class LogoutTest {
         test.advanceTimeBy(4_999)
         test.runCurrent()
         assertEquals(LogoutStep.REMOVING, state.logout?.step)
-        assertEquals(0, wipe.wipes)
+        assertEquals(1 to 0, wipe.clears to wipe.wipes, "the data is gone, and the rest waits")
         test.passSeconds(0)
         assertRemoved()
     }
@@ -201,6 +205,52 @@ class LogoutTest {
         assertRemoved()
     }
 
+    /** A change that was on its way when the user confirmed, or a draft that was saved a moment later. */
+    @Test
+    fun whatIsStoredAtTheLastMomentIsAskedAboutBeforeAnythingEnds() {
+        for (late in listOf(WaitingChanges(pending = 1), WaitingChanges(draft = 7))) accountTest {
+            act { logOut() }
+            wipe.beforeData = { sync.waiting = late }
+            sync.calls.clear()
+            act { confirmLogout() }
+            assertEquals(LogoutState(LogoutStep.ASKING, removesData = true, late, LogoutProblem.MORE_WAITING), state.logout)
+            assertEquals(emptyList(), api.calls, "the session goes on")
+            assertEquals(listOf("stop", "run MANUAL"), sync.calls)
+            assertEquals(0, wipe.clears)
+            assertNothingRemoved()
+            restart()
+            assertEquals(AccountStatus.SignedIn(SAM), state.status)
+            wipe.beforeData = { }
+            act { logOut() }
+            act { confirmLogout() }
+            assertRemoved()
+        }
+    }
+
+    @Test
+    fun dataThatCannotBeRemovedKeepsTheSession() = accountTest {
+        act { logOut() }
+        wipe.beforeData = { throw IllegalStateException("disk full") }
+        act { confirmLogout() }
+        assertEquals(asking(problem = LogoutProblem.FAILED), state.logout)
+        assertEquals(emptyList(), api.calls)
+        assertNothingRemoved()
+    }
+
+    /** It is written again a moment after every letter, so its time tells one text from another. */
+    @Test
+    fun aDraftIsLostOnlyAsItWasShown() {
+        val shown = WaitingChanges(draft = 7)
+        for ((now, isAsked) in listOf(shown to false, WaitingChanges() to false, WaitingChanges(draft = 8) to true)) accountTest {
+            sync.waiting = shown
+            act { logOut() }
+            assertEquals(shown, state.logout?.waiting)
+            sync.waiting = now
+            act { confirmLogout() }
+            if (isAsked) assertEquals(LogoutProblem.MORE_WAITING, state.logout?.problem) else assertRemoved()
+        }
+    }
+
     @Test
     fun whatChangedBeforeTheMarkIsNoticedWithoutOne() = accountTest {
         act { logOut() }
@@ -217,7 +267,7 @@ class LogoutTest {
     @Test
     fun otherChangesWithTheSameCountsAreAskedAboutToo() {
         val agreed = WaitingChanges(pending = 1, conflicts = 1, newestChange = 7, conflictIds = setOf("a"))
-        val others = listOf(agreed.copy(newestChange = 8), agreed.copy(conflictIds = setOf("b")), agreed.copy(pending = 0, newestChange = 8))
+        val others = listOf(agreed.copy(newestChange = 8), agreed.copy(conflictIds = setOf("b")), agreed.copy(pending = 0, newestChange = 8), agreed.copy(draft = 7))
         for (now in others) accountTest {
             sync.waiting = agreed
             act { logOut() }
@@ -349,7 +399,7 @@ class LogoutTest {
         api.beforeAnswer = { awaitCancellation() }
         act { logOut() }
         act { confirmLogout() }
-        assertEquals(0, wipe.wipes)
+        assertEquals(1 to 0, wipe.clears to wipe.wipes)
         assertTrue(wipe.isMarked)
         restart()
         assertRemoved()

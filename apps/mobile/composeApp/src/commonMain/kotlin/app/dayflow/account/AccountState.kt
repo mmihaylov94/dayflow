@@ -25,21 +25,26 @@ data class AccountUiState(
 )
 
 /**
- * [conflicts] counts the entries that wait for a decision, not the notices. The counts are what the user sees; [newestChange]
- * and [conflictIds] tell changes apart that only have the same count. [newestChange] grows with every change on this device
- * and is 0 when none waits.
+ * What only this device has. [conflicts] counts the entries that wait for a decision, not the notices. The counts and whether
+ * there is a draft are what the user sees; the rest tells changes apart that only look the same: [newestChange], which grows
+ * with every change on this device and is 0 when none waits, [conflictIds], and [draft], the time in milliseconds at which the
+ * editor's draft was last written, null without one.
  */
 data class WaitingChanges(
     val pending: Int = 0,
     val conflicts: Int = 0,
     val newestChange: Long = 0,
     val conflictIds: Set<String> = emptySet(),
+    val draft: Long? = null,
 ) {
-    val isEmpty: Boolean get() = pending == 0 && conflicts == 0
+    /** Nothing waits for the server. No sync keeps a [draft]. */
+    val isSynced: Boolean get() = pending == 0 && conflicts == 0
+    val isEmpty: Boolean get() = isSynced && draft == null
 
     /** Whether someone who agreed to lose [agreed] loses nothing more and nothing else. */
     fun isWithin(agreed: WaitingChanges): Boolean =
-        pending <= agreed.pending && conflicts <= agreed.conflicts && newestChange <= agreed.newestChange && agreed.conflictIds.containsAll(conflictIds)
+        pending <= agreed.pending && conflicts <= agreed.conflicts && newestChange <= agreed.newestChange &&
+            agreed.conflictIds.containsAll(conflictIds) && (draft == null || draft == agreed.draft)
 }
 
 /**
@@ -121,15 +126,15 @@ interface AccountSync {
     /** Ends synchronization for a sign-out, then runs [forget], which removes the credentials. Throws when any of it failed. */
     suspend fun leave(forget: suspend () -> Unit)
 
-    /** What would be lost with this device's data, read now. */
+    /** What would be lost with this device's data, read now, once the writes that are on their way have ended. */
     suspend fun waiting(): WaitingChanges
 
     /**
-     * Ends synchronization for good: stops the active run, cancels the scheduled work, then runs [block], during which nothing
-     * can start again. Returns false, with nothing done but the run stopped, when what waits is not within [agreed]; null
-     * agrees to anything. Throws when any of it failed.
+     * Stops the active run, cancels the scheduled work, then runs [block], during which nothing can start again, and returns
+     * its result. When that is false nothing was removed, and the next run schedules the work again. Throws when any of it
+     * failed.
      */
-    suspend fun remove(agreed: WaitingChanges?, block: suspend () -> Unit): Boolean
+    suspend fun remove(block: suspend () -> Boolean): Boolean
 }
 
 enum class AccountNotice {

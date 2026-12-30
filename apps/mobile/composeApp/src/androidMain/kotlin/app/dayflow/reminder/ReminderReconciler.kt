@@ -186,11 +186,12 @@ class ReminderReconciler(
     /**
      * Removes the planner's data through [clear] and then everything reminders left on this device: alarms, showing
      * notifications, both records, the restore journal and the notice of a restore. All under the mutex: a check or a local
-     * restore that is running ends first, and none comes in between. Safe to repeat. An alarm that no record names finds no
-     * task and shows nothing.
+     * restore that is running ends first, and none comes in between. When [clear] returns false it removed nothing, and
+     * everything here stays, too; so does this answer it. Safe to repeat. An alarm that no record names finds no task and
+     * shows nothing.
      */
-    suspend fun clearAll(clear: suspend () -> Unit) = mutex.withLock {
-        clear()
+    suspend fun clearAll(clear: suspend () -> Boolean): Boolean = mutex.withLock {
+        if (!clear()) return@withLock false
         // The alarms go before the record that names them.
         store.scheduled().keys.forEach(alarms::cancel)
         alarms.cancelDailyWake()
@@ -200,6 +201,7 @@ class ReminderReconciler(
         notice.consume()
         held.clear()
         liveRestoreIds.clear()
+        true
     }
 
     /**

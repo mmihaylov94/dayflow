@@ -54,34 +54,33 @@ internal class AccountRemoval(
     }
 
     /**
-     * Marks the removal, stops synchronization, ends the session of [token] on the server if it answers, and wipes. The mark
-     * comes first, so a confirmed removal finishes even if the process ends at once. What waits is compared with [agreed] just
-     * before the mark and again once synchronization has stopped. The mark is taken back when something else waits or
-     * synchronization cannot be stopped; [agreed] is null for a removal that has begun in an earlier process, which can only
-     * go on. Once the wipe has begun there is no way back: when it stops, synchronization stays off, so nothing can bring the
-     * data back, and it goes on after [awaitRetry]. The next start of the app finishes it otherwise.
+     * Marks the removal, stops synchronization, removes the planner's data, ends the session of [token] on the server if it
+     * answers, and removes the rest. The mark comes first, so a confirmed removal finishes even if the process ends at once.
+     *
+     * The data goes only if nothing else is lost with it than [agreed] ([AccountWipe.clear]), and before anything waits for the
+     * network, so no change can come between the last look and the removal. Until then everything can be taken back, the
+     * session included: the mark goes when something else waits or synchronization cannot be stopped. Afterwards there is no
+     * way back. When the rest stops, synchronization stays off, so nothing can bring the data back, and it goes on after
+     * [awaitRetry], or at the next start of the app. [agreed] is null for a removal that an earlier process has begun.
      */
     suspend fun remove(agreed: WaitingChanges?, token: String?, awaitRetry: suspend () -> Unit): Removal {
         val wipe = wipe ?: return Removal.FAILED
-        var isWiping = false
-        val steps: suspend () -> Unit = {
+        var isBegun = agreed == null
+        val steps: suspend () -> Boolean = steps@{
+            if (agreed != null && !wipe.clear(agreed)) return@steps false
+            isBegun = true
             if (token != null) revoke(token)
-            isWiping = true
             while (attempt { wipe.wipe() } == null) awaitRetry()
+            true
         }
         val isDone = attempt {
             if (agreed != null) {
                 if (sync != null && !sync.waiting().isWithin(agreed)) return@attempt false
                 wipe.begin(agreed)
             }
-            if (sync != null) {
-                sync.remove(agreed, steps)
-            } else {
-                steps()
-                true
-            }
+            if (sync != null) sync.remove(steps) else steps()
         }
-        if (isDone != true && agreed != null && !isWiping) takeBack(awaitRetry)
+        if (isDone != true && !isBegun) takeBack(awaitRetry)
         return when (isDone) {
             true -> Removal.DONE
             false -> Removal.CHANGED

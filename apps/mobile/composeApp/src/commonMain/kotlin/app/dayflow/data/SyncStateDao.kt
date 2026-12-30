@@ -35,6 +35,20 @@ interface SyncStateDao {
     )
     fun observeOverview(): Flow<SyncOverviewRow?>
 
+    /** What is only on this device, conflicts aside. Read it in one transaction with [findOpenConflictIds]. */
+    @Query(
+        """
+        SELECT (SELECT COUNT(*) FROM (SELECT DISTINCT entity, entity_id FROM sync_outbox)) AS pending,
+            (SELECT IFNULL(MAX(seq), 0) FROM sync_outbox) AS newest,
+            (SELECT updated_at FROM editor_draft WHERE id = $EDITOR_DRAFT_ID) AS draft
+        """,
+    )
+    suspend fun countWaiting(): SyncWaitingRow
+
+    /** The conflicts that wait for a decision. A notice only informs. */
+    @Query("SELECT id FROM sync_conflicts WHERE kind != 'notice'")
+    suspend fun findOpenConflictIds(): List<String>
+
     /** Grows with every captured change and never otherwise; null when nothing waits. */
     @Query("SELECT MAX(seq) FROM sync_outbox")
     fun observeNewestEntry(): Flow<Long?>
@@ -49,6 +63,9 @@ data class SyncPositionRow(
     @ColumnInfo(name = "data_generation") val dataGeneration: Long?,
     @ColumnInfo(name = "last_synced_at") val lastSyncedAt: Long?,
 )
+
+/** [pending] counts changed rows, [newest] is the last change, 0 without one, and [draft] when the editor's draft was written. */
+data class SyncWaitingRow(val pending: Int, val newest: Long, val draft: Long?)
 
 /** [pending] counts changed rows and [conflicts] open entries; [runtime] is the stored text of the runtime value. */
 data class SyncOverviewRow(

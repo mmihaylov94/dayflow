@@ -9,7 +9,6 @@ import app.dayflow.backup.PostRestoreNotice
 import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.backup.RestoreState
 import app.dayflow.data.CategoryOperations
-import app.dayflow.data.DataEpoch
 import app.dayflow.data.DraftConflict
 import app.dayflow.data.EditorDraft
 import app.dayflow.data.EditorDraftStore
@@ -22,6 +21,7 @@ import app.dayflow.data.PlannerPreferences
 import app.dayflow.data.WriteInterruptedException
 import app.dayflow.data.TaskOperations
 import app.dayflow.data.keepsDataSince
+import app.dayflow.data.launchWrite
 import app.dayflow.data.repeatingOnReset
 import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.lists.ListId
@@ -89,7 +89,6 @@ import app.dayflow.task.resolveReminderInstant
 import app.dayflow.task.splitsRecurringSeries
 import app.dayflow.task.takesReminderTemplateFromDraft
 import app.dayflow.task.taskBaseline
-import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -439,7 +438,7 @@ class WeeklyPlannerViewModel(
      * occurrence generation ([prepare]) stays untagged. After a reset or repair of the same account, [writing] repeats it.
      */
     private fun launchWrite(block: suspend CoroutineScope.() -> Unit): Job =
-        viewModelScope.launch(if (restore != null) DataEpoch(viewEpoch) else EmptyCoroutineContext, block = block)
+        viewModelScope.launchWrite(restore?.dataEpoch, viewEpoch, block)
 
     /** One storage call of a [launchWrite]. A call the epoch refused while the account's data came again runs once more. */
     private suspend fun <R> writing(write: suspend () -> R): R = restore?.dataEpoch.repeatingOnReset(write)
@@ -3585,8 +3584,7 @@ class WeeklyPlannerViewModel(
      * ([app.dayflow.data.DataSupersededException]).
      */
     private fun dropStaleDraft(readEpoch: Long) {
-        val epoch = if (restore != null) DataEpoch(readEpoch) else EmptyCoroutineContext
-        clearJob = viewModelScope.launch(epoch) {
+        clearJob = viewModelScope.launchWrite(restore?.dataEpoch, readEpoch) {
             try {
                 drafts.clear()
             } catch (e: CancellationException) {

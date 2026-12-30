@@ -179,13 +179,14 @@ private fun losing(
     val isIdle = export?.isRunning != true
     return ShownLogout(
         LogoutText.QUESTION_LOSING,
-        lines = problem + listOfNotNull(LogoutText.reason(status, accounts.syncState)),
+        lines = problem + listOfNotNull(if (waiting.isSynced) null else LogoutText.reason(status, accounts.syncState)),
         lost = waiting,
         afterLost = LogoutText.LOSES,
         export = export?.phase,
         actions = listOfNotNull(
             when (status) {
-                is AccountStatus.SignedIn -> PageAction(AccountText.SYNC_NOW, isIdle, PageAction.Style.PRIMARY, accounts::logOut)
+                // No sync keeps a draft.
+                is AccountStatus.SignedIn -> if (waiting.isSynced) null else PageAction(AccountText.SYNC_NOW, isIdle, PageAction.Style.PRIMARY, accounts::logOut)
                 is AccountStatus.Ended -> PageAction(AccountText.SIGN_IN_AGAIN, isIdle, PageAction.Style.PRIMARY, accounts::open)
                 else -> null
             },

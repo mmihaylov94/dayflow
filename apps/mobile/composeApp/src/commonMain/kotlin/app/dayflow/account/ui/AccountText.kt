@@ -11,6 +11,8 @@ import app.dayflow.account.AccountProgress
 import app.dayflow.account.AccountStatus
 import app.dayflow.account.DeletionWay
 import app.dayflow.account.SignInMethod
+import app.dayflow.account.WaitingChanges
+import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.ui.BackupPhase
 import app.dayflow.backup.ui.BackupText
 
@@ -101,6 +103,7 @@ internal object AccountText {
     const val ALL_SYNCED = "Everything is synced. A backup is the only copy left after 30 days."
     const val NOT_SYNCED = "Changes not synced"
     const val NOT_DECIDED = "Conflicts not decided"
+    const val NOT_SAVED = "Unsaved task draft"
     const val SYNC_NOW = "Sync now"
     const val EXPORT_BACKUP = "Export backup"
     const val DELETE_WITH_GOOGLE_BODY = "Choose the Google account you use with Dayflow. " +
@@ -178,6 +181,13 @@ internal object AccountText {
     fun localTasks(removesData: Boolean): String =
         if (removesData) "The tasks on this device are removed now. Files you exported are kept."
         else "The tasks on this device stay, because they aren't part of the account."
+
+    /** The lines of what would be lost. */
+    fun counts(waiting: WaitingChanges): List<Pair<String, Int>> = listOfNotNull(
+        NOT_SYNCED to waiting.pending,
+        NOT_DECIDED to waiting.conflicts,
+        waiting.draft?.let { NOT_SAVED to 1 },
+    )
 
     /** How the last export went; null when there is nothing to say. */
     fun export(phase: BackupPhase): String? = when (phase) {

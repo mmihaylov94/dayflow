@@ -5,18 +5,24 @@ import app.dayflow.account.AccountController
 import app.dayflow.account.AccountInfo
 import app.dayflow.account.AccountPage
 import app.dayflow.account.AccountStatus
+import app.dayflow.account.AccountSync
 import app.dayflow.account.AuthResult
 import app.dayflow.account.LogoutProblem
 import app.dayflow.account.LogoutStep
 import app.dayflow.account.SignInOutcome
 import app.dayflow.account.StoredCredential
 import app.dayflow.account.WipeStep
+import app.dayflow.data.DataEpoch
+import app.dayflow.data.DataSupersededException
 import app.dayflow.data.RoomAccountBinding
 import app.dayflow.data.TestDatabases
+import app.dayflow.data.count
 import app.dayflow.data.exec
 import app.dayflow.data.rawRows
+import app.dayflow.reminder.reconcileSafely
 import app.dayflow.sync.RoomSyncEngine
 import app.dayflow.sync.RunOutcome
+import app.dayflow.sync.SyncParts
 import app.dayflow.sync.SyncSession
 import app.dayflow.sync.SyncSurroundings
 import app.dayflow.sync.SyncTrigger
@@ -31,13 +37,19 @@ import app.dayflow.sync.syncParts
 import app.dayflow.sync.wire.PushRequest
 import app.dayflow.sync.wire.SyncApi
 import app.dayflow.sync.wire.SyncReply
+import app.dayflow.task.CategoryId
+import app.dayflow.task.ReconcileReason
+import app.dayflow.task.TaskDraft
+import app.dayflow.task.TaskId
 import app.dayflow.testing.FakeAuthApi
 import app.dayflow.testing.FakeGoogle
+import app.dayflow.testing.today
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -45,6 +57,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
@@ -60,7 +73,7 @@ private const val SECOND_EMAIL = "alex@example.invalid"
 private const val SECOND_TOKEN = "token-b"
 
 /** The second account's server. Nobody answers the first account, whose changes therefore still wait. [tokens] asked for anything. */
-private class Server(private val second: SnapshotServer) : SyncApi {
+internal class Server(private val second: SnapshotServer) : SyncApi {
     val tokens: MutableList<String> = Collections.synchronizedList(ArrayList())
 
     private suspend fun <T> answer(token: String, block: suspend SyncApi.() -> SyncReply<T>): SyncReply<T> {
@@ -77,8 +90,17 @@ private class Server(private val second: SnapshotServer) : SyncApi {
         answer(token) { snapshot(token, generation, after, limit) }
 }
 
-/** The accounts, the engine and the wipe of one process, as dev wires them, over [device]. */
-private class App(private val device: WipeScene, server: SyncApi, reached: suspend (WipeStep) -> Unit = {}) {
+/**
+ * The accounts, the engine and the wipe of one process, as dev wires them, over [device]. [adapt] can hold a part of a run back, and
+ * [beforeShutDown] runs in a removal between the mark and the end of the synchronization.
+ */
+internal class App(
+    private val device: WipeScene,
+    server: SyncApi,
+    reached: suspend (WipeStep) -> Unit = {},
+    adapt: (SyncParts) -> SyncParts = { it },
+    beforeShutDown: suspend () -> Unit = {},
+) {
     private val process = device.process
     private val credentials = process.credentials
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -96,19 +118,40 @@ private class App(private val device: WipeScene, server: SyncApi, reached: suspe
     val engine = RoomSyncEngine(
         database = process.database,
         epoch = process.epoch,
-        parts = syncParts(process.database, process.epoch, device.clock, server),
+        parts = adapt(syncParts(process.database, process.epoch, device.clock, server)),
         sessions = { session() },
         bind = { coordinator.ensure(it, null) },
-        app = SyncSurroundings(scope, process.scheduler, 1, {}),
+        app = SyncSurroundings(scope, process.scheduler, 1, { process.reminders.reconcileSafely(ReconcileReason.DataChanged) }),
         clock = device.clock,
         random = { 0.0 },
     )
+    private val sync = RoomAccountSync(process.database, coordinator, { coordinator.ensure(session(), null) }, engine, process.scheduler).let {
+        object : AccountSync by it {
+            override suspend fun remove(block: suspend () -> Boolean): Boolean {
+                beforeShutDown()
+                return it.remove(block)
+            }
+        }
+    }
     private val accounts: AccountController by lazy {
         AccountController(
             auth, credentials, RoomAccountBinding(process.database, process.epoch), FakeGoogle(), CoroutineScope(scope.coroutineContext + main),
-            device.clock, RoomAccountSync(process.database, coordinator, { coordinator.ensure(session(), null) }, engine, process.scheduler),
-            process.wipe(reached),
+            device.clock, sync, process.wipe(reached),
         )
+    }
+
+    /** Signs in to the account of a [SnapshotServer], from the welcome page to the planner. */
+    suspend fun signInAsTheSecond() {
+        await("the sign-in") { gate == PlannerGate.SIGN_IN && uiState.status == AccountStatus.NotSignedIn }
+        auth.account = AuthResult.Ok(Account(ACCOUNT, SECOND_EMAIL))
+        ui {
+            open()
+            goTo(AccountPage.SIGN_IN)
+            setEmail(SECOND_EMAIL)
+            setPassword("twelve letters")
+            submit()
+        }
+        await("the planner") { gate == PlannerGate.OPEN }
     }
 
     suspend fun <T> ui(block: AccountController.() -> T): T = withContext(main) { accounts.block() }
@@ -119,6 +162,12 @@ private class App(private val device: WipeScene, server: SyncApi, reached: suspe
     } catch (e: TimeoutCancellationException) {
         throw AssertionError("$what: ${ui { "$gate $firstSync $uiState" }}", e)
     }
+
+    /** For another object that lives on the main thread as long as the process. */
+    fun uiScope() = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]) + main)
+
+    /** Lets everything that is due on the main thread run. */
+    suspend fun settle() = repeat(3) { ui { } }
 
     fun end() = scope.cancel()
 }
@@ -141,16 +190,7 @@ class SecondAccountTest {
     private fun WipeScene.open(reached: suspend (WipeStep) -> Unit = {}) = App(this, server, reached).also { apps += it }
 
     private suspend fun App.signInAsTheSecond(device: WipeScene) {
-        await("the sign-in") { gate == PlannerGate.SIGN_IN && uiState.status == AccountStatus.NotSignedIn }
-        auth.account = AuthResult.Ok(Account(ACCOUNT, SECOND_EMAIL))
-        ui {
-            open()
-            goTo(AccountPage.SIGN_IN)
-            setEmail(SECOND_EMAIL)
-            setPassword("twelve letters")
-            submit()
-        }
-        await("the planner") { gate == PlannerGate.OPEN }
+        signInAsTheSecond()
         val database = device.process.database
         assertEquals(listOf(listOf<String?>("bound", ACCOUNT)), database.rawRows("SELECT binding_state, account_id FROM sync_state"))
         for (table in database.tables() - KEPT_TABLES.keys) {
@@ -164,6 +204,7 @@ class SecondAccountTest {
     fun aLogoutAndASignInToAnotherAccount() = runBlocking {
         val device = WipeScene(databases).also { it.fill() }
         val before = planner.rows.toMap()
+        val shown = DataEpoch(device.process.epoch.value.value)
         val app = device.open()
         app.await("signed in") { uiState.status is AccountStatus.SignedIn && gate == PlannerGate.OPEN }
         app.ui { logOut() }
@@ -176,6 +217,13 @@ class SecondAccountTest {
         assertIs<StoredCredential.None>(device.process.credentials.load())
         app.signInAsTheSecond(device)
         assertEquals(before, planner.rows.toMap(), "nothing of the first account was sent to the second")
+        val tasks = device.process.database.count("tasks")
+        assertFailsWith<DataSupersededException>("a write that a screen of the first account began") {
+            withContext(shown) {
+                device.process.tasks.createTask(TaskDraft("Late", CategoryId("work_tasks"), notes = null, weekStart = null), device.clock.today(), TaskId("late"))
+            }
+        }
+        assertEquals(tasks, device.process.database.count("tasks"))
     }
 
     /** The process died between the mark and the last look at what waits, and the user had changed something since the question. */

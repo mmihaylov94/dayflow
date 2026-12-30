@@ -104,6 +104,7 @@ class LogoutEngineTest {
         override suspend fun pending() = null
         override suspend fun begin(agreed: WaitingChanges) = Unit
         override suspend fun cancel() = Unit
+        override suspend fun clear(agreed: WaitingChanges) = PlannerWipe(database, epoch, clock).clear(agreed)
         override suspend fun wipe() {
             assertEquals(RunOutcome.CANCELLED, engine.run(SyncTrigger.MANUAL), "nothing syncs during the removal")
             assertEquals("cancel", scheduler.calls.last())
@@ -205,6 +206,7 @@ class LogoutEngineTest {
         accounts.confirmLogout()
         until("the revocation is on its way") { "sign-out token" in auth.calls }
         assertEquals(0, wipe.wipes)
+        assertEquals(0, database.rawRows("SELECT 1 FROM lists").size, "the data went with the last look at it")
         advanceTimeBy(5_001)
         untilRemoved(accounts)
         assertEquals(1, pushes.get())

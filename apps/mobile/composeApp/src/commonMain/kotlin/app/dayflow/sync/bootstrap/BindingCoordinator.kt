@@ -1,12 +1,16 @@
 package app.dayflow.sync.bootstrap
 
+import androidx.room.deferredTransaction
+import androidx.room.useReaderConnection
 import app.dayflow.account.AccountSync
 import app.dayflow.account.AccountSyncState
 import app.dayflow.account.BindingState
 import app.dayflow.account.FirstSyncStep
+import app.dayflow.account.WRITES_LIMIT
 import app.dayflow.account.WaitingChanges
 import app.dayflow.account.attempt
 import app.dayflow.account.restoredByOperatingSystem
+import app.dayflow.account.waitingChanges
 import app.dayflow.data.DataEpochCounter
 import app.dayflow.data.DayflowDatabase
 import app.dayflow.data.PlannerWriter
@@ -21,8 +25,6 @@ import app.dayflow.sync.SyncScheduler
 import app.dayflow.sync.SyncSession
 import app.dayflow.sync.SyncStatus
 import app.dayflow.sync.SyncTrigger
-import app.dayflow.sync.conflict.ConflictKind
-import app.dayflow.sync.conflict.RoomConflictStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -56,7 +58,7 @@ enum class PlannerGate { LOADING, OPEN, SIGN_IN, PREPARING }
  */
 internal class RoomBindingCoordinator(
     private val database: DayflowDatabase,
-    epoch: DataEpochCounter,
+    private val epoch: DataEpochCounter,
     private val installationId: suspend () -> String,
 ) : BindingCoordinator {
     private val writer = PlannerWriter(database, epoch)
@@ -78,6 +80,12 @@ internal class RoomBindingCoordinator(
         if (database.hasUserData()) return true
         val binding = binding()
         return binding.state == BindingState.BOUND && !isRestored(binding)
+    }
+
+    /** What only this device has, once the writes that are on their way have ended. */
+    suspend fun waiting(): WaitingChanges {
+        epoch.awaitWrites(WRITES_LIMIT)
+        return database.useReaderConnection { it.deferredTransaction { database.waitingChanges() } }
     }
 
     /**
@@ -141,7 +149,6 @@ internal class RoomAccountSync(
     private val scheduler: SyncScheduler,
 ) : AccountSync {
     private val rechecks = MutableStateFlow(0)
-    private val conflicts = RoomConflictStore(database)
 
     override val state: Flow<AccountSyncState> = run {
         val progress = database.bindingDao().observeProgress().filterNotNull()
@@ -188,25 +195,12 @@ internal class RoomAccountSync(
         rechecks.update { it + 1 }
     }
 
-    override suspend fun waiting(): WaitingChanges {
-        // Read first, so a change that comes in between is counted and yet newer than this.
-        val newest = database.syncStateDao().observeNewestEntry().first() ?: 0
-        val open = conflicts.observe().first().filter { it.kind != ConflictKind.NOTICE }
-        return WaitingChanges(
-            pending = database.syncStateDao().observeOverview().first()?.pending ?: 0,
-            conflicts = open.size,
-            newestChange = newest,
-            conflictIds = open.map { it.id }.toSet(),
-        )
-    }
+    override suspend fun waiting(): WaitingChanges = coordinator.waiting()
 
-    override suspend fun remove(agreed: WaitingChanges?, block: suspend () -> Unit): Boolean {
+    override suspend fun remove(block: suspend () -> Boolean): Boolean {
         val isRemoved = engine.shutDown {
-            // Counted once nothing can change it any more.
-            if (agreed != null && !waiting().isWithin(agreed)) return@shutDown false
             scheduler.cancelAll()
             block()
-            true
         }
         rechecks.update { it + 1 }
         return isRemoved

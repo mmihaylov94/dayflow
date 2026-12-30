@@ -343,10 +343,10 @@ private fun BeforeDeletion(block: PageBlock.BeforeDeletion) = Surface(
     }
 }
 
-/** Both counts of what would be lost, each read as one line, zeros included. */
+/** What would be lost, each read as one line: both counts, zeros included, and the editor's draft if there is one. */
 @Composable
 internal fun WaitingCounts(waiting: WaitingChanges) = Column {
-    listOf(AccountText.NOT_SYNCED to waiting.pending, AccountText.NOT_DECIDED to waiting.conflicts).forEach { (label, count) ->
+    AccountText.counts(waiting).forEach { (label, count) ->
         Row(
             Modifier.fillMaxWidth().heightIn(min = 44.dp).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically,

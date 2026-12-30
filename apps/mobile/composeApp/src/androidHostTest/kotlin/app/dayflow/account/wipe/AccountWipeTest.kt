@@ -4,9 +4,11 @@ import android.net.Uri
 import android.os.Environment
 import app.dayflow.account.AndroidCredentialStore
 import app.dayflow.account.LogoutMarker
+import app.dayflow.account.PlannerWipe
 import app.dayflow.account.StoredCredential
 import app.dayflow.account.WaitingChanges
 import app.dayflow.account.WipeStep
+import app.dayflow.account.waitingChanges
 import app.dayflow.backup.AndroidBackupFileIo
 import app.dayflow.backup.BackupAppVersion
 import app.dayflow.backup.BackupController
@@ -19,9 +21,12 @@ import app.dayflow.backup.Sha256BackupDigest
 import app.dayflow.backup.populatedSnapshot
 import app.dayflow.data.DataEpoch
 import app.dayflow.data.DataSupersededException
+import app.dayflow.data.PlannerWriter
 import app.dayflow.data.TestDatabases
 import app.dayflow.data.count
 import app.dayflow.data.exec
+import app.dayflow.data.hasUserData
+import app.dayflow.data.launchWrite
 import app.dayflow.data.rawRows
 import app.dayflow.reminder.handleAlarm
 import app.dayflow.task.CategoryId
@@ -37,16 +42,20 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -55,7 +64,7 @@ import org.robolectric.RobolectricTestRunner
 
 private class ProcessDied : RuntimeException()
 
-private val AGREED = WaitingChanges(pending = 2, conflicts = 1, newestChange = 7, conflictIds = setOf("31cdcd83"))
+private val AGREED = WaitingChanges(pending = 2, conflicts = 1, newestChange = 7, conflictIds = setOf("31cdcd83"), draft = 5)
 
 /** Everything of an account leaves the device after a confirmed logout, whatever interrupts it (AC-AU12, P-71). */
 @RunWith(RobolectricTestRunner::class)
@@ -171,6 +180,110 @@ class AccountWipeTest {
         assertNew(installation)
     }
 
+    private fun WipeScene.planner() = PlannerWipe(process.database, process.epoch, clock)
+
+    /** What a user would miss: the planner, its alarms, what was shown, and the session. */
+    private suspend fun WipeScene.things() = listOf(
+        process.database.everything(), alarms().map { it.dataString }.toSet(), process.store.scheduled(), process.store.delivered(),
+        notificationManager.activeNotifications.map { it.tag to it.id }.toSet(), process.epoch.value.value,
+    )
+
+    @Test
+    fun aRemovalOfMoreThanWasAgreedToLeavesEverything() = filled { installation ->
+        val before = things()
+        val waiting = process.database.waitingChanges()
+        assertEquals(1 to 1, waiting.pending to waiting.conflicts)
+        assertNotNull(waiting.draft)
+        val wipe = process.wipe()
+        val less = listOf(
+            WaitingChanges(), waiting.copy(pending = 0), waiting.copy(newestChange = 0), waiting.copy(conflictIds = emptySet()), waiting.copy(draft = null),
+            waiting.copy(draft = 1),
+        )
+        for (agreed in less) {
+            wipe.begin(agreed)
+            assertFalse(wipe.clear(agreed))
+            assertPending(agreed)
+            assertEquals(before, things(), "$agreed")
+            wipe.cancel()
+            assertIs<StoredCredential.Active>(process.credentials.load())
+            assertEquals(before, things(), "$agreed")
+        }
+
+        wipe.begin(waiting)
+        assertTrue(wipe.clear(waiting))
+        assertBegun("there is no way back")
+        assertFalse(process.database.hasUserData())
+        assertEquals(emptyList(), alarms())
+        wipe.wipe()
+        assertNew(installation)
+    }
+
+    /** It could not be counted, and afterwards it would be refused without a word. */
+    @Test
+    fun aWriteThatIsStillOnItsWayStopsTheRemoval() = filled {
+        val before = things()
+        val agreed = process.database.waitingChanges()
+        val gate = CompletableDeferred<Unit>()
+        coroutineScope {
+            val write = launchWrite(process.epoch.value, process.epoch.value.value) { gate.await() }
+            assertFalse(planner().clear(agreed))
+            assertEquals(before, things())
+            gate.complete(Unit)
+            write.join()
+        }
+        assertTrue(planner().clear(agreed))
+    }
+
+    /** What is counted as lost is counted in the transaction that removes it. */
+    @Test
+    fun aWriteThatCommitsFirstIsCounted() = filled {
+        val agreed = process.database.waitingChanges()
+        val isWriting = CompletableDeferred<Unit>()
+        val mayCommit = CompletableDeferred<Unit>()
+        val isCleared = coroutineScope {
+            launch(Dispatchers.Default) {
+                PlannerWriter(process.database, process.epoch).write {
+                    isWriting.complete(Unit)
+                    mayCommit.await()
+                    process.database.exec("INSERT INTO sync_outbox (tx_seq, entity, entity_id, kind, origin) VALUES (8, 'task', 'later', 'create', 'user')")
+                }
+            }
+            isWriting.await()
+            val clear = async(Dispatchers.Default) { planner().clear(agreed) }
+            mayCommit.complete(Unit)
+            clear.await()
+        }
+        assertFalse(isCleared)
+        assertEquals(1, process.database.rawRows("SELECT 1 FROM sync_outbox WHERE entity_id = 'later'").size)
+        assertTrue(process.database.hasUserData())
+    }
+
+    /** The process ends after the planner was removed and before that was noted. The next start looks at what waits, and nothing does. */
+    @Test
+    fun aRemovalThatWasNotNotedIsStillAgreedTo() = filled { installation ->
+        val agreed = process.database.waitingChanges()
+        process.wipe().begin(agreed)
+        assertTrue(process.wipe { throw ProcessDied() }.clear(agreed))
+        restart()
+        assertPending(agreed)
+        assertTrue(process.database.waitingChanges().isWithin(agreed))
+        process.wipe().wipe()
+        assertNew(installation)
+    }
+
+    /** Whatever comes after the commit, a cancellation too: the planner is gone, and nobody may say that it is not (F001-A5). */
+    @Test
+    fun aStopAfterTheDataWentIsStillARemoval() {
+        for (stop in listOf(CancellationException("stopped"), ProcessDied())) filled { installation ->
+            val agreed = process.database.waitingChanges()
+            process.wipe().begin(agreed)
+            assertTrue(process.wipe { throw stop }.clear(agreed), "$stop")
+            assertFalse(process.database.hasUserData())
+            process.wipe().wipe()
+            assertNew(installation)
+        }
+    }
+
     @Test
     fun aCrashAfterEachStepIsFinishedByTheNextStart() {
         for (step in WipeStep.entries) filled { installation ->
@@ -217,7 +330,7 @@ class AccountWipeTest {
         process.wipe().begin(AGREED)
         handleAlarm(process.reminders, alarm)
         val fired = CompletableDeferred<Unit>()
-        kotlinx.coroutines.coroutineScope {
+        coroutineScope {
             val late = async(Dispatchers.Default) {
                 fired.await()
                 handleAlarm(process.reminders, alarm)
@@ -255,7 +368,7 @@ class AccountWipeTest {
         val isRestoring = CompletableDeferred<Unit>()
         val mayCommit = CompletableDeferred<Unit>()
         var isCleared = false
-        kotlinx.coroutines.coroutineScope {
+        coroutineScope {
             val restore = async(Dispatchers.Default) {
                 process.reminders.replaceData(2L, emptyMap()) {
                     isRestoring.complete(Unit)

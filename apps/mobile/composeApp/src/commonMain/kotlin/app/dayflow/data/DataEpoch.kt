@@ -2,25 +2,43 @@ package app.dayflow.data
 
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The process-wide data generation (v2 section 5, D-147): one per `DayflowStorage`, shared by every repository write
  * helper and the backup store. It advances once per committed whole-data replace (a restore, a synchronization bootstrap or
  * resynchronization, the removal of an account's data) and never on a rollback. It also remembers which replacements brought
- * the same account's data again, so that an open screen goes on ([keepsDataSince]).
+ * the same account's data again, so that an open screen goes on ([keepsDataSince]), and knows the writes that the screens
+ * have started and not finished ([launchWrite]).
  */
 class DataEpochCounter internal constructor() {
     private val current = MutableStateFlow(0L)
     private val lastOther = MutableStateFlow(0L)
+    private val writes = MutableStateFlow(emptySet<Job>())
 
     /** The current epoch; observers adopt a replacement when it grows. [keepsDataSince] tells what kind it was. */
-    val value: StateFlow<Long> = EpochFlow(current, lastOther)
+    val value: StateFlow<Long> = EpochFlow(current, lastOther, writes)
+
+    /** A write of a screen is still on its way, for example a draft that is saved a moment after the last letter. */
+    internal val hasOpenWrites: Boolean get() = writes.value.isNotEmpty()
+
+    /** Lets the writes that are on their way end, for at most [limit]. Never from inside a transaction, which they may need. */
+    internal suspend fun awaitWrites(limit: Duration) {
+        withTimeoutOrNull(limit) { writes.first { it.isEmpty() } }
+    }
 
     /**
      * Called only after a transaction that replaced the data committed, still holding the writer, so never twice at once.
@@ -37,7 +55,8 @@ class DataEpochCounter internal constructor() {
 
 /** The epoch, with the last one that brought other data: a backup, an account's first download or an emptied planner. */
 @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
-private class EpochFlow(current: StateFlow<Long>, val lastOther: StateFlow<Long>) : StateFlow<Long> by current
+private class EpochFlow(current: StateFlow<Long>, val lastOther: StateFlow<Long>, val writes: MutableStateFlow<Set<Job>>) :
+    StateFlow<Long> by current
 
 /**
  * Whether every replacement after [epoch] brought the same account's data again (a reset or a repair). False for a flow that
@@ -46,9 +65,23 @@ private class EpochFlow(current: StateFlow<Long>, val lastOther: StateFlow<Long>
 internal fun StateFlow<Long>.keepsDataSince(epoch: Long): Boolean = this is EpochFlow && lastOther.value <= epoch
 
 /**
- * The epoch a write was started under. Added only to leaf write launches (for example
- * `viewModelScope.launch(DataEpoch(viewEpoch)) { … }`), never around a flow collection.
+ * Launches a write of a screen that shows the data of epoch [epoch] of [epochs]. Once other data is there it writes nothing
+ * ([DataEpoch]), and until it ends, whoever is about to remove the data knows of it. Null [epochs]: a screen without a
+ * storage of its own, as in tests. Only for writes that end by themselves, never for a flow collection.
  */
+internal fun CoroutineScope.launchWrite(epochs: StateFlow<Long>?, epoch: Long, block: suspend CoroutineScope.() -> Unit): Job {
+    if (epochs == null) return launch(block = block)
+    val job = launch(DataEpoch(epoch), CoroutineStart.LAZY, block)
+    if (epochs is EpochFlow) {
+        // Before it starts, so no moment is left in which nobody knows of it.
+        epochs.writes.update { it + job }
+        job.invokeOnCompletion { epochs.writes.update { open -> open - job } }
+    }
+    job.start()
+    return job
+}
+
+/** The epoch a write was started under. Added only to leaf writes ([launchWrite]), never around a flow collection. */
 class DataEpoch(val value: Long) : AbstractCoroutineContextElement(Key) {
     /** The transactions of this launch that passed the check. Its writes run one after another, so nothing else counts here. */
     internal var passed = 0L

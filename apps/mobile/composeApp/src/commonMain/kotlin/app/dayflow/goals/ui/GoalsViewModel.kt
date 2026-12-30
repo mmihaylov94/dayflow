@@ -34,9 +34,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
-import kotlin.coroutines.EmptyCoroutineContext
-import app.dayflow.data.DataEpoch
 import app.dayflow.data.keepsDataSince
+import app.dayflow.data.launchWrite
 import app.dayflow.data.repeatingOnReset
 
 /**
@@ -72,7 +71,7 @@ class GoalsViewModel(
      * repair of the same account, [repeatingOnReset] around each storage call repeats it.
      */
     private fun launchWrite(block: suspend CoroutineScope.() -> Unit): Job =
-        viewModelScope.launch(if (dataEpoch != null) DataEpoch(viewEpoch) else EmptyCoroutineContext, block = block)
+        viewModelScope.launchWrite(dataEpoch, viewEpoch, block)
 
     /** A restore committed, or other data came in another way: the open goal, the link sheet, the goal form, the delete question and messages are reset (they pointed at the old data), then the new epoch is adopted. */
     private fun observeDataEpoch() {
