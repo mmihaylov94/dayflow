@@ -249,6 +249,34 @@ private fun mergeItems(
     return result.mapNotNull { items[it] } to moved
 }
 
+/**
+ * This editor's context when some of its subtasks have another ID by now ([ids]). The answers hold canonical text, in which
+ * a subtask's random ID stands for nothing else.
+ */
+fun EditContext<TaskBaseline>.withItemIds(ids: Map<ChecklistItemId, ChecklistItemId>): EditContext<TaskBaseline> =
+    if (ids.isEmpty()) this
+    else EditContext(baseline.withItemIds(ids), resolutions.map { it.copy(ref = it.ref.withItemIds(ids), mineSeen = it.mineSeen.withItemIds(ids), storedSeen = it.storedSeen.withItemIds(ids)) })
+
+fun TaskDraft.withItemIds(ids: Map<ChecklistItemId, ChecklistItemId>): TaskDraft = if (ids.isEmpty()) this else copy(
+    checklist = checklist.map { it.copy(id = ids[it.id] ?: it.id) }.distinctBy { it.id },
+    movedItems = movedItems.map { ids[it] ?: it }.distinct(),
+)
+
+fun TaskBaseline.withItemIds(ids: Map<ChecklistItemId, ChecklistItemId>): TaskBaseline =
+    if (ids.isEmpty()) this else copy(items = items?.map { it.copy(id = ids[it.id] ?: it.id) }?.distinctBy { it.id })
+
+/** The question in the IDs of the editor that gets it. */
+fun TaskEditConflicts.withItemIds(ids: Map<ChecklistItemId, ChecklistItemId>): TaskEditConflicts = if (ids.isEmpty()) this else copy(
+    units = units.map { UnitConflict(it.ref.withItemIds(ids), it.mine.withItemIds(ids), it.stored.withItemIds(ids)) },
+    mine = mine.withItemIds(ids),
+    stored = stored.withItemIds(ids),
+)
+
+private fun UnitRef.withItemIds(ids: Map<ChecklistItemId, ChecklistItemId>) = itemId?.let { copy(itemId = (ids[ChecklistItemId(it)] ?: ChecklistItemId(it)).value) } ?: this
+
+private fun String?.withItemIds(ids: Map<ChecklistItemId, ChecklistItemId>): String? =
+    this?.let { ids.entries.fold(it) { text, (from, to) -> text.replace(from.value, to.value) } }
+
 /** Why values that are each valid cannot be saved together ([TaskEditConflicts.rule]). */
 sealed interface MergeRule {
     data object RepeatNeedsWeek : MergeRule

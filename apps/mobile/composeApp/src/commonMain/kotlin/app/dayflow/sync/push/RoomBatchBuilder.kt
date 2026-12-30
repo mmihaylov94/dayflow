@@ -18,6 +18,7 @@ import app.dayflow.sync.conflict.entityOf
 import app.dayflow.sync.rows.CREATE
 import app.dayflow.sync.rows.DELETE
 import app.dayflow.sync.rows.UPDATE
+import app.dayflow.sync.rows.asked
 import app.dayflow.sync.rules.number
 import app.dayflow.sync.rules.text
 import app.dayflow.sync.wire.PushRequest
@@ -43,6 +44,7 @@ internal class RoomBatchBuilder(
     private val newId: () -> String = { Uuid.random().toString() },
 ) : BatchBuilder {
     private val dao = database.outboxDao()
+    private val restored = RestoredSubtasks(database, conflicts, clock)
 
     /** The parked transactions already sent in this round of retries. */
     private val retried = HashSet<Long>()
@@ -77,6 +79,7 @@ internal class RoomBatchBuilder(
         val sent = HashSet(retried)
         val outcome = writer.write(WriteOrigin.REMOTE) {
             val frozen = frozen()
+            if (frozen == null) restored.takeBackDeletes(this)
             when {
                 frozen != null -> FreezeOutcome.Frozen(frozen)
                 mode == FreezeMode.RETRY_PARKED -> Freeze(this, limits).nextParked(sent)
@@ -108,9 +111,10 @@ internal class RoomBatchBuilder(
         val row = dao.findFrozenEntries().first()
         release(mayBeCommitted = false)
         val open = conflicts.parkedTxSeqs().entries.firstOrNull { row.txSeq in it.value }
-        open?.key ?: park(this, code, row.txSeq, row.groupId, row.intent, batch.changes.flatMap { it.ops })
+        open?.key ?: park(this, code, row.txSeq, row.groupId, row.asked, batch.changes.flatMap { it.ops })
     }
 
+    /** [intent] is that of a group. */
     private suspend fun park(scope: WriteScope, code: String, txSeq: Long, groupId: String?, intent: String?, ops: List<FrozenOp>): String {
         val declared = intent?.let { JsonObject(wireIntent(it) - CHAIN_REVISION) }
         val change = IntendedChange(declared, ops.map { op -> IntendedOp(op.key, op.kind, op.units + shiftOf(op), op.values, op.base) }, setOf(txSeq))
@@ -213,7 +217,7 @@ internal class RoomBatchBuilder(
         private fun sizeOf(batch: BatchCoalescer): Long = batch.bytes + ENVELOPE_BYTES
 
         private suspend fun parkWaiting(transaction: PendingTransaction, batch: BatchCoalescer): String =
-            park(scope, UNSYNCABLE, transaction.txSeq, transaction.groupId, transaction.intent, batch.changes.flatMap { it.operations }.map { it.toFrozen("") })
+            park(scope, UNSYNCABLE, transaction.txSeq, transaction.groupId, transaction.intent.takeIf { transaction.groupId != null }, batch.changes.flatMap { it.operations }.map { it.toFrozen("") })
 
         /** The intent as sent, with the chain revision of a series group. */
         private fun intentOf(change: CoalescedChange): JsonObject {

@@ -85,6 +85,7 @@ internal class RoomServerRowWriter(
 ) : ServerRowWriter {
     private val dao = database.serverRowDao()
     private val conflictDao = database.conflictDao()
+    private val results = database.pushResultDao()
 
     override suspend fun rebase(scope: WriteScope, refusals: List<Refusal>) {
         rebasePending(refusals)
@@ -185,6 +186,7 @@ internal class RoomServerRowWriter(
         }
         releaseUniqueValues(local, written)
         written.forEach { (key, row) -> dao.writeRow(key, row, exists = local.row(key) != null) }
+        noteHidden(local, plan)
         plan.known.forEach { (key, revision) ->
             storeRevision(key, revision)
             // What another device wrote is no longer this device's untouched copy.
@@ -234,6 +236,16 @@ internal class RoomServerRowWriter(
                 else -> Unit
             }
         }
+    }
+
+    /**
+     * A delete of a subtask that the server will refuse says so, because an Undo cannot take it back without losing the change.
+     * Without its task there is no Undo.
+     */
+    private suspend fun noteHidden(local: LocalPlanner, plan: RowPlan) = plan.hidden.filterKeys { it.entity == SyncEntity.TASK_ITEM }.forEach { (key, revision) ->
+        local.entries(key).filter { it.kind == DELETE && it.groupId == null && (it.baseRevision ?: 0) < revision }
+            .filter { delete -> local.image(delete.seq)["task_id"]?.let { local.row(RowKey(SyncEntity.TASK, it)) } != null }
+            .forEach { results.storeNote(it.seq, HIDES_CHANGE) }
     }
 
     private suspend fun storeRevision(key: RowKey, revision: Long) {

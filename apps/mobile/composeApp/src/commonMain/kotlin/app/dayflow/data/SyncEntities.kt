@@ -50,8 +50,9 @@ data class SyncRowStateEntity(
  * `sync_outbox`: the captured changes in order. [txSeq] is shared by the entries of one write transaction, [entity] the
  * wire name (`task`, `task_series`, ...), [kind] `create`, `update`, `delete` or `restore`, [origin] a [WriteOrigin] id.
  * An update entry holds one column; the values of a create or delete are in [SyncRowImageEntity]. [baseRevision] is the
- * revision a delete was based on. [groupId] and [intent] are set for an all-or-nothing group ([WriteIntent]). [opId] and
- * [batchId] are set when a batch is frozen.
+ * revision a delete was based on. [groupId] and [intent] are set for an all-or-nothing group ([WriteIntent]). Without
+ * a group, [intent] is a note that only this device reads: the subtask that a create restores, or that a delete of a subtask
+ * hides another device's change. [opId] and [batchId] are set when a batch is frozen.
  */
 @Entity(
     tableName = "sync_outbox",

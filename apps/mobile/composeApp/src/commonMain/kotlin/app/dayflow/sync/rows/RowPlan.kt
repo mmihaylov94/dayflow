@@ -94,6 +94,9 @@ internal class RowPlan(
     val tombstones = LinkedHashMap<RowKey, Tombstone>()
     val held = LinkedHashSet<RowKey>()
 
+    /** The server's rows that a local delete keeps from being shown, with their revisions. */
+    val hidden = LinkedHashMap<RowKey, Long>()
+
     /** [held] rows that wait only for the answer to a local delete, which no other page and no snapshot can replace. */
     private val waiting = HashSet<RowKey>()
     val unresolved: Set<RowKey> get() = if (mayDefer) emptySet() else held - waiting
@@ -212,7 +215,10 @@ internal class RowPlan(
         val key = row.key
         if (key in forced) return Status.HOLD
         if (row !is ServerRow.Live) return if (mustWait(row as ServerRow.Gone)) Status.HOLD else Status.WRITE
-        if (isBeingDeleted(key)) return Status.SKIP
+        if (isBeingDeleted(key)) {
+            hidden[key] = row.revision
+            return Status.SKIP
+        }
         if (hasPendingCreate(key) && !isUntouchedCreate(key)) return Status.KEEP
         val values = serverRows[key] ?: return Status.HOLD
         var missing = false

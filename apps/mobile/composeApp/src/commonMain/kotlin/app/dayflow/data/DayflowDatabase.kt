@@ -149,6 +149,8 @@ import androidx.sqlite.execSQL
 )
 @ConstructedBy(DayflowDatabaseConstructor::class)
 abstract class DayflowDatabase : RoomDatabase() {
+    internal val movedSubtasks = MovedSubtasks()
+
     abstract fun taskDao(): TaskDao
 
     abstract fun listDao(): ListDao

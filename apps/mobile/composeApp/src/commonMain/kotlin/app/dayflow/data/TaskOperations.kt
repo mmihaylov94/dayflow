@@ -155,6 +155,12 @@ interface TaskOperations {
     /** The task's checklist with its items in position order; null when no task has [id]. */
     fun observeTaskChecklist(id: TaskId): Flow<TaskChecklist?>
 
+    /**
+     * The first ID of the subtask that Undo restored as [id], if synchronization gave it that one back; null otherwise, and
+     * always while changes are not captured. It counts only where the checklist has that ID and no longer [id].
+     */
+    fun findMovedSubtask(id: ChecklistItemId): ChecklistItemId? = null
+
     /** Every Checklist-kind list as a template for the task editor, oldest first, items in position order. */
     fun observeChecklistTemplates(): Flow<List<ChecklistTemplate>>
 
@@ -186,7 +192,9 @@ interface TaskOperations {
      * template source, under [DeletedSubtask.restoredId] (a new id while changes are captured), at its old position (at most the current count), in one write. Its completion
      * flag comes back only while the task's `completed_at` is non-null and equals [DeletedSubtask.parentCompletedAt]
      * (M3). Returns [app.dayflow.task.ChecklistItemUpdated]; [app.dayflow.task.ChecklistItemNotFound] when the task is
-     * gone; [app.dayflow.task.ChecklistItemUnchanged] when the id already exists. Never changes the task's completion
+     * gone; [app.dayflow.task.ChecklistItemUnchanged] when the item is here already, under that id or, because the account
+     * did not delete it, under its old one. Until the account has answered the delete the new id is provisional: the old one
+     * can return in its place, and every operation here still takes the new one then. Never changes the task's completion
      * (AC-TA19).
      */
     suspend fun restoreChecklistItem(deleted: DeletedSubtask): ChecklistItemResult

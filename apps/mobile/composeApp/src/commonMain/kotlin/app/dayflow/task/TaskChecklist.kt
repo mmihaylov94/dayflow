@@ -118,13 +118,17 @@ data class ConversionSource(val itemId: ChecklistItemId, val parentTaskId: TaskI
  * flag, template source and position) in task [taskId], and [parentCompletedAt], the task's `completed_at` when it was
  * deleted. A restore keeps the completion flag only while the task's completion is still that one (M3). [restoredId] is
  * the ID a restore gives the item, chosen once by the delete so a repeated Undo finds the restored item: the item's own,
- * or a new one while changes are captured, because the server never accepts a deleted ID again.
+ * or a new one while changes are captured, because the server never accepts a deleted ID again. Synchronization gives the
+ * restored item its own ID back when the delete did not happen in the account (`docs/SYNC_PROTOCOL.md`, "Restored subtasks").
+ * [originalId] is set when [item] is itself such a restored one: the subtask that it stands for, which can be here again by
+ * the time of the Undo.
  */
 data class DeletedSubtask(
     val taskId: TaskId,
     val item: ChecklistItem,
     val parentCompletedAt: Instant?,
     val restoredId: ChecklistItemId = item.id,
+    val originalId: ChecklistItemId? = null,
 )
 
 /**

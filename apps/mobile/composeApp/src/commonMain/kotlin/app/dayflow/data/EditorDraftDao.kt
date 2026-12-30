@@ -54,6 +54,37 @@ interface EditorDraftDao {
     @Query("DELETE FROM editor_draft_baseline")
     suspend fun deleteBaseline(): Int
 
+    @Query("DELETE FROM editor_draft_items WHERE item_id = :newId AND EXISTS (SELECT 1 FROM editor_draft_items WHERE item_id = :id)")
+    suspend fun makeRoomForItem(id: String, newId: String): Int
+
+    @Query("UPDATE editor_draft_items SET item_id = :newId WHERE item_id = :id")
+    suspend fun moveItem(id: String, newId: String): Int
+
+    @Query(
+        "DELETE FROM editor_draft_removed_items WHERE item_id = :newId AND EXISTS (SELECT 1 FROM editor_draft_removed_items WHERE item_id = :id)",
+    )
+    suspend fun makeRoomForRemovedItem(id: String, newId: String): Int
+
+    @Query("UPDATE editor_draft_removed_items SET item_id = :newId WHERE item_id = :id")
+    suspend fun moveRemovedItem(id: String, newId: String): Int
+
+    @Query("UPDATE editor_draft SET convert_item_id = :newId WHERE convert_item_id = :id")
+    suspend fun moveConversion(id: String, newId: String): Int
+
+    /** A subtask's random ID stands for nothing else in the stored text. */
+    @Query("UPDATE editor_draft_baseline SET field_values = REPLACE(field_values, :id, :newId), items = REPLACE(items, :id, :newId)")
+    suspend fun moveBaselineItem(id: String, newId: String): Int
+
+    /** Subtask [id] is [newId] now, in every part of the draft, which names each once; inside the caller's transaction. */
+    suspend fun moveSubtask(id: String, newId: String) {
+        makeRoomForItem(id, newId)
+        moveItem(id, newId)
+        makeRoomForRemovedItem(id, newId)
+        moveRemovedItem(id, newId)
+        moveConversion(id, newId)
+        moveBaselineItem(id, newId)
+    }
+
     /** Removes the draft, its subtasks and its baseline; inside the caller's transaction. */
     suspend fun clearAll() {
         deleteItems()

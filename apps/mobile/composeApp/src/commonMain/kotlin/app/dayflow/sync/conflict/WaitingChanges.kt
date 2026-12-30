@@ -10,10 +10,12 @@ import app.dayflow.data.WriteScope
 import app.dayflow.sync.RowKey
 import app.dayflow.sync.SyncEntity
 import app.dayflow.sync.SyncRuntimeStore
+import app.dayflow.sync.push.RestoredSubtasks
 import app.dayflow.sync.push.changeOf
 import app.dayflow.sync.push.toPending
 import app.dayflow.sync.push.unitOf
 import app.dayflow.sync.rows.CREATE
+import app.dayflow.sync.rows.DELETE
 import app.dayflow.sync.rows.LocalPlanner
 import app.dayflow.sync.rows.Refusal
 import app.dayflow.sync.rows.ServerRowWriter
@@ -38,6 +40,7 @@ internal class WaitingChanges(
 ) {
     private val dao = database.serverRowDao()
     private val conflictDao = database.conflictDao()
+    private val restored = RestoredSubtasks(database, conflicts, clock)
 
     /** [dropped] in capture order; [created] are the rows that go with them. */
     class Plan(val dropped: List<SyncOutboxEntity>, val created: Set<RowKey>, private val asked: Set<Long>) {
@@ -79,7 +82,8 @@ internal class WaitingChanges(
 
     /**
      * Carries out [plan] and removes [rows] too. False, with nothing written, when a part of it is being sent: the server may
-     * take it. Changes that stay and were built on a dropped value get the value before it.
+     * take it. Changes that stay and were built on a dropped value get the value before it. A dropped delete of a subtask that
+     * Undo put back under another ID makes the two one again, or both would stay.
      */
     suspend fun discard(plan: Plan, rows: Set<RowKey> = emptySet(), resync: Boolean): Boolean {
         val seqs = plan.dropped.mapTo(HashSet()) { it.seq }
@@ -103,6 +107,7 @@ internal class WaitingChanges(
 
         unlink(removed)
         writer.write(WriteOrigin.REMOTE) {
+            plan.dropped.filter { it.kind == DELETE && it.groupId == null && it.key?.entity == SyncEntity.TASK_ITEM }.forEach { restored.settle(this, it) }
             seqs.chunked(MAX_BOUND_IDS).forEach {
                 dao.deleteRowImages(it)
                 dao.deletePendingEntries(it)

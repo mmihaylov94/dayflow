@@ -1,6 +1,8 @@
 package app.dayflow.sync.push
 
+import app.dayflow.data.RESTORES
 import app.dayflow.data.SyncOutboxEntity
+import app.dayflow.data.restoredItem
 import app.dayflow.sync.RowKey
 import app.dayflow.sync.SyncEntity
 import app.dayflow.sync.WireValues
@@ -212,9 +214,12 @@ private fun replacementOf(intent: String?): String? = intent?.let(::readJson)?.l
 
 /** A stored [intent] as the server gets it: without what only the device reads. */
 internal fun wireIntent(intent: String?): JsonObject =
-    intent?.let(::readJson)?.let { JsonObject(it - CHAIN) }
+    intent?.let(::readJson)?.let { JsonObject(it - CHAIN - RESTORES) }
         // Unreachable while `WriteIntent` writes it. The server refuses this group alone, and the change stays visible.
         ?: JsonObject(mapOf("kind" to JsonPrimitive("unreadable")))
+
+/** The subtask that the one created with [intent] stands for (`WriteScope.restores`). */
+internal fun restoredBy(intent: String?): RowKey? = restoredItem(intent)?.let { RowKey(SyncEntity.TASK_ITEM, it) }
 
 /** [intent] with the revision of the chain that the group is based on. */
 internal fun withChainRevision(intent: JsonObject, revision: Long?): JsonObject =

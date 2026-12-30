@@ -17,8 +17,14 @@ internal const val DELETE = "delete"
 internal val SyncOutboxEntity.key: RowKey?
     get() = SyncEntity.entries.firstOrNull { it.wire == entity }?.let { RowKey(it, entityId) }
 
+/** The intent of the entry's group. Without a group it is a note that only this device reads. */
+internal val SyncOutboxEntity.asked: String? get() = intent?.takeIf { groupId != null }
+
 internal val SyncTombstoneEntity.tombstone: Tombstone
     get() = Tombstone(if (reason == REPLACED) TombstoneReason.REPLACED else TombstoneReason.DELETED, revision, replacedBy)
+
+/** The note of a waiting delete of a subtask that another device has changed since: the server refuses it. */
+internal const val HIDES_CHANGE = "{\"hidesChange\":true}"
 
 internal const val REPLACED = "replaced"
 internal const val DELETED = "deleted"

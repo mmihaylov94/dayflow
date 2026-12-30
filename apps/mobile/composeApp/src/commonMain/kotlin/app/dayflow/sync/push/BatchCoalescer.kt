@@ -30,7 +30,7 @@ internal class BatchCoalescer(private val cursor: Long, private val known: (RowK
     private val drafts = LinkedHashSet<Draft>()
 
     /** The drafts of each row since it was last created or deleted, in order. */
-    private val current = HashMap<RowKey, MutableList<Draft>>()
+    private val current = HashMap<RowKey?, MutableList<Draft>>()
 
     /** The newest draft of each category that sets its name, which is unique in the account. */
     private val named = HashMap<RowKey, Draft>()
@@ -60,12 +60,14 @@ internal class BatchCoalescer(private val cursor: Long, private val known: (RowK
 
     /**
      * Whether [transaction] may join this batch. It may not delete a row whose create is here but cannot fold with the
-     * delete: the delete needs the create's result first.
+     * delete: the delete needs the create's result first. Nor may it create the subtask that stands for one deleted here: when
+     * the server refuses that delete, the old subtask stays instead.
      */
-    fun accepts(transaction: PendingTransaction): Boolean = transaction.entries.none { entry ->
-        val drafts = current[entry.key].orEmpty()
-        entry.kind == DELETE && drafts.any { it.kind == CREATE } && drafts.any { it.groupId != transaction.groupId }
-    }
+    fun accepts(transaction: PendingTransaction): Boolean =
+        current[restoredBy(transaction.intent)].orEmpty().none { it.kind == DELETE } && transaction.entries.none { entry ->
+            val drafts = current[entry.key].orEmpty()
+            entry.kind == DELETE && drafts.any { it.kind == CREATE } && drafts.any { it.groupId != transaction.groupId }
+        }
 
     fun add(transaction: PendingTransaction) {
         val touched = LinkedHashSet<Draft>()
@@ -200,7 +202,8 @@ internal class BatchCoalescer(private val cursor: Long, private val known: (RowK
 
 /**
  * The changes that must wait because an earlier one does: every transaction in [parked], and each later one that touches a
- * row of a waiting transaction or refers to a row one created, so nothing overtakes. [rows] wait from the start.
+ * row of a waiting transaction, refers to a row one created or restores a subtask one deleted, so nothing overtakes. [rows]
+ * wait from the start.
  */
 internal class HeldChanges(private val parked: Set<Long>, rows: Collection<RowKey>) {
     private val touched = HashSet(rows)
@@ -208,7 +211,7 @@ internal class HeldChanges(private val parked: Set<Long>, rows: Collection<RowKe
 
     /** Whether [transaction] waits; its rows then wait too. Ask in transaction order. */
     fun holds(transaction: PendingTransaction): Boolean {
-        val waits = transaction.txSeq in parked || transaction.entries.any { entry ->
+        val waits = transaction.txSeq in parked || restoredBy(transaction.intent).let { it != null && it in touched } || transaction.entries.any { entry ->
             entry.key in touched || referencesOf(entry, transaction.intent).any { it in created }
         }
         if (waits) hold(transaction)

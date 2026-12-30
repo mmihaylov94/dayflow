@@ -633,7 +633,10 @@ data class TaskEditorState(
     val reminderError: ReminderError? = null,
     /** Whether the reminder the editor opened with had already passed; shown with "(passed)" while unchanged. */
     val initialReminderPassed: Boolean = false,
-    /** The stored checklist of an existing task, observed while the editor shows (its ticks decide I3 and U-2). */
+    /**
+     * The stored checklist of an existing task, observed while the editor shows (its ticks decide I3 and U-2). A row keeps
+     * the ID the editor knows it by, also after synchronization gave the subtask another one ([namedAsHere]).
+     */
     val storedChecklist: TaskChecklist? = null,
     /**
      * False until an existing task's stored checklist has loaded into the draft (also while it failed to load,
@@ -739,6 +742,18 @@ data class TaskEditorState(
 
     /** Unsaved changes: the fields differ from those the editor opened with, cleared rows aside. */
     val hasUnsavedChanges: Boolean get() = fields.comparable() != initial.comparable()
+
+    /**
+     * [stored] with each subtask that this editor knows under an earlier ID under that one; [movedTo] has the present ID of
+     * an earlier one. So the rows keep their keys, and with them focus and typed text, and storage takes the earlier ID too.
+     */
+    fun namedAsHere(stored: TaskChecklist?, movedTo: (ChecklistItemId) -> ChecklistItemId?): TaskChecklist? {
+        val here = (fields.subtasks + removedSubtasks.map { it.item }).map { it.id } + openedSubtasks
+        val listed = stored?.items.orEmpty().map { it.id }
+        val names = (here - listed.toSet()).mapNotNull { id -> movedTo(id)?.let { it to id } }.toMap() - here.toSet()
+        if (names.isEmpty()) return stored
+        return stored?.copy(items = stored.items.map { item -> names[item.id]?.let { item.copy(id = it) } ?: item })
+    }
 
     /** Whether [id] is a stored item of the task (not one added in this draft). */
     fun isStoredItem(id: ChecklistItemId): Boolean = storedChecklist?.items?.any { it.id == id } == true
@@ -911,6 +926,7 @@ sealed interface PlannerMessage {
     /** Reading task [taskId]'s checklist for Clone failed; nothing opened. Action: Retry, which clones it again. */
     data class CloneFailed(override val id: Long, val taskId: TaskId, val title: String) : PlannerMessage
 
+    /** "“{title}” no longer exists.": a task, or a subtask when Retry on the details page found it gone. */
     data class TaskMissing(override val id: Long, val title: String) : PlannerMessage
 
     /** Action: Retry, which deletes again with the same [scope] without asking again. */

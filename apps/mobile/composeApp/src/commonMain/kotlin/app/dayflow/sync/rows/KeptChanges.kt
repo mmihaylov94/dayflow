@@ -206,7 +206,7 @@ internal class KeptChanges(private val local: LocalPlanner, private val plan: Ro
 private val PARENT_COLUMNS = setOf("task_id", "series_id", "list_id")
 
 /** What the user asked for in the group of [entry] (`WriteIntent`), or null when it has none that can be read. */
-internal fun declared(entry: SyncOutboxEntity?): JsonObject? = entry?.intent?.let { text ->
+internal fun declared(entry: SyncOutboxEntity?): JsonObject? = entry?.asked?.let { text ->
     try {
         Json.parseToJsonElement(text) as? JsonObject
     } catch (e: SerializationException) {

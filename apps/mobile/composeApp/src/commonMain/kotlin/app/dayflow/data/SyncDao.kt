@@ -28,6 +28,10 @@ interface SyncDao {
     @Query("UPDATE sync_tx_context SET group_id = :groupId, intent = :intent WHERE id = 1")
     suspend fun setContextGroup(groupId: String, intent: String): Int
 
+    /** A note for this device alone on the entries of a transaction that is no group. */
+    @Query("UPDATE sync_tx_context SET intent = :intent WHERE id = 1")
+    suspend fun setContextNote(intent: String): Int
+
     @Query("DELETE FROM sync_tx_context")
     suspend fun closeContext(): Int
 
@@ -74,6 +78,10 @@ interface SyncDao {
         """,
     )
     suspend fun findTakenItemIds(ids: List<String>): List<String>
+
+    /** The create and the delete of subtask [id] that the server has not answered yet, in capture order. */
+    @Query("SELECT * FROM sync_outbox WHERE entity = 'task_checklist_item' AND entity_id = :id AND kind <> 'update' ORDER BY seq")
+    suspend fun findItemLife(id: String): List<SyncOutboxEntity>
 
     @Query("SELECT field_values FROM editor_draft_baseline WHERE id = 1")
     suspend fun findBaselineFields(): String?

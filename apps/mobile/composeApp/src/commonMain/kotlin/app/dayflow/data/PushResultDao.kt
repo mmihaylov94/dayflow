@@ -39,6 +39,39 @@ interface PushResultDao {
     )
     suspend fun releaseEntries(seqs: List<Long>): Int
 
+    /** Makes an update that waits begin and end at [value]. */
+    @Query("UPDATE sync_outbox SET from_value = :value, to_value = :value WHERE seq = :seq AND kind = 'update'")
+    suspend fun storeUpdateValue(seq: Long, value: String?): Int
+
+    /** Changes one value of the image of a create or delete. */
+    @Query("UPDATE sync_row_images SET value = :value WHERE seq = :seq AND column_name = :column")
+    suspend fun storeImageValue(seq: Long, column: String, value: String?): Int
+
+    /** The creates in no batch of subtasks that Undo put back while the delete of the old one had no answer. */
+    @Query(
+        """
+        SELECT * FROM sync_outbox WHERE entity = 'task_checklist_item' AND kind = 'create' AND batch_id IS NULL
+            AND instr(intent, '"restores"') > 0 ORDER BY seq
+        """,
+    )
+    suspend fun findRestoringCreates(): List<SyncOutboxEntity>
+
+    /** Gives every entry about subtask [id] to subtask [newId]. */
+    @Query("UPDATE sync_outbox SET entity_id = :newId WHERE entity = 'task_checklist_item' AND entity_id = :id")
+    suspend fun moveItemEntries(id: String, newId: String): Int
+
+    /** As [moveItemEntries], in what the user asked for with a group. A subtask's ID stands for nothing else. */
+    @Query("UPDATE sync_outbox SET intent = REPLACE(intent, :id, :newId) WHERE instr(intent, :id) > 0")
+    suspend fun moveItemIntents(id: String, newId: String): Int
+
+    /** Makes a delete that waits one of a row last seen at [revision], or without one of a row with the values [base]. */
+    @Query("UPDATE sync_outbox SET base_revision = :revision, from_value = :base WHERE seq = :seq AND kind = 'delete' AND batch_id IS NULL")
+    suspend fun storeDeleteBase(seq: Long, revision: Long?, base: String?): Int
+
+    /** The intent of the group of [seq], or for a change without one a note that only this device reads. */
+    @Query("UPDATE sync_outbox SET intent = :intent WHERE seq = :seq")
+    suspend fun storeNote(seq: Long, intent: String): Int
+
     /** The intent of every group that is in no batch. All entries of a group have the same one. */
     @Query(
         """

@@ -77,6 +77,10 @@ interface ConflictDao {
     @Update(onConflict = OnConflictStrategy.ABORT)
     suspend fun updateEntry(entry: SyncConflictEntity): Int
 
+    /** The notices that subtask [id] was not deleted, because another device had changed it. */
+    @Query("DELETE FROM sync_conflicts WHERE kind = 'notice' AND code = 'changed' AND entity = 'task_checklist_item' AND entity_id = :id")
+    suspend fun deleteSubtaskNotices(id: String): Int
+
     @Query("DELETE FROM sync_conflicts WHERE id = :id")
     suspend fun deleteEntry(id: String): Int
 }
