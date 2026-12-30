@@ -14,6 +14,7 @@ import app.dayflow.backup.LoadOutcome
 import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.backup.RestoreIntoAccount
 import app.dayflow.backup.ui.BackupPhase
+import app.dayflow.backup.ui.BackupPickerKind
 import app.dayflow.backup.ui.BackupViewModel
 import app.dayflow.backup.ui.FakeBackupActions
 import app.dayflow.data.DataEpochCounter
@@ -236,6 +237,30 @@ class RestoreScreensTest {
         model.confirmAccountRestore()
         test.runCurrent()
         assertEquals(1, started)
+    }
+
+    /** The one of a preview that was left still runs, so the next confirmation cannot start another. */
+    @Test
+    fun anEarlierExportKeepsTheNextOneFromStarting() = page { test ->
+        choose()
+        model.requestReplace()
+        val gate = CompletableDeferred<Unit>()
+        local.exportGate = gate
+        export("out")
+        model.reset()
+        test.runCurrent()
+        choose()
+        model.requestReplace()
+        assertEquals(BackupPhase.Idle, preview.export)
+        assertTrue(model.isExportRunning)
+        model.export()
+        assertNull(model.uiState.awaiting, "no second save screen")
+
+        gate.complete(Unit)
+        test.runCurrent()
+        assertFalse(model.isExportRunning)
+        model.export()
+        assertEquals(BackupPickerKind.Export, model.uiState.awaiting)
     }
 
     // ---- Profile ----

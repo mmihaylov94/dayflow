@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
 import app.dayflow.account.ui.AccountText
+import app.dayflow.account.ui.ScrollingDialog
 import app.dayflow.backup.BackupCounts
 import app.dayflow.backup.BackupSummary
 import app.dayflow.backup.ReminderSync
@@ -112,6 +113,7 @@ class BackupScreenActions(
  * notifications removes its line. Dates use the locale formatter ([LocalTaskDateFormat]) in [timeZone]. [savedCopy] is how
  * the export of the backup goes that Dayflow made before the device joined an account (V3-17); null: there is none.
  * [accountRestore] shows the restore into the account that is under way, and [isBound] says that a restore is one into the account.
+ * [isExportRunning]: also an export that this page no longer shows.
  */
 @Composable
 fun BackupScreen(
@@ -124,6 +126,7 @@ fun BackupScreen(
     savedCopy: BackupPhase? = null,
     accountRestore: (@Composable () -> Unit)? = null,
     isBound: Boolean = false,
+    isExportRunning: Boolean = false,
 ) {
     LaunchedEffect(Unit) { actions.onShown() }
     backHandler(true, actions.onBack)
@@ -190,7 +193,7 @@ fun BackupScreen(
             }
         }
     }
-    if (phase is BackupPhase.AccountPreview && phase.isConfirming) AccountRestoreDialog(phase, actions)
+    if (phase is BackupPhase.AccountPreview && phase.isConfirming) AccountRestoreDialog(phase, isExportRunning, actions)
     if (phase is BackupPhase.Preview && phase.isConfirming) {
         AlertDialog(
             onDismissRequest = actions.onDismissConfirmation,
@@ -278,28 +281,27 @@ private fun AccountPreviewPage(phase: BackupPhase.AccountPreview, timeZone: Time
 
 /** The last question before the account is replaced, with the way to keep what would go. */
 @Composable
-private fun AccountRestoreDialog(phase: BackupPhase.AccountPreview, actions: BackupScreenActions) {
+private fun AccountRestoreDialog(phase: BackupPhase.AccountPreview, isExportRunning: Boolean, actions: BackupScreenActions) {
     val isExporting = phase.export == BackupPhase.Exporting
-    AlertDialog(
+    // One that was started before this preview may still run, and the next has to wait for it.
+    val export = if (isExportRunning) BackupPhase.Exporting else phase.export
+    ScrollingDialog(
+        title = RestoreText.CONFIRM_TITLE,
         onDismissRequest = actions.onDismissConfirmation,
-        title = { Text(RestoreText.CONFIRM_TITLE) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(RestoreText.confirmBody(phase.ready.email))
-                RestoreText.pending(phase.ready.pending)?.let { Text(it) }
-                Text(RestoreText.LATER_CHANGES)
-                AccountText.export(phase.export)?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-            }
-        },
-        confirmButton = {
+        buttons = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val button = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                OutlinedButton(actions.onExport, button.testTag(RestoreTestTags.EXPORT), enabled = !isExporting) { Text(BackupText.EXPORT_ACTION, textAlign = TextAlign.Center) }
+                OutlinedButton(actions.onExport, button.testTag(RestoreTestTags.EXPORT), enabled = export != BackupPhase.Exporting) { Text(BackupText.EXPORT_ACTION, textAlign = TextAlign.Center) }
                 Button(actions.onConfirmAccountRestore, button.testTag(RestoreTestTags.CONFIRM), enabled = !isExporting) { Text(RestoreText.RESTORE, textAlign = TextAlign.Center) }
                 TextButton(actions.onDismissConfirmation, button) { Text(BackupText.CANCEL, textAlign = TextAlign.Center) }
             }
         },
-    )
+    ) {
+        Text(RestoreText.confirmBody(phase.ready.email))
+        RestoreText.pending(phase.ready.pending)?.let { Text(it) }
+        Text(RestoreText.LATER_CHANGES)
+        AccountText.export(export)?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+    }
 }
 
 @Composable

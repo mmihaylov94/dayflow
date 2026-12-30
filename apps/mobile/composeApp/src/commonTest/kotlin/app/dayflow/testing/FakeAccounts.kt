@@ -18,6 +18,7 @@ import app.dayflow.account.GoogleNoncePurpose
 import app.dayflow.account.LeaveOutcome
 import app.dayflow.account.PendingWipe
 import app.dayflow.account.Session
+import app.dayflow.account.SetupExit
 import app.dayflow.account.SignInMethod
 import app.dayflow.account.SignInMethodStore
 import app.dayflow.account.SignInOutcome
@@ -214,6 +215,10 @@ class FakeAccountSync(var needsData: Boolean = false) : AccountSync {
         private set
 
     override suspend fun unfinished() = work
+
+    var onEndSetup: suspend () -> SetupExit = { SetupExit.NONE }
+
+    override suspend fun endSetup() = onEndSetup()
 
     override suspend fun endRestore(): Boolean {
         restoreEnds++

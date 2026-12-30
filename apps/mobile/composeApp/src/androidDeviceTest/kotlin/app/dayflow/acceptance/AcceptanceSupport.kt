@@ -1,6 +1,8 @@
 package app.dayflow.acceptance
 
 import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
@@ -521,6 +523,19 @@ class ForcedDisplayRule : TestRule {
                 AcceptanceHostActivity.forcedDisplay = null
             }
         }
+    }
+}
+
+/** Rotates the activity and waits until it is there again. Under [ForcedDisplay] the wide side gets the dp width then. */
+fun AndroidComposeTestRule<*, AcceptanceHostActivity>.rotateToLandscape() {
+    // UiAutomation remembers a locked rotation when it connects, and locks the display to it again when the run ends. Connected
+    // only after the turn, it would leave the emulator in landscape for the next run.
+    checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation) { "UiAutomation did not connect" }
+    runOnUiThread { activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+    val end = SystemClock.uptimeMillis() + 10_000
+    while (activity.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) {
+        check(SystemClock.uptimeMillis() < end) { "The activity did not rotate" }
+        SystemClock.sleep(100)
     }
 }
 

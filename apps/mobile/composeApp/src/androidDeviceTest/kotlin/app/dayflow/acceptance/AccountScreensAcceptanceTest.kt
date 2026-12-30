@@ -1,8 +1,5 @@
 package app.dayflow.acceptance
 
-import android.content.pm.ActivityInfo
-import android.content.res.Configuration
-import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -214,12 +211,7 @@ class AccountScreensAcceptanceTest {
     /** The keyboard leaves about 130 dp there, less than the header, a field and the action need together. */
     @Test
     fun theKeyboardInLandscapeLeavesTheCodeAndItsActionVisible() {
-        rule.runOnUiThread { rule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
-        val end = SystemClock.uptimeMillis() + 10_000
-        while (rule.activity.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) {
-            check(SystemClock.uptimeMillis() < end) { "The activity did not rotate" }
-            SystemClock.sleep(100)
-        }
+        rule.rotateToLandscape()
         openCodePage()
         field(AccountText.CODE).performScrollTo().performClick()
         rule.activity.awaitImeVisible()

@@ -91,6 +91,9 @@ class BackupViewModel(
     var exportRun: ExportRun by mutableStateOf(ExportRun())
         private set
 
+    /** Any export, also one that was started before its page was left. */
+    val isExportRunning: Boolean get() = exportRun.phase == BackupPhase.Exporting
+
     /** One export, from the chosen file to its result. Its identity is what a result is matched by. */
     private class ExportJob {
         var jobs: List<Job> = emptyList()
@@ -190,9 +193,9 @@ class BackupViewModel(
     fun chooseBackupFile() = requestPicker(BackupPickerKind.Import)
 
     private fun requestPicker(kind: BackupPickerKind) {
-        val isFirst = kind == BackupPickerKind.Export && uiState.awaiting == null && uiState.phase is BackupPhase.AccountPreview && runningExports.isEmpty()
+        val isFirst = kind == BackupPickerKind.Export && uiState.awaiting == null && uiState.phase is BackupPhase.AccountPreview && !isExportRunning
         // Over the result of a restore only the export of a logout can start; the result itself is still to be read.
-        val isOverResult = kind == BackupPickerKind.Export && uiState.canExport && uiState.isRestoreOver && exportRun.phase != BackupPhase.Exporting
+        val isOverResult = kind == BackupPickerKind.Export && uiState.canExport && uiState.isRestoreOver && !isExportRunning
         if (!isOverResult && (!uiState.canStart && !isFirst || coordinator.state.value != RestoreState.Idle)) return
         lostRequest = null
         val name = backupFileName(clock.todayIn(timeZone()))

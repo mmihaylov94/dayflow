@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -52,6 +51,7 @@ import app.dayflow.account.ui.Heading
 import app.dayflow.account.ui.PageAction
 import app.dayflow.account.ui.PageButton
 import app.dayflow.account.ui.PageFooter
+import app.dayflow.account.ui.ScrollingDialog
 import app.dayflow.backup.BackupCounts
 import app.dayflow.backup.ui.BackupPhase
 import app.dayflow.planner.CompactTopBar
@@ -196,13 +196,14 @@ internal fun SetupPages(setup: SetupViewModel, email: String?, snackbarHostState
         }
     }
     if (setup.uiState.isAskingToSkip) {
-        AlertDialog(
+        ScrollingDialog(
+            title = SetupText.SKIP_TITLE,
             onDismissRequest = setup::dismissSkip,
-            title = { Text(SetupText.SKIP_TITLE) },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { skipLines(setup.uiState.page).forEach { Text(it) } } },
-            confirmButton = { Button(setup::skip, Modifier.testTag(SetupTestTags.SKIP_CONFIRM)) { Text(SetupText.SKIP) } },
-            dismissButton = { TextButton(setup::dismissSkip) { Text(SetupText.CANCEL) } },
-        )
+            buttons = {
+                TextButton(setup::dismissSkip) { Text(SetupText.CANCEL) }
+                Button(setup::skip, Modifier.testTag(SetupTestTags.SKIP_CONFIRM)) { Text(SetupText.SKIP) }
+            },
+        ) { skipLines(setup.uiState.page).forEach { Text(it) } }
     }
 }
 

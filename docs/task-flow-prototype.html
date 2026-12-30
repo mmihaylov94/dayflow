@@ -2833,15 +2833,15 @@ const setupProblems={
   failed:'Couldn’t make a backup of this device’s data. Free some storage, then try again. Nothing on this device has changed.'
 };
 const setupNotes={
-  done:['Check','This device is synced','Everything on it is in your account now.'],
+  done:['Check','Sync is set up','What was on this device is in your account now.'],
   // Counts what is left at every moment (noteText).
-  conflicts:['Check','This device is synced','No differences are left to decide.'],
+  conflicts:['Check','Sync is set up','No differences are left to decide.'],
   account:['Check','This device now has your account’s data','What was here before is in the backup.'],
   cancelled:['InfoOutline','Setting up sync was cancelled','Nothing was uploaded, and your tasks are still on this device.'],
   late:['InfoOutline','It was too late to cancel','Your data had already arrived in your account.'],
   refused:['ErrorOutline','Your data couldn’t be uploaded','Your account didn’t accept it, and trying again won’t help until Dayflow is updated. Your tasks are still on this device.'],
   damaged:['ErrorOutline','Setting up sync was stopped','The copy of your data was damaged before it was sent. Nothing was uploaded. Set up sync again.'],
-  'answer-lost':['InfoOutline','This device is synced','Your account can’t say any more which items differed, so its version was kept. Your own versions are in the backup made before sync.'],
+  'answer-lost':['InfoOutline','Sync is set up','Your account can’t say any more which items differed, so its version was kept. Your own versions are in the backup made before sync.'],
   'r-cancelled':['InfoOutline','The restore was stopped','Your account’s data was not changed.'],
   'r-late':['InfoOutline','It was too late to cancel the restore','Your account already had the backup’s data.'],
   'r-refused':['ErrorOutline','Your account didn’t accept the backup','Your data was not changed.'],
@@ -2903,7 +2903,7 @@ function setupTick(){
       s.percent+=25;if(s.percent>=100)Object.assign(s,{step:'finish',percent:null});
     }else if(['finish','download'].includes(s.step)){
       Object.assign(a,{setup:null,bound:true,status:'synced',lastSync:Date.now(),savedCopy:true,notes:[...a.notes,s.choice==='account'?'account':s.choice==='merge'?'conflicts':'done'],conflicts:s.choice==='merge'?['f-day','f-goal','del-task']:[]});
-      saveSim();render(true);announce('This device is synced');return;
+      saveSim();render(true);announce('Sync is set up');return;
     }else return;
     saveSim();render(true);setupTick();
   },700);

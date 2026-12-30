@@ -991,6 +991,7 @@ private fun PlannerRoot(
                     savedCopy = setupViewModel?.takeIf { it.state.hasSavedCopy }?.uiState?.savedCopy,
                     accountRestore = restoreCard?.let { { RestoreStatus(it, isFree = setupViewModel.mayCancelRestore) } },
                     isBound = accounts?.isBound == true,
+                    isExportRunning = backupViewModel.isExportRunning,
                 )
             } else {
                 // A host without backup support never shows the row; leave if the destination survived somehow.

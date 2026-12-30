@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -172,18 +171,17 @@ internal fun AccountPages(
                 runCatching { focus.asked.requestFocus() }
             }
         }
-        AlertDialog(
+        ScrollingDialog(
+            title = AccountText.signOutOthersTitle(others),
             onDismissRequest = dismiss,
-            title = { Text(AccountText.signOutOthersTitle(others)) },
-            text = { Text(AccountText.SIGN_OUT_OTHERS_BODY) },
-            confirmButton = {
+            buttons = {
+                TextButton(onClick = dismiss) { Text(AccountText.CANCEL) }
                 Button(onClick = {
                     isAsking = false
                     accounts.signOutOthers()
                 }) { Text(AccountText.SIGN_OUT_THERE) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text(AccountText.CANCEL) } },
-        )
+        ) { Text(AccountText.SIGN_OUT_OTHERS_BODY) }
     }
 }
 

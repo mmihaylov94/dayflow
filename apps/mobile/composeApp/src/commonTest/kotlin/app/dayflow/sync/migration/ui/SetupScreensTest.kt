@@ -398,6 +398,16 @@ class SetupScreensTest {
         assertEquals(kinds, card().notices.map { it.kind })
     }
 
+    /** It stays until it is dismissed, also while the card above says that later changes wait. */
+    @Test
+    fun theResultClaimsNothingAboutLaterChanges() {
+        fun text(kind: SyncNotice.Kind, count: Int = 0, open: Int = 0) = SetupText.notice(SyncNotice("n", kind, count, open = open))
+        assertEquals("Sync is set up" to "What was on this device is in your account now.", text(SyncNotice.Kind.DONE))
+        assertEquals("Sync is set up" to "No differences are left to decide.", text(SyncNotice.Kind.DONE, count = 3))
+        assertEquals("Sync is set up" to "1 difference needs your decision. Open Sync conflicts below.", text(SyncNotice.Kind.DONE, count = 3, open = 1))
+        assertEquals("Sync is set up", text(SyncNotice.Kind.ANSWER_LOST).first)
+    }
+
     /** They appear as soon as the account has the data, while this device may still be downloading. */
     @Test
     fun aLateCancelSaysOnlyWhatTheAccountHas() {

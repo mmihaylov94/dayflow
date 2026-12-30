@@ -26,6 +26,7 @@ internal object SetupText {
     const val DISMISS = "Dismiss"
     const val EXPORT = BackupText.EXPORT_ACTION
     const val CANCELLED = "Setting up sync was cancelled"
+    private const val SET_UP = "Sync is set up"
 
     const val CHECKING = "Checking your account…"
     const val LOOKING = "Looking for data in your account…"
@@ -111,11 +112,12 @@ internal object SetupText {
 
     /** What a notice says: its title and its text. */
     fun notice(notice: SyncNotice): Pair<String, String> = when (notice.kind) {
-        SyncNotice.Kind.DONE -> "This device is synced" to when {
+        // It stays until it is dismissed, also while later changes wait. So it says what was done, not how things are.
+        SyncNotice.Kind.DONE -> SET_UP to when {
             notice.open == 1 -> "1 difference needs your decision. Open Sync conflicts below."
             notice.open > 1 -> "${notice.open} differences need your decision. Open Sync conflicts below."
             notice.count > 0 -> "No differences are left to decide."
-            else -> "Everything on it is in your account now."
+            else -> "What was on this device is in your account now."
         }
         SyncNotice.Kind.ACCOUNT_DATA -> "This device now has your account's data" to "What was here before is in the backup."
         SyncNotice.Kind.CANCELLED -> CANCELLED to "Nothing was uploaded, and your tasks are still on this device."
@@ -125,7 +127,7 @@ internal object SetupText {
             "Your account didn't accept it, and trying again won't help until Dayflow is updated. Your tasks are still on this device."
         SyncNotice.Kind.DAMAGED -> "Setting up sync was stopped" to
             "The copy of your data was damaged before it was sent. Nothing was uploaded. Set up sync again."
-        SyncNotice.Kind.ANSWER_LOST -> "This device is synced" to
+        SyncNotice.Kind.ANSWER_LOST -> SET_UP to
             "Your account can't say any more which items differed, so its version was kept. Your own versions are in the backup made before sync."
         // Also when nobody cancelled it: the account can have dropped it.
         SyncNotice.Kind.RESTORE_CANCELLED -> "The restore was stopped" to "Your account's data was not changed."

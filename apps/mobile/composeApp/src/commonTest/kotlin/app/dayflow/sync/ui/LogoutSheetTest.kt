@@ -7,6 +7,7 @@ import app.dayflow.account.AccountStatus
 import app.dayflow.account.AuthProblem
 import app.dayflow.account.AuthResult
 import app.dayflow.account.LogoutStep
+import app.dayflow.account.UnfinishedWork
 import app.dayflow.account.WaitingChanges
 import app.dayflow.account.accountTest
 import app.dayflow.account.refused
@@ -490,6 +491,42 @@ class LogoutSheetTest {
         assertEquals(AccountStatus.NotSignedIn, state.status)
         assertEquals(0, wipe.wipes)
         assertEquals(PlannerGate.OPEN, accounts.gate)
+    }
+
+    /** What was uploaded is asked for before the session ends, and without an answer the user decides. */
+    @Test
+    fun aSetupIsCancelledFirstAndAnUnclearUploadIsAskedAbout() = accountTest(isBound = false) { test ->
+        engine(test, SyncStatus.NotSignedIn)
+        sync.work = UnfinishedWork.SETUP
+        sync.onEndSetup = { awaitCancellation() }
+        act { logOut() }
+        shown().let {
+            assertEquals("Setting up sync is unfinished" to null, it.title to it.progress)
+            assertEquals(listOf("Dayflow first cancels it. The tasks on this device stay here."), it.lines)
+            assertEquals(listOf("Cancel", "Continue"), it.actions.labels)
+        }
+        act { shown().actions.tap("Continue") }
+        shown().let {
+            assertEquals("Log out" to "Cancelling the upload…", it.title to it.progress)
+            assertEquals(listOf("Cancel", "Skip"), it.actions.labels)
+            assertNotNull(it.onDismiss)
+        }
+        act { shown().actions.tap("Skip") }
+        shown().let {
+            assertEquals("Log out now?" to null, it.title to it.progress)
+            assertEquals(
+                listOf(
+                    "There is no answer yet. Your account may already contain this device's data.",
+                    "The tasks on this device stay here either way.",
+                ),
+                it.lines,
+            )
+            assertNull(it.lost)
+            assertEquals(listOf("Cancel", "Log out"), it.actions.labels)
+        }
+        act { shown().actions.tap("Log out") }
+        assertEquals(AccountStatus.NotSignedIn, state.status)
+        assertEquals(0, wipe.wipes)
     }
 
     /** The removal stopped halfway, also in an earlier process: the planner is closed, and finishing it is all that is left. */
