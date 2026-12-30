@@ -73,6 +73,15 @@ internal class MigrationServer(val account: PlannerServer, private val clock: Te
     @Volatile
     var maxChunkBytes = 4 * 1024 * 1024
 
+    /** The account that every answer about a commit names. Only a fault of the server makes it another one. */
+    @Volatile
+    var answersFor = ACCOUNT
+
+    private fun told(result: UploadResult) = result.copy(accountId = answersFor)
+
+    /** No session is known any more, and with it no answer: the server does not keep them for ever. */
+    fun forgetAll() = sessions.clear()
+
     /** Every session ends, as after the seven days. */
     fun expireAll() = sessions.values.filter { it.state == State.OPEN }.forEach { it.state = State.ENDED }
 
@@ -95,7 +104,7 @@ internal class MigrationServer(val account: PlannerServer, private val clock: Te
         SyncReply.Ok(opened(session))
     }
 
-    private fun opened(session: Session) = OpenedUpload(session.id, session.request.mode, maxChunkBytes, session.result)
+    private fun opened(session: Session) = OpenedUpload(session.id, session.request.mode, maxChunkBytes, session.result?.let(::told))
 
     /** The session, or the refusal of anything about it. */
     private fun find(uploadId: String): Pair<Session?, SyncReply.Problem?> {
@@ -115,14 +124,14 @@ internal class MigrationServer(val account: PlannerServer, private val clock: Te
     override suspend fun abort(token: String, uploadId: String): SyncReply<AbortedUpload> = answer("abort") {
         val session = sessions[uploadId] ?: return@answer problem(404, "not_found")
         if (session.state == State.OPEN) session.state = State.ENDED
-        SyncReply.Ok(AbortedUpload(uploadId, session.result))
+        SyncReply.Ok(AbortedUpload(uploadId, session.result?.let(::told)))
     }
 
     override suspend fun commit(token: String, uploadId: String): SyncReply<UploadResult> = answer("commit") {
         val (session, refusal) = find(uploadId)
         if (refusal != null) return@answer refusal
         checkNotNull(session)
-        session.result?.let { return@answer SyncReply.Ok(it) }
+        session.result?.let { return@answer SyncReply.Ok(told(it)) }
         val request = session.request
         val bytes = (0 until request.chunkCount).map { session.chunks[it] ?: return@answer problem(400, "invalid") }
             .fold(ByteArray(0)) { all, chunk -> all + chunk }
@@ -148,7 +157,7 @@ internal class MigrationServer(val account: PlannerServer, private val clock: Te
         documents += document
         session.state = State.COMMITTED
         session.result = result
-        SyncReply.Ok(result)
+        SyncReply.Ok(told(result))
     }
 
     /** A list item can still name a task that is long gone. The server stores no such link. */

@@ -8,6 +8,7 @@ import app.dayflow.backup.BackupAppVersion
 import app.dayflow.backup.BackupFileHandle
 import app.dayflow.backup.BackupFileResult
 import app.dayflow.backup.BackupMetadata
+import app.dayflow.backup.BackupProblem
 import app.dayflow.backup.BackupSummary
 import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.ExportOutcome
@@ -208,7 +209,12 @@ class SetupScreensTest {
         assertEquals("Couldn't check your account", page().heading)
         migration.look = { MigrationLook.Ready(SAM, COUNTS, hasAccountData = false) }
         test.tap("Try again")
-        listOf(ConfirmOutcome.Failed, ConfirmOutcome.TooLarge, ConfirmOutcome.Changed).forEach { outcome ->
+        val unrestorable = ConfirmOutcome.Unrestorable(BackupProblem.Corrupt)
+        assertEquals(
+            "Dayflow couldn't make a backup of this device's data, so nothing was uploaded. Nothing on this device has changed.",
+            SetupText.problem(unrestorable),
+        )
+        listOf(ConfirmOutcome.Failed, ConfirmOutcome.TooLarge, ConfirmOutcome.Changed, unrestorable).forEach { outcome ->
             migration.confirmed = { outcome }
             test.tap("Continue")
             assertEquals(SetupText.problem(outcome), page().problem)
@@ -280,6 +286,10 @@ class SetupScreensTest {
         check(
             upload, SyncStatus.UpgradeRequired(isNewer = false), "Update Dayflow to sync",
             "This version can't sync any more. You can keep planning. Your tasks are still on this device.", "Cancel",
+        )
+        check(
+            upload, SyncStatus.UpgradeRequired(isNewer = true), "This version can't sync yet",
+            "It's newer than the Dayflow service. Setting up sync goes on by itself once the service is updated. You can keep planning.", "Cancel",
         )
     }
 

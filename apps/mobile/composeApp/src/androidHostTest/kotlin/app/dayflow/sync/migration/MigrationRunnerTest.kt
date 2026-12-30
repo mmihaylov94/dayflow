@@ -18,12 +18,12 @@ import app.dayflow.sync.RunOutcome
 import app.dayflow.sync.ServerRow
 import app.dayflow.sync.SyncBlock
 import app.dayflow.sync.SyncEntity
-import app.dayflow.sync.SyncRuntime
 import app.dayflow.sync.SyncTrigger
 import app.dayflow.sync.bootstrap.PlannerGate
 import app.dayflow.sync.conflict.ConflictKind
 import app.dayflow.sync.engine.problem
 import app.dayflow.sync.pull.ACCOUNT
+import app.dayflow.sync.pull.OTHER_ACCOUNT
 import app.dayflow.sync.wire.SyncReply
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.AfterTest
@@ -319,9 +319,6 @@ class MigrationRunnerTest {
         }
     }
 
-    private suspend fun MigrationScene.runtime() =
-        SyncRuntime.of(database.rawRows("SELECT value FROM app_preferences WHERE `key` = 'sync_runtime'").singleOrNull()?.single())
-
     @Test
     fun aRefusedUploadChangesNothingHere() = databases.migration {
         val before = rows()
@@ -468,6 +465,69 @@ class MigrationRunnerTest {
         assertConverged()
         assertTrue(process.epoch.value.keepsDataSince(0), "the user goes on")
         assertEquals(listOf(SyncNotice.Kind.DONE), notices())
+    }
+
+    /** The server no longer has the answer of the merge. What differed is then unknown, which is said, and nothing is made up. */
+    @Test
+    fun aMergeWhoseAnswerIsForgottenAsksNothing() = databases.migration {
+        fill(different(), BACKLOG)
+        stopDuringTheDownload()
+        uploads.forgetAll()
+        restart()
+        reconnect()
+        assertEquals(RunOutcome.COMPLETED, process.run())
+        assertEquals(1, uploads.documents.size, "the merge is not sent again")
+        assertEquals(listOf(SyncNotice.Kind.ANSWER_LOST), notices())
+        assertEquals(emptyList(), entries())
+        assertEquals(JsonPrimitive("Theirs"), rows().getValue(PLANNED)["title"])
+        assertTrue(BACKLOG !in rows(), "the account's version was kept")
+        assertConverged()
+    }
+
+    private suspend fun MigrationScene.stopDuringTheDownload() {
+        process.confirm(MigrationChoice.MERGE)
+        server.onSnapshot = { SyncReply.NoAnswer }
+        process.migrations.skipExport()
+        assertEquals(RunOutcome.OFFLINE, process.run())
+        assertEquals(MigrationStep.DOWNLOAD, process.step())
+    }
+
+    // An upload answer that names another account, as for pull and push.
+
+    @Test
+    fun aCommitAnsweredForAnotherAccountIsNotTaken() {
+        for (choice in listOf(MigrationChoice.UPLOAD, MigrationChoice.MERGE)) databases.migration {
+            if (choice == MigrationChoice.MERGE) fill(different(), BACKLOG)
+            val before = rows()
+            uploads.answersFor = OTHER_ACCOUNT
+            process.confirm(choice)
+            process.migrations.skipExport()
+            assertBlockedByAnotherAccount()
+            assertNothingTaken(before, MigrationStep.COMMIT)
+        }
+    }
+
+    @Test
+    fun aMergeAskedAboutAgainIsNotTakenForAnotherAccount() = databases.migration {
+        fill(different(), BACKLOG)
+        val before = rows()
+        stopDuringTheDownload()
+        restart()
+        reconnect()
+        uploads.answersFor = OTHER_ACCOUNT
+        assertBlockedByAnotherAccount()
+        assertNothingTaken(before, MigrationStep.DOWNLOAD)
+        assertEquals(emptyList(), database.rawRows("SELECT 1 FROM sync_stage_rows"))
+    }
+
+    private suspend fun MigrationScene.assertNothingTaken(before: Map<RowKey, JsonObject>, step: MigrationStep) {
+        assertEquals(before, rows())
+        assertEquals(listOf<String?>("migrating", ACCOUNT), binding().take(2))
+        assertEquals(step, process.step())
+        assertEquals(step == MigrationStep.DOWNLOAD, process.store.find()?.record?.committed)
+        assertEquals(emptyList(), notices())
+        assertEquals(emptyList(), entries())
+        assertEquals(emptyList(), database.rawRows("SELECT id FROM sync_row_state WHERE known_revision IS NOT NULL"))
     }
 
     /** M4: a reset while the rows arrive starts the download again and ends as the migration would have. */

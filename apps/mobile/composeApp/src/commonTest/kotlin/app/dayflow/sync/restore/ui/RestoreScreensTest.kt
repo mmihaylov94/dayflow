@@ -10,6 +10,8 @@ import app.dayflow.account.ui.assertPlain
 import app.dayflow.backup.BackupFileHandle
 import app.dayflow.backup.BackupFileResult
 import app.dayflow.backup.BackupProblem
+import app.dayflow.backup.ExportFailure
+import app.dayflow.backup.ExportOutcome
 import app.dayflow.backup.LoadOutcome
 import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.backup.RestoreIntoAccount
@@ -18,6 +20,7 @@ import app.dayflow.backup.ui.BackupPickerKind
 import app.dayflow.backup.ui.BackupViewModel
 import app.dayflow.backup.ui.FakeBackupActions
 import app.dayflow.data.DataEpochCounter
+import app.dayflow.leftExportText
 import app.dayflow.sync.SyncStatus
 import app.dayflow.sync.migration.CancelOutcome
 import app.dayflow.sync.migration.SyncNotice
@@ -263,6 +266,45 @@ class RestoreScreensTest {
         assertEquals(BackupPickerKind.Export, model.uiState.awaiting)
     }
 
+    /** The restore waits for it as for its own, so the question also says how it ended, and nothing says it again behind it. */
+    @Test
+    fun theRestoreWaitsForAnEarlierExportAndSaysHowItEnded() {
+        val ends = listOf(
+            ExportOutcome.Exported(FakeBackupActions.summary, bytes = 100) to BackupPhase.ExportSaved(FakeBackupActions.summary.counts),
+            ExportOutcome.Failed(ExportFailure.WriteFailed) to BackupPhase.ExportFailed(ExportFailure.WriteFailed),
+            null to BackupPhase.ExportFailed(ExportFailure.Cancelled),
+        )
+        for ((outcome, shown) in ends) for (isLeft in listOf(false, true)) page { test ->
+            restore.calls.clear()
+            val gate = CompletableDeferred<Unit>()
+            local.exportGate = gate
+            outcome?.let { local.exportOutcome = it }
+            export("out")
+            model.reset()
+            choose()
+            model.requestReplace()
+            model.confirmAccountRestore()
+            test.runCurrent()
+            assertFalse(preview.isStarting, "the export still reads the data")
+            assertTrue(preview.isConfirming)
+
+            if (isLeft) model.dismissConfirmation()
+            if (outcome == null) model.cancelExport() else gate.complete(Unit)
+            test.runCurrent()
+            if (isLeft) {
+                assertNotNull(leftExportText(model.uiState.phase, model.exportRun.phase))
+                model.requestReplace()
+            } else {
+                assertNull(leftExportText(model.uiState.phase, model.exportRun.phase))
+            }
+            assertEquals(if (isLeft) BackupPhase.Idle else shown, preview.export, "said once")
+            model.confirmAccountRestore()
+            test.runCurrent()
+            assertEquals(1, started)
+            assertEquals(listOf("prepare file", "confirm one"), restore.calls)
+        }
+    }
+
     // ---- Profile ----
 
     private lateinit var setup: SetupViewModel
@@ -294,6 +336,7 @@ class RestoreScreensTest {
             Triple(AccountRestorePhase.DEVICE, OFFLINE, "The restore waits for a connection"),
             Triple(AccountRestorePhase.DEVICE, SyncStatus.Error, "Couldn't finish the restore"),
             Triple(AccountRestorePhase.UPLOAD, SyncStatus.UpgradeRequired(isNewer = false), SetupText.line(SetupLine.UPGRADE).first),
+            Triple(AccountRestorePhase.UPLOAD, SyncStatus.UpgradeRequired(isNewer = true), "This version can't sync yet"),
         )
         for ((phase, status, title) in cases) {
             engine(test, status, pending = 2)
@@ -306,6 +349,10 @@ class RestoreScreensTest {
             assertEquals(40.takeIf { title == "Uploading the backup…" }, card.setupStatus?.percent)
             assertPlain(card.setupStatus!!.text)
         }
+        assertEquals(
+            "It's newer than the Dayflow service. The restore goes on by itself once the service is updated. You can keep planning.",
+            card().setupStatus?.text,
+        )
         engine(test, SyncStatus.Error, pending = 2)
         test.show(AccountRestorePhase.DEVICE, needsStorage = true)
         assertEquals("Not enough free storage", card().setupStatus?.title)

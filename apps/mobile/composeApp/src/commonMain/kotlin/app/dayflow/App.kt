@@ -273,15 +273,17 @@ private fun ExportPlaceEffect(place: String?, backup: BackupViewModel?) {
     }
 }
 
+/** What is said about an [export] that ended without a question of its own, or null when the Backup page, now at [page], says it itself. */
+internal fun leftExportText(page: BackupPhase, export: BackupPhase): String? =
+    AccountText.export(export)?.takeIf { page != export && (page as? BackupPhase.AccountPreview)?.export != export }
+
 /** An export that ends after its question was left still says how it went. */
 @Composable
 private fun LeftExportEffect(place: String?, backup: BackupViewModel, snackbarHostState: SnackbarHostState) {
     LaunchedEffect(place == null, backup.exportRun.phase) {
         val phase = backup.exportRun.phase
         if (place != null || phase == BackupPhase.Exporting) return@LaunchedEffect
-        // The Backup page says it itself.
-        val page = backup.uiState.phase
-        val text = AccountText.export(phase)?.takeIf { page != phase && (page as? BackupPhase.AccountPreview)?.export != phase }
+        val text = leftExportText(backup.uiState.phase, phase)
         if (text != null) snackbarHostState.showSnackbar(text)
         backup.forgetExport()
     }

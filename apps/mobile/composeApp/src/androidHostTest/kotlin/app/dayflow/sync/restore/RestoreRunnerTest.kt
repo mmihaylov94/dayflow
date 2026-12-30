@@ -42,6 +42,7 @@ import app.dayflow.sync.migration.SyncNotice
 import app.dayflow.sync.migration.migration
 import app.dayflow.sync.migration.task
 import app.dayflow.sync.pull.ACCOUNT
+import app.dayflow.sync.pull.OTHER_ACCOUNT
 import app.dayflow.sync.wire.SyncReply
 import app.dayflow.sync.WireValues
 import app.dayflow.task.TaskId
@@ -55,6 +56,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
@@ -474,6 +476,33 @@ class RestoreRunnerTest {
             restart()
             assertEquals(RunOutcome.COMPLETED, process.run())
             assertRestored()
+        }
+    }
+
+    /** The same for an upload answer that names another account, as for pull and push. A cancellation gets one, too. */
+    @Test
+    fun aCommitAnsweredForAnotherAccountIsNotTaken() {
+        for (isCancelled in listOf(false, true)) databases.restoring {
+            backup()
+            process.edit("UPDATE tasks SET title = 'Before' WHERE id = 'a-planned'")
+            if (isCancelled) {
+                stopAt(RestorePhase.COMMITTING)
+                goOffline()
+                assertEquals(CancelOutcome.REQUESTED, process.restore.cancel())
+                process.run()
+                restart()
+                goOnline()
+                clock.advanceBy(2.hours)
+            }
+            val before = snapshot()
+            uploads.answersFor = OTHER_ACCOUNT
+            if (!isCancelled) startRestore()
+            assertBlockedByAnotherAccount()
+            assertEquals(before, snapshot())
+            assertEquals("committing", phase())
+            assertEquals(emptyList(), notices())
+            assertEquals(RestoreState.Idle, process.restores.state.value)
+            assertTrue(copies.list().orEmpty().isNotEmpty(), "the private copy is kept")
         }
     }
 

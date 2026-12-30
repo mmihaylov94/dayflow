@@ -40,7 +40,9 @@ import app.dayflow.sync.RoomSyncRuntimeStore
 import app.dayflow.sync.RowKey
 import app.dayflow.sync.RunOutcome
 import app.dayflow.sync.ServerRow
+import app.dayflow.sync.SyncBlock
 import app.dayflow.sync.SyncEntity
+import app.dayflow.sync.SyncRuntime
 import app.dayflow.sync.SyncSession
 import app.dayflow.sync.SyncSurroundings
 import app.dayflow.sync.SyncTrigger
@@ -68,6 +70,7 @@ import app.dayflow.testing.TestClock
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -188,6 +191,19 @@ internal class MigrationScene(private val databases: TestDatabases) {
 
     suspend fun binding(): List<String?> =
         database.rawRows("SELECT binding_state, account_id, capture_enabled, upload_mode, upload_id FROM sync_state").single()
+
+    suspend fun runtime() = SyncRuntime.of(database.rawRows("SELECT value FROM app_preferences WHERE `key` = 'sync_runtime'").singleOrNull()?.single())
+
+    /** An answer named another account: nothing is asked any more, whatever triggers it and also after a restart. */
+    suspend fun assertBlockedByAnotherAccount() {
+        assertEquals(RunOutcome.BLOCKED, process.run())
+        assertEquals(SyncBlock.ACCOUNT, SyncBlock.of(runtime().blocked))
+        restart()
+        clock.advanceBy(48.hours)
+        uploads.calls.clear()
+        assertEquals(RunOutcome.BLOCKED, process.run())
+        assertEquals(emptyList(), uploads.calls.toList())
+    }
 
     /** Nothing of the migration is left but the planner. */
     suspend fun assertReleased() {

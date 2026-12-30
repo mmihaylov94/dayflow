@@ -282,16 +282,16 @@ private fun AccountPreviewPage(phase: BackupPhase.AccountPreview, timeZone: Time
 /** The last question before the account is replaced, with the way to keep what would go. */
 @Composable
 private fun AccountRestoreDialog(phase: BackupPhase.AccountPreview, isExportRunning: Boolean, actions: BackupScreenActions) {
-    val isExporting = phase.export == BackupPhase.Exporting
-    // One that was started before this preview may still run, and the next has to wait for it.
+    // One that was started before this preview may still run. The next one and the restore wait for it.
     val export = if (isExportRunning) BackupPhase.Exporting else phase.export
+    val isExporting = export == BackupPhase.Exporting
     ScrollingDialog(
         title = RestoreText.CONFIRM_TITLE,
         onDismissRequest = actions.onDismissConfirmation,
         buttons = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val button = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                OutlinedButton(actions.onExport, button.testTag(RestoreTestTags.EXPORT), enabled = export != BackupPhase.Exporting) { Text(BackupText.EXPORT_ACTION, textAlign = TextAlign.Center) }
+                OutlinedButton(actions.onExport, button.testTag(RestoreTestTags.EXPORT), enabled = !isExporting) { Text(BackupText.EXPORT_ACTION, textAlign = TextAlign.Center) }
                 Button(actions.onConfirmAccountRestore, button.testTag(RestoreTestTags.CONFIRM), enabled = !isExporting) { Text(RestoreText.RESTORE, textAlign = TextAlign.Center) }
                 TextButton(actions.onDismissConfirmation, button) { Text(BackupText.CANCEL, textAlign = TextAlign.Center) }
             }

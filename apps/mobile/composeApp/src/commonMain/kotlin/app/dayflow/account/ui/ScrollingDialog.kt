@@ -33,7 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
- * A question of the account pages that looks like Material's AlertDialog, but whose title, [text] and [buttons] scroll as one,
+ * A question about the account that looks like Material's AlertDialog, but whose title, [text] and [buttons] scroll as one,
  * as in the Log out window. AlertDialog holds its title and buttons in place, which leaves the text hardly a line in a short
  * window with large text. It starts at the title.
  */
@@ -65,7 +65,11 @@ internal fun ScrollingDialog(
                 }
             }
             Spacer(Modifier.height(24.dp))
-            FlowRow(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) { buttons() }
+            FlowRow(
+                Modifier.align(Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { buttons() }
         }
     }
 }

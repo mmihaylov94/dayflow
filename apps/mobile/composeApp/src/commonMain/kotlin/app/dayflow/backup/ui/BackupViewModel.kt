@@ -281,13 +281,15 @@ class BackupViewModel(
     private fun end(export: ExportJob, phase: BackupPhase) {
         if (!runningExports.remove(export)) return
         // An earlier one that was left on the Backup page may still run.
-        if (runningExports.isEmpty()) exportRun = ExportRun(phase)
-        if (shownExport == export) {
-            shownExport = null
-            val preview = uiState.phase as? BackupPhase.AccountPreview
-            if (preview != null) uiState = uiState.copy(phase = preview.copy(export = phase))
-            else if (uiState.phase == BackupPhase.Exporting) uiState = uiState.copy(phase = phase)
-        }
+        val isLast = runningExports.isEmpty()
+        if (isLast) exportRun = ExportRun(phase)
+        val isShown = shownExport == export
+        if (isShown) shownExport = null
+        val preview = uiState.phase as? BackupPhase.AccountPreview
+        // The question has waited for any export, so it also says how an earlier one ended.
+        if (preview != null) {
+            if (isShown || isLast && preview.isConfirming) uiState = uiState.copy(phase = preview.copy(export = phase))
+        } else if (isShown && uiState.phase == BackupPhase.Exporting) uiState = uiState.copy(phase = phase)
         export.jobs.forEach { it.cancel() }
     }
 
@@ -358,7 +360,8 @@ class BackupViewModel(
     fun confirmAccountRestore() {
         val restore = accountRestore ?: return
         val preview = uiState.phase as? BackupPhase.AccountPreview ?: return
-        if (!preview.isConfirming || preview.export == BackupPhase.Exporting) return
+        // Also an export that was started earlier still reads this data, and the user may be waiting for it to be saved.
+        if (!preview.isConfirming || isExportRunning) return
         uiState = uiState.copy(phase = preview.copy(isConfirming = false, isStarting = true, problem = null))
         viewModelScope.launch {
             val outcome = attempt(ConfirmRestoreOutcome.FAILED) { restore.confirm(preview.ready.id) }

@@ -20,9 +20,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.dayflow.account.ui.AccountText
 import app.dayflow.backup.BackupAppVersion
 import app.dayflow.backup.BackupMetadata
 import app.dayflow.backup.BackupSummary
+import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.counts
 import app.dayflow.backup.populatedSnapshot
 import app.dayflow.backup.ui.BackupPhase
@@ -146,14 +148,20 @@ class AccountRestoreAcceptanceTest {
     }
 
     @Test
-    fun anExportThatStillRunsKeepsTheNextOneFromStarting() {
+    fun anExportThatStillRunsHoldsTheNextOneAndTheRestore() {
         isExportRunning = true
         start()
         rule.onNodeWithTag(RestoreTestTags.EXPORT).performScrollTo().assertIsNotEnabled()
         rule.onNode(hasText(BackupText.EXPORTING) and hasAnyAncestor(isDialog())).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag(RestoreTestTags.CONFIRM).assertIsEnabled()
-        rule.runOnIdle { isExportRunning = false }
-        rule.waitForIdle()
+        rule.onNodeWithTag(RestoreTestTags.CONFIRM).assertIsNotEnabled()
+        cancel().assertIsEnabled()
+        val failed = BackupPhase.ExportFailed(ExportFailure.WriteFailed)
+        rule.runOnIdle {
+            isExportRunning = false
+            phase = phase.copy(export = failed)
+        }
+        rule.awaitText(checkNotNull(AccountText.export(failed)))
         rule.onNodeWithTag(RestoreTestTags.EXPORT).performScrollTo().assertIsEnabled()
+        rule.onNodeWithTag(RestoreTestTags.CONFIRM).performScrollTo().assertIsEnabled()
     }
 }

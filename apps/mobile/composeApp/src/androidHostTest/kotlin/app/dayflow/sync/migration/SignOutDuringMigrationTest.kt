@@ -8,6 +8,7 @@ import app.dayflow.account.LeaveOutcome
 import app.dayflow.account.LogoutProblem
 import app.dayflow.account.LogoutState
 import app.dayflow.account.LogoutStep
+import app.dayflow.account.SetupExit
 import app.dayflow.account.StoredCredential
 import app.dayflow.account.StoredSession
 import app.dayflow.account.UnfinishedWork
@@ -18,6 +19,7 @@ import app.dayflow.sync.RunOutcome
 import app.dayflow.sync.SyncTrigger
 import app.dayflow.sync.bootstrap.PlannerGate
 import app.dayflow.sync.pull.ACCOUNT
+import app.dayflow.sync.pull.OTHER_ACCOUNT
 import app.dayflow.sync.wire.SyncReply
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -189,6 +191,17 @@ class SignOutDuringMigrationTest {
         assertEquals("migrating", binding().first())
         process.ui { confirmLogout() }
         awaitSignedOut(size)
+    }
+
+    /** An answer that names another account is none: whether this account has the data stays open. */
+    @Test
+    fun anAnswerForAnotherAccountSettlesNothing() = databases.migration {
+        leaveCommitOpen(hasArrived = true)
+        uploads.after = { null }
+        uploads.answersFor = OTHER_ACCOUNT
+        assertEquals(SetupExit.UNCLEAR, process.background { process.migrations.endSetup() })
+        assertEquals(MigrationStep.COMMIT to false, process.store.find()?.record?.let { it.step to it.committed })
+        assertEquals("migrating", binding().first())
     }
 
     @Test
