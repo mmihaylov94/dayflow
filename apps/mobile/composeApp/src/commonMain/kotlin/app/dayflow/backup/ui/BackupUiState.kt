@@ -107,4 +107,10 @@ data class BackupUiState(
             phase is BackupPhase.Idle || phase is BackupPhase.ExportSaved || phase is BackupPhase.ExportFailed ||
                 phase is BackupPhase.Invalid || phase is BackupPhase.NotNow
             )
+
+    /** The result of a restore is shown, or waits behind the question of a logout. */
+    val isRestoreOver: Boolean get() = phase is BackupPhase.Restored || phase is BackupPhase.RestoreFailed
+
+    /** The account's questions offer the export over such a result too, which stays as it is ([ExportRun] follows the export). */
+    val canExport: Boolean get() = canStart || awaiting == null && isRestoreOver
 }

@@ -87,7 +87,7 @@ internal class BackupExport(
 
 /** The export of [backup], also one that was started and left elsewhere. */
 internal fun exportOf(backup: BackupViewModel) = backup.exportRun.let { run ->
-    BackupExport(run.phase, backup.uiState.canStart && run.phase != BackupPhase.Exporting, run.isSlow, backup::cancelExport, backup::export)
+    BackupExport(run.phase, backup.uiState.canExport && run.phase != BackupPhase.Exporting, run.isSlow, backup::cancelExport, backup::export)
 }
 
 /** How the pages write the time of a deletion, on the device's clock. */

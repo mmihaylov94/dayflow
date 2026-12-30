@@ -255,7 +255,8 @@ All three live in `apps/mobile/composeApp/src/androidHostTest/resources/backup/`
 - Unencrypted (owner decision for this version).
 - Integrity is not authenticity (see above).
 - If the app process dies while the save picker is open, the result is ignored and the empty file the system created
-  may remain; Dayflow never deletes a document the user chose.
+  may remain; Dayflow never deletes a document the user chose. If a restore into the account begins while the picker is
+  open, that file stays empty too, and the app says that the backup couldn't be saved.
 - If a write fails part-way, the chosen file may hold partial content. The export reads the file back and reports a
   failure unless it holds exactly the written bytes.
 - An export whose file would exceed the 20 MiB restore limit is refused before anything is written; the empty file the save picker already created stays where the user chose to save it.

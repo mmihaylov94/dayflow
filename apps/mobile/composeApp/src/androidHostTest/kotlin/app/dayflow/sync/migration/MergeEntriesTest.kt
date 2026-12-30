@@ -188,15 +188,32 @@ class MergeEntriesTest {
 
     /** The account holds no link to a task that is gone, and the device shows such an item as one without a link. */
     @Test
-    fun aLinkToNothingIsNoDifference() = databases.migration {
-        val item = linkToNothing()
-        val mine = rows()
-        val stored = mine + (item to JsonObject(mine.getValue(item) + ("linked_task_id" to JsonNull)))
-        fill(stored)
-        merge()
-        assertEquals(emptyList(), entries())
-        assertEquals(stored, rows())
+    fun aLinkToNothingIsNoDifference() {
+        for (isCheckedOff in listOf(false, true)) databases.migration {
+            val item = linkToNothing()
+            val mine = rows()
+            val stored = mine + (item to JsonObject(mine.getValue(item) + ("linked_task_id" to JsonNull)))
+            fill(stored)
+            merge { if (isCheckedOff) checkOff(item) }
+            assertEquals(emptyList(), entries())
+            if (isCheckedOff) assertTrue(live().getValue(item)["checked_at"] != JsonNull) else assertEquals(stored, rows())
+        }
     }
+
+    /** The task is gone only here, so the account has the link, and the change started from it. */
+    @Test
+    fun aLinkThatOnlyTheAccountCanFollowStaysWhatAChangeStartedFrom() = databases.migration {
+        val item = linkToNothing()
+        fill(rows() + (task("a-gone") to rows().getValue(BACKLOG)))
+        merge { checkOff(item) }
+        assertEquals(emptyList(), entries())
+        assertEquals(JsonNull, live().getValue(item)["linked_task_id"])
+        assertTrue(live().getValue(item)["checked_at"] != JsonNull)
+    }
+
+    /** As the app does it: an item that shows no link gets its own check mark. */
+    private suspend fun MigrationScene.checkOff(item: RowKey) =
+        process.edit("UPDATE list_items SET checked_at = 5000, linked_task_id = NULL WHERE id = '${item.id}'")
 
     /** The same data twice, as after a sign-out during the first upload, is no difference at all. */
     @Test

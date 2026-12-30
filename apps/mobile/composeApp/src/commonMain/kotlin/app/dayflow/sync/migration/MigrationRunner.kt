@@ -267,6 +267,8 @@ internal class MigrationRunner(
             val isMerge = record.mode == MigrationMode.MERGE
             return bootstrapper.commit(session, if (isMerge) BootstrapReason.MIGRATION else BootstrapReason.FIRST, moreWaiting) { replace ->
                 check(store.active()?.record == record) { "The migration changed since the download began" }
+                // The account never had such a link, so a change that started from one meets no other device's change.
+                database.migrationDao().clearSeenLinksToNothing()
                 val answer = merged
                 val added = if (answer != null) entries.around(this, answer, replace) else replace().let { 0 }
                 finish(record)

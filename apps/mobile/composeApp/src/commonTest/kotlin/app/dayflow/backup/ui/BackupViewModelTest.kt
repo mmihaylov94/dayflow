@@ -394,6 +394,65 @@ class BackupViewModelTest {
         assertIs<BackupPhase.Restored>(vm.uiState.phase)
     }
 
+    /** A restore of the account begins by itself while the save screen is open. The file that was made there stays empty. */
+    @Test
+    fun aSaveScreenThatAnswersAfterARestoreBeganSaysThatNothingWasSaved() {
+        for (moment in listOf("running", "finished", "acknowledged", "released")) runTest {
+            val coordinator = RestoreCoordinator(epoch, clock)
+            val vm = vm(EXPORT_LIMIT, coordinator)
+            vm.export()
+            val request = vm.uiState.pickerRequest!!.id
+            vm.onPickerLaunched(request)
+            val id = coordinator.begin()!!
+            runCurrent()
+            if (moment == "released") coordinator.release(id)
+            if (moment == "finished" || moment == "acknowledged") coordinator.finish(id, RestoreOutcome.AccountRestored(summary = null))
+            runCurrent()
+            if (moment == "acknowledged") vm.done()
+            runCurrent()
+            val before = vm.uiState.phase
+            vm.onFileResult(BackupFileResult.ExportTarget(++resultId, BackupFileHandle("content://out"), request))
+            runCurrent()
+            assertEquals(emptyList(), actions.calls)
+            assertEquals(failed(ExportFailure.WriteFailed), vm.exportRun.phase, moment)
+            assertEquals(if (before == BackupPhase.Idle) failed(ExportFailure.WriteFailed) else before, vm.uiState.phase, moment)
+
+            vm.forgetExport()
+            vm.onFileResult(BackupFileResult.ExportTarget(++resultId, BackupFileHandle("content://out"), request))
+            assertEquals(ExportRun(), vm.exportRun, "it is said once")
+        }
+    }
+
+    /** The save screen was closed without a file, or its answer comes after a logout: there is nothing to say. */
+    @Test
+    fun aSaveScreenThatWasOpenWhenARestoreBeganCanHaveNothingToSay() {
+        for (isLoggedOut in listOf(false, true)) runTest {
+            val epochs = DataEpochCounter()
+            val coordinator = RestoreCoordinator(epochs.value, clock)
+            val vm = vm(EXPORT_LIMIT, coordinator)
+            vm.export()
+            val request = vm.uiState.pickerRequest!!.id
+            vm.onPickerLaunched(request)
+            val id = coordinator.begin()!!
+            runCurrent()
+            epochs.advance()
+            runCurrent()
+            coordinator.finish(id, RestoreOutcome.AccountRestored(summary = null))
+            runCurrent()
+            if (isLoggedOut) {
+                coordinator.forgetResult()
+                epochs.advance()
+                runCurrent()
+            }
+            val handle = if (isLoggedOut) BackupFileHandle("content://out") else null
+            val before = vm.uiState
+            vm.onFileResult(BackupFileResult.ExportTarget(++resultId, handle, request))
+            runCurrent()
+            assertEquals(before to ExportRun(), vm.uiState to vm.exportRun)
+            assertEquals(emptyList(), actions.calls)
+        }
+    }
+
     /** The answer of a save screen belongs to the request that opened it. */
     @Test
     fun aSaveScreenThatAnswersLateIsNotTheNextOne() = runTest {

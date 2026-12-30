@@ -54,12 +54,13 @@ interface MigrationDao {
     )
     suspend fun clearLinksToNothing(): Int
 
-    /** As [clearLinksToNothing], for what the changes that wait have started from. */
+    /** As [clearLinksToNothing], for what the changes that wait have started from. A task of the downloaded account is there too. */
     @Query(
         """
         UPDATE sync_outbox SET from_value = NULL
         WHERE entity = 'list_item' AND column_name = 'linked_task_id' AND from_value NOT IN (SELECT id FROM tasks)
             AND from_value NOT IN (SELECT entity_id FROM sync_outbox WHERE entity = 'task' AND kind = 'delete')
+            AND from_value NOT IN (SELECT id FROM sync_stage_rows WHERE entity = 'task' AND deleted = 0)
         """,
     )
     suspend fun clearSeenLinksToNothing(): Int

@@ -103,7 +103,10 @@ class BackupViewModel(
     private var lastRequestId = 0L
     private val handledResults = mutableSetOf<Long>()
 
-    /** The running export or validation; dropped (its result ignored) when the screen is left or reset. */
+    /** The export request whose save screen was open when a restore began. Whoever still chooses a file there gets no backup. */
+    private var lostRequest: Long? = null
+
+    /** The running validation; dropped (its result ignored) when the screen is left or reset. An export is never one ([ExportJob]). */
     private var workJob: Job? = null
 
     /** The confirmed backup, kept for "Try again" while this ViewModel lives. */
@@ -129,6 +132,7 @@ class BackupViewModel(
         if (!hasChanged || isSameUser) return
         cancelExport()
         forgetExport()
+        lostRequest = null
         reset()
     }
 
@@ -137,6 +141,9 @@ class BackupViewModel(
 
     /** Mirrors the coordinator: Restoring and Finished replace the page's own phase; Idle ends a shown result. */
     private fun show(state: RestoreState) {
+        // Also an export over this very result goes on.
+        if (state is RestoreState.Finished && uiState.phase.resultOf == state.id) return
+        if (state != RestoreState.Idle && uiState.awaiting == BackupPickerKind.Export) lostRequest = lastRequestId
         uiState = when (state) {
             is RestoreState.Restoring -> uiState.copy(phase = BackupPhase.Restoring, pickerRequest = null, awaiting = null)
             is RestoreState.Finished -> uiState.copy(
@@ -168,6 +175,14 @@ class BackupViewModel(
         }
     }
 
+    /** Of the restore whose result this is; null for anything else. */
+    private val BackupPhase.resultOf: Long?
+        get() = when (this) {
+            is BackupPhase.Restored -> restoreId
+            is BackupPhase.RestoreFailed -> restoreId
+            else -> null
+        }
+
     /** "Export backup" and the export failure's "Try again": opens the save picker with today's suggested name. */
     fun export() = requestPicker(BackupPickerKind.Export)
 
@@ -176,7 +191,10 @@ class BackupViewModel(
 
     private fun requestPicker(kind: BackupPickerKind) {
         val isFirst = kind == BackupPickerKind.Export && uiState.awaiting == null && uiState.phase is BackupPhase.AccountPreview && runningExports.isEmpty()
-        if (!uiState.canStart && !isFirst || coordinator.state.value != RestoreState.Idle) return
+        // Over the result of a restore only the export of a logout can start; the result itself is still to be read.
+        val isOverResult = kind == BackupPickerKind.Export && uiState.canExport && uiState.isRestoreOver && exportRun.phase != BackupPhase.Exporting
+        if (!isOverResult && (!uiState.canStart && !isFirst || coordinator.state.value != RestoreState.Idle)) return
+        lostRequest = null
         val name = backupFileName(clock.todayIn(timeZone()))
         uiState = uiState.copy(pickerRequest = BackupPickerRequest(++lastRequestId, kind, name), awaiting = kind)
     }
@@ -188,7 +206,8 @@ class BackupViewModel(
 
     /**
      * A picker result, handled once per id. Only the awaited kind is used; anything else (a repeat, the other kind, or
-     * a result with nothing pending, for example after process death) is ignored.
+     * a result with nothing pending, for example after process death) is ignored. Only a file for an export that a restore
+     * has overtaken gets the ordinary failure, because it stays empty.
      */
     fun onFileResult(result: BackupFileResult) {
         if (!handledResults.add(result.id)) return
@@ -196,7 +215,10 @@ class BackupViewModel(
             is BackupFileResult.ExportTarget -> BackupPickerKind.Export
             is BackupFileResult.ImportSource -> BackupPickerKind.Import
         }
-        if (uiState.awaiting != kind) return
+        if (uiState.awaiting != kind) {
+            if (result is BackupFileResult.ExportTarget) onLostTarget(result)
+            return
+        }
         // The picker of a request that was given up answers late. Only the last request can be awaited.
         if (result is BackupFileResult.ExportTarget && result.requestId != null && result.requestId != lastRequestId) return
         val handle = when (result) {
@@ -205,7 +227,7 @@ class BackupViewModel(
         }
         uiState = uiState.copy(awaiting = null, pickerRequest = null)
         if (handle == null) {
-            if (uiState.phase !is BackupPhase.AccountPreview) uiState = uiState.copy(phase = BackupPhase.Idle)
+            if (uiState.phase !is BackupPhase.AccountPreview && !uiState.isRestoreOver) uiState = uiState.copy(phase = BackupPhase.Idle)
             forgetExport()
             return
         }
@@ -215,14 +237,25 @@ class BackupViewModel(
         }
     }
 
+    private fun onLostTarget(result: BackupFileResult.ExportTarget) {
+        val lost = lostRequest ?: return
+        if (result.requestId != null && result.requestId != lost) return
+        lostRequest = null
+        if (result.handle == null) return
+        val failed = BackupPhase.ExportFailed(ExportFailure.WriteFailed)
+        if (runningExports.isEmpty()) exportRun = ExportRun(failed)
+        if (uiState.phase == BackupPhase.Idle) uiState = uiState.copy(phase = failed)
+    }
+
     private fun runExport(handle: BackupFileHandle) {
         val export = ExportJob()
         val preview = uiState.phase as? BackupPhase.AccountPreview
-        uiState = uiState.copy(phase = preview?.copy(export = BackupPhase.Exporting) ?: BackupPhase.Exporting)
+        if (!uiState.isRestoreOver) uiState = uiState.copy(phase = preview?.copy(export = BackupPhase.Exporting) ?: BackupPhase.Exporting)
         exportRun = ExportRun(BackupPhase.Exporting)
         runningExports += export
         shownExport = export
         workJob?.cancel()
+        workJob = null
         val work = viewModelScope.launch {
             val phase = when (val outcome = actions.export(handle)) {
                 is ExportOutcome.Exported -> BackupPhase.ExportSaved(outcome.summary.counts)
@@ -230,7 +263,6 @@ class BackupViewModel(
             }
             end(export, phase)
         }
-        workJob = work
         val watch = viewModelScope.launch {
             delay(EXPORT_PATIENCE)
             exportRun = exportRun.copy(isSlow = true)
@@ -460,7 +492,7 @@ class BackupViewModel(
             return
         }
         // An export is not cancelled mid-write (that could leave a partial file); only its result is dropped.
-        if (uiState.phase != BackupPhase.Exporting) workJob?.cancel()
+        workJob?.cancel()
         workJob = null
         shownExport = null
         confirmed = null

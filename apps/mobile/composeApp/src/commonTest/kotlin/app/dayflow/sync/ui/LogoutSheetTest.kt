@@ -21,11 +21,14 @@ import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.ExportOutcome
 import app.dayflow.backup.OpenSavePickers
 import app.dayflow.backup.RestoreCoordinator
+import app.dayflow.backup.RestoreOutcome
+import app.dayflow.backup.RestoreState
 import app.dayflow.backup.ui.BackupPhase
 import app.dayflow.backup.ui.BackupViewModel
 import app.dayflow.backup.ui.EXPORT_LIMIT
 import app.dayflow.backup.ui.EXPORT_PATIENCE
 import app.dayflow.backup.ui.FakeBackupActions
+import app.dayflow.mustShowRestore
 import app.dayflow.sync.SyncOverview
 import app.dayflow.sync.SyncStatus
 import app.dayflow.sync.bootstrap.PlannerGate
@@ -345,6 +348,68 @@ class LogoutSheetTest {
         gate.complete(Unit)
         test.runCurrent()
         assertTrue(backup.exportRun.phase is BackupPhase.ExportSaved)
+    }
+
+    /** The result of the restore waits behind the question, whatever becomes of the export, and is shown once. */
+    @Test
+    fun afterAFinishedRestoreTheQuestionStillExports() {
+        val saved = ExportOutcome.Exported(FakeBackupActions.summary, bytes = 100)
+        val ways = listOf<Pair<ExportOutcome?, String>>(
+            saved to "saved", ExportOutcome.Failed(ExportFailure.WriteFailed) to "failed", null to "cancelled", saved to "no file", saved to "left",
+        )
+        for ((outcome, way) in ways) accountTest { test ->
+            val gate = CompletableDeferred<Unit>()
+            val (backup, actions) = exporting(test, gate)
+            val coordinator = actions.coordinator
+            val id = assertNotNull(coordinator.begin())
+            test.runCurrent()
+            assertFalse(question(backup).actions.single { it.label == "Export backup" }.isEnabled, "not while it replaces the data")
+            coordinator.finish(id, RestoreOutcome.AccountRestored(FakeBackupActions.summary))
+            test.runCurrent()
+            assertTrue(question(backup).actions.single { it.label == "Export backup" }.isEnabled, way)
+
+            if (way == "no file") {
+                val request = openSaveScreen(backup)
+                backup.onShown()
+                act { backup.onFileResult(BackupFileResult.ExportTarget(request, null, request)) }
+                assertEquals(BackupPhase.Idle, question(backup).export)
+            } else {
+                export(backup, "content://file")
+                assertEquals(BackupPhase.Exporting, question(backup).export)
+                when (way) {
+                    "cancelled" -> act { question(backup).actions.tap("Cancel export") }
+                    "left" -> {
+                        test.advanceTimeBy(EXPORT_PATIENCE)
+                        test.runCurrent()
+                    }
+                    else -> {
+                        actions.exportOutcome = assertNotNull(outcome)
+                        gate.complete(Unit)
+                        test.runCurrent()
+                    }
+                }
+            }
+            if (way != "left") assertTrue(question(backup).actions.all { it.isEnabled }, "$way: and again")
+            assertNothingRemoved()
+
+            act { question(backup).actions.tap("Cancel") }
+            assertTrue(mustShowRestore(coordinator.state.value, state.logout))
+            // As the app does when the question closes and the Backup page opens.
+            backup.reset()
+            if (way != "left") backup.forgetExport()
+            backup.onShown()
+            assertEquals(id, (backup.uiState.phase as? BackupPhase.Restored)?.restoreId, way)
+            backup.done()
+            backup.reset()
+            test.runCurrent()
+            backup.onShown()
+            assertEquals(BackupPhase.Idle to RestoreState.Idle, backup.uiState.phase to coordinator.state.value, way)
+            if (way == "left") {
+                gate.complete(Unit)
+                test.runCurrent()
+                assertTrue(backup.exportRun.phase is BackupPhase.ExportSaved, "leaving the result does not end the export")
+            }
+        }
     }
 
     /** Started on the Backup page, and by now nothing waits any more. */

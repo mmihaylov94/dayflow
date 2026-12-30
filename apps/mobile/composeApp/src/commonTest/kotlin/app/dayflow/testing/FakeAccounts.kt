@@ -167,6 +167,9 @@ class FakeAccountSync(var needsData: Boolean = false) : AccountSync {
     val calls = mutableListOf<String>()
     var waiting = WaitingChanges()
     var failsToLeave = false
+
+    /** A commit was sent since the last look, and nobody has answered it. */
+    var isUnclear = false
     var failsToSettle = false
 
     /** What a run says of itself: false when it ended without a result and without a reason. */
@@ -197,6 +200,7 @@ class FakeAccountSync(var needsData: Boolean = false) : AccountSync {
         calls += "leave"
         if (failsToLeave) throw IllegalStateException("storage")
         if (!mayLeave()) return LeaveOutcome.BOUND
+        if (isUnclear && !isAgreed) return LeaveOutcome.UNCLEAR
         forget()
         return LeaveOutcome.LEFT
     }
