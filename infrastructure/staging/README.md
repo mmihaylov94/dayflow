@@ -2,7 +2,8 @@
 
 One Dayflow backend and one PostgreSQL 18 container on an existing Linux host that also runs other
 applications. Nothing here is deployed yet: this directory is prepared and checked without a host.
-Restores and every failure procedure are in [RECOVERY.md](RECOVERY.md).
+Restores and every failure procedure are in [RECOVERY.md](RECOVERY.md). The owner's steps, with every
+command in order, are in the [staging runbook](../../docs/STAGING_RUNBOOK.md).
 
 - Check it with `pnpm run infra:staging:validate`. It needs neither Docker nor AWS nor a secret.
 - No live value belongs in this directory; the repository is public. Secrets are only in Parameter
@@ -57,7 +58,8 @@ Decide these from the audit of the existing host, before anything is changed the
 
 ## First installation
 
-Every step needs the owner's approval at the time. Nothing below has been run.
+Every step needs the owner's approval at the time. Nothing below has been run. This is the outline; the
+[staging runbook](../../docs/STAGING_RUNBOOK.md) has the exact commands and the way back for each step.
 
 1. Create the protected GitHub environment, then deploy `aws/foundation.yaml`, confirm the alert
    mail, and create the backup user's access key by hand.
@@ -68,7 +70,8 @@ Every step needs the owner's approval at the time. Nothing below has been run.
    missing. Installing or restarting Docker may interrupt other applications: agree on a time.
 4. Copy this directory to `/opt/dayflow/staging` (owned by root) and `host.env.example` to
    `/etc/dayflow/host.env` (mode 0600), and replace every placeholder.
-5. Build the PostgreSQL image (below) and push the first backend image.
+5. Build the PostgreSQL image (below) and push the first backend image. *Deploy staging* does the second:
+   on a host without a release its last step fails, and the image is in the registry.
 6. `bash /opt/dayflow/staging/bin/deploy.sh <image@digest> <revision> --first-install`. It creates
    the database and the backup repository, migrates, starts the backend and makes a full backup.
 7. Copy `systemd/*` to `/etc/systemd/system`, then enable `dayflow-staging.service` and every timer.

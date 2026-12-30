@@ -31,14 +31,14 @@ dayflow/
 │   └── contracts/           OpenAPI 3.1 contract (health, authentication, problem details, request ID header) and shared JSON examples (V3-02, V3-03); planner conformance fixtures (V3-06)
 ├── tools/
 │   ├── boundaries/          boundary check between applications (V3-02)
-│   └── infra/               static checks of the local stack definition (V3-03)
+│   └── infra/               static checks of the local stack (V3-03) and of private staging (V3-18)
 ├── infrastructure/
 │   ├── local/               optional Docker Compose stack: PostgreSQL 18 and Mailpit, used by CI (V3-03)
-│   └── staging/             private staging definitions (V3-18, planned)
+│   └── staging/             private staging: images, Compose files, scripts, CloudFormation (V3-18; not deployed)
 ├── docs/                    authoritative product-wide documentation
 ├── .github/
-│   ├── workflows/           android-ci.yml, backend-ci.yml (V3-02)
-│   └── ci/                  change detection, gate and workflow-lint scripts with their tests (V3-02)
+│   ├── workflows/           android-ci.yml, backend-ci.yml (V3-02), deploy-staging.yml (V3-18)
+│   └── ci/                  change detection, gate and workflow-lint scripts with their tests (V3-02), staging rehearsals (V3-18)
 ├── package.json             private workspace root, no application logic (V3-02)
 ├── pnpm-workspace.yaml      apps/backend and packages/* (V3-02)
 ├── pnpm-lock.yaml           committed lockfile (V3-02)
@@ -47,7 +47,7 @@ dayflow/
 └── AGENTS.md, CLAUDE.md, README.md
 ```
 
-`infrastructure/staging` remains planned.
+`infrastructure/staging` is prepared and rehearsed in CI, and nothing of it is deployed.
 
 | Path | Status in v3 |
 | --- | --- |
@@ -55,11 +55,11 @@ dayflow/
 | `apps/backend` | Exists (V3-03): the NestJS 12 backend foundation, with its `AGENTS.md` (and a `CLAUDE.md` pointer). A pnpm workspace member. |
 | `packages/contracts` | Exists (V3-02, extended by V3-03): the OpenAPI contract with the health and authentication endpoints, problem details and the request ID header, its examples and their validator ([section 5](#5-api-contract)). |
 | `tools/boundaries` | Exists (V3-02). Workspace tooling for the boundary check; it is neither an application nor a package. |
-| `.github/ci` | Exists (V3-02). CI helper scripts and their tests ([section 7](#7-continuous-integration)). |
+| `.github/ci` | Exists (V3-02). CI helper scripts and their tests ([section 7](#7-continuous-integration)). V3-18 adds the staging rehearsals and the script of the deploy workflow. |
 | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.node-version` | Exist (V3-02). The private workspace root and the Node pin. |
-| `tools/infra` | Exists (V3-03). The checker for `infrastructure/local/compose.yaml` and its tests; workspace tooling like `tools/boundaries`. |
+| `tools/infra` | Exists (V3-03). The checkers for `infrastructure/local/compose.yaml` and, since V3-18, `infrastructure/staging`, with their tests; workspace tooling like `tools/boundaries`. |
 | `infrastructure/local` | Exists (V3-03). An optional Compose stack (PostgreSQL 18 and Mailpit) and its README. CI's Local stack smoke runs it, and a machine with Docker can use it for isolated development; the primary local database is an external PostgreSQL 18 server ([ARCHITECTURE](ARCHITECTURE.md#local-development)). Never deployed. |
-| `infrastructure/staging` | Created by V3-18 for private staging (D-202). A production directory waits for the Play Store release. |
+| `infrastructure/staging` | Exists (V3-18), for private staging (D-202); not deployed. Its [README](../infrastructure/staging/README.md) describes the design. A production directory waits for the Play Store release. |
 | `apps/web` | Planned for v5. Not created in v3. |
 | `apps/mcp` | Planned for v4. Not created in v3. |
 | `packages/api-client` | Not in v3 (below). |
@@ -123,7 +123,7 @@ Proposal P-56, approved by the owner on 2026-12-17 without modifications. V3-02 
 
 Proposal P-88, approved by the owner on 2026-12-17 without modifications and delivered by V3-02, with the clarifications marked below. The [CI guide](CI.md) describes the workflows in operation; this section holds the design.
 
-GitHub leaves a required check **Pending** when its workflow is skipped by a path filter, which blocks merging ([Troubleshooting required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)). Both workflows therefore always run and end in a gate job that always reports:
+GitHub leaves a required check **Pending** when its workflow is skipped by a path filter, which blocks merging ([Troubleshooting required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)). Both CI workflows therefore always run and end in a gate job that always reports (the manual [deploy workflow](CI.md#the-deploy-workflow) is not a check and follows none of this):
 
 1. **Triggers (both workflows).** `pull_request` to `main` (opened, synchronize, reopened; drafts included), `push` to `main` and `workflow_dispatch`. There is no workflow-level `paths` filter and no `merge_group`.
 2. **Change detection.** A `changes` job computes the pull request's changed files as `git diff --name-only -z --no-renames <merge-base of base and head> <head>` and passes them to the classifier `.github/ci/changes.sh`, which holds the path maps and prints exactly `true` or `false` as the job output `selected`. Pushes and manual runs select every job. An empty diff selects every job. Detection fails closed: any git, event or output failure fails the `changes` job and therefore the gate.
@@ -154,15 +154,17 @@ Prefixes match whole path segments (`apps/mobile/` matches `apps/mobile/x`, neve
 | `backend-app` | Backend lint, build and tests | Backend CI | When selected (V3-03) |
 | `backend-integration` | Backend integration tests | Backend CI | When selected (V3-03; Testcontainers, so Docker on the runner) |
 | `local-stack` | Local stack smoke | Backend CI | When selected (V3-03; Compose, so Docker on the runner) |
+| `staging-stack` | Staging stack rehearsal | Backend CI | When selected (V3-18; Docker on the runner) |
+| `staging-recovery` | Staging recovery rehearsal | Backend CI | When selected (V3-18; Docker on the runner) |
 | `gate` | **Backend checks** | Backend CI | Always; runs the quick CI script self-test, then `gate.sh` |
 
 Naming note: the CI job `backend-lint` (**Backend workflow lint**, actionlint) is not the Kordrun command `backend-lint` (ESLint over `apps/backend`).
 
 - **Shared contracts.** `packages/contracts` is in both maps, so a contract change runs the backend jobs and the whole Android build with every host test (AC-MR7). Android host tests read the authentication examples since V3-14. `.gitattributes` is in the Android map because the backup fixtures depend on its `-text` rule.
-- **Backend jobs.** V3-02 delivered `workspace` (frozen-lockfile install and the boundary check) and `contracts` (`pnpm --dir packages/contracts run check`). V3-03 added `backend-app` (backend lint, typecheck, build, and the unit and contract tests, which need no database), `backend-integration` (`test:integration:container`: the shared integration suite plus the production-layout tests on a Testcontainers PostgreSQL 18.7, using the runner's Docker; locally the same suite runs with `test:integration:external` against the owner's `dayflow_test` database, with no Docker) and `local-stack` (`infra:validate --require-docker`, then `.github/ci/local-stack-smoke.sh`, which takes its database URL from `check-local.ts --compose-database-url` and runs Compose, migrations, both probes and Mailpit). All use `pnpm/action-setup` (reads `packageManager`) and `actions/setup-node` with `.node-version`, none caches dependencies and none uses secrets. The gate's `needs` and `--conditional` list include every job. The [CI guide](CI.md) describes each job and the smoke script's limits.
+- **Backend jobs.** V3-02 delivered `workspace` (frozen-lockfile install and the boundary check) and `contracts` (`pnpm --dir packages/contracts run check`). V3-03 added `backend-app` (backend lint, typecheck, build, and the unit and contract tests, which need no database), `backend-integration` (`test:integration:container`: the shared integration suite plus the production-layout tests on a Testcontainers PostgreSQL 18.7, using the runner's Docker; locally the same suite runs with `test:integration:external` against the owner's `dayflow_test` database, with no Docker) and `local-stack` (`infra:validate --require-docker`, then `.github/ci/local-stack-smoke.sh`, which takes its database URL from `check-local.ts --compose-database-url` and runs Compose, migrations, both probes and Mailpit). V3-18 added `staging-stack` and `staging-recovery`, which run the scripts of `infrastructure/staging` with local substitutes for AWS, S3 and mail. All use `pnpm/action-setup` (reads `packageManager`) and `actions/setup-node` with `.node-version`, none caches dependencies and none uses secrets. The gate's `needs` and `--conditional` list include every job. The [CI guide](CI.md) describes each job and the smoke script's limits.
 - **Android job.** Its build steps are unchanged (Java 21, the Gradle wrapper build, the Room schema check, reports); V3-02 adds a `mobile-boundary.sh` step. It uses no Node or pnpm (AC-MR1).
-- **Lint jobs.** Each workflow has a conditional workflow-lint job. It downloads actionlint 1.7.12, verifies its SHA-256 and lints the workflow's own file (with shellcheck and pyflakes off, so results do not depend on runner-image tools), then runs `.github/ci/tests/run.sh`: simulated cases covering the selection maps, the guard, the gate matrix, structural checks of both workflows and the boundary cases. The gate job also runs the quick self-test (`run.sh --quick`) before `gate.sh`, so a broken gate script fails its own check.
-- **Checkouts.** The `changes`, lint and gate jobs check out `github.sha` (the merge ref for pull requests) so the scripts match the workflow files that run. Build jobs (`android`, `workspace`, `contracts`, `backend-app`, `backend-integration`, `local-stack`) check out the pull request head SHA, or `github.sha` for pushes and manual runs, so results correspond to the proposed commit.
+- **Lint jobs.** Each workflow has a conditional workflow-lint job. It downloads actionlint 1.7.12, verifies its SHA-256 and lints the workflow's own file (with shellcheck and pyflakes off, so results do not depend on runner-image tools), then runs `.github/ci/tests/run.sh`: simulated cases covering the selection maps, the guard, the gate matrix, structural checks of the workflows and the boundary cases. Backend workflow lint also lints `deploy-staging.yml` and tests its script. The gate job also runs the quick self-test (`run.sh --quick`) before `gate.sh`, so a broken gate script fails its own check.
+- **Checkouts.** The `changes`, lint and gate jobs check out `github.sha` (the merge ref for pull requests) so the scripts match the workflow files that run. Build jobs (`android`, `workspace`, `contracts`, `backend-app`, `backend-integration`, `local-stack`, `staging-stack`, `staging-recovery`) check out the pull request head SHA, or `github.sha` for pushes and manual runs, so results correspond to the proposed commit.
 - **Concurrency.** The group is `${{ github.workflow }}-pr-<number>` for pull requests, so a new commit cancels the same workflow's older run, and a unique `run_id` group for pushes and manual runs, which are never cancelled. The two workflows never cancel each other (AC-MR11). The previous group, `dayflow-ci-pr-<number>`, did not include the workflow name.
 - **Ruleset.** V3-02 added Backend checks to `ci.required_checks` in `kordrun.config.json` and changed no GitHub setting. The owner has since completed and verified the Protect main ruleset (2026-12-17): **Android checks** and **Backend checks** are both required (an owner action, reported in the V3-03 request; the repository tasks change no GitHub setting). Open pull requests need no rebase: the workflow files and scripts come from the merge ref. **Backend checks** appears on an open pull request after its next run (a new commit, or close and reopen); a pull request with merge conflicts gets no run until they are resolved (AC-MR11).
 - **Evidence for AC-MR10.** The fixture evidence is simulated (the local simulated cases). Live evidence that a documentation-only pull request gets an **Android checks** success without a build needs a pull request that changes nothing under `.github/`, because any such change selects every job. It is planned for the first documentation-only pull request that qualifies and is not recorded yet.
@@ -173,7 +175,7 @@ Naming note: the CI job `backend-lint` (**Backend workflow lint**, actionlint) i
 
 ## 8. Deployment
 
-The backend's [staging and production requirements](ARCHITECTURE.md#staging-and-production-requirements) are specified in ARCHITECTURE. [V3-18](V3_TASKS.md#v3-18--private-staging-infrastructure) prepares private staging in `infrastructure/staging`, and the release stage deploys it by hand after the owner's go-ahead (D-202, D-203). Public production is deferred to the Play Store release. `infrastructure/local` is an optional development and CI stack and is never deployed. The mobile app has no deployment pipeline in v3 ([section 6](#6-versioning-and-releases)).
+The backend's [staging and production requirements](ARCHITECTURE.md#staging-and-production-requirements) are specified in ARCHITECTURE. [V3-18](V3_TASKS.md#v3-18--private-staging-infrastructure) prepares private staging in `infrastructure/staging`, and the release stage deploys it by hand after the owner's go-ahead (D-202, D-203), following the [staging runbook](STAGING_RUNBOOK.md). Later releases start with the manual workflow [Deploy staging](CI.md#the-deploy-workflow) or the scripts on the host. Public production is deferred to the Play Store release. `infrastructure/local` is an optional development and CI stack and is never deployed. The mobile app has no deployment pipeline in v3 ([section 6](#6-versioning-and-releases)).
 
 ## 9. Kordrun
 
@@ -188,7 +190,7 @@ Proposal P-89, approved by the owner on 2026-12-17 without modifications; the V3
 | V3-02 (delivered) | Exclusive group `pnpm` shared by `pnpm-install`, `contracts-lint` and `boundaries-check`. Commands `pnpm-install` (`pnpm install --frozen-lockfile`), `contracts-lint` (`pnpm run check` in `packages/contracts`), `boundaries-check` (`pnpm run boundaries:check`) and `ci-lint` (`node .github/ci/lint.mjs`: actionlint through `go run` at v1.7.12 plus the CI script tests; needs Go and, on Windows, Git Bash). Rules `contracts` = `contracts-lint` + `android-host-tests`, `workspace` and `ci-workflows`. `ci.required_checks` = Android checks and Backend checks. `docs` entries for V3_SPEC, V3_TASKS, MONOREPO, SYNC_PROTOCOL and AUTHENTICATION; ROADMAP entry reworded beyond milestone v1.1. Mobile guidance moved to `apps/mobile/AGENTS.md` (with a `CLAUDE.md` pointer); the root `AGENTS.md` keeps the product-wide rules. |
 | V3-03 (delivered) | Commands `backend-lint` (ESLint), `backend-typecheck`, `backend-test`, `backend-test-integration` (`pnpm run test:integration:external` in `apps/backend`, group `pnpm`; it fails, never skips, away from the owner's network), `backend-build`, `infra-local-validate` (the Docker step is skipped locally). Rules `backend` and `infrastructure` (covers `infrastructure/` and `tools/infra/`); the `workspace` rule mentions `tools/infra`; manual acceptances `local-stack` (the evidence is the CI Local stack smoke job; running the Compose stack locally is optional) and, from F001, `dev-database-after-merge` (after a merge, from `main`, migrate the `dayflow` development database and probe the backend; procedure in `apps/backend/AGENTS.md`). `docs` entries and `apps/backend/AGENTS.md` with a `CLAUDE.md` pointer. |
 | V3-10 (delivered) | `android-assemble-debug` builds `assembleEverydayDebug` and `assembleDevDebug`; `android-install-everyday-debug` and `android-install-dev-debug` replace `android-install-debug`; `android-manifest-check` runs `checkMergedManifests` alone. The rule `gradle-config` is unchanged, because `android-build` includes the check. |
-| V3-18 | Command `infra-validate`. |
+| V3-18 | Command `infra-validate` (`pnpm run infra:staging:validate`; needs neither Docker nor AWS). `ci-lint` also covers `deploy-staging.yml`. |
 
 Each task's verification commands and device acceptance are listed in [V3_TASKS](V3_TASKS.md): 19 tasks, with V3-15 run as two parts (V3-15a and V3-15b).
 

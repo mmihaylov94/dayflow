@@ -1,0 +1,1308 @@
+# Staging runbook
+
+The steps of the release stage: from the existing server to a connected Dayflow on your own phone.
+You run them yourself, one stage at a time. **Nothing here has been run.** The files are in the
+repository, and CI rehearses them on a simulated host. Every sentence that says what you should see
+is an expectation, not a result.
+
+| Stage | What it does | Ends with |
+| --- | --- | --- |
+| [A](#stage-a-host-preflight) | Looks at the server. Changes nothing | A decision: suitable or not |
+| [B](#stage-b-private-staging-provisioning) | Prepares AWS, storage, secrets, HTTPS, the host | Everything in place, nothing running |
+| [C](#stage-c-deployment-and-verification) | Starts Dayflow and checks it | A staging you can sign in to |
+| [D](#stage-d-recovery-and-end-to-end-checks) | Proves recovery and synchronization with invented data | The evidence for activation |
+| [E](#stage-e-everyday-activation) | Turns accounts on in the everyday app | One verified APK |
+| [F](#stage-f-phone-upgrade) | Upgrades the app on your phone | Your planner, connected |
+| [G](#stage-g-rollback) | How to go back, at any time | The previous state, data kept |
+
+The design, the parameters and the meaning of each script are in the
+[staging README](../infrastructure/staging/README.md). Restores and alarms are in
+[RECOVERY](../infrastructure/staging/RECOVERY.md). This document does not repeat them.
+
+## How to use it
+
+- **One step, one decision.** Read the step, then decide. Commands never decide for you: a command
+  that shows a plan is separate from the command that carries it out.
+- **Marks.** A step with one of these marks needs your go-ahead at that moment, not earlier:
+  - **[COST]** creates something that AWS bills. Look up the price for your region first.
+  - **[DNS]** changes a public name.
+  - **[HOST]** changes or loads the server that also runs your other applications.
+  - **[ACCESS]** changes who or what may read or do something.
+- **Stop** means: do not improvise, do not continue. Nothing gets better by going on.
+- **Where to type.** `bat` blocks belong in *Windows Command Prompt* on your computer. `bash` blocks
+  belong in the *Linux server*, after `ssh`. They are never mixed.
+- **Placeholders** are in angle brackets. Replace the whole placeholder, brackets included.
+- **Secrets** never go into a command, a chat, a screenshot or this repository. Where one is needed,
+  the step says how to enter it.
+- **Notes.** Keep a private file with the date, what you saw and every value you replaced. Each stage
+  ends with what to record. Do not commit it: the repository is public.
+
+### What CI proves, and what only you can prove
+
+The CI jobs *Staging stack rehearsal* and *Staging recovery rehearsal* run the real scripts and
+images with a fake AWS, a local S3 service, a local mail server and a test certificate. The table
+[What is proven, and where](../infrastructure/staging/README.md#what-is-proven-and-where) has the details.
+
+No simulation can show: the state of your server, AWS permissions, the DNS name, the real
+certificate, delivery by Gmail, Google sign-in, alerts in your mailbox, the deploy workflow against
+AWS, and your phone.
+
+### Your computer
+
+You need Git, the [GitHub CLI](https://cli.github.com/), OpenSSH, the Android SDK, Android Studio's
+Java and [AWS CLI version 2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html).
+Sign in to AWS with your own administrator identity, not with an access key of the root user.
+
+Open a new Command Prompt for each session and fill this in once. `REVISION` is the commit on `main`
+that you release; you find it in [step B1](#b1-choose-the-revision).
+
+```bat
+cd /d "%USERPROFILE%\Programming\Dayflow"
+set "AWS_REGION=<aws-region>"
+set "INSTANCE_ID=<instance-id>"
+set "SSH_HOST=<ssh-user>@<host-address>"
+set "REVISION=<40-hex-commit-id>"
+```
+
+```bat
+aws --version
+aws sts get-caller-identity
+gh auth status
+ssh %SSH_HOST% "uname -a"
+```
+
+- **Expect:** version 2 of the AWS CLI, your own identity, your GitHub account, one line from the
+  server.
+- **Stop** if the AWS identity ends with `:root` or belongs to another account.
+
+## Stage A: Host preflight
+
+Goal: know the server before you change it. Every command here only reads. Some output shows private
+details of your other applications: keep it in your notes.
+
+### A1. System and container runtime
+
+Linux server:
+
+```bash
+cat /etc/os-release
+uname -m
+uptime
+sudo docker version
+sudo docker compose version
+sudo sh -c 'for tool in docker aws flock timeout mountpoint awk comm ss curl; do command -v "$tool" || echo "MISSING $tool"; done'
+getent group docker
+```
+
+- **Expect:** a supported Linux, `x86_64`, Docker Engine, Compose 2.30 or later, no `MISSING` line, and
+  no user or application in the group `docker` that you do not trust like root.
+- **Stop** if `uname -m` is not `x86_64`: the images are built and rehearsed only for x86-64.
+- A missing or old tool is not a stop. You add it in [step B8](#b8-tools-on-the-host).
+
+### A2. Proxy and the other applications
+
+Linux server:
+
+```bash
+sudo ss -ltnp
+sudo docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
+systemctl list-units --type=service --state=running --no-pager
+systemctl list-timers --all --no-pager
+```
+
+Find what listens on port 443. If it is nginx on the host, read its whole configuration:
+
+```bash
+sudo nginx -T
+```
+
+Write down: the proxy and whether it runs on the host or in a container, its configuration files, how
+its certificates are issued and renewed, and every other application with its address.
+
+Then record how the other applications answer today. Repeat this command for each public address.
+
+Windows Command Prompt:
+
+```bat
+curl.exe -sS -I https://<other-application-host>/
+```
+
+- **Expect:** a proxy that you know and can edit. The staging files hold an example for **nginx**.
+- **Stop** if a CDN or a second proxy stands in front: the client address then needs a new decision
+  ([Adaptation points](../infrastructure/staging/README.md#adaptation-points)).
+- **Stop** if the proxy is not nginx: the example must be rewritten and reviewed first.
+
+### A3. Storage and resources
+
+Linux server:
+
+```bash
+nproc
+free -h
+df -hT
+lsblk -f
+sudo docker stats --no-stream
+sudo docker system df
+```
+
+- **Expect:** at least 1.5 GB of memory that nothing else needs. The backend and PostgreSQL may use up
+  to 768 MB each; a restore drill needs up to 768 MB more while it runs. Those are limits, not
+  measurements. Expect free space for the images on the disk that Docker uses.
+- **Stop** if the memory is not there. A larger instance is a decision with a cost and a restart.
+
+### A4. Networks and ports
+
+Linux server:
+
+```bash
+ip -brief address
+ip route
+sudo docker network inspect $(sudo docker network ls -q) --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}'
+sudo ss -ltn 'sport = :3180'
+```
+
+- **Expect:** no use of `172.30.240.0/28`, `172.30.241.0/28` and `172.30.242.0/28`, and nothing on
+  port 3180. If one is taken, choose other values for `host.env` in [step B10](#b10-files-and-settings-on-the-host).
+
+Windows Command Prompt:
+
+```bat
+aws ec2 describe-instances --instance-ids %INSTANCE_ID% --query "Reservations[].Instances[].{Type:InstanceType,Arch:Architecture,Zone:Placement.AvailabilityZone,Role:IamInstanceProfile.Arn,Tokens:MetadataOptions.HttpTokens,Hops:MetadataOptions.HttpPutResponseHopLimit,Groups:SecurityGroups[].GroupId,Address:PublicIpAddress}"
+aws ec2 describe-addresses --filters "Name=instance-id,Values=%INSTANCE_ID%"
+aws ec2 describe-security-groups --group-ids <security-group-id> --query "SecurityGroups[].IpPermissions"
+```
+
+- **Expect:** an Elastic IP address, so the address survives a stop; ports 443 and 80 open; SSH only
+  from addresses that you know. Ports 5432 and 3180 must not be open.
+- Write down `Tokens`, `Hops` and `Role`. You need them to go back in step B7.
+
+### A5. Who uses the metadata service
+
+The server's role will be able to read Dayflow's secrets. Containers must therefore not reach the
+instance metadata service, and [step B7](#b7-close-the-metadata-service-to-containers) closes it. Find
+out first whether something uses the old, token-free form. AWS counts it in the metric
+[`MetadataNoToken`](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-metadata-transition-to-version-2.html).
+
+Windows Command Prompt:
+
+```bat
+aws cloudwatch get-metric-statistics --namespace AWS/EC2 --metric-name MetadataNoToken --dimensions Name=InstanceId,Value=%INSTANCE_ID% --start-time <yyyy-mm-dd-two-weeks-ago>T00:00:00Z --end-time <yyyy-mm-dd-today>T00:00:00Z --period 86400 --statistics Sum
+```
+
+- **Expect:** a sum of 0 on every day. Also ask yourself whether another container uses AWS through the
+  server's role: this metric does not show that.
+- **Stop** if there are calls, or if another container needs the role. Then decide between changing
+  that application and the firewall rule in the
+  [README](../infrastructure/staging/README.md#adaptation-points).
+
+### A6. A way back for the server itself
+
+Dayflow's scripts never touch your other applications. You can still damage the server by mistake, for
+example in the proxy configuration. Check that you have a recent copy that you could restore, and that
+you know how.
+
+**[COST]** If you have none, create a snapshot of the root volume. Go-ahead first.
+
+Windows Command Prompt:
+
+```bat
+aws ec2 create-snapshot --volume-id <root-volume-id> --description "Before Dayflow staging"
+aws ec2 describe-snapshots --snapshot-ids <snapshot-id> --query "Snapshots[].[State,Progress]" --output text
+```
+
+- **Expect:** `completed 100%`. A snapshot of a running server is like a copy after a power cut: good
+  as a last resort, not a replacement for the backups of your applications.
+
+**Record for stage A:** the answers above and one line: suitable, or not and why.
+
+## Stage B: Private staging provisioning
+
+Goal: everything is in place and nothing runs. Do the steps in order; some protect later ones.
+
+### B1. Choose the revision
+
+Windows Command Prompt:
+
+```bat
+git switch main
+git pull --ff-only
+git status --short
+git rev-parse HEAD
+```
+
+Put the 40 digits into `REVISION`, then look at its checks:
+
+```bat
+gh run list --commit %REVISION%
+```
+
+- **Expect:** no local changes, and *Android CI* and *Backend CI* both successful on this commit.
+- **Stop** if a run failed or is missing. The deploy workflow would refuse the revision too.
+
+### B2. Protect the GitHub environment
+
+**[ACCESS]** Do this before B3: the AWS role of B3 trusts this environment.
+
+In the repository on GitHub: *Settings → Environments → New environment*, name `staging`.
+
+1. Turn on *Required reviewers* and add yourself. Leave *Prevent self-review* off, or you can never
+   approve your own release.
+2. Under *Deployment branches and tags* choose *Selected branches and tags*, then add the branch `main`
+   and nothing else.
+3. Save. ([GitHub's description](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments))
+
+Windows Command Prompt:
+
+```bat
+gh api repos/mmihaylov94/dayflow/environments/staging --jq "[.protection_rules[].type]"
+gh api repos/mmihaylov94/dayflow/environments/staging/deployment-branch-policies --jq "[.branch_policies[].name]"
+```
+
+- **Expect:** the first list contains `required_reviewers`; the second is exactly `["main"]`.
+- **Go back:** delete the environment on the same page.
+
+### B3. The AWS foundation
+
+**[COST] [ACCESS]** This creates two image repositories, the backup bucket, a log group, an alert topic,
+a backup user, a policy for the server and a role for GitHub. It changes nothing that exists.
+
+An AWS account can hold only one identity provider for GitHub. Look whether you have one:
+
+Windows Command Prompt:
+
+```bat
+aws iam list-open-id-connect-providers
+aws cloudformation validate-template --template-body file://infrastructure/staging/aws/foundation.yaml
+```
+
+If the list has an entry that ends with `token.actions.githubusercontent.com`, copy its ARN and add
+`GitHubOidcProviderArn=<oidc-provider-arn>` at the end of the next command. This command only writes a
+plan:
+
+```bat
+aws cloudformation deploy --stack-name dayflow-staging-foundation --template-file infrastructure\staging\aws\foundation.yaml --capabilities CAPABILITY_NAMED_IAM --no-execute-changeset --parameter-overrides BackupBucketName=<new-bucket-name> AlertEmail=<alert-address> InstanceId=%INSTANCE_ID% GitHubRepository=mmihaylov94/dayflow
+```
+
+It prints a command with the name of the change set. Read the plan:
+
+```bat
+aws cloudformation describe-change-set --change-set-name <change-set-arn> --query "Changes[].ResourceChange.[Action,ResourceType,LogicalResourceId]" --output table
+```
+
+- **Expect:** only `Add`.
+- **Stop** if anything says `Modify` or `Remove`.
+
+Go-ahead. Then carry it out:
+
+```bat
+aws cloudformation execute-change-set --change-set-name <change-set-arn>
+aws cloudformation wait stack-create-complete --stack-name dayflow-staging-foundation
+aws cloudformation describe-stacks --stack-name dayflow-staging-foundation --query "Stacks[].Outputs[].[OutputKey,OutputValue]" --output table
+```
+
+- **Expect:** eight outputs. Copy them to your notes.
+- AWS sends a mail to confirm the alert address. Open it and confirm. Without that no alert arrives.
+- **Go back:** `aws cloudformation delete-stack --stack-name dayflow-staging-foundation`. The bucket, the
+  image repositories and the log group stay on purpose; remove them by hand only when you are sure.
+
+### B4. Gmail and Google
+
+**Gmail.** An app password needs
+[2-Step Verification](https://support.google.com/accounts/answer/185833) on the sending account. Create
+one in the Google account and keep the page open for the next step. It has 16 characters; the spaces do not
+belong to it. A personal account may send
+[500 messages a day](https://support.google.com/mail/answer/22839), which is far more than invited
+testing needs.
+
+**Google sign-in.** Follow [Configure Google Cloud](GOOGLE_SETUP.md#configure-google-cloud) in a **new**
+project for staging. Create its Web client and an Android client for `app.dayflow.dev`.
+
+- **Stop** if Google refuses the Android client because the application ID and SHA-1 are in use. The
+  pair is then still in the development project. Moving it means deleting it there, and Google sign-in
+  in the local development build stops until you decide what to do
+  ([Staging clients](GOOGLE_SETUP.md#staging-clients)). Google keeps a deleted client
+  [restorable for 30 days](https://support.google.com/cloud/answer/15549257).
+- You can postpone Google: without its parameter, only Google sign-in is off.
+
+### B5. Secrets
+
+**[ACCESS]** Create an access key for the user `dayflow-staging-backup`: AWS console, *IAM → Users →
+dayflow-staging-backup → Security credentials → Create access key*. Leave the page open. The secret
+half is shown only once.
+
+Create the parameters in *Systems Manager → Parameter Store → Create parameter*, in the region of the
+server. The full list with formats is [parameters.tsv](../infrastructure/staging/parameters.tsv). The name is
+`/dayflow/staging/` plus the first column, for example `/dayflow/staging/auth-secret`.
+
+- Type *SecureString* with the default key `alias/aws/ssm`. Only `google-web-client-id` is a *String*.
+- Three values are 64 random digits: `database-password`, `auth-secret` and `backup-cipher-pass`. Make a
+  new one for each. This puts one on the clipboard without showing it:
+
+Windows Command Prompt:
+
+```bat
+"C:\Program Files\Git\usr\bin\openssl.exe" rand -hex 32 | clip
+```
+
+- Paste it, then delete the empty line that follows it. Windows can keep and synchronize a clipboard
+  history (*Settings → System → Clipboard*): turn both off before, or clear it afterwards.
+- `registration-emails`: you and the test addresses for stages C and D, separated by commas, no spaces.
+- **Write `backup-cipher-pass` down and keep it away from AWS**, for example in your password manager and
+  on paper. Without it no backup can ever be read.
+
+Check the names. This command shows no value:
+
+```bat
+aws ssm get-parameters-by-path --path /dayflow/staging --query "Parameters[].[Name,Type]" --output table
+```
+
+- **Expect:** ten names, or nine without Google.
+- **Go back:** delete the parameters and the access key.
+
+### B6. Storage
+
+**[COST] [HOST]** Dayflow's database needs a file system of its own; the scripts refuse the root disk.
+Choose a size with room for two copies of the database plus its log. For one person 20 GiB is a
+generous **starting value, not a measurement**; a volume can grow later.
+
+Go-ahead. Windows Command Prompt (the zone is in your notes from A4):
+
+```bat
+aws ec2 create-volume --availability-zone <availability-zone> --size <size-in-gib> --volume-type gp3 --encrypted --tag-specifications "ResourceType=volume,Tags=[{Key=Name,Value=dayflow-staging-data}]"
+aws ec2 wait volume-available --volume-ids <volume-id>
+```
+
+Linux server, before attaching:
+
+```bash
+lsblk
+```
+
+Windows Command Prompt:
+
+```bat
+aws ec2 attach-volume --volume-id <volume-id> --instance-id %INSTANCE_ID% --device /dev/sdf
+```
+
+Linux server. The new line in `lsblk` is the volume; its name is often not `sdf`:
+
+```bash
+lsblk
+sudo file -s /dev/<new-device>
+```
+
+- **Expect:** exactly `/dev/<new-device>: data`, which means empty.
+- **Stop** if it names a file system. You are looking at the wrong disk, and the next command would
+  erase it.
+
+Go-ahead for formatting this one device:
+
+```bash
+sudo mkfs.ext4 /dev/<new-device>
+```
+
+Mount it at every start. `nofail` lets the server start even without this disk
+([AWS description](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-using-volumes.html)):
+
+```bash
+sudo mkdir -p /srv/dayflow
+sudo cp -a /etc/fstab /etc/fstab.before-dayflow
+sudo blkid -s UUID -o value /dev/<new-device>
+sudo nano /etc/fstab
+```
+
+Add this line at the end, with the printed number:
+
+```text
+UUID=<uuid> /srv/dayflow ext4 defaults,nofail 0 2
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo mount -a
+mountpoint /srv/dayflow
+df -h /srv/dayflow
+```
+
+- **Expect:** `/srv/dayflow is a mountpoint` and your size.
+- **Go back:** `sudo umount /srv/dayflow`, restore `/etc/fstab.before-dayflow`, detach and delete the
+  volume.
+
+### B7. Close the metadata service to containers
+
+**[HOST]** This can break another application that uses the server's role. Do it at a quiet time, and only
+after A5 was clear. It must happen **before** B9.
+
+Windows Command Prompt:
+
+```bat
+aws ec2 modify-instance-metadata-options --instance-id %INSTANCE_ID% --http-tokens required --http-put-response-hop-limit 1
+```
+
+Then open each of your other applications and use it for a moment.
+
+- **Expect:** they work as before.
+- **Go back:** the same command with the two values from your notes (`optional` or `required`, and the
+  old number). Then stop: without this protection, Dayflow must not be deployed.
+
+### B8. Tools on the host
+
+**[HOST]** Only for what was missing in A1. Installing or updating Docker can restart every container on
+the server, so agree on a time with yourself and check every application afterwards.
+
+Use the instructions for the exact system from A1: [Docker Engine](https://docs.docker.com/engine/install/)
+with the Compose plugin, and the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html).
+Repeat A1 afterwards.
+
+- **Stop** if Docker comes from an unofficial package and cannot simply be updated.
+
+### B9. Give the server its permissions
+
+**[ACCESS]** From here the server can read Dayflow's parameters. So can everything that runs as root on it.
+
+`Role` from A4 ends with the name of the *instance profile*. Windows Command Prompt:
+
+```bat
+aws iam get-instance-profile --instance-profile-name <instance-profile-name> --query "InstanceProfile.Roles[].RoleName" --output text
+```
+
+- **Stop** if the server has no role. It then needs a new one, which is a decision of its own. Never
+  replace a role that exists.
+
+Go-ahead:
+
+```bat
+aws iam attach-role-policy --role-name <role-name> --policy-arn <InstancePolicyArn>
+```
+
+Linux server. This prints names only:
+
+```bash
+sudo aws ssm get-parameters-by-path --region <aws-region> --path /dayflow/staging --query 'Parameters[].Name' --output text
+```
+
+- **Expect:** the names from B5. A new permission can need a minute.
+- **Go back:** `aws iam detach-role-policy --role-name <role-name> --policy-arn <InstancePolicyArn>`.
+
+**Optional: the agent for releases from GitHub.** The deploy workflow reaches the server through the
+Systems Manager agent. Check it in Windows Command Prompt:
+
+```bat
+aws ssm describe-instance-information --filters "Key=InstanceIds,Values=%INSTANCE_ID%" --query "InstanceInformationList[].PingStatus" --output text
+```
+
+- `Online`: the workflow can release.
+- Nothing: the agent or its permission is missing. AWS offers the policy `AmazonSSMManagedInstanceCore`,
+  but it also lets the server read **every** parameter of the account, not only Dayflow's. Decide. Without
+  it, everything still works: you release with `deploy.sh` over SSH, as in [step C2](#c2-first-installation).
+
+### B10. Files and settings on the host
+
+**[HOST]** Pack the files of exactly this revision. Windows Command Prompt:
+
+```bat
+git -c core.autocrlf=false -c tar.umask=0022 archive --format=tar.gz --output "%TEMP%\dayflow-staging.tar.gz" %REVISION% infrastructure/staging
+scp "%TEMP%\dayflow-staging.tar.gz" %SSH_HOST%:dayflow-staging.tar.gz
+```
+
+Linux server:
+
+```bash
+sudo mkdir -p /opt/dayflow
+sudo tar -xzf ~/dayflow-staging.tar.gz -C /opt/dayflow --strip-components=1
+sudo ls -l /opt/dayflow/staging
+sudo install -d -m 0700 /etc/dayflow
+sudo install -m 0600 /opt/dayflow/staging/host.env.example /etc/dayflow/host.env
+sudo nano /etc/dayflow/host.env
+```
+
+Replace every placeholder. The values come from the outputs of B3 and from A2 and A4. For now leave
+`DAYFLOW_POSTGRES_IMAGE`; B11 gives it. If the proxy runs in a container, read
+[Adaptation points](../infrastructure/staging/README.md#adaptation-points) before you set `DAYFLOW_PROXY_MODE`.
+
+```bash
+sudo grep -nE '^[^#].*<' /etc/dayflow/host.env
+```
+
+- **Expect:** only the line of `DAYFLOW_POSTGRES_IMAGE`.
+- **Go back:** nothing uses these files yet; move them away.
+
+### B11. The PostgreSQL image
+
+**[COST] [HOST]** Built on the server, because your computer has no Docker. It downloads packages and uses
+the processor for some minutes.
+
+Linux server. `<registry>` is the part of `PostgresRepositoryUri` before the first slash:
+
+```bash
+cd /opt/dayflow/staging
+sudo docker build --provenance=false -f postgres.Dockerfile -t <registry>/dayflow-staging-postgres:<image-tag> .
+```
+
+Choose a tag that you never used, for example `18.7-1`; a tag cannot be overwritten. The server itself
+may not push images. Lend it a login that ends after 12 hours, without showing it. Windows Command Prompt:
+
+```bat
+aws ecr get-login-password | ssh %SSH_HOST% "sudo docker login --username AWS --password-stdin <registry>"
+```
+
+Linux server:
+
+```bash
+sudo docker push <registry>/dayflow-staging-postgres:<image-tag>
+sudo docker logout <registry>
+```
+
+Windows Command Prompt:
+
+```bat
+aws ecr describe-images --repository-name dayflow-staging-postgres --query "imageDetails[].[imageTags[0],imageDigest]" --output text
+```
+
+Put `<registry>/dayflow-staging-postgres@sha256:<digest>` into `DAYFLOW_POSTGRES_IMAGE`, then check the host.
+This starts short-lived test containers and changes nothing else.
+
+```bash
+sudo nano /etc/dayflow/host.env
+sudo bash /opt/dayflow/staging/bin/preflight.sh --first-install
+```
+
+- **Expect:** `dayflow: preflight passed`.
+- **Stop** at any other message. In particular *can reach the instance metadata service* and *no clear answer
+  whether containers …* both mean: find out why, never go around the check.
+- **Stop** if `docker login` asks for a password: `sudo` on this server wants one, and the login cannot
+  be passed this way.
+
+### B12. Name, certificate and proxy
+
+**[DNS]** First find out who answers for the domain. Windows Command Prompt:
+
+```bat
+nslookup -type=NS mihaylov.io
+nslookup dayflow-api.mihaylov.io
+```
+
+- **Expect:** the provider where you edit the domain, and no answer for the second name.
+- **Stop** if the name exists already.
+
+Go-ahead. In that provider's console add one record: type `A`, name `dayflow-api`, value the Elastic IP
+from A4, a short lifetime such as 300 seconds. Add no `AAAA` record. Repeat the second `nslookup` until it
+shows your address.
+
+**[HOST]** Get the certificate the way the server already does (A2). If that is certbot with nginx, first a
+trial, which issues nothing ([certbot documentation](https://eff-certbot.readthedocs.io/en/stable/using.html)):
+
+```bash
+sudo certbot certonly --nginx -d dayflow-api.mihaylov.io --dry-run
+```
+
+Then, when the trial succeeded:
+
+```bash
+sudo certbot certonly --nginx -d dayflow-api.mihaylov.io
+sudo certbot renew --dry-run
+```
+
+**[HOST]** Now the proxy. Copy the whole configuration first, because this file set serves your other
+applications too. The paths are for nginx on the host; use yours from A2.
+
+```bash
+sudo cp -a /etc/nginx /root/nginx-before-dayflow
+sudo install -m 0644 /opt/dayflow/staging/proxy/nginx.conf.example /etc/nginx/conf.d/dayflow-api.conf
+sudo nano /etc/nginx/conf.d/dayflow-api.conf
+```
+
+Change only the two certificate paths, and the port if you changed it in `host.env`. Then test, which
+applies nothing:
+
+```bash
+sudo nginx -t
+```
+
+- **Expect:** `syntax is ok` and `test is successful`.
+- **Stop** otherwise. Move the new file away and test again before you do anything else.
+
+Go-ahead. Then apply it:
+
+```bash
+sudo systemctl reload nginx
+```
+
+Windows Command Prompt:
+
+```bat
+curl.exe -sS -I https://dayflow-api.mihaylov.io/health/live
+```
+
+- **Expect:** `502` with a valid certificate. The proxy works and nothing is behind it yet. Your other
+  applications answer as in A2.
+- **Go back:** `sudo mv /etc/nginx/conf.d/dayflow-api.conf /root/`, `sudo nginx -t`,
+  `sudo systemctl reload nginx`. Then delete the DNS record.
+
+The certificate's renewal is watched where it is issued. Dayflow's monitoring does **not** notice an
+expired certificate.
+
+**Record for stage B:** the outputs, both image names with digests, the two copies you made
+(`fstab`, `nginx`) and where the offline copy of `backup-cipher-pass` is. Not the values of secrets.
+
+Monitoring and the timers come in stage C: before that every alarm would fire.
+
+## Stage C: Deployment and verification
+
+Goal: the reviewed revision runs, and you have seen each protection work.
+
+### C1. The backend image
+
+**[COST]** The workflow *Deploy staging* builds the image from the merged revision. It needs five
+settings. `gh` asks for each value, so it does not appear in a command. Windows Command Prompt:
+
+```bat
+gh secret set STAGING_REGION --repo mmihaylov94/dayflow
+gh secret set STAGING_DEPLOY_ROLE_ARN --repo mmihaylov94/dayflow
+gh secret set STAGING_BACKEND_REPOSITORY --repo mmihaylov94/dayflow
+gh secret set STAGING_INSTANCE_ID --repo mmihaylov94/dayflow
+gh secret set STAGING_DEPLOY_DOCUMENT --repo mmihaylov94/dayflow
+gh secret list --repo mmihaylov94/dayflow
+```
+
+The values are the region, `DeployRoleArn`, `BackendRepositoryUri`, the instance ID and
+`DeployDocumentName`.
+
+Start the workflow. It waits for your approval, so this command releases nothing:
+
+```bat
+gh workflow run deploy-staging.yml --repo mmihaylov94/dayflow --ref main -f revision=%REVISION% -f confirm=deploy-staging
+gh run list --repo mmihaylov94/dayflow --workflow deploy-staging.yml --limit 1
+```
+
+Open the run on GitHub, read the job *Verify the revision and the protection*, then approve.
+
+- **Expect this first run to end red.** The step *Build and push the image, or find the existing one* succeeds and
+  prints `Image digest: sha256:…`. The next step, *Deploy on the host*, fails: the server has no release
+  yet, or no agent. Nothing changes on the server.
+- **Stop** if an earlier step fails. Its message says what is missing.
+
+### C2. First installation
+
+**[HOST]** Creates the empty database and the backup repository, applies the migrations, starts the
+backend and makes a full backup. Go-ahead. Linux server:
+
+```bash
+sudo bash /opt/dayflow/staging/bin/deploy.sh '<BackendRepositoryUri>@sha256:<digest>' '<40-hex-commit-id>' --first-install
+```
+
+- **Expect**, at the end: `revision … is serving`, then `backup.sh full finished`.
+- **Stop** at an error. The message says what happened. If the connection was lost or the first start was
+  interrupted, run the same command again: it continues with the same directory. *This host already has
+  a release* means the start worked and only the backup may be missing: `sudo bash
+  /opt/dayflow/staging/bin/backup.sh full`.
+- **Go back:** `sudo bash /opt/dayflow/staging/bin/stack.sh stop`. The data stays.
+
+Install the services, so that everything also starts after a reboot:
+
+```bash
+sudo cp /opt/dayflow/staging/systemd/* /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now dayflow-staging.service
+sudo systemctl enable --now dayflow-backup-full.timer dayflow-backup-diff.timer dayflow-backup-check.timer dayflow-backup-verify.timer dayflow-purge.timer dayflow-check.timer
+systemctl list-timers 'dayflow-*' --no-pager
+```
+
+- **Expect:** six timers with a next time.
+
+### C3. Reachable, and only where it should be
+
+Windows Command Prompt:
+
+```bat
+curl.exe -sS https://dayflow-api.mihaylov.io/health/live
+curl.exe -sS https://dayflow-api.mihaylov.io/health/ready
+curl.exe -sS -I http://dayflow-api.mihaylov.io/health/ready
+curl.exe -v --connect-timeout 5 telnet://<elastic-ip>:5432
+curl.exe -v --connect-timeout 5 telnet://<elastic-ip>:3180
+```
+
+- **Expect:** `{"status":"ok"}` twice. Plain HTTP is redirected or refused, never `{"status":"ok"}`. The
+  last two end with *Failed to connect* or a timeout.
+- **Stop** if one of the last two says *Connected* and waits (end it with Ctrl+C): the port is open. Run
+  `sudo bash /opt/dayflow/staging/bin/stack.sh stop` on the server and find the open door.
+
+Linux server:
+
+```bash
+sudo docker ps --filter name=dayflow --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+sudo ss -ltn 'sport = :3180 or sport = :5432'
+sudo docker exec dayflow-staging-postgres-1 psql -X -U postgres -d dayflow -c "SELECT migration_name, finished_at IS NOT NULL AS finished FROM _prisma_migrations ORDER BY migration_name;"
+```
+
+- **Expect:** two healthy containers. PostgreSQL shows no published address, and the backend only
+  `127.0.0.1:3180` (nothing with a proxy in a container). Every migration is `t`.
+
+### C4. Monitoring
+
+**[COST]** Create the plans, read them as in [step B3](#b3-the-aws-foundation), then carry them out. The second
+stack belongs in `us-east-1`, because Route 53 publishes its measurements only there.
+
+Windows Command Prompt:
+
+```bat
+aws cloudformation deploy --stack-name dayflow-staging-monitoring --template-file infrastructure\staging\aws\monitoring.yaml --no-execute-changeset --parameter-overrides AlertTopicArn=<AlertTopicArn> InstanceId=%INSTANCE_ID%
+aws cloudformation deploy --region us-east-1 --stack-name dayflow-staging-uptime --template-file infrastructure\staging\aws\uptime.yaml --no-execute-changeset --parameter-overrides AlertEmail=<alert-address>
+```
+
+Go-ahead, once for each:
+
+```bat
+aws cloudformation execute-change-set --change-set-name <monitoring-change-set-arn>
+aws cloudformation wait stack-create-complete --stack-name dayflow-staging-monitoring
+```
+
+```bat
+aws cloudformation execute-change-set --region us-east-1 --change-set-name <uptime-change-set-arn>
+aws cloudformation wait stack-create-complete --region us-east-1 --stack-name dayflow-staging-uptime
+```
+
+Confirm the second subscription mail. Then make two alarms ring on purpose. Linux server:
+
+```bash
+sudo systemctl start dayflow-failure@test.service
+sudo systemctl stop dayflow-check.timer
+```
+
+- **Expect:** a mail *Dayflow staging: an operation failed* within minutes, and after about 15 minutes alarm
+  mails, because the measurements stopped.
+- **Stop** if none arrives. A staging without alerts must not hold real data.
+
+Then turn the measurements on again:
+
+```bash
+sudo systemctl start dayflow-check.timer
+```
+
+Windows Command Prompt:
+
+```bat
+aws cloudwatch describe-alarms --alarm-name-prefix dayflow-staging --query "MetricAlarms[].[AlarmName,StateValue]" --output table
+aws cloudwatch describe-alarms --region us-east-1 --alarm-name-prefix dayflow-staging --query "MetricAlarms[].[AlarmName,StateValue]" --output table
+aws logs tail /dayflow/staging/backend --since 10m
+```
+
+- **Expect:** all `OK` in the end. `retention-missing`, `cleanup-missing`, `purge-missing` and
+  `archive-check-missing` can ring until each job has succeeded once; the slowest runs daily. The log shows requests, but no address,
+  code or token.
+- **Go back:** delete the two stacks.
+
+### C5. Accounts, mail and Google
+
+Use invented people only: addresses that you control and that are on the invitation list. Use an
+emulator without any real data. Build the development app against staging. Windows Command Prompt:
+
+```bat
+cd /d "%USERPROFILE%\Programming\Dayflow\apps\mobile"
+set "PATH=%LOCALAPPDATA%\Android\Sdk\platform-tools;%PATH%"
+gradlew.bat :androidApp:assembleDevDebug -Pdayflow.dev.backendUrl=https://dayflow-api.mihaylov.io -Pdayflow.dev.googleServerClientId=<staging-web-client-id>.apps.googleusercontent.com
+adb devices
+adb -s <emulator-serial> install -r androidApp\build\outputs\apk\dev\debug\androidApp-dev-debug.apk
+adb -s <emulator-serial> shell am start -n app.dayflow.dev/app.dayflow.MainActivity
+```
+
+| Try | Expect |
+| --- | --- |
+| Register an invited address | A real mail with a code, not in spam; the code works once |
+| Register an address that is not invited | *Dayflow registration is invite-only for now.* and no mail |
+| Sign in with a wrong password, then the right one | Refused, then signed in |
+| Reset the password by mail | The new password works, the old one does not |
+| Sign in with Google, invited account | Signed in |
+| Sign in with Google, account not invited | The invite-only message |
+| Create a task and synchronize | No error |
+
+- **Stop** if an uninvited person gets an account, or if a mail shows wrong or missing data.
+- No mail: look for `Authentication mail delivery failed` in the log. The usual cause is the app password.
+  Correct the parameter, then `sudo bash /opt/dayflow/staging/bin/stack.sh apply-config`. This restarts
+  Dayflow's two containers.
+
+### C6. Backups, restart and your other applications
+
+Linux server:
+
+```bash
+sudo bash /opt/dayflow/staging/bin/backup.sh check
+sudo bash /opt/dayflow/staging/bin/backup.sh verify
+sudo bash /opt/dayflow/staging/bin/check.sh --gate; echo "result $?"
+sudo docker exec dayflow-staging-postgres-1 pgbackrest --stanza=dayflow info
+sudo systemctl restart dayflow-staging.service
+sudo systemctl start dayflow-purge.service
+systemctl --failed --no-pager
+```
+
+- **Expect:** both backup commands say `finished`, `result 0`, one full backup with the cipher
+  `aes-256-cbc`, and no failed `dayflow` unit.
+
+Repeat the `curl.exe -I` commands of A2 and use each of your applications.
+
+- **Expect:** the same answers as before Dayflow. **Stop** and go to [stage G](#stage-g-rollback) otherwise.
+
+A reboot of the whole server is a stronger test. It interrupts all your applications: only with a separate
+go-ahead.
+
+**Record for stage C:** the revision, the digest, the time of the first backup, each table row with its
+result, and the two alert mails.
+
+## Stage D: Recovery and end-to-end checks
+
+Goal: see the recovery work while only invented data exists. **Never use your own account or your
+phone here.** Do not skip D1 or D4: a backup that was never restored is not proven.
+
+### D1. Restore to a moment, in isolation
+
+1. In the emulator create the task *before the drill* and synchronize.
+2. Wait two minutes. Linux server, write the time down:
+
+```bash
+date -u +'%Y-%m-%d %H:%M:%S+00'
+```
+
+3. Wait two minutes. Create the task *after the drill* and synchronize. This later change is needed:
+   PostgreSQL finds a moment only if something was written after it.
+4. **[HOST]** Restore the copy. It uses another database directory and another network; the running
+   Dayflow does not notice.
+
+```bash
+sudo bash /opt/dayflow/staging/bin/backup.sh check
+sudo bash /opt/dayflow/staging/bin/restore.sh drill-<yyyymmdd> --time '<yyyy-mm-dd hh:mm:ss+00>'
+sudo docker exec dayflow-restore-postgres-1 psql -X -U postgres -d dayflow -c "SELECT title FROM tasks WHERE title LIKE '%the drill';"
+```
+
+- **Expect:** `last_change` is not later than your moment, and the list has *before the drill* only.
+- **Stop** if *after the drill* is there, or *before the drill* is not.
+
+Stop the copy, and record how long the restore took:
+
+```bash
+sudo bash /opt/dayflow/staging/bin/restore.sh --stop
+```
+
+The directory of the copy stays. To free the space, first make sure that it is not the live one:
+
+```bash
+sudo grep DAYFLOW_PG_DIR /var/lib/dayflow/release.env
+sudo docker ps --filter name=dayflow-restore
+sudo ls -d /srv/dayflow/pg-*
+```
+
+Only if the first line names **another** directory and the second shows no container:
+
+```bash
+sudo rm -r /srv/dayflow/pg-drill-<yyyymmdd>
+```
+
+### D2. Two devices
+
+Use two emulators with the development app from C5 and the same invented account. The checks are in
+[V3_ACCEPTANCE](V3_ACCEPTANCE.md): two-way changes, conflicts, an offline queue with a lost answer,
+sign-out, revocation.
+
+- **Stop** at the first lost or doubled entry. Keep both emulators as they are and report it.
+
+### D3. Migration and account-wide restore
+
+Also from [V3_ACCEPTANCE](V3_ACCEPTANCE.md), with invented accounts only:
+
+- a device with existing data moves it into an empty account, and into one that has data;
+- one device restores a backup for the whole account while it keeps writing, and is killed in between;
+- the other device follows without losing its own unsent changes.
+
+### D4. The whole recovery, once
+
+This replaces the live database with the copy, as in a real emergency. **Do it now, because later it would
+cost real data.** Read [Promote the copy](../infrastructure/staging/RECOVERY.md#promote-the-copy) completely, export on both
+emulators, then go-ahead. **[HOST]** Linux server:
+
+```bash
+sudo bash /opt/dayflow/staging/bin/restore.sh rehearsal-<yyyymmdd> --latest
+```
+
+Compare the printed values. Then, as a separate decision:
+
+```bash
+sudo bash /opt/dayflow/staging/bin/promote-restore.sh rehearsal-<yyyymmdd> --devices-exported
+```
+
+- **Expect:** `promoted and still closed`. The app cannot synchronize now.
+
+```bash
+sudo bash /opt/dayflow/staging/bin/stack.sh open
+sudo bash /opt/dayflow/staging/bin/purge.sh --list-pending
+```
+
+Check every line. If all are right, confirm their number:
+
+```bash
+sudo bash /opt/dayflow/staging/bin/purge.sh --confirm-pending <number>
+```
+
+- **Expect:** both emulators ask you to sign in again, then load everything from the account, with no
+  doubled entries.
+- If a step fails, correct the cause and run the **same** command again. Do not start the old directory.
+
+### D5. Going back to an earlier version
+
+You need two releases. If only one exists, wait for the second one, but do it before stage E. Release the newer
+revision as in [Later releases](#later-releases), create a task, then go back. **[HOST]** Linux server:
+
+```bash
+sudo bash /opt/dayflow/staging/bin/rollback.sh
+```
+
+- **Expect:** `revision … is serving` with the earlier revision, and the task still there. If it says that
+  the version *cannot work with the current schema*, that is the protection working; record it.
+- To return to the newer version, run the same command again.
+
+### D6. A copy of your real data
+
+**Only with a separate go-ahead, given for this step alone.** The [activation gate](V3_SPEC.md#8-development-safety-and-activation)
+asks for this evidence. Your phone is not involved, except to export a file.
+
+Consider first: the copy reaches staging. After you delete the test account, its data stays there for the
+30 days of the grace period, and longer in the backups.
+
+1. On the phone: *Profile → Backup and restore → Export backup*. Move the file to your computer.
+2. Use an empty emulator with the development app and a new invited address. Do **not** sign in yet.
+
+Windows Command Prompt:
+
+```bat
+adb -s <emulator-serial> push "<folder>\dayflow-backup-<date>.json" /sdcard/Download/
+```
+
+3. In the emulator restore the file in *Backup and restore*. Write down the counts of the preview.
+4. Sign in and move the data into the new account.
+5. Compare the counts with the account on a second empty emulator.
+
+- **Stop** at any difference.
+- Afterwards delete the account in the app, wipe both emulators and delete the copies of the file.
+
+**Record for stage D:** for each step the date, the result and the restore times. This is the evidence that
+stage E reads.
+
+## Stage E: Everyday activation
+
+Goal: one APK of the everyday app that connects to staging. Until here, the everyday app is offline.
+
+### E1. Review the evidence
+
+| Needed | From |
+| --- | --- |
+| Staging verified, PostgreSQL not public, alerts received | C3, C4, C5, C6 |
+| Restore drill and complete recovery | D1, D4 |
+| Two devices, migration, account-wide restore | D2, D3 |
+| Version rolled back | D5 |
+| A copy of your real data migrated | D6 |
+| An update signed with the existing key installs over the old app | The emulator check in [V3_ACTIVATION](V3_ACTIVATION.md) |
+
+- **Stop** if one is missing. The gate (D-203) has no exceptions.
+
+### E2. Decide
+
+Activation is a decision of its own. That stage D went well is not yet the go-ahead. Write your decision down
+with a date.
+
+### E3. The change
+
+The complete list of what changes, and the assertions that replace today's isolation guard, is in
+[V3_ACTIVATION](V3_ACTIVATION.md). It is one small pull request with nothing else in it.
+
+- **[ACCESS]** In the staging Google project add the Android client for `app.dayflow` with the SHA-1 of your
+  existing key ([Staging clients](GOOGLE_SETUP.md#staging-clients)).
+- It needs an independent review, and *Android checks* and *Backend checks* must succeed. You merge it.
+
+### E4. The signing key
+
+Your phone accepts an update only if it is signed with the same key as the installed app. That key is
+the debug keystore of this computer. **If it is lost, no update is possible without removing the app.**
+
+Windows Command Prompt:
+
+```bat
+copy "%USERPROFILE%\.android\debug.keystore" "<backup-drive>\dayflow-debug.keystore"
+certutil -hashfile "%USERPROFILE%\.android\debug.keystore" SHA256
+certutil -hashfile "<backup-drive>\dayflow-debug.keystore" SHA256
+```
+
+- **Expect:** the same number twice.
+- **Stop** if the file does not exist. Do not let a build create a new one.
+
+### E5. Build and check the APK
+
+Windows Command Prompt, from the merged `main`:
+
+```bat
+cd /d "%USERPROFILE%\Programming\Dayflow"
+git switch main
+git pull --ff-only
+git status --short
+cd apps\mobile
+set "JAVA_HOME=C:\Program Files\Android\Android Studio\jbr"
+set "BUILD_TOOLS=%LOCALAPPDATA%\Android\Sdk\build-tools\36.0.0"
+set "NEW_APK=androidApp\build\outputs\apk\everyday\debug\androidApp-everyday-debug.apk"
+gradlew.bat checkMergedManifests :androidApp:assembleEverydayDebug
+"%BUILD_TOOLS%\aapt2.exe" dump badging "%NEW_APK%"
+"%BUILD_TOOLS%\apksigner.bat" verify --print-certs "%NEW_APK%"
+certutil -hashfile "%NEW_APK%" SHA256
+```
+
+- **Expect:** `package: name='app.dayflow'`, the permission `android.permission.INTERNET`, and one signer.
+  Compare the signer with the phone in [step F3](#f3-compare-identity-and-signature).
+- **Stop** if the name ends with `.dev`.
+
+**Record for stage E:** the decision, the pull request, the commit, the APK's SHA-256 and the certificate's
+SHA-256.
+
+## Stage F: Phone upgrade
+
+Goal: the same app, with the same data, now connected. **Never uninstall Dayflow in this stage.**
+Uninstalling deletes the planner. Take your time; every step before F4 changes nothing.
+
+`<phone>` is the serial of your phone from `adb devices`. Name it in every command, so that an emulator is
+never mixed up with it. Use the same Command Prompt as in E5, with `adb` on the path as in C5.
+
+### F1. A fresh export, away from the phone
+
+On the phone: *Profile → Backup and restore → Export backup*, into *Download*.
+
+Windows Command Prompt:
+
+```bat
+adb devices
+adb -s <phone> shell ls -l /sdcard/Download/
+adb -s <phone> pull "/sdcard/Download/dayflow-backup-<date>.json" "<backup-folder>"
+certutil -hashfile "<backup-folder>\dayflow-backup-<date>.json" SHA256
+```
+
+Copy the file to a second place, for example a USB drive. It is not encrypted: treat it as private.
+
+### F2. Prove that the export can be restored
+
+Restore it in an empty emulator with the development app, **without signing in**, as in [D6](#d6-a-copy-of-your-real-data) steps 2 and 3.
+Look at some weeks, a repeating task, a list and a goal.
+
+- **Expect:** the preview's counts fit your planner. Write them down: they are the reference for F5 and F7.
+- **Stop** if the file is refused or something is missing. Nothing was changed yet.
+
+### F3. Compare identity and signature
+
+The copy of the installed app is also what you need for the last way back in stage G. Keep it.
+
+Windows Command Prompt:
+
+```bat
+adb -s <phone> shell pm path app.dayflow
+adb -s <phone> pull <path-without-the-word-package> "<backup-folder>\dayflow-installed.apk"
+"%BUILD_TOOLS%\aapt2.exe" dump badging "<backup-folder>\dayflow-installed.apk"
+"%BUILD_TOOLS%\apksigner.bat" verify --print-certs "<backup-folder>\dayflow-installed.apk"
+"%BUILD_TOOLS%\apksigner.bat" verify --print-certs "%NEW_APK%"
+```
+
+- **Expect:** `app.dayflow` in both, and **the same** certificate SHA-256 in both.
+- **Stop** if they differ. Do not install, do not uninstall. Look for the keystore that signed the
+  installed app.
+
+### F4. Install over it
+
+Go-ahead. Close Dayflow on the phone, then:
+
+```bat
+adb -s <phone> install -r "%NEW_APK%"
+```
+
+- **Expect:** `Success`.
+- **Stop** at `INSTALL_FAILED_UPDATE_INCOMPATIBLE` or any other failure. The old app and its data are still
+  there. Do **not** follow advice to uninstall first.
+
+Installing with `adb` is not affected by Google's
+[developer verification](https://developer.android.com/developer-verification). That rule began in four
+countries on 2026-09-30 and is announced for the rest of the world in 2027. Read it again before you ever
+install Dayflow by opening an APK on the phone.
+
+### F5. Look before you sign in
+
+Open Dayflow. Compare with F2: this week, last week, the Backlog, repeating tasks, lists, goals. If the app
+asks for an account first, it shows the counts of this device before it uploads anything: compare those.
+
+- **Stop** if something is missing. Do not sign in. Go to [stage G](#stage-g-rollback).
+
+### F6. Your account, and whose data it is
+
+Register or sign in with your own invited address. Dayflow asks whether to upload this device's data and
+names the account and the counts.
+
+- Check the address letter by letter, and the counts.
+- Export when it offers it.
+- For a new account confirm the upload. If it says that the account already has data, **stop**: with a new
+  account that should not be the case.
+
+Keep the app open and the phone connected until it is finished. An interruption is harmless; it continues.
+
+### F7. Compare phone and server
+
+The server's numbers, without any content. Linux server:
+
+```bash
+sudo docker exec dayflow-staging-postgres-1 psql -X -U postgres -d dayflow -c "SELECT account_id, count(*) FROM tasks GROUP BY account_id;"
+sudo docker exec dayflow-staging-postgres-1 psql -X -U postgres -d dayflow -c "SELECT account_id, count(*) FROM task_series GROUP BY account_id;"
+sudo docker exec dayflow-staging-postgres-1 psql -X -U postgres -d dayflow -c "SELECT account_id, count(*) FROM lists GROUP BY account_id;"
+sudo docker exec dayflow-staging-postgres-1 psql -X -U postgres -d dayflow -c "SELECT account_id, count(*) FROM goals GROUP BY account_id;"
+```
+
+Your account is the newest one; the others are the invented ones of stage D.
+
+- **Expect:** the counts of F2, plus what you added since. Repeating tasks may have a few more entries,
+  because the app creates the coming days.
+- **Stop** if the server has fewer. The phone still has everything.
+
+### F8. Connected, offline, and everything else
+
+1. Change a task, synchronize, and see it on a second device or an emulator with the same account. Signing out
+   there later removes only that device's copy.
+2. Turn on flight mode. Add, change and complete tasks. They work at once.
+3. Turn flight mode off. The changes arrive.
+4. Restart the phone and wait for a reminder.
+5. Work through the list in [V3_SMOKE_TEST](V3_SMOKE_TEST.md). This is your real planner: delete nothing that you
+   need, and do not try account deletion or an account-wide restore here.
+
+Then make a backup of the new state: `sudo bash /opt/dayflow/staging/bin/backup.sh full` on the server, and one
+more export on the phone.
+
+**Record for stage F:** both SHA-256 of the certificates, the counts of F2 and F7, the smoke test. Keep the
+export of F1 and `dayflow-installed.apk` for at least as long as you might want to go back.
+
+## Stage G: Rollback
+
+Three different things can be taken back. They do not take each other back.
+
+| What | Way back | What it does **not** do |
+| --- | --- | --- |
+| The server's program | `rollback.sh` | The database keeps its newer schema and all data |
+| The server's data | Restore and promote | Undoes everything after the moment, for every account |
+| The app on the phone | A corrected build, signed with the same key | An older app cannot open the newer database of the phone |
+
+### When to stop
+
+Stop using the connected app, and turn on flight mode, when:
+
+- tasks are missing or doubled, on any device;
+- you see data of another account;
+- a database or proxy port answers from outside;
+- the alarms `wal-archive`, `backup-age` or `data-disk-85` stay on;
+- the app crashes when it opens.
+
+Flight mode is safe: Dayflow keeps working on the phone, and unsent changes wait. **First action, always:**
+export on every device that still opens. Uninstall nothing, clear no app data, log out nowhere.
+
+### G1. The server's program
+
+For: errors or failed starts after a release, with the data intact. A failed `deploy.sh` has usually
+returned to the old version by itself; read its last lines first. **[HOST]** Linux server:
+
+```bash
+sudo docker ps --filter name=dayflow-staging
+sudo docker logs --since 30m dayflow-staging-postgres-1
+sudo journalctl -u 'dayflow-*' --since -1h --no-pager
+sudo bash /opt/dayflow/staging/bin/rollback.sh
+```
+
+- **Expect:** `revision … is serving`.
+- If it *cannot work with the current schema*, do not force it. Release a corrected version instead.
+
+### G2. The server's data
+
+For: data that is wrong or gone **on the server**. A backend that does not start is not a reason.
+Follow [RECOVERY](../infrastructure/staging/RECOVERY.md#before-you-decide) from the beginning. In short: export
+on every device, restore a copy, compare, and only then decide about promoting. You rehearsed this in D4.
+
+### G3. The app on the phone
+
+An older APK is **not** a way back. The new app changed the phone's database to a newer schema, and the
+older app cannot open it. Android would not even warn you: today every build has the same version code, so
+`install -r` with the old APK succeeds and the app then fails.
+
+1. **Export** in the new app, if it opens. Pull the file to the computer and keep the one from F1 too.
+2. **Keep the app.** With flight mode on, it works as an offline planner while the problem is solved.
+3. **Preferred way:** a corrected build of the everyday app, same key, installed with `install -r` as in F3
+   and F4. No data is removed.
+4. **Last resort**, only if a corrected build is impossible, with a separate decision: remove the app,
+   install `dayflow-installed.apk` and restore an export. This **deletes** the phone's data first.
+
+Before the last resort, prove it in an emulator: install the old APK there, restore the exact file you will
+use, and compare. The file from F1 was made by the old app. A later file has the same format number
+([BACKUP_FORMAT](BACKUP_FORMAT.md)), but whether the old app reads it is proven only by this trial. Changes
+made after the export that you use are lost.
+
+- **Stop** if the trial fails. Then the only safe ways are 2 and 3.
+
+After removing the app, an account on the server still exists. The old, offline app does not know it.
+
+### G4. The host settings
+
+- A changed parameter or `host.env`: put the old value back, then `stack.sh apply-config`.
+- The proxy: move `dayflow-api.conf` away, `sudo nginx -t`, then `sudo systemctl reload nginx`. Your other
+  applications do not need anything else.
+- The metadata options: first detach the policy (B9), then restore the old values (B7).
+
+### G5. Take staging away
+
+For when you want your server back as it was. Export on every device first. **[HOST] [DNS]** Linux server:
+
+```bash
+sudo systemctl disable --now dayflow-check.timer dayflow-purge.timer dayflow-backup-full.timer dayflow-backup-diff.timer dayflow-backup-check.timer dayflow-backup-verify.timer
+sudo systemctl disable --now dayflow-staging.service
+```
+
+Then the proxy file (G4), the DNS record, and the stacks `dayflow-staging-uptime` and `dayflow-staging-monitoring`.
+Nothing of this deletes data. The volume, the bucket and the images stay and still cost money. Deleting them
+is final and a decision for another day, after a verified export.
+
+## Later releases
+
+1. Choose a merged revision ([B1](#b1-choose-the-revision)). Read what changed in `infrastructure/staging`.
+2. If anything there changed, bring the files to the host first. Pack and copy them as in
+   [B10](#b10-files-and-settings-on-the-host), then keep the old directory. **[HOST]** Linux server:
+
+```bash
+sudo mv /opt/dayflow/staging /opt/dayflow/staging-before-<yyyymmdd>
+sudo tar -xzf ~/dayflow-staging.tar.gz -C /opt/dayflow --strip-components=1
+```
+
+   Compare the `systemd` files and `host.env.example` with what is installed. A changed PostgreSQL image has its
+   own steps in the [README](../infrastructure/staging/README.md#releases).
+3. Start the workflow as in [C1](#c1-the-backend-image) and approve it. With no agent, take the digest from the
+   run and use `deploy.sh` without `--first-install`.
+4. **Expect** `Revision … is serving.` If the workflow says *no result in time*, look at the host before you
+   try again: the release may still be running.
+5. Repeat C3 and look at your other applications.
+
+A release that says it needs `--maintenance` interrupts the service. Follow the maintenance procedure in the
+[README](../infrastructure/staging/README.md#releases).
+
+## Every month
+
+- Repeat [D1](#d1-restore-to-a-moment-in-isolation) without the two tasks: `--latest`, compare, stop, remove the copy.
+- Look at the alarms, the free space, the certificate's end date and the AWS bill.
+- Install the system's security updates, at a quiet time.
+
+## Remaining risks
+
+- One server and one region: when it is down, synchronization waits. The app keeps working offline.
+- Up to about 5 minutes of the newest changes exist only on the server's disk.
+- Root on the server, and everybody in the group `docker`, can read all Dayflow secrets.
+- A complete loss of the server is not scripted and was not rehearsed
+  ([The host is lost](../infrastructure/staging/RECOVERY.md#the-host-is-lost)).
+
+## Not confirmed
+
+These points could not be checked from documentation or without your server. Trust what you see.
+
+- Whether Google really refuses the same application ID and SHA-1 in two projects, and with which message.
+- How your server issues certificates, which proxy it runs, and its system and package manager.
+- The volume size and the memory: starting values, not measurements.
+- Whether the old app can read an export of the new one (G3).

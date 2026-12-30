@@ -44,9 +44,13 @@ This needs free space for a second database and leaves the live stack and the ba
 prints the last change, the migrations and row counts of the copy: compare them with what you expect.
 To try another target, use another label. `restore.sh --stop` stops the copy; its directory stays.
 
+`--time` needs a change that was committed and archived after that moment. If nothing was written since,
+PostgreSQL does not find the moment and the copy does not start: use `--latest`.
+
 `--timeline current` (or a number) is for a target that an earlier promotion left behind.
 
-Do this as a rehearsal every month. A backup that was never restored is not proven.
+Do this as a rehearsal every month. A backup that was never restored is not proven. The
+[staging runbook](../../docs/STAGING_RUNBOOK.md#d1-restore-to-a-moment-in-isolation) has the commands, also for removing the copy.
 
 ## Promote the copy
 
