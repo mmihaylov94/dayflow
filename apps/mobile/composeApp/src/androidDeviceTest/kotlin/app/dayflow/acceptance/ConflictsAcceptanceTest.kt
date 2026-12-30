@@ -12,6 +12,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -196,7 +197,8 @@ class ConflictsAcceptanceTest {
         val reason = ConflictsText.alert(ConflictsAlert.Refused("T1"), ConflictSamples.deleted)
         rule.awaitText(reason)
         rule.onNodeWithText(reason).assertIsDisplayed()
-        rule.waitUntil(5_000) { rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodes(isFocused() and hasText(reason)).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(isFocused()).assertTextEquals(reason)
         captureScreen("conflicts-refused")
     }
 

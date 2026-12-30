@@ -43,6 +43,7 @@ import app.dayflow.task.ConversionAlreadySaved
 import app.dayflow.task.ConversionSource
 import app.dayflow.task.DeadlineChoice
 import app.dayflow.task.DeadlineConflicts
+import app.dayflow.task.DeletedSubtask
 import app.dayflow.task.EditContext
 import app.dayflow.task.EditUnit
 import app.dayflow.task.EditorConflict
@@ -1508,20 +1509,34 @@ class WeeklyPlannerViewModel(
     /**
      * The "Subtask deleted" bar's Undo (AC-TA17): storage puts the deleted item back with its id, title, tick and
      * template source at its old position; its completion flag only while the task's completion is unchanged (M3). The
-     * bar hides once storage answers; a failure keeps it and offers Retry.
+     * bar hides once storage answers; a failure keeps it and offers Retry. The subtask that is there afterwards is announced
+     * once, whatever ID it has, also when it was not deleted after all.
      */
     fun undoSubtaskDelete() {
         val deleted = uiState.detail?.deletedSubtask ?: return
         runSubtaskAction(deleted.item.id, SubtaskAction.RESTORE, title = deleted.item.title) { taskId ->
             when (val result = tasks.restoreChecklistItem(deleted)) {
-                is ChecklistItemUpdated -> updateDetailFor(taskId) {
-                    it.copy(task = result.task, deletedSubtask = it.deletedSubtask.takeUnless { d -> d == deleted })
-                }
-                is ChecklistItemUnchanged, is ChecklistItemNotFound -> updateDetailFor(taskId) {
+                is ChecklistItemUpdated -> showRestored(taskId, deleted, result.task, result.item)
+                is ChecklistItemUnchanged -> showRestored(taskId, deleted, result.task, result.item)
+                is ChecklistItemNotFound -> updateDetailFor(taskId) {
                     it.copy(deletedSubtask = it.deletedSubtask.takeUnless { d -> d == deleted })
                 }
             }
         }
+    }
+
+    private fun showRestored(taskId: TaskId, deleted: DeletedSubtask, task: Task, item: ChecklistItem) = updateDetailFor(taskId) {
+        it.copy(
+            task = task,
+            deletedSubtask = it.deletedSubtask.takeUnless { d -> d == deleted },
+            restoreAnnouncement = RestoreAnnouncement(nextRequestId(), item.title, item.position + 1),
+        )
+    }
+
+    /** Clears the details page's restore announcement if [id] is still the current one; a stale id is ignored. */
+    fun acknowledgeRestoreAnnouncement(id: Long) {
+        val detail = uiState.detail ?: return
+        if (detail.restoreAnnouncement?.id == id) uiState = uiState.copy(detail = detail.copy(restoreAnnouncement = null))
     }
 
     /** Hides the "Subtask deleted" bar without restoring (its timeout or dismissal); the delete stays. */

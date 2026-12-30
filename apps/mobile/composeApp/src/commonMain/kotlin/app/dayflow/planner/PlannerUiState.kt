@@ -246,6 +246,8 @@ data class TaskDetailState(
      * bar is hidden. Held in memory only: it goes when the page closes or the process dies.
      */
     val deletedSubtask: DeletedSubtask? = null,
+    /** The polite announcement of the last Undo that storage answered with the subtask (AC-TA17); cleared by its id. */
+    val restoreAnnouncement: RestoreAnnouncement? = null,
     /** Items whose Clone, Delete or Undo waits for storage; their menu, tick and swipe are off meanwhile (AC-TA14). */
     val pendingSubtaskActions: Set<ChecklistItemId> = emptySet(),
 ) {
@@ -265,6 +267,12 @@ data class TaskDetailState(
 data class HiddenCompletionAnnouncement(val id: Long, val text: String)
 
 data class TickAnnouncement(val id: Long, val title: String, val checked: Boolean, val parentCompleted: Boolean?)
+
+/**
+ * A one-shot "{[title]} restored" after Undo brought a deleted subtask back, as subtask [number] of the task. It follows the
+ * answer of the storage and not an item ID, which synchronization may still change. [id] is unique per announcement.
+ */
+data class RestoreAnnouncement(val id: Long, val title: String, val number: Int)
 
 /**
  * A one-shot request to move focus after a subtask removal or Undo (AC-TF57, AC-TF58), cleared by its [id]. When

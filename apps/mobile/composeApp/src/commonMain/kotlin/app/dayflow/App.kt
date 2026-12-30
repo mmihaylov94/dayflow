@@ -662,6 +662,7 @@ private fun PlannerRoot(
             onConvertSubtask = viewModel::convertSubtask,
             onDeleteSubtask = viewModel::deleteSubtask,
             onUndoSubtaskDelete = viewModel::undoSubtaskDelete,
+            onRestoreAnnounced = viewModel::acknowledgeRestoreAnnouncement,
         )
     } else if (accounts?.uiState?.form != null && restoreIdle && state.destination == PlannerDestination.Profile) {
         AccountPages(
