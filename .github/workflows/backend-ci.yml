@@ -103,10 +103,10 @@ jobs:
           echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz' | sha256sum -c -
           tar -xzf actionlint.tar.gz actionlint
 
-      - name: Lint this workflow
+      - name: Lint this workflow and the staging deployment
         shell: bash
         # shellcheck and pyflakes are off so results do not depend on runner-image tool versions.
-        run: '"$RUNNER_TEMP/actionlint" -shellcheck= -pyflakes= .github/workflows/backend-ci.yml'
+        run: '"$RUNNER_TEMP/actionlint" -shellcheck= -pyflakes= .github/workflows/backend-ci.yml .github/workflows/deploy-staging.yml'
 
       - name: Run the CI script tests
         shell: bash
@@ -298,10 +298,90 @@ jobs:
         shell: bash
         run: bash .github/ci/local-stack-smoke.sh
 
+  staging-stack:
+    name: Staging stack rehearsal
+    needs: changes
+    if: needs.changes.outputs.selected == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Check out the source branch commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Pull requests check the source branch head; pushes and manual runs check github.sha.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up pnpm from packageManager
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
+      - name: Set up Node.js from .node-version
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          # No dependency caching in CI (deferred by the owner in P-54).
+          package-manager-cache: false
+
+      - name: Install the workspace from the lockfile
+        shell: bash
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate the staging definition (Docker required)
+        shell: bash
+        run: pnpm run infra:staging:validate --require-docker
+
+      - name: Lint the CloudFormation templates (cfn-lint 1.64.0)
+        shell: bash
+        run: |
+          set -euo pipefail
+          lint=(pipx run --spec cfn-lint==1.64.0 cfn-lint)
+          "${lint[@]}" infrastructure/staging/aws/foundation.yaml infrastructure/staging/aws/monitoring.yaml
+          "${lint[@]}" --regions us-east-1 -- infrastructure/staging/aws/uptime.yaml
+
+      - name: Rehearse installation, releases, mail, purge and proxies on a simulated host
+        shell: bash
+        run: bash .github/ci/staging-stack.sh
+
+  staging-recovery:
+    name: Staging recovery rehearsal
+    needs: changes
+    if: needs.changes.outputs.selected == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Check out the source branch commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Pull requests check the source branch head; pushes and manual runs check github.sha.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up pnpm from packageManager
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
+      - name: Set up Node.js from .node-version
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          # No dependency caching in CI (deferred by the owner in P-54).
+          package-manager-cache: false
+
+      - name: Install the workspace from the lockfile
+        shell: bash
+        run: pnpm install --frozen-lockfile
+
+      - name: Rehearse backups, point-in-time restores and promotions on a simulated host
+        shell: bash
+        run: bash .github/ci/staging-recovery.sh
+
   gate:
     # Keep this name stable: it is the required status check.
     name: Backend checks
-    needs: [changes, backend-lint, workspace, contracts, backend-app, backend-integration, local-stack]
+    needs: [changes, backend-lint, workspace, contracts, backend-app, backend-integration, local-stack, staging-stack, staging-recovery]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -324,4 +404,4 @@ jobs:
         shell: bash
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
-        run: bash .github/ci/gate.sh --conditional backend-lint,workspace,contracts,backend-app,backend-integration,local-stack
+        run: bash .github/ci/gate.sh --conditional backend-lint,workspace,contracts,backend-app,backend-integration,local-stack,staging-stack,staging-recovery

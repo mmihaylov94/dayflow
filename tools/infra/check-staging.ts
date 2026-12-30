@@ -11,7 +11,7 @@
 //    - configuration: every variable of config.ts is set or an accepted default, every template
 //      variable has a source, no placeholder is a valid value, mail uses 587 with STARTTLS;
 //    - public repository (B18): no key, secret-shaped value, account ID, mail address, public IP
-//      address or foreign host name in any staging file;
+//      address or foreign host name in any staging file, the deployment or the CI rehearsal;
 //    - migrations: each one is classified in schema-compat.txt (B19);
 //    - proxy limits not below the backend limits; IAM without wildcards outside a short list;
 //    - monitoring: exact log filters for messages the source really logs, every alarm has a source
@@ -29,6 +29,8 @@ import { POSTGRES_PIN_FILE, readPostgresPin } from './check-local.ts';
 
 export const STAGING = 'infrastructure/staging';
 export const SKIPPED_LINE = 'SKIPPED: docker compose config for staging (Docker not installed; CI runs it)';
+const DEPLOYMENT = '.github/workflows/deploy-staging.yml';
+const REHEARSAL = '.github/ci/staging';
 const CONFIG = 'apps/backend/src/config/config.ts';
 const BODY_LIMITS = 'apps/backend/src/configure-app.ts';
 const MIGRATIONS = 'apps/backend/prisma/migrations';
@@ -67,7 +69,11 @@ export function readInputs(root: string): Inputs {
     }
   };
   walk(STAGING);
-  for (const file of OUTSIDE) files[file] = read(file).replaceAll('\r\n', '\n');
+  walk(REHEARSAL);
+  for (const name of readdirSync(path.join(root, '.github', 'ci'))) {
+    if (/^staging-.*\.sh$/.test(name)) files[`.github/ci/${name}`] = read(`.github/ci/${name}`);
+  }
+  for (const file of [DEPLOYMENT, ...OUTSIDE]) files[file] = read(file).replaceAll('\r\n', '\n');
   const migrations = readdirSync(path.join(root, ...MIGRATIONS.split('/')), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
@@ -416,7 +422,7 @@ export function scanLine(line: string): string[] {
 
 function checkPublic(files: Record<string, string>): string[] {
   return Object.entries(files)
-    .filter(([file]) => file.startsWith(`${STAGING}/`))
+    .filter(([file]) => file.startsWith(`${STAGING}/`) || file.startsWith('.github/'))
     .flatMap(([file, text]) => text.split('\n').flatMap((line, index) => scanLine(line).map((kind) => `${file}:${index + 1} holds ${kind} (B18)`)));
 }
 

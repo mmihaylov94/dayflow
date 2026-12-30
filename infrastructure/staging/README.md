@@ -36,7 +36,10 @@ Restores and every failure procedure are in [RECOVERY.md](RECOVERY.md).
 Decide these from the audit of the existing host, before anything is changed there:
 
 1. **Proxy.** On the host: `DAYFLOW_PROXY_MODE=host`. In a container: `network`, with a dedicated
-   network that only the proxy and the backend join, and a fixed proxy address. Copy the server
+   network that only the proxy and the backend join, and a fixed proxy address. Create it with a range
+   for the other addresses, so the backend can never take the one of the proxy: `docker network create
+   --subnet 172.30.243.0/28 --ip-range 172.30.243.8/29 dayflow-proxy`. nginx looks up the backend's
+   name only when it starts or reloads: if it answers 502 after a release, reload it. Copy the server
    block of [proxy/nginx.conf.example](proxy/nginx.conf.example) into the existing proxy and keep its limits. If a CDN or
    another proxy stands in front, stop: the client address then needs a new decision.
 2. **Networks.** Three unused private `/28` networks (`DAYFLOW_*_PREFIX`).
@@ -75,6 +78,14 @@ Every step needs the owner's approval at the time. Nothing below has been run.
   and the migrations while the old version keeps serving. If the new version does not become ready,
   the old one returns. It never reverses a migration.
 - `rollback.sh` returns to the previous release if that version can work with the schema.
+- **From GitHub:** start the workflow *Deploy staging* on `main` with a merged revision, then approve
+  it. It builds the image, or uses the one that exists, and runs `deploy.sh` on the host. To roll back,
+  start it with an earlier revision or run `rollback.sh` on the host. `--first-install` and
+  `--maintenance` work only on the host. The workflow stops unless both required checks succeeded on
+  the revision, the environment `staging` has a required reviewer and allows only `main`, and these
+  repository secrets exist: `STAGING_REGION`, `STAGING_DEPLOY_ROLE_ARN`, `STAGING_BACKEND_REPOSITORY`,
+  `STAGING_INSTANCE_ID`, `STAGING_DEPLOY_DOCUMENT` (outputs of `foundation.yaml`). They are identifiers;
+  they are secrets because the log is public. The image is built for x86-64.
 - **Classify every new migration** in `schema-compat.txt`, honestly: `compatible` means that the
   previous backend version keeps working on the new schema.
 - **Maintenance procedure** for a `breaking` migration: announce a short interruption, take
@@ -105,5 +116,7 @@ Route 53 check does not validate the certificate, so monitor its renewal where i
 | Structure, inventory, classification, exact log filters, no live value in the files | `infra:staging:validate` |
 | Order and failure paths of the scripts | The same command, with fake Docker and AWS commands |
 | Reopening after a restore | Backend integration tests on PostgreSQL |
-| Images, networks, backup and point-in-time restore | Not yet: the CI rehearsal, against a local S3 service |
+| Images, networks, both proxies, mail over STARTTLS, releases, purge, restart | CI job *Staging stack rehearsal*, on a simulated host |
+| Backups, point-in-time restore, promotion, backup failure | CI job *Staging recovery rehearsal*, against a local S3 service |
+| The deployment workflow stops without its protections | `ci-lint`, with fake commands. It never ran against AWS |
 | Real mail, AWS permissions, certificate, phone, alerts | Not yet: only the live system can show them |

@@ -1,0 +1,23 @@
+# CI only (DAYFLOW_CI_OVERLAY): the test services run on the runner itself, and their certificates
+# come from a test authority. Logs go to the journal, so they outlive replaced containers. Nothing
+# about networks, addresses, ports, users or hardening may change here: that is what CI tests.
+x-logging: &logging
+  driver: journald
+  options: { tag: dayflow-ci }
+
+services:
+  postgres:
+    logging: *logging
+    extra_hosts: ["s3.dayflow.test:host-gateway"]
+    volumes:
+      - ${DAYFLOW_CI_TLS:?}/ca.pem:/etc/dayflow-ci/ca.pem:ro
+  backend:
+    logging: *logging
+    extra_hosts: ["smtp.dayflow.test:host-gateway"]
+    environment: { NODE_EXTRA_CA_CERTS: /etc/dayflow-ci/ca.pem }
+    volumes:
+      - ${DAYFLOW_CI_TLS:?}/ca.pem:/etc/dayflow-ci/ca.pem:ro
+  migrate:
+    logging: *logging
+  purge:
+    logging: *logging

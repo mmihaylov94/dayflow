@@ -190,13 +190,13 @@
       "expected_minutes": 5
     },
     "ci-lint": {
-      "description": "actionlint v1.7.12 (through go run, with -shellcheck= -pyflakes=) on both workflows, then the CI selection, gate and mobile-guard tests (Git Bash on Windows).",
+      "description": "actionlint v1.7.12 (through go run, with -shellcheck= -pyflakes=) on the three workflows (Android CI, Backend CI, Deploy staging), then the CI selection, gate, mobile-guard, staging-rehearsal structure and staging-release tests (Git Bash on Windows).",
       "cwd": ".",
       "platforms": {
         "windows": { "argv": ["node", ".github/ci/lint.mjs"] },
         "linux": { "argv": ["node", ".github/ci/lint.mjs"] }
       },
-      "expected_minutes": 3
+      "expected_minutes": 6
     }
   },
   "verification": {
@@ -209,7 +209,7 @@
       { "id": "workspace", "applies_when": "Workspace tooling changes: root package.json, pnpm-workspace.yaml, pnpm-lock.yaml, .node-version or tools/ (tools/infra also matches the infrastructure rule)", "commands": ["pnpm-install", "boundaries-check", "contracts-lint"] },
       { "id": "contracts", "applies_when": "Changes under packages/contracts: the OpenAPI document, examples or their tooling", "commands": ["contracts-lint", "android-host-tests"] },
       { "id": "backend", "applies_when": "Changes under apps/backend: source, Prisma schema or migrations, configuration, tests", "commands": ["pnpm-install", "backend-lint", "backend-typecheck", "backend-build", "backend-test", "backend-test-integration", "boundaries-check"] },
-      { "id": "infrastructure", "applies_when": "Changes under infrastructure/ or tools/infra/; also a new Prisma migration or configuration variable, a changed backend log message, PostgreSQL pin, .node-version or packageManager (infra-validate compares them)", "commands": ["pnpm-install", "infra-local-validate", "infra-validate"] },
+      { "id": "infrastructure", "applies_when": "Changes under infrastructure/ or tools/infra/, .github/ci/staging* or deploy-staging.yml; also a new Prisma migration or configuration variable, a changed backend log message, PostgreSQL pin, .node-version or packageManager (infra-validate compares them)", "commands": ["pnpm-install", "infra-local-validate", "infra-validate"] },
       { "id": "ci-workflows", "applies_when": "Changes under .github/ (workflows or CI scripts); add android-build when the Android build job changes", "commands": ["ci-lint"] }
     ]
   },

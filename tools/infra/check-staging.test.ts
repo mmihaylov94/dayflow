@@ -118,6 +118,15 @@ describe('static checks', () => {
     for (const line of accepted) assert.deepEqual(scanLine(line), [], line);
   });
 
+  test('the scan covers the deployment workflow and the CI rehearsal', () => {
+    for (const file of ['.github/workflows/deploy-staging.yml', '.github/ci/staging-release.sh', '.github/ci/staging-lib.sh', '.github/ci/staging/client.mjs']) {
+      const text = INPUTS.files[file];
+      assert.ok(text, file);
+      const errors = checkStatic({ ...INPUTS, files: { ...INPUTS.files, [file]: `owner@example.org\n${text}` } });
+      assert.deepEqual(errors, [`${file}:1 holds a mail address (B18)`]);
+    }
+  });
+
   test('each log filter matches exactly its own messages', () => {
     const filters = logFilters(INPUTS.files[`${STAGING}/aws/monitoring.yaml`] ?? '');
     const matching = (line: Record<string, unknown>): string[] =>

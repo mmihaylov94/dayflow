@@ -3,10 +3,11 @@
 #
 # Usage: bash .github/ci/tests/run.sh [--quick]
 #   --quick  No git: classifier map tables, the gate matrix, bash -n on every .github/ci script
-#            and structural checks of both workflow files. Runs in the "changes" and gate jobs.
+#            and structural checks of the workflow files. Runs in the "changes" and gate jobs.
 #   (none)   Everything in --quick, plus the inline dayflow-ci-guard block extracted from each
 #            workflow and run in temporary git repositories (with stub classifiers for the M1
-#            rule), and the shared mobile-* boundary cases run against mobile-boundary.sh.
+#            rule), the shared mobile-* boundary cases run against mobile-boundary.sh, and
+#            staging-release.sh with fake commands.
 #
 # Everything is created under one mktemp -d directory and removed on exit; nothing is written to
 # the repository. Test repositories use an isolated git configuration. Tags S1-S8 name the change-
@@ -32,6 +33,7 @@ ci_dir="$(cd "$tests_dir/.." && pwd)"
 repo_root="$(cd "$ci_dir/../.." && pwd)"
 android_wf="$repo_root/.github/workflows/android-ci.yml"
 backend_wf="$repo_root/.github/workflows/backend-ci.yml"
+deploy_wf="$repo_root/.github/workflows/deploy-staging.yml"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -113,6 +115,7 @@ row true true 'S4 shared contracts' packages/contracts/openapi/openapi.yaml
 row false true 'S4 another package' packages/other/index.ts
 row false true 'S4 packages/contractsx is a package but not contracts' packages/contractsx/a.ts
 row false true 'S5 infrastructure' infrastructure/compose.yaml
+row false true 'S5 staging files' infrastructure/staging/bin/deploy.sh
 row true false 'S5 .gitattributes' .gitattributes
 row true true 'S5 root .gitignore' .gitignore
 row false false 'S5 nested apps/x/.gitignore follows its prefix' apps/x/.gitignore
@@ -180,7 +183,7 @@ gate_status() {
 }
 
 A=android-lint,android
-B=backend-lint,workspace,contracts,backend-app,backend-integration,local-stack
+B=backend-lint,workspace,contracts,backend-app,backend-integration,local-stack,staging-stack,staging-recovery
 
 for form in needs_pretty needs_compact; do
   check "S8 gate passes: selected, all succeeded ($form)" 0 \
@@ -188,9 +191,9 @@ for form in needs_pretty needs_compact; do
   check "S1 gate passes: not selected, all skipped ($form)" 0 \
     "$(gate_status $A "$($form success false android-lint=skipped android=skipped)")"
   check "S8 gate passes: backend selected, all succeeded ($form)" 0 \
-    "$(gate_status $B "$($form success true backend-lint=success workspace=success contracts=success backend-app=success backend-integration=success local-stack=success)")"
+    "$(gate_status $B "$($form success true backend-lint=success workspace=success contracts=success backend-app=success backend-integration=success local-stack=success staging-stack=success staging-recovery=success)")"
   check "S1 gate passes: backend not selected, all skipped ($form)" 0 \
-    "$(gate_status $B "$($form success false backend-lint=skipped workspace=skipped contracts=skipped backend-app=skipped backend-integration=skipped local-stack=skipped)")"
+    "$(gate_status $B "$($form success false backend-lint=skipped workspace=skipped contracts=skipped backend-app=skipped backend-integration=skipped local-stack=skipped staging-stack=skipped staging-recovery=skipped)")"
   for bad in failure cancelled skipped; do
     check "S8 gate fails: selected job $bad ($form)" 1 \
       "$(gate_status $A "$($form success true android-lint=success android=$bad)")"
@@ -318,9 +321,9 @@ job_block() {
   ' "$1"
 }
 
-# structure <workflow> <required name> <other required name> <map> <gate --conditional list>
+# structure <workflow> <required name> <other required name> <map> <gate --conditional list> [<also linted>]
 structure() {
-  local wf="$1" required="$2" other="$3" map="$4" conditional="$5" label
+  local wf="$1" required="$2" other="$3" map="$4" conditional="$5" also="${6-}" label
   label="$(basename "$wf")"
   local text
   text="$(tr -d '\r' < "$wf")"
@@ -423,14 +426,15 @@ structure() {
   check "$label: every checkout sets persist-credentials: false" "$checkouts" "$persisted"
   check "$label: actionlint checksum pinned" 1 \
     "$(grep -c -F "echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz' | sha256sum -c -" <<< "$text" || true)"
-  check "$label: lint job lints only its own workflow" 1 \
-    "$(grep -c -F -e "-shellcheck= -pyflakes= .github/workflows/$label'" <<< "$text" || true)"
-  check "$label: lint job lints no other workflow" 1 \
+  check "$label: lint job lints its own workflow${also:+ and}$also" 1 \
+    "$(grep -c -F -e "-shellcheck= -pyflakes= .github/workflows/$label$also'" <<< "$text" || true)"
+  check "$label: one actionlint call" 1 \
     "$(grep -c -F -e '-shellcheck= -pyflakes=' <<< "$text" || true)"
 }
 
 structure "$android_wf" 'Android checks' 'Backend checks' android android-lint,android
-structure "$backend_wf" 'Backend checks' 'Android checks' backend backend-lint,workspace,contracts,backend-app,backend-integration,local-stack
+structure "$backend_wf" 'Backend checks' 'Android checks' backend \
+  backend-lint,workspace,contracts,backend-app,backend-integration,local-stack,staging-stack,staging-recovery ' .github/workflows/deploy-staging.yml'
 
 extract_guard "$android_wf" > "$work/guard-android.sh"
 extract_guard "$backend_wf" > "$work/guard-backend.sh"
@@ -502,6 +506,9 @@ for line in \
   "        run: pnpm --dir apps/backend run test:integration:container" \
   "        run: pnpm run infra:validate --require-docker" \
   "        run: bash .github/ci/local-stack-smoke.sh" \
+  "        run: pnpm run infra:staging:validate --require-docker" \
+  "        run: bash .github/ci/staging-stack.sh" \
+  "        run: bash .github/ci/staging-recovery.sh" \
   "          node-version-file: .node-version" \
   "          package-manager-cache: false" \
   "          run_install: false"; do
@@ -531,6 +538,62 @@ check 'local-stack-smoke.sh: prints the backend log tail only on failure' true \
   "$(grep -A1 -F -x '  if [[ "$status" -ne 0 && -s "$backend_log" ]]; then' <<< "$smoke_text" | tail -n 1 | grep -q -F "echo '::group::Backend log" && grep -c -F 'tail -n 100 "$backend_log"' <<< "$smoke_text" | grep -q -x 1 && echo true || echo false)"
 check 'local-stack-smoke.sh: creates no apps/backend/.env and reads no .env.example' 0 \
   "$(grep -c -E '^[^#]*(\.env\.example|(cp|mv|>|tee)[^#]*apps/backend/\.env)' <<< "$smoke_text" || true)"
+
+# The staging rehearsals change the machine they run on, so they refuse to run outside CI, never
+# trace, never print the rendered configuration, and delete only what they created.
+for script in staging-stack.sh staging-recovery.sh; do
+  check "$script: starts with staging-lib.sh" 'source "$(dirname "${BASH_SOURCE[0]}")/staging-lib.sh"' \
+    "$(awk '{ sub(/\r$/, "") } !/^(#|[[:space:]]*$)/ && !seen { print; seen = 1 }' "$ci_dir/$script")"
+done
+check 'staging-lib.sh: refuses to run outside CI' 2 "$(CI='' bash "$ci_dir/staging-stack.sh" > /dev/null 2>&1 && echo 0 || echo "$?")"
+staging_text="$(cat "$ci_dir"/staging-*.sh "$ci_dir"/staging/* | tr -d '\r')"
+check 'staging scripts: no set -x or xtrace' 0 "$(grep -c -E '^[^#]*(set[[:space:]]+-[A-Za-z]*x|xtrace)' <<< "$staging_text" || true)"
+check 'staging scripts: no compose config output' 0 "$(grep -E '^[^#]*(live|compose)[[:space:]]+config' <<< "$staging_text" | grep -c -v -e '--quiet' || true)"
+check 'staging scripts: no prune and no volume removal' 0 "$(grep -c -E '^[^#]*(docker (system|volume|image|container|network) prune|docker volume rm|down .*(-v|--volumes))' <<< "$staging_text" || true)"
+check 'staging scripts: no repository secret' 0 "$(job_block "$backend_wf" staging-stack | cat - <(job_block "$backend_wf" staging-recovery) | grep -c -E 'secrets\.|environment:|id-token' || true)"
+
+# The staging deployment (B10): only a person starts it, on main, and only the approved job gets an
+# identity. Its log is public.
+deploy_text="$(tr -d '\r' < "$deploy_wf")"
+# deploy_keys <job or ''> <block> : the keys directly below a block of a job, or of the workflow.
+deploy_keys() {
+  local indent='' text="$deploy_text"
+  if [[ -n "$1" ]]; then indent='    '; text="$(job_block "$deploy_wf" "$1")"; fi
+  awk -v start="$indent$2:" -v child="$indent  " '
+    $0 == start { inside = 1; next }
+    inside && /^[[:space:]]*(#.*)?$/ { next }
+    inside && substr($0, 1, length(child)) != child { inside = 0 }
+    inside && substr($0, length(child) + 1, 1) !~ /[[:space:]#]/ { sub(/^[[:space:]]+/, ""); sub(/[[:space:]]+$/, ""); print }
+  ' <<< "$text" | tr '\n' ';'
+}
+check 'deploy-staging.yml: workflow_dispatch is the only trigger' 'workflow_dispatch:;' "$(deploy_keys '' on)"
+check 'deploy-staging.yml: inputs are revision and confirm' 'revision;confirm;' \
+  "$(grep -E '^      [a-z_]+:$' <<< "$(sed '/^permissions:/,$d' <<< "$deploy_text")" | tr -d ' :' | tr '\n' ';')"
+check 'deploy-staging.yml: jobs' 'verify;release;' "$(job_records "$deploy_wf" | awk -F'\t' '$1 == "job" { printf "%s;", $2 }')"
+check 'deploy-staging.yml: no permission by default' 1 "$(grep -c -x 'permissions: {}' <<< "$deploy_text" || true)"
+check 'deploy-staging.yml: verify only reads' 'actions: read;checks: read;contents: read;' "$(deploy_keys verify permissions)"
+check 'deploy-staging.yml: release reads the code and gets an identity' 'contents: read;id-token: write;' "$(deploy_keys release permissions)"
+check 'deploy-staging.yml: release needs verify and the protected environment' '1 1' \
+  "$(job_block "$deploy_wf" release | grep -c -x '    needs: verify' || true) $(job_block "$deploy_wf" release | grep -c -x '    environment: staging' || true)"
+check 'deploy-staging.yml: verify has no environment' 0 "$(job_block "$deploy_wf" verify | grep -c 'environment: ' || true)"
+check 'deploy-staging.yml: no condition and no continue-on-error' 0 "$(grep -c -E '^[[:space:]]*(- )?if:|continue-on-error' <<< "$deploy_text" || true)"
+check 'deploy-staging.yml: every job has a time limit' 2 "$(grep -c -E '^    timeout-minutes: [0-9]+$' <<< "$deploy_text" || true)"
+check 'deploy-staging.yml: one release at a time, never cancelled' 'group: deploy-staging;cancel-in-progress: false;' "$(deploy_keys '' concurrency)"
+check 'deploy-staging.yml: inputs reach only variables and the checkout' 0 \
+  "$(grep -F 'inputs.' <<< "$deploy_text" | grep -c -v -E '^ +(REVISION|CONFIRM|ref): \$\{\{ inputs\.(revision|confirm) \}\}$' || true)"
+check 'deploy-staging.yml: only STAGING_ secrets' 0 "$(grep -o -E 'secrets\.[A-Za-z_]+' <<< "$deploy_text" | grep -c -v '^secrets\.STAGING_' || true)"
+check 'deploy-staging.yml: every action pinned by commit SHA with a version comment' \
+  "$(grep -c -E '^[[:space:]]*(- )?uses:' <<< "$deploy_text" || true)" \
+  "$(grep -c -E '^[[:space:]]*(- )?uses: [A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$deploy_text" || true)"
+check 'deploy-staging.yml: every checkout sets persist-credentials: false' \
+  "$(grep -c 'uses: actions/checkout@' <<< "$deploy_text" || true)" "$(grep -c -x '          persist-credentials: false' <<< "$deploy_text" || true)"
+check 'deploy-staging.yml: the steps of the script in order' 'verify;settings;image;deploy;' \
+  "$(sed -n 's|^        run: bash .github/ci/staging-release.sh ||p' <<< "$deploy_text" | tr '\n' ';')"
+check 'deploy-staging.yml: settings are checked before credentials' true \
+  "$(grep -n -E 'staging-release.sh settings|uses: aws-actions/' <<< "$deploy_text" | sort -n | head -n 1 | grep -q settings && echo true || echo false)"
+release_text="$(tr -d '\r' < "$ci_dir/staging-release.sh")"
+check 'staging-release.sh: reads no command output and uses no general document' 0 \
+  "$(grep -c -E 'StandardOutput|StandardError|AWS-Run|list-command-invocations' <<< "$release_text" || true)"
 
 # ---------------------------------------------------------------------------------------------
 if [[ "$quick" == false ]]; then
@@ -617,6 +680,8 @@ if [[ "$quick" == false ]]; then
   scenario 'S5 android-ci.yml selects both through the guard' true true "$h"
   h="$(change backend-workflow write .github/workflows/backend-ci.yml)"
   scenario 'S5 backend-ci.yml selects both through the guard' true true "$h"
+  h="$(change deploy-workflow write .github/workflows/deploy-staging.yml)"
+  scenario 'S5 deploy-staging.yml selects both through the guard' true true "$h"
   h="$(change codeowners write .github/CODEOWNERS)"
   scenario 'S5 .github/CODEOWNERS selects both through the guard' true true "$h"
   h="$(change ci-scripts write .github/ci/other.sh)"
@@ -756,6 +821,10 @@ if [[ "$quick" == false ]]; then
   status=0
   (cd "$work/plain" && GIT_CEILING_DIRECTORIES="$work" bash "$ci_dir/mobile-boundary.sh") > /dev/null 2>&1 || status=$?
   check 'mobile guard refuses a directory outside git (exit 2)' 2 "$status"
+
+  # -------------------------------------------------------------------------------------------
+  # shellcheck source=staging-release.sh
+  source "$tests_dir/staging-release.sh"
 fi
 
 # ---------------------------------------------------------------------------------------------
