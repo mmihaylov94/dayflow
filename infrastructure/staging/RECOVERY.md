@@ -118,16 +118,26 @@ The first command shows the SQL of the migration, then what the database lacks c
 changes nothing. The second one usually shows the reason.
 
 **2. Decide.** Every migration here is one transaction, so PostgreSQL applied all of it or nothing. One of its
-changes is therefore enough to know:
+changes is therefore enough to know. Choose one that only **this** migration makes, and look for it in the
+database itself, before either answer:
 
-| The comparison | Then the migration was | Answer |
+```
+docker exec -it dayflow-staging-postgres-1 psql -U postgres -d dayflow
+```
+
+`\d <table>` shows columns, indexes, checks and triggers, `\df` functions, `\dv` views.
+
+| The database | Then the migration was | Answer |
 | --- | --- | --- |
-| Lists with `[+]` or `[*]` what the SQL creates or changes | Never applied. The usual case after an error in the SQL | `migration.sh <image@digest> --rolled-back <migration>` |
-| Names nothing of it, for example *No difference detected* | Applied. Only the record is missing, after a crash | `migration.sh <image@digest> --applied <migration>` |
-| Cannot show it: the SQL changes only rows, checks, triggers or functions | Unknown | Look for one change yourself: `docker exec -it dayflow-staging-postgres-1 psql -U postgres -d dayflow` |
+| Lacks what the SQL creates, or still has what the SQL drops | Never applied. The usual case after an error in the SQL | `migration.sh <image@digest> --rolled-back <migration>` |
+| Has what the SQL creates, and lacks what it drops | Applied. Only the record is missing, after a crash | `migration.sh <image@digest> --applied <migration>` |
 
-**If you are not sure, do not answer.** Restore to the time that `deploy.sh` printed before the migration. A
-wrong `--applied` starts a version on a schema that it does not fit. A line with `[-]` is not about this migration.
+The comparison of step 1 must agree. For a migration that was never applied it shows `[+]` or `[*]` for what the SQL
+creates or changes, and `[-]` for what it drops. **It alone is no proof:** it cannot show partial indexes, views, rows,
+checks, triggers and functions, and another migration that waits too can be the reason for a line.
+
+**If you are not sure, or the two do not agree, do not answer.** Restore to the time that `deploy.sh` printed before
+the migration. A wrong `--applied` starts a version on a schema that it does not fit, without any message.
 
 The answer runs [`prisma migrate resolve`](https://www.prisma.io/docs/orm/prisma-migrate/workflows/patching-and-hotfixing#failed-migration) in the service `migrate`. It
 changes only Prisma's record, never the schema.
@@ -136,11 +146,13 @@ changes only Prisma's record, never the schema.
 
 - never applied: a corrected release. If the backend is off, the recorded version serves again too:
   `deploy.sh` with `DAYFLOW_BACKEND_IMAGE` and `DAYFLOW_BACKEND_REVISION` of `/var/lib/dayflow/release.env`. After that a corrected
-  release with a `breaking` migration needs `--maintenance` again;
+  release with a `breaking` migration needs `--maintenance` again. If the SQL itself is wrong, the correction has to
+  change a merged migration, which the GitHub check *Backend changes* refuses. That exception is a decision of the owner;
 - applied: the same release once more, or a newer one.
 
 When `promote-restore.sh` stops with this message, the restored moment lies between the failure and the answer:
-do steps 1 and 2, then run the promotion again.
+do steps 1 and 2, then run the promotion again. If `migration.sh` cannot log in, the moment is older than the last
+password change: run `stack.sh apply-config` first.
 
 ## Backup failures
 

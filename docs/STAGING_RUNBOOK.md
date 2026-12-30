@@ -514,6 +514,8 @@ sudo curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://169.254.169.254/latest
 
 - **Expect:** `000`, then `401`. `200` for root means that B7 is not done.
 - **Stop** at any other answer, and do not attach the policy below.
+- **Keep this session open** and log in to the server once more in a second window. EC2 Instance Connect may need the service
+  that the rule closes; normal `ssh` with your key does not. If the second login fails, go back as described below.
 - **Repeat the check** after every reboot and [every month](#every-month): another firewall program can remove the rule. If it
   prints something else than `000`, detach the policy (below) until the rule holds again.
 - **Go back:** `sudo systemctl disable --now dayflow-metadata.service`, after detaching the policy.

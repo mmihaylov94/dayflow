@@ -233,10 +233,9 @@ All of 2026-12-30, with invented data. The emulators were made for these runs.
      worked, and it did not happen in the next two runs.
    - **Not shown:** spoken TalkBack, a full disk, Google sign-in, a phone, and a kill at the exact moment of the local
      replacement.
-5. **GitHub.** All checks of pull request #51 passed at `21abdf3`. Backend CI was run 52785943025, with both staging
-   rehearsals.
-   - **Not covered:** the rehearsal steps that were added after that commit: a migration that does not finish, a failed
-     maintenance that a restore ends, the unit that lets only root reach the metadata service, and the backup when the stack opens.
+5. **GitHub.** All checks of pull request #51 passed at `2db94da`. Backend CI was run 52793294340, with both staging
+   rehearsals and all their steps.
+   - **Not covered:** a failed migration that drops something. The rehearsed ones only create tables.
 
 ## Points to decide
 
